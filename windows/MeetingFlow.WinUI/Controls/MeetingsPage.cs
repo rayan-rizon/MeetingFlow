@@ -70,7 +70,7 @@ public sealed class MeetingsPage : UserControl
         Grid.SetRow(root, 1);
         page.Children.Add(root);
         Content = page;
-        _search.TextChanged += (_, _) => RebuildList();
+        _search.TextChanged += (_, _) => { RefreshSearchHits(); RebuildList(); };
         _undoTimer.Tick += (_, _) => HideUndo();
         _listScroll.KeyDown += OnListKeyDown;
         Loaded += (_, _) => EventBus.Shared.OnMeetingInsightsChanged += OnInsightsChanged;
@@ -106,6 +106,28 @@ public sealed class MeetingsPage : UserControl
         Select(visible.FirstOrDefault(item => item.Id == keep) ?? visible.FirstOrDefault());
     }
 
+    /// <summary>Full-text hits for the current query (macOS SessionHistoryView.searchHits).</summary>
+    private Dictionary<Guid, uniffi.meeting_flow_core.MeetingSearchHit> _searchHits = [];
+
+    private void RefreshSearchHits()
+    {
+        var query = _search.Text ?? string.Empty;
+        if (query.Trim().Length == 0) { _searchHits = []; return; }
+        try
+        {
+            MeetingSearchService.Shared.Refresh(_items.Select(item => item.Session).ToList());
+            _searchHits = MeetingSearchService.Shared.Search(query)
+                .Where(hit => Guid.TryParse(hit.meetingId, out _))
+                .GroupBy(hit => Guid.Parse(hit.meetingId))
+                .ToDictionary(group => group.Key, group => group.First());
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Warning($"Meeting search failed: {ex.Message}");
+            _searchHits = [];
+        }
+    }
+
     private List<SessionHistoryItem> VisibleItems()
     {
         var query = (_search.Text ?? string.Empty).Trim();
@@ -117,7 +139,8 @@ public sealed class MeetingsPage : UserControl
             })
             .Where(item => query.Length == 0
                 || item.DisplayTitle.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || (item.ProfileName ?? string.Empty).Contains(query, StringComparison.OrdinalIgnoreCase))
+                || (item.ProfileName ?? string.Empty).Contains(query, StringComparison.OrdinalIgnoreCase)
+                || _searchHits.ContainsKey(item.Id))
             .ToList();
     }
 
@@ -188,7 +211,7 @@ public sealed class MeetingsPage : UserControl
             var query = (_search.Text ?? string.Empty).Trim();
             _list.Children.Add(EmptyState("ph:magnifying-glass",
                 query.Length == 0 ? $"Nothing in {_scope.ToString().ToLowerInvariant()}" : $"No match for “{query}”",
-                "Search looks at meeting titles and profile names.", "Show all meetings", () => { _search.Text = string.Empty; _scope = Scope.All; RebuildList(); }));
+                "Search looks at titles, notes and everything that was said.", "Show all meetings", () => { _search.Text = string.Empty; _scope = Scope.All; RebuildList(); }));
             return;
         }
         foreach (var (title, items) in HistoryFormat.Group(visible, DateTime.Now))
@@ -238,6 +261,12 @@ public sealed class MeetingsPage : UserControl
         var title = Label(item.DisplayTitle, 13, bold: true); title.MaxLines = 2;
         text.Children.Add(title);
         text.Children.Add(Label(item.RowMetaText, 11, "TextSecondary", wrap: false));
+        if (_searchHits.TryGetValue(item.Id, out var hit) && hit.field != uniffi.meeting_flow_core.MeetingSearchField.Title)
+        {
+            var match = Label(MeetingSearchService.Snippet(hit), 11, "TextSecondary");
+            match.MaxLines = 2;
+            text.Children.Add(match);
+        }
         Grid.SetColumn(text, 1); grid.Children.Add(text);
 
         if (item.HasNotes)

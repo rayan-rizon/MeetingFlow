@@ -253,6 +253,21 @@ public sealed partial class App : Application
     // ── Meeting Session ─────────────────────────────────────────
     public Task RetryOfflineModelAsync() => EnsureSession().RetryOfflineModelAsync();
 
+    private MeetingDetectionService? _meetingDetection;
+
+    /// <summary>Under the control bar when the overlay is up; a floating card otherwise.</summary>
+    private void ShowCallPrompt(uniffi.meeting_flow_core.DetectedMeeting meeting)
+    {
+        void Start()
+        {
+            _meetingDetection?.Answered();
+            EventBus.Shared.PublishCalendarMeetingStartRequested();
+        }
+        void NotNow() => _meetingDetection?.Answered();
+        if (_overlayWindow?.AppWindow?.IsVisible == true) CallDetectionCenter.Shared.Present(meeting, Start, NotNow);
+        else Views.MeetingDetectedPromptWindow.Show(meeting, Start, NotNow);
+    }
+
     private MeetingSessionService EnsureSession()
     {
         if (_session is not null) return _session;
@@ -389,6 +404,23 @@ public sealed partial class App : Application
                 try { await StartCalendarMeetingAsync(); }
                 catch (Exception ex) { AppLogger.Core.Error("Calendar start failed", ex); }
             });
+
+        // A call starting offers to start Meeting Flow; a running meeting closes the
+        // microphone lane while the user is muted in the call (macOS MeetingDetectionService).
+        _meetingDetection = new MeetingDetectionService(
+            meetingRunning: () => _session?.IsRunning == true,
+            speakerLaneRunning: () => _session?.IsSystemAudioCapturing == true,
+            setMicMuted: muted => _session?.SetMicrophoneMutedInCall(muted),
+            showPrompt: meeting => _dispatcherQueue?.TryEnqueue(() => ShowCallPrompt(meeting)),
+            hidePrompt: () => _dispatcherQueue?.TryEnqueue(() =>
+            {
+                CallDetectionCenter.Shared.Clear();
+                Views.MeetingDetectedPromptWindow.Dismiss();
+            }));
+        _meetingDetection.Start();
+
+        // Follow-up emails draft through the session's metered ai-proxy call.
+        FollowUpEmailService.Shared.Generate = (prompt, token) => EnsureSession().GenerateFollowUpEmailAsync(prompt, token);
 
         // Wire manual screen capture (hotkey / overlay button) to the capture pipeline.
         EventBus.Shared.OnMeetingPauseRequested += () =>

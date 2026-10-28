@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import MeetingFlowCore
 
 // MARK: - SessionHistoryView
 
@@ -15,6 +16,9 @@ struct SessionHistoryView: View {
     @State private var selectedSession: InterviewSession?
     @State private var isLoadingSelection = false
     @State private var searchQuery = ""
+    /// Full-text hits for the current query (transcripts and notes).
+    @State private var searchHits: [UUID: MeetingSearchHit] = [:]
+    @ObservedObject private var search = MeetingSearchService.shared
     @State private var scope: HistoryScope = .all
     /// The meeting just deleted, while its Undo is on screen.
     @State private var undoable: SessionSummary?
@@ -48,6 +52,7 @@ struct SessionHistoryView: View {
                 trimmedQuery.isEmpty
                     || summary.displayTitle.localizedCaseInsensitiveContains(trimmedQuery)
                     || summary.profileName.localizedCaseInsensitiveContains(trimmedQuery)
+                    || searchHits[summary.id] != nil
             }
             .sorted { $0.date > $1.date }
     }
@@ -81,6 +86,23 @@ struct SessionHistoryView: View {
         .task {
             store.loadSessions()
             selectFirstIfNeeded()
+        }
+        // Debounced: the index answers instantly, but the first query decrypts
+        // every saved meeting once.
+        .task(id: searchQuery) {
+            let query = searchQuery
+            guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                searchHits = [:]
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(180))
+            guard !Task.isCancelled else { return }
+            await search.refresh(store.summaries)
+            guard !Task.isCancelled else { return }
+            searchHits = Dictionary(
+                search.search(query).compactMap { hit in UUID(uuidString: hit.meetingId).map { ($0, hit) } },
+                uniquingKeysWith: { a, _ in a }
+            )
         }
         .onChange(of: store.summaries) {
             if let id = selectedID, !store.summaries.contains(where: { $0.id == id }) {
@@ -156,7 +178,9 @@ struct SessionHistoryView: View {
                 HistoryEmptyState(
                     icon: "magnifyingglass",
                     title: trimmedQuery.isEmpty ? "Nothing in \(scope.rawValue.lowercased())" : "No match for “\(trimmedQuery)”",
-                    message: "Search looks at meeting titles and profile names.",
+                    message: search.isIndexing
+                        ? "Still reading your meetings…"
+                        : "Search looks at titles, notes and everything that was said.",
                     actionTitle: "Show all meetings",
                     action: {
                         withAnimation(.easeOut(duration: 0.18)) {
@@ -203,7 +227,7 @@ struct SessionHistoryView: View {
                                     listFocused = true
                                     select(summary)
                                 } label: {
-                                    HistoryRow(summary: summary, isSelected: selectedID == summary.id)
+                                    HistoryRow(summary: summary, isSelected: selectedID == summary.id, hit: searchHits[summary.id])
                                 }
                                 .buttonStyle(.plain)
                                 .id(summary.id)
@@ -386,6 +410,18 @@ struct HistoryDateGroup: Identifiable, Equatable {
 }
 
 enum HistoryFormat {
+    /// "Speaker · 4:12 — …the budget was approved…" for a transcript match,
+    /// the bare snippet for a notes match.
+    static func searchSnippet(_ hit: MeetingSearchHit) -> String {
+        var prefix: [String] = []
+        if let speaker = hit.speaker, !speaker.isEmpty { prefix.append(speaker) }
+        if hit.field == .transcript, let offset = hit.offsetSeconds {
+            let value = max(0, Int(offset))
+            prefix.append(String(format: "%d:%02d", value / 60, value % 60))
+        }
+        return prefix.isEmpty ? hit.snippet : prefix.joined(separator: " · ") + " — " + hit.snippet
+    }
+
     /// "14 min", "1 h 5 min", "Under 1 min"; nil when nothing was timed.
     static func duration(_ seconds: TimeInterval) -> String? {
         guard seconds > 0 else { return nil }
@@ -513,6 +549,8 @@ private struct HistorySectionHeader: View {
 private struct HistoryRow: View {
     let summary: SessionSummary
     let isSelected: Bool
+    /// Where the search matched, when it matched inside the meeting.
+    var hit: MeetingSearchHit? = nil
 
     @State private var isHovering = false
 
@@ -547,6 +585,14 @@ private struct HistoryRow: View {
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                     .foregroundStyle(Color.settingsSecondary)
                     .lineLimit(1)
+                if let hit, hit.field != .title {
+                    Text(HistoryFormat.searchSnippet(hit))
+                        .font(.system(size: 11, design: .rounded))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .accessibilityLabel("Match: \(hit.snippet)")
+                }
             }
 
             Spacer(minLength: 4)

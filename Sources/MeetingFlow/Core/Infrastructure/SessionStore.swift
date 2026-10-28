@@ -309,6 +309,29 @@ public final class SessionStore: ObservableObject {
         return loaded
     }
 
+    /// Reads a meeting for the search index without keeping it in memory:
+    /// `loadFullSession` caches every meeting it opens, and indexing reads
+    /// them all.
+    public func readSessionForIndexing(id: UUID) async -> InterviewSession? {
+        if let existing = sessions.first(where: { $0.id == id }) { return existing }
+        let fileURL = sessionsDir.appendingPathComponent("\(id.uuidString).json")
+        let expectedScopeID = currentScopeID
+        let context = Self.sessionContext(scopeID: expectedScopeID, id: id)
+        let loaded: InterviewSession? = await withCheckedContinuation { continuation in
+            persistenceQueue.async {
+                guard let payload = try? Data(contentsOf: fileURL),
+                      let opened = try? LocalDataProtection.open(payload, context: context),
+                      let session = try? JSONDecoder().decode(InterviewSession.self, from: opened.data) else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                continuation.resume(returning: session)
+            }
+        }
+        guard currentScopeID == expectedScopeID, summaries.contains(where: { $0.id == id }) else { return nil }
+        return loaded
+    }
+
     public func deleteSession(id: UUID) {
         failedWrites.removeValue(forKey: id)
         summaries.removeAll(where: { $0.id == id })

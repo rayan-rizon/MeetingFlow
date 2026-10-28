@@ -241,6 +241,20 @@ public sealed class AppPreferences : INotifyPropertyChanged
         set => Update(d => d.TranscribeMicrophone = value);
     }
 
+    /// <summary>Settings › Audio: "Ask to start when a call begins" (macOS autoDetectMeetings).</summary>
+    public bool AutoDetectMeetings
+    {
+        get => _data.AutoDetectMeetings;
+        set => Update(d => d.AutoDetectMeetings = value);
+    }
+
+    /// <summary>Settings › Audio: "Pause my mic while I'm muted" (macOS pauseMicWhenMuted).</summary>
+    public bool PauseMicWhenMuted
+    {
+        get => _data.PauseMicWhenMuted;
+        set => Update(d => d.PauseMicWhenMuted = value);
+    }
+
     public bool AnswerReadyChime
     {
         get => _data.AnswerReadyChime;
@@ -585,6 +599,8 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public bool HighlightKeyLines { get; set; } = true;
         public bool AvoidBluetoothMicrophone { get; set; } = true;
         public bool TranscribeMicrophone { get; set; } = true;
+        public bool AutoDetectMeetings { get; set; } = true;
+        public bool PauseMicWhenMuted { get; set; } = true;
         public string ReplyMode { get; set; } = "questions";
         public bool AnswerAfterPause { get; set; }
         public double AnswerPauseSeconds { get; set; } = 3;

@@ -1201,6 +1201,77 @@
                             </Grid>
                         </Border>
 
+                        <!-- ═══ CALL DETECTED BANNER (macOS CallDetectedBanner) ═══ -->
+                        <Border Grid.Row="0"
+                                x:Name="CallBanner"
+                                Visibility="{Binding ShowCallBanner, Converter={StaticResource BoolToVisibilityConverter}}"
+                                CornerRadius="14"
+                                Padding="10,6,6,6"
+                                Margin="0,0,0,4"
+                                Background="#1AFFFFFF"
+                                BorderThickness="0.75">
+                            <Border.BorderBrush>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#47FFFFFF" Offset="0"/>
+                                    <GradientStop Color="#0DFFFFFF" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Border.BorderBrush>
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid Width="26" Height="26" VerticalAlignment="Center">
+                                    <!-- The call app's real icon; Meet in a browser gets a plain Meet-green tile. -->
+                                    <Image Source="{Binding CallIcon}" Stretch="Uniform"
+                                           Visibility="{Binding HasCallIcon, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                    <Border CornerRadius="7" Background="#FF008A7A"
+                                            Visibility="{Binding ShowCallTile, Converter={StaticResource BoolToVisibilityConverter}}">
+                                        <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE714;" FontSize="11"
+                                                  Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <Ellipse Width="8" Height="8" Margin="0,0,-3,-3" Fill="#FF34C759" Stroke="#FF292929" StrokeThickness="1.5"
+                                             HorizontalAlignment="Right" VerticalAlignment="Bottom"/>
+                                </Grid>
+                                <StackPanel Grid.Column="1" Spacing="0" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding CallTitle}" Foreground="{StaticResource TextPrimary}" FontSize="12.5" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding CallDetail}" Foreground="{StaticResource TextDimmed}" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                                <Button Grid.Column="2"
+                                        Command="{Binding StartCallCommand}"
+                                        AutomationProperties.Name="Start Meeting Flow for this call"
+                                        Background="{StaticResource AccentOrange}"
+                                        Foreground="White"
+                                        FontWeight="SemiBold"
+                                        FontSize="12"
+                                        BorderThickness="0"
+                                        CornerRadius="14"
+                                        Padding="14,6"
+                                        VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE768;" FontSize="9"
+                                                  Foreground="White" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Start" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Grid.Column="3"
+                                        Command="{Binding DismissCallCommand}"
+                                        AutomationProperties.Name="Not now"
+                                        ToolTipService.ToolTip="Not now"
+                                        Background="#1AFFFFFF"
+                                        BorderBrush="#26FFFFFF"
+                                        BorderThickness="0.5"
+                                        CornerRadius="12"
+                                        Width="24" Height="24" Padding="0"
+                                        VerticalAlignment="Center">
+                                    <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE711;" FontSize="9"
+                                              Foreground="{StaticResource TextDimmed}"/>
+                                </Button>
+                            </Grid>
+                        </Border>
+
                         <!-- ═══ CALENDAR REMINDER BANNER (lowest priority) ═══ -->
                         <Border Grid.Row="0"
                                 x:Name="ReminderBanner"

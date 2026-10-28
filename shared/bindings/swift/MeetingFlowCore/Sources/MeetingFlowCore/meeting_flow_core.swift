@@ -1334,6 +1334,546 @@ public func FfiConverterTypeDeadLetterQueue_lower(_ value: DeadLetterQueue) -> U
 
 
 /**
+ * Decides when to ask. One prompt per call: answering it, ignoring it until it
+ * times out, or starting Meeting Flow some other way all count as the answer
+ * until the call has been gone for `call_gap_ms`.
+ */
+public protocol MeetingPromptPolicyProtocol : AnyObject {
+    
+    /**
+     * The user answered (Start or Not now). The call will not prompt again.
+     */
+    func answered() 
+    
+    /**
+     * Feed one sample. `meeting_flow_active` is true while a Meeting Flow
+     * session is running; `enabled` is the user's setting.
+     */
+    func observe(detection: DetectedMeeting?, nowMs: UInt64, meetingFlowActive: Bool, enabled: Bool)  -> MeetingPromptDecision
+    
+}
+
+/**
+ * Decides when to ask. One prompt per call: answering it, ignoring it until it
+ * times out, or starting Meeting Flow some other way all count as the answer
+ * until the call has been gone for `call_gap_ms`.
+ */
+open class MeetingPromptPolicy:
+    MeetingPromptPolicyProtocol {
+    fileprivate let pointer: UnsafeMutableRawPointer!
+
+    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoPointer {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
+        self.pointer = pointer
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noPointer: NoPointer) {
+        self.pointer = nil
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
+        return try! rustCall { uniffi_meeting_flow_core_fn_clone_meetingpromptpolicy(self.pointer, $0) }
+    }
+public convenience init(timing: MeetingPromptTiming) {
+    let pointer =
+        try! rustCall() {
+    uniffi_meeting_flow_core_fn_constructor_meetingpromptpolicy_new(
+        FfiConverterTypeMeetingPromptTiming.lower(timing),$0
+    )
+}
+    self.init(unsafeFromRawPointer: pointer)
+}
+
+    deinit {
+        guard let pointer = pointer else {
+            return
+        }
+
+        try! rustCall { uniffi_meeting_flow_core_fn_free_meetingpromptpolicy(pointer, $0) }
+    }
+
+    
+
+    
+    /**
+     * The user answered (Start or Not now). The call will not prompt again.
+     */
+open func answered() {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_meetingpromptpolicy_answered(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+    /**
+     * Feed one sample. `meeting_flow_active` is true while a Meeting Flow
+     * session is running; `enabled` is the user's setting.
+     */
+open func observe(detection: DetectedMeeting?, nowMs: UInt64, meetingFlowActive: Bool, enabled: Bool) -> MeetingPromptDecision {
+    return try!  FfiConverterTypeMeetingPromptDecision.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_meetingpromptpolicy_observe(self.uniffiClonePointer(),
+        FfiConverterOptionTypeDetectedMeeting.lower(detection),
+        FfiConverterUInt64.lower(nowMs),
+        FfiConverterBool.lower(meetingFlowActive),
+        FfiConverterBool.lower(enabled),$0
+    )
+})
+}
+    
+
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMeetingPromptPolicy: FfiConverter {
+
+    typealias FfiType = UnsafeMutableRawPointer
+    typealias SwiftType = MeetingPromptPolicy
+
+    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> MeetingPromptPolicy {
+        return MeetingPromptPolicy(unsafeFromRawPointer: pointer)
+    }
+
+    public static func lower(_ value: MeetingPromptPolicy) -> UnsafeMutableRawPointer {
+        return value.uniffiClonePointer()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MeetingPromptPolicy {
+        let v: UInt64 = try readInt(&buf)
+        // The Rust code won't compile if a pointer won't fit in a UInt64.
+        // We have to go via `UInt` because that's the thing that's the size of a pointer.
+        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
+        if (ptr == nil) {
+            throw UniffiInternalError.unexpectedNullPointer
+        }
+        return try lift(ptr!)
+    }
+
+    public static func write(_ value: MeetingPromptPolicy, into buf: inout [UInt8]) {
+        // This fiddling is because `Int` is the thing that's the same size as a pointer.
+        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
+        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+    }
+}
+
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeetingPromptPolicy_lift(_ pointer: UnsafeMutableRawPointer) throws -> MeetingPromptPolicy {
+    return try FfiConverterTypeMeetingPromptPolicy.lift(pointer)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeetingPromptPolicy_lower(_ value: MeetingPromptPolicy) -> UnsafeMutableRawPointer {
+    return FfiConverterTypeMeetingPromptPolicy.lower(value)
+}
+
+
+
+
+/**
+ * An in-memory index over the user's meetings.
+ */
+public protocol MeetingSearchIndexProtocol : AnyObject {
+    
+    func clear() 
+    
+    func contains(meetingId: String)  -> Bool
+    
+    func meetingCount()  -> UInt32
+    
+    func remove(meetingId: String) 
+    
+    /**
+     * Meetings that contain every word of `query`, best first.
+     */
+    func search(query: String, limit: UInt32)  -> [MeetingSearchHit]
+    
+    /**
+     * Add a meeting, replacing any earlier copy with the same id.
+     */
+    func upsert(document: MeetingSearchDocument) 
+    
+}
+
+/**
+ * An in-memory index over the user's meetings.
+ */
+open class MeetingSearchIndex:
+    MeetingSearchIndexProtocol {
+    fileprivate let pointer: UnsafeMutableRawPointer!
+
+    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoPointer {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
+        self.pointer = pointer
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noPointer: NoPointer) {
+        self.pointer = nil
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
+        return try! rustCall { uniffi_meeting_flow_core_fn_clone_meetingsearchindex(self.pointer, $0) }
+    }
+public convenience init() {
+    let pointer =
+        try! rustCall() {
+    uniffi_meeting_flow_core_fn_constructor_meetingsearchindex_new($0
+    )
+}
+    self.init(unsafeFromRawPointer: pointer)
+}
+
+    deinit {
+        guard let pointer = pointer else {
+            return
+        }
+
+        try! rustCall { uniffi_meeting_flow_core_fn_free_meetingsearchindex(pointer, $0) }
+    }
+
+    
+
+    
+open func clear() {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_meetingsearchindex_clear(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+open func contains(meetingId: String) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_meetingsearchindex_contains(self.uniffiClonePointer(),
+        FfiConverterString.lower(meetingId),$0
+    )
+})
+}
+    
+open func meetingCount() -> UInt32 {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_meetingsearchindex_meeting_count(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+open func remove(meetingId: String) {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_meetingsearchindex_remove(self.uniffiClonePointer(),
+        FfiConverterString.lower(meetingId),$0
+    )
+}
+}
+    
+    /**
+     * Meetings that contain every word of `query`, best first.
+     */
+open func search(query: String, limit: UInt32) -> [MeetingSearchHit] {
+    return try!  FfiConverterSequenceTypeMeetingSearchHit.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_meetingsearchindex_search(self.uniffiClonePointer(),
+        FfiConverterString.lower(query),
+        FfiConverterUInt32.lower(limit),$0
+    )
+})
+}
+    
+    /**
+     * Add a meeting, replacing any earlier copy with the same id.
+     */
+open func upsert(document: MeetingSearchDocument) {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_meetingsearchindex_upsert(self.uniffiClonePointer(),
+        FfiConverterTypeMeetingSearchDocument.lower(document),$0
+    )
+}
+}
+    
+
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMeetingSearchIndex: FfiConverter {
+
+    typealias FfiType = UnsafeMutableRawPointer
+    typealias SwiftType = MeetingSearchIndex
+
+    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> MeetingSearchIndex {
+        return MeetingSearchIndex(unsafeFromRawPointer: pointer)
+    }
+
+    public static func lower(_ value: MeetingSearchIndex) -> UnsafeMutableRawPointer {
+        return value.uniffiClonePointer()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MeetingSearchIndex {
+        let v: UInt64 = try readInt(&buf)
+        // The Rust code won't compile if a pointer won't fit in a UInt64.
+        // We have to go via `UInt` because that's the thing that's the size of a pointer.
+        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
+        if (ptr == nil) {
+            throw UniffiInternalError.unexpectedNullPointer
+        }
+        return try lift(ptr!)
+    }
+
+    public static func write(_ value: MeetingSearchIndex, into buf: inout [UInt8]) {
+        // This fiddling is because `Int` is the thing that's the same size as a pointer.
+        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
+        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+    }
+}
+
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeetingSearchIndex_lift(_ pointer: UnsafeMutableRawPointer) throws -> MeetingSearchIndex {
+    return try FfiConverterTypeMeetingSearchIndex.lift(pointer)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeetingSearchIndex_lower(_ value: MeetingSearchIndex) -> UnsafeMutableRawPointer {
+    return FfiConverterTypeMeetingSearchIndex.lower(value)
+}
+
+
+
+
+/**
+ * Decides whether the microphone lane should be paused right now.
+ */
+public protocol MicMuteGateProtocol : AnyObject {
+    
+    /**
+     * Whether the lane is paused at `now_ms`. Stale observations fail open,
+     * so a detector that stops reporting can never leave the lane closed.
+     */
+    func isPaused(nowMs: UInt64)  -> Bool
+    
+    /**
+     * Feed one sample and get whether the microphone lane should be paused.
+     *
+     * - `call_state`: what the call app's mute control says.
+     * - `system_muted`: the OS input device is muted (reliable when true).
+     * - `speaker_lane_running`: the other side of the call is being captured.
+     * An in-app mute pauses the microphone only then: without a speaker
+     * lane the microphone is the whole meeting, and a misread would leave
+     * the transcript empty.
+     */
+    func observe(callState: CallMuteState, systemMuted: Bool, speakerLaneRunning: Bool, nowMs: UInt64)  -> Bool
+    
+    func reset() 
+    
+}
+
+/**
+ * Decides whether the microphone lane should be paused right now.
+ */
+open class MicMuteGate:
+    MicMuteGateProtocol {
+    fileprivate let pointer: UnsafeMutableRawPointer!
+
+    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoPointer {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
+        self.pointer = pointer
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noPointer: NoPointer) {
+        self.pointer = nil
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
+        return try! rustCall { uniffi_meeting_flow_core_fn_clone_micmutegate(self.pointer, $0) }
+    }
+public convenience init(timing: MicMuteGateTiming) {
+    let pointer =
+        try! rustCall() {
+    uniffi_meeting_flow_core_fn_constructor_micmutegate_new(
+        FfiConverterTypeMicMuteGateTiming.lower(timing),$0
+    )
+}
+    self.init(unsafeFromRawPointer: pointer)
+}
+
+    deinit {
+        guard let pointer = pointer else {
+            return
+        }
+
+        try! rustCall { uniffi_meeting_flow_core_fn_free_micmutegate(pointer, $0) }
+    }
+
+    
+
+    
+    /**
+     * Whether the lane is paused at `now_ms`. Stale observations fail open,
+     * so a detector that stops reporting can never leave the lane closed.
+     */
+open func isPaused(nowMs: UInt64) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_micmutegate_is_paused(self.uniffiClonePointer(),
+        FfiConverterUInt64.lower(nowMs),$0
+    )
+})
+}
+    
+    /**
+     * Feed one sample and get whether the microphone lane should be paused.
+     *
+     * - `call_state`: what the call app's mute control says.
+     * - `system_muted`: the OS input device is muted (reliable when true).
+     * - `speaker_lane_running`: the other side of the call is being captured.
+     * An in-app mute pauses the microphone only then: without a speaker
+     * lane the microphone is the whole meeting, and a misread would leave
+     * the transcript empty.
+     */
+open func observe(callState: CallMuteState, systemMuted: Bool, speakerLaneRunning: Bool, nowMs: UInt64) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_micmutegate_observe(self.uniffiClonePointer(),
+        FfiConverterTypeCallMuteState.lower(callState),
+        FfiConverterBool.lower(systemMuted),
+        FfiConverterBool.lower(speakerLaneRunning),
+        FfiConverterUInt64.lower(nowMs),$0
+    )
+})
+}
+    
+open func reset() {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_micmutegate_reset(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMicMuteGate: FfiConverter {
+
+    typealias FfiType = UnsafeMutableRawPointer
+    typealias SwiftType = MicMuteGate
+
+    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> MicMuteGate {
+        return MicMuteGate(unsafeFromRawPointer: pointer)
+    }
+
+    public static func lower(_ value: MicMuteGate) -> UnsafeMutableRawPointer {
+        return value.uniffiClonePointer()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MicMuteGate {
+        let v: UInt64 = try readInt(&buf)
+        // The Rust code won't compile if a pointer won't fit in a UInt64.
+        // We have to go via `UInt` because that's the thing that's the size of a pointer.
+        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
+        if (ptr == nil) {
+            throw UniffiInternalError.unexpectedNullPointer
+        }
+        return try lift(ptr!)
+    }
+
+    public static func write(_ value: MicMuteGate, into buf: inout [UInt8]) {
+        // This fiddling is because `Int` is the thing that's the same size as a pointer.
+        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
+        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+    }
+}
+
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMicMuteGate_lift(_ pointer: UnsafeMutableRawPointer) throws -> MicMuteGate {
+    return try FfiConverterTypeMicMuteGate.lift(pointer)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMicMuteGate_lower(_ value: MicMuteGate) -> UnsafeMutableRawPointer {
+    return FfiConverterTypeMicMuteGate.lower(value)
+}
+
+
+
+
+/**
  * Burst-protection rate limiter (thread-safe; no OS dependencies).
  */
 public protocol RateLimitManagerProtocol : AnyObject {
@@ -4541,6 +5081,108 @@ public func FfiConverterTypeDeadLetterEntry_lower(_ value: DeadLetterEntry) -> R
 }
 
 
+public struct DetectedMeeting {
+    public var platform: MeetingPlatform
+    public var surface: MeetingSurface
+    public var confidence: DetectionConfidence
+    /**
+     * Short, user-facing name: "Zoom", "Google Meet".
+     */
+    public var displayName: String
+    /**
+     * Which signal decided it, for logs.
+     */
+    public var evidence: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(platform: MeetingPlatform, surface: MeetingSurface, confidence: DetectionConfidence, 
+        /**
+         * Short, user-facing name: "Zoom", "Google Meet".
+         */displayName: String, 
+        /**
+         * Which signal decided it, for logs.
+         */evidence: String) {
+        self.platform = platform
+        self.surface = surface
+        self.confidence = confidence
+        self.displayName = displayName
+        self.evidence = evidence
+    }
+}
+
+
+
+extension DetectedMeeting: Equatable, Hashable {
+    public static func ==(lhs: DetectedMeeting, rhs: DetectedMeeting) -> Bool {
+        if lhs.platform != rhs.platform {
+            return false
+        }
+        if lhs.surface != rhs.surface {
+            return false
+        }
+        if lhs.confidence != rhs.confidence {
+            return false
+        }
+        if lhs.displayName != rhs.displayName {
+            return false
+        }
+        if lhs.evidence != rhs.evidence {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(platform)
+        hasher.combine(surface)
+        hasher.combine(confidence)
+        hasher.combine(displayName)
+        hasher.combine(evidence)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDetectedMeeting: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DetectedMeeting {
+        return
+            try DetectedMeeting(
+                platform: FfiConverterTypeMeetingPlatform.read(from: &buf), 
+                surface: FfiConverterTypeMeetingSurface.read(from: &buf), 
+                confidence: FfiConverterTypeDetectionConfidence.read(from: &buf), 
+                displayName: FfiConverterString.read(from: &buf), 
+                evidence: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DetectedMeeting, into buf: inout [UInt8]) {
+        FfiConverterTypeMeetingPlatform.write(value.platform, into: &buf)
+        FfiConverterTypeMeetingSurface.write(value.surface, into: &buf)
+        FfiConverterTypeDetectionConfidence.write(value.confidence, into: &buf)
+        FfiConverterString.write(value.displayName, into: &buf)
+        FfiConverterString.write(value.evidence, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDetectedMeeting_lift(_ buf: RustBuffer) throws -> DetectedMeeting {
+    return try FfiConverterTypeDetectedMeeting.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDetectedMeeting_lower(_ value: DetectedMeeting) -> RustBuffer {
+    return FfiConverterTypeDetectedMeeting.lower(value)
+}
+
+
 public struct DiagramEdge {
     public var from: String
     public var to: String
@@ -4773,6 +5415,162 @@ public func FfiConverterTypeDiagramNode_lower(_ value: DiagramNode) -> RustBuffe
 }
 
 
+public struct ExportActionItem {
+    public var text: String
+    public var owner: String
+    public var due: String
+    public var completed: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(text: String, owner: String, due: String, completed: Bool) {
+        self.text = text
+        self.owner = owner
+        self.due = due
+        self.completed = completed
+    }
+}
+
+
+
+extension ExportActionItem: Equatable, Hashable {
+    public static func ==(lhs: ExportActionItem, rhs: ExportActionItem) -> Bool {
+        if lhs.text != rhs.text {
+            return false
+        }
+        if lhs.owner != rhs.owner {
+            return false
+        }
+        if lhs.due != rhs.due {
+            return false
+        }
+        if lhs.completed != rhs.completed {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(text)
+        hasher.combine(owner)
+        hasher.combine(due)
+        hasher.combine(completed)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeExportActionItem: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ExportActionItem {
+        return
+            try ExportActionItem(
+                text: FfiConverterString.read(from: &buf), 
+                owner: FfiConverterString.read(from: &buf), 
+                due: FfiConverterString.read(from: &buf), 
+                completed: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ExportActionItem, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterString.write(value.owner, into: &buf)
+        FfiConverterString.write(value.due, into: &buf)
+        FfiConverterBool.write(value.completed, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeExportActionItem_lift(_ buf: RustBuffer) throws -> ExportActionItem {
+    return try FfiConverterTypeExportActionItem.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeExportActionItem_lower(_ value: ExportActionItem) -> RustBuffer {
+    return FfiConverterTypeExportActionItem.lower(value)
+}
+
+
+public struct FollowUpActionLine {
+    public var text: String
+    public var owner: String
+    public var due: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(text: String, owner: String, due: String) {
+        self.text = text
+        self.owner = owner
+        self.due = due
+    }
+}
+
+
+
+extension FollowUpActionLine: Equatable, Hashable {
+    public static func ==(lhs: FollowUpActionLine, rhs: FollowUpActionLine) -> Bool {
+        if lhs.text != rhs.text {
+            return false
+        }
+        if lhs.owner != rhs.owner {
+            return false
+        }
+        if lhs.due != rhs.due {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(text)
+        hasher.combine(owner)
+        hasher.combine(due)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFollowUpActionLine: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FollowUpActionLine {
+        return
+            try FollowUpActionLine(
+                text: FfiConverterString.read(from: &buf), 
+                owner: FfiConverterString.read(from: &buf), 
+                due: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FollowUpActionLine, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterString.write(value.owner, into: &buf)
+        FfiConverterString.write(value.due, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFollowUpActionLine_lift(_ buf: RustBuffer) throws -> FollowUpActionLine {
+    return try FfiConverterTypeFollowUpActionLine.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFollowUpActionLine_lower(_ value: FollowUpActionLine) -> RustBuffer {
+    return FfiConverterTypeFollowUpActionLine.lower(value)
+}
+
+
 public struct FollowUpContextSnapshot {
     public var recentTurns: [ConversationTurn]
     public var focusTurn: ConversationTurn?
@@ -4876,6 +5674,198 @@ public func FfiConverterTypeFollowUpContextSnapshot_lift(_ buf: RustBuffer) thro
 #endif
 public func FfiConverterTypeFollowUpContextSnapshot_lower(_ value: FollowUpContextSnapshot) -> RustBuffer {
     return FfiConverterTypeFollowUpContextSnapshot.lower(value)
+}
+
+
+public struct FollowUpEmailDraft {
+    public var subject: String
+    public var body: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(subject: String, body: String) {
+        self.subject = subject
+        self.body = body
+    }
+}
+
+
+
+extension FollowUpEmailDraft: Equatable, Hashable {
+    public static func ==(lhs: FollowUpEmailDraft, rhs: FollowUpEmailDraft) -> Bool {
+        if lhs.subject != rhs.subject {
+            return false
+        }
+        if lhs.body != rhs.body {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(subject)
+        hasher.combine(body)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFollowUpEmailDraft: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FollowUpEmailDraft {
+        return
+            try FollowUpEmailDraft(
+                subject: FfiConverterString.read(from: &buf), 
+                body: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FollowUpEmailDraft, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.subject, into: &buf)
+        FfiConverterString.write(value.body, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFollowUpEmailDraft_lift(_ buf: RustBuffer) throws -> FollowUpEmailDraft {
+    return try FfiConverterTypeFollowUpEmailDraft.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFollowUpEmailDraft_lower(_ value: FollowUpEmailDraft) -> RustBuffer {
+    return FfiConverterTypeFollowUpEmailDraft.lower(value)
+}
+
+
+public struct FollowUpEmailInput {
+    public var meetingTitle: String
+    public var summary: [String]
+    public var decisions: [String]
+    public var actions: [FollowUpActionLine]
+    public var openQuestions: [String]
+    /**
+     * BCP-47-ish language code for the email.
+     */
+    public var language: String
+    /**
+     * The user's name, when known, for the signature.
+     */
+    public var senderName: String
+    public var style: WritingStyleProfile
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(meetingTitle: String, summary: [String], decisions: [String], actions: [FollowUpActionLine], openQuestions: [String], 
+        /**
+         * BCP-47-ish language code for the email.
+         */language: String, 
+        /**
+         * The user's name, when known, for the signature.
+         */senderName: String, style: WritingStyleProfile) {
+        self.meetingTitle = meetingTitle
+        self.summary = summary
+        self.decisions = decisions
+        self.actions = actions
+        self.openQuestions = openQuestions
+        self.language = language
+        self.senderName = senderName
+        self.style = style
+    }
+}
+
+
+
+extension FollowUpEmailInput: Equatable, Hashable {
+    public static func ==(lhs: FollowUpEmailInput, rhs: FollowUpEmailInput) -> Bool {
+        if lhs.meetingTitle != rhs.meetingTitle {
+            return false
+        }
+        if lhs.summary != rhs.summary {
+            return false
+        }
+        if lhs.decisions != rhs.decisions {
+            return false
+        }
+        if lhs.actions != rhs.actions {
+            return false
+        }
+        if lhs.openQuestions != rhs.openQuestions {
+            return false
+        }
+        if lhs.language != rhs.language {
+            return false
+        }
+        if lhs.senderName != rhs.senderName {
+            return false
+        }
+        if lhs.style != rhs.style {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(meetingTitle)
+        hasher.combine(summary)
+        hasher.combine(decisions)
+        hasher.combine(actions)
+        hasher.combine(openQuestions)
+        hasher.combine(language)
+        hasher.combine(senderName)
+        hasher.combine(style)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFollowUpEmailInput: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FollowUpEmailInput {
+        return
+            try FollowUpEmailInput(
+                meetingTitle: FfiConverterString.read(from: &buf), 
+                summary: FfiConverterSequenceString.read(from: &buf), 
+                decisions: FfiConverterSequenceString.read(from: &buf), 
+                actions: FfiConverterSequenceTypeFollowUpActionLine.read(from: &buf), 
+                openQuestions: FfiConverterSequenceString.read(from: &buf), 
+                language: FfiConverterString.read(from: &buf), 
+                senderName: FfiConverterString.read(from: &buf), 
+                style: FfiConverterTypeWritingStyleProfile.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FollowUpEmailInput, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.meetingTitle, into: &buf)
+        FfiConverterSequenceString.write(value.summary, into: &buf)
+        FfiConverterSequenceString.write(value.decisions, into: &buf)
+        FfiConverterSequenceTypeFollowUpActionLine.write(value.actions, into: &buf)
+        FfiConverterSequenceString.write(value.openQuestions, into: &buf)
+        FfiConverterString.write(value.language, into: &buf)
+        FfiConverterString.write(value.senderName, into: &buf)
+        FfiConverterTypeWritingStyleProfile.write(value.style, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFollowUpEmailInput_lift(_ buf: RustBuffer) throws -> FollowUpEmailInput {
+    return try FfiConverterTypeFollowUpEmailInput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFollowUpEmailInput_lower(_ value: FollowUpEmailInput) -> RustBuffer {
+    return FfiConverterTypeFollowUpEmailInput.lower(value)
 }
 
 
@@ -5338,6 +6328,763 @@ public func FfiConverterTypeLiveFact_lift(_ buf: RustBuffer) throws -> LiveFact 
 #endif
 public func FfiConverterTypeLiveFact_lower(_ value: LiveFact) -> RustBuffer {
     return FfiConverterTypeLiveFact.lower(value)
+}
+
+
+public struct MeetingNotesExport {
+    public var title: String
+    /**
+     * Human-readable date, already localised by the platform.
+     */
+    public var dateLabel: String
+    public var durationMinutes: UInt32
+    public var summary: [String]
+    public var decisions: [String]
+    public var actions: [ExportActionItem]
+    public var openQuestions: [String]
+    /**
+     * The approved follow-up email, if the user wrote one.
+     */
+    public var followUp: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(title: String, 
+        /**
+         * Human-readable date, already localised by the platform.
+         */dateLabel: String, durationMinutes: UInt32, summary: [String], decisions: [String], actions: [ExportActionItem], openQuestions: [String], 
+        /**
+         * The approved follow-up email, if the user wrote one.
+         */followUp: String?) {
+        self.title = title
+        self.dateLabel = dateLabel
+        self.durationMinutes = durationMinutes
+        self.summary = summary
+        self.decisions = decisions
+        self.actions = actions
+        self.openQuestions = openQuestions
+        self.followUp = followUp
+    }
+}
+
+
+
+extension MeetingNotesExport: Equatable, Hashable {
+    public static func ==(lhs: MeetingNotesExport, rhs: MeetingNotesExport) -> Bool {
+        if lhs.title != rhs.title {
+            return false
+        }
+        if lhs.dateLabel != rhs.dateLabel {
+            return false
+        }
+        if lhs.durationMinutes != rhs.durationMinutes {
+            return false
+        }
+        if lhs.summary != rhs.summary {
+            return false
+        }
+        if lhs.decisions != rhs.decisions {
+            return false
+        }
+        if lhs.actions != rhs.actions {
+            return false
+        }
+        if lhs.openQuestions != rhs.openQuestions {
+            return false
+        }
+        if lhs.followUp != rhs.followUp {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(title)
+        hasher.combine(dateLabel)
+        hasher.combine(durationMinutes)
+        hasher.combine(summary)
+        hasher.combine(decisions)
+        hasher.combine(actions)
+        hasher.combine(openQuestions)
+        hasher.combine(followUp)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMeetingNotesExport: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MeetingNotesExport {
+        return
+            try MeetingNotesExport(
+                title: FfiConverterString.read(from: &buf), 
+                dateLabel: FfiConverterString.read(from: &buf), 
+                durationMinutes: FfiConverterUInt32.read(from: &buf), 
+                summary: FfiConverterSequenceString.read(from: &buf), 
+                decisions: FfiConverterSequenceString.read(from: &buf), 
+                actions: FfiConverterSequenceTypeExportActionItem.read(from: &buf), 
+                openQuestions: FfiConverterSequenceString.read(from: &buf), 
+                followUp: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MeetingNotesExport, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.dateLabel, into: &buf)
+        FfiConverterUInt32.write(value.durationMinutes, into: &buf)
+        FfiConverterSequenceString.write(value.summary, into: &buf)
+        FfiConverterSequenceString.write(value.decisions, into: &buf)
+        FfiConverterSequenceTypeExportActionItem.write(value.actions, into: &buf)
+        FfiConverterSequenceString.write(value.openQuestions, into: &buf)
+        FfiConverterOptionString.write(value.followUp, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeetingNotesExport_lift(_ buf: RustBuffer) throws -> MeetingNotesExport {
+    return try FfiConverterTypeMeetingNotesExport.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeetingNotesExport_lower(_ value: MeetingNotesExport) -> RustBuffer {
+    return FfiConverterTypeMeetingNotesExport.lower(value)
+}
+
+
+/**
+ * Tunables, exposed so tests and platforms agree on the numbers.
+ */
+public struct MeetingPromptTiming {
+    /**
+     * A detection must hold this long before the prompt appears.
+     */
+    public var settleMs: UInt64
+    /**
+     * The prompt goes away on its own after this long.
+     */
+    public var visibleMs: UInt64
+    /**
+     * A call must be gone this long before the next one counts as new.
+     */
+    public var callGapMs: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * A detection must hold this long before the prompt appears.
+         */settleMs: UInt64, 
+        /**
+         * The prompt goes away on its own after this long.
+         */visibleMs: UInt64, 
+        /**
+         * A call must be gone this long before the next one counts as new.
+         */callGapMs: UInt64) {
+        self.settleMs = settleMs
+        self.visibleMs = visibleMs
+        self.callGapMs = callGapMs
+    }
+}
+
+
+
+extension MeetingPromptTiming: Equatable, Hashable {
+    public static func ==(lhs: MeetingPromptTiming, rhs: MeetingPromptTiming) -> Bool {
+        if lhs.settleMs != rhs.settleMs {
+            return false
+        }
+        if lhs.visibleMs != rhs.visibleMs {
+            return false
+        }
+        if lhs.callGapMs != rhs.callGapMs {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(settleMs)
+        hasher.combine(visibleMs)
+        hasher.combine(callGapMs)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMeetingPromptTiming: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MeetingPromptTiming {
+        return
+            try MeetingPromptTiming(
+                settleMs: FfiConverterUInt64.read(from: &buf), 
+                visibleMs: FfiConverterUInt64.read(from: &buf), 
+                callGapMs: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MeetingPromptTiming, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.settleMs, into: &buf)
+        FfiConverterUInt64.write(value.visibleMs, into: &buf)
+        FfiConverterUInt64.write(value.callGapMs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeetingPromptTiming_lift(_ buf: RustBuffer) throws -> MeetingPromptTiming {
+    return try FfiConverterTypeMeetingPromptTiming.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeetingPromptTiming_lower(_ value: MeetingPromptTiming) -> RustBuffer {
+    return FfiConverterTypeMeetingPromptTiming.lower(value)
+}
+
+
+public struct MeetingSearchDocument {
+    public var meetingId: String
+    public var passages: [MeetingSearchPassage]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(meetingId: String, passages: [MeetingSearchPassage]) {
+        self.meetingId = meetingId
+        self.passages = passages
+    }
+}
+
+
+
+extension MeetingSearchDocument: Equatable, Hashable {
+    public static func ==(lhs: MeetingSearchDocument, rhs: MeetingSearchDocument) -> Bool {
+        if lhs.meetingId != rhs.meetingId {
+            return false
+        }
+        if lhs.passages != rhs.passages {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(meetingId)
+        hasher.combine(passages)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMeetingSearchDocument: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MeetingSearchDocument {
+        return
+            try MeetingSearchDocument(
+                meetingId: FfiConverterString.read(from: &buf), 
+                passages: FfiConverterSequenceTypeMeetingSearchPassage.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MeetingSearchDocument, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.meetingId, into: &buf)
+        FfiConverterSequenceTypeMeetingSearchPassage.write(value.passages, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeetingSearchDocument_lift(_ buf: RustBuffer) throws -> MeetingSearchDocument {
+    return try FfiConverterTypeMeetingSearchDocument.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeetingSearchDocument_lower(_ value: MeetingSearchDocument) -> RustBuffer {
+    return FfiConverterTypeMeetingSearchDocument.lower(value)
+}
+
+
+public struct MeetingSearchHit {
+    public var meetingId: String
+    public var score: Double
+    public var field: MeetingSearchField
+    /**
+     * The best passage, cut around the first match, with "…" where cut.
+     */
+    public var snippet: String
+    public var speaker: String?
+    public var offsetSeconds: Double?
+    /**
+     * How many passages in this meeting matched.
+     */
+    public var matchCount: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(meetingId: String, score: Double, field: MeetingSearchField, 
+        /**
+         * The best passage, cut around the first match, with "…" where cut.
+         */snippet: String, speaker: String?, offsetSeconds: Double?, 
+        /**
+         * How many passages in this meeting matched.
+         */matchCount: UInt32) {
+        self.meetingId = meetingId
+        self.score = score
+        self.field = field
+        self.snippet = snippet
+        self.speaker = speaker
+        self.offsetSeconds = offsetSeconds
+        self.matchCount = matchCount
+    }
+}
+
+
+
+extension MeetingSearchHit: Equatable, Hashable {
+    public static func ==(lhs: MeetingSearchHit, rhs: MeetingSearchHit) -> Bool {
+        if lhs.meetingId != rhs.meetingId {
+            return false
+        }
+        if lhs.score != rhs.score {
+            return false
+        }
+        if lhs.field != rhs.field {
+            return false
+        }
+        if lhs.snippet != rhs.snippet {
+            return false
+        }
+        if lhs.speaker != rhs.speaker {
+            return false
+        }
+        if lhs.offsetSeconds != rhs.offsetSeconds {
+            return false
+        }
+        if lhs.matchCount != rhs.matchCount {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(meetingId)
+        hasher.combine(score)
+        hasher.combine(field)
+        hasher.combine(snippet)
+        hasher.combine(speaker)
+        hasher.combine(offsetSeconds)
+        hasher.combine(matchCount)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMeetingSearchHit: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MeetingSearchHit {
+        return
+            try MeetingSearchHit(
+                meetingId: FfiConverterString.read(from: &buf), 
+                score: FfiConverterDouble.read(from: &buf), 
+                field: FfiConverterTypeMeetingSearchField.read(from: &buf), 
+                snippet: FfiConverterString.read(from: &buf), 
+                speaker: FfiConverterOptionString.read(from: &buf), 
+                offsetSeconds: FfiConverterOptionDouble.read(from: &buf), 
+                matchCount: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MeetingSearchHit, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.meetingId, into: &buf)
+        FfiConverterDouble.write(value.score, into: &buf)
+        FfiConverterTypeMeetingSearchField.write(value.field, into: &buf)
+        FfiConverterString.write(value.snippet, into: &buf)
+        FfiConverterOptionString.write(value.speaker, into: &buf)
+        FfiConverterOptionDouble.write(value.offsetSeconds, into: &buf)
+        FfiConverterUInt32.write(value.matchCount, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeetingSearchHit_lift(_ buf: RustBuffer) throws -> MeetingSearchHit {
+    return try FfiConverterTypeMeetingSearchHit.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeetingSearchHit_lower(_ value: MeetingSearchHit) -> RustBuffer {
+    return FfiConverterTypeMeetingSearchHit.lower(value)
+}
+
+
+public struct MeetingSearchPassage {
+    public var field: MeetingSearchField
+    public var text: String
+    /**
+     * Who said it, for transcript turns.
+     */
+    public var speaker: String?
+    /**
+     * Seconds from the start of the meeting, for transcript turns.
+     */
+    public var offsetSeconds: Double?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(field: MeetingSearchField, text: String, 
+        /**
+         * Who said it, for transcript turns.
+         */speaker: String?, 
+        /**
+         * Seconds from the start of the meeting, for transcript turns.
+         */offsetSeconds: Double?) {
+        self.field = field
+        self.text = text
+        self.speaker = speaker
+        self.offsetSeconds = offsetSeconds
+    }
+}
+
+
+
+extension MeetingSearchPassage: Equatable, Hashable {
+    public static func ==(lhs: MeetingSearchPassage, rhs: MeetingSearchPassage) -> Bool {
+        if lhs.field != rhs.field {
+            return false
+        }
+        if lhs.text != rhs.text {
+            return false
+        }
+        if lhs.speaker != rhs.speaker {
+            return false
+        }
+        if lhs.offsetSeconds != rhs.offsetSeconds {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(field)
+        hasher.combine(text)
+        hasher.combine(speaker)
+        hasher.combine(offsetSeconds)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMeetingSearchPassage: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MeetingSearchPassage {
+        return
+            try MeetingSearchPassage(
+                field: FfiConverterTypeMeetingSearchField.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf), 
+                speaker: FfiConverterOptionString.read(from: &buf), 
+                offsetSeconds: FfiConverterOptionDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MeetingSearchPassage, into buf: inout [UInt8]) {
+        FfiConverterTypeMeetingSearchField.write(value.field, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterOptionString.write(value.speaker, into: &buf)
+        FfiConverterOptionDouble.write(value.offsetSeconds, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeetingSearchPassage_lift(_ buf: RustBuffer) throws -> MeetingSearchPassage {
+    return try FfiConverterTypeMeetingSearchPassage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeetingSearchPassage_lower(_ value: MeetingSearchPassage) -> RustBuffer {
+    return FfiConverterTypeMeetingSearchPassage.lower(value)
+}
+
+
+/**
+ * One sample of what the machine is doing. Identifiers are matched without
+ * regard to case, and may be macOS bundle IDs or Windows executable names.
+ */
+public struct MeetingSignals {
+    /**
+     * Processes currently capturing from a microphone, excluding Meeting Flow.
+     */
+    public var micProcesses: [String]
+    /**
+     * Processes that are running.
+     */
+    public var runningProcesses: [String]
+    /**
+     * Visible windows the OS let us read.
+     */
+    public var windows: [ObservedWindow]
+    /**
+     * Some process is using the microphone, when the platform cannot say which.
+     */
+    public var micInUse: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Processes currently capturing from a microphone, excluding Meeting Flow.
+         */micProcesses: [String], 
+        /**
+         * Processes that are running.
+         */runningProcesses: [String], 
+        /**
+         * Visible windows the OS let us read.
+         */windows: [ObservedWindow], 
+        /**
+         * Some process is using the microphone, when the platform cannot say which.
+         */micInUse: Bool) {
+        self.micProcesses = micProcesses
+        self.runningProcesses = runningProcesses
+        self.windows = windows
+        self.micInUse = micInUse
+    }
+}
+
+
+
+extension MeetingSignals: Equatable, Hashable {
+    public static func ==(lhs: MeetingSignals, rhs: MeetingSignals) -> Bool {
+        if lhs.micProcesses != rhs.micProcesses {
+            return false
+        }
+        if lhs.runningProcesses != rhs.runningProcesses {
+            return false
+        }
+        if lhs.windows != rhs.windows {
+            return false
+        }
+        if lhs.micInUse != rhs.micInUse {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(micProcesses)
+        hasher.combine(runningProcesses)
+        hasher.combine(windows)
+        hasher.combine(micInUse)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMeetingSignals: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MeetingSignals {
+        return
+            try MeetingSignals(
+                micProcesses: FfiConverterSequenceString.read(from: &buf), 
+                runningProcesses: FfiConverterSequenceString.read(from: &buf), 
+                windows: FfiConverterSequenceTypeObservedWindow.read(from: &buf), 
+                micInUse: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MeetingSignals, into buf: inout [UInt8]) {
+        FfiConverterSequenceString.write(value.micProcesses, into: &buf)
+        FfiConverterSequenceString.write(value.runningProcesses, into: &buf)
+        FfiConverterSequenceTypeObservedWindow.write(value.windows, into: &buf)
+        FfiConverterBool.write(value.micInUse, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeetingSignals_lift(_ buf: RustBuffer) throws -> MeetingSignals {
+    return try FfiConverterTypeMeetingSignals.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeetingSignals_lower(_ value: MeetingSignals) -> RustBuffer {
+    return FfiConverterTypeMeetingSignals.lower(value)
+}
+
+
+public struct MicMuteGateTiming {
+    /**
+     * Muted must be seen continuously for this long before the lane pauses.
+     */
+    public var confirmMs: UInt64
+    /**
+     * An observation older than this no longer counts.
+     */
+    public var staleMs: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Muted must be seen continuously for this long before the lane pauses.
+         */confirmMs: UInt64, 
+        /**
+         * An observation older than this no longer counts.
+         */staleMs: UInt64) {
+        self.confirmMs = confirmMs
+        self.staleMs = staleMs
+    }
+}
+
+
+
+extension MicMuteGateTiming: Equatable, Hashable {
+    public static func ==(lhs: MicMuteGateTiming, rhs: MicMuteGateTiming) -> Bool {
+        if lhs.confirmMs != rhs.confirmMs {
+            return false
+        }
+        if lhs.staleMs != rhs.staleMs {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(confirmMs)
+        hasher.combine(staleMs)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMicMuteGateTiming: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MicMuteGateTiming {
+        return
+            try MicMuteGateTiming(
+                confirmMs: FfiConverterUInt64.read(from: &buf), 
+                staleMs: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MicMuteGateTiming, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.confirmMs, into: &buf)
+        FfiConverterUInt64.write(value.staleMs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMicMuteGateTiming_lift(_ buf: RustBuffer) throws -> MicMuteGateTiming {
+    return try FfiConverterTypeMicMuteGateTiming.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMicMuteGateTiming_lower(_ value: MicMuteGateTiming) -> RustBuffer {
+    return FfiConverterTypeMicMuteGateTiming.lower(value)
+}
+
+
+/**
+ * A window the platform could see. `owner` is the process/bundle identifier
+ * or executable name; `title` may be empty when the OS withholds it.
+ */
+public struct ObservedWindow {
+    public var owner: String
+    public var title: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(owner: String, title: String) {
+        self.owner = owner
+        self.title = title
+    }
+}
+
+
+
+extension ObservedWindow: Equatable, Hashable {
+    public static func ==(lhs: ObservedWindow, rhs: ObservedWindow) -> Bool {
+        if lhs.owner != rhs.owner {
+            return false
+        }
+        if lhs.title != rhs.title {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(owner)
+        hasher.combine(title)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeObservedWindow: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ObservedWindow {
+        return
+            try ObservedWindow(
+                owner: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ObservedWindow, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.owner, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeObservedWindow_lift(_ buf: RustBuffer) throws -> ObservedWindow {
+    return try FfiConverterTypeObservedWindow.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeObservedWindow_lower(_ value: ObservedWindow) -> RustBuffer {
+    return FfiConverterTypeObservedWindow.lower(value)
 }
 
 
@@ -6729,6 +8476,144 @@ public func FfiConverterTypeVadDecision_lower(_ value: VadDecision) -> RustBuffe
 }
 
 
+public struct WritingStyleProfile {
+    /**
+     * The opening line they use most, e.g. "Hi team," — empty if unknown.
+     */
+    public var greeting: String
+    /**
+     * The closing they use most, e.g. "Thanks,\nRayan" — empty if unknown.
+     */
+    public var signOff: String
+    public var averageSentenceWords: Double
+    public var usesBullets: Bool
+    public var usesContractions: Bool
+    public var formality: WritingFormality
+    /**
+     * Most recent first. Each is at most 600 characters.
+     */
+    public var excerpts: [String]
+    /**
+     * How many samples shaped this profile.
+     */
+    public var sampleCount: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The opening line they use most, e.g. "Hi team," — empty if unknown.
+         */greeting: String, 
+        /**
+         * The closing they use most, e.g. "Thanks,\nRayan" — empty if unknown.
+         */signOff: String, averageSentenceWords: Double, usesBullets: Bool, usesContractions: Bool, formality: WritingFormality, 
+        /**
+         * Most recent first. Each is at most 600 characters.
+         */excerpts: [String], 
+        /**
+         * How many samples shaped this profile.
+         */sampleCount: UInt32) {
+        self.greeting = greeting
+        self.signOff = signOff
+        self.averageSentenceWords = averageSentenceWords
+        self.usesBullets = usesBullets
+        self.usesContractions = usesContractions
+        self.formality = formality
+        self.excerpts = excerpts
+        self.sampleCount = sampleCount
+    }
+}
+
+
+
+extension WritingStyleProfile: Equatable, Hashable {
+    public static func ==(lhs: WritingStyleProfile, rhs: WritingStyleProfile) -> Bool {
+        if lhs.greeting != rhs.greeting {
+            return false
+        }
+        if lhs.signOff != rhs.signOff {
+            return false
+        }
+        if lhs.averageSentenceWords != rhs.averageSentenceWords {
+            return false
+        }
+        if lhs.usesBullets != rhs.usesBullets {
+            return false
+        }
+        if lhs.usesContractions != rhs.usesContractions {
+            return false
+        }
+        if lhs.formality != rhs.formality {
+            return false
+        }
+        if lhs.excerpts != rhs.excerpts {
+            return false
+        }
+        if lhs.sampleCount != rhs.sampleCount {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(greeting)
+        hasher.combine(signOff)
+        hasher.combine(averageSentenceWords)
+        hasher.combine(usesBullets)
+        hasher.combine(usesContractions)
+        hasher.combine(formality)
+        hasher.combine(excerpts)
+        hasher.combine(sampleCount)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeWritingStyleProfile: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WritingStyleProfile {
+        return
+            try WritingStyleProfile(
+                greeting: FfiConverterString.read(from: &buf), 
+                signOff: FfiConverterString.read(from: &buf), 
+                averageSentenceWords: FfiConverterDouble.read(from: &buf), 
+                usesBullets: FfiConverterBool.read(from: &buf), 
+                usesContractions: FfiConverterBool.read(from: &buf), 
+                formality: FfiConverterTypeWritingFormality.read(from: &buf), 
+                excerpts: FfiConverterSequenceString.read(from: &buf), 
+                sampleCount: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: WritingStyleProfile, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.greeting, into: &buf)
+        FfiConverterString.write(value.signOff, into: &buf)
+        FfiConverterDouble.write(value.averageSentenceWords, into: &buf)
+        FfiConverterBool.write(value.usesBullets, into: &buf)
+        FfiConverterBool.write(value.usesContractions, into: &buf)
+        FfiConverterTypeWritingFormality.write(value.formality, into: &buf)
+        FfiConverterSequenceString.write(value.excerpts, into: &buf)
+        FfiConverterUInt32.write(value.sampleCount, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWritingStyleProfile_lift(_ buf: RustBuffer) throws -> WritingStyleProfile {
+    return try FfiConverterTypeWritingStyleProfile.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWritingStyleProfile_lower(_ value: WritingStyleProfile) -> RustBuffer {
+    return FfiConverterTypeWritingStyleProfile.lower(value)
+}
+
+
 /**
  * Typed error hierarchy for the entire application.
  */
@@ -6913,6 +8798,77 @@ extension AppError: Foundation.LocalizedError {
         String(reflecting: self)
     }
 }
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum CallMuteState {
+    
+    case muted
+    case unmuted
+    case unknown
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCallMuteState: FfiConverterRustBuffer {
+    typealias SwiftType = CallMuteState
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CallMuteState {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .muted
+        
+        case 2: return .unmuted
+        
+        case 3: return .unknown
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CallMuteState, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .muted:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .unmuted:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .unknown:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCallMuteState_lift(_ buf: RustBuffer) throws -> CallMuteState {
+    return try FfiConverterTypeCallMuteState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCallMuteState_lower(_ value: CallMuteState) -> RustBuffer {
+    return FfiConverterTypeCallMuteState.lower(value)
+}
+
+
+
+extension CallMuteState: Equatable, Hashable {}
+
+
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
@@ -7373,6 +9329,86 @@ public func FfiConverterTypeConversationDirection_lower(_ value: ConversationDir
 
 
 extension ConversationDirection: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum DetectionConfidence {
+    
+    /**
+     * The app is open but nothing says a call is live. Never prompts.
+     */
+    case low
+    /**
+     * A call window or a call-only helper process, without microphone proof.
+     */
+    case medium
+    /**
+     * A meeting app (or a browser on a meeting page) is using the microphone.
+     */
+    case high
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDetectionConfidence: FfiConverterRustBuffer {
+    typealias SwiftType = DetectionConfidence
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DetectionConfidence {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .low
+        
+        case 2: return .medium
+        
+        case 3: return .high
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: DetectionConfidence, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .low:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .medium:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .high:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDetectionConfidence_lift(_ buf: RustBuffer) throws -> DetectionConfidence {
+    return try FfiConverterTypeDetectionConfidence.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDetectionConfidence_lower(_ value: DetectionConfidence) -> RustBuffer {
+    return FfiConverterTypeDetectionConfidence.lower(value)
+}
+
+
+
+extension DetectionConfidence: Equatable, Hashable {}
 
 
 
@@ -7873,6 +9909,318 @@ public func FfiConverterTypeLiveFactKind_lower(_ value: LiveFactKind) -> RustBuf
 
 
 extension LiveFactKind: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * The call service the user is in.
+ */
+
+public enum MeetingPlatform {
+    
+    case zoom
+    case microsoftTeams
+    case webex
+    case googleMeet
+    case slack
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMeetingPlatform: FfiConverterRustBuffer {
+    typealias SwiftType = MeetingPlatform
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MeetingPlatform {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .zoom
+        
+        case 2: return .microsoftTeams
+        
+        case 3: return .webex
+        
+        case 4: return .googleMeet
+        
+        case 5: return .slack
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: MeetingPlatform, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .zoom:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .microsoftTeams:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .webex:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .googleMeet:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .slack:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeetingPlatform_lift(_ buf: RustBuffer) throws -> MeetingPlatform {
+    return try FfiConverterTypeMeetingPlatform.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeetingPlatform_lower(_ value: MeetingPlatform) -> RustBuffer {
+    return FfiConverterTypeMeetingPlatform.lower(value)
+}
+
+
+
+extension MeetingPlatform: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * What the app should do with the "Start Meeting Flow?" prompt right now.
+ */
+
+public enum MeetingPromptDecision {
+    
+    /**
+     * Leave things as they are.
+     */
+    case keep
+    /**
+     * Show the prompt for this meeting.
+     */
+    case show(meeting: DetectedMeeting
+    )
+    /**
+     * Take the prompt down (the call ended, the user started, or it timed out).
+     */
+    case hide
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMeetingPromptDecision: FfiConverterRustBuffer {
+    typealias SwiftType = MeetingPromptDecision
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MeetingPromptDecision {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .keep
+        
+        case 2: return .show(meeting: try FfiConverterTypeDetectedMeeting.read(from: &buf)
+        )
+        
+        case 3: return .hide
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: MeetingPromptDecision, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .keep:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .show(meeting):
+            writeInt(&buf, Int32(2))
+            FfiConverterTypeDetectedMeeting.write(meeting, into: &buf)
+            
+        
+        case .hide:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeetingPromptDecision_lift(_ buf: RustBuffer) throws -> MeetingPromptDecision {
+    return try FfiConverterTypeMeetingPromptDecision.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeetingPromptDecision_lower(_ value: MeetingPromptDecision) -> RustBuffer {
+    return FfiConverterTypeMeetingPromptDecision.lower(value)
+}
+
+
+
+extension MeetingPromptDecision: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum MeetingSearchField {
+    
+    case title
+    case notes
+    case transcript
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMeetingSearchField: FfiConverterRustBuffer {
+    typealias SwiftType = MeetingSearchField
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MeetingSearchField {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .title
+        
+        case 2: return .notes
+        
+        case 3: return .transcript
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: MeetingSearchField, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .title:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .notes:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .transcript:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeetingSearchField_lift(_ buf: RustBuffer) throws -> MeetingSearchField {
+    return try FfiConverterTypeMeetingSearchField.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeetingSearchField_lower(_ value: MeetingSearchField) -> RustBuffer {
+    return FfiConverterTypeMeetingSearchField.lower(value)
+}
+
+
+
+extension MeetingSearchField: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * Where the call runs: its own app or a browser tab.
+ */
+
+public enum MeetingSurface {
+    
+    case desktopApp
+    case browser
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMeetingSurface: FfiConverterRustBuffer {
+    typealias SwiftType = MeetingSurface
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MeetingSurface {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .desktopApp
+        
+        case 2: return .browser
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: MeetingSurface, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .desktopApp:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .browser:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeetingSurface_lift(_ buf: RustBuffer) throws -> MeetingSurface {
+    return try FfiConverterTypeMeetingSurface.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeetingSurface_lower(_ value: MeetingSurface) -> RustBuffer {
+    return FfiConverterTypeMeetingSurface.lower(value)
+}
+
+
+
+extension MeetingSurface: Equatable, Hashable {}
 
 
 
@@ -9256,6 +11604,77 @@ extension VadEvent: Equatable, Hashable {}
 
 
 
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum WritingFormality {
+    
+    case casual
+    case neutral
+    case formal
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeWritingFormality: FfiConverterRustBuffer {
+    typealias SwiftType = WritingFormality
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WritingFormality {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .casual
+        
+        case 2: return .neutral
+        
+        case 3: return .formal
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: WritingFormality, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .casual:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .neutral:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .formal:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWritingFormality_lift(_ buf: RustBuffer) throws -> WritingFormality {
+    return try FfiConverterTypeWritingFormality.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWritingFormality_lower(_ value: WritingFormality) -> RustBuffer {
+    return FfiConverterTypeWritingFormality.lower(value)
+}
+
+
+
+extension WritingFormality: Equatable, Hashable {}
+
+
+
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
@@ -9443,6 +11862,30 @@ fileprivate struct FfiConverterOptionTypeConversationTurn: FfiConverterRustBuffe
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeConversationTurn.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeDetectedMeeting: FfiConverterRustBuffer {
+    typealias SwiftType = DetectedMeeting?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeDetectedMeeting.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeDetectedMeeting.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -9820,6 +12263,56 @@ fileprivate struct FfiConverterSequenceTypeDiagramNode: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeExportActionItem: FfiConverterRustBuffer {
+    typealias SwiftType = [ExportActionItem]
+
+    public static func write(_ value: [ExportActionItem], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeExportActionItem.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ExportActionItem] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ExportActionItem]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeExportActionItem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFollowUpActionLine: FfiConverterRustBuffer {
+    typealias SwiftType = [FollowUpActionLine]
+
+    public static func write(_ value: [FollowUpActionLine], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFollowUpActionLine.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FollowUpActionLine] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FollowUpActionLine]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFollowUpActionLine.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeFollowUpGenerationItem: FfiConverterRustBuffer {
     typealias SwiftType = [FollowUpGenerationItem]
 
@@ -9862,6 +12355,81 @@ fileprivate struct FfiConverterSequenceTypeLiveFact: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeLiveFact.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeMeetingSearchHit: FfiConverterRustBuffer {
+    typealias SwiftType = [MeetingSearchHit]
+
+    public static func write(_ value: [MeetingSearchHit], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMeetingSearchHit.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MeetingSearchHit] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MeetingSearchHit]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMeetingSearchHit.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeMeetingSearchPassage: FfiConverterRustBuffer {
+    typealias SwiftType = [MeetingSearchPassage]
+
+    public static func write(_ value: [MeetingSearchPassage], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMeetingSearchPassage.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MeetingSearchPassage] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MeetingSearchPassage]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMeetingSearchPassage.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeObservedWindow: FfiConverterRustBuffer {
+    typealias SwiftType = [ObservedWindow]
+
+    public static func write(_ value: [ObservedWindow], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeObservedWindow.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ObservedWindow] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ObservedWindow]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeObservedWindow.read(from: &buf))
         }
         return seq
     }
@@ -10017,6 +12585,18 @@ fileprivate struct FfiConverterSequenceTypeFollowUpIntent: FfiConverterRustBuffe
     }
 }
 /**
+ * Add a sample (most recent first), dropping duplicates and the oldest beyond
+ * the cap. Returns the new list for the platform to store.
+ */
+public func addWritingSample(samples: [String], sample: String) -> [String] {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_add_writing_sample(
+        FfiConverterSequenceString.lower(samples),
+        FfiConverterString.lower(sample),$0
+    )
+})
+}
+/**
  * The prompt for one follow-up on the current capture.
  *
  * Built only from what the vision call already extracted (and the current
@@ -10099,6 +12679,17 @@ public func buildCodeSolutionSystemInstruction(role: String) -> String {
 })
 }
 /**
+ * The prompt for ai-proxy's `openrouter_generate`. Output is plain text:
+ * a `Subject:` line, a blank line, then the body.
+ */
+public func buildFollowUpEmailPrompt(input: FollowUpEmailInput) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_build_follow_up_email_prompt(
+        FfiConverterTypeFollowUpEmailInput.lower(input),$0
+    )
+})
+}
+/**
  * Batch follow-up generation prompt (questions + prefetched answers).
  */
 public func buildFollowUpGenerationPrompt(snapshot: FollowUpContextSnapshot, profile: UserProfile, maxResults: UInt32) -> String {
@@ -10119,6 +12710,18 @@ public func buildFollowUpSnapshot(history: [ConversationTurn], maxTurns: UInt32)
     uniffi_meeting_flow_core_fn_func_build_follow_up_snapshot(
         FfiConverterSequenceTypeConversationTurn.lower(history),
         FfiConverterUInt32.lower(maxTurns),$0
+    )
+})
+}
+/**
+ * JSON body for `POST https://api.notion.com/v1/pages`: a child page under
+ * `parent_page_id` (already normalised).
+ */
+public func buildNotionPagePayload(export: MeetingNotesExport, parentPageId: String) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_build_notion_page_payload(
+        FfiConverterTypeMeetingNotesExport.lower(export),
+        FfiConverterString.lower(parentPageId),$0
     )
 })
 }
@@ -10199,6 +12802,16 @@ public func buildSilenceGenerationPrompt(snapshot: FollowUpContextSnapshot, prof
 })
 }
 /**
+ * JSON body for a Slack incoming webhook.
+ */
+public func buildSlackNotesPayload(export: MeetingNotesExport) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_build_slack_notes_payload(
+        FfiConverterTypeMeetingNotesExport.lower(export),$0
+    )
+})
+}
+/**
  * The follow-ups worth offering for this capture, in display order.
  *
  * A solved code problem gets the coding set; everything else — charts,
@@ -10263,6 +12876,27 @@ public func classifyIntent(text: String, category: QuestionCategory) -> Utteranc
     uniffi_meeting_flow_core_fn_func_classify_intent(
         FfiConverterString.lower(text),
         FfiConverterTypeQuestionCategory.lower(category),$0
+    )
+})
+}
+/**
+ * The strongest call the signals support, or `None`.
+ */
+public func classifyMeetingSignals(signals: MeetingSignals) -> DetectedMeeting? {
+    return try!  FfiConverterOptionTypeDetectedMeeting.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_classify_meeting_signals(
+        FfiConverterTypeMeetingSignals.lower(signals),$0
+    )
+})
+}
+/**
+ * Interpret one control label. The label names the action the control would
+ * take, so "Unmute" means the user is muted right now.
+ */
+public func classifyMuteControlLabel(label: String) -> CallMuteState {
+    return try!  FfiConverterTypeCallMuteState.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_classify_mute_control_label(
+        FfiConverterString.lower(label),$0
     )
 })
 }
@@ -10380,6 +13014,18 @@ public func decideTranscriptLanguage(configuredLanguage: String, resultLanguage:
     )
 })
 }
+public func defaultMeetingPromptTiming() -> MeetingPromptTiming {
+    return try!  FfiConverterTypeMeetingPromptTiming.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_default_meeting_prompt_timing($0
+    )
+})
+}
+public func defaultMicMuteGateTiming() -> MicMuteGateTiming {
+    return try!  FfiConverterTypeMicMuteGateTiming.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_default_mic_mute_gate_timing($0
+    )
+})
+}
 /**
  * Legacy entry point, defaulting to English for unidentifiable snippets.
  */
@@ -10398,6 +13044,12 @@ public func detectSpokenLanguage(text: String, fallback: String) -> String {
     uniffi_meeting_flow_core_fn_func_detect_spoken_language(
         FfiConverterString.lower(text),
         FfiConverterString.lower(fallback),$0
+    )
+})
+}
+public func emptyWritingStyleProfile() -> WritingStyleProfile {
+    return try!  FfiConverterTypeWritingStyleProfile.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_empty_writing_style_profile($0
     )
 })
 }
@@ -10663,6 +13315,18 @@ public func isInvalidGeneratedOutput(text: String) -> Bool {
 })
 }
 /**
+ * Whether an edited draft differs enough from the generated one to be worth
+ * learning from. Copying an untouched draft would only teach the model itself.
+ */
+public func isMeaningfulEdit(generated: String, edited: String) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_is_meaningful_edit(
+        FfiConverterString.lower(generated),
+        FfiConverterString.lower(edited),$0
+    )
+})
+}
+/**
  * Reflective follow-up detection ("tell me more", "elaborate", …). Exported
  * because both platforms use it outside the policy resolver too.
  */
@@ -10695,6 +13359,17 @@ public func isStaleProfileKey(key: String, currentHash: String) -> Bool {
 })
 }
 /**
+ * Accept only Slack's own incoming-webhook endpoints over HTTPS, so a pasted
+ * URL can never send meeting notes anywhere else.
+ */
+public func isValidSlackWebhookUrl(url: String) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_is_valid_slack_webhook_url(
+        FfiConverterString.lower(url),$0
+    )
+})
+}
+/**
  * Step a consistently slow model down to the faster one. DeepSeek V4 Flash
  * reaches its first token in ~0.44 s against GPT-6 Luna's ~1.2 s, at lower
  * accuracy, so this is a responsiveness trade taken only under measured
@@ -10705,6 +13380,16 @@ public func latencyFallback(model: GeminiModel) -> GeminiModel {
     return try!  FfiConverterTypeGeminiModel.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_latency_fallback(
         FfiConverterTypeGeminiModel.lower(model),$0
+    )
+})
+}
+/**
+ * Rebuild the profile from samples, most recent first.
+ */
+public func learnWritingStyle(samples: [String]) -> WritingStyleProfile {
+    return try!  FfiConverterTypeWritingStyleProfile.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_learn_writing_style(
+        FfiConverterSequenceString.lower(samples),$0
     )
 })
 }
@@ -10735,10 +13420,26 @@ public func maxReferenceDocuments() -> UInt32 {
     )
 })
 }
+public func maxStyleSamples() -> UInt32 {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_max_style_samples($0
+    )
+})
+}
 public func meetingAudioLanguageCode(savedValue: String) -> String {
     return try!  FfiConverterString.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_meeting_audio_language_code(
         FfiConverterString.lower(savedValue),$0
+    )
+})
+}
+/**
+ * Plain Markdown, for the clipboard and as the canonical text form.
+ */
+public func meetingNotesMarkdown(export: MeetingNotesExport) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_meeting_notes_markdown(
+        FfiConverterTypeMeetingNotesExport.lower(export),$0
     )
 })
 }
@@ -10767,6 +13468,26 @@ public func normalizeMeetingType(meetingType: String) -> String {
 })
 }
 /**
+ * Accept a Notion page URL, a dashed UUID or 32 hex characters, and return the
+ * dashed id Notion's API expects.
+ */
+public func normalizeNotionPageId(input: String) -> String? {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_normalize_notion_page_id(
+        FfiConverterString.lower(input),$0
+    )
+})
+}
+/**
+ * The Notion API version both platforms send in `Notion-Version`.
+ */
+public func notionApiVersion() -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_notion_api_version($0
+    )
+})
+}
+/**
  * Parse the vision model's structured analysis response.
  */
 public func parseCodeAnalysisResponse(response: String) -> CodeAnalysisResult {
@@ -10789,6 +13510,19 @@ public func parseCodeSolutionResponse(response: String, language: String) -> Cod
     uniffi_meeting_flow_core_fn_func_parse_code_solution_response(
         FfiConverterString.lower(response),
         FfiConverterString.lower(language),$0
+    )
+})
+}
+/**
+ * Parse the model's reply. Falls back to `fallback_subject` when the model
+ * forgot the subject line, and caps the body so a runaway reply cannot flood
+ * the editor.
+ */
+public func parseFollowUpEmail(raw: String, fallbackSubject: String) -> FollowUpEmailDraft {
+    return try!  FfiConverterTypeFollowUpEmailDraft.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_parse_follow_up_email(
+        FfiConverterString.lower(raw),
+        FfiConverterString.lower(fallbackSubject),$0
     )
 })
 }
@@ -11052,6 +13786,17 @@ public func resolveAdaptivePolicy(turn: ConversationTurn, profile: UserProfile, 
         FfiConverterTypeConversationTurn.lower(turn),
         FfiConverterTypeUserProfile.lower(profile),
         FfiConverterString.lower(speechLanguageCode),$0
+    )
+})
+}
+/**
+ * Combine every candidate control the platform found. Controls that disagree
+ * (a stale toolbar, a second meeting window) make the answer Unknown.
+ */
+public func resolveCallMuteState(labels: [String]) -> CallMuteState {
+    return try!  FfiConverterTypeCallMuteState.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_resolve_call_mute_state(
+        FfiConverterSequenceString.lower(labels),$0
     )
 })
 }
@@ -11409,6 +14154,9 @@ private var initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_add_writing_sample() != 26640) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_build_capture_follow_up_prompt() != 36621) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -11427,10 +14175,16 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_build_code_solution_system_instruction() != 17079) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_build_follow_up_email_prompt() != 200) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_build_follow_up_generation_prompt() != 62596) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_build_follow_up_snapshot() != 42410) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_build_notion_page_payload() != 9445) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_build_quality_retry_prompt() != 57856) {
@@ -11449,6 +14203,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_build_silence_generation_prompt() != 30826) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_build_slack_notes_payload() != 49158) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_capture_follow_up_actions() != 23872) {
@@ -11470,6 +14227,12 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_classify_intent() != 39562) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_classify_meeting_signals() != 30096) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_classify_mute_control_label() != 21026) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_classify_question() != 1050) {
@@ -11502,10 +14265,19 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_decide_transcript_language() != 60054) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_default_meeting_prompt_timing() != 56535) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_default_mic_mute_gate_timing() != 21291) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_detect_language() != 55371) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_detect_spoken_language() != 58610) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_empty_writing_style_profile() != 47136) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_ensure_client_call_plain_language_text() != 43160) {
@@ -11574,6 +14346,9 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_is_invalid_generated_output() != 18326) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_is_meaningful_edit() != 20084) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_is_reflective_follow_up() != 46280) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -11583,7 +14358,13 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_is_stale_profile_key() != 41532) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_is_valid_slack_webhook_url() != 7103) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_latency_fallback() != 59572) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_learn_writing_style() != 49015) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_live_answer_coaching() != 64860) {
@@ -11595,7 +14376,13 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_max_reference_documents() != 57170) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_max_style_samples() != 20763) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_meeting_audio_language_code() != 49708) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_meeting_notes_markdown() != 27841) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_network_quality_tier_from_latency() != 1773) {
@@ -11604,10 +14391,19 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_normalize_meeting_type() != 9620) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_normalize_notion_page_id() != 57798) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_notion_api_version() != 6495) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_parse_code_analysis_response() != 51448) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_parse_code_solution_response() != 26525) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_parse_follow_up_email() != 6423) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_parse_generated_follow_ups() != 27911) {
@@ -11677,6 +14473,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_resolve_adaptive_policy() != 2654) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_resolve_call_mute_state() != 45073) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_resolve_solution_language() != 15311) {
@@ -11832,6 +14631,39 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_method_deadletterqueue_retryable_entries() != 18466) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_method_meetingpromptpolicy_answered() != 8187) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_meetingpromptpolicy_observe() != 46763) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_meetingsearchindex_clear() != 60756) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_meetingsearchindex_contains() != 20383) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_meetingsearchindex_meeting_count() != 63498) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_meetingsearchindex_remove() != 45335) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_meetingsearchindex_search() != 62423) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_meetingsearchindex_upsert() != 36842) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_micmutegate_is_paused() != 22264) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_micmutegate_observe() != 40438) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_micmutegate_reset() != 62603) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_method_ratelimitmanager_can_make_request() != 13513) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -11983,6 +14815,15 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_constructor_deadletterqueue_new() != 52514) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_constructor_meetingpromptpolicy_new() != 42972) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_constructor_meetingsearchindex_new() != 51815) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_constructor_micmutegate_new() != 34684) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_constructor_ratelimitmanager_new() != 35715) {

@@ -93,6 +93,8 @@ public sealed class MeetingNotesView : StackPanel
                 _report.Recap = next;
                 SessionStore.Shared.UpdateRecap(_report.SessionId, next);
             });
+            _editor.MeetingStartedAt = _report.StartedAt;
+            _editor.MeetingDurationMinutes = _report.DurationSeconds / 60;
             if (_isLoading) _editor.Opacity = 0.5;
             Children.Add(_editor);
             return;

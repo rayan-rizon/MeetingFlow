@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using MeetingFlow.WinUI.Models;
+using MeetingFlow.WinUI.Services;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -28,6 +29,10 @@ public sealed class MeetingNotesEditor : StackPanel
     {
         _recap = recap; _save = save; Spacing = 22; Render();
     }
+
+    /// <summary>When and how long the meeting was, for Share; unset while it is live.</summary>
+    public DateTime? MeetingStartedAt { get; set; }
+    public double MeetingDurationMinutes { get; set; }
 
     private bool IsEditable => _save is not null;
     public void UpdateRecap(MeetingRecap recap) { _recap = recap; _copied = false; Render(); }
@@ -176,6 +181,7 @@ public sealed class MeetingNotesEditor : StackPanel
             _copied = true; Render();
         };
         buttons.Children.Add(copy);
+        buttons.Children.Add(ShareButton());
         if (IsEditable)
         {
             var draft = NotesUi.PillButton(_recap.FollowUpDraft is null ? "Write follow-up" : "Open follow-up", "ph:envelope-simple");
@@ -234,6 +240,40 @@ public sealed class MeetingNotesEditor : StackPanel
         footer.Children.Add(email);
         content.Children.Add(footer);
 
+        // "Draft in my style" (macOS FollowUpDraftEditor): metered, from the notes, in the user's voice.
+        var styleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var aiDraft = NotesUi.PillButton("Draft in my style", "ph:magic-wand");
+        aiDraft.IsEnabled = FollowUpEmailService.Shared.Allowed();
+        ToolTipService.SetToolTip(aiDraft, aiDraft.IsEnabled
+            ? "Rewrite this email from the notes in your own voice. Uses AI credits."
+            : "Available on plans with meeting notes.");
+        var styleNote = NotesUi.Text(WritingStyleStore.Shared.Samples.Count == 0
+            ? "Learns your style from drafts you rewrite and save."
+            : $"Style: {WritingStyleStore.Shared.Samples.Count} sample{(WritingStyleStore.Shared.Samples.Count == 1 ? "" : "s")}", 11, secondary: true);
+        styleNote.VerticalAlignment = VerticalAlignment.Center;
+        styleRow.Children.Add(aiDraft);
+        styleRow.Children.Add(styleNote);
+        content.Children.Insert(1, styleRow);
+        string startingText = Stored();
+        aiDraft.Click += async (_, _) =>
+        {
+            aiDraft.IsEnabled = false;
+            aiDraft.Content = NotesUi.PillContent("Drafting…", "");
+            var language = ProfileManager.Shared.ActiveProfile.InterviewLanguage;
+            var draft = await FollowUpEmailService.Shared.DraftAsync(_recap, _recap.Title ?? "", language);
+            aiDraft.Content = NotesUi.PillContent("Draft in my style", "ph:magic-wand");
+            aiDraft.IsEnabled = true;
+            if (draft is null)
+            {
+                styleNote.Text = FollowUpEmailService.Shared.Error ?? "Couldn't draft the email.";
+                return;
+            }
+            var (draftSubject, draftBody) = FollowUpEmail.Compose(draft);
+            subject.Text = draftSubject;
+            message.Text = draftBody;
+            startingText = draft;
+        };
+
         var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "Follow-up email", Content = content, PrimaryButtonText = "Save draft", CloseButtonText = "Close", DefaultButton = ContentDialogButton.Primary };
         string original = Stored();
         bool discardConfirmed = false;
@@ -242,6 +282,7 @@ public sealed class MeetingNotesEditor : StackPanel
         message.TextChanged += (_, _) => Edited();
         email.Click += async (_, _) =>
         {
+            FollowUpEmailService.LearnFromEdit(startingText, Stored());
             Save(_recap with { FollowUpDraft = Clamp(Stored()) });
             original = Stored();
             if (FollowUpEmail.MailtoUri(Stored()) is { } uri) await Windows.System.Launcher.LaunchUriAsync(uri);
@@ -255,10 +296,98 @@ public sealed class MeetingNotesEditor : StackPanel
                 content.Children.Insert(0, NotesUi.Notice("Unsaved changes. Save the draft, or choose Discard changes to close.", NotesUi.Warning));
             }
         };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary) Save(_recap with { FollowUpDraft = Clamp(Stored()) });
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        {
+            FollowUpEmailService.LearnFromEdit(startingText, Stored());
+            Save(_recap with { FollowUpDraft = Clamp(Stored()) });
+        }
     }
 
     private static string Clamp(string text) => text.Length > 12000 ? text[..12000] : text;
+
+    // ── Share (macOS MeetingNotesShareMenu) ──────────────────────────────
+
+    private Button ShareButton()
+    {
+        var share = NotesUi.PillButton("Share", "ph:share-network");
+        ToolTipService.SetToolTip(share, "Send these notes to Slack or Notion. Only the notes are sent, never the transcript.");
+        share.Click += (_, _) =>
+        {
+            var exporter = MeetingNotesExporter.Shared;
+            var menu = new MenuFlyout();
+            foreach (var destination in new[] { MeetingNotesExporter.Destination.Slack, MeetingNotesExporter.Destination.Notion })
+            {
+                var connected = exporter.IsConnected(destination);
+                var item = new MenuFlyoutItem { Text = connected ? $"Send to {destination}" : $"Connect {destination}…" };
+                item.Click += async (_, _) =>
+                {
+                    if (!connected && !await ConnectAsync(destination)) return;
+                    await SendAsync(destination);
+                };
+                menu.Items.Add(item);
+            }
+            menu.Items.Add(new MenuFlyoutSeparator());
+            var markdown = new MenuFlyoutItem { Text = "Copy as Markdown" };
+            markdown.Click += (_, _) =>
+            {
+                var data = new DataPackage();
+                data.SetText(uniffi.meeting_flow_core.MeetingFlowCoreMethods.MeetingNotesMarkdown(CurrentExport()));
+                Clipboard.SetContent(data);
+            };
+            menu.Items.Add(markdown);
+            foreach (var destination in new[] { MeetingNotesExporter.Destination.Slack, MeetingNotesExporter.Destination.Notion })
+            {
+                if (!exporter.IsConnected(destination)) continue;
+                var disconnect = new MenuFlyoutItem { Text = $"Disconnect {destination}" };
+                disconnect.Click += (_, _) => exporter.Disconnect(destination);
+                menu.Items.Add(disconnect);
+            }
+            menu.ShowAt(share);
+        };
+        return share;
+    }
+
+    private uniffi.meeting_flow_core.MeetingNotesExport CurrentExport() =>
+        MeetingNotesExporter.Export(_recap, _recap.Title ?? "Meeting notes", MeetingStartedAt ?? DateTime.UtcNow, MeetingDurationMinutes);
+
+    private async System.Threading.Tasks.Task<bool> ConnectAsync(MeetingNotesExporter.Destination destination)
+    {
+        var first = new PasswordBox { PlaceholderText = destination == MeetingNotesExporter.Destination.Slack ? "https://hooks.slack.com/services/…" : "Integration secret" };
+        var second = new TextBox { PlaceholderText = "Page link or ID" };
+        var error = NotesUi.Text(string.Empty, 12);
+        error.Foreground = NotesUi.Brush(NotesUi.Warning);
+        var form = new StackPanel { Spacing = 10, MinWidth = 400 };
+        form.Children.Add(NotesUi.Text(destination == MeetingNotesExporter.Destination.Slack
+            ? "In Slack, add an Incoming Webhook to the channel the notes should go to, then paste its URL. It's stored in Credential Manager."
+            : "Create an internal integration at notion.so/my-integrations, share the target page with it, then paste its secret and the page link.", 12, secondary: true));
+        form.Children.Add(first);
+        if (destination == MeetingNotesExporter.Destination.Notion) form.Children.Add(second);
+        form.Children.Add(error);
+        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = $"Connect {destination}", Content = form, PrimaryButtonText = "Connect and send", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary };
+        dialog.PrimaryButtonClick += (_, args) =>
+        {
+            var problem = destination == MeetingNotesExporter.Destination.Slack
+                ? MeetingNotesExporter.Shared.ConnectSlack(first.Password)
+                : MeetingNotesExporter.Shared.ConnectNotion(first.Password, second.Text);
+            if (problem is not null) { error.Text = problem; args.Cancel = true; }
+        };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
+
+    private async System.Threading.Tasks.Task SendAsync(MeetingNotesExporter.Destination destination)
+    {
+        var (error, pageUrl) = await MeetingNotesExporter.Shared.SendAsync(CurrentExport(), destination);
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = error is null ? $"Sent to {destination}" : $"Couldn't send to {destination}",
+            Content = NotesUi.Text(error ?? (pageUrl is null ? "The notes are in your channel." : "The notes are on a new Notion page."), 13),
+            CloseButtonText = "OK",
+            PrimaryButtonText = pageUrl is null ? "" : "Open page",
+        };
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary && pageUrl is not null && Uri.TryCreate(pageUrl, UriKind.Absolute, out var uri))
+            await Windows.System.Launcher.LaunchUriAsync(uri);
+    }
 }
 
 /// <summary>Small building blocks shared by the notes surfaces. Ink follows the theme; accents are fixed.</summary>

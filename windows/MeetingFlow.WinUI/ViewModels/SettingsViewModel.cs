@@ -1084,6 +1084,20 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         set { AppPreferences.Shared.EnableSystemAudio = value; OnPropertyChanged(); OnPropertyChanged(nameof(SystemAudioStatus)); OnPropertyChanged(nameof(TranscribeMicrophoneDetail)); }
     }
 
+    /// <summary>Settings › Audio: offer to start when a call begins (macOS autoDetectMeetings).</summary>
+    public bool AutoDetectMeetings
+    {
+        get => AppPreferences.Shared.AutoDetectMeetings;
+        set { if (AppPreferences.Shared.AutoDetectMeetings == value) return; AppPreferences.Shared.AutoDetectMeetings = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>Settings › Audio: close the mic lane while muted in the call (macOS pauseMicWhenMuted).</summary>
+    public bool PauseMicWhenMuted
+    {
+        get => AppPreferences.Shared.PauseMicWhenMuted;
+        set { if (AppPreferences.Shared.PauseMicWhenMuted == value) return; AppPreferences.Shared.PauseMicWhenMuted = value; OnPropertyChanged(); }
+    }
+
     /// <summary>Off shows only the speaker's transcript and keeps the mic out of STT.</summary>
     public bool TranscribeMicrophone
     {

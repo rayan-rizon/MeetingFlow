@@ -1001,6 +1001,44 @@
                                               AutomationProperties.Name="Transcribe my voice"/>
                             </Grid>
 
+                            <Grid Padding="10" ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Width="28" Height="28" VerticalAlignment="Center">
+                                    <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE714;" FontSize="14"
+                                              Foreground="{StaticResource TextMuted}"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="Ask to start when a call begins" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="When Zoom, Teams, Webex or a Google Meet tab starts using the microphone, a small prompt offers to start. Hidden from screen sharing while stealth is on." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="2" IsOn="{x:Bind ViewModel.AutoDetectMeetings, Mode=TwoWay}"
+                                              OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center"
+                                              AutomationProperties.Name="Ask to start when a call begins"/>
+                            </Grid>
+
+                            <Grid Padding="10" ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Width="28" Height="28" VerticalAlignment="Center">
+                                    <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xF781;" FontSize="14"
+                                              Foreground="{StaticResource TextMuted}"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="Pause my mic while I'm muted" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Stops transcribing (and paying for) your microphone while you're muted in Zoom, Teams or Webex, or muted in Windows. The other side keeps transcribing. If the mute state is unclear, your mic stays on." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="2" IsOn="{x:Bind ViewModel.PauseMicWhenMuted, Mode=TwoWay}"
+                                              OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center"
+                                              AutomationProperties.Name="Pause my mic while I'm muted"/>
+                            </Grid>
+
                             <Border Height="1" Background="{StaticResource Divider}" Opacity="0.3" Margin="0,4"/>
 
                             <!-- System audio row -->

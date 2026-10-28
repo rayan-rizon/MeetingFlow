@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import MeetingFlowCore
 
 /// One unified native surface for the control bar and transcript. The window
 /// controller shrinks the actual panel to the bar while the transcript is hidden.
@@ -11,6 +12,7 @@ struct UnifiedView: View {
     @ObservedObject private var systemAudioStatus = SystemAudioStatus.shared
     @ObservedObject private var responseManager = ResponseManager.shared
     @ObservedObject private var calendarReminder = CalendarReminderCenter.shared
+    @ObservedObject private var callDetection = CallDetectionCenter.shared
     @ObservedObject private var subscription = SubscriptionService.shared
     @AppStorage("isControlBarMinimized") private var isMinimized: Bool = false
     @AppStorage("overlayOpacity") private var overlayOpacity = OverlaySurface.defaultOpacity
@@ -39,6 +41,7 @@ struct UnifiedView: View {
             || responseManager.lastErrorMessage != nil
             || showsPermissionBanner
             || calendarReminder.current != nil
+            || callDetection.current != nil
     }
 
     var body: some View {
@@ -106,6 +109,15 @@ struct UnifiedView: View {
                         withAnimation(.easeOut(duration: 0.2)) { sttService.warningMessage = nil }
                     }
                 )
+                .transition(bannerTransition)
+            } else if let call = callDetection.current {
+                CallDetectedBanner(
+                    meeting: call,
+                    visibleSeconds: TimeInterval(defaultMeetingPromptTiming().visibleMs) / 1000,
+                    onStart: { callDetection.start() },
+                    onDismiss: { withAnimation(.easeOut(duration: 0.15)) { callDetection.notNow() } }
+                )
+                .id(call.displayName)
                 .transition(bannerTransition)
             } else if calendarReminder.current != nil {
                 // Lowest priority: never hides an error that needs attention.
