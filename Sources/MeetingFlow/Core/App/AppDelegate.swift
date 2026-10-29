@@ -905,6 +905,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     /// build the report, so stopping from the menu bar silently discarded the
     /// whole session.
     public func finishMeeting() {
+        StopMeetingConfirmation.shared.disarm()
         let stt = STTService.shared
         let turns = stt.reportSnapshot(merging: ConversationContextManager.shared.history)
         // Snapshot before `stopAudioPipeline()` — stopping clears the capture

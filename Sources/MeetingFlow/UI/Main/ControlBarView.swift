@@ -22,6 +22,7 @@ struct ControlBarView: View {
         density.showsProfileName && !(sttService.isListening && showsKeycaps)
     }
     @ObservedObject private var sttService = STTService.shared
+    @ObservedObject private var stopConfirmation = StopMeetingConfirmation.shared
     @ObservedObject private var authService = SupabaseService.shared
     @ObservedObject private var profileManager = ProfileManager.shared
     @ObservedObject private var liveAssist = LiveAssistService.shared
@@ -120,16 +121,17 @@ struct ControlBarView: View {
                 .transition(.opacity)
 
                 Button(action: stopMeetingFromPill) {
-                    Image(systemName: "stop.fill")
+                    Image(systemName: stopConfirmation.isArmed ? "checkmark" : "stop.fill")
                         .font(.system(size: 10, weight: .black))
                         .foregroundStyle(.white)
                         .frame(width: Self.pillControlSize, height: Self.pillControlSize)
                         .background(Circle().fill(Color.destructiveAction))
+                        .overlay(StopCountdownRing(isArmed: stopConfirmation.isArmed))
                         .contentShape(Circle())
                 }
                 .buttonStyle(PillPressStyle())
-                .help("Stop meeting")
-                .accessibilityLabel("Stop meeting")
+                .help(stopConfirmation.isArmed ? "Click again to end the meeting" : "Stop meeting (asks to confirm)")
+                .accessibilityLabel(stopConfirmation.isArmed ? "Confirm ending the meeting" : "Stop meeting")
                 .transition(.badge)
             }
 
@@ -180,6 +182,7 @@ struct ControlBarView: View {
     /// as every other stop entry point so the report is still produced.
     private func stopMeetingFromPill() {
         guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
+        guard stopConfirmation.request(settle: StopMeetingConfirmation.pointerSettle) else { return }
         appDelegate.finishMeeting()
     }
 
@@ -332,7 +335,7 @@ struct ControlBarView: View {
                                     .font(.system(size: 15, weight: .bold))
                                     .symbolEffect(.bounce, value: isHoveringStart && !reduceMotion)
                             }
-                            Text(meetingActionTitle)
+                            meetingActionLabel
                                 .font(.system(size: 14, weight: .bold, design: .rounded))
                             if showsKeycaps && !sttService.isListening && !isStartingMeeting {
                                 Keycap(ShortcutCatalog.label("startStop"), tone: .onAccent)
@@ -357,6 +360,9 @@ struct ControlBarView: View {
                                     )
                                 )
                                 MeetingButtonSheen(isActive: isHoveringStart && !reduceMotion)
+                                if sttService.isListening {
+                                    StopCountdownFill(isArmed: stopConfirmation.isArmed)
+                                }
                             }
                             .clipShape(Capsule())
                         )
@@ -397,10 +403,12 @@ struct ControlBarView: View {
                     .onHover { h in
                         isHoveringStart = h
                     }
-                    .accessibilityLabel(isStartingMeeting ? "Starting meeting" : (sttService.isListening ? "Stop Meeting" : "Start Meeting"))
+                    .accessibilityLabel(isStartingMeeting ? "Starting meeting" : (sttService.isListening ? (stopConfirmation.isArmed ? "Confirm ending the meeting" : "Stop Meeting") : "Start Meeting"))
                     .accessibilityHint(sttService.isListening ? "Stops the current meeting session" : "Starts a new meeting session")
                     .help(sttService.isListening
-                          ? "Stop the meeting and build the report (\(MeetingShortcut.startStopLabel) twice)"
+                          ? (stopConfirmation.isArmed
+                             ? "Click again to end the meeting and build the report"
+                             : "Stop the meeting and build the report (asks to confirm; \(MeetingShortcut.startStopLabel) twice)")
                           : "Start a meeting (\(MeetingShortcut.startStopLabel))")
                     .shortcutHint("startStop")
                     .transition(.opacity.combined(with: .scale(scale: 0.95)))
@@ -581,6 +589,22 @@ struct ControlBarView: View {
         return isCompact ? "Start" : "Start Meeting"
     }
 
+    /// While a meeting runs, Stop and its confirmation sit in one ZStack so the
+    /// button keeps the wider label's width — the live bar has no room to grow.
+    @ViewBuilder
+    private var meetingActionLabel: some View {
+        if sttService.isListening && !isStartingMeeting {
+            let armed = stopConfirmation.isArmed
+            ZStack {
+                Text(meetingActionTitle).opacity(armed ? 0 : 1)
+                Text(isCompact ? "Sure?" : "End now?").opacity(armed ? 1 : 0)
+            }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: armed)
+        } else {
+            Text(meetingActionTitle)
+        }
+    }
+
     private func toggleMeeting() {
         guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
         guard !isStartingMeeting else { return }
@@ -592,6 +616,9 @@ struct ControlBarView: View {
         }
         
         if sttService.isListening {
+            // A stray click must not end the interview: the first press only
+            // arms, the second confirms (see `StopMeetingConfirmation`).
+            guard stopConfirmation.request(settle: StopMeetingConfirmation.pointerSettle) else { return }
             // Snapshotting, report generation and teardown all live in
             // `finishMeeting()` so the menu-bar stop behaves identically.
             appDelegate.finishMeeting()
@@ -1448,4 +1475,52 @@ enum ControlBarDensity: Hashable, Sendable {
     }
     var showsActionLabels: Bool { self == .full || self == .balanced }
     var showsElapsedTime: Bool { self != .minimal }
+}
+
+// MARK: - Stop confirmation countdown
+
+/// Drains left to right across the armed Stop button, so the three seconds the
+/// second click has are visible instead of a surprise timeout. Linear, because
+/// it is a clock, not a movement; it snaps clear when the stop disarms.
+private struct StopCountdownFill: View {
+    let isArmed: Bool
+    @State private var drained = false
+
+    var body: some View {
+        Rectangle()
+            .fill(Color.black.opacity(0.22))
+            .scaleEffect(x: drained ? 0 : 1, anchor: .trailing)
+            .opacity(isArmed ? 1 : 0)
+            .allowsHitTesting(false)
+            .onChange(of: isArmed, initial: true) { _, armed in
+                var reset = Transaction()
+                reset.disablesAnimations = true
+                withTransaction(reset) { drained = false }
+                guard armed else { return }
+                withAnimation(.linear(duration: StopMeetingConfirmation.window)) { drained = true }
+            }
+    }
+}
+
+/// The same countdown for the minimized pill's round Stop: a ring that unwinds.
+private struct StopCountdownRing: View {
+    let isArmed: Bool
+    @State private var progress: CGFloat = 0
+
+    var body: some View {
+        Circle()
+            .trim(from: 0, to: progress)
+            .stroke(Color.white.opacity(0.85), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            .rotationEffect(.degrees(-90))
+            .padding(1.5)
+            .opacity(isArmed ? 1 : 0)
+            .allowsHitTesting(false)
+            .onChange(of: isArmed, initial: true) { _, armed in
+                var reset = Transaction()
+                reset.disablesAnimations = true
+                withTransaction(reset) { progress = armed ? 1 : 0 }
+                guard armed else { return }
+                withAnimation(.linear(duration: StopMeetingConfirmation.window)) { progress = 0 }
+            }
+    }
 }

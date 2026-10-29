@@ -92,9 +92,6 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     /// The rebindable always-on shortcuts (read the screen, start/stop, …),
     /// re-registered whenever the user changes a key.
     private var alwaysOnHotKeyRefs: [EventHotKeyRef] = []
-    /// ⌥⌘G while a meeting runs only asks "end it?". A second press inside this
-    /// window ends it; ending by accident throws away the live session.
-    private var stopConfirmDeadline: Date?
     /// ⌥⌘T, held only while the capture panel is open.
     private var capturePanelHotKeyRefs: [EventHotKeyRef] = []
     /// Capture, recapture, click-through and move: held while Meeting Flow is
@@ -1484,21 +1481,19 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     /// seconds does.
     func startOrStopMeetingFromShortcut() {
         guard STTService.shared.isListening else {
-            stopConfirmDeadline = nil
+            StopMeetingConfirmation.shared.disarm()
             NotificationCenter.default.post(name: .startMeetingShortcutPressed, object: nil)
             return
         }
-        if let deadline = stopConfirmDeadline, deadline > Date() {
-            stopConfirmDeadline = nil
+        if StopMeetingConfirmation.shared.request() {
             ShortcutFeedback.shared.show("Meeting ended", systemImage: "stop.circle.fill")
             (NSApp.delegate as? AppDelegate)?.finishMeeting()
             return
         }
-        stopConfirmDeadline = Date().addingTimeInterval(3)
         // The question is drawn in the overlay, so it has to be on screen.
         revealOverlay()
         ShortcutFeedback.shared.show("Press \(MeetingShortcut.startStopLabel) again to end the meeting",
-                                     systemImage: "stop.circle", duration: 3)
+                                     systemImage: "stop.circle", duration: StopMeetingConfirmation.window)
     }
 
     /// ⌥⌘/: opens or closes the cheat sheet inside the overlay.

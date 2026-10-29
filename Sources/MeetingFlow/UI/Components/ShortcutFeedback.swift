@@ -83,16 +83,18 @@ struct Keycap: View {
             .foregroundStyle(ink)
             .lineLimit(1)
             .fixedSize()
+            // Width matters: the live bar fits the 880pt panel with only a few
+            // points to spare, and a wider cap overflows it and shifts the bar.
             .padding(.horizontal, 5)
             .padding(.top, 1.5)
             .padding(.bottom, 2)
             .background(
-                RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                Capsule()
                     .fill(fill)
             )
             .overlay(
                 // A key's lower edge sits a touch darker, as if lit from above.
-                RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                Capsule()
                     .strokeBorder(
                         LinearGradient(colors: [edge.opacity(0.7), edge],
                                        startPoint: .top, endPoint: .bottom),
