@@ -860,17 +860,39 @@ public final class ResponseManager: ObservableObject {
             && SubscriptionService.shared.canStartBillableRequest
     }
 
+    /// The line a reply was just asked for, until its generation has begun. The
+    /// generation starts on a later turn of the run loop, so two quick clicks on
+    /// a line's sparkle both passed `isGenerating`, each billed a request, and the
+    /// second restarted the first: the answer panel blanked and refilled.
+    private var pendingReplyTurnID: UUID?
+
+    /// Whether `turn` already has an answer: the one on screen, or one in the
+    /// answer history (the pager). Asking again would add a second answer to the
+    /// same line and bill for it; the answer is already there to read.
+    private func alreadyHasAnswer(_ turn: ConversationTurn) -> Bool {
+        hasAnswered(turn) || responseHistory.contains { $0.questionText == turn.text }
+    }
+
     public func requestReply(for turn: ConversationTurn) {
         if let reason = userActionBlockReason {
             lastErrorMessage = reason
             return
         }
         guard !isGenerating, !isGeneratingIntent, isOnline,
+              pendingReplyTurnID == nil,
               context.history.contains(where: { $0.id == turn.id && $0.speaker != .ai }),
-              SubscriptionService.shared.canStartBillableRequest,
-              SubscriptionService.shared.canPerformAction("explicitReply") else { return }
+              SubscriptionService.shared.canStartBillableRequest else { return }
+        if alreadyHasAnswer(turn) {
+            ShortcutFeedback.shared.show("Already answered", systemImage: "checkmark.circle")
+            return
+        }
+        guard SubscriptionService.shared.canPerformAction("explicitReply") else { return }
         SubscriptionService.shared.recordAction("explicitReply")
-        Task { await generateResponse(for: turn, explicitlyRequested: true) }
+        pendingReplyTurnID = turn.id
+        Task {
+            await generateResponse(for: turn, explicitlyRequested: true)
+            pendingReplyTurnID = nil
+        }
     }
 
     public func generateResponse(for turn: ConversationTurn, explicitlyRequested requested: Bool = false) async {

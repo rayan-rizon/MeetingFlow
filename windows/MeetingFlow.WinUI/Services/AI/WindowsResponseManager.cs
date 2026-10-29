@@ -282,6 +282,11 @@ internal sealed partial class WindowsResponseManager : IDisposable
     // The line the answer on screen was generated for. Answer now will not answer it a second time
     // (macOS hasAnswered); a failed answer clears it, so Answer now still retries.
     private Guid? _lastAnsweredTurnId;
+    // Every line that has an answer in this session: asking again would add a second answer to the
+    // same line and bill for it (macOS alreadyHasAnswer).
+    private readonly HashSet<Guid> _answeredTurnIds = [];
+    // True from the click until the generation has begun, so two quick clicks cannot both start one.
+    private bool _replyRequestPending;
     // When the last answer failed because the connection or our servers were
     // down; a reconnect inside ConnectivityNotices.AutoRetryWindow retries it.
     private DateTimeOffset? _connectivityFailureAt;
@@ -640,6 +645,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
         _sessionStartedAtUtc = DateTime.UtcNow;
         _lastFailedRequest = null;
         _lastAnsweredTurnId = null;
+        _answeredTurnIds.Clear();
         _connectivityFailureAt = null;
     }
 
@@ -661,6 +667,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
         _currentSessionSaved = false;
         _lastFailedRequest = null;
         _lastAnsweredTurnId = null;
+        _answeredTurnIds.Clear();
         _connectivityFailureAt = null;
     }
 
@@ -731,18 +738,29 @@ internal sealed partial class WindowsResponseManager : IDisposable
         }
         // Pressing it again, or holding the key, used to re-answer the same line and bill a request each
         // time. One line gets one answer; the next thing the other person says gets the next.
-        if (turnId is null && selected is not null && selected.Id == _lastAnsweredTurnId)
+        if (selected is not null && _answeredTurnIds.Contains(selected.Id))
         {
             EventBus.Shared.PublishReplyRoutingNotice("Already answered. Waiting for them.");
             return;
         }
         if (selected is null || !selected.IsUsable || ReportIfBlocked()) return;
-        lock (_requestLock) { if (_activeGenerationCts != null) return; }
-        if (!SubscriptionService.Shared.TryBeginRegeneration()) return;
-        EventBus.Shared.PublishReplyRoutingNotice(null);
-        // Generate a requested reply without inserting a synthetic human turn or changing attribution.
-        string category = selected.Category ?? "General";
-        await GenerateResponseAsync(selected.Text, category, selected.DetectedLanguage, new TurnAnalysis(UtteranceIntent.Question, category));
+        lock (_requestLock)
+        {
+            if (_activeGenerationCts != null || _replyRequestPending) return;
+            _replyRequestPending = true;
+        }
+        try
+        {
+            if (!SubscriptionService.Shared.TryBeginRegeneration()) return;
+            EventBus.Shared.PublishReplyRoutingNotice(null);
+            // Generate a requested reply without inserting a synthetic human turn or changing attribution.
+            string category = selected.Category ?? "General";
+            await GenerateResponseAsync(selected.Text, category, selected.DetectedLanguage, new TurnAnalysis(UtteranceIntent.Question, category));
+        }
+        finally
+        {
+            lock (_requestLock) _replyRequestPending = false;
+        }
     }
 
     private async Task GenerateResponseAsync(string question, string category, string detectedLanguage, TurnAnalysis analysis)
@@ -762,6 +780,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
                     _connectivityFailureAt = null;
                     _lastAnsweredTurnId = ConversationContextManager.Shared.History
                         .LastOrDefault(t => t.Speaker == "interviewer" && t.Text == question)?.Id;
+                    if (_lastAnsweredTurnId is { } answered) _answeredTurnIds.Add(answered);
                 }
             }
         }
