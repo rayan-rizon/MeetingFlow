@@ -28,7 +28,7 @@
             <!-- A shortcut shown inside the control it presses (macOS Keycap): a small quiet key —
                  fill, hairline, the label stays the focal point. Never animated. -->
             <Style x:Key="KeycapBorder" TargetType="Border">
-                <Setter Property="CornerRadius" Value="4.5"/>
+                <Setter Property="CornerRadius" Value="9"/>
                 <Setter Property="Padding" Value="5,1,5,2"/>
                 <Setter Property="BorderThickness" Value="0.75"/>
                 <Setter Property="VerticalAlignment" Value="Center"/>
@@ -452,14 +452,21 @@
                             <Button x:Name="MinimizedStopButton" Grid.Column="2"
                                     Style="{StaticResource ChromelessButtonStyle}"
                                     AutomationProperties.Name="Stop meeting"
-                                    ToolTipService.ToolTip="Stop the meeting and build the report (Ctrl+Alt+G twice)"
+                                    ToolTipService.ToolTip="Stop the meeting (asks to confirm; Ctrl+Alt+G twice)"
                                     Command="{Binding ToggleListeningCommand}"
                                     Visibility="{Binding ShowMeetingElapsed, Converter={StaticResource BoolToVisibilityConverter}}"
                                     Width="28" Height="28" Padding="0" CornerRadius="14"
                                     VerticalAlignment="Center">
                                 <Border CornerRadius="14" Background="#EE2B2B">
-                                    <Rectangle Width="8" Height="8" Fill="White" RadiusX="1.5" RadiusY="1.5"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    <Grid>
+                                        <Rectangle Width="8" Height="8" Fill="White" RadiusX="1.5" RadiusY="1.5"
+                                                   Opacity="{Binding MinimizedStopSquareOpacity}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        <!-- Armed: the square becomes a check, "click again to confirm". -->
+                                        <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE73E;" FontSize="11"
+                                                          Foreground="White" Opacity="{Binding MinimizedStopCheckOpacity}"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Grid>
                                 </Border>
                             </Button>
 
@@ -623,6 +630,13 @@
                                                 </LinearGradientBrush>
                                             </Border.Background>
                                         </Border>
+                                        <!-- The armed stop's countdown: drains right to left over the confirm
+                                             window (code-behind), so the second click's time is visible. -->
+                                        <Border x:Name="MeetingButtonCountdown" CornerRadius="16" IsHitTestVisible="False"
+                                                Margin="-16,0,-16,0" Background="#38000000" Opacity="0"
+                                                RenderTransformOrigin="1,0.5">
+                                            <Border.RenderTransform><ScaleTransform x:Name="MeetingButtonCountdownScale"/></Border.RenderTransform>
+                                        </Border>
                                         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                             <!-- SF play.circle.fill / stop.circle.fill: a solid white
                                                  ring with the transport glyph knocked out of it. A bare
@@ -645,12 +659,27 @@
                                                     </controls:AppIcon.Foreground>
                                                 </controls:AppIcon>
                                             </Grid>
-                                            <TextBlock x:Name="MeetingButtonLabel"
-                                                       Text="{Binding MeetingButtonText}"
-                                                       FontSize="14" FontWeight="Bold"
-                                                       FontFamily="{StaticResource RoundedFont}"
-                                                       Foreground="White"
-                                                       VerticalAlignment="Center"/>
+                                            <!-- Stop and its confirmation share one slot, so the button keeps the
+                                                 wider label's width: the live bar has no room to grow. -->
+                                            <Grid VerticalAlignment="Center">
+                                                <TextBlock x:Name="MeetingButtonLabel"
+                                                           Text="{Binding MeetingButtonText}"
+                                                           Opacity="{Binding MeetingButtonLabelOpacity}"
+                                                           FontSize="14" FontWeight="Bold"
+                                                           FontFamily="{StaticResource RoundedFont}"
+                                                           Foreground="White"
+                                                           HorizontalAlignment="Center"
+                                                           VerticalAlignment="Center"/>
+                                                <TextBlock x:Name="MeetingButtonArmedLabel"
+                                                           Text="End now?"
+                                                           Opacity="{Binding MeetingButtonArmedOpacity}"
+                                                           IsHitTestVisible="False"
+                                                           FontSize="14" FontWeight="Bold"
+                                                           FontFamily="{StaticResource RoundedFont}"
+                                                           Foreground="White"
+                                                           HorizontalAlignment="Center"
+                                                           VerticalAlignment="Center"/>
+                                            </Grid>
                                             <Border x:Name="MeetingButtonKeycap" Style="{StaticResource KeycapOnAccentBorder}"
                                                     Visibility="{Binding ShowStartKeycap, Converter={StaticResource BoolToVisibilityConverter}}">
                                                 <TextBlock Style="{StaticResource KeycapText}" Foreground="#EBFFFFFF" Text="{Binding StartStopKeyLabel}"/>

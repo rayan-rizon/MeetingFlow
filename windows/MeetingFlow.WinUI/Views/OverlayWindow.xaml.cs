@@ -1061,6 +1061,7 @@ public sealed partial class OverlayWindow : Window
         TranscriptButtonLabel.Visibility = labels;
         PauseButtonLabel.Visibility = labels;
         MeetingButtonLabel.Visibility = labels;
+        MeetingButtonArmedLabel.Visibility = labels;
         // Keycaps (macOS ControlBarDensity.showsKeycaps): Start before a meeting, Pause in one.
         // In a meeting they take the profile name's room, the least needed thing mid-call.
         bool keycaps = labels == Visibility.Visible && width >= (live ? 840 : 860);
@@ -1545,6 +1546,9 @@ public sealed partial class OverlayWindow : Window
             case nameof(OverlayViewModel.ShowMeetingButton):
             case nameof(OverlayViewModel.CanToggleMeeting):
                 UpdateMeetingButtonHalo();
+                break;
+            case nameof(OverlayViewModel.IsStopArmed):
+                UpdateStopCountdown();
                 break;
             case nameof(OverlayViewModel.ShowBanner):
                 if (!ViewModel.IsBarMinimized)
@@ -2637,6 +2641,35 @@ public sealed partial class OverlayWindow : Window
     /// The idle invitation (macOS <c>StartMeetingHalo</c>): only before a meeting starts,
     /// never while hovered, and never under reduced motion.
     /// </summary>
+    private Microsoft.UI.Xaml.Media.Animation.Storyboard? _stopCountdownStoryboard;
+
+    /// <summary>Drains the armed Stop button over the confirm window. Linear: it is a clock, not a movement.</summary>
+    private void UpdateStopCountdown()
+    {
+        _stopCountdownStoryboard?.Stop();
+        _stopCountdownStoryboard = null;
+        MeetingButtonCountdownScale.ScaleX = 1;
+        if (!ViewModel.IsStopArmed)
+        {
+            MeetingButtonCountdown.Opacity = 0;
+            return;
+        }
+        MeetingButtonCountdown.Opacity = 1;
+        var storyboard = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+        var drain = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+        {
+            From = 1,
+            To = 0,
+            Duration = new Duration(OverlayViewModel.StopConfirmWindow),
+            EnableDependentAnimation = true,
+        };
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(drain, MeetingButtonCountdownScale);
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(drain, "ScaleX");
+        storyboard.Children.Add(drain);
+        _stopCountdownStoryboard = storyboard;
+        storyboard.Begin();
+    }
+
     private void UpdateMeetingButtonHalo()
     {
         if (MeetingButtonHalo is null || MeetingButton is null) return;

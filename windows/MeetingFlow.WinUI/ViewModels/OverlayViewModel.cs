@@ -1029,7 +1029,9 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public string ActiveProfileName => ProfileManager.Shared.ActiveProfile.ProfileName;
 
     // ── ControlBar: Meeting button text/state ────────────────
-    public string MeetingButtonTooltip => ShortcutCatalog.StartStopHelp(IsListening);
+    public string MeetingButtonTooltip => IsStopArmed
+        ? "Click again to end the meeting and build the report"
+        : ShortcutCatalog.StartStopHelp(IsListening);
     // macOS: "Start Meeting" / "Stop Meeting" capsule, orange / red
     public string MeetingButtonText =>
         IsAuthLoading ? "Connecting..." :
@@ -1037,6 +1039,67 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         IsListening ? "Stop Meeting" : "Start Meeting";
 
     public bool MeetingButtonIsListening => IsListening && IsAuthenticated;
+
+    // ── Stop confirmation (macOS StopMeetingConfirmation) ────
+    // Ending a meeting cannot be taken back, so every stop control asks twice: the first press
+    // arms ("End now?" and a draining countdown), a second inside the window ends it, and left
+    // alone it disarms itself. One state, so the bar, the minimized pill and Ctrl+Alt+G agree.
+    public static readonly TimeSpan StopConfirmWindow = TimeSpan.FromSeconds(3);
+    /// <summary>A second pointer press this soon is the same accidental double-click, not a decision.</summary>
+    public static readonly TimeSpan StopPointerSettle = TimeSpan.FromMilliseconds(350);
+
+    private DateTime _stopArmedAt = DateTime.MinValue;
+    private DispatcherTimer? _stopArmTimer;
+
+    public bool IsStopArmed { get; private set; }
+    public double MeetingButtonLabelOpacity => IsStopArmed ? 0 : 1;
+    public double MeetingButtonArmedOpacity => IsStopArmed ? 1 : 0;
+    public double MinimizedStopSquareOpacity => IsStopArmed ? 0 : 1;
+    public double MinimizedStopCheckOpacity => IsStopArmed ? 1 : 0;
+
+    /// <summary>Registers a stop press. True when it confirms an armed stop.</summary>
+    public bool ConfirmStop(TimeSpan settle)
+    {
+        if (IsStopArmed)
+        {
+            if (DateTime.UtcNow - _stopArmedAt < settle) return false;
+            DisarmStop();
+            return true;
+        }
+        _stopArmedAt = DateTime.UtcNow;
+        SetStopArmed(true);
+        _stopArmTimer?.Stop();
+        _stopArmTimer = new DispatcherTimer { Interval = StopConfirmWindow };
+        _stopArmTimer.Tick += (_, _) => DisarmStop();
+        _stopArmTimer.Start();
+        return false;
+    }
+
+    public void DisarmStop()
+    {
+        _stopArmTimer?.Stop();
+        _stopArmTimer = null;
+        SetStopArmed(false);
+    }
+
+    private void SetStopArmed(bool armed)
+    {
+        if (IsStopArmed == armed) return;
+        IsStopArmed = armed;
+        OnPropertyChanged(nameof(IsStopArmed));
+        OnPropertyChanged(nameof(MeetingButtonLabelOpacity));
+        OnPropertyChanged(nameof(MeetingButtonArmedOpacity));
+        OnPropertyChanged(nameof(MinimizedStopSquareOpacity));
+        OnPropertyChanged(nameof(MinimizedStopCheckOpacity));
+        OnPropertyChanged(nameof(MeetingButtonTooltip));
+    }
+
+    /// <summary>Ends the meeting once the stop has been confirmed (the shortcut's second press).</summary>
+    public void EndMeetingConfirmed()
+    {
+        if (!IsListening || _isMeetingTransitioning) return;
+        BeginMeetingToggle(shouldStart: false);
+    }
     public bool CanToggleMeeting => !_isMeetingTransitioning;
 
     // ── ControlBar: transcript toggle ────────────────────────
@@ -1386,7 +1449,11 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             NotifyAnswerControls();
 
             if (value) StartMeetingTimer();
-            else StopMeetingTimer();
+            else
+            {
+                StopMeetingTimer();
+                DisarmStop();
+            }
         }
     }
 
@@ -1784,6 +1851,13 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         // start/stop capture. IsListening is then driven by the SessionEvent
         // (Started/Stopped) in HandleSessionEvent, keeping UI and pipeline in sync.
         var shouldStart = !IsListening;
+        // A stray click must not end the interview: the first press only arms.
+        if (!shouldStart && !ConfirmStop(StopPointerSettle)) return;
+        BeginMeetingToggle(shouldStart);
+    }
+
+    private void BeginMeetingToggle(bool shouldStart)
+    {
         _isMeetingTransitioning = true;
         OnPropertyChanged(nameof(CanToggleMeeting));
         StatusText = shouldStart ? "Starting…" : "Stopping…";

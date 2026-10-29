@@ -849,8 +849,6 @@ public sealed partial class App : Application
     /// A second Ctrl+Alt+G inside this window ends the meeting. Ending by accident throws away the
     /// live session, so the first press only asks (macOS UnifiedWindowController.stopConfirmDeadline).
     /// </summary>
-    private static readonly TimeSpan StopConfirmWindow = TimeSpan.FromSeconds(3);
-    private DateTime _stopConfirmDeadline = DateTime.MinValue;
 
     /// <summary>
     /// Ctrl+Alt+G. Not in a meeting: opens the start check, and a second press starts it. In a
@@ -861,26 +859,24 @@ public sealed partial class App : Application
         var viewModel = _overlayWindow?.ViewModel;
         if (viewModel is null || !viewModel.IsListening)
         {
-            _stopConfirmDeadline = DateTime.MinValue;
+            viewModel?.DisarmStop();
             if (_overlayWindow?.TryStartFromOpenPreflight() == true) return;
             _ = StartMeetingFromShortcutAsync();
             return;
         }
 
-        if (DateTime.UtcNow < _stopConfirmDeadline)
+        if (!viewModel.CanToggleMeeting) return;
+        if (viewModel.ConfirmStop(TimeSpan.Zero))
         {
-            _stopConfirmDeadline = DateTime.MinValue;
-            if (!viewModel.CanToggleMeeting) return;
             viewModel.ShowShortcutFeedback("Meeting ended", "\uE71A");
-            viewModel.ToggleListeningCommand.Execute(null);
+            viewModel.EndMeetingConfirmed();
             return;
         }
 
-        _stopConfirmDeadline = DateTime.UtcNow + StopConfirmWindow;
         // The question is drawn in the overlay, so it has to be on screen.
         RevealOverlay();
         viewModel.ShowShortcutFeedback(
-            $"Press {ShortcutCatalog.Label("startStop")} again to end the meeting", "\uE71A", StopConfirmWindow.TotalSeconds);
+            $"Press {ShortcutCatalog.Label("startStop")} again to end the meeting", "\uE71A", OverlayViewModel.StopConfirmWindow.TotalSeconds);
     }
 
     private async Task StartMeetingFromShortcutAsync()

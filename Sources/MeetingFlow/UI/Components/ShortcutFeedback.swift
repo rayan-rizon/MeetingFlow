@@ -41,7 +41,10 @@ struct ShortcutKeys: View {
 /// physical key (fill, hairline, a darker lower edge) so it is recognisable
 /// at a glance, and it never animates: it is read hundreds of times a day.
 struct Keycap: View {
-    enum Tone { case neutral, onAccent }
+    /// `hint` / `hintOnAccent` are the keycap while ⌥⌘ is held: the same cap, same
+    /// size, lit in brand orange (white on an accent button) so the key reads at a
+    /// glance without anything drawn over the label.
+    enum Tone { case neutral, onAccent, hint, hintOnAccent }
 
     let label: String
     var tone: Tone = .neutral
@@ -57,6 +60,8 @@ struct Keycap: View {
         switch tone {
         case .onAccent: return .white.opacity(0.92)
         case .neutral: return .primary.opacity(0.62)
+        case .hint: return .white
+        case .hintOnAccent: return Color.brandOrange
         }
     }
 
@@ -64,6 +69,8 @@ struct Keycap: View {
         switch tone {
         case .onAccent: return .white.opacity(0.18)
         case .neutral: return .primary.opacity(colorScheme == .dark ? 0.08 : 0.06)
+        case .hint: return Color.brandOrange
+        case .hintOnAccent: return .white
         }
     }
 
@@ -71,6 +78,7 @@ struct Keycap: View {
         switch tone {
         case .onAccent: return .white.opacity(0.28)
         case .neutral: return .primary.opacity(0.14)
+        case .hint, .hintOnAccent: return .white.opacity(0.45)
         }
     }
 

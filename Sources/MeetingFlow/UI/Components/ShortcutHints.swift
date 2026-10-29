@@ -104,8 +104,16 @@ private struct ShortcutHintBadge: View {
 
 extension View {
     /// Shows a catalog shortcut's key over this view while ⌥⌘ is held.
-    func shortcutHint(_ id: String) -> some View {
-        modifier(ShortcutHintModifier(keys: ShortcutCatalog.all.first { $0.id == id }?.keys ?? []))
+    ///
+    /// `inline` means the control already carries its key (a keycap, lit by
+    /// `ShortcutHintState`), so nothing is drawn over it.
+    @ViewBuilder
+    func shortcutHint(_ id: String, inline: Bool = false) -> some View {
+        if inline {
+            self
+        } else {
+            modifier(ShortcutHintModifier(keys: ShortcutCatalog.all.first { $0.id == id }?.keys ?? []))
+        }
     }
 }
 

@@ -23,6 +23,7 @@ struct ControlBarView: View {
     }
     @ObservedObject private var sttService = STTService.shared
     @ObservedObject private var stopConfirmation = StopMeetingConfirmation.shared
+    @ObservedObject private var hints = ShortcutHintState.shared
     @ObservedObject private var authService = SupabaseService.shared
     @ObservedObject private var profileManager = ProfileManager.shared
     @ObservedObject private var liveAssist = LiveAssistService.shared
@@ -338,7 +339,7 @@ struct ControlBarView: View {
                             meetingActionLabel
                                 .font(.system(size: 14, weight: .bold, design: .rounded))
                             if showsKeycaps && !sttService.isListening && !isStartingMeeting {
-                                Keycap(ShortcutCatalog.label("startStop"), tone: .onAccent)
+                                Keycap(ShortcutCatalog.label("startStop"), tone: hints.isShowing ? .hintOnAccent : .onAccent)
                             }
                         }
                         .padding(.horizontal, 16)
@@ -410,7 +411,7 @@ struct ControlBarView: View {
                              ? "Click again to end the meeting and build the report"
                              : "Stop the meeting and build the report (asks to confirm; \(MeetingShortcut.startStopLabel) twice)")
                           : "Start a meeting (\(MeetingShortcut.startStopLabel))")
-                    .shortcutHint("startStop")
+                    .shortcutHint("startStop", inline: sttService.isListening || showsKeycaps)
                     .transition(.opacity.combined(with: .scale(scale: 0.95)))
                     .popover(isPresented: $showInterviewPreflight, arrowEdge: .bottom) {
                         InterviewPreflightView(
@@ -474,7 +475,7 @@ struct ControlBarView: View {
             ) {
                 NotificationCenter.default.post(name: .toggleTranscript, object: nil)
             }
-            .shortcutHint("toggle")
+            .shortcutHint("toggle", inline: showsKeycaps)
             .animation(.easeInOut(duration: 0.18), value: isTranscriptVisible)
 
             // Pause keeps the meeting open but stops hearing it: no transcript,
@@ -501,7 +502,7 @@ struct ControlBarView: View {
                 }
                 .help(pauseHelp)
                 .accessibilityHint(pauseHelp)
-                .shortcutHint("pause")
+                .shortcutHint("pause", inline: showsKeycaps)
                 // Wins the free space over the spacer that follows, which
                 // otherwise splits it and leaves the gap half-filled.
                 .layoutPriority(1)
@@ -595,9 +596,13 @@ struct ControlBarView: View {
     private var meetingActionLabel: some View {
         if sttService.isListening && !isStartingMeeting {
             let armed = stopConfirmation.isArmed
+            let showsKey = hints.isShowing
             ZStack {
-                Text(meetingActionTitle).opacity(armed ? 0 : 1)
-                Text(isCompact ? "Sure?" : "End now?").opacity(armed ? 1 : 0)
+                Text(meetingActionTitle).opacity(armed || showsKey ? 0 : 1)
+                Text(isCompact ? "Sure?" : "End now?").opacity(armed && !showsKey ? 1 : 0)
+                // ⌥⌘ held: the key takes the label's place. Instant — it is
+                // keyboard-driven and seen many times a day.
+                Keycap(ShortcutCatalog.label("startStop"), tone: .hintOnAccent).opacity(showsKey ? 1 : 0)
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: armed)
         } else {
@@ -987,6 +992,7 @@ struct ControlActionButton: View {
     let action: () -> Void
 
     @State private var isHovered = false
+    @ObservedObject private var hints = ShortcutHintState.shared
 
     var body: some View {
         Button(action: action) {
@@ -1008,7 +1014,7 @@ struct ControlActionButton: View {
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                         .foregroundStyle(.primary.opacity(isHovered ? 1.0 : 0.88))
                     if let keycap {
-                        Keycap(keycap)
+                        Keycap(keycap, tone: hints.isShowing ? .hint : .neutral)
                     }
                 }
             }
