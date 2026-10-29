@@ -457,20 +457,88 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     public void FinishMeteredAIRequest(Guid id) {
         lock (_meteredAiRequests) { if (!_meteredAiRequests.Remove(id)) return; }
         EventBus.DispatchUI(() => OnPropertyChanged(nameof(PendingAIRequests)));
-        _ = ReconcileAIUsageAsync();
+        ReconcileAIUsage();
     }
-    private async Task ReconcileAIUsageAsync() {
+
+    private CancellationTokenSource? _reconcileCts;
+
+    /// <summary>
+    /// Refresh on every terminal path; the server settles provider usage.
+    /// A later call replaces a pending one, so back-to-back answers share one
+    /// schedule. The second pass catches a settlement that lands after the
+    /// first. macOS parity.
+    /// </summary>
+    public void ReconcileAIUsage() {
+        CancellationTokenSource cts;
+        lock (_meteredAiRequests) {
+            _reconcileCts?.Cancel();
+            _reconcileCts = cts = new CancellationTokenSource();
+        }
+        _ = ReconcileAIUsageAsync(cts.Token);
+    }
+    private async Task ReconcileAIUsageAsync(CancellationToken token) {
         string? account = SupabaseService.Shared.CurrentUser?.Id;
         try {
-            await Task.Delay(2500);
+            await Task.Delay(2500, token);
             if (account != SupabaseService.Shared.CurrentUser?.Id) return;
-            await RefreshAsync();
-            await Task.Delay(4000);
+            await RefreshUsageAsync();
+            await Task.Delay(4000, token);
             if (account != SupabaseService.Shared.CurrentUser?.Id) return;
-            await RefreshAsync();
+            await RefreshUsageAsync();
         }
+        catch (OperationCanceledException) { }
         catch (Exception ex) { AppLogger.Net.Warning($"AI usage refresh failed: {ex.Message}"); }
     }
+
+    /// <summary>
+    /// After an AI request only the balance moves, so only the balance is
+    /// re-read: two calls instead of the full refresh's six. Anything else
+    /// that changed (plan, payment state, billing window, a pack bought or
+    /// auto-topped-up) falls through to the full refresh, as does every case
+    /// the full refresh handles specially (first load, cached or unreachable
+    /// account, a failed read). macOS parity.
+    /// </summary>
+    public async Task RefreshUsageAsync() {
+        if (!HasLoadedInitialData || IsUsingCachedData || IsAccountUnreachable || IsLoading
+            || !SupabaseService.Shared.IsAuthenticated || CreditStatus is not { } previous) {
+            await RefreshAsync();
+            return;
+        }
+        try {
+            var status = await SupabaseService.Shared.FetchCreditStatusAsync();
+            if (status is null || !UsageRefreshSuffices(previous, status)) {
+                await RefreshAsync();
+                return;
+            }
+            var usage = await SupabaseService.Shared.FetchUsageSummaryAsync(
+                status.PeriodStart is { Length: > 0 } windowStart ? windowStart : Subscription?.CurrentPeriodStart);
+            CreditStatus = status;
+            UsageSummary = usage;
+            PackCreditsAvailable = status.PackCredits;
+            System.Threading.Interlocked.Exchange(ref _pendingLocalMinutes, 0);
+            PersistToCache();
+        }
+        catch (Exception) {
+            await RefreshAsync();
+        }
+    }
+
+    /// <summary>
+    /// True when the server's view differs from the last one only in what an
+    /// AI request spends: credits used, overdraft used, and pack credits going
+    /// down. A pack balance that went up is a purchase or an auto top-up,
+    /// which also changes the auto top-up counter: full refresh.
+    /// </summary>
+    internal static bool UsageRefreshSuffices(CreditStatusRow previous, CreditStatusRow current) =>
+        current.PlanId == previous.PlanId
+        && current.SubscriptionStatus == previous.SubscriptionStatus
+        && current.InPaymentGrace == previous.InPaymentGrace
+        && current.GraceEndsAt == previous.GraceEndsAt
+        && current.PeriodStart == previous.PeriodStart
+        && current.ResetsAt == previous.ResetsAt
+        && current.CreditLimit == previous.CreditLimit
+        && current.OverdraftLimit == previous.OverdraftLimit
+        && current.PackCredits <= previous.PackCredits;
 
     public bool TryBeginScreenCapture() => TryBeginFeature("capture", ref _lastScreenCaptureAtUtc, AppConfig.ScreenCaptureCooldowns);
     public bool TryBeginRegeneration() => TryBeginFeature("regeneration", ref _lastRegenerationAtUtc, AppConfig.RegenerationCooldowns);

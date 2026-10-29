@@ -13,46 +13,13 @@ namespace MeetingFlow.WinUI.Services;
 internal sealed partial class WindowsResponseManager
 {
     private int _lastPartialDecisionWordCount;
-    private CancellationTokenSource? _usageRefreshCts;
 
     /// <summary>
-    /// macOS <c>scheduleUsageRefresh</c>: the proxy records usage a moment after
-    /// an answer, so refresh the credit balance twice (a fast and a slow write)
-    /// for the meter and low-credit bar to reflect what was just spent.
+    /// macOS <c>scheduleUsageRefresh</c>: answers share the metered-request
+    /// reconciliation, which coalesces overlapping schedules and re-reads
+    /// only the balance.
     /// </summary>
-    private void ScheduleUsageRefresh()
-    {
-        CancellationTokenSource cts;
-        lock (_requestLock)
-        {
-            _usageRefreshCts?.Cancel();
-            _usageRefreshCts?.Dispose();
-            _usageRefreshCts = new CancellationTokenSource();
-            cts = _usageRefreshCts;
-        }
-
-        _ = RefreshUsageAfterDelayAsync(cts.Token);
-    }
-
-    private static async Task RefreshUsageAfterDelayAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            // First refresh catches fast DB writes (the edge function usually
-            // completes in about a second); the second catches slow writes.
-            await Task.Delay(TimeSpan.FromSeconds(2.5), cancellationToken);
-            await SubscriptionService.Shared.RefreshAsync();
-            await Task.Delay(TimeSpan.FromSeconds(4.0), cancellationToken);
-            await SubscriptionService.Shared.RefreshAsync();
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (Exception ex)
-        {
-            AppLogger.AI.Warning($"Usage refresh failed: {ex.Message}");
-        }
-    }
+    private void ScheduleUsageRefresh() => SubscriptionService.Shared.ReconcileAIUsage();
 
     /// <summary>The conversation a routed turn replies to, for the decision model.</summary>
     private static LiveTurnDecisionContext DecisionContext(string text) =>

@@ -138,7 +138,6 @@ public final class ResponseManager: ObservableObject {
     private var qualityRetriesUsed = 0
 
     private var alternativesTask: Task<Void, Never>?
-    private var usageRefreshTask: Task<Void, Never>?
     /// Eligibility checks are cheap and cancellable. Keep their handle separate
     /// from the billable request so new partials cannot lose that handle.
     private var speculationEligibilityTask: Task<Void, Never>?
@@ -2923,8 +2922,6 @@ public final class ResponseManager: ObservableObject {
         speculativePolicyKey = nil
         clearStreamingTask?.cancel()
         clearStreamingTask = nil
-        usageRefreshTask?.cancel()
-        usageRefreshTask = nil
         sessionSaved = false
         Task {
             await PrefetchManager.shared.clearSuggestions()
@@ -2941,23 +2938,10 @@ public final class ResponseManager: ObservableObject {
         AppLogger.app.info("ResponseManager: restored \(self.responseHistory.count) responses")
     }
 
+    /// Answers share the metered-request reconciliation, which coalesces
+    /// overlapping schedules and re-reads only the balance.
     private func scheduleUsageRefresh() {
-        usageRefreshTask?.cancel()
-        usageRefreshTask = Task { [weak self] in
-            // First refresh: catch fast DB writes (edge function usually completes in ~1s)
-            try? await Task.sleep(for: .seconds(2.5))
-            guard let self, !Task.isCancelled else { return }
-            await SubscriptionService.shared.refresh()
-
-            // Second refresh: catch slow writes or cold-start edge function latency
-            try? await Task.sleep(for: .seconds(4.0))
-            guard !Task.isCancelled else { return }
-            await SubscriptionService.shared.refresh()
-
-            await MainActor.run { [weak self] in
-                self?.usageRefreshTask = nil
-            }
-        }
+        SubscriptionService.shared.reconcileAIUsage()
     }
 
     // MARK: - Helpers

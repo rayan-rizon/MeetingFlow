@@ -311,16 +311,66 @@ public final class SubscriptionService: ObservableObject {
 
     /// Refresh on every terminal path, including cancellation and malformed output.
     /// Do not invent a fixed per-click charge: the server settles provider usage.
+    /// The second pass catches a settlement that lands after the first.
     public func reconcileAIUsage() {
         reconciliationTask?.cancel()
         reconciliationTask = Task {
             try? await Task.sleep(for: .seconds(2.5))
             guard !Task.isCancelled else { return }
-            await refresh()
+            await refreshUsage()
             try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled else { return }
+            await refreshUsage()
+        }
+    }
+
+    /// After an AI request only the balance moves, so only the balance is
+    /// re-read: two calls instead of the full refresh's six. Anything else
+    /// that changed (plan, payment state, billing window, a pack bought or
+    /// auto-topped-up) falls through to the full refresh, as does every case
+    /// the full refresh handles specially (first load, cached or unreachable
+    /// account, a failed read).
+    public func refreshUsage() async {
+        guard hasLoadedInitialData, !isUsingCachedData, !isAccountUnreachable,
+              activeRefreshTask == nil, SupabaseService.shared.isAuthenticated,
+              let previous = creditStatus else {
+            AppLogger.network.debug("Usage refresh needs the full refresh: loaded=\(self.hasLoadedInitialData) cached=\(self.isUsingCachedData) unreachable=\(self.isAccountUnreachable) busy=\(self.activeRefreshTask != nil) status=\(self.creditStatus != nil)")
+            await refresh()
+            return
+        }
+        do {
+            guard let status = try await SupabaseService.shared.fetchCreditStatus(),
+                  Self.usageRefreshSuffices(previous: previous, current: status) else {
+                await refresh()
+                return
+            }
+            let usageArray = try await SupabaseService.shared.fetchUsageSummary(
+                subscriptionPeriodStart: status.period_start
+            )
+            creditStatus = status
+            usageSummary = usageArray.first
+            packCreditsAvailable = status.pack_credits
+            pendingLocalCredits = 0
+            persistToCache()
+        } catch {
             await refresh()
         }
+    }
+
+    /// True when the server's view differs from the last one only in what an
+    /// AI request spends: credits used, overdraft used, and pack credits
+    /// going down. A pack balance that went up is a purchase or an auto
+    /// top-up, which also changes the auto top-up counter: full refresh.
+    nonisolated static func usageRefreshSuffices(previous: CreditStatusRow, current: CreditStatusRow) -> Bool {
+        current.plan_id == previous.plan_id
+            && current.subscription_status == previous.subscription_status
+            && current.in_payment_grace == previous.in_payment_grace
+            && current.grace_ends_at == previous.grace_ends_at
+            && current.period_start == previous.period_start
+            && current.resets_at == previous.resets_at
+            && current.credit_limit == previous.credit_limit
+            && current.overdraft_limit == previous.overdraft_limit
+            && current.pack_credits <= previous.pack_credits
     }
 
     public func addPendingCredits(_ credits: Double) {

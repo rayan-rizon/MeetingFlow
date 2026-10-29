@@ -77,6 +77,10 @@ final class BasicSyncService: ObservableObject {
     private var scheduled: Task<Void, Never>?
     private var generation = UUID()
     private var applying = false
+    /// The synced data as of the last completed sync. A local trigger that
+    /// leaves it unchanged (most UserDefaults writes are caches, not synced
+    /// settings) has nothing to upload, so it skips the server round trip.
+    private var lastSyncedSnapshot: [String: [String: SyncValue]]?
     static let settingDefaults: [String: SyncValue] = [
         "selectedModel": .string(AppConfig.primaryGeminiModel.rawValue),
         "onboardingMeetingAudioLanguage": .string("English"),
@@ -93,16 +97,16 @@ final class BasicSyncService: ObservableObject {
         scheduled?.cancel()
         observers.removeAll()
         self.userID = userID
-        baseline = [:]; conflicts = [:]; conflictKeys = []
+        baseline = [:]; conflicts = [:]; conflictKeys = []; lastSyncedSnapshot = nil
         guard let userID else { status = "Sign in to sync."; return }
         if let bytes = try? Data(contentsOf: stateURL(userID)),
            let opened = try? LocalDataProtection.open(bytes, context: "basic-sync:\(userID)"),
            let saved = try? JSONDecoder().decode([String: BasicSyncRecord].self, from: opened.data) { baseline = saved }
         restoreLocalSettings(userID)
         ProfileManager.shared.objectWillChange
-            .sink { [weak self] _ in self?.schedule() }.store(in: &observers)
+            .sink { [weak self] _ in self?.schedule(localChange: true) }.store(in: &observers)
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
-            .receive(on: DispatchQueue.main).sink { [weak self] _ in self?.schedule() }.store(in: &observers)
+            .receive(on: DispatchQueue.main).sink { [weak self] _ in self?.schedule(localChange: true) }.store(in: &observers)
         NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
             .sink { [weak self] _ in self?.schedule() }.store(in: &observers)
         SubscriptionService.shared.$subscription.dropFirst()
@@ -110,16 +114,24 @@ final class BasicSyncService: ObservableObject {
         await sync()
     }
 
-    private func schedule() {
+    /// `localChange` triggers only matter when the synced data changed;
+    /// the others (app activation, plan change) also pull remote edits.
+    private func schedule(localChange: Bool = false) {
         guard !applying else { return }
+        // A pending full sync must not be downgraded by a later local trigger.
+        let localChange = localChange && (scheduled == nil || scheduledIsLocalOnly)
         scheduled?.cancel()
+        scheduledIsLocalOnly = localChange
         scheduled = Task { [weak self] in
             try? await Task.sleep(for: .seconds(2))
-            guard !Task.isCancelled else { return }
-            if let self, let userID = self.userID { self.saveLocalSettings(userID) }
-            await self?.sync()
+            guard !Task.isCancelled, let self else { return }
+            self.scheduled = nil
+            if let userID = self.userID { self.saveLocalSettings(userID) }
+            if localChange, let synced = self.lastSyncedSnapshot, (try? self.snapshot()) == synced { return }
+            await self.sync()
         }
     }
+    private var scheduledIsLocalOnly = false
 
     private static func localSettingKey(_ key: String) -> String {
         key
@@ -192,6 +204,7 @@ final class BasicSyncService: ObservableObject {
             try apply(remote)
             baseline = remote
             try persist(userID)
+            lastSyncedSnapshot = try snapshot()
             status = "Synced across your devices."
             lastSyncedAt = Date()
         } catch {

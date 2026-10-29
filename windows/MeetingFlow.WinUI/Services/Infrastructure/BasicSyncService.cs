@@ -59,7 +59,7 @@ public sealed class BasicSyncService : INotifyPropertyChanged
     {
         if (_userId is not null) SaveLocalSettings(_userId);
         _generation = Guid.NewGuid(); _debounce?.Cancel(); _userId = userId;
-        _baseline = new(); _conflicts = new(); NotifyConflicts();
+        _baseline = new(); _conflicts = new(); NotifyConflicts(); _lastSynced = null;
         PropertyChanged?.Invoke(this, new(nameof(IsPaid)));
         if (userId is null) { Status = "Sign in to sync."; return; }
         _dispatcher = dispatcher ?? DispatcherQueue.GetForCurrentThread();
@@ -69,23 +69,49 @@ public sealed class BasicSyncService : INotifyPropertyChanged
         } catch { Status = "Could not read sync state. Local profiles are safe."; return; }
         RestoreLocalSettings(userId);
         if (!_observing) {
-            ProfileManager.Shared.PropertyChanged += (_, _) => Schedule();
-            AppPreferences.Shared.PropertyChanged += (_, _) => Schedule();
-            SubscriptionService.Shared.PropertyChanged += (_, e) => { if (e.PropertyName is "PlanId" or "Subscription" or "CreditStatus") { PropertyChanged?.Invoke(this, new(nameof(IsPaid))); Schedule(); } };
+            ProfileManager.Shared.PropertyChanged += (_, _) => Schedule(localChange: true);
+            AppPreferences.Shared.PropertyChanged += (_, _) => Schedule(localChange: true);
+            // A full account refresh also pulls remote edits; the balance
+            // re-read after every answer only matters when it changes the plan.
+            SubscriptionService.Shared.PropertyChanged += (_, e) => {
+                if (e.PropertyName is "PlanId" or "Subscription") { PropertyChanged?.Invoke(this, new(nameof(IsPaid))); Schedule(); }
+                else if (e.PropertyName is "CreditStatus") {
+                    PropertyChanged?.Invoke(this, new(nameof(IsPaid)));
+                    if (IsPaid != _wasPaid) { _wasPaid = IsPaid; Schedule(); }
+                }
+            };
+            _wasPaid = IsPaid;
             _observing = true;
         }
         await SyncAsync();
     }
-    public void Schedule()
+    /// <summary>
+    /// <paramref name="localChange"/> triggers only matter when the synced data
+    /// changed since the last sync; the others also pull remote edits.
+    /// </summary>
+    public void Schedule(bool localChange = false)
     {
         if (_applying || _userId is null) return;
+        // A pending full sync must not be downgraded by a later local trigger.
+        localChange = localChange && (_debounce is null || _debounce.IsCancellationRequested || _scheduledLocalOnly);
         _debounce?.Cancel(); _debounce = new();
+        _scheduledLocalOnly = localChange;
         var token = _debounce.Token;
         _ = Task.Run(async () => {
-            try { await Task.Delay(2000, token); if (!token.IsCancellationRequested) _dispatcher?.TryEnqueue(async () => { if (_userId is not null) SaveLocalSettings(_userId); await SyncAsync(); }); }
+            try { await Task.Delay(2000, token); if (!token.IsCancellationRequested) _dispatcher?.TryEnqueue(async () => {
+                if (token.IsCancellationRequested) return;
+                _debounce = null;
+                if (_userId is not null) SaveLocalSettings(_userId);
+                if (localChange && _lastSynced is { } synced && SameSnapshot(Snapshot(), synced)) return;
+                await SyncAsync();
+            }); }
             catch (OperationCanceledException) { }
         });
     }
+    private bool _scheduledLocalOnly;
+    private bool _wasPaid;
+    /// <summary>The synced data as of the last completed sync.</summary>
+    private Dictionary<string, JsonObject>? _lastSynced;
     private Dictionary<string, JsonObject> Snapshot()
     {
         var result = new Dictionary<string, JsonObject>();
@@ -153,7 +179,7 @@ public sealed class BasicSyncService : INotifyPropertyChanged
             }
             ProfileManager.Shared.FlushPendingSave();
             if (!SameSnapshot(original, Snapshot())) { Schedule(); return; }
-            Apply(remote); _baseline = remote; Persist(user); Status = "Synced across your devices.";
+            Apply(remote); _baseline = remote; Persist(user); _lastSynced = Snapshot(); Status = "Synced across your devices.";
         } catch (Exception) {
             if (generation == _generation) Status = "Sync paused. Local changes are safe. Check your plan and connection, then retry sync.";
         } finally { _busy = false; if (generation != _generation && _userId is not null) Schedule(); }
