@@ -14,6 +14,13 @@ struct ControlBarView: View {
     /// Icon-only buttons (the labels no longer fit).
     private var isCompact: Bool { !density.showsActionLabels }
     private var showsElapsedTime: Bool { density.showsElapsedTime }
+    /// Shortcut keycaps inside the buttons, when the bar has room for them.
+    private var showsKeycaps: Bool { ControlBarDensity.showsKeycaps(width: barWidth, isLive: sttService.isListening) }
+    /// In a meeting the keycaps take the profile name's room: the name is the
+    /// least needed thing mid-call, and the chip still shows the profile icon.
+    private var showsProfileName: Bool {
+        density.showsProfileName && !(sttService.isListening && showsKeycaps)
+    }
     @ObservedObject private var sttService = STTService.shared
     @ObservedObject private var authService = SupabaseService.shared
     @ObservedObject private var profileManager = ProfileManager.shared
@@ -327,6 +334,9 @@ struct ControlBarView: View {
                             }
                             Text(meetingActionTitle)
                                 .font(.system(size: 14, weight: .bold, design: .rounded))
+                            if showsKeycaps && !sttService.isListening && !isStartingMeeting {
+                                Keycap(ShortcutCatalog.label("startStop"), tone: .onAccent)
+                            }
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 7)
@@ -392,6 +402,7 @@ struct ControlBarView: View {
                     .help(sttService.isListening
                           ? "Stop the meeting and build the report (\(MeetingShortcut.startStopLabel) twice)"
                           : "Start a meeting (\(MeetingShortcut.startStopLabel))")
+                    .shortcutHint("startStop")
                     .transition(.opacity.combined(with: .scale(scale: 0.95)))
                     .popover(isPresented: $showInterviewPreflight, arrowEdge: .bottom) {
                         InterviewPreflightView(
@@ -450,10 +461,12 @@ struct ControlBarView: View {
                 titleVariants: ["Show Transcript", "Hide Transcript"],
                 icon: isTranscriptVisible ? "text.bubble.fill" : "text.bubble",
                 helpText: "\(isTranscriptVisible ? "Hide" : "Show") the live transcript and AI answers (\(ShortcutCatalog.label("toggle")))",
-                badge: liveAssist.hasUnseenAnswer && !isTranscriptVisible ? "An AI answer is ready" : nil
+                badge: liveAssist.hasUnseenAnswer && !isTranscriptVisible ? "An AI answer is ready" : nil,
+                keycap: showsKeycaps ? ShortcutCatalog.label("toggle") : nil
             ) {
                 NotificationCenter.default.post(name: .toggleTranscript, object: nil)
             }
+            .shortcutHint("toggle")
             .animation(.easeInOut(duration: 0.18), value: isTranscriptVisible)
 
             // Pause keeps the meeting open but stops hearing it: no transcript,
@@ -469,7 +482,8 @@ struct ControlBarView: View {
                     title: sttService.isPaused ? "Resume" : "Pause",
                     titleVariants: ["Pause", "Resume"],
                     icon: sttService.isPaused ? "play.fill" : "pause.fill",
-                    showsTitle: !isCompact
+                    showsTitle: !isCompact,
+                    keycap: showsKeycaps ? MeetingShortcut.pauseLabel : nil
                 ) {
                     if sttService.isPaused {
                         sttService.resumeListening()
@@ -479,6 +493,7 @@ struct ControlBarView: View {
                 }
                 .help(pauseHelp)
                 .accessibilityHint(pauseHelp)
+                .shortcutHint("pause")
                 // Wins the free space over the spacer that follows, which
                 // otherwise splits it and leaves the gap half-filled.
                 .layoutPriority(1)
@@ -607,9 +622,11 @@ struct ControlBarView: View {
         icon: String,
         helpText: String,
         badge: String? = nil,
+        keycap: String? = nil,
         action: @escaping () -> Void
     ) -> some View {
-        ControlActionButton(title: title, titleVariants: titleVariants, icon: icon, showsTitle: !isCompact, badge: badge, action: action)
+        ControlActionButton(title: title, titleVariants: titleVariants, icon: icon, showsTitle: !isCompact,
+                            badge: badge, keycap: keycap, action: action)
             .help(helpText)
             .accessibilityLabel(badge.map { "\(title), \($0)" } ?? title)
             .accessibilityHint(helpText)
@@ -622,7 +639,7 @@ struct ControlBarView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.primary.opacity(isHoveringProfile ? 1.0 : 0.85))
 
-                if density.showsProfileName {
+                if showsProfileName {
                     Text(profileManager.activeProfile.profileName)
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(.primary.opacity(isHoveringProfile ? 1.0 : 0.95))
@@ -938,6 +955,8 @@ struct ControlActionButton: View {
     var showsTitle: Bool = true
     /// Accessibility text for a notification dot drawn on the icon; nil hides it.
     var badge: String? = nil
+    /// The shortcut, drawn as a keycap after the label; nil hides it.
+    var keycap: String? = nil
     let action: () -> Void
 
     @State private var isHovered = false
@@ -961,6 +980,9 @@ struct ControlActionButton: View {
                     label
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                         .foregroundStyle(.primary.opacity(isHovered ? 1.0 : 0.88))
+                    if let keycap {
+                        Keycap(keycap)
+                    }
                 }
             }
             .padding(.horizontal, 9)
@@ -1414,6 +1436,16 @@ enum ControlBarDensity: Hashable, Sendable {
     }
 
     var showsProfileName: Bool { self == .full }
+
+    /// Keycaps add about 80pt (two caps). Idle: Start + Transcript fit beside
+    /// the full bar from 860pt. Live: Transcript + Pause fit from 840pt once
+    /// the profile name steps aside (see ControlBarView.showsProfileName).
+    static let keycapMinimumWidth: CGFloat = 860
+    static let liveKeycapMinimumWidth: CGFloat = 840
+
+    static func showsKeycaps(width: CGFloat, isLive: Bool) -> Bool {
+        width >= (isLive ? liveKeycapMinimumWidth : keycapMinimumWidth)
+    }
     var showsActionLabels: Bool { self == .full || self == .balanced }
     var showsElapsedTime: Bool { self != .minimal }
 }

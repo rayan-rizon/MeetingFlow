@@ -77,6 +77,10 @@ public final class AreaCaptureService: ObservableObject {
         STTService.shared.isListening ? nil : "Start a meeting first. Screenshots work during a meeting."
     }
 
+    /// The same refusal for the control bar, where there is room for a few
+    /// words and a sentence would push the buttons around.
+    static let noMeetingNotice = "Start a meeting first"
+
     /// Reports a failure from the capture overlay where the composer shows it.
     func report(_ message: String) {
         errorMessage = message

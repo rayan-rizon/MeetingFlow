@@ -32,6 +32,77 @@ struct ShortcutKeys: View {
     }
 }
 
+// MARK: - Inline keycap
+
+/// A shortcut shown inside the control it presses ("Start Meeting ⌥⌘G").
+///
+/// Quiet on purpose: the label stays the focal point and the cap reads as a
+/// secondary fact, like the shortcut column of a macOS menu. It is a small
+/// physical key (fill, hairline, a darker lower edge) so it is recognisable
+/// at a glance, and it never animates: it is read hundreds of times a day.
+struct Keycap: View {
+    enum Tone { case neutral, onAccent }
+
+    let label: String
+    var tone: Tone = .neutral
+
+    init(_ label: String, tone: Tone = .neutral) {
+        self.label = label
+        self.tone = tone
+    }
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var ink: Color {
+        switch tone {
+        case .onAccent: return .white.opacity(0.92)
+        case .neutral: return .primary.opacity(0.62)
+        }
+    }
+
+    private var fill: Color {
+        switch tone {
+        case .onAccent: return .white.opacity(0.18)
+        case .neutral: return .primary.opacity(colorScheme == .dark ? 0.08 : 0.06)
+        }
+    }
+
+    private var edge: Color {
+        switch tone {
+        case .onAccent: return .white.opacity(0.28)
+        case .neutral: return .primary.opacity(0.14)
+        }
+    }
+
+    var body: some View {
+        Text(label)
+            .font(.system(size: 10, weight: .semibold, design: .rounded))
+            // Glyphs like ⌥⌘ crowd at 10pt; a hair of tracking keeps them apart.
+            .tracking(0.2)
+            .monospacedDigit()
+            .foregroundStyle(ink)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 5)
+            .padding(.top, 1.5)
+            .padding(.bottom, 2)
+            .background(
+                RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                    .fill(fill)
+            )
+            .overlay(
+                // A key's lower edge sits a touch darker, as if lit from above.
+                RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(colors: [edge.opacity(0.7), edge],
+                                       startPoint: .top, endPoint: .bottom),
+                        lineWidth: 0.75
+                    )
+            )
+            .accessibilityHidden(true)
+    }
+}
+
 // MARK: - Feedback toast
 
 /// One-line confirmation for a shortcut that has no button to flash — a global
@@ -147,11 +218,15 @@ struct ShortcutCheatSheetView: View {
                 HStack(alignment: .top, spacing: 28) {
                     VStack(alignment: .leading, spacing: 16) {
                         group(.anytime)
+                        group(.onScreen)
                         group(.capturePanel)
                     }
                     .frame(maxWidth: .infinity, alignment: .topLeading)
-                    group(.meeting)
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                    VStack(alignment: .leading, spacing: 16) {
+                        group(.meeting)
+                        group(.answerWriting)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 14)

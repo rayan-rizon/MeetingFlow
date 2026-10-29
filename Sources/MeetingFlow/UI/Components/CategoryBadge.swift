@@ -2,46 +2,25 @@ import SwiftUI
 
 // MARK: - CategoryBadge
 
-/// Pill-shaped badge with category-specific color and icon.
+/// Pill-shaped badge with a category-specific icon.
 struct CategoryBadge: View {
 
     let category: QuestionCategory
 
-    @Environment(\.colorScheme) var colorScheme
-
+    /// One neutral tone for every category: the label says the type, and a
+    /// hue per type put a ninth colour on the answer card.
     private var config: BadgeConfig {
-        let isLight = colorScheme == .light
         switch category {
-        case .behavioral:
-            return BadgeConfig(icon: "person.2.fill", label: "Behavioral",
-                             color: Color(hue: 0.78, saturation: isLight ? 0.70 : 0.50, brightness: isLight ? 0.55 : 0.75))
-        case .technical:
-            return BadgeConfig(icon: "chevron.left.forwardslash.chevron.right", label: "Technical",
-                             color: Color(hue: 0.58, saturation: isLight ? 0.75 : 0.55, brightness: isLight ? 0.55 : 0.80))
-        case .systemDesign:
-            return BadgeConfig(icon: "cpu.fill", label: "System Design",
-                             color: Color(hue: 0.72, saturation: isLight ? 0.75 : 0.55, brightness: isLight ? 0.55 : 0.80))
-        case .caseStudy:
-            return BadgeConfig(icon: "puzzlepiece.extension.fill", label: "Case Study",
-                             color: Color(hue: 0.50, saturation: isLight ? 0.75 : 0.55, brightness: isLight ? 0.55 : 0.80))
-        case .situational:
-            return BadgeConfig(icon: "lightbulb.fill", label: "Situational",
-                             color: Color(hue: 0.48, saturation: isLight ? 0.70 : 0.50, brightness: isLight ? 0.50 : 0.75))
-        case .competency:
-            return BadgeConfig(icon: "star.fill", label: "Competency",
-                             color: Color(hue: 0.12, saturation: isLight ? 0.75 : 0.55, brightness: isLight ? 0.60 : 0.85))
-        case .cultureFit:
-            return BadgeConfig(icon: "heart.fill", label: "Culture Fit",
-                             color: Color(hue: 0.95, saturation: isLight ? 0.65 : 0.45, brightness: isLight ? 0.55 : 0.80))
-        case .smallTalk:
-            return BadgeConfig(icon: "bubble.left.fill", label: "Small Talk",
-                             color: Color(hue: 0.35, saturation: isLight ? 0.60 : 0.40, brightness: isLight ? 0.45 : 0.70))
-        case .roleplay:
-            return BadgeConfig(icon: "theatermasks.fill", label: "Role Play",
-                             color: Color(hue: 0.90, saturation: isLight ? 0.70 : 0.50, brightness: isLight ? 0.55 : 0.75))
-        case .unknown:
-            return BadgeConfig(icon: "questionmark.circle.fill", label: "General",
-                             color: .secondary)
+        case .behavioral: BadgeConfig(icon: "person.2.fill", label: "Behavioral")
+        case .technical: BadgeConfig(icon: "chevron.left.forwardslash.chevron.right", label: "Technical")
+        case .systemDesign: BadgeConfig(icon: "cpu.fill", label: "System Design")
+        case .caseStudy: BadgeConfig(icon: "puzzlepiece.extension.fill", label: "Case Study")
+        case .situational: BadgeConfig(icon: "lightbulb.fill", label: "Situational")
+        case .competency: BadgeConfig(icon: "star.fill", label: "Competency")
+        case .cultureFit: BadgeConfig(icon: "heart.fill", label: "Culture Fit")
+        case .smallTalk: BadgeConfig(icon: "bubble.left.fill", label: "Small Talk")
+        case .roleplay: BadgeConfig(icon: "theatermasks.fill", label: "Role Play")
+        case .unknown: BadgeConfig(icon: "questionmark.circle.fill", label: "General")
         }
     }
 
@@ -52,23 +31,22 @@ struct CategoryBadge: View {
             Text(config.label)
                 .font(.system(size: 9, weight: .semibold))
         }
-        .foregroundStyle(config.color)
+        .foregroundStyle(.secondary)
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
         .background(
             Capsule()
-                .fill(config.color.opacity(0.12))
+                .fill(Color.primary.opacity(0.06))
         )
         .overlay(
             Capsule()
-                .stroke(config.color.opacity(0.2), lineWidth: 0.5)
+                .stroke(Color.primary.opacity(0.1), lineWidth: 0.5)
         )
     }
 
     private struct BadgeConfig {
         let icon: String
         let label: String
-        let color: Color
     }
 }
 

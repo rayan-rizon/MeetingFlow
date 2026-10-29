@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -203,32 +204,38 @@ public sealed class FormattedResponseText : ContentControl
     }
 
     /// <summary>
-    /// A Run has no background, so the tint is a coloured span — the same way the
-    /// «your name» cues are marked on Windows.
+    /// macOS highlightKeyLines: the line to say first keeps full brightness and the
+    /// rest steps back one level (TextSecondary). No tint and no weight: blue and green
+    /// read as three colours with the cues, and a semibold sentence looked heavy.
     /// </summary>
     private void AddHighlightedInlines(InlineCollection inlines, string text, List<KeyLine> keyLines, int lineIndex)
     {
-        var position = 0;
-        foreach (var key in keyLines)
+        var lead = keyLines.FirstOrDefault(key => !key.IsExample);
+        var hasLead = keyLines.Any(key => !key.IsExample);
+        if (!hasLead)
         {
-            if (key.Line != lineIndex || key.Start < position || key.Start + key.Length > text.Length) continue;
-            if (key.Start > position) AddFormattedInlines(inlines, text[position..key.Start]);
-            // Soft tinted text at body weight (macOS KeyLineTone): bold made the line
-            // harder to read and an underline read as a link.
-            var span = new Span { Foreground = AccentBrush(key.IsExample ? "AccentGreen" : "AccentBlue") };
-            AddFormattedInlines(span.Inlines, text.Substring(key.Start, key.Length));
-            inlines.Add(span);
-            position = key.Start + key.Length;
+            AddFormattedInlines(inlines, text);
+            return;
         }
-        if (position < text.Length) AddFormattedInlines(inlines, text[position..]);
+        var isLeadHere = lead.Line == lineIndex && lead.Start >= 0 && lead.Start + lead.Length <= text.Length;
+        if (!isLeadHere)
+        {
+            AddSecondary(inlines, text);
+            return;
+        }
+        if (lead.Start > 0) AddSecondary(inlines, text[..lead.Start]);
+        AddFormattedInlines(inlines, text.Substring(lead.Start, lead.Length));
+        if (lead.Start + lead.Length < text.Length) AddSecondary(inlines, text[(lead.Start + lead.Length)..]);
     }
 
-    private static Brush AccentBrush(string key) =>
-        Application.Current.Resources.TryGetValue(key, out var value) && value is Brush brush
-            ? brush
-            : new SolidColorBrush(key == "AccentGreen"
-                ? Windows.UI.Color.FromArgb(0xFF, 0x62, 0xCF, 0x91)
-                : Windows.UI.Color.FromArgb(0xFF, 0x7D, 0xD3, 0xFC));
+    private void AddSecondary(InlineCollection inlines, string text)
+    {
+        var span = new Span();
+        if (Application.Current.Resources.TryGetValue("TextSecondary", out var value) && value is Brush brush)
+            span.Foreground = brush;
+        AddFormattedInlines(span.Inlines, text);
+        inlines.Add(span);
+    }
 
     private void AddFormattedInlines(InlineCollection inlines, string text)
     {
@@ -288,9 +295,8 @@ public sealed class FormattedResponseText : ContentControl
 
     /// <summary>
     /// A «your name» cue marks a fact the app does not know: the speaker says the real
-    /// answer in its place. Coloured so it cannot be read out by mistake (macOS parity:
-    /// FormattedResponseText.highlightFillInCues). A Run has no background, so the
-    /// orange foreground and semibold weight carry the highlight.
+    /// answer in its place. A soft warm tone at body weight (macOS highlightFillInCues):
+    /// vivid orange, and later an underline, pulled the eye off the words that are said.
     /// </summary>
     private static void AddPlainRuns(InlineCollection inlines, string text)
     {
@@ -299,14 +305,12 @@ public sealed class FormattedResponseText : ContentControl
         {
             if (cue.Index > last)
                 inlines.Add(new Run { Text = text[last..cue.Index] });
-            inlines.Add(new Run
-            {
-                Text = cue.Value,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = Application.Current.Resources.TryGetValue("AccentOrange", out var orange) && orange is Brush brush
-                    ? brush
-                    : new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0xFF, 0x55, 0x00)),
-            });
+            // The guillemets frame the cue; dimmed, they stop doubling its weight.
+            var frame = new SolidColorBrush(Windows.UI.Color.FromArgb(0x73, 0xFF, 0x9D, 0x5C));
+            var words = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0xFF, 0x9D, 0x5C));
+            inlines.Add(new Run { Text = cue.Value[..1], Foreground = frame, FontWeight = FontWeights.Normal });
+            inlines.Add(new Run { Text = cue.Value[1..^1], Foreground = words, FontWeight = FontWeights.Normal });
+            inlines.Add(new Run { Text = cue.Value[^1..], Foreground = frame, FontWeight = FontWeights.Normal });
             last = cue.Index + cue.Length;
         }
         if (last < text.Length)

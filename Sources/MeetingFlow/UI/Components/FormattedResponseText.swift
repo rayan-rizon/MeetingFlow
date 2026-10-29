@@ -83,46 +83,15 @@ struct FormattedResponseText: View {
 
     static func highlightKeyLines(in attributed: inout AttributedString) {
         let plain = String(attributed.characters)
-        let ranges = keyLineRanges(in: plain)
-        for (range, tone) in [(ranges.lead, KeyLineTone.lead), (ranges.example, KeyLineTone.example)] {
-            guard let range,
-                  let lower = AttributedString.Index(range.lowerBound, within: attributed),
-                  let upper = AttributedString.Index(range.upperBound, within: attributed) else { continue }
-            // Tinted text on the faintest wash. A strong fill (0.32) lowered
-            // the contrast of the very words it marked, and an underline read
-            // as a link and cluttered every line; soft colour alone is enough
-            // to find the line at a glance.
-            attributed[lower..<upper].foregroundColor = tone.text
-            attributed[lower..<upper].backgroundColor = tone.wash
-        }
-    }
-
-    /// Pale on the dark overlay, deeper on a light one, so the marked line
-    /// keeps the same contrast as the rest of the answer.
-    enum KeyLineTone {
-        case lead, example
-
-        var text: Color {
-            switch self {
-            case .lead: Self.adaptive(dark: NSColor(red: 0.66, green: 0.84, blue: 1.00, alpha: 1),
-                                      light: NSColor(red: 0.07, green: 0.34, blue: 0.68, alpha: 1))
-            case .example: Self.adaptive(dark: NSColor(red: 0.66, green: 0.92, blue: 0.76, alpha: 1),
-                                         light: NSColor(red: 0.07, green: 0.45, blue: 0.24, alpha: 1))
-            }
-        }
-
-        var wash: Color {
-            switch self {
-            case .lead: Color(red: 0.40, green: 0.65, blue: 1.00).opacity(0.08)
-            case .example: Color(red: 0.35, green: 0.85, blue: 0.55).opacity(0.08)
-            }
-        }
-
-        private static func adaptive(dark: NSColor, light: NSColor) -> Color {
-            Color(nsColor: NSColor(name: nil) { appearance in
-                appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
-            })
-        }
+        // The line to say first stays at full brightness and the rest steps
+        // back one level, like a primary and secondary label. No tint (blue
+        // and green on top of the cues read as three colours) and no weight
+        // (a semibold sentence made the whole answer look heavy).
+        guard let range = keyLineRanges(in: plain).lead,
+              let lower = AttributedString.Index(range.lowerBound, within: attributed),
+              let upper = AttributedString.Index(range.upperBound, within: attributed) else { return }
+        attributed[attributed.startIndex..<lower].foregroundColor = Color.primary.opacity(0.78)
+        attributed[upper..<attributed.endIndex].foregroundColor = Color.primary.opacity(0.78)
     }
 
     /// Gives bold and italic runs a font of their own.
@@ -185,7 +154,10 @@ struct FormattedResponseText: View {
     }
 
     /// A «your name» cue marks a fact the app does not know: the speaker says the
-    /// real answer in its place. Colour it so it cannot be read out by mistake.
+    /// real answer in its place. A soft warm tone at body weight: the guillemets
+    /// already say "fill this in", so the colour only has to be noticeable. Vivid
+    /// orange on an orange box, and later a dotted underline (read as a spelling
+    /// error), both pulled the eye off the words that are actually said.
     static func highlightFillInCues(in attributed: inout AttributedString) {
         let plain = String(attributed.characters)
         guard plain.contains("«"),
@@ -194,8 +166,13 @@ struct FormattedResponseText: View {
             guard let range = Range(match.range, in: plain),
                   let lower = AttributedString.Index(range.lowerBound, within: attributed),
                   let upper = AttributedString.Index(range.upperBound, within: attributed) else { continue }
-            attributed[lower..<upper].foregroundColor = Color.brandOrange
-            attributed[lower..<upper].backgroundColor = Color.brandOrange.opacity(0.16)
+            attributed[lower..<upper].inlinePresentationIntent = nil
+            attributed[lower..<upper].foregroundColor = Color.brandOrangeSoft
+            // The guillemets frame the cue; dimmed, they stop doubling its weight.
+            let open = attributed.index(afterCharacter: lower)
+            let close = attributed.index(beforeCharacter: upper)
+            attributed[lower..<open].foregroundColor = Color.brandOrangeSoft.opacity(0.45)
+            attributed[close..<upper].foregroundColor = Color.brandOrangeSoft.opacity(0.45)
         }
     }
 

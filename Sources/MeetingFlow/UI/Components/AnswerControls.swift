@@ -17,10 +17,10 @@ struct AnswerPager: View {
                 Button(action: onLatest) {
                     Text("Latest")
                         .font(.system(size: 9.5, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Color.statusInfo)
+                        .foregroundStyle(.primary.opacity(0.8))
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
-                        .background(Capsule().fill(Color.statusInfo.opacity(0.14)))
+                        .background(Capsule().fill(Color.primary.opacity(0.08)))
                 }
                 .buttonStyle(.overlayPress)
                 .help("Back to the latest answer")
@@ -29,7 +29,7 @@ struct AnswerPager: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.9)))
             }
             stepButton("chevron.left", delta: -1, enabled: position > 1,
-                       help: "Earlier answer (\(MeetingShortcut.olderAnswerLabel))")
+                       help: "Earlier answer")
             Text("\(position) of \(count)")
                 .font(.system(size: 10, weight: .semibold, design: .rounded))
                 .monospacedDigit()
@@ -38,7 +38,7 @@ struct AnswerPager: View {
                 .frame(minWidth: 34)
                 .accessibilityLabel("Answer \(position) of \(count)")
             stepButton("chevron.right", delta: 1, enabled: position < count,
-                       help: "Newer answer (\(MeetingShortcut.newerAnswerLabel))")
+                       help: "Newer answer")
         }
         .animation(OverlayMotion.swap(OverlayMotion.fast), value: isBrowsing)
     }
@@ -414,9 +414,7 @@ struct AnswerComposer: View {
                 Text(title)
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
                 if let hint {
-                    Text(hint)
-                        .font(.system(size: 9, weight: .semibold, design: .rounded))
-                        .opacity(0.7)
+                    Keycap(hint, tone: isPrimary ? .onAccent : .neutral)
                 }
             }
             .foregroundStyle(isPrimary ? Color.white : Color.primary.opacity(0.85))
@@ -438,16 +436,8 @@ struct KeyHint: View {
     let label: String
     init(_ label: String) { self.label = label }
 
+    // Drawn as the shared keycap, so every shortcut in the overlay looks alike.
     var body: some View {
-        Text(label)
-            .font(.system(size: 9, weight: .semibold, design: .rounded))
-            .foregroundStyle(.secondary.opacity(0.8))
-            .padding(.horizontal, 5)
-            .padding(.vertical, 1.5)
-            .background(
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.6)
-            )
-            .accessibilityHidden(true)
+        Keycap(label)
     }
 }

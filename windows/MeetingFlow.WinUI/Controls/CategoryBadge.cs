@@ -75,41 +75,29 @@ public sealed class CategoryBadge : ContentControl
     {
         var cat = (Category ?? "General").ToLowerInvariant();
 
-        bool light = ActualTheme == ElementTheme.Light;
-        var (glyph, hue, saturation, brightness) = cat switch
+        // macOS CategoryBadge: one neutral tone for every category; the label says
+        // the type, and a hue per type put another colour on the answer card.
+        var glyph = cat switch
         {
-            "behavioral" => ("\uE77B", .78, light ? .70 : .50, light ? .55 : .75),
-            "technical" => ("\uE943", .58, light ? .75 : .55, light ? .55 : .80),
-            "situational" => ("\uE8F1", .48, light ? .70 : .50, light ? .50 : .75),
-            "competency" => ("\uE730", .12, light ? .75 : .55, light ? .60 : .85),
-            "role-play" or "roleplay" => ("\uE718", .90, light ? .70 : .50, light ? .55 : .75),
-            "small talk" => ("\uE76E", .35, light ? .60 : .40, light ? .45 : .70),
-            "case study" => ("\uE9D9", .50, light ? .75 : .55, light ? .55 : .80),
-            "system design" => ("\uEBC3", .72, light ? .75 : .55, light ? .55 : .80),
-            "culture fit" => ("\uE779", .95, light ? .65 : .45, light ? .55 : .80),
-            _ => ("\uE946", 0.0, 0.0, light ? .40 : .65),
+            "behavioral" => "\uE77B",
+            "technical" => "\uE943",
+            "situational" => "\uE8F1",
+            "competency" => "\uE730",
+            "role-play" or "roleplay" => "\uE718",
+            "small talk" => "\uE76E",
+            "case study" => "\uE9D9",
+            "system design" => "\uEBC3",
+            "culture fit" => "\uE779",
+            _ => "\uE946",
         };
-        var color = Hsv(hue, saturation, brightness);
+        bool light = ActualTheme == ElementTheme.Light;
+        var ink = light ? Color.FromArgb(0xFF, 0x00, 0x00, 0x00) : Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF);
 
         _icon.Glyph = glyph;
-        _icon.Foreground = new SolidColorBrush(color);
+        _icon.Foreground = new SolidColorBrush(Color.FromArgb(0x99, ink.R, ink.G, ink.B));
         _label.Text = Category ?? "General";
-        _label.Foreground = new SolidColorBrush(color);
-        // macOS: 12% opacity fill + 20% opacity stroke
-        _border.Background = new SolidColorBrush(Color.FromArgb((byte)(255 * 0.12), color.R, color.G, color.B));
-        _border.BorderBrush = new SolidColorBrush(Color.FromArgb((byte)(255 * 0.20), color.R, color.G, color.B));
+        _label.Foreground = new SolidColorBrush(Color.FromArgb(0x99, ink.R, ink.G, ink.B));
+        _border.Background = new SolidColorBrush(Color.FromArgb((byte)(255 * 0.06), ink.R, ink.G, ink.B));
+        _border.BorderBrush = new SolidColorBrush(Color.FromArgb((byte)(255 * 0.10), ink.R, ink.G, ink.B));
     }
-    private static Color Hsv(double hue, double saturation, double brightness)
-    {
-        double c = brightness * saturation;
-        double x = c * (1 - System.Math.Abs(hue * 6 % 2 - 1));
-        double m = brightness - c;
-        var (r, g, b) = (int)(hue * 6) switch
-        {
-            0 => (c, x, 0.0), 1 => (x, c, 0.0), 2 => (0.0, c, x),
-            3 => (0.0, x, c), 4 => (x, 0.0, c), _ => (c, 0.0, x)
-        };
-        return Color.FromArgb(255, (byte)System.Math.Round((r + m) * 255), (byte)System.Math.Round((g + m) * 255), (byte)System.Math.Round((b + m) * 255));
-    }
-
 }

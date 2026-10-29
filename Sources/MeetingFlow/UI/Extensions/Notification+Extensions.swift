@@ -1,3 +1,4 @@
+import Carbon.HIToolbox
 import Foundation
 
 extension Notification.Name {
@@ -27,6 +28,8 @@ extension Notification.Name {
     static let overlayBannerVisibilityChanged = Notification.Name("overlayBannerVisibilityChanged")
     /// Step through earlier answers — object is an Int (-1 = older, +1 = newer).
     static let answerBrowseRequested = Notification.Name("answerBrowseRequested")
+    /// ⌥⌘J / ⌥⌘K: page the answer — object is an Int (+1 = down, -1 = up).
+    static let answerScrollRequested = Notification.Name("answerScrollRequested")
     /// Put the cursor in the overlay's "steer or ask" note field.
     static let answerNoteFocusRequested = Notification.Name("answerNoteFocusRequested")
     #if DEBUG
@@ -45,11 +48,15 @@ extension Notification.Name {
 /// exist and not be listed.
 ///
 /// When a key is registered:
-/// - always: capture, start/stop, click-through, move, cheat sheet. A question
-///   about the screen, or starting a meeting, does not wait for a meeting.
-/// - during a meeting only: answer, refine, copy, pause, glance, browse, note.
-///   They take keys from other apps, so they never exist outside one.
-/// - while the capture panel is open only: J / K / T.
+/// - always: start/stop, select area, cheat sheet, show/hide the app. Starting
+///   a meeting does not wait for a meeting.
+/// - while Meeting Flow is on screen (or a meeting runs): capture, recapture,
+///   click-through, move. Hiding the app gives ⌥⌘S and ⌥⌘arrows back.
+/// - during a meeting only: answer, refine, copy, pause, glance, note,
+///   scroll (J / K, also while the capture panel is open). They take keys from
+///   other apps, so they never exist outside one.
+/// - while an answer is being written: Esc stops it.
+/// - while the capture panel is open only: T.
 enum MeetingShortcut {
     // Always on.
     static let captureKeyCode: UInt32 = 1            // S
@@ -64,22 +71,27 @@ enum MeetingShortcut {
     // During a meeting.
     /// ⌥⌘1 … ⌥⌘5 run the refine buttons in order.
     static let refineKeyCodes: [UInt32] = [18, 19, 20, 21, 23]
-    static let olderAnswerKeyCode: UInt32 = 33       // [
-    static let newerAnswerKeyCode: UInt32 = 30       // ]
+    /// ⌥⌘6: More responses, or Generate alternates — the number after the refine chips.
+    static let alternatesKeyCode: UInt32 = 22
+    static let alternatesNumber = 6
+    static let alternatesLabel = "⌥⌘6"
     static let noteKeyCode: UInt32 = 45              // N
     static let answerNowKeyCode: UInt32 = 36         // Return (⌥↩)
     static let copyAnswerKeyCode: UInt32 = 8         // C
     static let pauseKeyCode: UInt32 = 37             // L ("listening")
     static let glanceKeyCode: UInt32 = 11            // B ("brief")
+    /// The answer, or the capture panel while it is open.
+    static let scrollDownKeyCode: UInt32 = 125       // ↓ (with ⌥)
+    static let scrollUpKeyCode: UInt32 = 126         // ↑ (with ⌥)
+    static let scrollModifiers = UInt32(optionKey)
+
+    // While an answer is being written.
+    static let stopAnswerKeyCode: UInt32 = 53        // Esc
 
     // While the capture panel is open.
-    static let panelScrollDownKeyCode: UInt32 = 38   // J
-    static let panelScrollUpKeyCode: UInt32 = 40     // K
     static let panelTabKeyCode: UInt32 = 17          // T
 
     static func refineLabel(_ index: Int) -> String { "⌥⌘\(index + 1)" }
-    static let olderAnswerLabel = "⌥⌘["
-    static let newerAnswerLabel = "⌥⌘]"
     // These follow the user's own keys (Settings › Shortcuts).
     static var noteLabel: String { ShortcutCatalog.label("note") }
     static var answerNowLabel: String { ShortcutCatalog.label("answerNow") }
@@ -92,6 +104,7 @@ enum MeetingShortcut {
     static var copyAnswerLabel: String { ShortcutCatalog.label("copy") }
     static var pauseLabel: String { ShortcutCatalog.label("pause") }
     static var glanceLabel: String { ShortcutCatalog.label("glance") }
+    static var stopAnswerLabel: String { ShortcutCatalog.label("stopAnswer") }
 }
 
 extension Notification.Name {

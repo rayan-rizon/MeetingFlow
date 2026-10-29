@@ -143,6 +143,18 @@ public sealed partial class OverlayWindow : Window
     private void ShortcutCheatSheet_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e) =>
         ViewModel.IsCheatSheetOpen = false;
 
+    /// <summary>
+    /// Ctrl+Alt+J / K: page a long answer without the mouse, keeping a few lines of the last view on
+    /// screen so the eye does not lose its place (macOS scrollsFromKeyboard).
+    /// </summary>
+    public void ScrollAnswer(int step)
+    {
+        ViewModel.IsExpanded = true;
+        if (ResponseScrollViewer is not { } scroll || scroll.ScrollableHeight <= 0) return;
+        var target = Math.Clamp(scroll.VerticalOffset + step * scroll.ViewportHeight * 0.8, 0, scroll.ScrollableHeight);
+        scroll.ChangeView(null, target, null, AnimationHelper.ReducedMotion);
+    }
+
     /// <summary>Ctrl+Alt+N: open the overlay and put the cursor in the note field.</summary>
     public void FocusAnswerNote()
     {
@@ -1049,7 +1061,16 @@ public sealed partial class OverlayWindow : Window
         TranscriptButtonLabel.Visibility = labels;
         PauseButtonLabel.Visibility = labels;
         MeetingButtonLabel.Visibility = labels;
-        ProfileNameLabel.Visibility = width >= (live ? 860 : 780) ? Visibility.Visible : Visibility.Collapsed;
+        // Keycaps (macOS ControlBarDensity.showsKeycaps): Start before a meeting, Pause in one.
+        // In a meeting they take the profile name's room, the least needed thing mid-call.
+        bool keycaps = labels == Visibility.Visible && width >= (live ? 840 : 860);
+        ViewModel.SetBarKeycapsFit(keycaps);
+        PauseButtonKeycap.Visibility = keycaps ? Visibility.Visible : Visibility.Collapsed;
+        // Windows key names are about twice as long as the Mac's glyphs ("Ctrl+Shift+Space"), so the
+        // Transcript cap takes the profile name's room before a meeting, and in one it needs a wider bar.
+        bool transcriptCap = keycaps && (!live || width >= 920);
+        TranscriptKeycap.Visibility = transcriptCap ? Visibility.Visible : Visibility.Collapsed;
+        ProfileNameLabel.Visibility = width >= (live ? 860 : 780) && !keycaps ? Visibility.Visible : Visibility.Collapsed;
         ExpandedElapsedLabel.Visibility = width >= 680 && ViewModel.ShowMeetingElapsed ? Visibility.Visible : Visibility.Collapsed;
     }
 

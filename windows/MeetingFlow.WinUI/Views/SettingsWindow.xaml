@@ -818,7 +818,7 @@
                                         <TextBlock Text="{x:Bind ViewModel.StylePreviewLabel, Mode=OneWay}" FontSize="10" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="5">
-                                        <TextBlock Text="Q" FontSize="9" FontWeight="Black" Foreground="{StaticResource AccentBlue}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Q" FontSize="9" FontWeight="Black" Foreground="{StaticResource TextDimmed}" VerticalAlignment="Center"/>
                                         <TextBlock Text="{x:Bind ViewModel.StylePreviewQuestion, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                     </StackPanel>
                                     <controls:FormattedResponseText MarkdownText="{x:Bind ViewModel.StylePreviewAnswer, Mode=OneWay}"
@@ -1411,7 +1411,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
                                     <TextBlock Text="Highlight Key Lines" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Tints the line to say first and the example in each answer." FontSize="12" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBlock Text="Sets the line to say first in semibold, so it is found at a glance." FontSize="12" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.HighlightKeyLines, Mode=TwoWay}"
                                     AutomationProperties.Name="Highlight key lines"

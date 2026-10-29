@@ -94,6 +94,13 @@ public final class ScreenCaptureViewModel: ObservableObject {
     }
     @Published public var selectedTab: CodeTab = .screen
     @Published public var captureStatus: String = ""
+
+    /// A refusal ("Start a meeting first"), not progress or a result: the bar
+    /// draws it as a quiet notice instead of a green success badge.
+    public var captureStatusIsNotice: Bool {
+        !captureStatus.isEmpty && captureStatus == noticeText
+    }
+    private var noticeText: String?
     /// Large, numbered code for typing it in by hand; ⌥⌘J / ⌥⌘K move the line.
     @Published public var isTypingMode: Bool = false
     @Published public var typingLine: Int = 0
@@ -229,7 +236,7 @@ public final class ScreenCaptureViewModel: ObservableObject {
     public func beginCapture(stackOnly: Bool = false) {
         guard selection == nil, !area.isSelecting else { return }
         if let reason = AreaCaptureService.noMeetingReason {
-            stackOnly ? area.report(reason) : flashStatus(reason, seconds: 3)
+            stackOnly ? area.report(reason) : flashNotice(AreaCaptureService.noMeetingNotice)
             return
         }
         guard SubscriptionService.shared.canUseVision else {
@@ -266,8 +273,8 @@ public final class ScreenCaptureViewModel: ObservableObject {
     /// ⌥⌘R: take the last window or area again and read it, with no picker.
     /// The fast loop for a problem that changed on the same screen.
     public func recaptureLast() {
-        if let reason = AreaCaptureService.noMeetingReason {
-            flashStatus(reason, seconds: 3)
+        if AreaCaptureService.noMeetingReason != nil {
+            flashNotice(AreaCaptureService.noMeetingNotice)
             return
         }
         guard let lastSource else {
@@ -630,6 +637,11 @@ public final class ScreenCaptureViewModel: ObservableObject {
             EventBus.shared.publish(.screenContextUpdated(context: result.screenContext))
         }
         EventBus.shared.publish(.codeAnalysisComplete(containsCode: result.code.containsCode))
+    }
+
+    private func flashNotice(_ text: String, seconds: TimeInterval = 2.5) {
+        noticeText = text
+        flashStatus(text, seconds: seconds)
     }
 
     private func flashStatus(_ text: String, seconds: TimeInterval) {

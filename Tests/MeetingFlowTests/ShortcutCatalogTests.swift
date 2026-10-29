@@ -61,12 +61,53 @@ final class ShortcutCatalogTests: XCTestCase {
         XCTAssertEqual(label("startStop"), "⌥⌘G")
         XCTAssertEqual(label("cheatSheet"), "⌥⌘/")
         XCTAssertEqual(label("copy"), "⌥⌘C")
+        XCTAssertEqual(label("glance"), "⌥⌘B")
         XCTAssertEqual(label("pause"), "⌥⌘L")
         XCTAssertEqual(label("answerNow"), "⌥↩")
         XCTAssertEqual(label("selectArea"), "⌥⇥")
         XCTAssertEqual(label("capture"), "⌥⌘S")
         XCTAssertEqual(all.first { $0.id == "startStop" }?.scope, .anytime)
-        XCTAssertEqual(all.first { $0.id == "copy" }?.scope, .meeting)
+        XCTAssertEqual(all.first { $0.id == "note" }?.scope, .meeting)
+        // Earlier/newer has buttons beside the answer; it is not worth a global key.
+        XCTAssertNil(all.first { $0.id == "browse" })
+    }
+
+    func testKeysOtherAppsUseAreHeldOnlyWhileTheyHaveSomethingToDo() {
+        let all = ShortcutCatalog.all(defaults: suite)
+        func scope(_ id: String) -> ShortcutScope? { all.first { $0.id == id }?.scope }
+        // ⌥⌘S is Save All in editors, ⌥⌘← → switch browser tabs.
+        for id in ["capture", "recapture", "clickThrough", "move"] {
+            XCTAssertEqual(scope(id), .onScreen, id)
+        }
+        XCTAssertEqual(scope("scroll"), .meeting)
+        XCTAssertEqual(scope("stopAnswer"), .answerWriting)
+        XCTAssertEqual(all.first { $0.id == "scroll" }?.label, "⌥↓ ↑")
+    }
+
+    func testEscStopsTheAnswerAndCanBePutBackAfterARebind() {
+        XCTAssertEqual(ShortcutCatalog.defaultBinding(for: "stopAnswer")?.label, "Esc")
+        XCTAssertNil(ShortcutStore.set(binding(53, option, "Esc"), for: "stopAnswer", defaults: suite))
+        XCTAssertEqual(ShortcutStore.binding(for: "stopAnswer", defaults: suite)?.label, "⌥Esc")
+        // Bare Esc is refused for anything else, but is always its own default.
+        XCTAssertEqual(ShortcutStore.set(binding(53, 0, "Esc"), for: "note", defaults: suite), .needsModifier)
+        XCTAssertNil(ShortcutStore.set(binding(53, 0, "Esc"), for: "stopAnswer", defaults: suite))
+        XCTAssertFalse(ShortcutStore.isCustomized("stopAnswer", defaults: suite))
+    }
+
+    func testKeyHintsShowForOptionCommandAlone() {
+        XCTAssertTrue(ShortcutHintState.isHintChord([.maskCommand, .maskAlternate]))
+        XCTAssertTrue(ShortcutHintState.isHintChord([.maskCommand, .maskAlternate, .maskNumericPad]))
+        XCTAssertFalse(ShortcutHintState.isHintChord([.maskCommand]))
+        XCTAssertFalse(ShortcutHintState.isHintChord([.maskCommand, .maskAlternate, .maskShift]))
+        XCTAssertFalse(ShortcutHintState.isHintChord([.maskCommand, .maskAlternate, .maskControl]))
+    }
+
+    func testTheHintStripHasAShortWordForEveryKeyItShows() {
+        for id in ["stopAnswer", "answerNow", "scroll", "refine", "note",
+                   "startStop", "capture", "selectArea", "cheatSheet"] {
+            XCTAssertNotNil(ShortcutHintStrip.shortTitle(id), id)
+            XCTAssertTrue(ShortcutCatalog.all(defaults: suite).contains { $0.id == id }, id)
+        }
     }
 
     func testTheTwoMostUsedShortcutsAreOneModifierAndOneKey() {
@@ -145,12 +186,12 @@ final class ShortcutCatalogTests: XCTestCase {
 
     func testAKeyAnotherShortcutAlreadyUsesIsRefused() {
         // ⌥⌘S is "Read the screen".
-        let error = ShortcutStore.validate(ShortcutCatalog.defaultBinding(for: "capture")!, for: "copy", defaults: suite)
+        let error = ShortcutStore.validate(ShortcutCatalog.defaultBinding(for: "capture")!, for: "note", defaults: suite)
         XCTAssertEqual(error, .taken(by: "Read the screen"))
         // So is the show/hide key (⌥Space by default).
         let toggle = ToggleHotkeyBinding.current
         let sameAsToggle = ShortcutBinding(keyCode: toggle.keyCode, carbonModifiers: toggle.carbonModifiers, keyLabel: "Space")
-        XCTAssertEqual(ShortcutStore.validate(sameAsToggle, for: "copy", defaults: suite), .taken(by: "Show or hide the overlay"))
+        XCTAssertEqual(ShortcutStore.validate(sameAsToggle, for: "note", defaults: suite), .taken(by: "Show or hide the overlay"))
     }
 
     func testARefusedKeyIsNotSaved() {
@@ -266,7 +307,7 @@ final class ShortcutCatalogTests: XCTestCase {
         let made = try XCTUnwrap(CustomShortcutStore.add(name: "Mine", prompt: "Do it.", defaults: suite))
         let key = binding(kVK_ANSI_Q, ShortcutBinding.optionCommandMask, "Q")
         XCTAssertNil(CustomShortcutStore.setBinding(key, for: made.id, defaults: suite))
-        XCTAssertEqual(ShortcutStore.validate(key, for: "copy", defaults: suite), .taken(by: "Mine"))
+        XCTAssertEqual(ShortcutStore.validate(key, for: "note", defaults: suite), .taken(by: "Mine"))
     }
 
     func testYourShortcutFollowsTheSameSafetyRulesAsTheBuiltIns() throws {

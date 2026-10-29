@@ -55,6 +55,7 @@ public sealed class MeetingSessionService : IDisposable
         EventBus.Shared.OnResponseToken += HandleResponseToken;
         EventBus.Shared.OnResponseComplete += HandleResponseComplete;
         EventBus.Shared.OnRetryLastResponseRequested += HandleRetryLastResponseRequested;
+        EventBus.Shared.OnStopAnswerRequested += HandleStopAnswerRequested;
         EventBus.Shared.OnExplicitReplyRequested += HandleExplicitReplyRequested;
         EventBus.Shared.OnTranscriptionConfigurationChanged += RefreshTranscriptionConfiguration;
         EventBus.Shared.OnFinalizeMeetingNotesRequested += _responseManager.FinalizeMeetingNotes;
@@ -286,6 +287,7 @@ public sealed class MeetingSessionService : IDisposable
         EventBus.Shared.OnResponseToken -= HandleResponseToken;
         EventBus.Shared.OnResponseComplete -= HandleResponseComplete;
         EventBus.Shared.OnRetryLastResponseRequested -= HandleRetryLastResponseRequested;
+        EventBus.Shared.OnStopAnswerRequested -= HandleStopAnswerRequested;
         EventBus.Shared.OnExplicitReplyRequested -= HandleExplicitReplyRequested;
         EventBus.Shared.OnTranscriptionConfigurationChanged -= RefreshTranscriptionConfiguration;
         EventBus.Shared.OnFinalizeMeetingNotesRequested -= _responseManager.FinalizeMeetingNotes;
@@ -334,6 +336,8 @@ public sealed class MeetingSessionService : IDisposable
     {
         _responseManager.RetryLastFailedResponse();
     }
+
+    private void HandleStopAnswerRequested() => _responseManager.StopGenerating();
 
     private async void HandleExplicitReplyRequested(Guid? turnId) => await _responseManager.RequestReplyAsync(turnId);
 

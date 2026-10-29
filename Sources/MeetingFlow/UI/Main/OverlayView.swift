@@ -30,6 +30,7 @@ struct OverlayView: View {
     @ObservedObject private var muteMonitor      = MicrophoneMuteMonitor.shared
     @ObservedObject private var shortcutFeedback = ShortcutFeedback.shared
     @ObservedObject private var cheatSheet       = ShortcutCheatSheetState.shared
+    @ObservedObject private var shortcutHints    = ShortcutHintState.shared
     @State private var copyConfirm   = false
     @State private var clearConfirm  = false
     @State private var showUndoToast = false
@@ -402,8 +403,19 @@ struct OverlayView: View {
                     .allowsHitTesting(false)
             }
         }
+        // Holding ⌥⌘ lists the keys for what can be done right now.
+        .overlay(alignment: .bottom) {
+            if shortcutHints.isShowing, !cheatSheet.isPresented {
+                ShortcutHintStrip(isMeeting: sttService.isListening,
+                                  isWriting: responseManager.isGenerating || responseManager.isGeneratingIntent)
+                    .padding(10)
+                    .transition(.opacity.combined(with: .offset(y: OverlayMotion.enterDistance)))
+                    .allowsHitTesting(false)
+            }
+        }
         .animation(OverlayMotion.swap(OverlayMotion.fast), value: cheatSheet.isPresented)
         .animation(OverlayMotion.swap(OverlayMotion.fast), value: shortcutFeedback.message)
+        .animation(OverlayMotion.swap(OverlayMotion.fast), value: shortcutHints.isShowing)
         .onReceive(NotificationCenter.default.publisher(for: .newSessionRequested)) { _ in
             // Auto-dismiss report on new session
             MeetingReportService.shared.dismissReport()
@@ -496,25 +508,17 @@ struct OverlayView: View {
     }
 
     private var headerActions: some View {
-        Group {
-            if #available(macOS 26.0, *) {
-                // Spacing 0: the buttons sit ~8pt apart, and at 8 the container
-                // melted neighbouring circles together whenever one reacted to
-                // the pointer — the toolbar's hover flicker.
-                GlassEffectContainer(spacing: 0) {
-                    headerActionsBody
-                }
-            } else {
-                headerActionsBody
-            }
-        }
-        // Above the glass container, so the stack badge is never drawn behind it.
+        // One flat capsule, not a glass circle per button: neighbouring glass
+        // melted together on hover (the toolbar's old flicker), and a row of
+        // seven outlines reads as noise next to the one pill that groups them.
+        headerActionsBody
         .captureStackDecorations(captureVM)
         .opacity(hovering ? 1.0 : 0.88)
     }
 
     private var headerActionsBody: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
+            HeaderActionCapsule {
                 TranscriptActionButton(icon: "textformat.size",
                                      color: isFocusMode ? .statusInfo : .secondary,
                                      tooltip: isFocusMode ? "Large text: on" : "Large text",
@@ -536,6 +540,8 @@ struct OverlayView: View {
                                          }
                                      })
                 .accessibilityValue(isGlanceMode ? "On" : "Off")
+
+                ActionDivider()
 
                 TranscriptActionButton(icon: "magnifyingglass",
                                      color: isSearching ? .statusInfo : .secondary,
@@ -561,6 +567,8 @@ struct OverlayView: View {
                 // anything must not look like it can.
                 .opacity(hasCopyableResponse ? 1.0 : 0.4)
                 .disabled(!hasCopyableResponse)
+
+                ActionDivider()
 
                 // Screen capture: one button, one overlay. Drag for an area,
                 // click for a window, F for the whole screen. The menu beside it
@@ -599,28 +607,26 @@ struct OverlayView: View {
                     }
                 }
 
+            }
+
                 // Capture status badge — only when the code panel isn't already
                 // carrying the same text a few points below it.
                 if !captureVM.captureStatus.isEmpty && !captureVM.showCodePanel {
                     CaptureStatusBadge(
                         status: captureVM.captureStatus,
-                        isBusy: captureVM.isCapturing || captureVM.isAnalyzing || captureVM.isSolving
+                        isBusy: captureVM.isCapturing || captureVM.isAnalyzing || captureVM.isSolving,
+                        isNotice: captureVM.captureStatusIsNotice
                     )
                     .transition(.badge)
                 }
 
-                // Clear sits last, set apart from Copy: the two used to be
-                // neighbours, and a near-miss on Copy wiped the session.
-                Rectangle()
-                    .fill(Color.primary.opacity(0.12))
-                    .frame(width: 1, height: 16)
-                    .padding(.horizontal, 2)
-                    .accessibilityHidden(true)
-
+                // Clear sits outside the capsule, set apart from Copy: the two
+                // used to be neighbours, and a near-miss on Copy wiped the session.
                 TranscriptActionButton(icon: clearConfirm ? "trash.fill" : "trash",
                                      color: clearConfirm ? .statusDanger : .secondary,
                                      tooltip: "Clear session (you can undo)",
                                      isActive: false,
+                                     isStandalone: true,
                                      action: { clearTranscript() })
                 .opacity(hasTranscriptContent ? 1.0 : 0.4)
                 .disabled(!hasTranscriptContent)
@@ -724,6 +730,9 @@ struct OverlayView: View {
         }
         return responseManager.isOnline ? "ready" : "offline"
     }
+
+    /// ⌥⌘6 runs More responses / Generate alternates during a meeting.
+    private var alternatesNumber: Int? { sttService.isListening ? MeetingShortcut.alternatesNumber : nil }
 
     private var statusText: some View {
         ZStack(alignment: .leading) {
@@ -856,10 +865,10 @@ struct OverlayView: View {
             HStack(spacing: 6) {
                 Image(systemName: "sparkles")
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(.statusInfo)
+                    .foregroundStyle(.secondary)
                 Text("AI ANSWER")
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .foregroundStyle(.secondary.opacity(0.9))
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.tertiary)
                     .tracking(1.2)
                 Spacer(minLength: 8)
                 if showsAnswerPager {
@@ -930,6 +939,8 @@ struct OverlayView: View {
 
                             Color.clear.frame(height: 1).id("response-bottom")
                         }
+                        // ⌥⌘J / ⌥⌘K page a long answer without the mouse.
+                        .scrollsFromKeyboard(on: .answerScrollRequested)
                         .padding(.horizontal, 22)
                         .padding(.bottom, 10)
                     }
@@ -1031,8 +1042,8 @@ struct OverlayView: View {
         return VStack(alignment: .leading, spacing: 6) {
             if !earlier.isEmpty {
                 Text("EARLIER ANSWERS")
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
-                    .foregroundStyle(.secondary.opacity(0.7))
+                    .font(.system(size: 9, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.tertiary)
                     .tracking(1.0)
                     .padding(.horizontal, 4)
                     .padding(.top, 14)
@@ -1152,7 +1163,7 @@ struct OverlayView: View {
             if let question = activeQuestionText {
                 Text("Q")
                     .font(.system(size: 9, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.statusInfo)
+                    .foregroundStyle(.tertiary)
                 Text(question)
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
@@ -1164,7 +1175,7 @@ struct OverlayView: View {
             } else {
                 Text("CURRENT ANSWER")
                     .font(.system(size: 9, weight: .bold, design: .rounded))
-                    .foregroundStyle(.statusInfo)
+                    .foregroundStyle(.tertiary)
                     .tracking(1.0)
             }
         }
@@ -1427,10 +1438,15 @@ struct OverlayView: View {
                     .padding(.horizontal, 40)
 
                 if !sttService.isListening {
-                    Text("Tip: Press \(ShortcutCatalog.label("toggle")) to show or hide the overlay")
-                        .font(.system(size: 10.5, weight: .medium, design: .rounded))
-                        .foregroundStyle(.secondary)
-                        .padding(.top, 4)
+                    // The key as a keycap, not inline text, so it reads as a key to press.
+                    HStack(spacing: 5) {
+                        Text("Tip: Press")
+                        Keycap(ShortcutCatalog.label("toggle"))
+                        Text("to show or hide the overlay")
+                    }
+                    .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 4)
                 }
             }
         }
@@ -1506,6 +1522,7 @@ struct OverlayView: View {
                                     .font(.system(size: 8, weight: .bold))
                                     .foregroundStyle(.statusInfo)
                             }
+                            .numberedSlot(alternatesNumber, size: 16)
                             
                             Text("More responses")
                             
@@ -1535,7 +1552,7 @@ struct OverlayView: View {
                         )
                     }
                     .buttonStyle(.plain)
-                    .help("View alternative AI responses")
+                    .help("View alternative AI responses (\(MeetingShortcut.alternatesLabel))")
                 } else if responseManager.isGeneratingAlternatives {
                     HStack(spacing: 6) {
                         ProgressView()
@@ -1555,49 +1572,11 @@ struct OverlayView: View {
                         }
                     )
                 } else if responseManager.canLoadAlternativesOnDemand {
-                    Button {
+                    GenerateAlternatesButton(number: alternatesNumber) {
                         withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
                             responseManager.loadAlternativesForCurrentResponse()
                         }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "sparkles")
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(.statusInfo)
-                            Text("Generate alternates")
-                                .font(.system(size: 10, weight: .bold, design: .rounded))
-                                .foregroundStyle(colorScheme == .light ? Color.statusInfo : .primary.opacity(0.85))
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(
-                            ZStack {
-                                // 1. Foundation
-                                Capsule()
-                                    .fill(colorScheme == .dark ? Color.black.opacity(0.32) : Color.white.opacity(0.50))
-                                
-                                // 2. Tint reflection
-                                Capsule()
-                                    .fill(Color.statusInfo.opacity(0.05))
-                                
-                                // 3. Glass material
-                                Capsule()
-                                    .fill(Color.primary.opacity(0.08))
-                            }
-                        )
-                        .overlay(
-                            ZStack {
-                                // Specular Edge
-                                Capsule()
-                                    .stroke(Color.white.opacity(colorScheme == .light ? 0.25 : 0.10), lineWidth: 0.5)
-                                
-                                // Tinted Border
-                                Capsule()
-                                    .strokeBorder(Color.statusInfo.opacity(0.25), lineWidth: 0.4)
-                            }
-                        )
                     }
-                    .buttonStyle(.plain)
                 }
 
                 // `alternativeErrorMessage` was assigned in three places and
@@ -1756,6 +1735,31 @@ struct TranscriptActionButtonStyle: ButtonStyle {
     }
 }
 
+/// The pill that groups the header's controls. Flat on purpose: see
+/// `headerActions` and the overlay's no-Liquid-Glass rule.
+struct HeaderActionCapsule<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        HStack(spacing: 2) { content }
+            .padding(.horizontal, 5)
+            .padding(.vertical, 4)
+            .background(Capsule().fill(Color.primary.opacity(0.07)))
+            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.75))
+    }
+}
+
+/// The hairline between groups inside a `HeaderActionCapsule`.
+struct ActionDivider: View {
+    var body: some View {
+        Rectangle()
+            .fill(Color.primary.opacity(0.16))
+            .frame(width: 1, height: 14)
+            .padding(.horizontal, 5)
+            .accessibilityHidden(true)
+    }
+}
+
 struct TranscriptActionButton: View {
     let icon: String
     let color: Color
@@ -1764,6 +1768,8 @@ struct TranscriptActionButton: View {
     /// Optional corner glyph, e.g. a padlock on a plan-gated action. Makes the
     /// gate visible before the click rather than only after it.
     var badge: String? = nil
+    /// Sits on its own, outside a `HeaderActionCapsule`: draws its own disc.
+    var isStandalone = false
     let action: () -> Void
 
     @State private var isHovered = false
@@ -1784,20 +1790,27 @@ struct TranscriptActionButton: View {
         isNeutral ? (colorScheme == .dark ? Color.white.opacity(0.98) : Color.black.opacity(0.88)) : color
     }
 
+    /// The disc behind the icon. Resting buttons inside the capsule have none:
+    /// the capsule is the surface, the icon is the control.
+    private var disc: Color {
+        if isActive { return color.opacity(0.22) }
+        if isHovered { return accent.opacity(isNeutral ? 0.10 : 0.16) }
+        return isStandalone ? accent.opacity(0.06) : .clear
+    }
+
+    private var ring: Color {
+        if isActive { return color.opacity(0.4) }
+        return isStandalone ? accent.opacity(isHovered ? 0.28 : 0.10) : .clear
+    }
+
     var body: some View {
         Button(action: action) {
             ZStack {
-                if #unavailable(macOS 26.0) {
-                    Circle()
-                        .fill(isActive ? color.opacity(0.25) : (isHovered ? color.opacity(0.15) : (colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.05))))
-                        .frame(width: 28, height: 28)
-                }
-
-                Color.clear
-                    .frame(width: 28, height: 28)
+                Circle().fill(disc)
+                Circle().strokeBorder(ring, lineWidth: 0.75)
 
                 Image(systemName: icon)
-                    .font(.system(size: 12, weight: isActive ? .bold : .medium))
+                    .font(.system(size: 13, weight: isActive ? .semibold : .medium))
                     .foregroundStyle(isActive ? color : (isHovered ? hoverIcon : restingIcon))
 
                 if let badge {
@@ -1811,45 +1824,16 @@ struct TranscriptActionButton: View {
                         .offset(x: 9, y: 8)
                 }
             }
+            .frame(width: 28, height: 28)
         }
         .buttonStyle(TranscriptActionButtonStyle(color: color, isHovered: isHovered, isActive: isActive))
-        // Plain glass: interactive glass runs its own pointer response, which
-        // fought the hover glow below and made the icons flicker.
-        .meetingFlowCircleGlass(isInteractive: false)
-        // Liquid hover treatment: illuminate the glass surface and edge while
-        // keeping the button's geometry and hit region fixed. The highlight is
-        // explicitly non-interactive so pointer tracking cannot oscillate.
-        .overlay {
-            ZStack {
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [
-                                accent.opacity(isHovered ? (isNeutral ? 0.14 : 0.24) : 0.0),
-                                accent.opacity(isHovered ? 0.04 : 0.0),
-                                .clear
-                            ],
-                            center: .topLeading,
-                            startRadius: 1,
-                            endRadius: 24
-                        )
-                    )
-                Circle()
-                    .stroke(
-                        accent.opacity(isHovered ? (isNeutral ? 0.32 : 0.48) : 0.10),
-                        lineWidth: 0.75
-                    )
-            }
-            .allowsHitTesting(false)
-        }
         .contentShape(Circle())
         .help(tooltip)
         .accessibilityLabel(tooltip)
         .onHover { hovering in
-            // Paint only (glow, stroke, icon colour) — never size, layout or a
-            // shadow, which forced the glass to re-render every frame. Quick
-            // in, softer out, so a pointer passing along the row reads as a
-            // light sweep rather than a strobe.
+            // Paint only (disc, ring, icon colour) — never size, layout or a
+            // shadow. Quick in, softer out, so a pointer passing along the row
+            // reads as a light sweep rather than a strobe.
             withAnimation(hovering
                           ? OverlayMotion.surface(OverlayMotion.quick)
                           : .easeOut(duration: OverlayMotion.fast)) {
@@ -1984,6 +1968,8 @@ struct CaptureUpgradePrompt: View {
 struct CaptureStatusBadge: View {
     let status: String
     let isBusy: Bool
+    /// A refusal rather than progress: quiet tint, no success check.
+    var isNotice = false
 
     @State private var pulseState = false
     @State private var spinState = 0.0
@@ -2001,10 +1987,14 @@ struct CaptureStatusBadge: View {
     private let stepIcons = ["camera.viewfinder", "sparkle.magnifyingglass", "cpu", "checkmark.circle.fill"]
 
     var body: some View {
-        let activeColor = isBusy ? Color.statusInfo : Color.statusSuccess
+        let activeColor = isNotice ? Color.secondary : (isBusy ? Color.statusInfo : Color.statusSuccess)
 
         HStack(spacing: 8) {
-            if currentStep >= 0, currentStep < 3 {
+            if isNotice {
+                Image(systemName: "video.slash")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(activeColor)
+            } else if currentStep >= 0, currentStep < 3 {
                 // Step dots — filled = completed, pulsing = current, dim = pending
                 HStack(spacing: 4) {
                     ForEach(0..<3, id: \.self) { i in
@@ -2050,6 +2040,9 @@ struct CaptureStatusBadge: View {
                 .font(.system(size: 10, weight: .bold, design: .rounded))
                 .foregroundStyle(activeColor)
                 .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: 170, alignment: .leading)
+                .fixedSize(horizontal: true, vertical: false)
                 .opacity(isBusy && pulseState ? 0.85 : 1.0)
         }
         .padding(.horizontal, 10)
@@ -2274,5 +2267,78 @@ struct MetronomeDot: View {
         .clipShape(Capsule())
         .animation(.spring(response: 0.4, dampingFraction: 0.8), value: state)
         .transition(.badge)
+    }
+}
+
+// MARK: - Generate alternates
+
+/// The blue glass pill under an answer. Hover deepens the tint and border and
+/// lifts the sparkle, so the pointer gets an answer before the click; the press
+/// scales it down (`overlayPress`).
+private struct GenerateAlternatesButton: View {
+    /// ⌥⌘6, shown in place of the sparkle while ⌥⌘ is held.
+    var number: Int? = nil
+    let action: () -> Void
+
+    @State private var isHovered = false
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.statusInfo)
+                    .scaleEffect(isHovered && !reduceMotion ? 1.12 : 1)
+                    .rotationEffect(.degrees(isHovered && !reduceMotion ? -10 : 0))
+                    .numberedSlot(number, size: 14)
+                Text("Generate alternates")
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundStyle(colorScheme == .light
+                                     ? Color.statusInfo
+                                     : Color.primary.opacity(isHovered ? 1 : 0.85))
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(
+                ZStack {
+                    Capsule()
+                        .fill(colorScheme == .dark ? Color.black.opacity(0.32) : Color.white.opacity(0.50))
+                    Capsule()
+                        .fill(Color.statusInfo.opacity(isHovered ? 0.16 : 0.05))
+                    Capsule()
+                        .fill(Color.primary.opacity(0.08))
+                }
+            )
+            .overlay(
+                ZStack {
+                    Capsule()
+                        .stroke(Color.white.opacity(colorScheme == .light ? 0.25 : 0.10), lineWidth: 0.5)
+                    Capsule()
+                        .strokeBorder(Color.statusInfo.opacity(isHovered ? 0.5 : 0.25), lineWidth: isHovered ? 0.8 : 0.5)
+                }
+            )
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.overlayPress)
+        .onHover { hovering in
+            withAnimation(reduceMotion ? .easeOut(duration: 0.12) : OverlayMotion.hover) {
+                isHovered = hovering
+            }
+        }
+        .modifier(PointingHandCursor())
+        .help("Show other ways to say this answer")
+    }
+}
+
+/// The link cursor where macOS supports it, so the pill reads as clickable.
+private struct PointingHandCursor: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 15.0, *) {
+            content.pointerStyle(.link)
+        } else {
+            content
+        }
     }
 }

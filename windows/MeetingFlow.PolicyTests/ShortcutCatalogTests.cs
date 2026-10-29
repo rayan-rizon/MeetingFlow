@@ -18,10 +18,10 @@ public sealed class ShortcutCatalogTests
     [Fact]
     public void NoTwoShortcutsShareAKey()
     {
-        // Every catalog shortcut except the rebindable show/hide is Ctrl+Alt + a key. Scopes are
-        // registered at different times, but two entries on one key would still let one silently
-        // win whenever both are on.
-        var keys = ShortcutCatalog.All.SelectMany(entry => entry.VirtualKeys).ToArray();
+        // Scopes are registered at different times, but two entries on one key and modifiers would
+        // still let one silently win whenever both are on. Compared with the modifiers: show/hide
+        // (Ctrl+Shift+Space) and the command layer (Ctrl+Alt+Space) share Space, not a chord.
+        var keys = ShortcutCatalog.All.SelectMany(entry => entry.VirtualKeys.Select(key => (entry.Modifiers, key))).ToArray();
         Assert.Equal(keys.Length, keys.Distinct().Count());
     }
 
@@ -142,6 +142,44 @@ public sealed class ShortcutCatalogTests
         // Your own shortcuts are meeting-only too, and the master switch gates every registration.
         Assert.Contains("HotkeyCustomFirst + slot", meeting);
         Assert.Contains("ShortcutBindingStore.Current.IsEnabled", source);
+    }
+
+    [Fact]
+    public void KeysOtherAppsUseAreHeldOnlyWhileTheyHaveSomethingToDo()
+    {
+        foreach (var id in new[] { "capture", "recapture", "clickThrough", "move" })
+            Assert.Equal(ShortcutScope.OnScreen, Entry(id).Scope);
+        Assert.Equal(ShortcutScope.Meeting, Entry("scroll").Scope);
+        Assert.Equal(ShortcutScope.AnswerWriting, Entry("stopAnswer").Scope);
+        Assert.Equal("Esc", Entry("stopAnswer").Label);
+
+        var source = Read("ControlSources/HotkeyService.cs.txt");
+        var alwaysOn = Between(source, "private void RegisterAlwaysOnShortcuts(", "/// <summary>A key was rebound");
+        var onScreen = Between(source, "public void SetOnScreenShortcutsEnabled(", "public void SetAnswerWritingShortcutsEnabled(");
+        foreach (var id in new[] { "capture", "recapture", "clickThrough" })
+        {
+            Assert.Contains($"RegisterBound(\"{id}\"", onScreen);
+            Assert.DoesNotContain($"RegisterBound(\"{id}\"", alwaysOn);
+        }
+        Assert.DoesNotContain("HotkeyMoveLeft", alwaysOn);
+        Assert.Contains("RegisterBound(\"stopAnswer\"", Between(source, "public void SetAnswerWritingShortcutsEnabled(", "private void RefreshScrollShortcuts("));
+        // Alt+Down / Up follow the answer on screen in a meeting, or the open capture panel: never on all day.
+        Assert.Contains("(_meetingShortcutsOn && _answerVisible) || _capturePanelShortcutsOn", source);
+    }
+
+    [Fact]
+    public void KeyHintsShowForCtrlAltAloneAndListWhatCanBeDoneNow()
+    {
+        Assert.True(ShortcutCatalog.IsHintChord(ctrl: true, alt: true, shift: false, win: false));
+        Assert.False(ShortcutCatalog.IsHintChord(ctrl: true, alt: false, shift: false, win: false));
+        Assert.False(ShortcutCatalog.IsHintChord(ctrl: true, alt: true, shift: true, win: false));
+        Assert.False(ShortcutCatalog.IsHintChord(ctrl: true, alt: true, shift: false, win: true));
+
+        var meeting = ShortcutCatalog.HintStrip(isMeeting: true, isWriting: true);
+        Assert.Equal("Esc", meeting[0].Keys);
+        Assert.Contains(meeting, hint => hint.Keys == "Alt+↓ ↑" && hint.Title == "Scroll");
+        Assert.DoesNotContain(ShortcutCatalog.HintStrip(isMeeting: true, isWriting: false), hint => hint.Title == "Stop");
+        Assert.Contains(ShortcutCatalog.HintStrip(isMeeting: false, isWriting: false), hint => hint.Title == "Read screen");
     }
 
     [Fact]

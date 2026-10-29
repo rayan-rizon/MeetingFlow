@@ -89,18 +89,21 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     private var hadTranscriptContent = false
 
     private var hotKeyRef1: EventHotKeyRef?
-    private var hotKeyRefLeft: EventHotKeyRef?
-    private var hotKeyRefRight: EventHotKeyRef?
-    private var hotKeyRefUp: EventHotKeyRef?
-    private var hotKeyRefDown: EventHotKeyRef?
     /// The rebindable always-on shortcuts (read the screen, start/stop, …),
     /// re-registered whenever the user changes a key.
     private var alwaysOnHotKeyRefs: [EventHotKeyRef] = []
     /// ⌥⌘G while a meeting runs only asks "end it?". A second press inside this
     /// window ends it; ending by accident throws away the live session.
     private var stopConfirmDeadline: Date?
-    /// ⌥⌘J / ⌥⌘K / ⌥⌘T, held only while the capture panel is open.
+    /// ⌥⌘T, held only while the capture panel is open.
     private var capturePanelHotKeyRefs: [EventHotKeyRef] = []
+    /// Capture, recapture, click-through and move: held while Meeting Flow is
+    /// on screen or a meeting runs (see `wantsOnScreenHotkeys`).
+    private var onScreenHotKeyRefs: [EventHotKeyRef] = []
+    /// ⌥⌘J / ⌥⌘K: the answer in a meeting, the capture panel while it is open.
+    private var scrollHotKeyRefs: [EventHotKeyRef] = []
+    /// Esc, held only while an answer is being written.
+    private var stopAnswerHotKeyRef: EventHotKeyRef?
     /// Refine, answer-browse and note shortcuts; only while a meeting runs.
     private var meetingHotKeyRefs: [EventHotKeyRef] = []
     private var eventHandlerRef: EventHandlerRef?
@@ -182,7 +185,9 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     /// The user hid the whole app (menu bar › Hide Meeting Flow, ⌥⌘O). The bar
     /// and transcript stay off screen — meeting capture keeps running — until
     /// they show it again; automatic reveals such as an arriving answer wait.
-    private(set) var isHiddenByUser = false
+    private(set) var isHiddenByUser = false {
+        didSet { if oldValue != isHiddenByUser { refreshOnScreenHotkeys() } }
+    }
 
     func setHiddenByUser(_ hidden: Bool) {
         guard isHiddenByUser != hidden else { return }
@@ -945,6 +950,8 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             .receive(on: RunLoop.main)
             .sink { [weak self] listening in
                 self?.setMeetingHotkeysRegistered(listening)
+                self?.refreshOnScreenHotkeys()
+                self?.refreshScrollHotkeys()
                 guard let self, self.isBarMinimized || !self.presentation.isTranscriptVisible else { return }
                 self.refreshCollapsedBarFrame()
                 self.reconcilePanelFrame(animated: !self.prefersReducedMotion)
@@ -980,6 +987,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                 guard let self else { return }
                 self.isCodePanelVisible = visible
                 self.setCapturePanelHotkeysRegistered(visible)
+                self.refreshScrollHotkeys()
                 if visible { self.setTranscriptVisible(true) }
                 if !visible {
                     // A tall capture must not leave the conversation window
@@ -1136,6 +1144,41 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         }
     }
 
+    /// Runs the action behind a Carbon hotkey id.
+    func perform(_ id: UInt32) {
+        switch id {
+        case 1: toggleTranscript()
+        case 3...6: moveOverlay(direction: id)
+        case 7: EventBus.shared.publish(.screenCaptureRequested)
+        case 8: toggleClickThrough()
+        case 10: alternatesFromShortcut()
+        case 11...15: runRefineShortcut(Int(id) - 11)
+        case 18: focusAnswerNote()
+        case 19:
+            // With screenshots waiting in the stack, "go" means read them.
+            if !AreaCaptureService.shared.attachments.isEmpty {
+                ScreenCaptureViewModel.shared.analyzeStack()
+            } else {
+                ResponseManager.shared.answerLatestSpeech()
+            }
+        case 20: AreaCaptureService.shared.selectArea()
+        case 21: ScreenCaptureViewModel.shared.recaptureLast()
+        case 22: scrollFromShortcut(1)
+        case 23: scrollFromShortcut(-1)
+        case 24: focusCapturePanel()
+        case 25: startOrStopMeetingFromShortcut()
+        case 26: toggleShortcutCheatSheet()
+        case 27: copyAnswerFromShortcut()
+        case 28: togglePauseFromShortcut()
+        case 29: toggleGlanceFromShortcut()
+        case 30: (NSApp.delegate as? AppDelegate)?.toggleAppVisibility()
+        case 31: stopAnswerFromShortcut()
+        case let id where CustomShortcutStore.slot(forHotKeyID: id) != nil:
+            runCustomShortcut(slot: CustomShortcutStore.slot(forHotKeyID: id) ?? 0)
+        default: break
+        }
+    }
+
     // MARK: - Hotkeys
 
     private func setupGlobalHotkey() {
@@ -1152,59 +1195,50 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                 &hotKeyID
             )
             guard status == noErr else { return status }
-            Task { @MainActor in
-                switch hotKeyID.id {
-                case 1: UnifiedWindowController.shared.toggleTranscript()
-                case 3...6: UnifiedWindowController.shared.moveOverlay(direction: hotKeyID.id)
-                case 7: EventBus.shared.publish(.screenCaptureRequested)
-                case 8: UnifiedWindowController.shared.toggleClickThrough()
-                case 11...15: UnifiedWindowController.shared.runRefineShortcut(Int(hotKeyID.id) - 11)
-                case 16: NotificationCenter.default.post(name: .answerBrowseRequested, object: -1)
-                case 17: NotificationCenter.default.post(name: .answerBrowseRequested, object: 1)
-                case 18: UnifiedWindowController.shared.focusAnswerNote()
-                case 19:
-                    // With screenshots waiting in the stack, "go" means read them.
-                    if !AreaCaptureService.shared.attachments.isEmpty {
-                        ScreenCaptureViewModel.shared.analyzeStack()
-                    } else {
-                        ResponseManager.shared.answerLatestSpeech()
-                    }
-                case 20: AreaCaptureService.shared.selectArea()
-                case 21: ScreenCaptureViewModel.shared.recaptureLast()
-                case 22: ScreenCaptureViewModel.shared.scroll(by: 1)
-                case 23: ScreenCaptureViewModel.shared.scroll(by: -1)
-                case 24: UnifiedWindowController.shared.focusCapturePanel()
-                case 25: UnifiedWindowController.shared.startOrStopMeetingFromShortcut()
-                case 26: UnifiedWindowController.shared.toggleShortcutCheatSheet()
-                case 27: UnifiedWindowController.shared.copyAnswerFromShortcut()
-                case 28: UnifiedWindowController.shared.togglePauseFromShortcut()
-                case 29: UnifiedWindowController.shared.toggleGlanceFromShortcut()
-                case 30: (NSApp.delegate as? AppDelegate)?.toggleAppVisibility()
-                case let id where CustomShortcutStore.slot(forHotKeyID: id) != nil:
-                    UnifiedWindowController.shared.runCustomShortcut(slot: CustomShortcutStore.slot(forHotKeyID: id) ?? 0)
-                default: break
-                }
-            }
+            let id = hotKeyID.id
+            Task { @MainActor in UnifiedWindowController.shared.perform(id) }
             return noErr
         }
         InstallEventHandler(GetApplicationEventTarget(), handler, 1, &eventType, nil, &eventHandlerRef)
 
-        registerMoveHotkeys()
-        // Capture, start/stop, click-through, recapture and the cheat sheet are
-        // the user's to rebind, so they are registered from their bindings (and
-        // again whenever one changes). ⌥⌘P still fires while the overlay is
-        // ignoring the pointer, because it is a global Carbon hotkey.
+        // Every shortcut but the fixed groups is the user's to rebind, so they
+        // are registered from their bindings (and again whenever one changes).
+        // ⌥⌘P still fires while the overlay is ignoring the pointer, because it
+        // is a global Carbon hotkey.
         registerRebindableHotkeys()
+        refreshOnScreenHotkeys()
         NotificationCenter.default.publisher(for: .shortcutBindingsChanged)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 guard let self else { return }
                 self.registerRebindableHotkeys()
                 self.registerToggleHotkey()
-                self.registerMoveHotkeys()
+                self.refreshOnScreenHotkeys()
                 self.setMeetingHotkeysRegistered(STTService.shared.isListening)
+                self.refreshScrollHotkeys()
                 self.setCapturePanelHotkeysRegistered(self.isCodePanelVisible)
+                self.refreshStopAnswerHotkey()
             }
+            .store(in: &cancellables)
+
+        // ⌥↓/⌥↑ follow the answer on and off the screen.
+        presentation.$isTranscriptVisible
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.refreshScrollHotkeys() }
+            .store(in: &cancellables)
+        NotificationCenter.default.publisher(for: .controlBarMinimized)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.refreshScrollHotkeys() }
+            .store(in: &cancellables)
+
+        // Esc exists only for the seconds an answer is being written.
+        ResponseManager.shared.$isGenerating
+            .combineLatest(ResponseManager.shared.$isGeneratingIntent)
+            .map { $0 || $1 }
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.refreshStopAnswerHotkey() }
             .store(in: &cancellables)
 
         ShortcutStore.migrateLegacyToggle()
@@ -1249,22 +1283,99 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         }
     }
 
-    /// ⌥⌘ + arrows move the overlay.
-    private func registerMoveHotkeys() {
-        [hotKeyRefLeft, hotKeyRefRight, hotKeyRefUp, hotKeyRefDown].compactMap { $0 }.forEach { UnregisterEventHotKey($0) }
-        guard ShortcutStore.isEnabled() else { return }
-        let modifiers = UInt32(optionKey | cmdKey)
-        let move = MeetingShortcut.moveKeyCodes   // ← → ↑ ↓, in direction-id order 3…6
-        RegisterEventHotKey(move[0], modifiers, EventHotKeyID(signature: 0x4D4F5633, id: 3), GetApplicationEventTarget(), 0, &hotKeyRefLeft)
-        RegisterEventHotKey(move[1], modifiers, EventHotKeyID(signature: 0x4D4F5634, id: 4), GetApplicationEventTarget(), 0, &hotKeyRefRight)
-        RegisterEventHotKey(move[2], modifiers, EventHotKeyID(signature: 0x4D4F5635, id: 5), GetApplicationEventTarget(), 0, &hotKeyRefUp)
-        RegisterEventHotKey(move[3], modifiers, EventHotKeyID(signature: 0x4D4F5636, id: 6), GetApplicationEventTarget(), 0, &hotKeyRefDown)
+    /// ⌥⌘S is Save All in code editors and ⌥⌘← → switch browser tabs, so
+    /// capture, recapture, click-through and move are held only while there is
+    /// an overlay to act on: Meeting Flow on screen, or a meeting running.
+    private var wantsOnScreenHotkeys: Bool {
+        !isHiddenByUser || STTService.shared.isListening
     }
+
+    private func refreshOnScreenHotkeys() {
+        // Key hints (hold ⌥⌘) only have buttons to draw on while the app shows.
+        ShortcutHintState.shared.setActive(!isHiddenByUser && ShortcutStore.isEnabled())
+        onScreenHotKeyRefs.forEach { UnregisterEventHotKey($0) }
+        onScreenHotKeyRefs.removeAll()
+        guard wantsOnScreenHotkeys, ShortcutStore.isEnabled(), !isRecordingShortcut else { return }
+        var unavailable: [String] = []
+        for entry in ShortcutCatalog.all where entry.scope == .onScreen && entry.isRebindable {
+            guard let binding = entry.binding, let id = entry.hotKeyID else { continue }
+            if let ref = registerHotKey(binding, id: id) {
+                onScreenHotKeyRefs.append(ref)
+            } else {
+                unavailable.append(binding.label)
+            }
+        }
+        // ⌥⌘ + arrows move the overlay: ← → ↑ ↓, in direction-id order 3…6.
+        let modifiers = UInt32(optionKey | cmdKey)
+        for (offset, keyCode) in MeetingShortcut.moveKeyCodes.enumerated() {
+            if let ref = registerHotKey(ShortcutBinding(keyCode: keyCode, carbonModifiers: modifiers, keyLabel: ""),
+                                        id: UInt32(3 + offset)) {
+                onScreenHotKeyRefs.append(ref)
+            }
+        }
+        if !unavailable.isEmpty {
+            STTService.shared.warningMessage =
+                "\(unavailable.joined(separator: ", ")) \(unavailable.count == 1 ? "is" : "are") in use by another app. Pick a different key in Settings › Shortcuts."
+        }
+    }
+
+    /// ⌥⌘J / ⌥⌘K: scroll the answer during a meeting, or the capture panel
+    /// whenever it is open.
+    private func refreshScrollHotkeys() {
+        scrollHotKeyRefs.forEach { UnregisterEventHotKey($0) }
+        scrollHotKeyRefs.removeAll()
+        // ⌥↑/⌥↓ jump by paragraph in text fields, so they are held only while
+        // there is something of ours to scroll: the answer on screen in a
+        // meeting, or the screen panel.
+        let answerOnScreen = STTService.shared.isListening && presentation.isTranscriptVisible && !isBarMinimized
+        guard answerOnScreen || isCodePanelVisible,
+              ShortcutStore.isEnabled(), !isRecordingShortcut else { return }
+        let modifiers = MeetingShortcut.scrollModifiers
+        for (id, keyCode) in [(UInt32(22), MeetingShortcut.scrollDownKeyCode), (23, MeetingShortcut.scrollUpKeyCode)] {
+            if let ref = registerHotKey(ShortcutBinding(keyCode: keyCode, carbonModifiers: modifiers, keyLabel: ""), id: id) {
+                scrollHotKeyRefs.append(ref)
+            }
+        }
+    }
+
+    /// Esc on its own would take the key from every app, so it is held only
+    /// while an answer is being written.
+    private func refreshStopAnswerHotkey() {
+        if let ref = stopAnswerHotKeyRef { UnregisterEventHotKey(ref) }
+        stopAnswerHotKeyRef = nil
+        let response = ResponseManager.shared
+        guard response.isGenerating || response.isGeneratingIntent,
+              ShortcutStore.isEnabled(), !isRecordingShortcut,
+              let binding = ShortcutStore.binding(for: "stopAnswer") else { return }
+        stopAnswerHotKeyRef = registerHotKey(binding, id: 31)
+    }
+
+    /// ⌥⌘J / ⌥⌘K. The capture panel takes them while it is open; otherwise
+    /// they page through the answer.
+    func scrollFromShortcut(_ step: Int) {
+        if isCodePanelVisible {
+            ScreenCaptureViewModel.shared.scroll(by: step)
+            return
+        }
+        revealOverlay()
+        NotificationCenter.default.post(name: .answerScrollRequested, object: step)
+    }
+
+    /// Esc while an answer is being written.
+    func stopAnswerFromShortcut() {
+        if ResponseManager.shared.stopGenerating() {
+            ShortcutFeedback.shared.show("Answer stopped", systemImage: "stop.circle.fill")
+        }
+    }
+
+    /// True while Settings records a new key; nothing scoped re-registers then.
+    private var isRecordingShortcut = false
 
     /// While Settings is recording a new shortcut every hotkey is released. A
     /// registered combination is taken by macOS before any window sees it, so
     /// pressing the key you are replacing would run it instead of recording it.
     func setShortcutRecording(_ recording: Bool) {
+        isRecordingShortcut = recording
         if recording {
             alwaysOnHotKeyRefs.forEach { UnregisterEventHotKey($0) }
             alwaysOnHotKeyRefs.removeAll()
@@ -1272,14 +1383,19 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             meetingHotKeyRefs.removeAll()
             capturePanelHotKeyRefs.forEach { UnregisterEventHotKey($0) }
             capturePanelHotKeyRefs.removeAll()
-            [hotKeyRef1, hotKeyRefLeft, hotKeyRefRight, hotKeyRefUp, hotKeyRefDown].compactMap { $0 }.forEach { UnregisterEventHotKey($0) }
+            refreshOnScreenHotkeys()
+            refreshScrollHotkeys()
+            refreshStopAnswerHotkey()
+            [hotKeyRef1].compactMap { $0 }.forEach { UnregisterEventHotKey($0) }
             hotKeyRef1 = nil
         } else {
             registerRebindableHotkeys()
             setMeetingHotkeysRegistered(STTService.shared.isListening)
             setCapturePanelHotkeysRegistered(isCodePanelVisible)
             registerToggleHotkey()
-            registerMoveHotkeys()
+            refreshOnScreenHotkeys()
+            refreshScrollHotkeys()
+            refreshStopAnswerHotkey()
         }
     }
 
@@ -1323,7 +1439,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         guard registered, ShortcutStore.isEnabled() else { return }
         let modifiers = UInt32(optionKey | cmdKey)
         var keys: [(UInt32, UInt32)] = MeetingShortcut.refineKeyCodes.enumerated().map { (UInt32(11 + $0.offset), $0.element) }
-        keys += [(16, MeetingShortcut.olderAnswerKeyCode), (17, MeetingShortcut.newerAnswerKeyCode)]
+        keys.append((10, MeetingShortcut.alternatesKeyCode))
         for (id, keyCode) in keys {
             if let ref = registerHotKey(ShortcutBinding(keyCode: keyCode, carbonModifiers: modifiers, keyLabel: ""), id: id) {
                 meetingHotKeyRefs.append(ref)
@@ -1344,20 +1460,16 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         }
     }
 
-    /// ⌥⌘J / ⌥⌘K scroll the capture panel (or step lines in typing mode) and
-    /// ⌥⌘T switches its tab and gives it the keyboard — without leaving the
-    /// editor the user is typing in. They take keys from other apps (⌥⌘J is
-    /// Chrome's console), so they exist only while the panel is open.
+    /// ⌥⌘T switches the capture panel's tab and gives it the keyboard —
+    /// without leaving the editor the user is typing in. It takes the key from
+    /// other apps, so it exists only while the panel is open. (⌥⌘J / ⌥⌘K, which
+    /// scroll it, are `refreshScrollHotkeys`.)
     private func setCapturePanelHotkeysRegistered(_ registered: Bool) {
         capturePanelHotKeyRefs.forEach { UnregisterEventHotKey($0) }
         capturePanelHotKeyRefs.removeAll()
         guard registered, ShortcutStore.isEnabled() else { return }
         let modifiers = UInt32(optionKey | cmdKey)
-        let keys: [(UInt32, UInt32)] = [
-            (22, MeetingShortcut.panelScrollDownKeyCode),
-            (23, MeetingShortcut.panelScrollUpKeyCode),
-            (24, MeetingShortcut.panelTabKeyCode),
-        ]
+        let keys: [(UInt32, UInt32)] = [(24, MeetingShortcut.panelTabKeyCode)]
         for (id, keyCode) in keys {
             var ref: EventHotKeyRef?
             let hotKeyID = EventHotKeyID(signature: 0x4D464D53, id: id)
@@ -1417,6 +1529,29 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         }
     }
 
+    /// ⌥⌘B: key points instead of full answers. Same setting as the overlay's
+    /// Glance button and Settings; they all read `isGlanceMode`.
+    func toggleGlanceFromShortcut() {
+        let defaults = UserDefaults.standard
+        let enabled = !defaults.bool(forKey: "isGlanceMode")
+        defaults.set(enabled, forKey: "isGlanceMode")
+        ShortcutFeedback.shared.show(enabled ? "Glance mode on · key points only" : "Glance mode off",
+                                     systemImage: "list.bullet.rectangle.fill")
+    }
+
+    /// ⌥⌘6: the next alternative answer, or asks for alternatives when there are none yet.
+    func alternatesFromShortcut() {
+        let response = ResponseManager.shared
+        if !response.alternatives.isEmpty {
+            response.cycleToNextAlternative()
+        } else if response.canLoadAlternativesOnDemand {
+            response.loadAlternativesForCurrentResponse()
+            ShortcutFeedback.shared.show("Finding other answers", systemImage: "sparkles")
+        } else {
+            ShortcutFeedback.shared.show("No other answers for this one", systemImage: "square.stack.3d.up")
+        }
+    }
+
     /// ⌥⌘L: pause or resume listening.
     func togglePauseFromShortcut() {
         let stt = STTService.shared
@@ -1428,16 +1563,6 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             stt.pauseListening()
             ShortcutFeedback.shared.show("Paused · \(MeetingShortcut.pauseLabel) to resume", systemImage: "pause.fill")
         }
-    }
-
-    /// ⌥⌘B: key points instead of full answers. Same setting as the overlay's
-    /// Glance button and Settings; they all read `isGlanceMode`.
-    func toggleGlanceFromShortcut() {
-        let defaults = UserDefaults.standard
-        let enabled = !defaults.bool(forKey: "isGlanceMode")
-        defaults.set(enabled, forKey: "isGlanceMode")
-        ShortcutFeedback.shared.show(enabled ? "Glance mode on · key points only" : "Glance mode off",
-                                     systemImage: "list.bullet.rectangle.fill")
     }
 
     /// ⌥⌘T: gives the capture panel the keyboard, then switches its tab on

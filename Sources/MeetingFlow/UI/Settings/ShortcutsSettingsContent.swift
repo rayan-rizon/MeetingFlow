@@ -11,6 +11,8 @@ struct ShortcutsSettingsContent: View {
     @State private var version = 0
     /// The custom shortcut being edited; "new" for one not yet created.
     @State private var editingID: String?
+    /// Keys a preset could not set, because one of the user's own shortcuts has them.
+    @State private var presetConflicts: [String] = []
 
     private static let newID = "new"
 
@@ -26,6 +28,9 @@ struct ShortcutsSettingsContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             masterCard
+            presetCard
+                .opacity(shortcutsEnabled ? 1 : 0.4)
+                .allowsHitTesting(shortcutsEnabled)
 
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .center, spacing: 8) {
@@ -98,6 +103,55 @@ struct ShortcutsSettingsContent: View {
             // The switch is read straight from defaults, so nudge the registrations.
             NotificationCenter.default.post(name: .shortcutBindingsChanged, object: nil)
         }
+    }
+
+    // MARK: Key style
+
+    /// One click from ⌥⌘ chords to function keys and back. Reads "Custom"
+    /// once the user has changed a key by hand.
+    private var presetCard: some View {
+        let current = ShortcutPreset.current()
+        let selection = Binding<ShortcutPreset?>(
+            get: { current },
+            set: { preset in
+                guard let preset else { return }
+                presetConflicts = preset.apply()
+            }
+        )
+        return HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Key style")
+                    .font(.system(size: 13, weight: .semibold))
+                Text(current?.detail ?? "You have changed some keys yourself.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.settingsSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !presetConflicts.isEmpty {
+                    Text("Kept the default for \(presetConflicts.compactMap { id in ShortcutCatalog.all.first { $0.id == id }?.title }.joined(separator: ", ")): one of your shortcuts uses that key.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.statusWarning)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 16)
+            PillPicker(
+                options: [ShortcutPreset?.none] + ShortcutPreset.allCases.map { $0 },
+                selection: selection,
+                title: { $0?.title ?? "Custom" },
+                width: 150,
+                accessibilityName: "Key style",
+                isSelectable: { $0 != nil }
+            )
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.primary.opacity(0.05))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+        )
     }
 
     // MARK: Built-in groups

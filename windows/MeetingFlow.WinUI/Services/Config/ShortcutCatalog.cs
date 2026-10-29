@@ -8,9 +8,16 @@ namespace MeetingFlow.WinUI.Services;
 public enum ShortcutScope
 {
     Anytime,
+    /// <summary>While Meeting Flow is on screen, or a meeting runs. Hiding the app gives the keys back.</summary>
+    OnScreen,
     Meeting,
+    /// <summary>For the seconds an answer is being written.</summary>
+    AnswerWriting,
     CapturePanel,
 }
+
+/// <summary>One key in the strip held Ctrl+Alt shows along the overlay (macOS <c>ShortcutHintStrip</c>).</summary>
+public sealed record ShortcutHint(string Keys, string Title);
 
 /// <summary>One shortcut as the user reads it (macOS <c>ShortcutEntry</c>).</summary>
 /// <param name="Keys">Key caps in press order, e.g. <c>["Ctrl", "Alt", "G"]</c>.</param>
@@ -57,7 +64,7 @@ public static class ShortcutCatalog
     /// <summary>Virtual-key codes (winuser.h). Plain numbers so the catalog stays testable off Windows.</summary>
     public static class Vk
     {
-        public const uint Enter = 0x0D;
+        public const uint Enter = 0x0D, Escape = 0x1B;
         public const uint Left = 0x25, Up = 0x26, Right = 0x27, Down = 0x28;
         public const uint D1 = 0x31;                       // D1…D5 are 0x31…0x35
         public const uint A = 0x41, B = 0x42, C = 0x43, G = 0x47, J = 0x4A, K = 0x4B, L = 0x4C,
@@ -100,6 +107,9 @@ public static class ShortcutCatalog
         "note" => new(ShortcutChord.CtrlAlt, Vk.N),
         "pause" => new(ShortcutChord.CtrlAlt, Vk.L),
         "glance" => new(ShortcutChord.CtrlAlt, Vk.B),
+        // Esc on its own, like every other "stop": registered only while an answer is being
+        // written, so it is never taken from other apps longer.
+        "stopAnswer" => new(0, Vk.Escape),
         _ => null,
     };
 
@@ -135,25 +145,35 @@ public static class ShortcutCatalog
     [
         Bound("toggle", ShortcutScope.Anytime, "Show or hide the overlay", overlayShortcutId),
         Bound("startStop", ShortcutScope.Anytime, "Start a meeting · press twice to end it", overlayShortcutId),
-        Bound("capture", ShortcutScope.Anytime, "Read the screen", overlayShortcutId),
         Bound("selectArea", ShortcutScope.Anytime, "Add an area to ask about", overlayShortcutId),
-        Bound("recapture", ShortcutScope.Anytime, "Capture the last area again", overlayShortcutId),
-        Bound("clickThrough", ShortcutScope.Anytime, "Let clicks pass through the overlay", overlayShortcutId),
-        new("move", ShortcutScope.Anytime, "Move the overlay", Chorded("Arrows"), [Vk.Left, Vk.Right, Vk.Up, Vk.Down]),
         Bound("cheatSheet", ShortcutScope.Anytime, "Show every shortcut", overlayShortcutId),
         Bound("toggleApp", ShortcutScope.Anytime, "Show or hide Meeting Flow", overlayShortcutId),
+
+        // Ctrl+Alt+Arrows and Ctrl+Alt+S are taken by editors and drivers, so these give their
+        // keys back while Meeting Flow is hidden (macOS ShortcutScope.onScreen).
+        Bound("capture", ShortcutScope.OnScreen, "Read the screen", overlayShortcutId),
+        Bound("recapture", ShortcutScope.OnScreen, "Capture the last area again", overlayShortcutId),
+        Bound("clickThrough", ShortcutScope.OnScreen, "Let clicks pass through the overlay", overlayShortcutId),
+        new("move", ShortcutScope.OnScreen, "Move the overlay", Chorded("Arrows"), [Vk.Left, Vk.Right, Vk.Up, Vk.Down]),
 
         Bound("answerNow", ShortcutScope.Meeting, "Answer what was just said", overlayShortcutId),
         new("refine", ShortcutScope.Meeting, "Refine the answer", Chorded("1–5"),
             [.. Enumerable.Range(0, RefineCount).Select(index => Vk.D1 + (uint)index)]),
+        new("alternates", ShortcutScope.Meeting, "More responses, or generate alternates", Chorded("6"), [Vk.D1 + 5]),
         Bound("copy", ShortcutScope.Meeting, "Copy the answer", overlayShortcutId),
-        new("browse", ShortcutScope.Meeting, "Earlier or newer answer", Chorded("[ ]"), [Vk.OpenBracket, Vk.CloseBracket]),
         Bound("note", ShortcutScope.Meeting, "Tell AI what to change, or ask it something", overlayShortcutId),
         Bound("pause", ShortcutScope.Meeting, "Pause or resume listening", overlayShortcutId),
         Bound("glance", ShortcutScope.Meeting, "Key points only (Glance mode)", overlayShortcutId),
+        // Two keys, not three: scrolling is what you do most while reading (macOS ⌥↓ / ⌥↑). Held only
+        // while the answer is on screen in a meeting, or the screen panel is open.
+        new("scroll", ShortcutScope.Meeting, "Scroll the answer, or the screen panel when it is open", ["Alt", "↓ ↑"], [Vk.Down, Vk.Up])
+        {
+            Modifiers = ShortcutChord.Alt,
+        },
         .. CustomEntries(),
 
-        new("panelScroll", ShortcutScope.CapturePanel, "Scroll the result", Chorded("J K"), [Vk.J, Vk.K]),
+        Bound("stopAnswer", ShortcutScope.AnswerWriting, "Stop the answer", overlayShortcutId),
+
         new("panelTab", ShortcutScope.CapturePanel, "Switch tab and take the keyboard", Chorded("T"), [Vk.T]),
     ];
 
@@ -201,14 +221,18 @@ public static class ShortcutCatalog
     public static string ScopeTitle(ShortcutScope scope) => scope switch
     {
         ShortcutScope.Anytime => "Anytime",
+        ShortcutScope.OnScreen => "While Meeting Flow is on screen",
         ShortcutScope.Meeting => "During a meeting",
+        ShortcutScope.AnswerWriting => "While an answer is being written",
         _ => "While the screen panel is open",
     };
 
     public static string ScopeCaption(ShortcutScope scope) => scope switch
     {
         ShortcutScope.Anytime => "Work in or out of a meeting.",
+        ShortcutScope.OnScreen => "Off while you have hidden Meeting Flow and no meeting runs, so apps like your editor and browser get these keys back.",
         ShortcutScope.Meeting => "On only while a meeting runs, so other apps keep these keys the rest of the day.",
+        ShortcutScope.AnswerWriting => "On only for the seconds an answer is being written.",
         _ => "On only while the screen panel is open.",
     };
 
@@ -226,6 +250,116 @@ public static class ShortcutCatalog
 
     public static string CopyHelp => $"Copy the answer ({Label("copy")})";
 
+    /// <summary>
+    /// The keys for what the overlay can do right now, shown while Ctrl+Alt is held (macOS
+    /// <c>ShortcutHintStrip</c>). From the catalog, so a rebound key is the one listed.
+    /// </summary>
+    public static IReadOnlyList<ShortcutHint> HintStrip(bool isMeeting, bool isWriting)
+    {
+        var ids = new List<string>();
+        if (isWriting) ids.Add("stopAnswer");
+        ids.AddRange(isMeeting
+            ? ["answerNow", "scroll", "refine", "note"]
+            : ["startStop", "capture", "selectArea"]);
+        ids.Add("cheatSheet");
+        var all = All;
+        return [.. ids
+            .Select(id => all.FirstOrDefault(entry => entry.Id == id && entry.HasKey))
+            .OfType<ShortcutEntry>()
+            .Select(entry => new ShortcutHint(entry.Label, HintTitle(entry.Id) ?? entry.Title))];
+    }
+
+    /// <summary>How long Ctrl+Alt must be held: a chord pressed at normal speed never flashes hints.</summary>
+    public static readonly TimeSpan HintHoldDelay = TimeSpan.FromMilliseconds(450);
+
+    /// <summary>Exactly Ctrl+Alt — with Shift or Win as well it is some other app's shortcut.</summary>
+    public static bool IsHintChord(bool ctrl, bool alt, bool shift, bool win) => ctrl && alt && !shift && !win;
+
+    /// <summary>The strip has one line per key, so it uses the short words.</summary>
+    public static string? HintTitle(string id) => id switch
+    {
+        "stopAnswer" => "Stop",
+        "answerNow" => "Answer",
+        "scroll" => "Scroll",
+        "refine" => "Refine",
+        "note" => "Steer or ask",
+        "startStop" => "Start meeting",
+        "capture" => "Read screen",
+        "selectArea" => "Select area",
+        "cheatSheet" => "All shortcuts",
+        _ => null,
+    };
+
     /// <summary>"Ctrl+Alt+G" for a catalog id, for tooltips and toasts. Empty for an unknown id.</summary>
     public static string Label(string id) => All.FirstOrDefault(entry => entry.Id == id)?.Label ?? "";
+}
+
+/// <summary>
+/// A whole set of keys, applied in one click from Settings › Shortcuts (macOS <c>ShortcutPreset</c>). Function
+/// keys type nothing, so they are safe on their own: one key on a desk keyboard, Fn + the key on many laptops,
+/// and what a Stream Deck or a mouse with extra buttons sends. A preset moves only the keys reached for in a
+/// meeting; everything else keeps its default.
+/// </summary>
+public enum ShortcutPreset
+{
+    Standard,
+    FunctionKeys,
+}
+
+public static class ShortcutPresets
+{
+    private const uint F6 = 0x75, F7 = 0x76, F8 = 0x77, F9 = 0x78, F10 = 0x79;
+
+    public static string Title(ShortcutPreset preset) => preset switch
+    {
+        ShortcutPreset.FunctionKeys => "Function keys",
+        _ => "Default",
+    };
+
+    public static string Detail(ShortcutPreset preset) => preset switch
+    {
+        ShortcutPreset.FunctionKeys => "F6 answer, F7 select area, F8 read screen, F9 ask, F10 pause. Some laptops need Fn as well.",
+        _ => "Ctrl+Alt with a letter. Works on every keyboard.",
+    };
+
+    /// <summary>The keys a preset sets. Ids it does not list stay at their default.</summary>
+    public static IReadOnlyDictionary<string, ShortcutChord> Bindings(ShortcutPreset preset) => preset switch
+    {
+        ShortcutPreset.FunctionKeys => new Dictionary<string, ShortcutChord>
+        {
+            ["answerNow"] = new(0, F6),
+            ["selectArea"] = new(0, F7),
+            ["capture"] = new(0, F8),
+            ["note"] = new(0, F9),
+            ["pause"] = new(0, F10),
+        },
+        _ => new Dictionary<string, ShortcutChord>(),
+    };
+
+    /// <summary>The preset the user's keys match, or null once they changed a key by hand.</summary>
+    public static ShortcutPreset? Current()
+    {
+        foreach (var preset in Enum.GetValues<ShortcutPreset>())
+        {
+            var bindings = Bindings(preset);
+            var matches = ShortcutCatalog.All
+                .Where(entry => entry.Rebindable && entry.Id != "toggle")
+                .All(entry => ShortcutCatalog.BoundChord(entry.Id) == (bindings.TryGetValue(entry.Id, out var chord) ? chord : ShortcutCatalog.DefaultChord(entry.Id)));
+            if (matches) return preset;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Every built-in key back to its default, then this preset's keys. Returns the ids whose key could not be
+    /// set — taken by one of the user's own shortcuts — which keep their default.
+    /// </summary>
+    public static IReadOnlyList<string> Apply(ShortcutPreset preset)
+    {
+        ShortcutBindingStore.Current.ResetAll();
+        var failed = new List<string>();
+        foreach (var (id, chord) in Bindings(preset).OrderBy(pair => pair.Key, StringComparer.Ordinal))
+            if (ShortcutCatalog.TrySetChord(id, chord) is not null) failed.Add(id);
+        return failed;
+    }
 }

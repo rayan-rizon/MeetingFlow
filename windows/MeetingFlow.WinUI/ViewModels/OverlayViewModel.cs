@@ -1000,10 +1000,30 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Active profile name shown on the Profile chip.</summary>
     public IReadOnlyList<MeetingAction> MeetingActions => MeetingModePolicy.Actions(ProfileManager.Shared.ActiveProfile.MeetingType);
 
-    /// <summary>The refine chips with their Ctrl+Alt number, shown only while a meeting runs.</summary>
+    /// <summary>
+    /// The refine chips with their Ctrl+Alt number. Numbered only while a meeting runs; the number shows while
+    /// Ctrl+Alt is held (macOS NumberBadge), in a slot that is always there, so no chip changes width.
+    /// </summary>
     public IReadOnlyList<MeetingActionChip> MeetingActionChips => MeetingActions
-        .Select((action, index) => MeetingActionChip.For(action, index, IsListening && index < HotkeyService.RefineShortcutCount))
+        .Select((action, index) => MeetingActionChip.For(action, index, IsListening && index < HotkeyService.RefineShortcutCount, _isShortcutHintVisible))
         .ToArray();
+
+    /// <summary>Ctrl+Alt+6: More responses or Generate alternates — the number after the refine chips.</summary>
+    public const int AlternatesNumber = 6;
+    public bool ShowAlternatesNumber => IsListening && _isShortcutHintVisible;
+    public double AlternatesIconOpacity => ShowAlternatesNumber ? 0 : 1;
+
+    /// <summary>Ctrl+Alt+6: the next alternative answer, or asks for alternatives when there are none yet.</summary>
+    public void AlternatesFromShortcut()
+    {
+        if (ShowMoreResponses) CycleAlternatesCommand.Execute(null);
+        else if (ShowGenerateAlternates && CanGenerateAlternates)
+        {
+            GenerateAlternatesCommand.Execute(null);
+            ShowShortcutFeedback("Finding other answers", "\uE734");
+        }
+        else ShowShortcutFeedback("No other answers for this one", "\uE8B7");
+    }
 
     public string ActiveProfileName => ProfileManager.Shared.ActiveProfile.ProfileName;
 
@@ -1223,6 +1243,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         "CTRL+SHIFT+SPACE";
 
     // macOS OverlayView.emptyState copy, verbatim.
+    // macOS OverlayView.emptyState copy, verbatim.
     public string EmptyStateTitle => IsUserPaused ? "Paused" : IsListening ? "Listening for your question…" : "Ready to start";
     public string EmptyStateSubtitle => IsUserPaused ? "Not listening and not using credits. Click Resume to continue." : IsListening
         ? "Speak naturally to generate real-time AI answers"
@@ -1231,6 +1252,24 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     /// The shortcut hint must name a key this keyboard has. This read "\u2325Space" \u2014 the macOS
     /// Option glyph \u2014 which is not a Windows key and does not match what HotkeyService registers.
     /// </summary>
+    // Keycap labels (macOS Keycap). From the catalog, so a rebound key is the one shown.
+    public string StartStopKeyLabel => ShortcutCatalog.Label("startStop");
+    public string ToggleKeyLabel => ShortcutCatalog.Label("toggle");
+    public string PauseKeyLabel => ShortcutCatalog.Label("pause");
+    public string AnswerNowKeyLabel => ShortcutCatalog.Label("answerNow");
+    public string SelectAreaKeyLabel => ShortcutCatalog.Label("selectArea");
+    /// <summary>Start's keycap shows only before a meeting; Stop's key is pressed twice, so it stays in the tooltip.</summary>
+    public bool ShowStartKeycap => !IsListening && _showBarKeycaps;
+    private bool _showBarKeycaps = true;
+
+    /// <summary>Set by the overlay's width rule (UpdateControlBarDensity): the bar shows keycaps only when they fit.</summary>
+    public void SetBarKeycapsFit(bool fit)
+    {
+        if (_showBarKeycaps == fit) return;
+        _showBarKeycaps = fit;
+        OnPropertyChanged(nameof(ShowStartKeycap));
+    }
+
     public string EmptyStateTip =>
         $"Tip: Use {ShortcutCatalog.Label("toggle")} to show or hide the transcript panel";
 
@@ -1339,6 +1378,9 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(MeetingButtonTooltip));
             OnPropertyChanged(nameof(MeetingButtonIsListening));
             OnPropertyChanged(nameof(ShowMeetingElapsed));
+            OnPropertyChanged(nameof(ShowStartKeycap));
+            OnPropertyChanged(nameof(ShowAlternatesNumber));
+            OnPropertyChanged(nameof(AlternatesIconOpacity));
             NotifyStatusPresentationChanged();
             NotifyAnswerControls();
 
@@ -1914,14 +1956,52 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
                 OnPropertyChanged(nameof(ShortcutGroupsRight));
             }
             OnPropertyChanged(nameof(ShowShortcutToast));
+            OnPropertyChanged(nameof(ShowShortcutHints));
         }
     }
 
     /// <summary>The same groups Settings lists, from <see cref="ShortcutCatalog"/>.</summary>
     public IReadOnlyList<ShortcutGroup> ShortcutGroups => ShortcutCatalog.Groups();
-    /// <summary>Anytime and screen-panel shortcuts, the cheat sheet's left column (macOS layout).</summary>
-    public IReadOnlyList<ShortcutGroup> ShortcutGroupsLeft => [.. ShortcutGroups.Where(group => group.Scope != ShortcutScope.Meeting)];
-    public IReadOnlyList<ShortcutGroup> ShortcutGroupsRight => [.. ShortcutGroups.Where(group => group.Scope == ShortcutScope.Meeting)];
+    /// <summary>Anytime, on-screen and screen-panel shortcuts, the cheat sheet's left column (macOS layout).</summary>
+    public IReadOnlyList<ShortcutGroup> ShortcutGroupsLeft => [.. ShortcutGroups.Where(group => !IsRightColumn(group.Scope))];
+    public IReadOnlyList<ShortcutGroup> ShortcutGroupsRight => [.. ShortcutGroups.Where(group => IsRightColumn(group.Scope))];
+    private static bool IsRightColumn(ShortcutScope scope) => scope is ShortcutScope.Meeting or ShortcutScope.AnswerWriting;
+
+    private bool _isShortcutHintVisible;
+
+    /// <summary>Ctrl+Alt held for a moment: the overlay lists its keys (macOS ShortcutHintState).</summary>
+    public bool IsShortcutHintVisible
+    {
+        get => _isShortcutHintVisible;
+        set
+        {
+            if (!SetField(ref _isShortcutHintVisible, value)) return;
+            if (value) OnPropertyChanged(nameof(ShortcutHints));
+            OnPropertyChanged(nameof(ShowShortcutHints));
+            OnPropertyChanged(nameof(MeetingActionChips));
+            OnPropertyChanged(nameof(ShowAlternatesNumber));
+            OnPropertyChanged(nameof(AlternatesIconOpacity));
+        }
+    }
+
+    /// <summary>The strip steps aside while the cheat sheet lists everything.</summary>
+    public bool ShowShortcutHints => _isShortcutHintVisible && !_isCheatSheetOpen;
+
+    /// <summary>Read when the strip opens, so it matches what can be done right now.</summary>
+    public IReadOnlyList<ShortcutHint> ShortcutHints => ShortcutCatalog.HintStrip(IsListening, IsGenerating || IsGeneratingIntent);
+
+    /// <summary>
+    /// Esc while an answer is being written: stop it and keep what streamed as the answer (macOS
+    /// stopGenerating). A stopped refine leaves the answer it was reshaping on screen.
+    /// </summary>
+    public void StopAnswerFromShortcut()
+    {
+        if (!IsGenerating && !IsGeneratingIntent) return;
+        EventBus.Shared.PublishStopAnswerRequested();
+        if (IsGenerating)
+            HandleResponseComplete(new ResponseCompleteEvent(_activeResponseId, _streamingBuffer.Trim(), QuestionCategory, 0, 0, 0, [], []));
+        ShowShortcutFeedback("Answer stopped", "\uE71A");
+    }
 
     public ICommand CloseCheatSheetCommand => new WinUIRelayCommand(() => IsCheatSheetOpen = false);
 
@@ -2660,12 +2740,14 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 }
 
 /// <summary>A refine chip as drawn: its label plus the number Ctrl+Alt runs it with.</summary>
-public sealed record MeetingActionChip(string Key, string Label, string Number, string ToolTip)
+public sealed record MeetingActionChip(string Key, string Label, string Number, string ToolTip, bool Revealed = false)
 {
     public bool HasNumber => Number.Length > 0;
+    /// <summary>The number shows only while Ctrl+Alt is held; its slot is kept either way.</summary>
+    public double NumberOpacity => Revealed ? 1 : 0;
 
-    public static MeetingActionChip For(MeetingAction action, int index, bool numbered) =>
+    public static MeetingActionChip For(MeetingAction action, int index, bool numbered, bool revealed = false) =>
         numbered
-            ? new(action.Key, action.Label, (index + 1).ToString(), $"{action.Label} (Ctrl+Alt+{index + 1})")
+            ? new(action.Key, action.Label, (index + 1).ToString(), $"{action.Label} (Ctrl+Alt+{index + 1})", revealed)
             : new(action.Key, action.Label, string.Empty, action.Label);
 }

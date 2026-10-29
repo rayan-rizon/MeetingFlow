@@ -625,6 +625,7 @@ public sealed partial class App : Application
             }
             if (_appVisibilityTrayItem is not null)
                 _appVisibilityTrayItem.Text = _appHiddenByUser ? "Show Meeting Flow" : "Hide Meeting Flow";
+            RefreshOnScreenShortcuts();
         }
         catch (Exception ex)
         {
@@ -639,7 +640,15 @@ public sealed partial class App : Application
         _appHiddenByUser = false;
         _settingsWasOpenWhenHidden = false;
         if (_appVisibilityTrayItem is not null) _appVisibilityTrayItem.Text = "Hide Meeting Flow";
+        RefreshOnScreenShortcuts();
     }
+
+    /// <summary>
+    /// Ctrl+Alt+S, R, P and Arrows act on the overlay: held while Meeting Flow is on screen or a meeting runs,
+    /// given back to other apps while it is hidden (macOS wantsOnScreenHotkeys).
+    /// </summary>
+    private void RefreshOnScreenShortcuts(bool? meetingRunning = null) =>
+        _hotkeys?.SetOnScreenShortcutsEnabled(!_appHiddenByUser || (meetingRunning ?? IsSessionRunning));
 
     private void ToggleOverlay()
     {
@@ -726,6 +735,8 @@ public sealed partial class App : Application
         if (_overlayWindow is null || _hotkeys is not null) return;
 
         _hotkeys = new HotkeyService();
+        // Before any key is registered: on AltGr layouts Ctrl+Alt + a letter types a character.
+        AltGrGuard.Probe = KeyboardLayoutProbe.TypedWithAltGr;
         _hotkeys.Initialize(_overlayWindow);
         _hotkeys.OnToggleOverlay += ToggleOverlay;
         _hotkeys.OnToggleAppShortcut += () => _dispatcherQueue?.TryEnqueue(ToggleAppVisibility);
@@ -736,12 +747,6 @@ public sealed partial class App : Application
         _hotkeys.OnGlanceShortcut += () => _dispatcherQueue?.TryEnqueue(() => _overlayWindow?.ViewModel.ToggleGlanceFromShortcut());
         _hotkeys.OnMoveOverlay += dir =>
             _dispatcherQueue?.TryEnqueue(() => MoveOverlay(dir));
-        _hotkeys.OnNextResponse += () =>
-            _dispatcherQueue?.TryEnqueue(() =>
-                _overlayWindow?.ViewModel.NextResponseCommand.Execute(null));
-        _hotkeys.OnPrevResponse += () =>
-            _dispatcherQueue?.TryEnqueue(() =>
-                _overlayWindow?.ViewModel.PrevResponseCommand.Execute(null));
         _hotkeys.OnCaptureScreen += () =>
             _dispatcherQueue?.TryEnqueue(() =>
                 EventBus.Shared.PublishScreenCaptureRequested());
@@ -760,7 +765,27 @@ public sealed partial class App : Application
         });
         _hotkeys.OnSelectAreaShortcut += () => _dispatcherQueue?.TryEnqueue(() => AreaCaptureService.Shared.SelectArea());
         _hotkeys.OnRecaptureShortcut += () => _dispatcherQueue?.TryEnqueue(() => _ = ScreenCaptureViewModel.Shared.RecaptureLastAsync());
-        _hotkeys.OnCapturePanelScroll += step => _dispatcherQueue?.TryEnqueue(() => ScreenCaptureViewModel.Shared.Scroll(step));
+        // Ctrl+Alt+J / K: the capture panel takes them while it is open; otherwise they page the answer.
+        _hotkeys.OnScrollShortcut += step => _dispatcherQueue?.TryEnqueue(() =>
+        {
+            if (ScreenCaptureViewModel.Shared.IsCodePanelVisible) ScreenCaptureViewModel.Shared.Scroll(step);
+            else _overlayWindow?.ScrollAnswer(step);
+        });
+        _hotkeys.OnStopAnswerShortcut += () => _dispatcherQueue?.TryEnqueue(() => _overlayWindow?.ViewModel.StopAnswerFromShortcut());
+        _hotkeys.OnAlternatesShortcut += () => _dispatcherQueue?.TryEnqueue(() => _overlayWindow?.ViewModel.AlternatesFromShortcut());
+        // Esc exists only for the seconds an answer is being written.
+        _overlayWindow.ViewModel.PropertyChanged += (_, e) =>
+        {
+            if (_overlayWindow?.ViewModel is not { } vm) return;
+            if (e.PropertyName is nameof(OverlayViewModel.IsGenerating) or nameof(OverlayViewModel.IsGeneratingIntent))
+                _hotkeys?.SetAnswerWritingShortcutsEnabled(vm.IsGenerating || vm.IsGeneratingIntent);
+            // Alt+Down / Up scroll the answer only while it is on screen.
+            else if (e.PropertyName is nameof(OverlayViewModel.IsExpanded))
+                _hotkeys?.SetAnswerVisible(vm.IsExpanded);
+        };
+        RefreshOnScreenShortcuts();
+        _hotkeys.SetAnswerVisible(_overlayWindow.ViewModel.IsExpanded);
+        StartShortcutHintPolling();
         _hotkeys.OnCapturePanelTab += () => _dispatcherQueue?.TryEnqueue(() => ScreenCaptureViewModel.Shared.CycleTab());
         _hotkeys.OnCustomShortcut += slot => _dispatcherQueue?.TryEnqueue(() => RunCustomShortcut(slot));
         // A key was rebound, reset, made or switched off in Settings: register again from the new choices.
@@ -778,6 +803,46 @@ public sealed partial class App : Application
             var area = AreaCaptureService.Shared;
             if (area.AttachmentBase64 is not null || area.ErrorMessage is not null) _overlayWindow?.FocusAnswerNote();
         });
+    }
+
+    // ── Key hints (hold Ctrl+Alt) ────────────────────────────
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _hintTimer;
+    private DateTime? _hintChordSince;
+
+    /// <summary>
+    /// Holding Ctrl+Alt for a moment lists the overlay's keys (macOS ShortcutHintState). The key state is
+    /// polled rather than hooked: a low-level keyboard hook sees every key typed in every app.
+    /// </summary>
+    private void StartShortcutHintPolling()
+    {
+        if (_hintTimer is not null || _dispatcherQueue is null) return;
+        _hintTimer = _dispatcherQueue.CreateTimer();
+        _hintTimer.Interval = TimeSpan.FromMilliseconds(100);
+        _hintTimer.Tick += (_, _) => TickShortcutHints();
+        _hintTimer.Start();
+    }
+
+    private void TickShortcutHints()
+    {
+        if (_overlayWindow?.ViewModel is not { } vm) return;
+        static bool Down(int vk) => (NativeKeyState.GetAsyncKeyState(vk) & 0x8000) != 0;
+        var held = !_appHiddenByUser && ShortcutBindingStore.Current.IsEnabled
+            && ShortcutCatalog.IsHintChord(Down(0x11), Down(0x12), Down(0x10), Down(0x5B) || Down(0x5C));
+        if (!held)
+        {
+            _hintChordSince = null;
+            vm.IsShortcutHintVisible = false;
+            return;
+        }
+        _hintChordSince ??= DateTime.UtcNow;
+        vm.IsShortcutHintVisible = DateTime.UtcNow - _hintChordSince.Value >= ShortcutCatalog.HintHoldDelay;
+    }
+
+    private static class NativeKeyState
+    {
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        internal static extern short GetAsyncKeyState(int vKey);
     }
 
     /// <summary>
@@ -1431,7 +1496,11 @@ public sealed partial class App : Application
         if (evt.Type is SessionEventType.Started or SessionEventType.Stopped)
         {
             var running = evt.Type == SessionEventType.Started;
-            _dispatcherQueue?.TryEnqueue(() => _hotkeys?.SetMeetingShortcutsEnabled(running));
+            _dispatcherQueue?.TryEnqueue(() =>
+            {
+                _hotkeys?.SetMeetingShortcutsEnabled(running);
+                RefreshOnScreenShortcuts(running);
+            });
         }
     }
 

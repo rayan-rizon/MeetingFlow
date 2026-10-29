@@ -2168,6 +2168,41 @@ public final class ResponseManager: ObservableObject {
         lastErrorMessage = "Couldn't update the answer. Your previous answer is still available. Try the control again."
     }
 
+    /// Esc: stops the answer being written. What has streamed so far stays as the
+    /// answer, so a stopped answer can still be read and copied; a stopped refine
+    /// leaves the answer it was reshaping as it was. Returns false when nothing
+    /// was being written.
+    @discardableResult
+    public func stopGenerating() -> Bool {
+        guard isGenerating || isGeneratingIntent else { return false }
+        // Invalidate first: a stream that is mid-delivery checks the id, not the task.
+        let stoppedId = activeGenerationId
+        activeGenerationId = nil
+        generationTask?.cancel()
+        generationTask = nil
+        pauseAnswerTask?.cancel()
+        pauseAnswerTask = nil
+        clearStreamingTask?.cancel()
+        clearStreamingTask = nil
+
+        let partial = ResponseStreamingPreviewPolicy.normalizedStreamingPreviewText(
+            ResponsePreviewText(rawValue: streamingText)
+        ).trimmingCharacters(in: .whitespacesAndNewlines)
+        if !isGeneratingIntent, !partial.isEmpty {
+            let response = AIResponse(id: stoppedId ?? UUID(), text: partial,
+                                      questionText: streamingQuestionText ?? latestInterviewerTurn?.text,
+                                      model: AppConfig.primaryGeminiModel)
+            currentResponse = response
+            appendResponseToHistory(response)
+        }
+        isGenerating = false
+        isGeneratingIntent = false
+        streamingText = ""
+        streamingQuestionText = nil
+        AppLogger.ai.info("Answer stopped by the user (\(partial.count) characters kept)")
+        return true
+    }
+
     public func retryLastFailedResponse() {
         guard let turn = lastFailedTurn, !isGenerating else { return }
         Task { [weak self] in
@@ -2710,7 +2745,7 @@ public final class ResponseManager: ObservableObject {
 
     func debugSetOnline(_ online: Bool) { isOnline = online }
 
-    /// `meetingflow://debug/seed-answers`: three answered questions, for checking
+    /// `meetingflow://debug/seed-answers`: four answered questions, for checking
     /// the answer pager, Fix, highlights and the note field without a live meeting.
     func seedSampleAnswers() {
         let questions = [
@@ -2720,6 +2755,9 @@ public final class ResponseManager: ObservableObject {
              "I’d start with a token bucket per user, stored in Redis.\n• Refill tokens at a fixed rate and reject when the bucket is empty.\n• For instance, 100 requests a minute with bursts up to 20.\n• Shard keys by user so one hot user can’t slow everyone."),
             ("Tell me about a time you met a tight deadline.", QuestionCategory.behavioral,
              "The clearest one is a billing release we had three weeks to ship. I agreed with stakeholders what had to be in the first version. For example, we moved reporting to a later release so payments could be tested properly. We shipped on time, and the rest followed two weeks later."),
+            // Fill-in cues next to a key line, the densest colour an answer gets.
+            ("Tell me about the project you're proud of.", QuestionCategory.behavioral,
+             "I’m proudest of «your project», where I «your contribution» to solve «your problem». What made it meaningful was «your key decision», which led to «your concrete outcome» while balancing «your main trade-off»."),
         ]
         let context = ConversationContextManager.shared
         var turns: [ConversationTurn] = []

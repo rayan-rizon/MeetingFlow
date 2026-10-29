@@ -75,6 +75,10 @@ public sealed partial class SettingsWindow
             var store = ShortcutBindingStore.Current;
 
             ShortcutsHost.Children.Add(BuildMasterCard(store));
+            var presetCard = BuildPresetCard();
+            presetCard.Opacity = store.IsEnabled ? 1 : 0.4;
+            presetCard.IsHitTestVisible = store.IsEnabled;
+            ShortcutsHost.Children.Add(presetCard);
 
             var body = new StackPanel { Spacing = 16 };
             body.Children.Add(BuildHintRow(store));
@@ -118,6 +122,56 @@ public sealed partial class SettingsWindow
         grid.Children.Add(text);
         Grid.SetColumn(toggle, 1);
         grid.Children.Add(toggle);
+
+        return new Border
+        {
+            Child = grid, CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 12, 14, 12),
+            Background = White(0x0D), BorderBrush = White(0x14), BorderThickness = new Thickness(1),
+        };
+    }
+
+    /// <summary>Keys a preset could not set, because one of the user's own shortcuts has them.</summary>
+    private IReadOnlyList<string> _presetConflicts = [];
+
+    /// <summary>One click from Ctrl+Alt chords to function keys and back (macOS presetCard). "Custom" once a key is changed by hand.</summary>
+    private FrameworkElement BuildPresetCard()
+    {
+        var current = ShortcutPresets.Current();
+        var picker = new ComboBox { MinWidth = 150, VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(picker, "Key style");
+        foreach (var preset in Enum.GetValues<ShortcutPreset>())
+            picker.Items.Add(new ComboBoxItem { Content = ShortcutPresets.Title(preset), Tag = preset });
+        if (current is null) picker.Items.Add(new ComboBoxItem { Content = "Custom", IsEnabled = false });
+        picker.SelectedIndex = current is { } selected ? (int)selected : picker.Items.Count - 1;
+        picker.SelectionChanged += (_, _) =>
+        {
+            if (_rebuildingShortcuts || picker.SelectedItem is not ComboBoxItem { Tag: ShortcutPreset preset }) return;
+            _presetConflicts = ShortcutPresets.Apply(preset);
+        };
+
+        var text = new StackPanel { Spacing = 2 };
+        text.Children.Add(new TextBlock { Text = "Key style", FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Primary });
+        text.Children.Add(new TextBlock
+        {
+            Text = current is { } matched ? ShortcutPresets.Detail(matched) : "You have changed some keys yourself.",
+            FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Muted,
+        });
+        if (_presetConflicts.Count > 0)
+        {
+            var names = string.Join(", ", _presetConflicts.Select(id => ShortcutCatalog.All.FirstOrDefault(e => e.Id == id)?.Title ?? id));
+            text.Children.Add(new TextBlock
+            {
+                Text = $"Kept the default for {names}: one of your shortcuts uses that key.",
+                FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.FromArgb(255, 0xFF, 0xB0, 0x20)),
+            });
+        }
+
+        var grid = new Grid { ColumnSpacing = 16 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.Children.Add(text);
+        Grid.SetColumn(picker, 1);
+        grid.Children.Add(picker);
 
         return new Border
         {

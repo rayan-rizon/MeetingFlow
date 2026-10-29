@@ -25,16 +25,17 @@ struct InteractionBubblesView: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
                     Text("REFINE ANSWER")
-                        .font(.system(size: 9, weight: .bold, design: .rounded))
-                        .foregroundStyle(.secondary.opacity(0.8))
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.tertiary)
                         .tracking(0.9)
                     Spacer(minLength: 6)
                     // One hint for the whole row; each chip carries its number.
                     // Shortcuts exist only while a meeting runs (not observed:
                     // STTService republishes on every partial word).
                     if STTService.shared.isListening {
-                        KeyHint("⌥⌘ 1–\(InteractionIntent.available(for: profileManager.activeProfile.meetingType).count)")
-                            .help("Press ⌥⌘ and a chip's number to use it without the mouse")
+                        // Holding ⌥⌘ swaps each chip's icon for its number (NumberBadge).
+                        KeyHint("Hold ⌥⌘")
+                            .help("Hold ⌥⌘ to see each chip's number, then press ⌥⌘ and the number")
                     }
                 }
 
@@ -107,27 +108,17 @@ private struct IntentBubbleButton: View {
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var accentColor: Color {
-        if colorScheme == .light {
-            // Darker, more saturated blue for better legibility on light backgrounds
-            return Color(hue: 0.58, saturation: 0.70, brightness: 0.60)
-        } else {
-            // Original soft pastel blue for dark mode
-            return Color(hue: 0.58, saturation: 0.45, brightness: 0.85)
-        }
+    /// Neutral, like the rest of the overlay's chrome: blue chips competed with
+    /// the answer for the eye. Primary on hover says the chip is live.
+    private var labelStyle: Color {
+        guard isEnabled else { return Color.primary.opacity(0.3) }
+        return Color.primary.opacity(isHovered ? 0.9 : 0.62)
     }
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 4) {
-                if let number {
-                    Text("\(number)")
-                        .font(.system(size: 8.5, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .frame(width: 13, height: 13)
-                        .background(Circle().fill(accentColor.opacity(0.16)))
-                        .accessibilityHidden(true)
-                }
+                // The number shows only while ⌥⌘ is held, in the icon's place.
                 if isLoading {
                     ProgressView()
                         .controlSize(.mini)
@@ -135,11 +126,12 @@ private struct IntentBubbleButton: View {
                 } else {
                     Image(systemName: intent.icon)
                         .font(.system(size: 9, weight: .semibold))
+                        .numberedSlot(number, size: 14)
                 }
                 Text(intent.label)
                     .font(.system(size: 10, weight: .medium))
             }
-            .foregroundStyle(isEnabled ? accentColor : accentColor.opacity(0.4))
+            .foregroundStyle(labelStyle)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
             .background {
@@ -147,7 +139,7 @@ private struct IntentBubbleButton: View {
                     ZStack {
                         Capsule()
                             .fill(colorScheme == .dark ? Color.black.opacity(0.32) : Color.white.opacity(0.40))
-                        Capsule().fill(accentColor.opacity(isHovered ? 0.12 : 0.05))
+                        Capsule().fill(Color.primary.opacity(isHovered ? 0.06 : 0))
                         Capsule().fill(Color.primary.opacity(0.08))
                     }
                 }
@@ -159,8 +151,8 @@ private struct IntentBubbleButton: View {
                             .stroke(Color.white.opacity(colorScheme == .light ? 0.25 : 0.10), lineWidth: 0.5)
                         Capsule()
                             .strokeBorder(
-                                accentColor.opacity(isHovered ? 0.45 : 0.25),
-                                lineWidth: isHovered ? 0.8 : 0.4
+                                Color.primary.opacity(isHovered ? 0.22 : 0.10),
+                                lineWidth: 0.5
                             )
                     }
                 }

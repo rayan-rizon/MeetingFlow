@@ -75,7 +75,7 @@ public struct AppearanceSettingsView: View {
 
                     ToggleRow(
                         title: "Highlight Key Lines",
-                        description: "Tints the line to say first and the example in each answer.",
+                        description: "Sets the line to say first in semibold, so it is found at a glance.",
                         isOn: $highlightKeyLines
                     )
 

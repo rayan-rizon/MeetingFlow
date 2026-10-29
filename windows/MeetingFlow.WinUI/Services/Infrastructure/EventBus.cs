@@ -221,6 +221,11 @@ public sealed class EventBus
     public void PublishRetryLastResponseRequested()
         => DispatchUI(() => OnRetryLastResponseRequested?.Invoke());
 
+    /// <summary>Esc: stop the answer being written. The overlay keeps what has streamed.</summary>
+    public event Action? OnStopAnswerRequested;
+    public void PublishStopAnswerRequested()
+        => DispatchUI(() => OnStopAnswerRequested?.Invoke());
+
     public void PublishSilenceSuggestionsRequested()
         => DispatchUI(() => OnSilenceSuggestionsRequested?.Invoke());
 

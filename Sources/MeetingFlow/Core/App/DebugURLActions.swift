@@ -577,6 +577,8 @@ struct DebugURLActions {
     }
 
     private func debugSeedAnswers(_ request: DebugURLRequest) {
+        // A report left open from the last meeting covers the answer card.
+        MeetingReportService.shared.dismissReport()
         ResponseManager.shared.seedSampleAnswers()
         NotificationCenter.default.post(name: .showTranscript, object: nil)
     }

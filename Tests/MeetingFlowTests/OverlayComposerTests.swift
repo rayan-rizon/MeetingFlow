@@ -42,8 +42,7 @@ final class OverlayComposerTests: XCTestCase {
     }
 
     func testMeetingShortcutsDoNotCollide() {
-        let codes = MeetingShortcut.refineKeyCodes + [MeetingShortcut.olderAnswerKeyCode, MeetingShortcut.newerAnswerKeyCode,
-                                                     MeetingShortcut.noteKeyCode, MeetingShortcut.answerNowKeyCode,
+        let codes = MeetingShortcut.refineKeyCodes + [MeetingShortcut.noteKeyCode, MeetingShortcut.answerNowKeyCode,
                                                      MeetingShortcut.selectAreaKeyCode]
         XCTAssertEqual(Set(codes).count, codes.count)
         // ⌥⌘S (capture, key code 1) and ⌥⌘P (click-through, 35) stay registered all day.
@@ -55,9 +54,9 @@ final class OverlayComposerTests: XCTestCase {
         // All ⌥⌘ combinations the overlay can hold at once: always-on, meeting-only
         // and capture-panel-only. Arrows (123–126) move the overlay.
         let alwaysOn: [UInt32] = [1, 35, MeetingShortcut.selectAreaKeyCode, MeetingShortcut.recaptureKeyCode, 123, 124, 125, 126]
-        let meeting = MeetingShortcut.refineKeyCodes + [MeetingShortcut.olderAnswerKeyCode, MeetingShortcut.newerAnswerKeyCode,
-                                                       MeetingShortcut.noteKeyCode, MeetingShortcut.answerNowKeyCode]
-        let panel = [MeetingShortcut.panelScrollDownKeyCode, MeetingShortcut.panelScrollUpKeyCode, MeetingShortcut.panelTabKeyCode]
+        let meeting = MeetingShortcut.refineKeyCodes + [MeetingShortcut.noteKeyCode, MeetingShortcut.answerNowKeyCode]
+        // Scrolling is ⌥ + an arrow, not ⌥⌘, so it is not in this set.
+        let panel = [MeetingShortcut.panelTabKeyCode]
         let all = alwaysOn + meeting + panel
         XCTAssertEqual(Set(all).count, all.count, "two overlay shortcuts share a key")
     }

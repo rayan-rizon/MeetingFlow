@@ -5,24 +5,30 @@ import Foundation
 /// only for part of the day, so it never takes a key from another app otherwise.
 enum ShortcutScope: Int, CaseIterable, Identifiable, Sendable {
     case anytime
+    case onScreen
     case meeting
+    case answerWriting
     case capturePanel
 
     var id: Int { rawValue }
 
     var title: String {
         switch self {
-        case .anytime:      return "Anytime"
-        case .meeting:      return "During a meeting"
-        case .capturePanel: return "While the screen panel is open"
+        case .anytime:       return "Anytime"
+        case .onScreen:      return "While Meeting Flow is on screen"
+        case .meeting:       return "During a meeting"
+        case .answerWriting: return "While an answer is being written"
+        case .capturePanel:  return "While the screen panel is open"
         }
     }
 
     var caption: String {
         switch self {
-        case .anytime:      return "Work in or out of a meeting."
-        case .meeting:      return "On only while a meeting runs, so other apps keep these keys the rest of the day."
-        case .capturePanel: return "On only while the screen panel is open."
+        case .anytime:       return "Work in or out of a meeting."
+        case .onScreen:      return "Off while you have hidden Meeting Flow and no meeting runs, so apps like your editor and browser get these keys back."
+        case .meeting:       return "On only while a meeting runs, so other apps keep these keys the rest of the day."
+        case .answerWriting: return "On only for the seconds an answer is being written."
+        case .capturePanel:  return "On only while the screen panel is open."
         }
     }
 }
@@ -83,10 +89,13 @@ enum ShortcutCatalog {
         "toggleApp": .optionCommand(MeetingShortcut.toggleAppKeyCode, "O"),
         "toggle":     ShortcutBinding(keyCode: UInt32(kVK_Space), carbonModifiers: optionOnly, keyLabel: "Space"),
         "answerNow":  ShortcutBinding(keyCode: MeetingShortcut.answerNowKeyCode, carbonModifiers: optionOnly, keyLabel: "↩"),
-        "copy":       .optionCommand(MeetingShortcut.copyAnswerKeyCode, "C"),
         "note":       .optionCommand(MeetingShortcut.noteKeyCode, "N"),
+        "copy":       .optionCommand(MeetingShortcut.copyAnswerKeyCode, "C"),
         "pause":      .optionCommand(MeetingShortcut.pauseKeyCode, "L"),
         "glance":     .optionCommand(MeetingShortcut.glanceKeyCode, "B"),
+        // Esc on its own, like every other "stop": it is registered only while
+        // an answer is being written, so it is never taken from other apps longer.
+        "stopAnswer": ShortcutBinding(keyCode: MeetingShortcut.stopAnswerKeyCode, carbonModifiers: 0, keyLabel: "Esc"),
     ]
 
     static var all: [ShortcutEntry] { all(defaults: .standard) }
@@ -99,9 +108,10 @@ enum ShortcutCatalog {
                                  chords: [ShortcutChord(keyCode: b.keyCode, modifiers: b.carbonModifiers)],
                                  hotKeyID: hotKeyID, defaultBinding: def)
         }
-        func fixed(_ id: String, _ scope: ShortcutScope, _ title: String, keys: [String], codes: [UInt32]) -> ShortcutEntry {
+        func fixed(_ id: String, _ scope: ShortcutScope, _ title: String, keys: [String], codes: [UInt32],
+                   modifiers: UInt32 = optionCommand) -> ShortcutEntry {
             ShortcutEntry(id: id, scope: scope, title: title, keys: keys,
-                          chords: codes.map { ShortcutChord(keyCode: $0, modifiers: optionCommand) },
+                          chords: codes.map { ShortcutChord(keyCode: $0, modifiers: modifiers) },
                           hotKeyID: nil, defaultBinding: nil)
         }
         let custom: [ShortcutEntry] = CustomShortcutStore.all(defaults: defaults).enumerated().map { index, shortcut in
@@ -115,25 +125,34 @@ enum ShortcutCatalog {
         let builtIn: [ShortcutEntry] = [
             rebindable("toggle", .anytime, "Show or hide the overlay", hotKeyID: 1),
             rebindable("startStop", .anytime, "Start a meeting · press twice to end it", hotKeyID: 25),
-            rebindable("capture", .anytime, "Read the screen", hotKeyID: 7),
             rebindable("selectArea", .anytime, "Add an area to ask about", hotKeyID: 20),
-            rebindable("recapture", .anytime, "Capture the last area again", hotKeyID: 21),
-            rebindable("clickThrough", .anytime, "Let clicks pass through the overlay", hotKeyID: 8),
-            fixed("move", .anytime, "Move the overlay", keys: chord + ["Arrows"], codes: MeetingShortcut.moveKeyCodes),
             rebindable("cheatSheet", .anytime, "Show every shortcut", hotKeyID: 26),
             rebindable("toggleApp", .anytime, "Show or hide Meeting Flow", hotKeyID: 30),
 
+            // ⌥⌘S is Save All in code editors and ⌥⌘← → switch browser tabs,
+            // so these give their keys back while Meeting Flow is hidden.
+            rebindable("capture", .onScreen, "Read the screen", hotKeyID: 7),
+            rebindable("recapture", .onScreen, "Capture the last area again", hotKeyID: 21),
+            rebindable("clickThrough", .onScreen, "Let clicks pass through the overlay", hotKeyID: 8),
+            fixed("move", .onScreen, "Move the overlay", keys: chord + ["Arrows"], codes: MeetingShortcut.moveKeyCodes),
+
             rebindable("answerNow", .meeting, "Answer what was just said", hotKeyID: 19),
             fixed("refine", .meeting, "Refine the answer", keys: chord + ["1–5"], codes: MeetingShortcut.refineKeyCodes),
+            fixed("alternates", .meeting, "More responses, or generate alternates", keys: chord + ["6"],
+                  codes: [MeetingShortcut.alternatesKeyCode]),
             rebindable("copy", .meeting, "Copy the answer", hotKeyID: 27),
-            fixed("browse", .meeting, "Earlier or newer answer", keys: chord + ["[ ]"],
-                  codes: [MeetingShortcut.olderAnswerKeyCode, MeetingShortcut.newerAnswerKeyCode]),
             rebindable("note", .meeting, "Tell AI what to change, or ask it something", hotKeyID: 18),
             rebindable("pause", .meeting, "Pause or resume listening", hotKeyID: 28),
             rebindable("glance", .meeting, "Key points only (Glance mode)", hotKeyID: 29),
+            // Two keys, not three: scrolling is what you do most while reading.
+            // ⌥ + an arrow types nothing, and it is held only while the answer
+            // is on screen in a meeting (or the screen panel is open).
+            fixed("scroll", .meeting, "Scroll the answer, or the screen panel when it is open", keys: ["⌥", "↓ ↑"],
+                  codes: [MeetingShortcut.scrollDownKeyCode, MeetingShortcut.scrollUpKeyCode],
+                  modifiers: MeetingShortcut.scrollModifiers),
 
-            fixed("panelScroll", .capturePanel, "Scroll the result", keys: chord + ["J K"],
-                  codes: [MeetingShortcut.panelScrollDownKeyCode, MeetingShortcut.panelScrollUpKeyCode]),
+            rebindable("stopAnswer", .answerWriting, "Stop the answer", hotKeyID: 31),
+
             fixed("panelTab", .capturePanel, "Switch tab and take the keyboard", keys: chord + ["T"],
                   codes: [MeetingShortcut.panelTabKeyCode]),
         ]

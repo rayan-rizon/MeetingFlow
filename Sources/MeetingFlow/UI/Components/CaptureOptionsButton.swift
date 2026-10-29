@@ -143,7 +143,9 @@ private struct CaptureOptionsMenu: View {
             }
         }
         .padding(6)
-        .frame(width: 236)
+        // Narrower than the toolbar's capsule: the button sits at its right
+        // edge, and a wider menu hangs off the overlay.
+        .frame(width: 200)
     }
 
     private func row(_ title: String, icon: String, shortcut: String?, enabled: Bool = true, prominent: Bool = false,
@@ -169,18 +171,19 @@ private struct CaptureOptionsRowLabel: View {
     @State private var isHovered = false
 
     var body: some View {
-        HStack(spacing: 9) {
+        HStack(spacing: 8) {
             Image(systemName: icon)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(prominent ? Color.brandOrange : .primary)
-                .frame(width: 18)
+                .frame(width: 16)
             Text(title)
-                .font(.system(size: 12.5, weight: prominent ? .semibold : .medium))
+                .font(.system(size: 12, weight: prominent ? .semibold : .medium))
                 .foregroundStyle(.primary)
-            Spacer(minLength: 8)
+                .lineLimit(1)
+            Spacer(minLength: 0)
             if let shortcut {
                 Text(shortcut)
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .font(.system(size: 10.5, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
             }
         }

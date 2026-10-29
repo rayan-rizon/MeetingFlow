@@ -24,13 +24,13 @@ public sealed class HotkeyService : IDisposable
     public const int HotkeyClickThrough  = 11;
     // Meeting-only (registered while a meeting runs; see SetMeetingShortcutsEnabled).
     public const int HotkeyRefineFirst   = 21;   // 21…25 → Ctrl+Alt+1…5
-    public const int HotkeyOlderAnswer   = 26;   // Ctrl+Alt+[
-    public const int HotkeyNewerAnswer   = 27;   // Ctrl+Alt+]
+    // 26 and 27 were Ctrl+Alt+[ / ] (earlier/newer answer); the buttons beside the answer do that.
     public const int HotkeyAnswerNote    = 28;   // Ctrl+Alt+N
     public const int HotkeyAnswerNow     = 29;   // Ctrl+Alt+Enter
     public const int HotkeySelectArea    = 30;   // Ctrl+Alt+A — the exception: registered at all times
     public const int HotkeyRecapture     = 31;   // Ctrl+Alt+R — registered at all times, like Ctrl+Alt+S
-    // Capture panel (registered only while the panel is open; see SetCapturePanelShortcutsEnabled).
+    // Ctrl+Alt+J / K scroll the answer in a meeting and the capture panel while it is open
+    // (see RefreshScrollShortcuts); Ctrl+Alt+T is the panel's only (SetCapturePanelShortcutsEnabled).
     public const int HotkeyPanelDown     = 32;   // Ctrl+Alt+J
     public const int HotkeyPanelUp       = 33;   // Ctrl+Alt+K
     public const int HotkeyPanelTab      = 34;   // Ctrl+Alt+T
@@ -41,6 +41,8 @@ public sealed class HotkeyService : IDisposable
     public const int HotkeyPauseListening = 38;  // Ctrl+Alt+L — meeting-only
     public const int HotkeyGlance        = 39;   // Ctrl+Alt+B — meeting-only
     public const int HotkeyToggleApp     = 40;   // Ctrl+Alt+O — show or hide the whole app, any time
+    public const int HotkeyStopAnswer    = 41;   // Esc — only while an answer is being written
+    public const int HotkeyAlternates    = 42;   // Ctrl+Alt+6 — meeting-only, the number after the refine chips
     // 100…107 are the shortcuts the user made, meeting-only (see SetMeetingShortcutsEnabled).
     public const int HotkeyCustomFirst   = 100;
     public const int RefineShortcutCount = 5;
@@ -64,12 +66,18 @@ public sealed class HotkeyService : IDisposable
     // stay where they are.
     private static readonly int[] AlwaysOnIds =
     [
-        HotkeyToggleOverlay, HotkeyMoveLeft, HotkeyMoveRight, HotkeyMoveUp, HotkeyMoveDown, HotkeyCaptureScreen,
-        HotkeyClickThrough, HotkeySelectArea, HotkeyRecapture, HotkeyStartStop, HotkeyCheatSheet, HotkeyToggleApp,
+        HotkeyToggleOverlay, HotkeySelectArea, HotkeyStartStop, HotkeyCheatSheet, HotkeyToggleApp,
+    ];
+
+    private static readonly int[] OnScreenIds =
+    [
+        HotkeyMoveLeft, HotkeyMoveRight, HotkeyMoveUp, HotkeyMoveDown, HotkeyCaptureScreen, HotkeyClickThrough, HotkeyRecapture,
     ];
 
     private bool _meetingShortcutsOn;
     private bool _capturePanelShortcutsOn;
+    private bool _onScreenShortcutsOn;
+    private bool _answerWritingShortcutsOn;
     private bool _recording;
 
     /// <summary>The master switch: off, no global key is registered and no other app loses one.</summary>
@@ -89,33 +97,16 @@ public sealed class HotkeyService : IDisposable
 
         // Show / hide: Ctrl+Shift+Space by default, or whatever the user chose.
         // Earlier/newer answer used to be Ctrl+Shift+Left/Right, registered all day:
-        // that took word selection away from every other app. It is now Ctrl+Alt+[ / ]
-        // and exists only during a meeting (macOS ⌥⌘[ / ⌥⌘]).
+        // that took word selection away from every other app. It has no key now; the
+        // buttons beside the answer do it (macOS parity).
         // Stop capture (was Ctrl+Shift+S) and New Session (was Ctrl+N) were global too, and
         // took "Save As" and "New" from every app. Stopping is now Ctrl+Alt+G, pressed
         // twice, and New Session is an accelerator on the overlay itself (OverlayWindow).
         RegisterBound("toggle", HotkeyToggleOverlay, ModifierKeys.NoRepeat, ToggleOverlay);
 
-        // Ctrl+Alt+Arrows → Move overlay
-        RegisterOrWarn("Ctrl + Alt + Arrows", HotkeyMoveLeft,  ModifierKeys.Ctrl | ModifierKeys.Alt, VirtualKey.Left,  () => OnMoveOverlay?.Invoke(HotkeyMoveLeft));
-        RegisterOrWarn("Ctrl + Alt + Arrows", HotkeyMoveRight, ModifierKeys.Ctrl | ModifierKeys.Alt, VirtualKey.Right, () => OnMoveOverlay?.Invoke(HotkeyMoveRight));
-        RegisterOrWarn("Ctrl + Alt + Arrows", HotkeyMoveUp,    ModifierKeys.Ctrl | ModifierKeys.Alt, VirtualKey.Up,    () => OnMoveOverlay?.Invoke(HotkeyMoveUp));
-        RegisterOrWarn("Ctrl + Alt + Arrows", HotkeyMoveDown,  ModifierKeys.Ctrl | ModifierKeys.Alt, VirtualKey.Down,  () => OnMoveOverlay?.Invoke(HotkeyMoveDown));
-
-        // Ctrl+Alt+S → Capture Screen
-        RegisterBound("capture", HotkeyCaptureScreen, ModifierKeys.None, () => OnCaptureScreen?.Invoke());
-
-        // Ctrl+Alt+P → Toggle click-through (macOS ⌥⌘P parity). Global, so it
-        // still fires while the overlay is passing the pointer through.
-        RegisterBound("clickThrough", HotkeyClickThrough, ModifierKeys.None, () => OnToggleClickThrough?.Invoke());
-
-        // Ctrl+Alt+A → Select area. Any time, like Ctrl+Alt+S: a question about
-        // the screen does not wait for a meeting (macOS ⌥⌘A).
+        // Ctrl+Alt+A → Select area. Any time: a question about the screen does not wait
+        // for a meeting (macOS ⌥⌘A).
         RegisterBound("selectArea", HotkeySelectArea, ModifierKeys.NoRepeat, () => OnSelectAreaShortcut?.Invoke());
-
-        // Ctrl+Alt+R → take the last window or area again and read it, with no picker:
-        // the fast loop when the problem on the same screen changes (macOS ⌥⌘R).
-        RegisterBound("recapture", HotkeyRecapture, ModifierKeys.NoRepeat, () => OnRecaptureShortcut?.Invoke());
 
         // Ctrl+Alt+G starts a meeting (or asks to end one) and Ctrl+Alt+/ lists every
         // shortcut. Both work at any time: starting is how a meeting begins, and the cheat
@@ -131,8 +122,74 @@ public sealed class HotkeyService : IDisposable
     {
         if (_hwnd == IntPtr.Zero) return;
         RegisterAlwaysOnShortcuts();
+        SetOnScreenShortcutsEnabled(_onScreenShortcutsOn);
         SetMeetingShortcutsEnabled(_meetingShortcutsOn);
         SetCapturePanelShortcutsEnabled(_capturePanelShortcutsOn);
+        SetAnswerWritingShortcutsEnabled(_answerWritingShortcutsOn);
+    }
+
+    /// <summary>
+    /// Ctrl+Alt+S, R, P and Arrows act on the overlay, so they are held while Meeting Flow is on screen or a
+    /// meeting runs, and other apps get them back while it is hidden (macOS refreshOnScreenHotkeys).
+    /// </summary>
+    public void SetOnScreenShortcutsEnabled(bool enabled)
+    {
+        _onScreenShortcutsOn = enabled;
+        foreach (var id in OnScreenIds) Unregister(id);
+        if (!enabled || !Armed) return;
+
+        // Ctrl+Alt+Arrows → Move overlay
+        RegisterOrWarn("Ctrl + Alt + Arrows", HotkeyMoveLeft,  ModifierKeys.Ctrl | ModifierKeys.Alt, VirtualKey.Left,  () => OnMoveOverlay?.Invoke(HotkeyMoveLeft));
+        RegisterOrWarn("Ctrl + Alt + Arrows", HotkeyMoveRight, ModifierKeys.Ctrl | ModifierKeys.Alt, VirtualKey.Right, () => OnMoveOverlay?.Invoke(HotkeyMoveRight));
+        RegisterOrWarn("Ctrl + Alt + Arrows", HotkeyMoveUp,    ModifierKeys.Ctrl | ModifierKeys.Alt, VirtualKey.Up,    () => OnMoveOverlay?.Invoke(HotkeyMoveUp));
+        RegisterOrWarn("Ctrl + Alt + Arrows", HotkeyMoveDown,  ModifierKeys.Ctrl | ModifierKeys.Alt, VirtualKey.Down,  () => OnMoveOverlay?.Invoke(HotkeyMoveDown));
+
+        // Ctrl+Alt+S → Capture Screen
+        RegisterBound("capture", HotkeyCaptureScreen, ModifierKeys.None, () => OnCaptureScreen?.Invoke());
+
+        // Ctrl+Alt+P → Toggle click-through (macOS ⌥⌘P parity). Global, so it
+        // still fires while the overlay is passing the pointer through.
+        RegisterBound("clickThrough", HotkeyClickThrough, ModifierKeys.None, () => OnToggleClickThrough?.Invoke());
+
+        // Ctrl+Alt+R → take the last window or area again and read it, with no picker:
+        // the fast loop when the problem on the same screen changes (macOS ⌥⌘R).
+        RegisterBound("recapture", HotkeyRecapture, ModifierKeys.NoRepeat, () => OnRecaptureShortcut?.Invoke());
+        ReportRegistrationFailures();
+    }
+
+    /// <summary>
+    /// Esc on its own would take the key from every app, so it is held only while an answer is being
+    /// written (macOS refreshStopAnswerHotkey).
+    /// </summary>
+    public void SetAnswerWritingShortcutsEnabled(bool enabled)
+    {
+        _answerWritingShortcutsOn = enabled;
+        Unregister(HotkeyStopAnswer);
+        if (!enabled || !Armed) return;
+        RegisterBound("stopAnswer", HotkeyStopAnswer, ModifierKeys.NoRepeat, () => OnStopAnswerShortcut?.Invoke());
+    }
+
+    private bool _answerVisible;
+
+    /// <summary>The overlay's answer is on screen (the transcript panel is expanded).</summary>
+    public void SetAnswerVisible(bool visible)
+    {
+        if (_answerVisible == visible) return;
+        _answerVisible = visible;
+        RefreshScrollShortcuts();
+    }
+
+    /// <summary>
+    /// Alt+Down / Up: the answer while it is on screen in a meeting, the capture panel whenever it is open.
+    /// Alt+arrows mean something in other apps (Explorer's parent folder), so they are held only then.
+    /// </summary>
+    private void RefreshScrollShortcuts()
+    {
+        Unregister(HotkeyPanelDown);
+        Unregister(HotkeyPanelUp);
+        if (!((_meetingShortcutsOn && _answerVisible) || _capturePanelShortcutsOn) || !Armed) return;
+        RegisterOrWarn("Alt + Down / Up", HotkeyPanelDown, ModifierKeys.Alt, VirtualKey.Down, () => OnScrollShortcut?.Invoke(1));
+        RegisterOrWarn("Alt + Down / Up", HotkeyPanelUp, ModifierKeys.Alt, VirtualKey.Up, () => OnScrollShortcut?.Invoke(-1));
     }
 
     /// <summary>
@@ -155,8 +212,6 @@ public sealed class HotkeyService : IDisposable
     // ── Events ───────────────────────────────────────────────
 
     public event Action? OnToggleOverlay;
-    public event Action? OnNextResponse;
-    public event Action? OnPrevResponse;
     public event Action<int>? OnMoveOverlay;
     public event Action? OnCaptureScreen;
     public event Action? OnToggleClickThrough;
@@ -175,27 +230,31 @@ public sealed class HotkeyService : IDisposable
     public event Action? OnToggleAppShortcut;
     public event Action? OnSelectAreaShortcut;
     public event Action? OnRecaptureShortcut;
-    /// <summary>+1 scrolls the capture panel down (Ctrl+Alt+J), −1 up (Ctrl+Alt+K).</summary>
-    public event Action<int>? OnCapturePanelScroll;
+    /// <summary>
+    /// +1 scrolls down (Ctrl+Alt+J), −1 up (Ctrl+Alt+K): the capture panel while it is open, otherwise the answer.
+    /// </summary>
+    public event Action<int>? OnScrollShortcut;
+    /// <summary>Esc while an answer is being written.</summary>
+    public event Action? OnStopAnswerShortcut;
+    /// <summary>Ctrl+Alt+6: More responses, or Generate alternates.</summary>
+    public event Action? OnAlternatesShortcut;
+
     public event Action? OnCapturePanelTab;
     /// <summary>A shortcut the user made was pressed: its position in <see cref="ShortcutBindingStore.Custom"/>.</summary>
     public event Action<int>? OnCustomShortcut;
 
     /// <summary>
-    /// Ctrl+Alt+J / K scroll the capture panel (or step lines in typing mode) and Ctrl+Alt+T
-    /// gives it the keyboard, without leaving the editor the user is typing in. They take
-    /// keys from other apps, so they exist only while the panel is open (macOS parity).
+    /// Ctrl+Alt+T gives the capture panel the keyboard, without leaving the editor the user is typing in.
+    /// It takes the key from other apps, so it exists only while the panel is open (macOS parity).
+    /// Ctrl+Alt+J / K, which scroll it, are <see cref="RefreshScrollShortcuts"/>.
     /// </summary>
     public void SetCapturePanelShortcutsEnabled(bool enabled)
     {
         _capturePanelShortcutsOn = enabled;
-        Unregister(HotkeyPanelDown);
-        Unregister(HotkeyPanelUp);
         Unregister(HotkeyPanelTab);
+        RefreshScrollShortcuts();
         if (!enabled || !Armed) return;
         const ModifierKeys panel = ModifierKeys.Ctrl | ModifierKeys.Alt;
-        RegisterOrWarn("Ctrl + Alt + J / K", HotkeyPanelDown, panel, VirtualKey.J, () => OnCapturePanelScroll?.Invoke(1));
-        RegisterOrWarn("Ctrl + Alt + J / K", HotkeyPanelUp, panel, VirtualKey.K, () => OnCapturePanelScroll?.Invoke(-1));
         RegisterOrWarn("Ctrl + Alt + T", HotkeyPanelTab, panel | ModifierKeys.NoRepeat, VirtualKey.T, () => OnCapturePanelTab?.Invoke());
         ReportRegistrationFailures();
     }
@@ -209,7 +268,9 @@ public sealed class HotkeyService : IDisposable
         _meetingShortcutsOn = enabled;
         for (var id = HotkeyRefineFirst; id <= HotkeyAnswerNow; id++) Unregister(id);
         for (var id = HotkeyCopyAnswer; id <= HotkeyGlance; id++) Unregister(id);
+        Unregister(HotkeyAlternates);
         for (var id = HotkeyCustomFirst; id < HotkeyCustomFirst + ShortcutBindingStore.MaxCustom; id++) Unregister(id);
+        RefreshScrollShortcuts();
         if (!enabled || !Armed) return;
         const ModifierKeys meeting = ModifierKeys.Ctrl | ModifierKeys.Alt | ModifierKeys.NoRepeat;
         for (var index = 0; index < RefineShortcutCount; index++)
@@ -217,8 +278,7 @@ public sealed class HotkeyService : IDisposable
             var chip = index;
             RegisterOrWarn("Ctrl + Alt + 1–5", HotkeyRefineFirst + index, meeting, VirtualKey.D1 + (uint)index, () => OnRefineShortcut?.Invoke(chip));
         }
-        RegisterOrWarn("Ctrl + Alt + [", HotkeyOlderAnswer, meeting, VirtualKey.OpenBracket, PrevResponse);
-        RegisterOrWarn("Ctrl + Alt + ]", HotkeyNewerAnswer, meeting, VirtualKey.CloseBracket, NextResponse);
+        RegisterOrWarn("Ctrl + Alt + 6", HotkeyAlternates, meeting, VirtualKey.D1 + 5, () => OnAlternatesShortcut?.Invoke());
         RegisterBound("note", HotkeyAnswerNote, ModifierKeys.NoRepeat, () => OnAnswerNoteShortcut?.Invoke());
         RegisterBound("answerNow", HotkeyAnswerNow, ModifierKeys.NoRepeat, () => OnAnswerNowShortcut?.Invoke());
         // Copy, pause and Glance (macOS ⌥⌘C / ⌥⌘L / ⌥⌘B). Ending the meeting is Ctrl+Alt+G, pressed
@@ -247,8 +307,20 @@ public sealed class HotkeyService : IDisposable
     // other signal, so without this a shortcut simply did nothing (macOS: STTService.warningMessage).
     private readonly List<string> _failedShortcuts = new();
 
+    // Keys left free because on this keyboard they type a character (AltGr layouts). Said once per key.
+    private readonly List<string> _typingKeys = new();
+    private readonly HashSet<string> _typingKeysReported = new();
+
     private bool RegisterOrWarn(string label, int id, ModifierKeys modifiers, VirtualKey key, Action handler)
     {
+        // On AltGr layouts Ctrl+Alt+S is ś: registering it would stop the user typing ś in every app.
+        var chord = new ShortcutChord((uint)(modifiers & ~ModifierKeys.NoRepeat), (uint)key);
+        if (AltGrGuard.TypedCharacter(chord) is { } typed)
+        {
+            var name = $"{chord.Label} ({typed})";
+            if (_typingKeysReported.Add(name)) _typingKeys.Add(name);
+            return false;
+        }
         if (Register(id, modifiers, key, handler)) return true;
         if (!_failedShortcuts.Contains(label)) _failedShortcuts.Add(label);
         return false;
@@ -256,6 +328,15 @@ public sealed class HotkeyService : IDisposable
 
     private void ReportRegistrationFailures()
     {
+        if (_typingKeys.Count > 0)
+        {
+            var keys = string.Join(", ", _typingKeys);
+            _typingKeys.Clear();
+            var typing = $"On your keyboard {keys} types a character, so Meeting Flow left it free for typing. " +
+                         "Pick another key in Settings › Shortcuts, or choose Function keys under Key style.";
+            AppLogger.Core.Info(typing);
+            EventBus.Shared.PublishWarning(new WarningEvent("Shortcuts", typing));
+        }
         if (_failedShortcuts.Count == 0) return;
         var names = string.Join(", ", _failedShortcuts);
         var message = _failedShortcuts.Count == 1
@@ -267,8 +348,6 @@ public sealed class HotkeyService : IDisposable
     }
 
     private void ToggleOverlay() => OnToggleOverlay?.Invoke();
-    private void NextResponse()  => OnNextResponse?.Invoke();
-    private void PrevResponse()  => OnPrevResponse?.Invoke();
 
     // ── Registration ─────────────────────────────────────────
 

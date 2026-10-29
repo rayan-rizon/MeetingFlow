@@ -31,9 +31,14 @@ final class AnswerControlsTests: XCTestCase {
 
     func testHighlightsAreOffByDefault() throws {
         let attributed = try XCTUnwrap(FormattedResponseText.attributedAnswer("I plan backwards from the deadline. Then I agree scope with everyone involved early."))
-        XCTAssertTrue(attributed.runs.allSatisfy { $0.backgroundColor == nil })
+        XCTAssertTrue(attributed.runs.allSatisfy { $0.inlinePresentationIntent == nil })
         let highlighted = try XCTUnwrap(FormattedResponseText.attributedAnswer("I plan backwards from the deadline. Then I agree scope with everyone involved early.", highlightsKeyLines: true))
-        XCTAssertTrue(highlighted.runs.contains { $0.backgroundColor != nil })
+        // The lead line keeps full brightness and the rest steps back: no
+        // weight, no wash.
+        XCTAssertTrue(highlighted.runs.allSatisfy { $0.inlinePresentationIntent == nil && $0.backgroundColor == nil })
+        let lead = try XCTUnwrap(highlighted.runs.first)
+        XCTAssertNil(lead.foregroundColor)
+        XCTAssertTrue(highlighted.runs.contains { $0.foregroundColor != nil })
     }
 
     // MARK: Misheard question

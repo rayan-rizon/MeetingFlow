@@ -83,7 +83,7 @@ public static class KeyNames
 }
 
 /// <summary>Why a combination was refused, in words for the person who pressed it.</summary>
-public enum ShortcutErrorKind { NeedsModifier, BlocksTyping, ReservedBySystem, Taken }
+public enum ShortcutErrorKind { NeedsModifier, BlocksTyping, ReservedBySystem, Taken, TypesCharacter }
 
 public sealed record ShortcutError(ShortcutErrorKind Kind, string Detail = "")
 {
@@ -92,6 +92,7 @@ public sealed record ShortcutError(ShortcutErrorKind Kind, string Detail = "")
         ShortcutErrorKind.NeedsModifier => "Hold Ctrl or Alt with the key — on its own it would be typed into other apps.",
         ShortcutErrorKind.BlocksTyping => "Use Ctrl+Alt (or Win) with a letter or number. A single modifier would take the key from the app you are typing in.",
         ShortcutErrorKind.ReservedBySystem => $"Windows already uses {Detail}.",
+        ShortcutErrorKind.TypesCharacter => $"On this keyboard that key types “{Detail}”, so taking it would stop you typing it. Pick another key, or a function key.",
         _ => $"Already used for “{Detail}”.",
     };
 }
@@ -127,11 +128,37 @@ public static class ShortcutRules
         if (KeyNames.IsPrintable(chord.Key))
         {
             var ctrlAlt = (held & ShortcutChord.CtrlAlt) == ShortcutChord.CtrlAlt;
-            return ctrlAlt || (held & ShortcutChord.Win) != 0 ? null : new(ShortcutErrorKind.BlocksTyping);
+            if (!ctrlAlt && (held & ShortcutChord.Win) == 0) return new(ShortcutErrorKind.BlocksTyping);
+            // On AltGr layouts Ctrl+Alt is AltGr: Ctrl+Alt+S is ś in Polish, Ctrl+Alt+Q is @ in German.
+            return AltGrGuard.TypedCharacter(chord) is { } typed ? new(ShortcutErrorKind.TypesCharacter, typed) : null;
         }
 
         // Enter, Space, Tab, arrows…: Ctrl alone is every app's own shortcut (Ctrl+Enter sends a chat message).
         return held == ShortcutChord.Ctrl ? new(ShortcutErrorKind.BlocksTyping) : null;
+    }
+}
+
+/// <summary>
+/// On many keyboard layouts (Polish, German, French, Czech…) Windows treats Ctrl+Alt as AltGr, so Ctrl+Alt + a
+/// letter or digit types a character: Ctrl+Alt+S is ś in Polish, Ctrl+Alt+Q is @ and Ctrl+Alt+E is € in German. A
+/// global hotkey on such a combination would stop the user typing that character in every app. This asks the
+/// active layout, key by key, so a US keyboard keeps every shortcut and a Polish one loses only the keys it types.
+/// </summary>
+public static class AltGrGuard
+{
+    /// <summary>
+    /// What the active layout types for a key with Ctrl+Alt held (and Shift, when true), or null for nothing. Set
+    /// at startup to a probe of the real layout; null off Windows (tests), where nothing is ever blocked.
+    /// </summary>
+    public static Func<uint, bool, string?>? Probe { get; set; }
+
+    /// <summary>The character a Ctrl+Alt chord types on this keyboard, or null when it types nothing.</summary>
+    public static string? TypedCharacter(ShortcutChord chord)
+    {
+        var held = chord.Modifiers;
+        if ((held & ShortcutChord.CtrlAlt) != ShortcutChord.CtrlAlt || (held & ShortcutChord.Win) != 0) return null;
+        if (!KeyNames.IsPrintable(chord.Key)) return null;
+        return Probe?.Invoke(chord.Key, (held & ShortcutChord.Shift) != 0) is { Length: > 0 } typed ? typed : null;
     }
 }
 

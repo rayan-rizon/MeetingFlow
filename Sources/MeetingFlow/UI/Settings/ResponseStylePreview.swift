@@ -27,7 +27,7 @@ struct ResponseStylePreview: View {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text("Q")
                     .font(.system(size: 9, weight: .heavy, design: .rounded))
-                    .foregroundStyle(Color.statusInfo)
+                    .foregroundStyle(.tertiary)
                 Text(sample.question)
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)

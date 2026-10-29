@@ -845,6 +845,23 @@ internal sealed partial class WindowsResponseManager : IDisposable
         }
     }
 
+    /// <summary>
+    /// Esc: stops the answer being written (macOS stopGenerating). The cancelled generation ends quietly; the
+    /// overlay keeps what streamed, and a stopped refine leaves the answer it was reshaping as it was.
+    /// </summary>
+    public bool StopGenerating()
+    {
+        lock (_requestLock)
+        {
+            _pauseAnswerCts?.Cancel();
+            _pauseAnswerCts = null;
+            if (_activeGenerationCts is null) return false;
+            _activeGenerationCts.Cancel();
+        }
+        AppLogger.AI.Info("Answer stopped by the user");
+        return true;
+    }
+
     public void RetryLastFailedResponse()
     {
         PrimaryGenerationRequest? request;
