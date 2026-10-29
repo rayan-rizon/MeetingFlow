@@ -442,7 +442,10 @@ public record ResponseCompleteEvent(
     IReadOnlyList<string> AlternativeTexts,
     IReadOnlyList<string> FollowUpSuggestions,
     IReadOnlyList<string>? ReasoningHints = null,
-    bool IsRefinement = false);
+    bool IsRefinement = false,
+    // The answer to a continued question: it takes the place of the answer its
+    // first half got, rather than adding a second one.
+    bool ReplacesPrevious = false);
 
 /// <summary>Follow-up suggestions refreshed after the main response completes.</summary>
 public record FollowUpSuggestionsEvent(

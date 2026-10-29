@@ -70,4 +70,74 @@ public sealed class TurnContinuationPolicyTests
     [InlineData("I said no.", "Really, no.", "I said no. Really, no.")]
     public void WordRepeatedAcrossTheSeamIsKeptOnce(string earlier, string addition, string expected) =>
         Assert.Equal(expected, TurnContinuationPolicy.JoinedText(earlier, addition));
+
+    [Fact]
+    public void FollowUpQuestionJoinsAcrossAVoiceFlipButAReplyDoesNot()
+    {
+        Assert.True(TurnContinuationPolicy.JoinsAcrossVoices(0.66, true, true));
+        Assert.False(TurnContinuationPolicy.JoinsAcrossVoices(1.3, true, true));
+        Assert.False(TurnContinuationPolicy.JoinsAcrossVoices(null, true, true));
+        Assert.False(TurnContinuationPolicy.JoinsAcrossVoices(0.3, true, false));
+    }
+
+    [Fact]
+    public void AnswerWaitsOnlyWhileTheSpeakerIsStillTalking()
+    {
+        Assert.Equal(TurnContinuationPolicy.Hold.Wait, TurnContinuationPolicy.HoldDecision(false, false, 0.2));
+        Assert.Equal(TurnContinuationPolicy.Hold.Answer, TurnContinuationPolicy.HoldDecision(false, false, TurnContinuationPolicy.HoldGrace));
+        Assert.Equal(TurnContinuationPolicy.Hold.Wait, TurnContinuationPolicy.HoldDecision(true, true, 2.5));
+        Assert.Equal(TurnContinuationPolicy.Hold.Answer, TurnContinuationPolicy.HoldDecision(false, true, TurnContinuationPolicy.HoldWordsDeadline));
+        Assert.Equal(TurnContinuationPolicy.Hold.Answer, TurnContinuationPolicy.HoldDecision(true, false, TurnContinuationPolicy.HoldLimit));
+    }
+
+    [Fact]
+    public void ContinuedTurnsAnswerReplacesTheHalfAnswerOnly()
+    {
+        var turn = System.Guid.NewGuid();
+        var half = System.Guid.NewGuid();
+        var last = (turn, "What's your name?", half);
+        Assert.Equal(half, TurnContinuationPolicy.SupersededAnswer(last, turn, "What's your name? And where are you from?"));
+        Assert.Null(TurnContinuationPolicy.SupersededAnswer(last, turn, "What's your name?"));
+        Assert.Null(TurnContinuationPolicy.SupersededAnswer(last, System.Guid.NewGuid(), "Why us?"));
+    }
+
+    [Fact]
+    public void MicCopyOfASplitQuestionIsSpeakerEcho()
+    {
+        var speaker = new[] { "What's your name?", "And where are you from?" };
+        Assert.True(SpeakerAttributionPolicy.IsWhollySpeakerBleed("What's your name? And where are you from?", speaker));
+        Assert.False(SpeakerAttributionPolicy.IsWhollySpeakerBleed("What's your name? I'm Rayan from Dhaka.", speaker));
+        Assert.True(SpeakerAttributionPolicy.IsSpeakerEchoFragment("from.", speaker));
+        Assert.False(SpeakerAttributionPolicy.IsSpeakerEchoFragment("Dhaka.", speaker));
+        Assert.False(SpeakerAttributionPolicy.IsSpeakerEchoFragment("Yes, I can hear you.", new[] { "Can you hear me okay?" }));
+    }
+
+    [Fact]
+    public void EchoWaitsForTheLaggingSpeakerLaneEvenWhenLoud()
+    {
+        SpeakerAttributionPolicy.HoldContext Context(double elapsed, bool echo) => new(
+            true, false, false, MicClearlyDominant: true, false, TextDistinctFromSpeaker: true, true, false, elapsed, echo);
+        Assert.True(SpeakerAttributionPolicy.ShouldHoldCandidateAttribution(Context(0.5, true)));
+        Assert.False(SpeakerAttributionPolicy.ShouldHoldCandidateAttribution(Context(6, true)));
+        Assert.False(SpeakerAttributionPolicy.ShouldHoldCandidateAttribution(Context(0.5, false)));
+    }
+
+    [Fact]
+    public void LiveLaneRetiresOnAContinuationAndOnARewrittenFinal()
+    {
+        var now = System.DateTimeOffset.UtcNow;
+        var lane = new LiveTranscriptLane();
+        lane.Update("And where are you from", true, now);
+        lane.Commit("What's your name? And where are you from?");
+        Assert.False(lane.IsVisible);
+
+        lane.Update("So basically I led the migration", true, now);
+        // Words rewritten; the turn's audio began before the line showed.
+        lane.Commit("Basically, I led a migration of our payments service.", now.AddSeconds(-0.8));
+        Assert.False(lane.IsVisible);
+
+        lane.Update("And then we moved to Kafka", true, now);
+        lane.Commit("Yes, I can hear you.", now.AddSeconds(-40));
+        Assert.True(lane.IsVisible);
+    }
 }

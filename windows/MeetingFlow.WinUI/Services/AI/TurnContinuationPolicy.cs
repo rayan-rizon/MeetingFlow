@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 
 namespace MeetingFlow.WinUI.Services;
@@ -22,6 +23,45 @@ internal static class TurnContinuationPolicy
     internal const double MaxCommitGap = 4;
     // Keeps one long monologue from becoming a single unreadable bubble.
     internal const int MaxWords = 120;
+
+    // macOS voiceChangeJoinPause: Google Translate reading "What's your name? And
+    // where are you from?" came back as two Soniox voices about half the time.
+    internal const double MaxVoiceChangePause = 1.0;
+
+    /// <summary>
+    /// A turn labelled with another voice still continues the previous one when
+    /// both are questions and the provider measured a short pause. A reply
+    /// ("Yes.") from another voice stands alone.
+    /// </summary>
+    internal static bool JoinsAcrossVoices(double? providerPause, bool previousIsQuestion, bool incomingIsQuestion)
+        => providerPause is { } pause && pause <= MaxVoiceChangePause && previousIsQuestion && incomingIsQuestion;
+
+    internal enum Hold { Wait, Answer }
+
+    // macOS continuationGrace / continuationWordsDeadline / continuationHoldLimit.
+    internal const double HoldGrace = 0.6;
+    internal const double HoldWordsDeadline = 1.2;
+    internal const double HoldLimit = 4;
+
+    /// <summary>
+    /// Whether an answer waits for the speaker to finish (macOS
+    /// continuationHoldDecision). Answering the first half at once paid for an
+    /// answer that the second half replaced a second later.
+    /// </summary>
+    internal static Hold HoldDecision(bool newWords, bool soundSinceCommit, double elapsed)
+    {
+        if (elapsed >= HoldLimit) return Hold.Answer;
+        if (newWords) return Hold.Wait;
+        if (soundSinceCommit) return elapsed < HoldWordsDeadline ? Hold.Wait : Hold.Answer;
+        return elapsed < HoldGrace ? Hold.Wait : Hold.Answer;
+    }
+
+    /// <summary>
+    /// The earlier answer this delivery replaces: the answer to the first half of
+    /// a turn that was since continued. Not a regenerate of the unchanged line.
+    /// </summary>
+    internal static Guid? SupersededAnswer((Guid TurnId, string TurnText, Guid AnswerId)? lastDelivered, Guid turnId, string turnText)
+        => lastDelivered is { } last && last.TurnId == turnId && last.TurnText != turnText ? last.AnswerId : null;
 
     /// <param name="providerPause">Silence before the turn on the provider's clock, when known.</param>
     /// <param name="onsetAfterPreviousCommit">Local onset minus the previous turn's commit time, in seconds.</param>

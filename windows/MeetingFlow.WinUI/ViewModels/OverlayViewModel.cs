@@ -217,6 +217,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnTranscriptionComplete += HandleTranscription;
         EventBus.Shared.OnSpeakerLabelChanged += HandleSpeakerLabel;
         EventBus.Shared.OnPartialTranscription += HandlePartialTranscription;
+        ConversationContextManager.Shared.TurnContinued += HandleTurnContinued;
         EventBus.Shared.OnTranscriptionState += HandleTranscriptionState;
         EventBus.Shared.OnResponseStreamText += HandleResponseStreamText;
         EventBus.Shared.OnResponseComplete += HandleResponseComplete;
@@ -2180,9 +2181,40 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         foreach (var item in TranscriptItems.Where(x => x.TurnId == id || (allVoice && selected.SpeakerIdentityId != null && x.SpeakerIdentityId == selected.SpeakerIdentityId))) { item.SpeakerName = name; item.SpeakerNameAppliesToVoice = allVoice; }
     }
 
+    // Continuations merged into an earlier turn: incoming turn id -> earlier id.
+    // Either event can arrive first, so both paths consult it.
+    private readonly Dictionary<Guid, Guid> _mergedInto = new();
+
+    /// <summary>
+    /// macOS shows one bubble per merged turn: fold the continuing line into the
+    /// earlier bubble instead of keeping two.
+    /// </summary>
+    private void HandleTurnContinued(Guid continuedId, Guid incomingId, string text)
+    {
+        _mergedInto[incomingId] = continuedId;
+        if (TranscriptItems.FirstOrDefault(x => x.TurnId == continuedId) is { } target)
+        {
+            target.Text = text;
+            target.LiveTail = null;
+        }
+        if (TranscriptItems.FirstOrDefault(x => x.TurnId == incomingId) is { } duplicate)
+            TranscriptItems.Remove(duplicate);
+    }
+
     private void HandleTranscription(TranscriptionEvent evt)
     {
         MarkSpeechActivity();
+        if (evt.TurnId is { } incoming && _mergedInto.TryGetValue(incoming, out var continuedId)
+            && TranscriptItems.FirstOrDefault(x => x.TurnId == continuedId) is { } merged)
+        {
+            if (ConversationContextManager.Shared.History.FirstOrDefault(t => t.Id == continuedId) is { } turn)
+                merged.Text = turn.Text;
+            merged.LiveTail = null;
+            if (evt.Speaker == SpeakerLabel.Interviewer) _speakerPresence.Commit(evt.Text, evt.AudioStartedAt);
+            else _candidatePresence.Commit(evt.Text, evt.AudioStartedAt);
+            PublishTranscriptPresence();
+            return;
+        }
         var item = new TranscriptItem
         {
             Text = evt.Text,
@@ -2204,7 +2236,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
         if (evt.Speaker == SpeakerLabel.Candidate)
         {
-            _candidatePresence.Commit(evt.Text);
+            _candidatePresence.Commit(evt.Text, evt.AudioStartedAt);
             // The turn is over; the next one is paced from its own start.
             _voiceDelivery.Reset();
             UpdateVoiceDeliveryIndicator();
@@ -2212,7 +2244,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         else if (evt.Speaker == SpeakerLabel.Interviewer)
         {
             StreamingQuestion = evt.Text;
-            _speakerPresence.Commit(evt.Text);
+            _speakerPresence.Commit(evt.Text, evt.AudioStartedAt);
         }
         PublishTranscriptPresence();
 
@@ -2260,15 +2292,42 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private void UpdateVoiceDeliveryIndicator()
     {
         var state = _voiceDelivery.State;
+        // Not tied to the voice detector: it flipped every second or two and
+        // reflowed the status row each time (macOS shownDelivery).
         bool show = AppPreferences.Shared.MetronomeEnabled && IsListening && !IsUserPaused &&
-                    IsSpeechDetected && state != VoiceDeliveryState.Good;
-        MetronomeLabel = state switch
+                    state != VoiceDeliveryState.Good;
+        string cue = show ? state switch
         {
             VoiceDeliveryState.TooFast => "SLOW DOWN",
             VoiceDeliveryState.Monotone => "VARY TONE",
             _ => string.Empty,
-        };
-        ShowMetronomeDot = show;
+        } : string.Empty;
+        SteadyDeliveryCue(cue);
+    }
+
+    private string _pendingDeliveryCue = string.Empty;
+    private DispatcherTimer? _deliveryCueTimer;
+
+    /// <summary>A cue must hold for a second to appear and a second and a half to go.</summary>
+    private void SteadyDeliveryCue(string cue)
+    {
+        string shown = ShowMetronomeDot ? MetronomeLabel : string.Empty;
+        if (cue == shown) { _deliveryCueTimer?.Stop(); _pendingDeliveryCue = cue; return; }
+        if (cue == _pendingDeliveryCue && _deliveryCueTimer?.IsEnabled == true) return;
+        _pendingDeliveryCue = cue;
+        _deliveryCueTimer ??= new DispatcherTimer();
+        _deliveryCueTimer.Stop();
+        _deliveryCueTimer.Interval = TimeSpan.FromSeconds(cue.Length == 0 ? 1.5 : 1.0);
+        _deliveryCueTimer.Tick -= ApplyDeliveryCue;
+        _deliveryCueTimer.Tick += ApplyDeliveryCue;
+        _deliveryCueTimer.Start();
+    }
+
+    private void ApplyDeliveryCue(object? sender, object e)
+    {
+        _deliveryCueTimer?.Stop();
+        if (_pendingDeliveryCue.Length > 0) MetronomeLabel = _pendingDeliveryCue;
+        ShowMetronomeDot = _pendingDeliveryCue.Length > 0;
     }
 
     private void HandleTranscriptionState(TranscriptionStateEvent evt)
@@ -2296,10 +2355,19 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         PublishTranscriptPresence();
     }
 
+    private TranscriptItem? _liveTailItem;
+
     private void PublishTranscriptPresence()
     {
         CandidatePartialTranscript = _candidatePresence.Text;
-        SpeakerPartialTranscript = _speakerPresence.Text;
+        // macOS speakerContinuationID: a speaker line that starts within the merge
+        // window of their last commit, with no one in between, streams inside that
+        // bubble. The merge then changes nothing on screen.
+        var tailItem = SpeakerContinuationItem();
+        if (_liveTailItem is { } previous && previous != tailItem) previous.LiveTail = null;
+        _liveTailItem = tailItem;
+        if (tailItem is not null) tailItem.LiveTail = _speakerPresence.Text;
+        SpeakerPartialTranscript = tailItem is null ? _speakerPresence.Text : string.Empty;
         if (_candidatePresence.IsPendingHide || _speakerPresence.IsPendingHide)
         {
             if (_presenceTimer is null)
@@ -2310,6 +2378,16 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             _presenceTimer.Start();
         }
         else _presenceTimer?.Stop();
+    }
+
+    private TranscriptItem? SpeakerContinuationItem()
+    {
+        if (!_speakerPresence.IsVisible) return null;
+        if (ConversationContextManager.Shared.ContinuableTurn("interviewer") is not { } target) return null;
+        if (_speakerPresence.StartedAt.UtcDateTime - target.AddedAt > TimeSpan.FromSeconds(TurnContinuationPolicy.MaxOnsetAfterCommit))
+            return null;
+        var last = TranscriptItems.LastOrDefault();
+        return last is not null && last.TurnId == target.Id ? last : null;
     }
 
     private void HandlePresenceTick(object? sender, object e)
@@ -2378,7 +2456,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             LatencyMs = evt.LatencyMs,
             EstimatedTokens = evt.EstimatedOutputTokens
         };
-        if (evt.IsRefinement && _responseHistory.Count > 0) _responseHistory.RemoveAt(_responseHistory.Count - 1);
+        if ((evt.IsRefinement || evt.ReplacesPrevious) && _responseHistory.Count > 0) _responseHistory.RemoveAt(_responseHistory.Count - 1);
         _responseHistory.Add(primaryResponse);
 
         _variants.Reset(evt.ResponseId, evt.FullText, evt.AlternativeTexts);
@@ -2398,7 +2476,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         TokenCountText = $"{evt.EstimatedOutputTokens} tokens";
         ModelName = AppPreferences.Shared.SelectedModel;
         StatusText = "Listening...";
-        if (!evt.IsRefinement) _questionsAnswered++;
+        if (!evt.IsRefinement && !evt.ReplacesPrevious) _questionsAnswered++;
         IsLoadingFollowUps = false;
 
         NotifyResponseChanged();
@@ -2705,6 +2783,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnTranscriptionComplete -= HandleTranscription;
         EventBus.Shared.OnSpeakerLabelChanged -= HandleSpeakerLabel;
         EventBus.Shared.OnPartialTranscription -= HandlePartialTranscription;
+        ConversationContextManager.Shared.TurnContinued -= HandleTurnContinued;
         EventBus.Shared.OnTranscriptionState -= HandleTranscriptionState;
         EventBus.Shared.OnResponseStreamText -= HandleResponseStreamText;
         EventBus.Shared.OnResponseComplete -= HandleResponseComplete;

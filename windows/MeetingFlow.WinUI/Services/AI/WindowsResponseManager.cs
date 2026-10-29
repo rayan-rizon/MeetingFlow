@@ -282,6 +282,12 @@ internal sealed partial class WindowsResponseManager : IDisposable
     // The line the answer on screen was generated for. Answer now will not answer it a second time
     // (macOS hasAnswered); a failed answer clears it, so Answer now still retries.
     private Guid? _lastAnsweredTurnId;
+    // A committed question whose answer waits for the speaker to finish.
+    private Guid? _heldTurnId;
+    // The last answer delivered, the turn it answered and that turn's text then.
+    private (Guid TurnId, string TurnText, Guid AnswerId)? _lastDelivered;
+    // Which turn each live generation answers, for SupersededAnswer.
+    private readonly Dictionary<Guid, (Guid TurnId, string Text)> _generationTurns = new();
     // Every line that has an answer in this session: asking again would add a second answer to the
     // same line and bill for it (macOS alreadyHasAnswer).
     private readonly HashSet<Guid> _answeredTurnIds = [];
@@ -416,6 +422,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
         }
         // Any new speech, from either side, ends the wait for a pause.
         CancelPauseAnswer();
+        var committedAt = DateTime.UtcNow;
         var audioTimestamp = evt.AudioStartedAt ?? DateTime.UtcNow;
         var turnId = evt.TurnId ?? Guid.NewGuid();
         (TurnAnalysis? analysis, string category) = ClassifyTurn(evt.Speaker, evt.Text);
@@ -469,6 +476,21 @@ internal sealed partial class WindowsResponseManager : IDisposable
 
         if (string.IsNullOrWhiteSpace(text)) return;
 
+        // macOS continuesAnsweredTurn: a continuation of the turn being answered,
+        // or of one held for the speaker to finish, is still that question.
+        // Asking the router again cost 1-6s while the half-answer streamed.
+        bool continuesAnswered = continued &&
+            (_heldTurnId == stored.Id || _lastDelivered is { } delivered && delivered.TurnId == stored.Id);
+        if (continuesAnswered)
+        {
+            if (_heldTurnId == stored.Id) _heldTurnId = null;
+            AppLogger.AI.Info("Turn routed answer by=continuation");
+            EventBus.Shared.PublishReplyRoutingNotice(null);
+            await GenerateResponseAsync(text, category, evt.DetectedLanguage,
+                analysis ?? new TurnAnalysis(UtteranceIntent.Question, category), stored.Id);
+            return;
+        }
+
         // macOS ReplyMode: "Only when I ask" answers nothing on its own; "Everything
         // they say" answers every finished turn without asking the question router.
         var mode = ReplyModePolicy.Parse(AppPreferences.Shared.ReplyMode);
@@ -513,12 +535,52 @@ internal sealed partial class WindowsResponseManager : IDisposable
         }
         EventBus.Shared.PublishReplyRoutingNotice(null);
 
+        if (evt.Source == TranscriptSource.SystemAudio && await HoldWhileSpeakerContinuesAsync(stored.Id, text, committedAt))
+            return;
+
         TurnAnalysis routedAnalysis = AnalysisForRoute(route, category);
         await GenerateResponseAsync(
             text,
             routedAnalysis.Category,
             evt.DetectedLanguage,
-            routedAnalysis);
+            routedAnalysis,
+            stored.Id);
+    }
+
+    /// <summary>
+    /// macOS holdWhileSpeakerContinues. The speaker's live lane ends a turn at a
+    /// question mark after a 0.6s pause, so "What's your name? And where are you
+    /// from?" commits as two turns. If they are already talking again, wait: the
+    /// continuation joins this turn and is answered once. Returns true when the
+    /// turn was continued (its answer now belongs to the longer turn).
+    /// </summary>
+    private async Task<bool> HoldWhileSpeakerContinuesAsync(Guid turnId, string text, DateTime committedAt)
+    {
+        _heldTurnId = turnId;
+        bool logged = false;
+        while (true)
+        {
+            // Left set: the continuation's own call reads it to answer at once.
+            if (ConversationContextManager.Shared.History.FirstOrDefault(t => t.Id == turnId)?.Text != text)
+            {
+                AppLogger.AI.Info("Answer held: the question continued and is answered whole");
+                return true;
+            }
+            bool words = SpeakerLaneActivity.HasNewWords;
+            bool sound = SpeakerLaneActivity.SoundedAfter(committedAt);
+            if ((words || sound) && !logged)
+            {
+                logged = true;
+                AppLogger.AI.Info("Answer held: the speaker is still talking");
+            }
+            if (TurnContinuationPolicy.HoldDecision(words, sound, (DateTime.UtcNow - committedAt).TotalSeconds)
+                == TurnContinuationPolicy.Hold.Answer)
+            {
+                if (_heldTurnId == turnId) _heldTurnId = null;
+                return false;
+            }
+            await Task.Delay(50);
+        }
     }
 
     private (TurnAnalysis? Analysis, string Category) ClassifyTurn(SpeakerLabel speaker, string text)
@@ -680,6 +742,9 @@ internal sealed partial class WindowsResponseManager : IDisposable
         _lastFailedRequest = null;
         _lastAnsweredTurnId = null;
         _answeredTurnIds.Clear();
+        _lastDelivered = null;
+        _heldTurnId = null;
+        lock (_generationTurns) _generationTurns.Clear();
         _connectivityFailureAt = null;
     }
 
@@ -703,6 +768,9 @@ internal sealed partial class WindowsResponseManager : IDisposable
         _lastFailedRequest = null;
         _lastAnsweredTurnId = null;
         _answeredTurnIds.Clear();
+        _lastDelivered = null;
+        _heldTurnId = null;
+        lock (_generationTurns) _generationTurns.Clear();
         _connectivityFailureAt = null;
     }
 
@@ -798,9 +866,10 @@ internal sealed partial class WindowsResponseManager : IDisposable
         }
     }
 
-    private async Task GenerateResponseAsync(string question, string category, string detectedLanguage, TurnAnalysis analysis)
+    private async Task GenerateResponseAsync(string question, string category, string detectedLanguage, TurnAnalysis analysis, Guid? turnId = null)
     {
         var generation = BeginPrimaryGeneration();
+        if (turnId is { } answering) lock (_generationTurns) _generationTurns[generation.ResponseId] = (answering, question);
         var request = new PrimaryGenerationRequest(question, category, detectedLanguage, analysis);
         EventBus.Shared.PublishResponseStarted(generation.ResponseId);
 
@@ -1415,7 +1484,21 @@ internal sealed partial class WindowsResponseManager : IDisposable
         string? billingModel = null,
         bool isRefinement = false)
     {
-        if (!isRefinement) QuestionsAnswered += 1;
+        // macOS supersededAnswer: the answer to a continued turn replaces the
+        // answer its first half got, in the pager and in history, instead of
+        // standing beside it as a second answer.
+        Guid? superseded = null;
+        (Guid TurnId, string Text) answered = default;
+        bool answersTurn = false;
+        lock (_generationTurns) answersTurn = _generationTurns.Remove(responseId, out answered);
+        if (!isRefinement && answersTurn)
+            superseded = TurnContinuationPolicy.SupersededAnswer(_lastDelivered, answered.TurnId, answered.Text);
+        if (superseded is { } replaced)
+        {
+            ConversationContextManager.Shared.RemoveAnswer(replaced);
+            AppLogger.AI.Info("Answer to the continued turn replaced its half-answer");
+        }
+        if (!isRefinement && superseded is null) QuestionsAnswered += 1;
         if (billable)
         {
             SessionCost += EstimateCost(inputTokens, outputTokens, ResolveBillingModel(billingModel ?? _preferences.SelectedModel));
@@ -1432,8 +1515,11 @@ internal sealed partial class WindowsResponseManager : IDisposable
 
         AttachResponseToLatestSpeakerTurn(responseText, category);
 
+        var answerTurnId = Guid.NewGuid();
+        if (!isRefinement && answersTurn) _lastDelivered = (answered.TurnId, answered.Text, answerTurnId);
         ConversationContextManager.Shared.AddTurn(new ConversationTurn
         {
+            Id = answerTurnId,
             Speaker = "ai",
             Text = responseText,
             Confidence = 1.0f,
@@ -1453,7 +1539,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
             inputTokens,
             outputTokens,
             alternativeTexts ?? [],
-            followUpSuggestions ?? [], IsRefinement: isRefinement));
+            followUpSuggestions ?? [], IsRefinement: isRefinement, ReplacesPrevious: superseded is not null));
 
         await Task.CompletedTask;
         AppLogger.AI.Info($"{(isTemplate ? "Template" : "Live")} response ready in {latencyMs}ms");

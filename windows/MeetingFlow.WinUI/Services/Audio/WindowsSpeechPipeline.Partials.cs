@@ -319,6 +319,9 @@ internal sealed partial class WindowsSpeechPipeline
 
         if (partial.Value == _lastSpeakerPartial) return false;
         _lastSpeakerPartial = partial.Value;
+        bool hasWords = !string.IsNullOrWhiteSpace(partial.Value);
+        if (hasWords) _lastSpeakerTextAt = DateTime.UtcNow;
+        SpeakerLaneActivity.SetNewWords(hasWords);
         return true;
     }
 
@@ -341,7 +344,7 @@ internal sealed partial class WindowsSpeechPipeline
         if (!awaitingSpeakerText && !systemSpeechRecent) return false;
         // Echo can only begin while the speaker is audible; hiding a reply that
         // began after they stopped blanked the candidate's own live line.
-        if (!SpeakerAttributionPolicy.CandidateTurnCouldBeSpeakerBleed(_candidateStartedDuringSystemAudio, systemSpeechRecent)) return false;
+        if (!CandidateCouldBeBleed(systemSpeechRecent)) return false;
 
         float micRms = ComputeRms(SnapshotBuffer(SpeakerLabel.Candidate));
         return !IsMicDominantForSpeakerPriority(micRms, _systemAudioLevel);

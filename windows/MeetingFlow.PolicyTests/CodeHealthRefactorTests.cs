@@ -56,7 +56,8 @@ public class CodeHealthRefactorTests
         item.IsPinned = true;
         item.IsPinned = true;
         item.SpeakerName = "Alex";
-        Assert.Equal(new[] { "Text", "IsPinned", "SpeakerDisplayName" }, events);
+        // DisplayText is what the bubble shows (Text plus any live continuation).
+        Assert.Equal(new[] { "Text", "DisplayText", "IsPinned", "SpeakerDisplayName" }, events);
         Assert.Equal("Alex", item.SpeakerDisplayName);
     }
 }

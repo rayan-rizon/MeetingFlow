@@ -14,6 +14,11 @@ internal sealed class LiveTranscriptLane
     internal static readonly TimeSpan Linger = TimeSpan.FromMilliseconds(650);
     private DateTimeOffset? _hideAt;
     public string Text { get; private set; } = string.Empty;
+    /// <summary>When this line became visible.</summary>
+    public DateTimeOffset StartedAt { get; private set; }
+    // macOS sameStartTolerance, widened for a lane that starts when its first
+    // words show rather than at the turn's audio onset.
+    internal static readonly TimeSpan SameStartTolerance = TimeSpan.FromSeconds(0.75);
     public bool IsVisible => Text.Length > 0;
     public bool IsPendingHide => _hideAt.HasValue;
 
@@ -22,6 +27,7 @@ internal sealed class LiveTranscriptLane
         var trimmed = text.Trim();
         if (trimmed.Length > 0)
         {
+            if (!IsVisible) StartedAt = now;
             Text = trimmed;
             _hideAt = null;
         }
@@ -36,9 +42,17 @@ internal sealed class LiveTranscriptLane
         if (_hideAt is { } deadline && now >= deadline) Reset();
     }
 
-    public void Commit(string committedText)
+    /// <param name="committedAudioStart">When the committed turn's audio began.</param>
+    public void Commit(string committedText, DateTimeOffset? committedAudioStart = null)
     {
-        if (IsVisible && RepresentsSameTurn(committedText.Trim(), Text)) Reset();
+        if (!IsVisible) return;
+        // The committed turn began before this line showed its first words: it is
+        // the same turn, whatever words the final settled on. Words alone missed
+        // a final that rewrote the opening, and the live line stayed beside its
+        // own committed bubble: two bubbles, then one.
+        bool sameTurn = committedAudioStart is { } start
+            && start <= StartedAt + SameStartTolerance && start >= StartedAt - TimeSpan.FromSeconds(30);
+        if (sameTurn || RepresentsSameTurn(committedText.Trim(), Text)) Reset();
     }
 
     internal static bool RepresentsSameTurn(string committed, string live)
@@ -49,14 +63,27 @@ internal sealed class LiveTranscriptLane
         if (finalWords.Length < 3 || liveWords.Length < 3)
             return committed.Equals(live, StringComparison.Ordinal) ||
                 committed.StartsWith(live, StringComparison.Ordinal) || committed.EndsWith(live, StringComparison.Ordinal);
-        int prefix = finalWords.Zip(liveWords).TakeWhile(pair => pair.First == pair.Second).Count();
         int overlap = finalWords.Intersect(liveWords).Count();
-        return prefix >= 3 && overlap / (double)Math.Min(finalWords.Length, liveWords.Length) >= 0.65;
+        return LiveOpeningAppears(liveWords, finalWords)
+            && overlap / (double)Math.Min(finalWords.Length, liveWords.Length) >= 0.65;
+    }
+
+    /// <summary>
+    /// The live line's first three words anywhere in the committed line, not only
+    /// at its start: a continuation is committed as the end of the earlier turn.
+    /// </summary>
+    internal static bool LiveOpeningAppears(string[] live, string[] committed)
+    {
+        if (live.Length < 3 || committed.Length < 3) return false;
+        for (int i = 0; i + 3 <= committed.Length; i++)
+            if (committed[i] == live[0] && committed[i + 1] == live[1] && committed[i + 2] == live[2]) return true;
+        return false;
     }
 
     public void Reset()
     {
         Text = string.Empty;
+        StartedAt = default;
         _hideAt = null;
     }
 }

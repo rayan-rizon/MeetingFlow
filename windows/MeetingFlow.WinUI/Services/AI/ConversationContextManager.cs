@@ -125,7 +125,10 @@ public sealed class ConversationContextManager
     // The human turn added last and when. Not the last history entry: history
     // is in spoken order, so a fragment's answer can sort after a continuation
     // that began before the answer arrived.
-    private (Guid Id, DateTime AddedAt)? _lastHumanTurn;
+    // Kept per speaker: the candidate's long line, begun before the speaker's
+    // question and committed between its two halves, made the second half look
+    // like a new turn and it was answered on its own.
+    private readonly Dictionary<string, (Guid Id, DateTime AddedAt)> _lastHumanTurn = new();
 
     /// Negation words that flip a sentence's meaning while leaving its
     /// vocabulary almost untouched — invisible to any set-based similarity.
@@ -206,15 +209,18 @@ public sealed class ConversationContextManager
                 if (!_voiceNumbers.ContainsKey(voice)) _voiceNumbers[voice] = _voiceNumbers.Values.DefaultIfEmpty().Max() + 1;
                 turn.VoiceNumber = _voiceNumbers[voice];
             }
-            if (_lastHumanTurn is { } last
+            if (_lastHumanTurn.TryGetValue(turn.Speaker, out var last)
                 && _history.FindLastIndex(t => t.Id == last.Id) is var index and >= 0
+                && !SomeoneElseSpokeSince(_history[index], _history)
                 && ContinuedTurn(_history[index], turn, last.AddedAt, addedAt) is { } continued)
             {
                 _history[index] = continued;
-                _lastHumanTurn = (continued.Id, addedAt);
+                _lastHumanTurn[turn.Speaker] = (continued.Id, addedAt);
                 InvalidatePromptCache();
                 AppLogger.Core.Info($"Context: continued previous turn (+{SpokenText.WordCount(turn.Text)} words)");
                 stored = continued;
+                var (continuedId, incomingId, text) = (continued.Id, turn.Id, continued.Text);
+                EventBus.DispatchUI(() => TurnContinued?.Invoke(continuedId, incomingId, text));
             }
             else
             {
@@ -247,7 +253,7 @@ public sealed class ConversationContextManager
                 break;
         }
         if (stored.Speaker is "interviewer" or "candidate")
-            _lastHumanTurn = (stored.Id, addedAt);
+            _lastHumanTurn[stored.Speaker] = (stored.Id, addedAt);
 
         if (turn.Confidence > 0.7f)
             _detectedLanguage = turn.DetectedLanguage;
@@ -275,8 +281,13 @@ public sealed class ConversationContextManager
             || previous.Speaker != incoming.Speaker
             || previous.Speaker is not ("interviewer" or "candidate")
             || previous.Source != incoming.Source
-            || incoming.Source is not (TranscriptSource.SystemAudio or TranscriptSource.MicrophoneOnly)
-            || previous.SpeakerIdentityId != incoming.SpeakerIdentityId)
+            || incoming.Source is not (TranscriptSource.SystemAudio or TranscriptSource.MicrophoneOnly))
+            return null;
+        // Soniox's speaker label flips sentence to sentence: a question that
+        // follows a question this closely joins it whatever its label.
+        if (previous.SpeakerIdentityId != incoming.SpeakerIdentityId
+            && !TurnContinuationPolicy.JoinsAcrossVoices(
+                incoming.PauseBefore, previous.UtteranceIntent == "question", incoming.UtteranceIntent == "question"))
             return null;
         var addition = incoming.Text.Trim();
         if (addition.Length == 0
@@ -295,6 +306,47 @@ public sealed class ConversationContextManager
             Confidence = Math.Min(previous.Confidence, incoming.Confidence), DetectedLanguage = incoming.DetectedLanguage,
             Source = previous.Source, Category = previous.Category, UtteranceIntent = previous.UtteranceIntent,
         };
+    }
+
+    /// <summary>
+    /// The turn a new line from <paramref name="speaker"/> would continue and when
+    /// it was added, or null when someone else has spoken since. The transcript
+    /// streams the continuing words inside that turn's bubble.
+    /// </summary>
+    /// <summary>
+    /// A turn joined the earlier one (continued id, incoming id, merged text). The
+    /// transcript folds the incoming line into the earlier bubble.
+    /// </summary>
+    public event Action<Guid, Guid, string>? TurnContinued;
+
+    public (Guid Id, DateTime AddedAt)? ContinuableTurn(string speaker)
+    {
+        lock (_lock)
+        {
+            if (!_lastHumanTurn.TryGetValue(speaker, out var last)) return null;
+            var turn = _history.LastOrDefault(t => t.Id == last.Id);
+            return turn is null || SomeoneElseSpokeSince(turn, _history) ? null : last;
+        }
+    }
+
+    /// <summary>Another person began speaking after <paramref name="turn"/> began.</summary>
+    internal static bool SomeoneElseSpokeSince(ConversationTurn turn, IEnumerable<ConversationTurn> history)
+        => history.Any(t => t.Speaker != turn.Speaker && t.Speaker != "ai" && t.Timestamp > turn.Timestamp);
+
+    /// <summary>
+    /// Remove an answer the AI gave to half a question once the whole question
+    /// has been answered.
+    /// </summary>
+    public void RemoveAnswer(Guid id)
+    {
+        lock (_lock)
+        {
+            int index = _history.FindIndex(t => t.Id == id && t.Speaker == "ai");
+            if (index < 0) return;
+            _history.RemoveAt(index);
+            InvalidatePromptCache();
+        }
+        EventBus.DispatchUI(() => HistoryChanged?.Invoke());
     }
 
     public void TogglePin(Guid turnId)
@@ -340,7 +392,7 @@ public sealed class ConversationContextManager
         {
             _history.Clear();
             _voiceNumbers.Clear();
-            _lastHumanTurn = null;
+            _lastHumanTurn.Clear();
             _pinnedTurnIds.Clear();
             _screenContext = null;
             _historicalSummary = null;
@@ -375,7 +427,7 @@ public sealed class ConversationContextManager
         {
             _history.Clear();
             _voiceNumbers.Clear();
-            _lastHumanTurn = null;
+            _lastHumanTurn.Clear();
             _history.AddRange(turns);
             foreach (var turn in _history.Where(t => t.SpeakerIdentityId != null))
                 _voiceNumbers[turn.SpeakerIdentityId!] = turn.VoiceNumber ?? (_voiceNumbers.Values.DefaultIfEmpty().Max() + 1);

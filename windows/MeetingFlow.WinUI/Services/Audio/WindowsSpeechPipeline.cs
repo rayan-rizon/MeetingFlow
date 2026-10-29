@@ -79,6 +79,14 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     private DateTime _lastSystemVadSpeechAt = DateTime.MinValue;
     private DateTime _micSpeechBurstStartedAt = DateTime.MinValue;
     private DateTime _lastMicSpeechHeardAt = DateTime.MinValue;
+    // macOS micSpeakerOverlapRun / micSpeakerOverlapAt: mic speech heard while the
+    // speaker lane had sound, in consecutive chunks, and when that last ran long
+    // enough to be their sound coming back through the room.
+    private DateTime _lastSystemEnergyAt = DateTime.MinValue;
+    private int _micSpeakerOverlapRun;
+    private DateTime _micSpeakerOverlapAt = DateTime.MinValue;
+    // When the speaker's lane last produced words, live or final.
+    private DateTime _lastSpeakerTextAt = DateTime.MinValue;
     private DateTime _candidateLastCommitAt = DateTime.MinValue;
     private DateTime _speakerLastCommitAt = DateTime.MinValue;
     private float _lastMicLevel;
@@ -405,6 +413,11 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         _lastSystemVadSpeechAt = DateTime.MinValue;
         _micSpeechBurstStartedAt = DateTime.MinValue;
         _lastMicSpeechHeardAt = DateTime.MinValue;
+        _lastSystemEnergyAt = DateTime.MinValue;
+        _micSpeakerOverlapRun = 0;
+        _micSpeakerOverlapAt = DateTime.MinValue;
+        _lastSpeakerTextAt = DateTime.MinValue;
+        SpeakerLaneActivity.Reset();
         _candidateLastCommitAt = DateTime.MinValue;
         _speakerLastCommitAt = DateTime.MinValue;
         ClearSegmentState(SpeakerLabel.Candidate);
@@ -622,9 +635,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
             string processed = ProcessFinalText(new FinalTextInput(text));
             bool spokenStockPhrase = speaker == SpeakerLabel.Candidate && WhisperService.MicStockPhraseIsSpoken(
                 audio,
-                SpeakerAttributionPolicy.CandidateTurnCouldBeSpeakerBleed(
-                    _candidateStartedDuringSystemAudio,
-                    DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450)));
+                CandidateCouldBeBleed(DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450)));
             if (!UsesCloudTranscriptionFor(speaker) && !spokenStockPhrase && WhisperService.IsStockPhrase(processed))
             {
                 AppLogger.STT.Info($"Filtered Whisper stock phrase ({processed.Length} chars)");
@@ -754,8 +765,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
             bool micClearlyDominant = IsMicClearlyDominantForAttribution(micLevel, systemLevel);
             // Speech that began after the speaker went quiet cannot be their echo,
             // so its words are the candidate's without comparing them.
-            bool textDistinct = !SpeakerAttributionPolicy.CandidateTurnCouldBeSpeakerBleed(
-                    _candidateStartedDuringSystemAudio, recentSystemActivity) ||
+            bool textDistinct = !CandidateCouldBeBleed(recentSystemActivity) ||
                 CandidateTextIsDistinctFromSpeaker(attempt.Text);
             bool shouldHold = SpeakerAttributionPolicy.ShouldHoldCandidateAttribution(new(
                 _systemAudioEnabled,
@@ -766,7 +776,8 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
                 textDistinct,
                 SystemSpeechOverlapsMicTurn(),
                 HasCurrentSpeakerText(),
-                elapsed.TotalSeconds));
+                elapsed.TotalSeconds,
+                EchoAwaitsSpeakerText()));
             if (shouldHold)
             {
                 AppLogger.STT.Debug("Candidate attribution held for system-audio reconciliation");
@@ -823,9 +834,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
             : _speakerTurnStartedAt;
         // Read before the turn's timing is reset below.
         bool couldBeBleed = sourceSpeaker == SpeakerLabel.Candidate &&
-            SpeakerAttributionPolicy.CandidateTurnCouldBeSpeakerBleed(
-                _candidateStartedDuringSystemAudio,
-                DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450));
+            CandidateCouldBeBleed(DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450));
         ResetTurnTiming(sourceSpeaker);
         if (sourceSpeaker == SpeakerLabel.Candidate) _candidateLastCommitAt = DateTime.UtcNow;
         else _speakerLastCommitAt = DateTime.UtcNow;
@@ -868,6 +877,11 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
             _voiceIdentities.GetValueOrDefault(sourceSpeaker), Guid.NewGuid(),
             _turnPauses.TryRemove(sourceSpeaker, out double pause) ? pause : null);
         _voiceIdentities.TryRemove(sourceSpeaker, out _);
+        if (sourceSpeaker == SpeakerLabel.Interviewer)
+        {
+            _lastSpeakerTextAt = DateTime.UtcNow;
+            SpeakerLaneActivity.SetNewWords(false);
+        }
         if (sourceSpeaker == SpeakerLabel.Interviewer) lock (_recentSystemFinals) {
             _recentSystemFinals.Add((attempt.Text, DateTime.UtcNow));
             while (_recentSystemFinals.Count > 6) _recentSystemFinals.RemoveAt(0);
@@ -1101,6 +1115,16 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         lock (_recentSystemFinals) {
             _recentSystemFinals.RemoveAll(x => DateTime.UtcNow - x.At > TimeSpan.FromSeconds(8));
             if (sourceSpeaker == SpeakerLabel.Candidate && TranscriptSegmentReconciliation.MatchesCombined(text, _recentSystemFinals.Select(x => x.Text))) return true;
+            // Checked against every recent speaker sentence, not the last one:
+            // the mic's single copy of a two-sentence question matched neither.
+            if (sourceSpeaker == SpeakerLabel.Candidate)
+            {
+                var speakerTexts = _recentSystemFinals.Select(x => x.Text)
+                    .Append(_lastSpeakerPartial).Append(_speakerTurn.ConfirmedText)
+                    .Where(t => !string.IsNullOrWhiteSpace(t)).ToList();
+                if (SpeakerAttributionPolicy.IsWhollySpeakerBleed(text, speakerTexts) ||
+                    SpeakerAttributionPolicy.IsSpeakerEchoFragment(text, speakerTexts)) return true;
+            }
         }
         if (!TryGetRecentOppositeSourceTurn(sourceSpeaker, out var previous)) return false;
         // A speaker turn duplicates a microphone turn only if that one was echo.
@@ -1111,6 +1135,21 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         return JaccardSimilarity(previous.Text, text) >= threshold ||
             HasEnglishFragmentContainment(text, previous.Text, isEnglish);
     }
+
+    /// <summary>Whether the candidate's turn could be the speaker's echo at all.</summary>
+    private bool CandidateCouldBeBleed(bool recentSystemActivity) =>
+        SpeakerAttributionPolicy.CandidateTurnCouldBeSpeakerBleed(
+            _candidateStartedDuringSystemAudio,
+            recentSystemActivity,
+            SpeakerAttributionPolicy.OverlapIsInTurn(_candidateTurnStartedAt, _micSpeakerOverlapAt));
+
+    /// <summary>
+    /// The mic overlapped the speaker and their lane has no words for it yet:
+    /// nothing exists to compare the mic's words with.
+    /// </summary>
+    private bool EchoAwaitsSpeakerText() =>
+        SpeakerAttributionPolicy.OverlapIsInTurn(_candidateTurnStartedAt, _micSpeakerOverlapAt)
+        && _lastSpeakerTextAt < _micSpeakerOverlapAt;
 
     /// <summary>Whether the microphone said something the speaker has not.</summary>
     private bool CandidateTextIsDistinctFromSpeaker(string candidateText)

@@ -26,8 +26,29 @@ public class TranscriptItem : INotifyPropertyChanged
             if (_text == value) return;
             _text = value;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Text)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DisplayText)));
         }
     }
+
+    private string? _liveTail;
+    /// <summary>
+    /// Words still being spoken that continue this turn (macOS TranscriptRow.liveTail).
+    /// They stream inside this bubble instead of opening a second one that
+    /// collapses into it when the continuation is merged.
+    /// </summary>
+    public string? LiveTail
+    {
+        get => _liveTail;
+        set
+        {
+            if (_liveTail == value) return;
+            _liveTail = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DisplayText)));
+        }
+    }
+
+    /// <summary>The bubble's words: the turn, then any live continuation with its caret.</summary>
+    public string DisplayText => string.IsNullOrWhiteSpace(_liveTail) ? _text : $"{_text} {_liveTail.Trim()} \u258C";
     public SpeakerLabel Speaker { get; set; } = SpeakerLabel.Candidate;
     public DateTime Timestamp { get; set; } = DateTime.Now;
 

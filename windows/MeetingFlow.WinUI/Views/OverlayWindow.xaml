@@ -2061,7 +2061,7 @@
                                                                 </StackPanel>
                                                             </Grid>
                                                             <Border x:Name="TranscriptBubble" Padding="12,9" CornerRadius="14">
-                                                                <TextBlock x:Name="TranscriptBody" Text="{Binding Text}" TextWrapping="Wrap" FontSize="13"/>
+                                                                <TextBlock x:Name="TranscriptBody" Text="{Binding DisplayText}" TextWrapping="Wrap" FontSize="13"/>
                                                             </Border>
                                                         </StackPanel>
                                                     </Grid>

@@ -22,6 +22,7 @@ internal sealed partial class WindowsSpeechPipeline
         var vad = _micVad.Process(chunk.Samples);
         EventBus.Shared.PublishSpeechDetection(new SpeechDetectionEvent(vad.IsSpeech, SpeakerLabel.Candidate, vad.Energy));
         NoteSpeechBurst(SpeakerLabel.Candidate, vad.IsSpeech);
+        NoteMicSpeakerOverlap(vad.IsSpeech);
         UpdateSpeechState(SpeakerLabel.Candidate, vad);
 
         // Drop only fresh bleed-through chunks. Never flush an in-progress mic turn:
@@ -53,6 +54,11 @@ internal sealed partial class WindowsSpeechPipeline
         }
 
         var vad = _systemVad.Process(chunk.Samples);
+        if (chunk.RMSEnergy > AppConfig.SystemAudioEnergyThreshold)
+        {
+            _lastSystemEnergyAt = DateTime.UtcNow;
+            SpeakerLaneActivity.NoteSound();
+        }
         EventBus.Shared.PublishSpeechDetection(new SpeechDetectionEvent(vad.IsSpeech, SpeakerLabel.Interviewer, vad.Energy));
         NoteSpeechBurst(SpeakerLabel.Interviewer, vad.IsSpeech);
         UpdateSpeechState(SpeakerLabel.Interviewer, vad);
@@ -237,6 +243,24 @@ internal sealed partial class WindowsSpeechPipeline
     /// <see cref="AppConfig.SpeakerBurstGapSeconds"/> starts a new burst, so a new
     /// question is not mistaken for speech that overlapped the candidate's last reply.
     /// </summary>
+    /// <summary>
+    /// Mic speech in consecutive chunks while the speaker lane has sound is the
+    /// speaker's echo (macOS handleVADDecision). An answer given right after the
+    /// question overlaps it by one chunk at most.
+    /// </summary>
+    private void NoteMicSpeakerOverlap(bool isSpeech)
+    {
+        var now = DateTime.UtcNow;
+        bool speakerSounding = now - _lastSystemEnergyAt < TimeSpan.FromSeconds(AppConfig.AudioChunkDuration * 1.2);
+        _micSpeakerOverlapRun = isSpeech && speakerSounding ? _micSpeakerOverlapRun + 1 : 0;
+        if (_micSpeakerOverlapRun >= SpeakerAttributionPolicy.MicSpeakerOverlapChunks)
+        {
+            if (_micSpeakerOverlapRun == SpeakerAttributionPolicy.MicSpeakerOverlapChunks)
+                AppLogger.STT.Info("Mic hears speech while the speaker talks — treating it as possible echo");
+            _micSpeakerOverlapAt = now;
+        }
+    }
+
     private void NoteSpeechBurst(SpeakerLabel speaker, bool isSpeech)
     {
         if (!isSpeech) return;
