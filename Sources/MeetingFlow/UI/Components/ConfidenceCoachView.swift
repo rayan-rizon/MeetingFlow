@@ -59,11 +59,15 @@ struct ConfidenceCoachView: View {
                                 .strokeBorder(ringColor.opacity(0.25), lineWidth: 1)
                         )
                 )
-                .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .leading)))
-                .animation(.spring(response: 0.35, dampingFraction: 0.82), value: currentScore)
+                // A new reading crossfades its words in place; a spring on
+                // every answer made the status row bounce.
+                .contentTransition(.opacity)
+                .transition(.opacity)
+                .animation(.easeOut(duration: 0.2), value: currentScore)
+                .animation(.easeOut(duration: 0.2), value: currentTip)
             }
         }
-        .animation(.easeInOut(duration: 0.3), value: shouldShow)
+        .animation(.easeOut(duration: 0.2), value: shouldShow)
     }
 }
 

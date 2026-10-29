@@ -59,6 +59,11 @@ struct OverlayView: View {
     @AppStorage("transcriptFontSize")      private var transcriptFontSize: Double = OverlaySurface.defaultFontSize
     @AppStorage("isTeleprompterMode")       private var isTeleprompterMode: Bool = false
     @AppStorage("isMetronomeEnabled")       private var isMetronomeEnabled: Bool = true
+    /// The pace cue as shown: it follows `deliveryCue` only once that has held
+    /// for a moment. Driven straight from the voice detector it appeared and
+    /// vanished every second or two and reflowed the status row each time.
+    @State private var shownDelivery: STTService.DeliveryState?
+    @State private var deliveryCueTask: Task<Void, Never>?
     @AppStorage("isFocusMode")              private var isFocusMode: Bool = false
     @AppStorage("isGlanceMode")             private var isGlanceMode: Bool = false
 
@@ -470,6 +475,7 @@ struct OverlayView: View {
             statusText
                 .font(.system(size: 11, weight: .semibold, design: .rounded))
                 .foregroundStyle(.secondary)
+                .onChange(of: deliveryCue) { _, cue in steadyDeliveryCue(cue) }
 
             // Live Confidence Coach — appears when delivery quality drops
             ConfidenceCoachView(isListening: sttService.isListening)
@@ -719,6 +725,25 @@ struct OverlayView: View {
         }
     }
 
+    /// What the pace cue would say right now, before it is held steady.
+    private var deliveryCue: STTService.DeliveryState? {
+        guard isMetronomeEnabled, sttService.isListening, !sttService.isPaused,
+              !sttService.isCandidateLiveTranscriptSuppressed, !sttService.isCandidateAttributionPending,
+              sttService.voiceDeliveryState != .good else { return nil }
+        return sttService.voiceDeliveryState
+    }
+
+    /// A cue must hold for a second to appear and a second and a half to go.
+    private func steadyDeliveryCue(_ cue: STTService.DeliveryState?) {
+        deliveryCueTask?.cancel()
+        guard cue != shownDelivery else { return }
+        deliveryCueTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(cue == nil ? 1.5 : 1.0))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.2)) { shownDelivery = cue }
+        }
+    }
+
     /// Identifies which status line is showing, so a change swaps the line
     /// (old one up and away, new one rising in) instead of cutting.
     private var statusKey: String {
@@ -814,13 +839,10 @@ struct OverlayView: View {
             }
             
             // Metronome indicator for voice delivery feedback
-            if isMetronomeEnabled && sttService.isListening && !sttService.isPaused &&
-                sttService.isSpeechDetected && !sttService.isCandidateLiveTranscriptSuppressed &&
-                !sttService.isCandidateAttributionPending && sttService.voiceDeliveryState != .good {
-                MetronomeDot(state: sttService.voiceDeliveryState)
+            if let delivery = shownDelivery {
+                MetronomeDot(state: delivery)
                     .padding(.leading, 4)
-                    .transition(.badge)
-                    .animation(.easeInOut(duration: 0.4), value: sttService.voiceDeliveryState)
+                    .transition(.opacity)
             }
         }
     }
@@ -891,6 +913,9 @@ struct OverlayView: View {
                         .transition(.badge)
                 }
             }
+            // One height with or without the pager and badge, so the answer
+            // below does not drop 3pt when they arrive with a finished answer.
+            .frame(height: 20)
             .padding(.horizontal, 22)
             .padding(.top, 14)
             .animation(OverlayMotion.swap(OverlayMotion.fast), value: responseManager.currentResponse?.questionCategory)
@@ -2200,8 +2225,6 @@ extension OverlayView {
 
 struct MetronomeDot: View {
     let state: STTService.DeliveryState
-    @State private var pulsing = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     @Environment(\.colorScheme) var colorScheme
     
@@ -2228,14 +2251,8 @@ struct MetronomeDot: View {
                 .fill(color)
                 .frame(width: 8, height: 8)
                 .shadow(color: color.opacity(0.5), radius: 3)
-                .scaleEffect(pulsing ? 1.3 : 1.0)
-                .onAppear {
-                    // The colour and label already carry the warning.
-                    guard !reduceMotion else { return }
-                    withAnimation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true)) {
-                        pulsing = true
-                    }
-                }
+                // Still: the colour and label carry the cue. A pulse that never
+                // stops is motion the eye keeps returning to mid-answer.
             
             Text(label)
                 .font(.system(size: 9, weight: .bold, design: .rounded))

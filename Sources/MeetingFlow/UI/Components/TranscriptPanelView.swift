@@ -216,7 +216,9 @@ struct TranscriptPanelView: View {
         // same render its committed row appears, so the line is never on
         // screen twice and nothing below it moves.
         var live: [TranscriptTimelineItem] = []
-        if presence.speaker.isVisible, !isCommitted(.speaker) {
+        // A line that continues the speaker's last turn streams inside that
+        // turn's bubble, not as a row of its own (see `speakerContinuationID`).
+        if presence.speaker.isVisible, !isCommitted(.speaker), speakerContinuationID == nil {
             live.append(.liveInterviewer(startedAt: presence.speaker.startedAt))
         }
         if presence.candidate.isVisible, !isCommitted(.candidate) {
@@ -227,6 +229,24 @@ struct TranscriptPanelView: View {
         // the current AI answer, instead of at the bottom of a tall column the
         // eye has to travel down to. Search and pinned views stay chronological.
         return Array(TranscriptTimelineItem.ordered(committed: committed, live: live).reversed())
+    }
+
+    /// The committed speaker turn the live line is continuing, if any.
+    ///
+    /// "What's your name?" commits, and "And where are you from" follows half
+    /// a second later. Drawn as its own live row, the second half opened a
+    /// second bubble above the first, then both collapsed into one when it was
+    /// merged: two bubbles, then one. It streams into the first bubble instead,
+    /// so the merge changes nothing on screen. Same window the merge uses; if
+    /// the line turns out to be a turn of its own, it gets its own bubble then.
+    private var speakerContinuationID: UUID? {
+        guard presence.speaker.isVisible, !presence.speaker.text.isEmpty, !isCommitted(.speaker),
+              let target = contextManager.continuableTurn(for: .interviewer),
+              presence.speaker.startedAt.timeIntervalSince(target.addedAt)
+                <= ConversationContextManager.continuationWindow,
+              contextManager.history.last(where: { $0.speaker != .ai })?.id == target.id
+        else { return nil }
+        return target.id
     }
 
     private func lane(for speaker: SpeakerLabel) -> LiveTranscriptPresence.SpeakerLane {
@@ -406,6 +426,7 @@ struct TranscriptPanelView: View {
                     TranscriptRow(
                         turn: turn,
                         fontSize: effectiveFontSize,
+                        liveTail: turn.id == speakerContinuationID ? presence.speaker.text : nil,
                         isPinned: contextManager.pinnedTurnIDs.contains(turn.id),
                         searchHighlight: isSearching ? searchQuery : nil,
                         onTogglePin: { contextManager.togglePin(turn.id) }
@@ -564,11 +585,11 @@ struct TranscriptPanelView: View {
                     // Hand the live row off to its committed bubble the moment the
                     // turn lands in history, so the same sentence is never on
                     // screen twice.
-                    if let lastSpeaker = history.last(where: { $0.speaker == .interviewer })?.text {
-                        presence.commit(.speaker, committedText: lastSpeaker)
+                    if let lastSpeaker = history.last(where: { $0.speaker == .interviewer }) {
+                        presence.commit(.speaker, committedText: lastSpeaker.text, committedAt: lastSpeaker.timestamp)
                     }
-                    if let lastCandidate = history.last(where: { $0.speaker == .candidate })?.text {
-                        presence.commit(.candidate, committedText: lastCandidate)
+                    if let lastCandidate = history.last(where: { $0.speaker == .candidate }) {
+                        presence.commit(.candidate, committedText: lastCandidate.text, committedAt: lastCandidate.timestamp)
                     }
 
                     scheduleScrollToLatest(proxy, animated: true)
@@ -776,6 +797,9 @@ private struct TranscriptRowHeader<Trailing: View>: View {
                 Spacer(minLength: 4)
             }
         }
+        // The LISTENING capsule is taller than the timestamp that replaces it;
+        // without a fixed line the bubble dropped 2pt the moment it committed.
+        .frame(height: 16)
     }
 
     private var icon: some View {
@@ -822,6 +846,9 @@ private struct TranscriptRowHeader<Trailing: View>: View {
 private struct TranscriptRow: View {
     let turn: ConversationTurn
     let fontSize: CGFloat
+    /// Words still being spoken that continue this turn. Shown in the same
+    /// bubble with the live caret; when they commit, only the caret goes.
+    var liveTail: String? = nil
     var isPinned: Bool = false
     var searchHighlight: String? = nil
     var onTogglePin: (() -> Void)? = nil
@@ -864,7 +891,7 @@ private struct TranscriptRow: View {
             ruleColor: isPinned ? Color.brandOrange : nil,
             background: rowBackground
         ) {
-            TranscriptRowHeader(speaker: speaker) {
+            TranscriptRowHeader(speaker: speaker, isLive: liveTail != nil) {
                 HStack(spacing: 8) {
                     if isPinned {
                         Image(systemName: "pin.fill")
@@ -904,35 +931,36 @@ private struct TranscriptRow: View {
             } else if speaker.isTrailing {
                 HStack {
                     Spacer(minLength: 40)
-                    highlightedText(turn.text)
-                        .font(.system(size: fontSize, weight: .regular, design: .rounded))
-                        .multilineTextAlignment(.trailing)
-                        .lineSpacing(3)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .textSelection(.enabled)
-                        .foregroundStyle(.primary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 9)
-                        .background(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(speaker.color.opacity(colorScheme == .dark ? 0.16 : 0.11))
-                        )
+                    LiveBubble(
+                        fill: speaker.color.opacity(colorScheme == .dark ? 0.16 : 0.11),
+                        isTrailing: true
+                    ) {
+                        bubbleText
+                            .font(.system(size: fontSize, weight: .regular, design: .rounded))
+                            .multilineTextAlignment(.trailing)
+                            .lineSpacing(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                            .foregroundStyle(.primary)
+                    }
                 }
             } else {
                 HStack {
-                    highlightedText(turn.text)
-                        .font(.system(size: fontSize, weight: .regular, design: .rounded))
-                        .multilineTextAlignment(.leading)
-                        .lineSpacing(3)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .textSelection(.enabled)
-                        .foregroundStyle(.primary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 9)
-                        .background(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(speaker.color.opacity(colorScheme == .dark ? 0.16 : 0.11))
-                        )
+                    // The same gliding edge as the live bubble, so words that
+                    // continue this turn stretch it instead of snapping it wider.
+                    LiveBubble(
+                        fill: speaker.color.opacity(colorScheme == .dark ? 0.16 : 0.11),
+                        isTrailing: false
+                    ) {
+                        bubbleText
+                            .font(.system(size: fontSize, weight: .regular, design: .rounded))
+                            .multilineTextAlignment(.leading)
+                            .lineSpacing(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                            .foregroundStyle(.primary)
+                            .smoothHeight()
+                    }
                     Spacer(minLength: 40)
                 }
             }
@@ -1001,14 +1029,30 @@ private struct TranscriptRow: View {
         }
     }
 
-    /// Returns Text with all search matches highlighted.
+    /// The committed words, then any words still being spoken that continue
+    /// them, with the live caret. One `Text`, so they wrap as one sentence.
     @ViewBuilder
-    private func highlightedText(_ text: String) -> some View {
-        if let query = searchHighlight, !query.isEmpty {
-            highlightAllMatches(in: text, query: query)
+    private var bubbleText: some View {
+        if let tail = liveTail?.trimmingCharacters(in: .whitespacesAndNewlines), !tail.isEmpty {
+            Text(turn.text + " " + tail)
+                + Text("\u{258C}")
+                    .font(.system(size: fontSize * 0.9, weight: .light, design: .rounded))
+                    .foregroundColor(speaker.color.opacity(0.8))
         } else {
-            Text(text)
+            // Room for the caret the live line ended with, so the words keep
+            // their line breaks when it goes: without it a four-line answer
+            // re-wrapped to three the moment it was committed.
+            highlightedText(turn.text)
+                + Text("\u{2002}").font(.system(size: fontSize * 0.9, weight: .light, design: .rounded))
         }
+    }
+
+    /// Returns Text with all search matches highlighted.
+    private func highlightedText(_ text: String) -> Text {
+        if let query = searchHighlight, !query.isEmpty {
+            return highlightAllMatches(in: text, query: query)
+        }
+        return Text(text)
     }
 
     private func highlightAllMatches(in text: String, query: String) -> Text {

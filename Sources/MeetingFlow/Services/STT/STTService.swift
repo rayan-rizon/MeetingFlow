@@ -213,9 +213,40 @@ public final class STTService: ObservableObject {
     /// sounding now. Word overlap alone deleted real answers that reuse the
     /// question's words — "Yes, I can hear you." matched "Can you hear me
     /// okay?" on three of four words and was rolled back after it had streamed.
+    ///
+    /// A live lane ends its turn about a second after the words, and its turn
+    /// can open on room noise long before them, so neither moment saw the
+    /// speaker's sound when a loudspeaker played "What's your name? And where
+    /// are you from?" into the mic: both lanes committed it, as two Speaker
+    /// lines or a "You" copy. Mic speech heard *during* the speaker's, for
+    /// longer than one chunk of overlap, is that echo too. An answer given
+    /// right after the question overlaps it by one chunk at most.
     var micTurnCouldBeSpeakerBleed: Bool {
         micTurn.startedDuringSystemAudioActivity || isSystemAudioRecentlyActiveForAttribution
+            || Self.micTurnOverlappedSpeaker(turnStartedAt: micTurn.startedAt, overlapAt: micSpeakerOverlapAt)
     }
+
+    /// New words on the speaker's lane since its last commit.
+    public var speakerHasNewWords: Bool {
+        !speakerPartialTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Sound on the speaker's lane after `date`. Raw energy, not the voice
+    /// detector: that holds "speech" for 1.4s after the audio stops
+    /// (`systemAudioVadHangoverMs`), so it reported the speaker still talking
+    /// after their question had ended.
+    public func speakerSoundedAfter(_ date: Date) -> Bool {
+        lastSystemAudioEnergyTime.map { $0 > date.addingTimeInterval(0.1) } ?? false
+    }
+
+    nonisolated static func micTurnOverlappedSpeaker(turnStartedAt: Date?, overlapAt: Date?) -> Bool {
+        guard let turnStartedAt, let overlapAt else { return false }
+        return overlapAt >= turnStartedAt.addingTimeInterval(-AppConfig.audioChunkDuration)
+    }
+
+    /// Chunks of mic speech, in a row, that must coincide with the speaker's
+    /// before the mic counts as hearing them.
+    nonisolated static let micSpeakerOverlapChunks = 2
 
     var isSystemAudioRecentlyActiveForAttribution: Bool {
         guard isSystemAudioServiceRunning,
@@ -249,6 +280,13 @@ public final class STTService: ObservableObject {
     private var systemSpeechBurstStartedAt: Date?
     private var lastMicSpeechHeardAt: Date?
     private var micSpeechBurstStartedAt: Date?
+    /// Mic speech heard while the speaker lane was speaking, in consecutive
+    /// capture chunks, and when that last ran long enough to be their sound
+    /// coming back through the room. See ``micTurnCouldBeSpeakerBleed``.
+    private var micSpeakerOverlapRun = 0
+    private var micSpeakerOverlapAt: Date?
+    /// When the speaker's lane last produced words, live or final.
+    var lastSpeakerTextAt: Date?
     private var lastStreamedCommitAt: [AudioSource: Date] = [:]
     /// End of the last committed turn on each live socket's audio clock. A new
     /// socket starts its clock at zero, so a connection clears its lane.
@@ -288,6 +326,11 @@ public final class STTService: ObservableObject {
     private var activeStreamingKind: DeepgramFluxEngine.StreamKind = .flux
     /// Batch transcriptions of speech a dead lane lost (recoverLostStreamingSpeech).
     private var lostSpeechRecoveryTasks: [UUID: (source: AudioSource, task: Task<Void, Never>)] = [:]
+    /// Bumped when a meeting starts or stops. A transcription that began in
+    /// one meeting must not land in the next: a lane-loss recovery started
+    /// 1.5s before Stop came back 6s later and was committed as "You" in the
+    /// meeting started in between.
+    private var listeningEpoch = 0
     private var connectedFluxSources = Set<AudioSource>()
     /// Lanes whose socket is opening. Their audio already goes to the socket:
     /// routing it to the batch engine until the relay answered split the
@@ -509,6 +552,7 @@ public final class STTService: ObservableObject {
 
     public func startListening() {
         guard !isListening else { return }
+        listeningEpoch += 1
         runningConfiguration = transcriptionConfigurationKey
         isListening = true
         resetVoiceAnalysis()
@@ -540,6 +584,9 @@ public final class STTService: ObservableObject {
         lastMicSpeechHeardAt = nil
         systemSpeechBurstStartedAt = nil
         micSpeechBurstStartedAt = nil
+        micSpeakerOverlapRun = 0
+        micSpeakerOverlapAt = nil
+        lastSpeakerTextAt = nil
         lastStreamedCommitAt.removeAll()
         lastSpeakerSpeechEndTime = nil
         lastApplePartialUpdateTime.removeAll()
@@ -649,6 +696,9 @@ public final class STTService: ObservableObject {
     }
 
     public func stopListening() {
+        listeningEpoch += 1
+        for entry in lostSpeechRecoveryTasks.values { entry.task.cancel() }
+        lostSpeechRecoveryTasks.removeAll()
         recentSystemFinals.removeAll()
         configurationRefreshTask?.cancel()
         configurationRefreshTask = nil
@@ -699,6 +749,9 @@ public final class STTService: ObservableObject {
         lastMicSpeechHeardAt = nil
         systemSpeechBurstStartedAt = nil
         micSpeechBurstStartedAt = nil
+        micSpeakerOverlapRun = 0
+        micSpeakerOverlapAt = nil
+        lastSpeakerTextAt = nil
         lastStreamedCommitAt.removeAll()
         lastSpeakerSpeechEndTime = nil
         candidateAttributionDeferralStartedAt = nil
@@ -1280,16 +1333,21 @@ public final class STTService: ObservableObject {
         // the microphone. The sockets end their turns independently and each
         // produces its own slightly different transcript of the same
         // sentence, so both were entered into history and both were answered.
-        guard applyTranscriptionResult(TranscriptionApplication(
+        guard let applied = applyTranscriptionResult(TranscriptionApplication(
             text: processed,
             envelope: envelope,
             isFinal: true,
             source: source,
             turn: turn
-        )) else { return }
+        )) else {
+            // All bleed: end the lane's turn with nothing in it.
+            commitPendingTurn(source: source)
+            setPartialTranscript("", for: source)
+            return
+        }
 
         // `rollbackDuplicate` inside this call unwinds the losing lane.
-        guard recordFinalTranscriptionForDeduplication(processed, source: source, capturedAt: now) else { return }
+        guard recordFinalTranscriptionForDeduplication(applied, source: source, capturedAt: now) else { return }
 
         // `applyFinalTranscription` scheduled a continuation window, which
         // exists only because a batch engine cannot tell a pause from an
@@ -1925,8 +1983,19 @@ public final class STTService: ObservableObject {
             EventBus.shared.publish(event)
         }
 
-        guard decision.isSpeech else { return }
         let now = Date()
+        if source == .microphone {
+            let speakerSpeaking = now.timeIntervalSince(lastSystemAudioSpeechTime ?? .distantPast)
+                < AppConfig.audioChunkDuration * 1.2
+            micSpeakerOverlapRun = decision.isSpeech && speakerSpeaking ? micSpeakerOverlapRun + 1 : 0
+            if micSpeakerOverlapRun >= Self.micSpeakerOverlapChunks {
+                if micSpeakerOverlapRun == Self.micSpeakerOverlapChunks {
+                    AppLogger.stt.info("🔁 Mic hears speech while the speaker talks — treating it as possible echo")
+                }
+                micSpeakerOverlapAt = now
+            }
+        }
+        guard decision.isSpeech else { return }
         if source == .systemAudio {
             if now.timeIntervalSince(lastSystemAudioSpeechTime ?? .distantPast) > AppConfig.speakerBurstGapSeconds {
                 systemSpeechBurstStartedAt = now
@@ -2498,6 +2567,7 @@ public final class STTService: ObservableObject {
 
         let srcName = source == .microphone ? "🎤" : "🔊"
         let turn = turnAssembly(for: source)
+        let epoch = listeningEpoch
 
         AppLogger.stt.info("\(srcName) Transcribing \(String(format: "%.2f", durationSeconds), privacy: .public)s…")
 
@@ -2547,6 +2617,10 @@ public final class STTService: ObservableObject {
                 pinnedFallback: nil,
                 allowsLocalTranslation: rawEnvelope.engine != .nova3
             ) else {
+                return
+            }
+            guard epoch == listeningEpoch else {
+                AppLogger.stt.info("\(srcName, privacy: .public) Dropped a transcription from a meeting that has ended")
                 return
             }
 
@@ -2612,7 +2686,7 @@ public final class STTService: ObservableObject {
                 return
             }
 
-            let appliedFinal = applyTranscriptionResult(TranscriptionApplication(
+            guard let appliedFinal = applyTranscriptionResult(TranscriptionApplication(
                 text: processedText,
                 envelope: resolvedEnvelope,
                 isFinal: isFinal,
@@ -2620,10 +2694,11 @@ public final class STTService: ObservableObject {
                 turn: turn,
                 audioDuration: durationSeconds,
                 generation: generation
-            ))
-            guard appliedFinal else { return }
+            )) else { return }
+            // The text the turn holds now, which bleed removal may have cut:
+            // rolling back the uncut text found nothing to remove.
             guard recordFinalTranscriptionForDeduplication(
-                processedText,
+                appliedFinal,
                 source: source,
                 capturedAt: capturedAt ?? Date()
             ) else { return }
@@ -2684,6 +2759,14 @@ public final class STTService: ObservableObject {
         )
     }
 
+    /// A final as it was added to its turn.
+    private struct AppliedFinal {
+        let text: String
+        /// The speaker's sentences were cut from the line and these are what
+        /// was left: words already judged not to be theirs.
+        let isBleedResidual: Bool
+    }
+
     private struct TranscriptionApplication {
         let text: String
         let envelope: TranscriptionEnvelope
@@ -2709,7 +2792,9 @@ public final class STTService: ObservableObject {
         return true
     }
 
-    private func applyTranscriptionResult(_ application: TranscriptionApplication) -> Bool {
+    /// The text a final appended to its turn, or nil for a partial or a final
+    /// that was all bleed.
+    private func applyTranscriptionResult(_ application: TranscriptionApplication) -> AppliedFinal? {
         application.turn.detectedLanguage = application.envelope.detectedLanguage
         application.turn.confidence = application.envelope.confidence
         currentLanguage = application.envelope.detectedLanguage
@@ -2719,7 +2804,7 @@ public final class STTService: ObservableObject {
         }
 
         applyPartialTranscription(application.text, source: application.source, turn: application.turn, audioDuration: application.audioDuration)
-        return false
+        return nil
     }
 
     private func applyPartialTranscription(_ windowText: String, source: AudioSource, turn: TurnAssembly, audioDuration: Double?) {
@@ -2743,14 +2828,31 @@ public final class STTService: ObservableObject {
         turn.finalState = .streaming
     }
 
-    private func applyFinalTranscription(_ application: TranscriptionApplication) -> Bool {
+    /// The text appended to the turn, or nil when the whole final was bleed.
+    private func applyFinalTranscription(_ application: TranscriptionApplication) -> AppliedFinal? {
         let pipeline = application.source == .microphone ? micPipeline : systemPipeline
         pipeline.resetPartialPeak()
         var text = application.text
-        if application.source == .microphone, isSystemAudioServiceRunning, micTurnCouldBeSpeakerBleed,
-           let residual = Self.textWithoutSpeakerBleed(text, speakerTexts: liveSystemTranscriptCandidates()) {
-            AppLogger.stt.info("🔇 Removed speaker bleed from the microphone line, kept the candidate's own words")
-            text = residual
+        var isBleedResidual = false
+        if application.source == .microphone, isSystemAudioServiceRunning, micTurnCouldBeSpeakerBleed {
+            let speakerTexts = liveSystemTranscriptCandidates()
+            if Self.isWhollySpeakerBleed(text, speakerTexts: speakerTexts)
+                || Self.isSpeakerEchoFragment(text, speakerTexts: speakerTexts) {
+                AppLogger.stt.info("🔇 Dropped a microphone line that is entirely the speaker's words")
+                pipeline.pendingSplitHeadText[application.generation] = nil
+                releaseEmptiedMicTurnStart(application.turn)
+                setPartialTranscript(
+                    liveTextPrefix(source: .microphone, turn: application.turn).trimmingCharacters(in: .whitespaces),
+                    for: .microphone
+                )
+                scheduleTurnCommit(source: .microphone)
+                return nil
+            }
+            if let residual = Self.textWithoutSpeakerBleed(text, speakerTexts: speakerTexts) {
+                AppLogger.stt.info("🔇 Removed speaker bleed from the microphone line, kept the candidate's own words")
+                text = residual
+                isBleedResidual = true
+            }
         }
         application.turn.appendConfirmedText(text)
         pipeline.pendingSplitHeadText[application.generation] = nil
@@ -2786,7 +2888,7 @@ public final class STTService: ObservableObject {
         let delay = pipeline.speechIsHeldByNoise ? min(commitDelay, AppConfig.noiseEndCommitDelay) : commitDelay
         scheduleTurnCommit(source: application.source, delayOverride: delay)
         application.turn.finalState = .finalReady
-        return true
+        return AppliedFinal(text: text, isBleedResidual: isBleedResidual)
     }
 
     private func updateMicSpeakerOverride(text: String, confidence: Float, turn: TurnAssembly) {
@@ -2814,9 +2916,10 @@ public final class STTService: ObservableObject {
     ///   transcript arrived. The large local Whisper model takes 6-10s for a 3s
     ///   segment on an M1, so measuring the window at arrival let real bleed of
     ///   the other person's question fall outside it and be committed twice.
-    private func recordFinalTranscriptionForDeduplication(_ text: String, source: AudioSource, capturedAt: Date) -> Bool {
+    private func recordFinalTranscriptionForDeduplication(_ applied: AppliedFinal, source: AudioSource, capturedAt: Date) -> Bool {
+        let text = applied.text
         if source == .microphone {
-            guard recordMicFinalTranscription(text, capturedAt: capturedAt) else {
+            guard recordMicFinalTranscription(text, capturedAt: capturedAt, isBleedResidual: applied.isBleedResidual) else {
                 return false
             }
         }
@@ -2828,9 +2931,12 @@ public final class STTService: ObservableObject {
         return true
     }
 
-    private func recordMicFinalTranscription(_ text: String, capturedAt: Date) -> Bool {
+    private func recordMicFinalTranscription(_ text: String, capturedAt: Date, isBleedResidual: Bool) -> Bool {
         recentSystemFinals.removeAll { Self.dedupGap($0.time, capturedAt) > textDeduplicationWindow }
-        let couldBeBleed = micTurnCouldBeSpeakerBleed
+        // What is left after the speaker's sentences were cut is the
+        // candidate's. A whole-line comparison then deleted the reply itself:
+        // "Yes, I can hear you." after the echo of "Can you hear me okay?".
+        let couldBeBleed = micTurnCouldBeSpeakerBleed && !isBleedResidual
         if couldBeBleed, Self.matchesCombinedSystemSegments(text, segments: recentSystemFinals.map(\.text)) {
             AppLogger.stt.info("Suppressing mic bleed spanning multiple system transcript segments")
             rollbackDuplicate(for: .microphone, text: text)
@@ -2855,6 +2961,7 @@ public final class STTService: ObservableObject {
     private func recordSystemFinalTranscription(_ text: String, capturedAt: Date) {
         recentSystemFinals.removeAll { Self.dedupGap($0.time, capturedAt) > textDeduplicationWindow }
         recentSystemFinals.append((text, capturedAt))
+        lastSpeakerTextAt = Date()
         recentSystemFinals = Array(recentSystemFinals.suffix(6))
         if let lastMic = lastMicTranscription, lastMic.couldBeBleed,
            Self.dedupGap(lastMic.time, capturedAt) < textDeduplicationWindow,
@@ -3350,7 +3457,17 @@ public final class STTService: ObservableObject {
     private func rollbackDuplicate(for source: AudioSource, text: String) {
         let turn = turnAssembly(for: source)
         turn.removeTrailingSegment(text)
+        if source == .microphone { releaseEmptiedMicTurnStart(turn) }
         setPartialTranscript(turn.confirmedText, for: source)
+    }
+
+    /// A mic turn whose only words were the speaker's echo no longer starts
+    /// when that echo did. The candidate's reply, said into the same turn,
+    /// kept the echo's start and was filed above the question it answered.
+    private func releaseEmptiedMicTurnStart(_ turn: TurnAssembly) {
+        guard turn.confirmedText.isEmpty else { return }
+        turn.startedAt = micPipeline.isSpeechDetected ? Date() : nil
+        turn.startedDuringSystemAudioActivity = false
     }
 
     func liveSystemTranscriptCandidates() -> [String] {
@@ -3360,6 +3477,14 @@ public final class STTService: ObservableObject {
         if let lastSystemAudioTranscription {
             texts.append(lastSystemAudioTranscription.text)
         }
+        // Live lanes end a turn at each sentence, while the mic's copy of the
+        // echo arrives as one: "What's your name? And where are you from?"
+        // was checked against the second sentence only, and its first stayed
+        // on the mic as "You".
+        let now = Date()
+        texts += recentSystemFinals
+            .filter { Self.dedupGap($0.time, now) < textDeduplicationWindow }
+            .map(\.text)
         return texts.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 
@@ -3583,7 +3708,10 @@ public final class STTService: ObservableObject {
                 textDistinctFromSpeaker: !micTurnCouldBeSpeakerBleed || micTextIsDistinctFromSpeaker(),
                 systemSpeechOverlapsTurn: systemSpeechOverlapsMicTurn(),
                 hasCurrentSpeakerText: !(speakerPartialTranscript + confirmedSpeakerTranscript)
-                    .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                echoAwaitsSpeakerText: Self.micTurnOverlappedSpeaker(
+                    turnStartedAt: turn.startedAt, overlapAt: micSpeakerOverlapAt
+                ) && (lastSpeakerTextAt ?? .distantPast) < (micSpeakerOverlapAt ?? .distantPast)
             )
             if Self.shouldDeferCandidateAttribution(attributionContext) {
                 isCandidateAttributionPending = true
@@ -3641,6 +3769,7 @@ public final class STTService: ObservableObject {
         let speakerTexts = liveSystemTranscriptCandidates()
         return !Self.candidateTextMatchesSpeakerText(.init(candidateText: text, speakerTexts: speakerTexts))
             && Self.textWithoutSpeakerBleed(text, speakerTexts: speakerTexts) == nil
+            && !Self.isWhollySpeakerBleed(text, speakerTexts: speakerTexts)
     }
 
     private func drainConfirmedTranscript(for source: AudioSource) -> String {

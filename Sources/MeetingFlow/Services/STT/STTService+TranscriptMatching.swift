@@ -63,6 +63,9 @@ extension STTService {
         let systemSpeechOverlapsTurn: Bool
         /// The speaker's turn is mid-sentence: it has live words but no final yet.
         let hasCurrentSpeakerText: Bool
+        /// The mic heard speech while the speaker talked, and the speaker's lane
+        /// has not transcribed that speech yet: nothing exists to compare with.
+        let echoAwaitsSpeakerText: Bool
 
         init(
             systemAudioEnabled: Bool,
@@ -76,7 +79,8 @@ extension STTService {
             startedDuringSystemAudioActivity: Bool = false,
             textDistinctFromSpeaker: Bool = false,
             systemSpeechOverlapsTurn: Bool = true,
-            hasCurrentSpeakerText: Bool = false
+            hasCurrentSpeakerText: Bool = false,
+            echoAwaitsSpeakerText: Bool = false
         ) {
             self.systemAudioEnabled = systemAudioEnabled
             self.hasSpeakerOverride = hasSpeakerOverride
@@ -90,6 +94,7 @@ extension STTService {
             self.textDistinctFromSpeaker = textDistinctFromSpeaker
             self.systemSpeechOverlapsTurn = systemSpeechOverlapsTurn
             self.hasCurrentSpeakerText = hasCurrentSpeakerText
+            self.echoAwaitsSpeakerText = echoAwaitsSpeakerText
         }
     }
 
@@ -296,6 +301,38 @@ extension STTService {
     /// dropped. Returns nil when nothing is bleed, when everything is (the
     /// whole-line checks own that case), or when too little is left to be speech.
     nonisolated static func textWithoutSpeakerBleed(_ text: String, speakerTexts: [String]) -> String? {
+        guard let split = speakerBleedSplit(text, speakerTexts: speakerTexts), split.droppedAny,
+              ComparisonTokens.tokens(split.residual).count >= 2 else { return nil }
+        return split.residual
+    }
+
+    /// Every sentence of a multi-sentence microphone line is the other
+    /// person's. The whole-line checks compare against one speaker text at a
+    /// time, and a live lane files "What's your name? And where are you
+    /// from?" as two, so the mic's one copy of both matched neither and was
+    /// taken for the candidate's own words.
+    nonisolated static func isWhollySpeakerBleed(_ text: String, speakerTexts: [String]) -> Bool {
+        guard let split = speakerBleedSplit(text, speakerTexts: speakerTexts) else { return false }
+        return split.droppedAny && ComparisonTokens.tokens(split.residual).count < 2
+    }
+
+    /// A word or three that the speaker just said, in the same order. A mic
+    /// that hears room noise is cut into short segments, and the echo of "…And
+    /// where are you from?" lost its tail to one: "from." was too short for the
+    /// sentence checks and was committed as "You".
+    nonisolated static func isSpeakerEchoFragment(_ text: String, speakerTexts: [String]) -> Bool {
+        let fragment = normalizedComparisonText(.init(value: text))
+        let count = fragment.split(separator: " ").count
+        guard (1...3).contains(count) else { return false }
+        return speakerTexts.contains { speaker in
+            (" " + normalizedComparisonText(.init(value: speaker)) + " ").contains(" " + fragment + " ")
+        }
+    }
+
+    private nonisolated static func speakerBleedSplit(
+        _ text: String,
+        speakerTexts: [String]
+    ) -> (residual: String, droppedAny: Bool)? {
         let speakerTokens = speakerTexts.map { Set(ComparisonTokens.tokens($0)) }.filter { !$0.isEmpty }
         guard !speakerTokens.isEmpty,
               let splitter = try? NSRegularExpression(pattern: "[^.?!。？！]+[.?!。？！]?") else { return nil }
@@ -312,9 +349,7 @@ extension STTService {
             }
             if isBleed { droppedAny = true } else { kept.append(sentence.trimmingCharacters(in: .whitespaces)) }
         }
-        let residual = kept.joined(separator: " ")
-        guard droppedAny, ComparisonTokens.tokens(residual).count >= 2 else { return nil }
-        return residual
+        return (kept.joined(separator: " "), droppedAny)
     }
 
     nonisolated static let sentenceBleedContainment = 0.8
@@ -435,6 +470,16 @@ extension STTService {
         let unresolvedSystemFinal = context.systemSpeechActive ||
             context.systemFinalPending ||
             context.systemTranscribing
+        // A live speaker lane can be seconds behind the local mic. Its words
+        // decide whether the mic heard them, so a mic line that overlapped the
+        // speaker waits for them rather than being filed as "You" and pulled
+        // back when they land.
+        // Loudness does not exempt it: a loudspeaker's echo can read louder on
+        // the mic than the meeting's own audio does on the tap, and it was
+        // committed as "You" while the speaker's lane was still resuming.
+        if context.echoAwaitsSpeakerText {
+            return context.elapsed < AppConfig.speakerAttributionOverlapWindow
+        }
         if context.textDistinctFromSpeaker {
             // Words the speaker never said are the candidate's, so there is
             // nothing to wait for unless the speaker was talking over them and

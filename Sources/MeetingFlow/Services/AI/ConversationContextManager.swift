@@ -77,12 +77,23 @@ public final class ConversationContextManager: ObservableObject {
     /// commit, and the commits themselves this close together.
     nonisolated static let continuationWindow: TimeInterval = 1.5
     nonisolated static let continuationCommitGap: TimeInterval = 4
+    /// Soniox's speaker label is unreliable sentence to sentence: Google
+    /// Translate reading "What's your name? And where are you from?" came back
+    /// as two voices about half the time, so the second question was answered
+    /// on its own. A question that follows a question this closely, on the
+    /// provider's clock, joins it whatever its label. A reply ("Yes.") from
+    /// another voice still stands alone.
+    nonisolated static let voiceChangeJoinPause: TimeInterval = 1.0
     /// Keeps one long monologue from becoming a single unreadable bubble.
     nonisolated static let continuationWordLimit = 120
     /// The human turn added last and when. Not `history.last`: history is in
     /// spoken order, so the answer to a fragment sorts after a continuation
     /// that began before that answer arrived.
-    private var lastHumanTurn: (id: UUID, addedAt: Date)?
+    ///
+    /// Kept per speaker: the candidate's long line, begun before the speaker's
+    /// question and committed between its two halves, made the second half
+    /// look like a new turn and it was answered on its own.
+    private var lastHumanTurn: [SpeakerLabel: (id: UUID, addedAt: Date)] = [:]
 
     // MARK: - Public API
 
@@ -95,17 +106,24 @@ public final class ConversationContextManager: ObservableObject {
     public func addTurn(_ incoming: ConversationTurn, now: Date = Date()) -> ConversationTurn {
         var turn = incoming
         assignVoiceNumber(to: &turn)
-        if let last = lastHumanTurn,
+        if let last = lastHumanTurn[turn.speaker],
            let index = history.lastIndex(where: { $0.id == last.id }),
+           !Self.someoneElseSpokeSince(history[index], in: history),
            let continued = Self.continuedTurn(previous: history[index], incoming: turn,
                                               previousAddedAt: last.addedAt, now: now) {
             history[index] = continued
-            lastHumanTurn = (continued.id, now)
+            lastHumanTurn[turn.speaker] = (continued.id, now)
             recalculateTokenEstimate()
             invalidatePromptCache()
             AppLogger.ai.info("Context: continued previous turn (+\(SpokenWordCount.count(turn.text), privacy: .public) words)")
             return continued
         }
+        #if DEBUG
+        if let last = lastHumanTurn[turn.speaker], turn.speaker == .interviewer,
+           let previous = history.first(where: { $0.id == last.id }), previous.speaker == .interviewer {
+            AppLogger.ai.info("Context: new turn, not a continuation — voice \(previous.speakerIdentityID == turn.speakerIdentityID ? "same" : "changed", privacy: .public) source \(previous.transcriptSource == turn.transcriptSource ? "same" : "changed", privacy: .public) pause=\(turn.pauseBefore.map { String(format: "%.2f", $0) } ?? "-", privacy: .public) sinceCommit=\(String(format: "%.2f", now.timeIntervalSince(last.addedAt)), privacy: .public)")
+        }
+        #endif
         let stored: ConversationTurn
         switch resolveIncomingTurn(turn) {
         case .append(let turn):
@@ -120,7 +138,7 @@ public final class ConversationContextManager: ObservableObject {
             return turn
         }
         if stored.speaker == .candidate || stored.speaker == .interviewer {
-            lastHumanTurn = (stored.id, now)
+            lastHumanTurn[stored.speaker] = (stored.id, now)
         }
 
         // Update detected language if a new one is seen with confidence
@@ -185,7 +203,7 @@ public final class ConversationContextManager: ObservableObject {
     /// Clear all conversation history (new session).
     public func clear() {
         voiceNumbers.removeAll()
-        lastHumanTurn = nil
+        lastHumanTurn.removeAll()
         LiveMeetingNotesService.shared.reset()
         history.removeAll()
         pinnedTurnIDs.removeAll()
@@ -200,7 +218,7 @@ public final class ConversationContextManager: ObservableObject {
     /// Restore conversation history from a snapshot (undo support).
     public func restoreHistory(_ turns: [ConversationTurn]) {
         history = turns
-        lastHumanTurn = nil
+        lastHumanTurn.removeAll()
         voiceNumbers.removeAll()
         for turn in turns {
             if let voice = turn.speakerIdentityID {
@@ -476,6 +494,33 @@ public final class ConversationContextManager: ObservableObject {
     /// its own. Only the streamed lanes qualify: a `.microphone` turn may still
     /// be reclaimed wholesale as speaker bleed, which would carry anything
     /// merged into it off with it.
+    /// The turn a new line from `speaker` would continue, and when it was
+    /// added, or nil when someone else has spoken since. The transcript draws
+    /// the continuing words inside that turn's bubble while they are spoken.
+    public func continuableTurn(for speaker: SpeakerLabel) -> (id: UUID, addedAt: Date)? {
+        guard let last = lastHumanTurn[speaker],
+              let turn = history.last(where: { $0.id == last.id }),
+              !Self.someoneElseSpokeSince(turn, in: history) else { return nil }
+        return last
+    }
+
+    /// Remove an answer the AI gave to half a question, once the whole
+    /// question has been answered.
+    public func removeAnswer(id: UUID) {
+        guard let index = history.firstIndex(where: { $0.id == id && $0.speaker == .ai }) else { return }
+        history.remove(at: index)
+        recalculateTokenEstimate()
+        invalidatePromptCache()
+    }
+
+    /// Another person began speaking after `turn` began: what follows it
+    /// answers them, not it.
+    nonisolated static func someoneElseSpokeSince(_ turn: ConversationTurn, in history: [ConversationTurn]) -> Bool {
+        history.contains {
+            $0.speaker != turn.speaker && $0.speaker != .ai && $0.timestamp > turn.timestamp
+        }
+    }
+
     nonisolated static func continuedTurn(
         previous: ConversationTurn,
         incoming: ConversationTurn,
@@ -486,8 +531,13 @@ public final class ConversationContextManager: ObservableObject {
               previous.speaker == incoming.speaker,
               previous.speaker == .interviewer || previous.speaker == .candidate,
               previous.transcriptSource == incoming.transcriptSource,
-              incoming.transcriptSource == .systemAudio || incoming.transcriptSource == .microphoneOnly,
-              previous.speakerIdentityID == incoming.speakerIdentityID else { return nil }
+              incoming.transcriptSource == .systemAudio || incoming.transcriptSource == .microphoneOnly
+        else { return nil }
+        if previous.speakerIdentityID != incoming.speakerIdentityID {
+            guard let pause = incoming.pauseBefore, pause <= voiceChangeJoinPause,
+                  QuestionClassifier.shared.analyze(previous.text).intent == .question,
+                  QuestionClassifier.shared.analyze(incoming.text).intent == .question else { return nil }
+        }
         if let pause = incoming.pauseBefore {
             guard pause <= continuationPause else { return nil }
         } else {

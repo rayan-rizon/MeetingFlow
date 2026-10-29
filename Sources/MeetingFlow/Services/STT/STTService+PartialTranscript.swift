@@ -6,6 +6,7 @@ extension STTService {
             setMicrophonePartialTranscript(text)
         } else {
             speakerPartialTranscript = text
+            if !text.isEmpty { lastSpeakerTextAt = Date() }
         }
 
         reconcileCandidateLiveTranscriptSuppression()

@@ -507,7 +507,8 @@ struct DebugURLActions {
         DebugAudioReplay.shared.run(
             DebugAudioReplay.parse(url),
             startMeeting: !stt.isListening,
-            micFloor: DebugAudioReplay.micNoiseFloor(url)
+            micFloor: DebugAudioReplay.micNoiseFloor(url),
+            echo: DebugAudioReplay.speakerEcho(url)
         )
     }
 

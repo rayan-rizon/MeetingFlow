@@ -432,4 +432,50 @@ final class LiveTranscriptStreamingTests: XCTestCase {
     //
     // The trade-off is deliberate: scrolling up mid-meeting will be overridden by
     // the next incoming line. Reading back is what search and pinning are for.
+
+    @MainActor
+    func testContinuationCommitRetiresTheLiveRow() {
+        let presence = LiveTranscriptPresence()
+        let startedAt = Date()
+        presence.update(.speaker, hasActivity: true, text: "And where are you from",
+                        turnStartedAt: startedAt, usesStreamingHypothesis: true)
+        // The fragment was merged into the turn before it.
+        let merged = "What's your name? And where are you from?"
+        XCTAssertTrue(presence.isShowing(.speaker, committedText: merged, committedAt: startedAt.addingTimeInterval(-1)))
+        presence.commit(.speaker, committedText: merged)
+        XCTAssertFalse(presence.speaker.isVisible)
+    }
+
+    @MainActor
+    func testUnrelatedCommitKeepsTheLiveRow() {
+        let presence = LiveTranscriptPresence()
+        let startedAt = Date()
+        presence.update(.speaker, hasActivity: true, text: "Tell me about your last project",
+                        turnStartedAt: startedAt, usesStreamingHypothesis: true)
+        presence.commit(.speaker, committedText: "What's your name? And where are you from?")
+        XCTAssertTrue(presence.speaker.isVisible)
+    }
+
+    @MainActor
+    func testRewrittenFinalStillRetiresTheLiveRowItStartedWith() {
+        let presence = LiveTranscriptPresence()
+        let startedAt = Date()
+        presence.update(.candidate, hasActivity: true, text: "So basically I led the migration",
+                        turnStartedAt: startedAt, usesStreamingHypothesis: true)
+        // Whisper's final rewrote the opening; the turn started at the same moment.
+        let final = "Basically, I led a migration of our payments service."
+        XCTAssertTrue(presence.isShowing(.candidate, committedText: final, committedAt: startedAt.addingTimeInterval(0.2)))
+        presence.commit(.candidate, committedText: final, committedAt: startedAt.addingTimeInterval(0.2))
+        XCTAssertFalse(presence.candidate.isVisible)
+    }
+
+    @MainActor
+    func testEarlierTurnDoesNotRetireANewLiveRow() {
+        let presence = LiveTranscriptPresence()
+        let startedAt = Date()
+        presence.update(.candidate, hasActivity: true, text: "And then we moved to Kafka",
+                        turnStartedAt: startedAt, usesStreamingHypothesis: true)
+        presence.commit(.candidate, committedText: "Yes, I can hear you.", committedAt: startedAt.addingTimeInterval(-6))
+        XCTAssertTrue(presence.candidate.isVisible)
+    }
 }

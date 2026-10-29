@@ -55,6 +55,17 @@ final class DebugAudioReplay {
             .first { $0.name == "micfloor" }?.value.flatMap(Float.init) ?? 0
     }
 
+    /// `echo=GAIN|DELAY` copies the whole speaker timeline onto the microphone,
+    /// as a loudspeaker playing the meeting into the room does: the same audio,
+    /// quieter and a little late, not a second voice reading the same words.
+    static func speakerEcho(_ url: URL) -> (gain: Float, delay: Double)? {
+        guard let value = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+            .first(where: { $0.name == "echo" })?.value else { return nil }
+        let parts = value.split(separator: "|").compactMap { Double($0) }
+        guard let gain = parts.first else { return nil }
+        return (Float(gain), parts.count > 1 ? parts[1] : 0.05)
+    }
+
     /// Low-passed noise: its zero-crossing rate sits in the detector's speech
     /// band, as a fan or a hiss picked up by a hot mic does.
     private static func roomNoise(count: Int, rms: Float) -> [Float] {
@@ -69,7 +80,12 @@ final class DebugAudioReplay {
         return noise
     }
 
-    func run(_ lines: [Line], startMeeting: Bool = false, micFloor: Float = 0) {
+    func run(
+        _ lines: [Line],
+        startMeeting: Bool = false,
+        micFloor: Float = 0,
+        echo: (gain: Float, delay: Double)? = nil
+    ) {
         task?.cancel()
         task = Task { [weak self] in
             guard let self else { return }
@@ -87,6 +103,10 @@ final class DebugAudioReplay {
                 let rms = STTService.computeRMS(.init(samples: samples))
                 AppLogger.stt.notice("🧪 replay rms=\(rms * line.gain, privacy: .public) peak=\((samples.map(abs).max() ?? 0) * line.gain, privacy: .public)")
                 AppLogger.stt.notice("🧪 replay line \(line.isMic ? "MIC" : "SYS", privacy: .public) @\(line.start, privacy: .public)s ×\(line.gain, privacy: .public) \(String(format: "%.2f", Double(samples.count) / AppConfig.audioSampleRate), privacy: .public)s: \(line.text, privacy: .public)")
+            }
+            if let echo {
+                Self.mix(sys, gain: echo.gain, at: Int(echo.delay * AppConfig.audioSampleRate), into: &mic)
+                AppLogger.stt.notice("🧪 replay speaker echo on mic ×\(echo.gain, privacy: .public) +\(echo.delay, privacy: .public)s")
             }
             let tail = Int(8 * AppConfig.audioSampleRate)
             let total = max(mic.count, sys.count) + tail

@@ -80,8 +80,10 @@ struct StreamingResponseView: View {
                             )
                             .transition(.identity)
                         } else if let response = displayedResponse {
-                            FormattedResponseText(text: response.text, fontSize: fontSize,
-                                                  highlightsKeyLines: highlightKeyLines)
+                            KeyLineSettle(text: response.text, fontSize: fontSize,
+                                          highlightsKeyLines: highlightKeyLines,
+                                          settles: browsedResponse == nil && !reduceMotion)
+                                .id(response.id)
                                 .transition(.identity)
                         }
                     }
@@ -104,5 +106,34 @@ struct StreamingResponseView: View {
         .padding(.bottom, 12)
         .opacity(isVisible ? 1 : 0)
         .animation(OverlayMotion.surface(), value: isVisible)
+    }
+}
+
+
+/// A finished answer, tinted to show its key lines. The tint used to land in
+/// one frame the moment streaming ended, which read as a flicker over text the
+/// user was already reading. It eases in: an untinted copy on top fades out.
+/// Only colour differs between the two, so nothing moves.
+private struct KeyLineSettle: View {
+    let text: String
+    let fontSize: CGFloat
+    let highlightsKeyLines: Bool
+    let settles: Bool
+
+    @State private var settled = false
+
+    var body: some View {
+        FormattedResponseText(text: text, fontSize: fontSize, highlightsKeyLines: highlightsKeyLines)
+            .overlay(alignment: .topLeading) {
+                if highlightsKeyLines && settles && !settled {
+                    FormattedResponseText(text: text, fontSize: fontSize, highlightsKeyLines: false)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+            }
+            .onAppear {
+                guard settles, !settled else { return }
+                withAnimation(.easeOut(duration: 0.3).delay(0.15)) { settled = true }
+            }
     }
 }

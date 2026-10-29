@@ -33,8 +33,26 @@ final class LiveTranscriptPresence: ObservableObject {
         var startedAt: Date = .distantPast
     }
 
-    @Published private(set) var speaker = Lane()
-    @Published private(set) var candidate = Lane()
+    @Published private(set) var speaker = Lane() {
+        didSet { logChange(.speaker, from: oldValue, to: speaker) }
+    }
+    @Published private(set) var candidate = Lane() {
+        didSet { logChange(.candidate, from: oldValue, to: candidate) }
+    }
+
+    /// What the live rows show, for `log stream` checks of the overlay
+    /// (DEBUG only; the overlay cannot be screenshotted in stealth).
+    private func logChange(_ lane: SpeakerLane, from old: Lane, to new: Lane) {
+        #if DEBUG
+        guard old.isVisible != new.isVisible || old.text != new.text else { return }
+        let name = lane == .speaker ? "SPEAKER" : "YOU"
+        if new.isVisible {
+            AppLogger.ui.info("🪟 LIVE \(name, privacy: .public): \(new.text, privacy: .public)")
+        } else {
+            AppLogger.ui.info("🪟 LIVE \(name, privacy: .public) hidden")
+        }
+        #endif
+    }
 
     private var speakerHideTask: Task<Void, Never>?
     private var candidateHideTask: Task<Void, Never>?
@@ -106,15 +124,28 @@ final class LiveTranscriptPresence: ObservableObject {
     /// committed turn for *both* lanes whenever history changes, so a commit on
     /// one lane would otherwise start retiring the other lane's still-active
     /// bubble. Only `update` retires a lane that has not been handed off.
-    func commit(_ lane: SpeakerLane, committedText: String) {
+    func commit(_ lane: SpeakerLane, committedText: String, committedAt: Date? = nil) {
         let committed = committedText.trimmingCharacters(in: .whitespacesAndNewlines)
         let current = self[lane]
         let candidates = [current.text, current.rawText].filter { !$0.isEmpty }
         guard !committed.isEmpty, !candidates.isEmpty else { return }
 
-        if candidates.contains(where: { representsSameTurn(committed: committed, live: $0) }) {
+        if Self.startedTogether(current, committedAt: committedAt)
+            || candidates.contains(where: { representsSameTurn(committed: committed, live: $0) }) {
             hideNow(lane)
         }
+    }
+
+    /// The committed turn began when the live row did: both carry the lane's
+    /// turn start, so it is the same turn whatever words the final settled on.
+    /// Matching words alone missed a final that rewrote the opening ("So
+    /// basically I…" became "Basically, I…"), and the live row stayed beside
+    /// its own committed bubble until the lane went quiet: two bubbles, then one.
+    nonisolated static let sameStartTolerance: TimeInterval = 0.75
+
+    private static func startedTogether(_ lane: Lane, committedAt: Date?) -> Bool {
+        guard lane.isVisible, let committedAt else { return false }
+        return abs(committedAt.timeIntervalSince(lane.startedAt)) <= sameStartTolerance
     }
 
     /// Whether a committed turn is the finalised form of the line `lane` is
@@ -129,6 +160,7 @@ final class LiveTranscriptPresence: ObservableObject {
               committedAt >= current.startedAt.addingTimeInterval(-3) else { return false }
         let committed = committedText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !committed.isEmpty else { return false }
+        if Self.startedTogether(current, committedAt: committedAt) { return true }
         return [current.text, current.rawText]
             .filter { !$0.isEmpty }
             .contains { representsSameTurn(committed: committed, live: $0) }
@@ -146,10 +178,21 @@ final class LiveTranscriptPresence: ObservableObject {
             return committed == live || committed.hasPrefix(live) || committed.hasSuffix(live)
         }
 
-        let sharedPrefix = zip(committedWords, liveWords).prefix { $0 == $1 }.count
         let overlap = Set(committedWords).intersection(Set(liveWords)).count
         let shorterCount = min(committedWords.count, liveWords.count)
-        return sharedPrefix >= 3 && Double(overlap) / Double(shorterCount) >= 0.65
+        return Self.liveOpening(liveWords, appearsIn: committedWords)
+            && Double(overlap) / Double(shorterCount) >= 0.65
+    }
+
+    /// The live line's first three words, wherever they fall in the committed
+    /// line. Not only at its start: a fragment that continues the previous
+    /// turn ("And where are you from" after "What's your name?") is committed
+    /// as the end of that turn, and the live row, waiting for a prefix match,
+    /// stayed on the speaker side under LISTENING after the speech had ended.
+    nonisolated static func liveOpening(_ live: [String], appearsIn committed: [String]) -> Bool {
+        let opening = Array(live.prefix(3))
+        guard opening.count == 3, committed.count >= 3 else { return false }
+        return (0...(committed.count - 3)).contains { Array(committed[$0..<($0 + 3)]) == opening }
     }
 
     private func normalizedWords(_ text: String) -> [String] {

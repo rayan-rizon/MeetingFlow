@@ -50,6 +50,40 @@ final class TurnContinuationTests: XCTestCase {
             previousAddedAt: committedAt, now: committedAt.addingTimeInterval(2)))
     }
 
+    func testFollowUpQuestionJoinsDespiteAVoiceFlip() {
+        // Soniox labelled the second half of one reading as another voice.
+        let previous = turn("What's your name?", at: -1)
+        let continued = ConversationContextManager.continuedTurn(
+            previous: previous, incoming: turn("And where are you from?", at: 0.5, voice: "soniox:2", pause: 0.66),
+            previousAddedAt: committedAt, now: committedAt.addingTimeInterval(1))
+        XCTAssertEqual(continued?.text, "What's your name? And where are you from?")
+        XCTAssertEqual(continued?.speakerIdentityID, "soniox:1")
+        // Not after a longer pause, nor without a provider clock to measure it.
+        XCTAssertNil(ConversationContextManager.continuedTurn(
+            previous: previous, incoming: turn("And where are you from?", at: 0.5, voice: "soniox:2", pause: 1.3),
+            previousAddedAt: committedAt, now: committedAt.addingTimeInterval(1)))
+        XCTAssertNil(ConversationContextManager.continuedTurn(
+            previous: previous, incoming: turn("And where are you from?", at: 0.5, voice: "soniox:2"),
+            previousAddedAt: committedAt, now: committedAt.addingTimeInterval(1)))
+        // A reply from another voice is its own turn, however quick.
+        XCTAssertNil(ConversationContextManager.continuedTurn(
+            previous: previous, incoming: turn("Yes, it's Rayan.", at: 0.5, voice: "soniox:2", pause: 0.3),
+            previousAddedAt: committedAt, now: committedAt.addingTimeInterval(1)))
+    }
+
+    func testCandidateLineBegunEarlierDoesNotSplitTheQuestion() {
+        let question = turn("What's your name?", at: -1)
+        // Begun before the question, committed between its halves.
+        let earlier = turn("We were talking about the launch.", at: -20, speaker: .candidate, source: .microphone, voice: nil)
+        XCTAssertFalse(ConversationContextManager.someoneElseSpokeSince(question, in: [earlier, question]))
+        // Begun after it: the next words answer the candidate.
+        let reply = turn("Rayan.", at: -0.5, speaker: .candidate, source: .microphone, voice: nil)
+        XCTAssertTrue(ConversationContextManager.someoneElseSpokeSince(question, in: [question, reply]))
+        let answer = ConversationTurn(speaker: .ai, text: "I'm «your name».",
+                                      timestamp: committedAt, confidence: 1, transcriptSource: .systemAudio)
+        XCTAssertFalse(ConversationContextManager.someoneElseSpokeSince(question, in: [question, answer]))
+    }
+
     func testMicrophoneTurnsBesideSystemAudioNeverJoin() {
         // `.microphone` turns can still be reclaimed whole as speaker bleed.
         XCTAssertNil(ConversationContextManager.continuedTurn(
@@ -125,5 +159,59 @@ final class TurnContinuationTests: XCTestCase {
                        "Tell me about yourself.")
         XCTAssertEqual(ConversationContextManager.joinedContinuation("I said no.", "Really, no."),
                        "I said no. Really, no.")
+    }
+}
+
+final class ContinuedAnswerTests: XCTestCase {
+    func testAnswerToTheContinuedTurnReplacesTheHalfAnswer() {
+        let turnID = UUID(), half = UUID()
+        let last = (turnID: turnID, turnText: "What's your name?", responseID: half)
+        XCTAssertEqual(ResponseManager.supersededAnswer(
+            lastDelivered: last, turnID: turnID, turnText: "What's your name? And where are you from?"), half)
+        // The same line answered again (regenerate) keeps its earlier answer.
+        XCTAssertNil(ResponseManager.supersededAnswer(
+            lastDelivered: last, turnID: turnID, turnText: "What's your name?"))
+        // Another question never replaces an earlier answer.
+        XCTAssertNil(ResponseManager.supersededAnswer(
+            lastDelivered: last, turnID: UUID(), turnText: "Why this company?"))
+        XCTAssertNil(ResponseManager.supersededAnswer(lastDelivered: nil, turnID: turnID, turnText: "x"))
+    }
+
+    @MainActor
+    func testRemovingTheHalfAnswerLeavesTheQuestion() {
+        let context = ConversationContextManager.shared
+        context.clear()
+        let question = ConversationTurn(speaker: .interviewer, text: "What's your name?", confidence: 0.9,
+                                        transcriptSource: .systemAudio)
+        context.addTurn(question)
+        let answer = ConversationTurn(id: UUID(), speaker: .ai, text: "I'm «your name».", confidence: 0.9)
+        context.addTurn(answer)
+        context.removeAnswer(id: answer.id)
+        // Only an AI answer can be removed this way.
+        context.removeAnswer(id: question.id)
+        XCTAssertEqual(context.history.map(\.text), ["What's your name?"])
+        context.clear()
+    }
+}
+
+final class ContinuationHoldTests: XCTestCase {
+    private func decide(words: Bool = false, sound: Bool = false, at elapsed: TimeInterval) -> ResponseManager.ContinuationHold {
+        ResponseManager.continuationHoldDecision(newWords: words, soundSinceCommit: sound, elapsed: elapsed)
+    }
+
+    func testAQuestionOnItsOwnWaitsOnlyTheGrace() {
+        XCTAssertEqual(decide(at: 0.2), .wait)
+        XCTAssertEqual(decide(at: ResponseManager.continuationGrace), .answer)
+    }
+
+    func testNextSentenceHoldsTheAnswer() {
+        XCTAssertEqual(decide(sound: true, at: 0.9), .wait)
+        XCTAssertEqual(decide(words: true, sound: true, at: 2.5), .wait)
+        // A long monologue does not hold the answer forever.
+        XCTAssertEqual(decide(words: true, at: ResponseManager.continuationHoldLimit), .answer)
+    }
+
+    func testSoundWithoutWordsIsNotSpeech() {
+        XCTAssertEqual(decide(sound: true, at: ResponseManager.continuationWordsDeadline), .answer)
     }
 }

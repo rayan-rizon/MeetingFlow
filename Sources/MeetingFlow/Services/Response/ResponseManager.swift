@@ -153,6 +153,8 @@ public final class ResponseManager: ObservableObject {
     private var speculativePolicyKey: String?
     /// Latency trace only: when the last interviewer turn reached this manager.
     private var lastTurnCommittedAt: Date?
+    /// A committed question whose answer is waiting for the speaker to finish.
+    private var heldTurnID: UUID?
     private var alternativesRequestID: Int = 0
     public private(set) var inputTokensThisSession  = 0
     public private(set) var outputTokensThisSession = 0
@@ -913,6 +915,7 @@ public final class ResponseManager: ObservableObject {
             return
         }
         let words = SpokenWordCount.count(turn.text)
+        let committedAt = lastTurnCommittedAt ?? Date()
         // "Everything they say" answers without asking the question router.
         let explicitlyRequested = requested || ReplyModePolicy.bypassesRouting(
             mode, speaker: turn.speaker, source: turn.transcriptSource, words: words)
@@ -928,7 +931,19 @@ public final class ResponseManager: ObservableObject {
 
         let decision: LiveTurnDecision
         let analysis: TurnIntentAnalysis
-        if explicitlyRequested {
+        // A continuation of the turn being answered ("What's your name?" +
+        // "And where are you from?") is still that question. Asking the router
+        // again cost 1–6s while the answer to the first half kept streaming,
+        // and it judged the longer text against that half-answer.
+        let continuesAnsweredTurn = !explicitlyRequested
+            && (latestInterviewerTurn?.id == turn.id && latestInterviewerTurn?.text != turn.text
+                || heldTurnID == turn.id)
+        if continuesAnsweredTurn, heldTurnID == turn.id { heldTurnID = nil }
+        if continuesAnsweredTurn {
+            analysis = QuestionClassifier.shared.analyze(turn.text)
+            decision = LiveTurnDecision(route: .answer, confidence: 1, category: analysis.category,
+                categoryConfidence: 1, model: "continuation")
+        } else if explicitlyRequested {
             analysis = QuestionClassifier.shared.analyze(turn.text)
             decision = LiveTurnDecision(route: .answer, confidence: 1, category: analysis.category,
                 categoryConfidence: 1, model: "user-request")
@@ -960,6 +975,10 @@ public final class ResponseManager: ObservableObject {
             return
         }
         skippedReplyNotice = nil
+        if !explicitlyRequested, !continuesAnsweredTurn, turn.transcriptSource == .systemAudio,
+           await holdWhileSpeakerContinues(turn, committedAt: committedAt) {
+            return
+        }
         let routedTurn = LiveTurnRoutingPolicy.routedTurn(turn, decision: decision)
 
         generationTask?.cancel()
@@ -2251,7 +2270,15 @@ public final class ResponseManager: ObservableObject {
         streamingText = deliveredPreviewText
 
         currentResponse = response
+        let superseded = focusedTask ? nil : Self.supersededAnswer(
+            lastDelivered: lastDelivered, turnID: turn.id, turnText: turn.text)
+        if let superseded {
+            responseHistory.removeAll { $0.id == superseded }
+            context.removeAnswer(id: superseded)
+            AppLogger.ai.info("Answer to the continued turn replaced its half-answer")
+        }
         appendResponseToHistory(response)
+        if !focusedTask { lastDelivered = (turn.id, turn.text, response.id) }
         isGenerating = false
         streamingQuestionText = nil
 
@@ -2262,7 +2289,7 @@ public final class ResponseManager: ObservableObject {
         clearStreamingTask = nil
         streamingText = ""
         selectedAlternativeIndex = 0
-        if !focusedTask { questionsAnswered += 1 }
+        if !focusedTask, superseded == nil { questionsAnswered += 1 }
         updateCostEstimate()
 
         // Register the AI response in conversation history so follow-up anchor
@@ -2870,6 +2897,7 @@ public final class ResponseManager: ObservableObject {
         lastErrorMessage = nil
         currentResponse = nil
         responseHistory.removeAll()
+        lastDelivered = nil
         streamingText = ""
         resetAlternatives()
         isGenerating = false
@@ -2939,6 +2967,82 @@ public final class ResponseManager: ObservableObject {
     /// Bounds the SwiftUI-published display history. ConversationContext remains
     /// the canonical meeting transcript used for saved reports.
     private static let responseHistoryLimit = 200
+
+    /// The speaker's live lane ends a turn at a question mark after a 0.6s
+    /// pause, so "What's your name? And where are you from?" commits as two
+    /// turns. Answering the first at once paid for an answer that the second
+    /// replaced a second later. If they are already talking again, wait for the
+    /// rest: the continuation joins this turn and is answered once.
+    ///
+    /// A question asked on its own waits only `continuationGrace` for the next
+    /// sentence to start. Returns true when the turn was continued (its answer
+    /// now belongs to the longer turn) or the generation was superseded.
+    nonisolated static let continuationGrace: TimeInterval = 0.6
+    /// Sound without words by then is not speech (music, a cough).
+    nonisolated static let continuationWordsDeadline: TimeInterval = 1.2
+    nonisolated static let continuationHoldLimit: TimeInterval = 4
+
+    private func holdWhileSpeakerContinues(_ turn: ConversationTurn, committedAt: Date) async -> Bool {
+        let stt = STTService.shared
+        heldTurnID = turn.id
+        var loggedHold = false
+        while !Task.isCancelled {
+            // Left set: the continuation's own call reads it to answer at once.
+            if context.history.first(where: { $0.id == turn.id })?.text != turn.text {
+                AppLogger.ai.info("Answer held: the question continued and is answered whole")
+                return true
+            }
+            let words = stt.speakerHasNewWords
+            let sound = stt.speakerSoundedAfter(committedAt)
+            if (words || sound), !loggedHold {
+                loggedHold = true
+                AppLogger.ai.info("Answer held: the speaker is still talking")
+            }
+            switch Self.continuationHoldDecision(
+                newWords: words, soundSinceCommit: sound,
+                elapsed: Date().timeIntervalSince(committedAt)
+            ) {
+            case .wait: break
+            case .answer:
+                if heldTurnID == turn.id { heldTurnID = nil }
+                return false
+            }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return true
+    }
+
+    enum ContinuationHold: Equatable { case wait, answer }
+
+    nonisolated static func continuationHoldDecision(
+        newWords: Bool,
+        soundSinceCommit: Bool,
+        elapsed: TimeInterval
+    ) -> ContinuationHold {
+        if elapsed >= continuationHoldLimit { return .answer }
+        // Words on the lane: the next sentence is coming. It joins this turn,
+        // or commits as one of its own (and the words clear).
+        if newWords { return .wait }
+        if soundSinceCommit { return elapsed < continuationWordsDeadline ? .wait : .answer }
+        return elapsed < continuationGrace ? .wait : .answer
+    }
+
+    /// The last answer delivered and the line it answered, as it read then.
+    private var lastDelivered: (turnID: UUID, turnText: String, responseID: UUID)?
+
+    /// The earlier answer this delivery replaces: the answer to the first half
+    /// of a turn that was since continued ("What's your name?" answered, then
+    /// "And where are you from?" joined it). Kept, it stood beside the full
+    /// answer as a second response in the pager and the earlier-answers list.
+    nonisolated static func supersededAnswer(
+        lastDelivered: (turnID: UUID, turnText: String, responseID: UUID)?,
+        turnID: UUID,
+        turnText: String
+    ) -> UUID? {
+        guard let lastDelivered, lastDelivered.turnID == turnID,
+              lastDelivered.turnText != turnText else { return nil }
+        return lastDelivered.responseID
+    }
 
     private func appendResponseToHistory(_ response: AIResponse) {
         responseHistory.append(response)
