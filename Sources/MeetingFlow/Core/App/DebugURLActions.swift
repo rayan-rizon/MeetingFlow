@@ -54,6 +54,7 @@ struct DebugURLActions {
             "/capture-pick": debugCapturePick,
             "/capture-state": debugCaptureState,
             "/capture-tab": debugCaptureTab,
+            "/vision-probe": debugVisionProbe,
             "/relay-stall": debugRelayStall,
             "/lane-fault": debugLaneFault,
             "/open-panel": debugOpenPanel,
@@ -476,6 +477,18 @@ struct DebugURLActions {
 
     private func debugCaptureState(_ request: DebugURLRequest) {
         ScreenCaptureViewModel.shared.debugLogState()
+    }
+
+    private func debugVisionProbe(_ request: DebugURLRequest) {
+        let items = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func value(_ name: String) -> String? { items.first(where: { $0.name == name })?.value }
+        let dims = value("dims")?.split(separator: ",").compactMap { Int($0) } ?? [1280, ScreenCaptureService.maxImageDimension]
+        let size = value("size")?.split(separator: "x").compactMap { Int($0) } ?? [2880, 1800]
+        let points = value("pt").flatMap(Double.init) ?? 11
+        Task {
+            await VisionResolutionProbe.run(dimensions: dims, width: size.first ?? 2880, height: size.last ?? 1800,
+                                            points: CGFloat(points))
+        }
     }
 
     private func debugCaptureTab(_ request: DebugURLRequest) {

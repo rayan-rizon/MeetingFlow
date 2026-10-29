@@ -549,8 +549,8 @@ public enum GeminiModel: String, CaseIterable, Sendable {
     /// Only the Premium plan may use it; the proxy serves GPT-6 Luna otherwise.
     public var isPremium: Bool { self == .claudeSonnet55 }
 
-    /// Reads screenshots itself. Screen capture with any other model runs on
-    /// GPT-6 Luna (the proxy enforces the same list).
+    /// Can read screenshots. Screens are read by `AppConfig.screenReaderModel`
+    /// unless Claude Sonnet is picked (the proxy enforces the same rule).
     public var readsImages: Bool {
         switch self {
         case .gpt6Luna, .claudeHaiku55, .claudeSonnet55: return true

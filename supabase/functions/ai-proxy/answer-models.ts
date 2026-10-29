@@ -140,8 +140,13 @@ export const ANSWER_MODEL_SPECS: Readonly<Record<string, AnswerModelSpec>> = {
  */
 export const ANSWER_MODELS: ReadonlySet<string> = new Set(Object.keys(ANSWER_MODEL_SPECS));
 
-/** Screen vision when the chosen model cannot read images. */
-export const VISION_MODEL = PRIMARY_ANSWER_MODEL;
+/**
+ * Screen vision for every model but Sonnet. Measured 2026-10-29 transcribing a
+ * full-screen 16-inch MacBook editor at 10pt (2048px): Claude Haiku 5.5 got
+ * 53/54 lines exact with 1 character wrong; GPT-6 Luna 47/54 with 11, and at
+ * 1280px Luna invented code. Same list price, ~7% more image tokens.
+ */
+export const VISION_MODEL = "anthropic/claude-haiku-5.5";
 
 export function answerModelSpec(model: string): AnswerModelSpec | undefined {
   return ANSWER_MODEL_SPECS[model];
@@ -161,11 +166,11 @@ export function outputTokenLimit(model: string, requested: number): number {
 /**
  * The model a plan is actually served. A premium model named by a plan that
  * does not include it (a downgrade mid-session, a stale picker) is answered by
- * the primary model and charged at its price, rather than refused: a refusal
+ * the primary model (vision: `VISION_MODEL`) and charged at its price, rather than refused: a refusal
  * would cost the user the answer, and the 4xx would not trigger a fallback.
  */
-export function modelForPlan(model: string, planId: string): string {
-  return answerModelSpec(model)?.premium && !PREMIUM_PLAN_IDS.has(planId) ? PRIMARY_ANSWER_MODEL : model;
+export function modelForPlan(model: string, planId: string, standIn: string = PRIMARY_ANSWER_MODEL): string {
+  return answerModelSpec(model)?.premium && !PREMIUM_PLAN_IDS.has(planId) ? standIn : model;
 }
 
 const LEGACY_ROUTES: Record<string, string> = {
@@ -186,14 +191,16 @@ export interface AnswerRoute {
  * Map a request onto a served route. Request types outside the answer family
  * (STT, decisions) pass through untouched. An answer request naming a model
  * this proxy does not serve is answered by the primary model; vision runs on
- * the named model when it reads images, otherwise on `VISION_MODEL`.
+ * the named premium model, otherwise on `VISION_MODEL`.
  */
 export function resolveAnswerRoute(requestType: string, model: string): AnswerRoute {
   const mappedType = LEGACY_ROUTES[requestType];
   const type = mappedType ?? requestType;
   const isAnswer = type === "openrouter_generate" || type === "openrouter_stream";
   if (type === "openrouter_vision") {
-    const servedModel = answerModelSpec(model)?.vision ? model : VISION_MODEL;
+    // Only Sonnet out-reads Haiku; every other pick (and every older client,
+    // which names GPT-6 Luna) reads screens on `VISION_MODEL`.
+    const servedModel = answerModelSpec(model)?.premium ? model : VISION_MODEL;
     return { requestType: type, model: servedModel, legacy: mappedType !== undefined || model !== servedModel };
   }
   if (!isAnswer) return { requestType: type, model, legacy: false };

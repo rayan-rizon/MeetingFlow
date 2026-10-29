@@ -154,7 +154,7 @@ public sealed class AreaCaptureService
                 }
             }
             images.ForEach(image => image.Dispose());
-            // The sheet is tall; squeezing it into the 1280px single-capture bound
+            // The sheet is tall; squeezing it into the single-capture bound
             // made four stacked shots unreadable, so only its width is bounded here.
             var jpeg = ScreenCaptureService.EncodeDownscaledJpeg(sheet, maxDimension: 4096);
             return jpeg.Length == 0 ? null : Convert.ToBase64String(jpeg);

@@ -22,8 +22,13 @@ public sealed class ScreenCaptureService
 
     private ScreenCaptureService() { }
 
-    private const int MaxImageDimension = 1280;
-    private const long JpegQuality = 60L;
+    // Captures are read for code, error text and small UI labels: at 1280px a
+    // high-DPI editor's code drops to ~7px glyphs and the model confuses l/1
+    // and O/0. 2048px keeps it legible (same as macOS); the proxy reserves and
+    // settles credits on the image's own pixel size. Image tokens follow pixels,
+    // not bytes, so quality 80 costs upload time only and keeps thin strokes.
+    private const int MaxImageDimension = 2048;
+    private const long JpegQuality = 80L;
     private const int GwlExstyle = -20;
     private const long WsExToolWindow = 0x00000080L;
     private const long WsExAppWindow = 0x00040000L;

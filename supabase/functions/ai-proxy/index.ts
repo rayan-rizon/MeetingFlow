@@ -1,5 +1,6 @@
 import { classifyProviderFailure, providerErrorMessage, providerFailureSummary } from "./provider-failure.ts";
 import { estimateTokensForText } from "./token-estimate.ts";
+import { estimateImageTokens } from "./image-tokens.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { IncompleteStreamError, createModeratedOpenRouterSSEStream } from "./openrouter-stream.ts";
@@ -12,6 +13,7 @@ import {
   reasoningParameter,
   PRIMARY_ANSWER_MODEL,
   resolveAnswerRoute,
+  VISION_MODEL,
 } from "./answer-models.ts";
 import { annotateResponseWithBudget } from "./response-budget.ts";
 import { DEVICE_ID_HEADER } from "../_shared/free-tier.ts";
@@ -525,11 +527,12 @@ function calculateReservationCredits(
   const inputEstimate = estimatedTextTokens(body);
   // Reserve for the floor a reasoning model is actually sent.
   const maxOutput = outputTokenLimit(requestedModel, resolveMaxOutputTokens(body));
-  // Vision tokens are added by the provider after image resizing, so the text
-  // estimate alone misses them. Reserve for a generous 1280px screenshot and
-  // settle to measured usage after the call.
+  // Vision tokens are added by the provider, so the text estimate alone misses
+  // them. Reserve for the image's own pixel size (2048px code captures count
+  // ~2.5x a 1280px one) and settle to measured usage after the call.
   if (VISION_REQUEST_TYPES.has(requestType)) {
-    return Math.max(5, creditsForTokens(requestedModel, inputEstimate + 1_600, maxOutput));
+    const imageTokens = estimateImageTokens(body?.image_base64);
+    return Math.max(5, creditsForTokens(requestedModel, inputEstimate + imageTokens, maxOutput));
   }
   return creditsForTokens(requestedModel, inputEstimate, maxOutput);
 }
@@ -1003,7 +1006,8 @@ Deno.serve(async (req: Request) => {
   const { plan, budget: requestBudget } = admission;
   // Premium models are served only to plans that include them; everyone else
   // gets the primary model at its price (see `modelForPlan`).
-  const planModel = modelForPlan(requestedModel, plan.planId);
+  const planModel = modelForPlan(requestedModel, plan.planId,
+    VISION_REQUEST_TYPES.has(requestType) ? VISION_MODEL : PRIMARY_ANSWER_MODEL);
   if (planModel !== requestedModel) {
     console.log(`model ${requestedModel} not on plan ${plan.planId}; serving ${planModel}`);
     requestedModel = planModel;

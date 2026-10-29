@@ -9,6 +9,7 @@ import {
   PRIMARY_ANSWER_MODEL,
   reasoningParameter,
   resolveAnswerRoute,
+  VISION_MODEL,
 } from "./answer-models.ts";
 
 const SELECTABLE = [
@@ -25,8 +26,8 @@ function testCurrentClientsPassThrough() {
     }
   }
   assert.deepEqual(
-    resolveAnswerRoute("openrouter_vision", PRIMARY_ANSWER_MODEL),
-    { requestType: "openrouter_vision", model: PRIMARY_ANSWER_MODEL, legacy: false },
+    resolveAnswerRoute("openrouter_vision", VISION_MODEL),
+    { requestType: "openrouter_vision", model: VISION_MODEL, legacy: false },
   );
 }
 
@@ -48,11 +49,11 @@ function testOlderClientsAreServedByTheCurrentModels() {
   });
   for (const [type, model] of [["gemini_vision", "gemini-2.5-flash-lite"], ["openai_vision", "gpt-5.6-luna"]]) {
     assert.deepEqual(resolveAnswerRoute(type, model), {
-      requestType: "openrouter_vision", model: PRIMARY_ANSWER_MODEL, legacy: true,
+      requestType: "openrouter_vision", model: VISION_MODEL, legacy: true,
     });
   }
   // Vision never runs on the text-only fallback.
-  assert.equal(resolveAnswerRoute("openrouter_vision", FALLBACK_ANSWER_MODEL).model, PRIMARY_ANSWER_MODEL);
+  assert.equal(resolveAnswerRoute("openrouter_vision", FALLBACK_ANSWER_MODEL).model, VISION_MODEL);
 }
 
 function testNonAnswerRoutesAreUntouched() {
@@ -66,14 +67,17 @@ function testNonAnswerRoutesAreUntouched() {
   assert.equal(ANSWER_MODELS.size, 6);
 }
 
-function testVisionRunsOnTheChosenModelWhenItReadsImages() {
-  for (const model of ["anthropic/claude-haiku-5.5", PREMIUM_ANSWER_MODEL]) {
-    assert.deepEqual(resolveAnswerRoute("openrouter_vision", model),
-      { requestType: "openrouter_vision", model, legacy: false });
+function testScreensAreReadByHaikuUnlessSonnetIsChosen() {
+  assert.equal(VISION_MODEL, "anthropic/claude-haiku-5.5");
+  assert.deepEqual(resolveAnswerRoute("openrouter_vision", PREMIUM_ANSWER_MODEL),
+    { requestType: "openrouter_vision", model: PREMIUM_ANSWER_MODEL, legacy: false });
+  // Installed clients name GPT-6 Luna for vision; they are read by Haiku too.
+  for (const model of [PRIMARY_ANSWER_MODEL, "deepseek/deepseek-v4.1-flash", "z-ai/glm-5.3-flash", "made/up"]) {
+    assert.equal(resolveAnswerRoute("openrouter_vision", model).model, VISION_MODEL);
   }
-  for (const model of ["deepseek/deepseek-v4.1-flash", "z-ai/glm-5.3-flash", "made/up"]) {
-    assert.equal(resolveAnswerRoute("openrouter_vision", model).model, PRIMARY_ANSWER_MODEL);
-  }
+  // A plan without Sonnet that still names it reads on Haiku, answers on Luna.
+  assert.equal(modelForPlan(PREMIUM_ANSWER_MODEL, "pro", VISION_MODEL), VISION_MODEL);
+  assert.equal(modelForPlan(PREMIUM_ANSWER_MODEL, "pro"), PRIMARY_ANSWER_MODEL);
 }
 
 function testPremiumModelsNeedThePremiumPlan() {
@@ -113,7 +117,7 @@ function testEveryModelHasAPriceCeiling() {
 testCurrentClientsPassThrough();
 testOlderClientsAreServedByTheCurrentModels();
 testNonAnswerRoutesAreUntouched();
-testVisionRunsOnTheChosenModelWhenItReadsImages();
+testScreensAreReadByHaikuUnlessSonnetIsChosen();
 testPremiumModelsNeedThePremiumPlan();
 testEveryModelHasAPriceCeiling();
 testReasoningIsOffUnlessTheEndpointRequiresIt();

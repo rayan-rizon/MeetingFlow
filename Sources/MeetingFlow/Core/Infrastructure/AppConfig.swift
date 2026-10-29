@@ -152,9 +152,14 @@ public enum AppConfig {
 
     // MARK: AI answer models
     /// Primary model for every text job — live answers, alternatives, follow-ups,
-    /// résumé parsing, reports — and for screen vision. Must match the Rust core
-    /// (`PRIMARY_GEMINI_MODEL`) and AppConfig.cs.
+    /// résumé parsing, reports. Must match the Rust core (`PRIMARY_GEMINI_MODEL`)
+    /// and AppConfig.cs.
     public static let primaryGeminiModel: GeminiModel = .gpt6Luna
+    /// Reads every screenshot unless the user picked Claude Sonnet. Measured
+    /// 2026-10-29 on a 16-inch MacBook editor at 10pt: Haiku 53/54 code lines
+    /// exact, GPT-6 Luna 47/54 (and Luna invented code at 1280px). Same list
+    /// price. Must match the proxy's `VISION_MODEL` and AppConfig.cs.
+    public static let screenReaderModel: GeminiModel = .claudeHaiku55
     /// Automatic fallback when the primary fails or stalls: another provider, so
     /// one provider's outage costs a retry rather than the answer.
     public static let fallbackGeminiModel: GeminiModel = .deepSeekV4Flash

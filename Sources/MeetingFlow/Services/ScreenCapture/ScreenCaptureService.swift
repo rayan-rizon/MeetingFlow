@@ -50,11 +50,17 @@ public final class ScreenCaptureService: ObservableObject {
     // `nonisolated` because the encoding path that reads them runs off the main
     // actor; they are immutable constants, so there is nothing to isolate.
 
-    /// Maximum uploaded image dimension for cost-effective Luna vision calls.
-    private nonisolated static let maxImageDimension: Int = 1280
+    /// Maximum uploaded image dimension. Captures are read for code, error
+    /// text and small UI labels: at 1280px a Retina editor's 12pt code shrinks
+    /// to ~7px glyphs and the model confuses `l`/`1` and `{`/`(`. 2048px keeps
+    /// it legible; the proxy reserves and settles credits on the image the
+    /// provider actually counted, so the larger image is billed for what it costs.
+    nonisolated static let maxImageDimension: Int = 2048
 
-    /// JPEG compression quality (0.0–1.0). 0.6 balances quality and size.
-    private nonisolated static let jpegQuality: CGFloat = 0.6
+    /// JPEG compression quality (0.0–1.0). Ringing at 0.6 smeared thin glyph
+    /// strokes; image tokens depend on pixel size, not bytes, so the higher
+    /// quality costs upload time only.
+    nonisolated static let jpegQuality: CGFloat = 0.8
 
     // MARK: - Image Processing
 
@@ -186,7 +192,7 @@ public final class ScreenCaptureService: ObservableObject {
             configuration.ignoreShadowsSingleWindow = false
             // Bound the raw allocation as well as the encoded upload. A 6K
             // desktop-independent window should not create a short-lived
-            // hundreds-of-megabytes bitmap before it is resized to 1280px.
+            // hundreds-of-megabytes bitmap before it is resized to the upload size.
             let requestedWidth = max(1, Int(window.frame.width * 2))
             let requestedHeight = max(1, Int(window.frame.height * 2))
             let rawScale = min(1.0, Double(Self.maxImageDimension) / Double(max(requestedWidth, requestedHeight)))

@@ -629,7 +629,7 @@ public actor GeminiAPIClient {
         // One vision route for every tier that has vision; the plan's vision
         // tier is still enforced server-side.
         let selected = await SubscriptionService.shared.selectedAnswerModel
-        let visionModel = selected.readsImages ? selected : AppConfig.primaryGeminiModel
+        let visionModel = selected.isPremium ? selected : AppConfig.screenReaderModel
         request.setValue("openrouter_vision", forHTTPHeaderField: "x-request-type")
         request.setValue(visionModel.rawValue, forHTTPHeaderField: "x-model")
         if let profileID = await Self.proxyCompatibleProfileIdentifier() {

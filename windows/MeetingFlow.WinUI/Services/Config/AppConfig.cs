@@ -189,6 +189,12 @@ public static class AppConfig
     public const string FallbackGeminiModel = "deepseek/deepseek-v4-flash-0731";
     /// <summary>User-selectable on every plan (2026-10-27).</summary>
     public const string ClaudeHaikuModel = "anthropic/claude-haiku-5.5";
+    /// <summary>
+    /// Reads every screenshot unless the user picked Claude Sonnet: on a dense
+    /// code screen Haiku got 53/54 lines exact, GPT-6 Luna 47/54, at the same
+    /// price (2026-10-29). Matches macOS <c>screenReaderModel</c> and the proxy.
+    /// </summary>
+    public const string ScreenReaderModel = ClaudeHaikuModel;
     /// <summary>User-selectable on every plan.</summary>
     public const string DeepSeekV41FlashModel = "deepseek/deepseek-v4.1-flash";
     /// <summary>User-selectable on every plan.</summary>
