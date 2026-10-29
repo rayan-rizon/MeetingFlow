@@ -1308,6 +1308,16 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    public bool StealthOnMeetingStart
+    {
+        get => AppPreferences.Shared.StealthOnMeetingStart;
+        set
+        {
+            AppPreferences.Shared.StealthOnMeetingStart = value;
+            OnPropertyChanged();
+        }
+    }
+
     public bool ClickThrough
     {
         get => AppPreferences.Shared.ClickThrough;

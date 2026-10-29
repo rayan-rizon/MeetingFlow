@@ -1308,6 +1308,19 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
+                                    <TextBlock Text="Turn On When a Meeting Starts" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Switches Stealth Mode back on at the start of every meeting, even if you turned it off." TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextMuted}"/>
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.StealthOnMeetingStart, Mode=TwoWay}"
+                                    AutomationProperties.Name="Turn on Stealth Mode when a meeting starts"
+                                              OnContent="" OffContent="" MinWidth="0"/>
+                            </Grid>
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Spacing="2">
                                     <TextBlock Text="Click-Through" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
                                     <TextBlock Text="Clicks pass through the overlay. Toggle with Ctrl+Alt+P." FontSize="12" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>

@@ -59,23 +59,68 @@ public final class ConversationContextManager: ObservableObject {
     // devices/cloud STT, so the history repair must not use a narrower policy.
     private let crossSpeakerDeduplicationWindow: TimeInterval = 8.0
 
+    /// A cloud lane ends a turn at its own pause rule, and Soniox punctuates
+    /// fragments as finished sentences: "Recently?" / "The Jamuna River?" /
+    /// "…Have you visited." arrived as three turns, each answered on its own.
+    /// The first fragment still commits (and starts its answer) at once; speech
+    /// from the same voice after a short pause joins it, and the answer restarts
+    /// on the whole utterance.
+    ///
+    /// The pause is read from the provider's audio clock when the lane reports
+    /// it. Local onsets are clamped to the previous commit, so on a lane running
+    /// ten seconds behind every turn looked like it resumed at once, and
+    /// separate questions merged. Soniox word times are coarse: a 0.6s gap
+    /// between "Recently?" and "The Jamuna River?" measured 1.32s there and
+    /// 0.51s on Nova; separate questions measured 5s and more on both.
+    nonisolated static let continuationPause: TimeInterval = 1.5
+    /// Without a provider clock: the onset must fall this close to the previous
+    /// commit, and the commits themselves this close together.
+    nonisolated static let continuationWindow: TimeInterval = 1.5
+    nonisolated static let continuationCommitGap: TimeInterval = 4
+    /// Keeps one long monologue from becoming a single unreadable bubble.
+    nonisolated static let continuationWordLimit = 120
+    /// The human turn added last and when. Not `history.last`: history is in
+    /// spoken order, so the answer to a fragment sorts after a continuation
+    /// that began before that answer arrived.
+    private var lastHumanTurn: (id: UUID, addedAt: Date)?
+
     // MARK: - Public API
 
     /// Add a new turn to the conversation history.
     private var voiceNumbers: [String: Int] = [:]
 
-    public func addTurn(_ incoming: ConversationTurn) {
+    /// Returns the turn as stored: the incoming one, or the earlier turn it
+    /// continued, which is what the AI should answer.
+    @discardableResult
+    public func addTurn(_ incoming: ConversationTurn, now: Date = Date()) -> ConversationTurn {
         var turn = incoming
         assignVoiceNumber(to: &turn)
+        if let last = lastHumanTurn,
+           let index = history.lastIndex(where: { $0.id == last.id }),
+           let continued = Self.continuedTurn(previous: history[index], incoming: turn,
+                                              previousAddedAt: last.addedAt, now: now) {
+            history[index] = continued
+            lastHumanTurn = (continued.id, now)
+            recalculateTokenEstimate()
+            invalidatePromptCache()
+            AppLogger.ai.info("Context: continued previous turn (+\(SpokenWordCount.count(turn.text), privacy: .public) words)")
+            return continued
+        }
+        let stored: ConversationTurn
         switch resolveIncomingTurn(turn) {
         case .append(let turn):
             insertChronologically(turn)
+            stored = turn
         case .replace(let index, let replacement):
             history.remove(at: index)
             insertChronologically(replacement)
+            stored = replacement
         case .drop:
             AppLogger.ai.info("Context: dropped cross-speaker duplicate turn")
-            return
+            return turn
+        }
+        if stored.speaker == .candidate || stored.speaker == .interviewer {
+            lastHumanTurn = (stored.id, now)
         }
 
         // Update detected language if a new one is seen with confidence
@@ -89,6 +134,7 @@ public final class ConversationContextManager: ObservableObject {
         invalidatePromptCache()
 
         AppLogger.ai.debug("Context: \(self.history.count, privacy: .public) turns, ~\(self.estimatedTokensUsed, privacy: .public) tokens")
+        return stored
     }
 
     private func assignVoiceNumber(to turn: inout ConversationTurn) {
@@ -139,6 +185,7 @@ public final class ConversationContextManager: ObservableObject {
     /// Clear all conversation history (new session).
     public func clear() {
         voiceNumbers.removeAll()
+        lastHumanTurn = nil
         LiveMeetingNotesService.shared.reset()
         history.removeAll()
         pinnedTurnIDs.removeAll()
@@ -153,6 +200,7 @@ public final class ConversationContextManager: ObservableObject {
     /// Restore conversation history from a snapshot (undo support).
     public func restoreHistory(_ turns: [ConversationTurn]) {
         history = turns
+        lastHumanTurn = nil
         voiceNumbers.removeAll()
         for turn in turns {
             if let voice = turn.speakerIdentityID {
@@ -424,6 +472,70 @@ public final class ConversationContextManager: ObservableObject {
 
     /// Recognition finishes asynchronously per source. Insert by audio time so
     /// a slow system-audio final cannot reorder an earlier candidate sentence.
+    /// `previous` continued by `incoming`, or nil when `incoming` is a turn of
+    /// its own. Only the streamed lanes qualify: a `.microphone` turn may still
+    /// be reclaimed wholesale as speaker bleed, which would carry anything
+    /// merged into it off with it.
+    nonisolated static func continuedTurn(
+        previous: ConversationTurn,
+        incoming: ConversationTurn,
+        previousAddedAt: Date?,
+        now: Date
+    ) -> ConversationTurn? {
+        guard let previousAddedAt,
+              previous.speaker == incoming.speaker,
+              previous.speaker == .interviewer || previous.speaker == .candidate,
+              previous.transcriptSource == incoming.transcriptSource,
+              incoming.transcriptSource == .systemAudio || incoming.transcriptSource == .microphoneOnly,
+              previous.speakerIdentityID == incoming.speakerIdentityID else { return nil }
+        if let pause = incoming.pauseBefore {
+            guard pause <= continuationPause else { return nil }
+        } else {
+            guard incoming.timestamp.timeIntervalSince(previousAddedAt) <= continuationWindow,
+                  now.timeIntervalSince(previousAddedAt) <= continuationCommitGap else { return nil }
+        }
+        let addition = incoming.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !addition.isEmpty,
+              SpokenWordCount.count(previous.text) + SpokenWordCount.count(addition) <= continuationWordLimit
+        else { return nil }
+
+        let text = joinedContinuation(previous.text, addition)
+        let analysis = QuestionClassifier.shared.analyze(text)
+        var continued = ConversationTurn(
+            id: previous.id,
+            speaker: previous.speaker,
+            text: text,
+            timestamp: previous.timestamp,
+            confidence: min(previous.confidence, incoming.confidence),
+            detectedLanguage: incoming.detectedLanguage,
+            questionCategory: analysis.category,
+            utteranceIntent: analysis.intent,
+            transcriptSource: previous.transcriptSource,
+            speakerIdentityID: previous.speakerIdentityID,
+            speakerName: previous.speakerName
+        )
+        continued.voiceNumber = previous.voiceNumber
+        continued.speakerNameAppliesToVoice = previous.speakerNameAppliesToVoice
+        return continued
+    }
+
+    /// `earlier` + `addition`, without words repeated across the seam. Soniox's
+    /// voice tracking heard "Hi, thanks for joining." as "Hi. Thanks." then
+    /// "Thanks for joining."; the earlier copy goes, so the sentence reads as said.
+    nonisolated static func joinedContinuation(_ earlier: String, _ addition: String) -> String {
+        var head = earlier.split(whereSeparator: \.isWhitespace).map(String.init)
+        let tail = addition.split(whereSeparator: \.isWhitespace).map(String.init)
+        func key(_ word: String) -> String { word.lowercased().filter { $0.isLetter || $0.isNumber } }
+        for count in stride(from: min(3, head.count, tail.count), through: 1, by: -1) {
+            let repeated = head.suffix(count).map(key)
+            if !repeated.contains(""), repeated == tail.prefix(count).map(key) {
+                head.removeLast(count)
+                break
+            }
+        }
+        return (head + tail).joined(separator: " ")
+    }
+
     private func insertChronologically(_ turn: ConversationTurn) {
         let insertionIndex = history.firstIndex { $0.timestamp > turn.timestamp } ?? history.endIndex
         history.insert(turn, at: insertionIndex)

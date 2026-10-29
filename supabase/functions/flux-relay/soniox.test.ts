@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { endsSentence, sonioxConfig, sonioxIncidentCode, SonioxTurnTranslator } from "./soniox.ts";
+import { endsSentence, sonioxConfig, sonioxIncidentCode, SonioxTurnTranslator, UNFINISHED_HOLD_MS } from "./soniox.ts";
 
 type Frame = { type: string; event: string; transcript: string; confidence?: number };
 
@@ -220,4 +220,107 @@ console.log("soniox translator tests passed");
 Deno.test("Soniox carries keyterms as context terms, and nothing when there are none", () => {
   assert.deepEqual(JSON.parse(sonioxConfig("k", "en", false, ["Rayan", "Stripe"])).context, { terms: ["Rayan", "Stripe"] });
   assert.equal(JSON.parse(sonioxConfig("k", "en")).context, undefined);
+});
+
+Deno.test("Soniox EndOfTurn carries its words' start and end in seconds", () => {
+  const token = (text: string, start: number, end: number) =>
+    ({ text, start_ms: start, end_ms: end, is_final: true, confidence: 0.9 });
+  const frames = replay([
+    JSON.stringify({ tokens: [token("Recently", 4000, 4600), token("?", 4600, 4640), { text: "<end>", is_final: true }] }),
+    JSON.stringify({ tokens: [token("The", 5300, 5400), token(" river?", 5400, 6000), { text: "<end>", is_final: true }] }),
+  ]) as (Frame & { speech_start?: number; speech_end?: number })[];
+  const ends = frames.filter((f) => f.event === "EndOfTurn");
+  assert.deepEqual(ends.map((f) => [f.speech_start, f.speech_end]), [[4, 4.6], [5.3, 6]]);
+});
+
+function words(spec: [string, string, number][]) {
+  // [text, speaker, start_ms]; each word lasts 300 ms.
+  return JSON.stringify({ tokens: spec.map(([text, speaker, start]) =>
+    ({ text, speaker, start_ms: start, end_ms: start + 300, is_final: true, confidence: 0.9 })) });
+}
+
+Deno.test("a one-word voice flicker inside a sentence stays in the turn", () => {
+  const frames = replay([
+    words([["Hi,", "1", 0], [" thanks", "2", 400], [" for", "1", 800], [" joining.", "1", 1100]]),
+    JSON.stringify({ tokens: [{ text: "<end>", is_final: true }] }),
+  ]) as (Frame & { speaker_id?: string })[];
+  const ends = frames.filter((f) => f.event === "EndOfTurn");
+  assert.deepEqual(ends.map((f) => f.transcript), ["Hi, thanks for joining."]);
+  assert.match(ends[0].speaker_id ?? "", /:1$/);
+});
+
+Deno.test("a flicker at the end of a turn stays in it", () => {
+  const frames = replay([
+    words([["Can", "1", 0], [" you", "1", 300], [" hear", "1", 600], [" me?", "2", 900]]),
+    JSON.stringify({ tokens: [{ text: "<end>", is_final: true }] }),
+  ]);
+  assert.deepEqual(frames.filter((f) => f.event === "EndOfTurn").map((f) => f.transcript), ["Can you hear me?"]);
+});
+
+Deno.test("a voice that holds for three words starts its own turn", () => {
+  const frames = replay([
+    words([["So", "1", 0], [" what", "1", 300], [" happened?", "1", 600],
+      [" We", "2", 900], [" lost", "2", 1200], [" data.", "2", 1500]]),
+    JSON.stringify({ tokens: [{ text: "<end>", is_final: true }] }),
+  ]) as (Frame & { speaker_id?: string })[];
+  const ends = frames.filter((f) => f.event === "EndOfTurn");
+  assert.deepEqual(ends.map((f) => f.transcript), ["So what happened?", "We lost data."]);
+  assert.match(ends[1].speaker_id ?? "", /:2$/);
+});
+
+Deno.test("an unfinished-sentence hold that lapses keeps the pending voice's words", () => {
+  let now = 0;
+  const translator = new SonioxTurnTranslator(() => now);
+  translator.translate(words([["What", "1", 0], [" would", "1", 300], [" you", "2", 600]]));
+  translator.translate(JSON.stringify({ tokens: [{ text: "<end>", is_final: true }] }));
+  now = UNFINISHED_HOLD_MS + 1;
+  const result = translator.translate(JSON.stringify({ tokens: [] }));
+  assert.equal(result.kind, "frames");
+  const ends = result.kind === "frames"
+    ? result.frames.map((f) => JSON.parse(f)).filter((f) => f.event === "EndOfTurn") : [];
+  assert.deepEqual(ends.map((f) => f.transcript), ["What would you"]);
+});
+
+Deno.test("sub-word tokens of a flicker are counted as words, not pieces", () => {
+  const piece = (text: string, speaker: string, start: number) =>
+    ({ text, speaker, start_ms: start, end_ms: start + 100, is_final: true });
+  const frames = replay([
+    JSON.stringify({ tokens: [piece("Hi", "1", 0), piece(",", "1", 100), piece(" th", "2", 300),
+      piece("an", "2", 400), piece("ks", "2", 500), piece(" for", "1", 700), piece(" joining.", "1", 900)] }),
+    JSON.stringify({ tokens: [{ text: "<end>", is_final: true }] }),
+  ]);
+  assert.deepEqual(frames.filter((f) => f.event === "EndOfTurn").map((f) => f.transcript), ["Hi, thanks for joining."]);
+});
+
+Deno.test("a short turn right after another keeps that turn's voice", () => {
+  const end = JSON.stringify({ tokens: [{ text: "<end>", is_final: true }] });
+  const frames = replay([
+    words([["Hi.", "1", 540]]), end,
+    words([["Thanks.", "2", 780]]), end,
+    words([["Thanks", "1", 1080], [" for", "1", 1300], [" joining.", "1", 1400]]), end,
+  ]) as (Frame & { speaker_id?: string })[];
+  const ends = frames.filter((f) => f.event === "EndOfTurn");
+  assert.deepEqual(ends.map((f) => f.transcript), ["Hi.", "Thanks.", "Thanks for joining."]);
+  assert.equal(new Set(ends.map((f) => f.speaker_id)).size, 1, "one person, one voice");
+});
+
+Deno.test("another person who says three words after a short gap gets their own voice", () => {
+  const end = JSON.stringify({ tokens: [{ text: "<end>", is_final: true }] });
+  const frames = replay([
+    words([["Can", "1", 0], [" you", "1", 300], [" hear", "1", 600], [" me?", "1", 900]]), end,
+    words([["Yes,", "2", 1700], [" I", "2", 2000], [" can.", "2", 2300]]), end,
+  ]) as (Frame & { speaker_id?: string })[];
+  const ends = frames.filter((f) => f.event === "EndOfTurn");
+  assert.deepEqual(ends.map((f) => f.transcript), ["Can you hear me?", "Yes, I can."]);
+  assert.match(ends[1].speaker_id ?? "", /:2$/);
+});
+
+Deno.test("after a long pause a new voice starts at once", () => {
+  const end = JSON.stringify({ tokens: [{ text: "<end>", is_final: true }] });
+  const frames = replay([
+    words([["Thanks.", "1", 0]]), end,
+    words([["Sure.", "2", 5000]]), end,
+  ]) as (Frame & { speaker_id?: string })[];
+  const ends = frames.filter((f) => f.event === "EndOfTurn");
+  assert.match(ends[1].speaker_id ?? "", /:2$/);
 });

@@ -155,7 +155,7 @@ final class DebugAudioReplay {
             guard case .transcriptionFinal(let turn) = event else { return }
             let t = String(format: "%.2f", Date().timeIntervalSince(started))
             let spokeAt = String(format: "%.2f", turn.timestamp.timeIntervalSince(started))
-            AppLogger.stt.notice("🧪 replay t=\(t, privacy: .public) COMMIT \(turn.speaker == .candidate ? "YOU" : "SPEAKER", privacy: .public) spokeAt=\(spokeAt, privacy: .public): \(turn.text, privacy: .public)")
+            AppLogger.stt.notice("🧪 replay t=\(t, privacy: .public) COMMIT \(turn.speaker == .candidate ? "YOU" : "SPEAKER", privacy: .public) voice=\(turn.speakerIdentityID ?? "-", privacy: .public) pause=\(turn.pauseBefore.map { String(format: "%.2f", $0) } ?? "-", privacy: .public) spokeAt=\(spokeAt, privacy: .public):\(turn.text, privacy: .public)")
         }
         .store(in: &cancellables)
     }

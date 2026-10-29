@@ -58,7 +58,7 @@ final class DeepgramFluxTests: XCTestCase {
             event(eager),
             .eagerEnd("So how would you scale the system to a million concurrent users?")
         )
-        guard case .turnEnded(let text, _, _)? = event(final) else {
+        guard case .turnEnded(let text, _, _, _)? = event(final) else {
             return XCTFail("Expected a turn-end event")
         }
         XCTAssertEqual(text, "So how would you scale the system to a million concurrent users?")
@@ -71,7 +71,7 @@ final class DeepgramFluxTests: XCTestCase {
     /// as the other person.
     func testEndOfTurnConfidenceIsNotUsedAsTranscriptionConfidence() {
         let ambiguousEnding = #"{"type":"TurnInfo","event":"EndOfTurn","transcript":"okay sure","end_of_turn_confidence":0.12}"#
-        guard case .turnEnded(_, let confidence, _)? = event(ambiguousEnding) else {
+        guard case .turnEnded(_, let confidence, _, _)? = event(ambiguousEnding) else {
             return XCTFail("Expected a turn-end event")
         }
         XCTAssertGreaterThan(
@@ -84,7 +84,7 @@ final class DeepgramFluxTests: XCTestCase {
     /// Word-level confidence is the real signal, and is preferred when present.
     func testWordConfidenceIsAveragedWhenAvailable() {
         let withWords = #"{"type":"TurnInfo","event":"EndOfTurn","transcript":"yes","end_of_turn_confidence":0.9,"words":[{"word":"yes","confidence":0.4},{"word":"no","confidence":0.6}]}"#
-        guard case .turnEnded(_, let confidence, _)? = event(withWords) else {
+        guard case .turnEnded(_, let confidence, _, _)? = event(withWords) else {
             return XCTFail("Expected a turn-end event")
         }
         XCTAssertEqual(Double(confidence), 0.5, accuracy: 0.0001)
@@ -254,10 +254,23 @@ final class DeepgramFluxTests: XCTestCase {
         let draft = await engine.parseNovaStream(Data(stable.utf8))
         XCTAssertEqual(draft, .draft("Can you explain a process and a thread?"))
         let ended = await engine.parseNovaStream(Data(boundary.utf8))
-        guard case .turnEnded(let text, _, _)? = ended else { return XCTFail("An empty speech_final must flush stable words immediately, not wait for UtteranceEnd") }
+        guard case .turnEnded(let text, _, _, _)? = ended else { return XCTFail("An empty speech_final must flush stable words immediately, not wait for UtteranceEnd") }
         XCTAssertEqual(text, "Can you explain a process and a thread?")
         let duplicate = await engine.parseNovaStream(Data(#"{"type":"UtteranceEnd"}"#.utf8))
         XCTAssertNil(duplicate, "The later boundary must not create a duplicate turn")
+        await engine.disconnect()
+    }
+
+    func testNovaTurnEndCarriesItsWordsSpanAcrossSegments() async {
+        let engine = DeepgramFluxEngine.novaSystemAudio
+        await engine.disconnect()
+        let first = #"{"type":"Results","is_final":true,"speech_final":false,"channel":{"alternatives":[{"transcript":"So tell me,","words":[{"word":"so","start":4.1,"end":4.3},{"word":"me","start":4.6,"end":4.9}]}]}}"#
+        let second = #"{"type":"Results","is_final":true,"speech_final":true,"channel":{"alternatives":[{"transcript":"how?","words":[{"word":"how","start":5.4,"end":5.7}]}]}}"#
+        _ = await engine.parseNovaStream(Data(first.utf8))
+        guard case .turnEnded(_, _, _, let window)? = await engine.parseNovaStream(Data(second.utf8)) else {
+            return XCTFail("Turn end lost")
+        }
+        XCTAssertEqual(window, 4.1...5.7)
         await engine.disconnect()
     }
 
@@ -308,7 +321,7 @@ final class DeepgramFluxTests: XCTestCase {
 
     func testNovaSpeechFinalResultBecomesACommittedTurn() {
         let result = #"{"type":"Results","is_final":true,"speech_final":true,"channel":{"alternatives":[{"transcript":"Tell me about your experience","confidence":0.96}]}}"#
-        guard case .turnEnded(let text, let confidence, _)? = DeepgramFluxEngine.parseNova(Data(result.utf8)) else {
+        guard case .turnEnded(let text, let confidence, _, _)? = DeepgramFluxEngine.parseNova(Data(result.utf8)) else {
             return XCTFail("Expected Nova speech-final result")
         }
         XCTAssertEqual(text, "Tell me about your experience")

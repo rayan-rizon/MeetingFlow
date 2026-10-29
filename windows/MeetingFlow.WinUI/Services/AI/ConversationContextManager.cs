@@ -53,8 +53,16 @@ public sealed class ConversationTurn
     /// <summary>macOS-parity name for Category — read-only alias.</summary>
     public string QuestionCategory => Category ?? "unknown";
 
-    public string UtteranceIntent { get; init; } = "question";
+    public string UtteranceIntent { get; set; } = "question";
     public string? AiResponse { get; set; }
+
+    /// <summary>
+    /// Silence before this turn as the live provider measured it (macOS
+    /// <c>pauseBefore</c>). Live only, never saved: unlike the local onset, a
+    /// lagging lane does not skew it.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double? PauseBefore { get; init; }
 
     public bool IsUsable => !string.IsNullOrWhiteSpace(Text) && Text.Trim().Length > 2;
 
@@ -113,6 +121,11 @@ public sealed class ConversationContextManager
     private const double CrossSpeakerSequenceThreshold = 0.60;
     private const int ShortTurnTokenCount = 4;
     private const double ShortTurnDeduplicationWindow = 1.5; // seconds
+
+    // The human turn added last and when. Not the last history entry: history
+    // is in spoken order, so a fragment's answer can sort after a continuation
+    // that began before the answer arrived.
+    private (Guid Id, DateTime AddedAt)? _lastHumanTurn;
 
     /// Negation words that flip a sentence's meaning while leaving its
     /// vocabulary almost untouched — invisible to any set-based similarity.
@@ -178,43 +191,110 @@ public sealed class ConversationContextManager
     }
 
     private readonly Dictionary<string, int> _voiceNumbers = new();
-    public void AddTurn(ConversationTurn turn)
+
+    /// <summary>
+    /// Returns the turn as stored: <paramref name="turn"/>, or the earlier turn
+    /// it continued (same id as that turn), which is what the AI should answer.
+    /// </summary>
+    public ConversationTurn AddTurn(ConversationTurn turn, DateTime? now = null)
     {
+        var addedAt = now ?? DateTime.UtcNow;
+        ConversationTurn stored = turn;
         lock (_lock)
         {
             if (turn.SpeakerIdentityId is { } voice) {
                 if (!_voiceNumbers.ContainsKey(voice)) _voiceNumbers[voice] = _voiceNumbers.Values.DefaultIfEmpty().Max() + 1;
                 turn.VoiceNumber = _voiceNumbers[voice];
             }
-            // Cross-speaker deduplication: drop or replace near-duplicate turns
-            // within the 3-second window (macOS parity)
-            var decision = ResolveIncomingTurn(turn);
-            switch (decision.Action)
+            if (_lastHumanTurn is { } last
+                && _history.FindLastIndex(t => t.Id == last.Id) is var index and >= 0
+                && ContinuedTurn(_history[index], turn, last.AddedAt, addedAt) is { } continued)
             {
-                case TurnAction.Drop:
-                    AppLogger.Core.Info("Context: dropped cross-speaker duplicate turn");
-                    return;
-                case TurnAction.Replace when decision.Index.HasValue:
-                    _history.RemoveAt(decision.Index.Value);
-                    InsertChronologically(decision.ReplacedTurn!);
-                    break;
-                case TurnAction.Append:
-                default:
-                    InsertChronologically(turn);
-                    break;
+                _history[index] = continued;
+                _lastHumanTurn = (continued.Id, addedAt);
+                InvalidatePromptCache();
+                AppLogger.Core.Info($"Context: continued previous turn (+{SpokenText.WordCount(turn.Text)} words)");
+                stored = continued;
             }
-
-            if (turn.Confidence > 0.7f)
-                _detectedLanguage = turn.DetectedLanguage;
-
-            if (turn.SpeakerIdentityId != null) {
-                var previous = _history.LastOrDefault(t => t.Id != turn.Id && t.SpeakerIdentityId == turn.SpeakerIdentityId && t.SpeakerNameAppliesToVoice == true);
-                if (previous != null) { turn.SpeakerName = previous.SpeakerName; turn.SpeakerNameAppliesToVoice = true; }
+            else
+            {
+                stored = AddResolvedTurn(turn, addedAt);
             }
-            PruneHistoryIfNeeded();
-            InvalidatePromptCache();
         }
         EventBus.DispatchUI(() => HistoryChanged?.Invoke());
+        return stored;
+    }
+
+    private ConversationTurn AddResolvedTurn(ConversationTurn turn, DateTime addedAt)
+    {
+        // Cross-speaker deduplication: drop or replace near-duplicate turns
+        // within the 3-second window (macOS parity)
+        var decision = ResolveIncomingTurn(turn);
+        ConversationTurn stored = turn;
+        switch (decision.Action)
+        {
+            case TurnAction.Drop:
+                AppLogger.Core.Info("Context: dropped cross-speaker duplicate turn");
+                return turn;
+            case TurnAction.Replace when decision.Index.HasValue:
+                _history.RemoveAt(decision.Index.Value);
+                InsertChronologically(decision.ReplacedTurn!);
+                stored = decision.ReplacedTurn!;
+                break;
+            case TurnAction.Append:
+            default:
+                InsertChronologically(turn);
+                break;
+        }
+        if (stored.Speaker is "interviewer" or "candidate")
+            _lastHumanTurn = (stored.Id, addedAt);
+
+        if (turn.Confidence > 0.7f)
+            _detectedLanguage = turn.DetectedLanguage;
+
+        if (turn.SpeakerIdentityId != null) {
+            var previous = _history.LastOrDefault(t => t.Id != turn.Id && t.SpeakerIdentityId == turn.SpeakerIdentityId && t.SpeakerNameAppliesToVoice == true);
+            if (previous != null) { turn.SpeakerName = previous.SpeakerName; turn.SpeakerNameAppliesToVoice = true; }
+        }
+        PruneHistoryIfNeeded();
+        InvalidatePromptCache();
+        return stored;
+    }
+
+    /// <summary>
+    /// <paramref name="previous"/> continued by <paramref name="incoming"/>, or
+    /// null when <paramref name="incoming"/> is a turn of its own. Only the
+    /// streamed lanes qualify: a <see cref="TranscriptSource.Microphone"/> turn
+    /// may still be reclaimed whole as speaker bleed, taking anything merged
+    /// into it along.
+    /// </summary>
+    internal static ConversationTurn? ContinuedTurn(
+        ConversationTurn previous, ConversationTurn incoming, DateTime? previousAddedAt, DateTime now)
+    {
+        if (previousAddedAt is not { } addedAt
+            || previous.Speaker != incoming.Speaker
+            || previous.Speaker is not ("interviewer" or "candidate")
+            || previous.Source != incoming.Source
+            || incoming.Source is not (TranscriptSource.SystemAudio or TranscriptSource.MicrophoneOnly)
+            || previous.SpeakerIdentityId != incoming.SpeakerIdentityId)
+            return null;
+        var addition = incoming.Text.Trim();
+        if (addition.Length == 0
+            || !TurnContinuationPolicy.Continues(
+                incoming.PauseBefore,
+                (incoming.Timestamp - addedAt).TotalSeconds,
+                (now - addedAt).TotalSeconds,
+                SpokenText.WordCount(previous.Text) + SpokenText.WordCount(addition)))
+            return null;
+
+        return new ConversationTurn
+        {
+            Id = previous.Id, SpeakerIdentityId = previous.SpeakerIdentityId, VoiceNumber = previous.VoiceNumber,
+            SpeakerName = previous.SpeakerName, SpeakerNameAppliesToVoice = previous.SpeakerNameAppliesToVoice,
+            Speaker = previous.Speaker, Text = TurnContinuationPolicy.JoinedText(previous.Text, addition), Timestamp = previous.Timestamp,
+            Confidence = Math.Min(previous.Confidence, incoming.Confidence), DetectedLanguage = incoming.DetectedLanguage,
+            Source = previous.Source, Category = previous.Category, UtteranceIntent = previous.UtteranceIntent,
+        };
     }
 
     public void TogglePin(Guid turnId)
@@ -260,6 +340,7 @@ public sealed class ConversationContextManager
         {
             _history.Clear();
             _voiceNumbers.Clear();
+            _lastHumanTurn = null;
             _pinnedTurnIds.Clear();
             _screenContext = null;
             _historicalSummary = null;
@@ -294,6 +375,7 @@ public sealed class ConversationContextManager
         {
             _history.Clear();
             _voiceNumbers.Clear();
+            _lastHumanTurn = null;
             _history.AddRange(turns);
             foreach (var turn in _history.Where(t => t.SpeakerIdentityId != null))
                 _voiceNumbers[turn.SpeakerIdentityId!] = turn.VoiceNumber ?? (_voiceNumbers.Values.DefaultIfEmpty().Max() + 1);

@@ -27,6 +27,10 @@ public struct ConversationTurn: Codable, Identifiable, Sendable, Hashable {
     public var speakerIdentityID: String?
     public var speakerNameAppliesToVoice: Bool? = nil
     public var speakerName: String?
+    /// Silence before this turn as the live provider measured it. Live only:
+    /// not saved, and a lagging lane does not skew it the way local onset
+    /// timestamps are skewed.
+    public var pauseBefore: TimeInterval? = nil
 
     public var displaySpeaker: String {
         if let name = speakerName, !name.isEmpty { return name }

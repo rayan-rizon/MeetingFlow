@@ -21,6 +21,8 @@
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/TranscriptSegmentReconciliation.cs" Link="TranscriptSegmentReconciliation.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/DeepgramFluxProtocol.cs" Link="DeepgramFluxProtocol.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/NovaTranscriptAssembler.cs" Link="NovaTranscriptAssembler.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/AI/TurnContinuationPolicy.cs" Link="TurnContinuationPolicy.cs" />
+    <Compile Include="../MeetingFlow.Tests/TurnContinuationPolicyTests.cs" Link="TurnContinuationPolicyTests.cs" />
     <Compile Include="../MeetingFlow.WinUI/Models/MeetingRecap.cs" Link="MeetingRecap.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Config/MeetingModePolicy.cs" Link="MeetingModePolicy.cs" />
     <Content Include="../../shared/test-fixtures/meeting-recap.json" Link="meeting-recap.json" CopyToOutputDirectory="PreserveNewest" />

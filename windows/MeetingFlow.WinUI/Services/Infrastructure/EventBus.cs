@@ -410,7 +410,9 @@ public record TranscriptionEvent(
     DateTime? AudioStartedAt = null,
     TranscriptSource Source = TranscriptSource.Microphone,
     string? SpeakerIdentityId = null,
-    Guid? TurnId = null);
+    Guid? TurnId = null,
+    // Silence before the turn on the live provider's clock, when it reports one.
+    double? PauseBefore = null);
 
 /// <summary>Live partial transcription update.</summary>
 public record PartialTranscriptionEvent(

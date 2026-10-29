@@ -691,24 +691,15 @@ struct OverlayView: View {
     /// Meeting-start readiness: the server's account checks and model warm-up
     /// (see `MeetingWarmupService`). A problem shows here at start, not as a
     /// failed first answer.
+    ///
+    /// Only a problem. Answers never wait for the warm-up, which only primes
+    /// the model's cache: "Preparing AI…" sat beside a working meeting for up
+    /// to 15s, and an "AI ready" after it implied the meeting had not been.
     @ViewBuilder
     private var warmupStatus: some View {
         switch meetingWarmup.state {
-        case .idle:
+        case .idle, .checking, .ready:
             EmptyView()
-        case .checking:
-            HStack(spacing: 4) {
-                ProgressView().controlSize(.mini)
-                Text("Preparing AI…")
-                    .font(.system(size: 10.5, weight: .medium, design: .rounded))
-                    .foregroundStyle(.secondary)
-            }
-            .transition(.opacity)
-        case .ready:
-            Label("AI ready", systemImage: "checkmark.circle.fill")
-                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                .foregroundStyle(.statusSuccess)
-                .transition(.opacity)
         case .failed(let message):
             Button(action: { meetingWarmup.retry() }) {
                 Label(message, systemImage: "exclamationmark.triangle.fill")

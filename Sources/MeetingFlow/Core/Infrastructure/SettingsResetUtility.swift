@@ -61,6 +61,7 @@ public enum SettingsResetUtility {
         defaults.set(OverlaySurface.defaultOpacity, forKey: "overlayOpacity")
         defaults.set(OverlaySurface.defaultFontSize, forKey: "transcriptFontSize")
         defaults.set(true, forKey: "isStealthMode")
+        defaults.set(true, forKey: "stealthOnMeetingStart")
         defaults.set(false, forKey: "isClickThrough")
         defaults.set(false, forKey: "isTeleprompterMode")
         defaults.set(true, forKey: "isMetronomeEnabled")

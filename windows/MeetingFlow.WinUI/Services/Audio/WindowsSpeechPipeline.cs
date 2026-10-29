@@ -361,6 +361,8 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     public void Reset()
     {
         _voiceIdentities.Clear();
+        _lastTurnSpeechEnd.Clear();
+        _turnPauses.Clear();
         RetireGeneration(SpeakerLabel.Candidate);
         RetireGeneration(SpeakerLabel.Interviewer);
         CancelCommitTimers();
@@ -863,7 +865,8 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
             attempt.Language,
             audioStartedAt ?? DateTime.UtcNow,
             CommittedTurnSource(sourceSpeaker),
-            _voiceIdentities.GetValueOrDefault(sourceSpeaker), Guid.NewGuid());
+            _voiceIdentities.GetValueOrDefault(sourceSpeaker), Guid.NewGuid(),
+            _turnPauses.TryRemove(sourceSpeaker, out double pause) ? pause : null);
         _voiceIdentities.TryRemove(sourceSpeaker, out _);
         if (sourceSpeaker == SpeakerLabel.Interviewer) lock (_recentSystemFinals) {
             _recentSystemFinals.Add((attempt.Text, DateTime.UtcNow));

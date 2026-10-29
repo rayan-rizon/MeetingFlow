@@ -138,6 +138,14 @@ public sealed class MeetingSessionService : IDisposable
                 return;
             }
 
+            // macOS enableStealthForMeetingStart: hide the overlay from the share
+            // before the first caption or answer can appear.
+            if (AppPreferences.Shared.StealthOnMeetingStart && !AppPreferences.Shared.StealthMode)
+            {
+                AppPreferences.Shared.StealthMode = true;
+                AppLogger.Core.Info("Stealth Mode turned on for meeting start");
+            }
+
             try
             {
                 await InitializeAsync();

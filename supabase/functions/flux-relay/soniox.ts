@@ -51,6 +51,19 @@ const KEEPALIVE_FRAME = JSON.stringify({ type: "KeepAlive" });
 // pays nothing. Measured live on 2026-09-27: 1.5s lapsed 0.4s before the
 // speaker resumed, because the eager end lands ~0.3s into the pause.
 export const UNFINISHED_HOLD_MS = 2_500;
+
+// Soniox's speaker label flickers inside one person's sentence: "Hi, thanks
+// for joining." came back v1 "Hi." / v2 "Thanks." / v1 "Thanks for joining.",
+// and every flip ended a turn, so one sentence became three lines under two
+// voices. A new voice now ends the turn only once it holds for this many words
+// or this long; a flip back, or the end of the turn, keeps those words in it.
+export const VOICE_CHANGE_MIN_WORDS = 3;
+export const VOICE_CHANGE_MIN_MS = 1_000;
+// The same holds across a turn boundary: Soniox ends a turn at a 0.2s pause,
+// and the next word, 60 ms of audio, got the other voice ("Hi." v1 / "Thanks."
+// v2). A turn that starts this soon after the last one starts in its voice,
+// and a new voice must hold as above to take over.
+export const VOICE_CARRY_MS = 1_500;
 const SENTENCE_END = /[.?!。？！؟]["'”’)\]]*$/;
 
 export function endsSentence(text: string): boolean {
@@ -90,6 +103,8 @@ interface SonioxToken {
   is_final?: unknown;
   confidence?: unknown;
   speaker?: unknown;
+  start_ms?: unknown;
+  end_ms?: unknown;
 }
 
 export type SonioxTranslation =
@@ -124,6 +139,12 @@ export function sonioxIncidentCode(errorType: string, status?: number): string {
   return `SONIOX_${errorType.toUpperCase()}`;
 }
 
+function speakerOf(token: SonioxToken): string | null {
+  const raw = typeof token.speaker === "string" || typeof token.speaker === "number"
+    ? String(token.speaker) : null;
+  return raw && /^[0-9]{1,3}$/.test(raw) ? raw : null;
+}
+
 export class SonioxTurnTranslator {
   private finalText = "";
   private speaker: string | null = null;
@@ -134,6 +155,17 @@ export class SonioxTurnTranslator {
   private turnIndex = 0;
   private lastEmittedAt: number;
   private heldSince: number | null = null;
+  // Stream audio time of the turn's first and last final word, sent on
+  // EndOfTurn so the app can measure the pause between turns on the
+  // provider's clock, which a lagging lane does not skew. Not Flux's
+  // `audio_window_*`: those windows include the silence and always abut.
+  private audioStartMs: number | null = null;
+  private audioEndMs: number | null = null;
+  // Final tokens in another voice that has not yet held long enough to be a
+  // new speaker (see VOICE_CHANGE_MIN_WORDS).
+  private otherVoice: SonioxToken[] = [];
+  // Voice and last word of the previous turn, for VOICE_CARRY_MS.
+  private lastVoice: { speaker: string | null; endMs: number } | null = null;
 
   constructor(private readonly now: () => number = Date.now) {
     this.lastEmittedAt = now();
@@ -180,6 +212,8 @@ export class SonioxTurnTranslator {
       if (text === "<end>") {
         // Anything non-final before `<end>` is already final by now.
         tail = "";
+        // Another voice that never held is a flicker: keep its words here.
+        this.keepOtherVoice();
         const finished = this.finalText.trim();
         if (!finished || endsSentence(finished)) {
           this.endTurn(frames);
@@ -196,28 +230,43 @@ export class SonioxTurnTranslator {
         frames.push(this.frame("TurnResumed", ""));
       }
       if (token.is_final === true) {
-        const rawSpeaker = typeof token.speaker === "string" || typeof token.speaker === "number"
-          ? String(token.speaker) : null;
-        const nextSpeaker = rawSpeaker && /^[0-9]{1,3}$/.test(rawSpeaker) ? rawSpeaker : null;
-        // Split stable tokens at a voice change; never assign a whole multi-voice
-        // utterance to the first/last voice. Punctuation may omit its speaker,
-        // so a turn holding only punctuation has no voice yet: the first word
-        // gives it one rather than ending it. Spanish "¿Puedes…" arrived as an
-        // unlabelled "¿" and was committed as a turn of its own.
-        if (nextSpeaker !== this.speaker && /[\p{L}\p{N}]/u.test(text)) {
-          if (/[\p{L}\p{N}]/u.test(this.finalText)) this.endTurn(frames);
+        const nextSpeaker = speakerOf(token);
+        const isWord = /[\p{L}\p{N}]/u.test(text);
+        if (this.otherVoice.length > 0) {
+          if (isWord && nextSpeaker === this.speaker) {
+            this.keepOtherVoice();
+          } else {
+            this.otherVoice.push(token);
+            if (this.otherVoiceHeld()) this.switchVoice(frames);
+            continue;
+          }
+        } else if (isWord && nextSpeaker !== this.speaker) {
+          // Split stable tokens at a voice change; never assign a whole
+          // multi-voice utterance to the first/last voice. Punctuation may omit
+          // its speaker, so a turn holding only punctuation has no voice yet:
+          // the first word gives it one rather than ending it. Spanish
+          // "¿Puedes…" arrived as an unlabelled "¿" and was committed as a turn
+          // of its own.
+          if (/[\p{L}\p{N}]/u.test(this.finalText)) {
+            this.otherVoice.push(token);
+            if (this.otherVoiceHeld()) this.switchVoice(frames);
+            continue;
+          }
+          if (this.continuesLastVoice(token, nextSpeaker)) {
+            this.speaker = this.lastVoice!.speaker;
+            this.otherVoice.push(token);
+            if (this.otherVoiceHeld()) this.switchVoice(frames);
+            continue;
+          }
           this.speaker = nextSpeaker;
         }
-        this.finalText += text;
-        if (typeof token.confidence === "number") {
-          this.confidences.push(token.confidence);
-        }
+        this.append(token);
       } else {
         tail += text;
       }
     }
 
-    const draft = (this.finalText + tail).trim();
+    const draft = (this.finalText + this.otherVoice.map((t) => t.text).join("") + tail).trim();
     if (draft && draft !== this.lastDraft) {
       if (!this.turnOpen) {
         this.turnOpen = true;
@@ -237,7 +286,50 @@ export class SonioxTurnTranslator {
     return { kind: "frames", frames };
   }
 
+  private append(token: SonioxToken): void {
+    const text = typeof token.text === "string" ? token.text : "";
+    this.finalText += text;
+    if (/[\p{L}\p{N}]/u.test(text)) {
+      if (typeof token.start_ms === "number") this.audioStartMs ??= token.start_ms;
+      if (typeof token.end_ms === "number") this.audioEndMs = token.end_ms;
+    }
+    if (typeof token.confidence === "number") {
+      this.confidences.push(token.confidence);
+    }
+  }
+
+  private continuesLastVoice(token: SonioxToken, speaker: string | null): boolean {
+    const last = this.lastVoice;
+    return last !== null && last.speaker !== null && speaker !== last.speaker
+      && typeof token.start_ms === "number" && token.start_ms - last.endMs <= VOICE_CARRY_MS;
+  }
+
+  private otherVoiceHeld(): boolean {
+    // Tokens are sub-word pieces ("Wh", "at"), so count words in the text.
+    const text = this.otherVoice.map((t) => typeof t.text === "string" ? t.text : "").join("");
+    const wordCount = text.trim().split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+    if (wordCount >= VOICE_CHANGE_MIN_WORDS) return true;
+    const timed = this.otherVoice.filter((t) => typeof t.text === "string" && /[\p{L}\p{N}]/u.test(t.text));
+    const start = timed[0]?.start_ms;
+    const end = timed.at(-1)?.end_ms;
+    return typeof start === "number" && typeof end === "number" && end - start >= VOICE_CHANGE_MIN_MS;
+  }
+
+  /** The other voice was a flicker: its words stay in this turn and voice. */
+  private keepOtherVoice(): void {
+    for (const token of this.otherVoice.splice(0)) this.append(token);
+  }
+
+  /** The other voice held: this turn ends, and its words start the next one. */
+  private switchVoice(frames: string[]): void {
+    const pending = this.otherVoice.splice(0);
+    this.endTurn(frames);
+    this.speaker = speakerOf(pending.find((t) => typeof t.text === "string" && /[\p{L}\p{N}]/u.test(t.text)) ?? {});
+    for (const token of pending) this.append(token);
+  }
+
   private endTurn(frames: string[]): void {
+    this.keepOtherVoice();
     const text = this.finalText.trim();
     if (text) {
       if (!this.turnOpen) frames.push(this.frame("StartOfTurn", ""));
@@ -245,8 +337,14 @@ export class SonioxTurnTranslator {
         ? this.confidences.reduce((sum, value) => sum + value, 0) /
           this.confidences.length
         : undefined;
-      frames.push(this.frame("EndOfTurn", text, confidence));
+      const frame = JSON.parse(this.frame("EndOfTurn", text, confidence));
+      if (this.audioStartMs !== null && this.audioEndMs !== null) {
+        frame.speech_start = this.audioStartMs / 1000;
+        frame.speech_end = this.audioEndMs / 1000;
+      }
+      frames.push(JSON.stringify(frame));
       this.turnIndex += 1;
+      if (this.audioEndMs !== null) this.lastVoice = { speaker: this.speaker, endMs: this.audioEndMs };
     }
     this.finalText = "";
     this.speaker = null;
@@ -254,6 +352,9 @@ export class SonioxTurnTranslator {
     this.lastDraft = "";
     this.turnOpen = false;
     this.heldSince = null;
+    this.audioStartMs = null;
+    this.audioEndMs = null;
+    this.otherVoice = [];
   }
 
   private frame(event: string, transcript: string, confidence?: number): string {

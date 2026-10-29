@@ -100,7 +100,16 @@ internal static class DeepgramFluxProtocol
                 DeepgramFluxEventType.TurnEnded,
                 Text: text,
                 Confidence: Confidence(root),
-                SpeakerIdentityId: root.TryGetProperty("speaker_id", out var identity) && identity.ValueKind == JsonValueKind.String ? identity.GetString() : null);
+                SpeakerIdentityId: root.TryGetProperty("speaker_id", out var identity) && identity.ValueKind == JsonValueKind.String ? identity.GetString() : null,
+                SpeechStart: Seconds(root, "speech_start"),
+                SpeechEnd: Seconds(root, "speech_end"));
+    }
+
+    private static double? Seconds(JsonElement root, string name)
+    {
+        return root.TryGetProperty(name, out JsonElement element) && element.TryGetDouble(out double value)
+            ? value
+            : null;
     }
 
     private static string Transcript(JsonElement root)
@@ -195,4 +204,9 @@ internal sealed record DeepgramFluxEvent(
     string Text = "",
     float Confidence = 0.95f,
     string Reason = "",
-    string? SpeakerIdentityId = null);
+    string? SpeakerIdentityId = null,
+    // First and last word of the ended turn on the stream's audio clock, in
+    // seconds. Nova words and the Soniox relay report it; Flux's
+    // `audio_window_*` include the silence, so consecutive Flux turns abut.
+    double? SpeechStart = null,
+    double? SpeechEnd = null);

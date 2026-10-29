@@ -9,6 +9,7 @@ public struct AppearanceSettingsView: View {
     
     // Interaction Modes
     @AppStorage("isStealthMode")            private var isStealthMode: Bool = true
+    @AppStorage("stealthOnMeetingStart")    private var stealthOnMeetingStart: Bool = true
     @AppStorage("isClickThrough")           private var isClickThrough: Bool = false
     @AppStorage("isTeleprompterMode")       private var isTeleprompterMode: Bool = false
     @AppStorage("isMetronomeEnabled")       private var isMetronomeEnabled: Bool = true
@@ -38,6 +39,12 @@ public struct AppearanceSettingsView: View {
                         )
                         StealthProtectionIndicator(isEnabled: isStealthMode)
                     }
+
+                    ToggleRow(
+                        title: "Turn On When a Meeting Starts",
+                        description: "Switches Stealth Mode back on at the start of every meeting, even if you turned it off.",
+                        isOn: $stealthOnMeetingStart
+                    )
 
                     ToggleRow(
                         title: "Click-Through",

@@ -153,6 +153,13 @@ public sealed class AppPreferences : INotifyPropertyChanged
         set => Update(d => d.StealthMode = value);
     }
 
+    /// <summary>Switch Stealth Mode back on at every meeting start (macOS <c>stealthOnMeetingStart</c>). On by default.</summary>
+    public bool StealthOnMeetingStart
+    {
+        get => _data.StealthOnMeetingStart;
+        set => Update(d => d.StealthOnMeetingStart = value);
+    }
+
     public bool ClickThrough
     {
         get => _data.ClickThrough;
@@ -456,6 +463,7 @@ public sealed class AppPreferences : INotifyPropertyChanged
             _data.OverlayOpacity = defaults.OverlayOpacity;
             _data.TranscriptFontSize = defaults.TranscriptFontSize;
             _data.StealthMode = defaults.StealthMode;
+            _data.StealthOnMeetingStart = defaults.StealthOnMeetingStart;
             _data.ClickThrough = defaults.ClickThrough;
             _data.TeleprompterMode = defaults.TeleprompterMode;
             _data.MetronomeEnabled = defaults.MetronomeEnabled;
@@ -604,6 +612,7 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public double OverlayOpacity { get; set; } = 0.35;
         public double TranscriptFontSize { get; set; } = 14.0;
         public bool StealthMode { get; set; } = true;
+        public bool StealthOnMeetingStart { get; set; } = true;
         public bool ClickThrough { get; set; }
         public bool CalendarTodayEnabled { get; set; } = true;
         public bool CalendarRemindersEnabled { get; set; } = true;

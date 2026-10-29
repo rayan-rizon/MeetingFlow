@@ -53,6 +53,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         // Register default fallback preferences (persisted user settings override these)
         UserDefaults.standard.register(defaults: [
             "isStealthMode": true,
+            Self.stealthOnMeetingStartKey: true,
             "isClickThrough": false,
             "enableSystemAudio": true,
             STTService.transcribeMicrophoneKey: true
@@ -781,11 +782,26 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             return false
         }
 
+        enableStealthForMeetingStart()
+
         guard !resumeExistingAudioPipelineIfPossible() else { return true }
 
         let capture = audioCaptureService ?? AudioCaptureService()
         audioCaptureService = capture
         return await startAudioPipeline(using: capture)
+    }
+
+    static let stealthOnMeetingStartKey = "stealthOnMeetingStart"
+
+    /// Every start path (control bar, menu bar, detected call, shortcut) comes
+    /// through here, so the overlay is hidden from the share before the first
+    /// caption or answer can appear. Turning stealth off mid-meeting still sticks.
+    private func enableStealthForMeetingStart() {
+        let defaults = UserDefaults.standard
+        guard defaults.bool(forKey: Self.stealthOnMeetingStartKey),
+              !defaults.bool(forKey: "isStealthMode") else { return }
+        defaults.set(true, forKey: "isStealthMode")
+        AppLogger.app.info("Stealth Mode turned on for meeting start")
     }
 
     private func resumeExistingAudioPipelineIfPossible() -> Bool {
@@ -812,9 +828,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             ResponseManager.shared.prepareForMeetingStart()
             STTService.shared.startListening()
-            if NetworkMonitorService.shared.isOnline, !SubscriptionService.shared.canStartBillableRequest {
-                STTService.shared.warningMessage = STTService.aiLimitedWarning
-            }
+            warnIfAIAnswersUnavailable()
             MicrophoneMuteMonitor.shared.start()
             AppLogger.audio.info("✅ Audio pipeline started — isCapturing=\(capture.isCapturing) isListening=\(STTService.shared.isListening)")
             return true
@@ -822,6 +836,24 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             AppLogger.logError(error, context: "AppDelegate.startCapture", logger: AppLogger.audio)
             STTService.shared.errorMessage = ErrorPresentation.message(for: error, fallback: "Couldn’t start the microphone. Check Microphone access in System Settings and your selected audio device, then try again.")
             return false
+        }
+    }
+
+    /// Captions work without AI access; answers do not, so say so once. Account
+    /// data that has not loaded yet reads as "no plan, no credits": checked at
+    /// once, the banner flashed at most starts and vanished seconds later.
+    private func warnIfAIAnswersUnavailable() {
+        Task { @MainActor in
+            let subscription = SubscriptionService.shared
+            if !subscription.hasLoadedInitialData || subscription.isLoading {
+                await subscription.refresh()
+            }
+            guard STTService.shared.isListening,
+                  NetworkMonitorService.shared.isOnline,
+                  subscription.hasLoadedInitialData,
+                  !subscription.canStartBillableRequest,
+                  STTService.shared.warningMessage == nil else { return }
+            STTService.shared.warningMessage = STTService.aiLimitedWarning
         }
     }
 

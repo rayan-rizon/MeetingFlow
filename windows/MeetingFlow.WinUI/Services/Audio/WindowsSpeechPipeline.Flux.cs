@@ -183,9 +183,19 @@ internal sealed partial class WindowsSpeechPipeline
                 break;
 
             case DeepgramFluxEventType.TurnEnded:
+                NoteProviderPause(source, fluxEvent);
                 CommitFluxTurn(source, fluxEvent.Text, fluxEvent.Confidence, fluxEvent.SpeakerIdentityId);
                 break;
         }
+    }
+
+    private void NoteProviderPause(SpeakerLabel source, DeepgramFluxEvent ended)
+    {
+        _turnPauses.TryRemove(source, out _);
+        if (ended.SpeechStart is not { } start || ended.SpeechEnd is not { } end || start > end) return;
+        if (_lastTurnSpeechEnd.TryGetValue(source, out double previousEnd))
+            _turnPauses[source] = Math.Max(0, start - previousEnd);
+        _lastTurnSpeechEnd[source] = end;
     }
 
     private void HandleFluxDisconnected(SpeakerLabel source)
@@ -218,6 +228,8 @@ internal sealed partial class WindowsSpeechPipeline
 
     private void ActivateFluxLane(SpeakerLabel source)
     {
+        _lastTurnSpeechEnd.TryRemove(source, out _);
+        _turnPauses.TryRemove(source, out _);
         if (!_fluxLanes.MarkConnected(source)) return;
 
         // Audio captured during this lane's relay handshake belongs to the batch
@@ -280,6 +292,11 @@ internal sealed partial class WindowsSpeechPipeline
     }
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<SpeakerLabel, string?> _voiceIdentities = new();
+    // macOS lastStreamedTurnAudioEnd: end of the last committed turn on each
+    // socket's audio clock, and the measured pause before the turn being
+    // committed. A new socket restarts its clock, so a connection clears them.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<SpeakerLabel, double> _lastTurnSpeechEnd = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<SpeakerLabel, double> _turnPauses = new();
 
     private void CommitFluxTurn(SpeakerLabel source, string text, float confidence, string? identity)
     {

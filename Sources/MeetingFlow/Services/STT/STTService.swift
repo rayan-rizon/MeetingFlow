@@ -250,6 +250,9 @@ public final class STTService: ObservableObject {
     private var lastMicSpeechHeardAt: Date?
     private var micSpeechBurstStartedAt: Date?
     private var lastStreamedCommitAt: [AudioSource: Date] = [:]
+    /// End of the last committed turn on each live socket's audio clock. A new
+    /// socket starts its clock at zero, so a connection clears its lane.
+    private var lastStreamedTurnAudioEnd: [AudioSource: Double] = [:]
 
     /// How long system audio "flow" is considered active after last speech (seconds).
     private let systemAudioFlowTimeout: TimeInterval = 10.0
@@ -286,6 +289,10 @@ public final class STTService: ObservableObject {
     /// Batch transcriptions of speech a dead lane lost (recoverLostStreamingSpeech).
     private var lostSpeechRecoveryTasks: [UUID: (source: AudioSource, task: Task<Void, Never>)] = [:]
     private var connectedFluxSources = Set<AudioSource>()
+    /// Lanes whose socket is opening. Their audio already goes to the socket:
+    /// routing it to the batch engine until the relay answered split the
+    /// meeting's first sentence in two, half on each engine, 2–3s apart.
+    private var startingFluxSources = Set<AudioSource>()
     private var requiredFluxSources = Set<AudioSource>()
     private var isFluxShutdownInProgress = false
 
@@ -932,6 +939,7 @@ public final class STTService: ObservableObject {
         STTVocabulary.refresh()
         requiredFluxSources = Set(sources)
         connectedFluxSources.removeAll()
+        startingFluxSources = Set(sources)
         isFluxConnected = false
         activeStreamingKind = kind
         streamingGeneration = UUID()
@@ -1022,6 +1030,7 @@ public final class STTService: ObservableObject {
 
         switch event {
         case .connected(let readiness):
+            lastStreamedTurnAudioEnd[source] = nil
             handleStreamingConnection(readiness, source: source)
 
         case .disconnected(let reason):
@@ -1058,8 +1067,8 @@ public final class STTService: ObservableObject {
             // signal, so there is nothing to undo — just keep the row live.
             turn.finalState = .streaming
 
-        case .turnEnded(let text, let confidence, let speakerID):
-            let end = StreamingTurnEnd(text: text, confidence: confidence, speakerID: speakerID)
+        case .turnEnded(let text, let confidence, let speakerID, let audioWindow):
+            let end = StreamingTurnEnd(text: text, confidence: confidence, speakerID: speakerID, audioWindow: audioWindow)
             // After a lane outage the start of this sentence may still be on
             // the batch engine. Ending the turn first put the sentence's end
             // ahead of its middle, so wait for those to land.
@@ -1081,6 +1090,7 @@ public final class STTService: ObservableObject {
         // while Deepgram finishes opening upstream. It is now safe to route
         // audio away from the batch path without clipping the first word.
         guard requiredFluxSources.contains(source), !isFluxShutdownInProgress else { return }
+        startingFluxSources.remove(source)
         connectedFluxSources.insert(source)
         guard connectedFluxSources.isSuperset(of: requiredFluxSources), !isFluxConnected else { return }
         handleStreamingFallbackNotice()
@@ -1097,8 +1107,8 @@ public final class STTService: ObservableObject {
             }
             refreshLocalDraftLaneAvailability()
         }
-        // Chunks captured while connecting went down the VAD path, and no
-        // live frame covers them: they were never sent to the socket. They
+        // Chunks captured on the batch engine before this lane set started
+        // connecting (a reconnect after a drop) never reached a socket. They
         // used to be discarded here, along with the batch final already
         // transcribing them — after a dropped lane that was everything said
         // during the reconnect, measured at 4.7s. Finish the segment on the
@@ -1125,12 +1135,7 @@ public final class STTService: ObservableObject {
         // reported anywhere, which is exactly how a rejected query parameter
         // presented: connected-looking, transcribing nothing.
         guard requiredFluxSources.contains(source), !isFluxShutdownInProgress else { return }
-        // Every lane is about to be torn down, and the speech each one sent
-        // since its provider last ended a turn exists only in its engine.
-        let lostKind = activeStreamingKind
-        let lostSpeech = requiredFluxSources.map { lane in
-            (lane, Self.streamingEngine(for: lane, kind: lostKind).takeUncommittedSpeech())
-        }
+        let lostSpeech = takeUncommittedStreamingSpeech()
         connectedFluxSources.remove(source)
         isFluxConnected = false
         AppLogger.stt.error("⚡ \(self.activeStreamingKind.logName, privacy: .public) socket lost — reverting to batch transcription: \(reason, privacy: .public)")
@@ -1214,6 +1219,7 @@ public final class STTService: ObservableObject {
         let text: String
         let confidence: Float
         let speakerID: String?
+        let audioWindow: ClosedRange<Double>?
     }
 
     private func finishStreamingTurn(_ result: StreamingTurnEnd, source: AudioSource, now: Date) {
@@ -1222,12 +1228,17 @@ public final class STTService: ObservableObject {
         // microphone lane is the candidate themself: a provider "speaker 1" there
         // is their own voice, not a stranger, and must stay "You".
         turn.speakerIdentityID = (source == .systemAudio || !isSystemAudioServiceRunning) ? result.speakerID : nil
+        if let window = result.audioWindow {
+            turn.providerPauseBefore = lastStreamedTurnAudioEnd[source].map { max(0, window.lowerBound - $0) }
+            lastStreamedTurnAudioEnd[source] = window.upperBound
+        }
         let pipeline = source == .microphone ? micPipeline : systemPipeline
         defer {
             if source == .microphone { resetVoiceAnalysis() }
         }
         liveWordsLoggedSources.remove(source)
-        AppLogger.stt.info("⏱ provider end-of-turn (\(source == .microphone ? "mic" : "system", privacy: .public))")
+        let window = result.audioWindow.map { String(format: " words %.2f–%.2fs", $0.lowerBound, $0.upperBound) } ?? ""
+        AppLogger.stt.info("⏱ provider end-of-turn (\(source == .microphone ? "mic" : "system", privacy: .public))\(window, privacy: .public)")
         let streamingEngine: TranscriptionEngine
         switch activeStreamingKind {
         case .nova3: streamingEngine = .nova3
@@ -1469,7 +1480,12 @@ public final class STTService: ObservableObject {
                   self.isListening, !self.isPaused, !self.isFluxConnected,
                   !self.isFluxShutdownInProgress, !self.requiredFluxSources.isEmpty else { return }
             AppLogger.stt.error("⚡ \(self.activeStreamingKind.logName, privacy: .public) not live after \(Int(Self.streamingHandshakeTimeout), privacy: .public)s — reconnecting")
+            // Starting lanes took speech from the first chunk; it never came back.
+            let lostSpeech = self.takeUncommittedStreamingSpeech()
             self.disconnectFluxLanes()
+            for (lane, samples) in lostSpeech {
+                self.recoverLostStreamingSpeech(samples, source: lane)
+            }
             self.scheduleStreamingReconnect()
         }
     }
@@ -1530,12 +1546,25 @@ public final class STTService: ObservableObject {
         }
     }
 
+    /// Every lane is about to be torn down, and the speech each one sent since
+    /// its provider last ended a turn exists only in its engine.
+    private func takeUncommittedStreamingSpeech() -> [(AudioSource, [Float])] {
+        let kind = activeStreamingKind
+        return requiredFluxSources.map { lane in
+            let engine = Self.streamingEngine(for: lane, kind: kind)
+            return (lane, startingFluxSources.contains(lane)
+                ? engine.takeUnheardSpeech()
+                : engine.takeUncommittedSpeech())
+        }
+    }
+
     private func disconnectFluxLanes(reconnectAfter: Bool = false) {
         guard isFluxConnected || !requiredFluxSources.isEmpty || !connectedFluxSources.isEmpty else { return }
         isFluxShutdownInProgress = true
         streamingGeneration = UUID()
         isFluxConnected = false
         connectedFluxSources.removeAll()
+        startingFluxSources.removeAll()
         fluxIdleAuditTask?.cancel()
         fluxIdleAuditTask = nil
         for (_, startedAt) in fluxSuspendStartedAt {
@@ -1666,7 +1695,7 @@ public final class STTService: ObservableObject {
     /// bypassed for both Flux and Nova-3.
     private func usesStreamingTurnDetection(for source: AudioSource) -> Bool {
         currentTranscriptionEngine(for: source).detectsEndOfTurn &&
-            connectedFluxSources.contains(source)
+            (connectedFluxSources.contains(source) || startingFluxSources.contains(source))
     }
 
     /// Deepgram's interim result is already the provider's current full
@@ -3680,7 +3709,7 @@ public final class STTService: ObservableObject {
             speakerOverride: turn.speakerOverride
         )
 
-        return ConversationTurn(
+        var conversationTurn = ConversationTurn(
             speaker: speaker,
             text: text,
             timestamp: turn.startedAt ?? Date(),
@@ -3693,6 +3722,8 @@ public final class STTService: ObservableObject {
                 : (isSystemAudioServiceRunning ? .microphone : .microphoneOnly),
             speakerIdentityID: turn.speakerIdentityID
         )
+        conversationTurn.pauseBefore = turn.providerPauseBefore
+        return conversationTurn
     }
 
     private func analyzeCandidateDeliveryIfNeeded(_ conversationTurn: ConversationTurn, source: AudioSource) {

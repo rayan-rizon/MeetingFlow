@@ -217,13 +217,15 @@ public final class ResponseManager: ObservableObject {
                     self.lastTurnCommittedAt = Date()
                     AppLogger.ai.info("⏱ turn committed (\(turn.text.count, privacy: .public) chars)")
                 }
-                self.context.addTurn(turn)
+                // A fragment that continues the previous turn is answered as
+                // the whole utterance, replacing the answer to its first half.
+                let stored = self.context.addTurn(turn)
                 Task {
                     await PrefetchManager.shared.invalidateCurrentSuggestions()
                     // generateResponse guards against non-interviewer turns internally;
                     // do NOT cancel or clear the active response when the candidate speaks —
                     // the AI response should remain visible while the candidate is answering.
-                    await self.generateResponse(for: turn)
+                    await self.generateResponse(for: stored)
                 }
             }
 
@@ -932,6 +934,13 @@ public final class ResponseManager: ObservableObject {
                 categoryConfidence: 1, model: "user-request")
         } else {
             guard let result = await decideRoute(for: turn) else { return }
+            // The turn was continued while the router ran. Its call for the
+            // longer text decides; this verdict on half a sentence must not
+            // replace that answer or skip it.
+            if let stored = context.history.first(where: { $0.id == turn.id }), stored.text != turn.text {
+                AppLogger.ai.info("Turn route dropped: turn continued while routing")
+                return
+            }
             (decision, analysis) = result
         }
 

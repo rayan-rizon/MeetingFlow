@@ -59,8 +59,12 @@ public actor DeepgramFluxEngine {
         case eagerEnd(String)
         /// An `eagerEnd` was wrong — the speaker continued.
         case turnResumed
-        /// The turn is finished. This is the text to commit.
-        case turnEnded(text: String, confidence: Float, speakerID: String? = nil)
+        /// The turn is finished. This is the text to commit. `audioWindow` is
+        /// where its first and last words lie on the stream's audio clock, in
+        /// seconds; Nova words and the Soniox relay report it. Flux's `audio_window_*`
+        /// include the silence, so consecutive Flux turns always abut.
+        case turnEnded(text: String, confidence: Float, speakerID: String? = nil,
+                       audioWindow: ClosedRange<Double>? = nil)
     }
 
     // MARK: - Capture lanes
@@ -103,6 +107,8 @@ public actor DeepgramFluxEngine {
     private var silencePumpTask: Task<Void, Never>?
     private var onEvent: (@Sendable (Event) -> Void)?
     private var novaFinalSegments: [String] = []
+    /// Stream time of the open turn's first and last stable word.
+    private var novaSpeechWindow: ClosedRange<Double>?
 
     /// True while this lane is deliberately closed to stop the meter during
     /// silence. Distinct from "disconnected", which means something failed.
@@ -248,6 +254,9 @@ public actor DeepgramFluxEngine {
     /// Open a streaming connection through the authenticated server relay.
     /// The provider credential is never delivered to the desktop client.
     public func connect(accessToken: String, languageHint: String) throws {
+        // Audio sent while the lane was being set up waited in the ring. It is
+        // the start of the meeting's first sentence, so it opens the stream.
+        let held = RecentSampleBuffer.resumeAudio(preRoll.drain())
         disconnect()
         connectionGeneration += 1
         lastLanguageHint = languageHint
@@ -268,13 +277,18 @@ public actor DeepgramFluxEngine {
 
         let task = session.webSocketTask(with: request)
         socketBox.set(task)
+        // The relay holds audio until the provider opens (up to 512 KB, about
+        // 16s), so the lane takes speech from the first chunk, not from its
+        // `Connected` frame. If it never goes live, the lane's uncommitted
+        // speech is recovered on the batch engine.
+        socketBox.sendOrHold(held, ring: preRoll)
         // Not "connected" yet — only the `Connected` frame proves that.
         isConnected = true
         listen(on: task)
         task.resume()
         startSilencePump()
 
-        AppLogger.stt.info("🔌 \(self.kind.logName, privacy: .public) connected (\(self.lane, privacy: .public), \(languageHint, privacy: .public))")
+        AppLogger.stt.info("🔌 \(self.kind.logName, privacy: .public) connected (\(self.lane, privacy: .public), \(languageHint, privacy: .public)), opening with \(held.count, privacy: .public) held samples")
     }
 
     /// Only non-secret routing metadata belongs in the client URL. The model,
@@ -427,6 +441,7 @@ public actor DeepgramFluxEngine {
         isSuspended = false
         preRoll.clear()
         novaFinalSegments.removeAll()
+        novaSpeechWindow = nil
         socketBox.sent.clear()
     }
 
@@ -588,6 +603,14 @@ public actor DeepgramFluxEngine {
     /// `disconnect()` discards it.
     public nonisolated func takeUncommittedSpeech() -> [Float] {
         socketBox.sent.takeUncommittedSpeech()
+    }
+
+    /// Everything sent to a lane that never went live. With no reply the
+    /// ledger saw no open turn and returned nothing, which dropped the
+    /// meeting's first question whenever the relay was slow to admit.
+    public nonisolated func takeUnheardSpeech() -> [Float] {
+        socketBox.sent.markStalled()
+        return socketBox.sent.takeUncommittedSpeech()
     }
 
     // MARK: - Audio
@@ -784,17 +807,25 @@ public actor DeepgramFluxEngine {
             let text = Self.novaTranscript(from: json)
             let isFinal = json["is_final"] as? Bool == true
             let speechFinal = json["speech_final"] as? Bool == true
-            if isFinal && !text.isEmpty { novaFinalSegments.append(text) }
+            if isFinal && !text.isEmpty {
+                novaFinalSegments.append(text)
+                if let words = Self.novaSpeechWindow(from: json) {
+                    novaSpeechWindow = (novaSpeechWindow?.lowerBound ?? words.lowerBound)...words.upperBound
+                }
+            }
             let assembled = (novaFinalSegments + (isFinal ? [] : [text])).joined(separator: " ")
             if speechFinal {
                 novaFinalSegments.removeAll()
-                return assembled.isEmpty ? nil : .turnEnded(text: assembled, confidence: Self.novaConfidence(from: json))
+                defer { novaSpeechWindow = nil }
+                return assembled.isEmpty ? nil : .turnEnded(text: assembled, confidence: Self.novaConfidence(from: json),
+                                                            audioWindow: novaSpeechWindow)
             }
             return assembled.isEmpty ? nil : .draft(assembled)
         case "UtteranceEnd":
             let text = novaFinalSegments.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
             novaFinalSegments.removeAll()
-            return text.isEmpty ? nil : .turnEnded(text: text, confidence: 0.95)
+            defer { novaSpeechWindow = nil }
+            return text.isEmpty ? nil : .turnEnded(text: text, confidence: 0.95, audioWindow: novaSpeechWindow)
         default:
             return nil
         }
@@ -835,10 +866,18 @@ public actor DeepgramFluxEngine {
         case "EndOfTurn":
             let text = transcript(from: json)
             guard !text.isEmpty else { return nil }
-            return .turnEnded(text: text, confidence: confidence(from: json), speakerID: json["speaker_id"] as? String)
+            return .turnEnded(text: text, confidence: confidence(from: json), speakerID: json["speaker_id"] as? String,
+                              audioWindow: audioWindow(from: json))
         default:
             return nil
         }
+    }
+
+    private static func audioWindow(from json: [String: Any]) -> ClosedRange<Double>? {
+        guard let start = (json["speech_start"] as? NSNumber)?.doubleValue,
+              let end = (json["speech_end"] as? NSNumber)?.doubleValue,
+              start <= end else { return nil }
+        return start...end
     }
 
     /// Stateless Nova parser used as the protocol seam in tests. The actor's
@@ -875,6 +914,20 @@ public actor DeepgramFluxEngine {
             let transcript = alternatives.first?["transcript"] as? String
         else { return "" }
         return transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// First word start to last word end of a Results frame, on the stream's
+    /// clock. Nova's words, unlike Flux's audio window, exclude the silence.
+    nonisolated private static func novaSpeechWindow(from json: [String: Any]) -> ClosedRange<Double>? {
+        guard
+            let channel = json["channel"] as? [String: Any],
+            let alternatives = channel["alternatives"] as? [[String: Any]],
+            let words = alternatives.first?["words"] as? [[String: Any]],
+            let start = (words.first?["start"] as? NSNumber)?.doubleValue,
+            let end = (words.last?["end"] as? NSNumber)?.doubleValue,
+            start <= end
+        else { return nil }
+        return start...end
     }
 
     nonisolated private static func novaConfidence(from json: [String: Any]) -> Float {

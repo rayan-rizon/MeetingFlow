@@ -417,25 +417,44 @@ internal sealed partial class WindowsResponseManager : IDisposable
         // Any new speech, from either side, ends the wait for a pause.
         CancelPauseAnswer();
         var audioTimestamp = evt.AudioStartedAt ?? DateTime.UtcNow;
-        TurnAnalysis? analysis = null;
-        var category = "General";
+        var turnId = evt.TurnId ?? Guid.NewGuid();
+        (TurnAnalysis? analysis, string category) = ClassifyTurn(evt.Speaker, evt.Text);
 
-        if (evt.Speaker == SpeakerLabel.Interviewer)
+        // macOS continuedTurn: a fragment that continues the previous turn joins
+        // it, and the whole utterance is answered in place of its first half.
+        var stored = ConversationContextManager.Shared.AddTurn(new ConversationTurn
         {
-            var classifiedCategory = _contextManager.Classify(evt.Text).ToDisplayCategory();
-            analysis = AnalyzeTurn(evt.Text, classifiedCategory);
-            category = analysis.Category;
+            Speaker = evt.Speaker.ToSessionSpeaker(),
+            Text = evt.Text,
+            Confidence = evt.Confidence,
+            DetectedLanguage = evt.DetectedLanguage,
+            Category = category,
+            UtteranceIntent = IntentToString(analysis?.Intent ?? UtteranceIntent.Unknown),
+            Timestamp = audioTimestamp,
+            Id = turnId, SpeakerIdentityId = evt.SpeakerIdentityId,
+            Source = evt.Source,
+            PauseBefore = evt.PauseBefore,
+        });
+        bool continued = stored.Id != turnId;
+        string text = continued ? stored.Text : evt.Text;
+        if (continued)
+        {
+            (analysis, category) = ClassifyTurn(evt.Speaker, text);
+            stored.Category = category;
+            stored.UtteranceIntent = IntentToString(analysis?.Intent ?? UtteranceIntent.Unknown);
+        }
+        else
+        {
+            _contextManager.AddTurn(CoreMappings.ToCoreTurn(
+                evt.Text,
+                evt.Speaker,
+                evt.Confidence,
+                evt.DetectedLanguage,
+                category,
+                IntentToString(analysis?.Intent ?? UtteranceIntent.Unknown)));
         }
 
-        _contextManager.AddTurn(CoreMappings.ToCoreTurn(
-            evt.Text,
-            evt.Speaker,
-            evt.Confidence,
-            evt.DetectedLanguage,
-            category,
-            IntentToString(analysis?.Intent ?? UtteranceIntent.Unknown)));
-
-        RecordSessionTurn(evt, category, analysis, audioTimestamp);
+        RecordSessionTurn(evt, turnId, stored, continued, category, analysis, audioTimestamp);
 
         if (evt.Speaker != SpeakerLabel.Interviewer)
         {
@@ -448,17 +467,17 @@ internal sealed partial class WindowsResponseManager : IDisposable
         // transcript but never answered.
         if (evt.Source == TranscriptSource.MicrophoneOnly) return;
 
-        if (string.IsNullOrWhiteSpace(evt.Text)) return;
+        if (string.IsNullOrWhiteSpace(text)) return;
 
         // macOS ReplyMode: "Only when I ask" answers nothing on its own; "Everything
         // they say" answers every finished turn without asking the question router.
         var mode = ReplyModePolicy.Parse(AppPreferences.Shared.ReplyMode);
         if (!ReplyModePolicy.AnswersAutomatically(mode)) return;
-        int words = ReplyModePolicy.WordCount(evt.Text);
+        int words = ReplyModePolicy.WordCount(text);
         if (ReplyModePolicy.BypassesRouting(mode, isOtherSpeaker: true, isMicrophoneOnly: false, words))
         {
             EventBus.Shared.PublishReplyRoutingNotice(null);
-            await GenerateResponseAsync(evt.Text, category, evt.DetectedLanguage, new TurnAnalysis(UtteranceIntent.Question, category));
+            await GenerateResponseAsync(text, category, evt.DetectedLanguage, new TurnAnalysis(UtteranceIntent.Question, category));
             return;
         }
 
@@ -468,8 +487,17 @@ internal sealed partial class WindowsResponseManager : IDisposable
 
         // macOS decideRoute: acknowledgements, filler, narration and unfinished
         // fragments neither start an answer nor clear the one already on screen.
-        RoutedTurn? routed = await DecideRouteAsync(evt.Text);
+        RoutedTurn? routed = await DecideRouteAsync(text);
         if (routed is not { } route) return;
+        // The turn was continued while the router ran. Its call for the longer
+        // text decides; this verdict on half a sentence must not replace that
+        // answer or skip it.
+        if (ConversationContextManager.Shared.History.FirstOrDefault(t => t.Id == stored.Id) is { } current
+            && current.Text != text)
+        {
+            AppLogger.AI.Info("Turn route dropped: turn continued while routing");
+            return;
+        }
 
         AppLogger.AI.Info(
             $"Turn routed {route.Decision.Route} by={route.Decision.Model} conf={route.Decision.Confidence:F2} intent={route.Analysis.Intent}");
@@ -480,23 +508,41 @@ internal sealed partial class WindowsResponseManager : IDisposable
             bool waitsForPause = ReplyModePolicy.WaitsForPause(mode, AppPreferences.Shared.AnswerAfterPause, isOtherSpeaker: true, words);
             EventBus.Shared.PublishReplyRoutingNotice(ReplyModePolicy.SkippedNotice(
                 route.Decision.Route == LiveTurnRoute.Wait, waitsForPause ? pauseSeconds : null));
-            if (waitsForPause) SchedulePauseAnswer(evt.Text, category, evt.DetectedLanguage, pauseSeconds);
+            if (waitsForPause) SchedulePauseAnswer(text, category, evt.DetectedLanguage, pauseSeconds);
             return;
         }
         EventBus.Shared.PublishReplyRoutingNotice(null);
 
         TurnAnalysis routedAnalysis = AnalysisForRoute(route, category);
         await GenerateResponseAsync(
-            evt.Text,
+            text,
             routedAnalysis.Category,
             evt.DetectedLanguage,
             routedAnalysis);
     }
 
-    private void RecordSessionTurn(TranscriptionEvent evt, string category, TurnAnalysis? analysis, DateTime audioTimestamp)
+    private (TurnAnalysis? Analysis, string Category) ClassifyTurn(SpeakerLabel speaker, string text)
+    {
+        if (speaker != SpeakerLabel.Interviewer) return (null, "General");
+        var analysis = AnalyzeTurn(text, _contextManager.Classify(text).ToDisplayCategory());
+        return (analysis, analysis.Category);
+    }
+
+    private void RecordSessionTurn(
+        TranscriptionEvent evt, Guid turnId, ConversationTurn stored, bool continued,
+        string category, TurnAnalysis? analysis, DateTime audioTimestamp)
     {
         lock (_sessionTurnsLock)
         {
+            // The saved meeting holds the same utterance the transcript shows.
+            if (continued && _sessionTurns.FindLastIndex(t => t.Id == stored.Id) is var index and >= 0)
+            {
+                var merged = _sessionTurns[index].WithText(stored.Text);
+                merged.Category = category;
+                merged.UtteranceIntent = IntentToString(analysis?.Intent ?? UtteranceIntent.Unknown);
+                _sessionTurns[index] = merged;
+                return;
+            }
             _sessionTurns.Add(new ConversationTurn
             {
                 Timestamp = audioTimestamp,
@@ -506,27 +552,12 @@ internal sealed partial class WindowsResponseManager : IDisposable
                 DetectedLanguage = evt.DetectedLanguage,
                 Category = category,
                 UtteranceIntent = IntentToString(analysis?.Intent ?? UtteranceIntent.Unknown),
-                Id = evt.TurnId ?? Guid.NewGuid(), SpeakerIdentityId = evt.SpeakerIdentityId,
+                Id = turnId, SpeakerIdentityId = evt.SpeakerIdentityId,
                 SpeakerName = _sessionTurns.LastOrDefault(t => evt.SpeakerIdentityId != null && t.SpeakerIdentityId == evt.SpeakerIdentityId && t.SpeakerNameAppliesToVoice == true)?.SpeakerName,
                 SpeakerNameAppliesToVoice = true,
                 Source = evt.Source
             });
         }
-
-        // Keep ConversationContextManager.Shared in sync so BuildSystemInstruction/BuildPrompt
-        // have current history for the macOS-faithful prompt pipeline.
-        ConversationContextManager.Shared.AddTurn(new ConversationTurn
-        {
-            Speaker = evt.Speaker.ToSessionSpeaker(),
-            Text = evt.Text,
-            Confidence = evt.Confidence,
-            DetectedLanguage = evt.DetectedLanguage,
-            Category = category,
-            UtteranceIntent = IntentToString(analysis?.Intent ?? UtteranceIntent.Unknown),
-            Timestamp = audioTimestamp,
-            Id = evt.TurnId ?? Guid.NewGuid(), SpeakerIdentityId = evt.SpeakerIdentityId,
-                Source = evt.Source
-        });
     }
 
     public Action CaptureHistoryUndo()

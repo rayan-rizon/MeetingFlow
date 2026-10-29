@@ -28,6 +28,8 @@ final class TurnAssembly {
     var finalState: TurnFinalState = .idle
     var cloudInFlightCount: Int = 0
     var lastSegmentRMS: Float = 0
+    /// Silence before this turn on the provider's audio clock, when known.
+    var providerPauseBefore: TimeInterval?
 
     init(source: AudioSource) {
         self.source = source
@@ -60,6 +62,7 @@ final class TurnAssembly {
         finalState = .idle
         cloudInFlightCount = 0
         lastSegmentRMS = 0
+        providerPauseBefore = nil
     }
 
     func appendConfirmedText(_ text: String) {
