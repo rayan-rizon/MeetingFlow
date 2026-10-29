@@ -70,10 +70,12 @@ internal sealed partial class WindowsSpeechPipeline
         string language,
         string engine)
     {
+        int attempt = _fluxConnectAttempts.AddOrUpdate(lane, 1, (_, n) => n + 1);
         try
         {
             await FluxFor(lane).ConnectAsync(accessToken, language, engine: engine)
                 .ConfigureAwait(false);
+            _ = FallBackIfNeverReadyAsync(lane, attempt);
         }
         catch (Exception ex)
         {
@@ -83,6 +85,27 @@ internal sealed partial class WindowsSpeechPipeline
                 $"Live transcription is unavailable for {LaneName(lane)}. Choose another transcription model in Settings → Audio & Models.",
                 refreshUsage: false).ConfigureAwait(false);
         }
+    }
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<SpeakerLabel, int> _fluxConnectAttempts = new();
+
+    /// <summary>
+    /// The relay admitted the lane but the provider never said it is ready: the
+    /// audio stays on batch and nothing would retry it. Hand it to the batch
+    /// fallback, which schedules the reconnect. Only this connect attempt's timer
+    /// may do so; a later reconnect of the same lane owns its own deadline.
+    /// </summary>
+    private async Task FallBackIfNeverReadyAsync(SpeakerLabel lane, int attempt)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(AppConfig.FluxReadinessTimeoutSeconds)).ConfigureAwait(false);
+        if (!IsListening || _isStopping) return;
+        if (!_fluxConnectAttempts.TryGetValue(lane, out int current) || current != attempt) return;
+        if (!_fluxLanes.IsRequired(lane) || _fluxLanes.IsLive(lane)) return;
+        AppLogger.STT.Error($"Flux lane not ready {AppConfig.FluxReadinessTimeoutSeconds:0}s after admission ({lane}); reconnecting");
+        await FallBackToBatchAsync(
+            lane,
+            $"Live transcription is unavailable for {LaneName(lane)}. Choose another transcription model in Settings → Audio & Models.")
+            .ConfigureAwait(false);
     }
 
     private static string LaneName(SpeakerLabel lane) =>

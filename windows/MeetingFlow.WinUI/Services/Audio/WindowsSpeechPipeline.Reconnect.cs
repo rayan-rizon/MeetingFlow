@@ -81,6 +81,9 @@ internal sealed partial class WindowsSpeechPipeline
             return;
         }
 
+        // The meeting may have stopped while the token was fetched; a socket opened
+        // now would bill a lease nobody closes.
+        if (!IsListening || _isStopping) return;
         string language = WhisperService.GetCurrentLanguageCode();
         var rejoined = lanes.Where(_fluxLanes.Rejoin).ToArray();
         foreach (var lane in rejoined)

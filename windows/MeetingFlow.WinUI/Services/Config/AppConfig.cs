@@ -74,6 +74,11 @@ public static class AppConfig
     /// <summary>Longest wait for the relay to admit a resumed socket (auth, free-tier
     /// check, lease). Admission was measured at 5-20s while the database stalled.</summary>
     public const double FluxResumeHandshakeTimeoutSeconds = 25.0;
+    /// <summary>Longest wait, once the relay admitted a new lane, for the provider to
+    /// say it is ready. A lane that never does would sit on batch with nothing
+    /// retrying it. macOS parity: <c>STTService.streamingHandshakeTimeout</c> (12s),
+    /// counted here from admission so a slow admission is not cut short.</summary>
+    public const double FluxReadinessTimeoutSeconds = 12.0;
     /// <summary>How often the idle sweep runs. Coarse on purpose: decisions are
     /// made against a 15s threshold, so polling faster only burns wakeups.</summary>
     public const double FluxIdleAuditIntervalSeconds = 2.0;
