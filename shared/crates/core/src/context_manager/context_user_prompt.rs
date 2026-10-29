@@ -12,6 +12,8 @@ pub(super) struct UserPromptRequest<'a> {
     pub(super) pinned_turns: &'a [ConversationTurn],
     pub(super) screen_context: &'a str,
     pub(super) references: Option<&'a crate::reference_documents::ReferenceLibrary>,
+    /// The embedding of [`reference_query`] for this turn, base64 float32.
+    pub(super) reference_query_vector: Option<&'a str>,
 }
 
 pub(super) fn build_user_prompt(request: UserPromptRequest<'_>) -> String {
@@ -100,25 +102,28 @@ fn build_pinned_section(pinned_turns: &[ConversationTurn]) -> String {
 }
 
 /// Passages from the profile's reference documents that this question is
-/// about. A short follow-up ("and for ten seats?") borrows the words of the
-/// turn before it, which is what it refers to.
+/// about.
 fn build_reference_section(request: &UserPromptRequest<'_>) -> String {
     let Some(library) = request.references else {
         return String::new();
     };
-    let mut query = request.turn.text.clone();
-    if query.split_whitespace().count() < 6 {
-        if let Some(previous) = request
-            .state
-            .history
-            .iter()
-            .rev()
-            .find(|t| t.id != request.turn.id && t.speaker != SpeakerLabel::Ai)
-        {
-            query = format!("{} {}", previous.text, query);
-        }
+    let query = reference_query(request.state, request.turn);
+    library.prompt_section(&query, request.reference_query_vector, escape_prompt_data)
+}
+
+/// The text a turn searches the reference documents with. A short follow-up
+/// ("and for ten seats?") borrows the words of the turn before it, which is
+/// what it refers to. Platforms embed exactly this text, so the vector they
+/// pass in matches what BM25 searches.
+pub(super) fn reference_query(state: &ContextState, turn: &ConversationTurn) -> String {
+    let query = turn.text.clone();
+    if query.split_whitespace().count() >= 6 {
+        return query;
     }
-    library.prompt_section(&query, escape_prompt_data)
+    match state.history.iter().rev().find(|t| t.id != turn.id && t.speaker != SpeakerLabel::Ai) {
+        Some(previous) => format!("{} {}", previous.text, query),
+        None => query,
+    }
 }
 
 fn build_screen_section(state: &mut ContextState, screen_context: &str) -> String {

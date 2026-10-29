@@ -645,6 +645,9 @@ public final class ResponseManager: ObservableObject {
     /// so a probe measures exactly what a meeting does. `nil` = cancelled.
     /// `history` replaces the meeting's own for a probe that scripts the turns before.
     func decideRoute(for turn: ConversationTurn, history: [ConversationTurn]? = nil) async -> (LiveTurnDecision, TurnIntentAnalysis)? {
+        // The question's reference-document embedding takes about as long as
+        // the decision; started here, it is usually ready when the prompt is built.
+        if history == nil { context.prefetchReferenceVector(for: turn) }
         let classified = QuestionClassifier.shared.analyze(turn.text)
         let analysis = TurnIntentAnalysis(
             category: turn.questionCategory == .unknown ? classified.category : turn.questionCategory,
@@ -1150,6 +1153,7 @@ public final class ResponseManager: ObservableObject {
         policy: AdaptiveResponsePolicy
     ) async {
         let systemInstruction = context.buildSystemInstruction()
+        await context.awaitReferenceVector(for: turn)
         let prompt = context.buildPrompt(for: turn, policy: policy)
         let temperature = Self.temperatureForMeetingType(profile.meetingType)
 
@@ -2800,6 +2804,8 @@ public final class ResponseManager: ObservableObject {
     /// Stop completes and saves a meeting. Starting capture again must not reuse
     /// that meeting's context or its already-saved persistence guard.
     public func prepareForMeetingStart() {
+        // Documents that failed to index (offline, signed out) get another try.
+        ReferenceDocumentStore.shared.resumeIndexingIfNeeded()
         guard sessionSaved else { return }
         startNewSession()
     }
@@ -2809,6 +2815,7 @@ public final class ResponseManager: ObservableObject {
         saveCurrentSession()
 
         context.clear()
+        ReferenceQueryEmbedder.shared.reset()
         skippedReplyNotice = nil
         latestInterviewerTurn = nil
         lastFailedTurn = nil

@@ -70,6 +70,9 @@ internal sealed partial class WindowsResponseManager
     /// </summary>
     private async Task<RoutedTurn?> DecideRouteAsync(string text, CancellationToken cancellationToken = default)
     {
+        // The question's reference-document embedding takes about as long as
+        // the decision; started here, it is usually ready when the prompt is built.
+        ConversationContextManager.Shared.PrefetchReferenceVector(ReferenceTurn(text));
         TurnIntentAnalysis analysis = QuestionClassifier.Shared.Analyze(text);
         LiveTurnDecisionContext context = DecisionContext(text);
         LiveTurnDecision? local = LiveTurnRoutingPolicy.LocalDecision(text, LiveTurnPhase.Final, analysis, context);

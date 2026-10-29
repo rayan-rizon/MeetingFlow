@@ -1242,6 +1242,20 @@ static class _UniFFILib {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
         _UniFFILib.uniffiCheckApiChecksums();
@@ -1301,7 +1315,7 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
-    public static extern RustBuffer uniffi_meeting_flow_core_fn_method_contextmanager_build_prompt_for_turn_with_references(IntPtr @ptr,RustBuffer @turn,RustBuffer @profile,RustBuffer @pinnedTurns,RustBuffer @screenContext,RustBuffer @references,ref UniffiRustCallStatus _uniffi_out_err
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_method_contextmanager_build_prompt_for_turn_with_references(IntPtr @ptr,RustBuffer @turn,RustBuffer @profile,RustBuffer @pinnedTurns,RustBuffer @screenContext,RustBuffer @references,RustBuffer @referenceQueryVector,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1318,6 +1332,10 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_method_contextmanager_recent_turns(IntPtr @ptr,int @n,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_method_contextmanager_reference_query_for_turn(IntPtr @ptr,RustBuffer @turn,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1513,11 +1531,27 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr uniffi_meeting_flow_core_fn_constructor_referencelibrary_with_vectors(RustBuffer @documents,RustBuffer @vectors,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_method_referencelibrary_chunks(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern uint uniffi_meeting_flow_core_fn_method_referencelibrary_indexed_count(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern uint uniffi_meeting_flow_core_fn_method_referencelibrary_passage_count(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_method_referencelibrary_relevant_excerpts(IntPtr @ptr,RustBuffer @query,uint @maxExcerpts,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_method_referencelibrary_relevant_excerpts_hybrid(IntPtr @ptr,RustBuffer @query,RustBuffer @queryVectorBase64,uint @maxExcerpts,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2178,6 +2212,14 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern uint uniffi_meeting_flow_core_fn_func_recovery_token_budget(RustBuffer @model,uint @liveTokenBudget,RustBuffer @policy,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern uint uniffi_meeting_flow_core_fn_func_reference_embedding_batch(ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_reference_embedding_model(ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2957,6 +2999,14 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_reference_embedding_batch(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_reference_embedding_model(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_request_compatible_model(
     );
 
@@ -3137,6 +3187,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_method_contextmanager_reference_query_for_turn(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_method_contextmanager_set_history_snapshot(
     );
 
@@ -3257,11 +3311,23 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_method_referencelibrary_chunks(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_method_referencelibrary_indexed_count(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_method_referencelibrary_passage_count(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_method_referencelibrary_relevant_excerpts(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_method_referencelibrary_relevant_excerpts_hybrid(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -3450,6 +3516,10 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_constructor_referencelibrary_new(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_constructor_referencelibrary_with_vectors(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -4125,6 +4195,18 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_reference_embedding_batch();
+            if (checksum != 18087) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_reference_embedding_batch` checksum `18087`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_reference_embedding_model();
+            if (checksum != 24715) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_reference_embedding_model` checksum `24715`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_request_compatible_model();
             if (checksum != 36396) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_request_compatible_model` checksum `36396`, library returned `{checksum}`");
@@ -4366,8 +4448,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_contextmanager_build_prompt_for_turn_with_references();
-            if (checksum != 8388) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_contextmanager_build_prompt_for_turn_with_references` checksum `8388`, library returned `{checksum}`");
+            if (checksum != 22) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_contextmanager_build_prompt_for_turn_with_references` checksum `22`, library returned `{checksum}`");
             }
         }
         {
@@ -4392,6 +4474,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_contextmanager_recent_turns();
             if (checksum != 33390) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_contextmanager_recent_turns` checksum `33390`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_contextmanager_reference_query_for_turn();
+            if (checksum != 59999) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_contextmanager_reference_query_for_turn` checksum `59999`, library returned `{checksum}`");
             }
         }
         {
@@ -4575,6 +4663,18 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_referencelibrary_chunks();
+            if (checksum != 29776) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_referencelibrary_chunks` checksum `29776`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_referencelibrary_indexed_count();
+            if (checksum != 1990) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_referencelibrary_indexed_count` checksum `1990`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_referencelibrary_passage_count();
             if (checksum != 45813) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_referencelibrary_passage_count` checksum `45813`, library returned `{checksum}`");
@@ -4582,8 +4682,14 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_referencelibrary_relevant_excerpts();
-            if (checksum != 8625) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_referencelibrary_relevant_excerpts` checksum `8625`, library returned `{checksum}`");
+            if (checksum != 47099) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_referencelibrary_relevant_excerpts` checksum `47099`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_referencelibrary_relevant_excerpts_hybrid();
+            if (checksum != 39105) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_referencelibrary_relevant_excerpts_hybrid` checksum `39105`, library returned `{checksum}`");
             }
         }
         {
@@ -4866,6 +4972,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_constructor_referencelibrary_new();
             if (checksum != 17703) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_constructor_referencelibrary_new` checksum `17703`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_constructor_referencelibrary_with_vectors();
+            if (checksum != 2191) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_constructor_referencelibrary_with_vectors` checksum `2191`, library returned `{checksum}`");
             }
         }
         {
@@ -5384,9 +5496,11 @@ internal interface IContextManager {
     string BuildPromptForTurn(ConversationTurn @turn, UserProfile @profile, List<ConversationTurn> @pinnedTurns, string @screenContext);
     /// <summary>
     /// [`Self::build_prompt_for_turn`] plus the passages of the profile's
-    /// reference documents that this turn is about.
+    /// reference documents that this turn is about. `reference_query_vector`
+    /// is [`Self::reference_query_for_turn`] embedded (base64 float32); None
+    /// ranks by words alone.
     /// </summary>
-    string BuildPromptForTurnWithReferences(ConversationTurn @turn, UserProfile @profile, List<ConversationTurn> @pinnedTurns, string @screenContext, ReferenceLibrary? @references);
+    string BuildPromptForTurnWithReferences(ConversationTurn @turn, UserProfile @profile, List<ConversationTurn> @pinnedTurns, string @screenContext, ReferenceLibrary? @references, string? @referenceQueryVector);
     /// <summary>
     /// Build the system instruction for Gemini's `system_instruction` field.
     /// </summary>
@@ -5403,6 +5517,11 @@ internal interface IContextManager {
     /// Get the last N turns as a snapshot (for platform UI display).
     /// </summary>
     List<ConversationTurn> RecentTurns(int @n);
+    /// <summary>
+    /// The text this turn searches the reference documents with — what the
+    /// platform embeds for `reference_query_vector`.
+    /// </summary>
+    string ReferenceQueryForTurn(ConversationTurn @turn);
     /// <summary>
     /// Replace the prompt-history snapshot directly from the platform's already
     /// deduped + pruned history and its computed summary. No dedup/prune/
@@ -5542,12 +5661,14 @@ internal class ContextManager : IContextManager, IDisposable {
 
     /// <summary>
     /// [`Self::build_prompt_for_turn`] plus the passages of the profile's
-    /// reference documents that this turn is about.
+    /// reference documents that this turn is about. `reference_query_vector`
+    /// is [`Self::reference_query_for_turn`] embedded (base64 float32); None
+    /// ranks by words alone.
     /// </summary>
-    public string BuildPromptForTurnWithReferences(ConversationTurn @turn, UserProfile @profile, List<ConversationTurn> @pinnedTurns, string @screenContext, ReferenceLibrary? @references) {
+    public string BuildPromptForTurnWithReferences(ConversationTurn @turn, UserProfile @profile, List<ConversationTurn> @pinnedTurns, string @screenContext, ReferenceLibrary? @references, string? @referenceQueryVector) {
         return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
-    _UniFFILib.uniffi_meeting_flow_core_fn_method_contextmanager_build_prompt_for_turn_with_references(thisPtr, FfiConverterTypeConversationTurn.INSTANCE.Lower(@turn), FfiConverterTypeUserProfile.INSTANCE.Lower(@profile), FfiConverterSequenceTypeConversationTurn.INSTANCE.Lower(@pinnedTurns), FfiConverterString.INSTANCE.Lower(@screenContext), FfiConverterOptionalTypeReferenceLibrary.INSTANCE.Lower(@references), ref _status)
+    _UniFFILib.uniffi_meeting_flow_core_fn_method_contextmanager_build_prompt_for_turn_with_references(thisPtr, FfiConverterTypeConversationTurn.INSTANCE.Lower(@turn), FfiConverterTypeUserProfile.INSTANCE.Lower(@profile), FfiConverterSequenceTypeConversationTurn.INSTANCE.Lower(@pinnedTurns), FfiConverterString.INSTANCE.Lower(@screenContext), FfiConverterOptionalTypeReferenceLibrary.INSTANCE.Lower(@references), FfiConverterOptionalString.INSTANCE.Lower(@referenceQueryVector), ref _status)
 )));
     }
 
@@ -5593,6 +5714,18 @@ internal class ContextManager : IContextManager, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterSequenceTypeConversationTurn.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_method_contextmanager_recent_turns(thisPtr, FfiConverterInt32.INSTANCE.Lower(@n), ref _status)
+)));
+    }
+
+
+    /// <summary>
+    /// The text this turn searches the reference documents with — what the
+    /// platform embeds for `reference_query_vector`.
+    /// </summary>
+    public string ReferenceQueryForTurn(ConversationTurn @turn) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_method_contextmanager_reference_query_for_turn(thisPtr, FfiConverterTypeConversationTurn.INSTANCE.Lower(@turn), ref _status)
 )));
     }
 
@@ -6783,12 +6916,28 @@ class FfiConverterTypeRateLimitManager: FfiConverter<RateLimitManager, IntPtr> {
 /// the documents change, not per question.
 /// </summary>
 internal interface IReferenceLibrary {
+    /// <summary>
+    /// Every chunk, once per distinct text, in document order: what the
+    /// platform embeds and stores.
+    /// </summary>
+    List<ReferenceChunk> Chunks();
+    /// <summary>
+    /// Chunks that carry a vector, out of [`Self::passage_count`].
+    /// </summary>
+    uint IndexedCount();
     uint PassageCount();
     /// <summary>
-    /// The passages that answer `query`, best first, at most `max_excerpts`.
-    /// Empty when nothing in the documents shares a meaningful word with it.
+    /// BM25 alone: the passages that share meaningful words with `query`.
     /// </summary>
     List<ReferenceExcerpt> RelevantExcerpts(string @query, uint @maxExcerpts);
+    /// <summary>
+    /// The passages that answer `query`, best first, at most `max_excerpts`.
+    /// With `query_vector_base64` (the question embedded by the same model as
+    /// the chunks), BM25 and cosine rankings are fused; without it, or for
+    /// chunks not yet indexed, BM25 decides alone. Empty when nothing is
+    /// related: no shared meaningful word and no chunk above the cosine floor.
+    /// </summary>
+    List<ReferenceExcerpt> RelevantExcerptsHybrid(string @query, string? @queryVectorBase64, uint @maxExcerpts);
 }
 /// <summary>
 /// The passages of one profile's documents, indexed for search. Build it when
@@ -6888,6 +7037,29 @@ internal class ReferenceLibrary : IReferenceLibrary, IDisposable {
     }
 
 
+    /// <summary>
+    /// Every chunk, once per distinct text, in document order: what the
+    /// platform embeds and stores.
+    /// </summary>
+    public List<ReferenceChunk> Chunks() {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeReferenceChunk.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_method_referencelibrary_chunks(thisPtr,  ref _status)
+)));
+    }
+
+
+    /// <summary>
+    /// Chunks that carry a vector, out of [`Self::passage_count`].
+    /// </summary>
+    public uint IndexedCount() {
+        return CallWithPointer(thisPtr => FfiConverterUInt32.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_method_referencelibrary_indexed_count(thisPtr,  ref _status)
+)));
+    }
+
+
     public uint PassageCount() {
         return CallWithPointer(thisPtr => FfiConverterUInt32.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
@@ -6897,8 +7069,7 @@ internal class ReferenceLibrary : IReferenceLibrary, IDisposable {
 
 
     /// <summary>
-    /// The passages that answer `query`, best first, at most `max_excerpts`.
-    /// Empty when nothing in the documents shares a meaningful word with it.
+    /// BM25 alone: the passages that share meaningful words with `query`.
     /// </summary>
     public List<ReferenceExcerpt> RelevantExcerpts(string @query, uint @maxExcerpts) {
         return CallWithPointer(thisPtr => FfiConverterSequenceTypeReferenceExcerpt.INSTANCE.Lift(
@@ -6908,6 +7079,33 @@ internal class ReferenceLibrary : IReferenceLibrary, IDisposable {
     }
 
 
+    /// <summary>
+    /// The passages that answer `query`, best first, at most `max_excerpts`.
+    /// With `query_vector_base64` (the question embedded by the same model as
+    /// the chunks), BM25 and cosine rankings are fused; without it, or for
+    /// chunks not yet indexed, BM25 decides alone. Empty when nothing is
+    /// related: no shared meaningful word and no chunk above the cosine floor.
+    /// </summary>
+    public List<ReferenceExcerpt> RelevantExcerptsHybrid(string @query, string? @queryVectorBase64, uint @maxExcerpts) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeReferenceExcerpt.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_method_referencelibrary_relevant_excerpts_hybrid(thisPtr, FfiConverterString.INSTANCE.Lower(@query), FfiConverterOptionalString.INSTANCE.Lower(@queryVectorBase64), FfiConverterUInt32.INSTANCE.Lower(@maxExcerpts), ref _status)
+)));
+    }
+
+
+
+
+    /// <summary>
+    /// A library whose chunks carry their stored vectors. Vectors for chunks
+    /// that no longer exist are ignored; chunks without one rank by BM25 only.
+    /// </summary>
+    public static ReferenceLibrary WithVectors(List<ReferenceDocument> @documents, List<ReferenceChunkVector> @vectors) {
+        return new ReferenceLibrary(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_constructor_referencelibrary_with_vectors(FfiConverterSequenceTypeReferenceDocument.INSTANCE.Lower(@documents), FfiConverterSequenceTypeReferenceChunkVector.INSTANCE.Lower(@vectors), ref _status)
+));
+    }
 
 
 }
@@ -10436,6 +10634,73 @@ class FfiConverterTypeQuestionChecklistItem: FfiConverterRustBuffer<QuestionChec
             FfiConverterString.INSTANCE.Write(value.@id, stream);
             FfiConverterString.INSTANCE.Write(value.@text, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@isCovered, stream);
+    }
+}
+
+
+
+/// <summary>
+/// One chunk to embed. `key` is stable across launches and app versions for
+/// the same text, so a stored vector is reused until its text changes.
+/// </summary>
+internal record ReferenceChunk (
+    string @key,
+    string @text
+) {
+}
+
+class FfiConverterTypeReferenceChunk: FfiConverterRustBuffer<ReferenceChunk> {
+    public static FfiConverterTypeReferenceChunk INSTANCE = new FfiConverterTypeReferenceChunk();
+
+    public override ReferenceChunk Read(BigEndianStream stream) {
+        return new ReferenceChunk(
+            @key: FfiConverterString.INSTANCE.Read(stream),
+            @text: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(ReferenceChunk value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@key)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@text);
+    }
+
+    public override void Write(ReferenceChunk value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@key, stream);
+            FfiConverterString.INSTANCE.Write(value.@text, stream);
+    }
+}
+
+
+
+/// <summary>
+/// A stored chunk vector: base64 float32 little-endian, as the proxy returns it.
+/// </summary>
+internal record ReferenceChunkVector (
+    string @key,
+    string @vectorBase64
+) {
+}
+
+class FfiConverterTypeReferenceChunkVector: FfiConverterRustBuffer<ReferenceChunkVector> {
+    public static FfiConverterTypeReferenceChunkVector INSTANCE = new FfiConverterTypeReferenceChunkVector();
+
+    public override ReferenceChunkVector Read(BigEndianStream stream) {
+        return new ReferenceChunkVector(
+            @key: FfiConverterString.INSTANCE.Read(stream),
+            @vectorBase64: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(ReferenceChunkVector value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@key)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@vectorBase64);
+    }
+
+    public override void Write(ReferenceChunkVector value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@key, stream);
+            FfiConverterString.INSTANCE.Write(value.@vectorBase64, stream);
     }
 }
 
@@ -14148,6 +14413,90 @@ class FfiConverterSequenceTypeQuestionChecklistItem: FfiConverterRustBuffer<List
 
 
 
+class FfiConverterSequenceTypeReferenceChunk: FfiConverterRustBuffer<List<ReferenceChunk>> {
+    public static FfiConverterSequenceTypeReferenceChunk INSTANCE = new FfiConverterSequenceTypeReferenceChunk();
+
+    public override List<ReferenceChunk> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<ReferenceChunk>(length);
+        var readFn = FfiConverterTypeReferenceChunk.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<ReferenceChunk> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeReferenceChunk.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<ReferenceChunk> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeReferenceChunk.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeReferenceChunkVector: FfiConverterRustBuffer<List<ReferenceChunkVector>> {
+    public static FfiConverterSequenceTypeReferenceChunkVector INSTANCE = new FfiConverterSequenceTypeReferenceChunkVector();
+
+    public override List<ReferenceChunkVector> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<ReferenceChunkVector>(length);
+        var readFn = FfiConverterTypeReferenceChunkVector.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<ReferenceChunkVector> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeReferenceChunkVector.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<ReferenceChunkVector> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeReferenceChunkVector.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
 class FfiConverterSequenceTypeReferenceDocument: FfiConverterRustBuffer<List<ReferenceDocument>> {
     public static FfiConverterSequenceTypeReferenceDocument INSTANCE = new FfiConverterSequenceTypeReferenceDocument();
 
@@ -15571,6 +15920,22 @@ internal static class MeetingFlowCoreMethods {
         return FfiConverterUInt32.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_func_recovery_token_budget(FfiConverterTypeGeminiModel.INSTANCE.Lower(@model), FfiConverterUInt32.INSTANCE.Lower(@liveTokenBudget), FfiConverterTypeAdaptiveResponsePolicy.INSTANCE.Lower(@policy), ref _status)
+));
+    }
+
+
+    public static uint ReferenceEmbeddingBatch() {
+        return FfiConverterUInt32.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_reference_embedding_batch( ref _status)
+));
+    }
+
+
+    public static string ReferenceEmbeddingModel() {
+        return FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_reference_embedding_model( ref _status)
 ));
     }
 

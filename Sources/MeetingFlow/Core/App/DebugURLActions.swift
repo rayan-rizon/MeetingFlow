@@ -59,6 +59,7 @@ struct DebugURLActions {
             "/lane-fault": debugLaneFault,
             "/open-panel": debugOpenPanel,
             "/references": debugReferences,
+            "/reference-eval": debugReferenceEval,
             "/replay": debugReplay,
             "/seed-answers": debugSeedAnswers,
             "/answer-step": debugAnswerStep,
@@ -547,6 +548,18 @@ struct DebugURLActions {
             store.library?.relevantExcerpts(query: query, maxExcerpts: 3).map(\.document).joined(separator: ",") ?? ""
         } ?? "-"
         AppLogger.app.notice("🧪 references docs=\(store.documents.count, privacy: .public) passages=\(store.library?.passageCount() ?? 0, privacy: .public) hits=\(passages, privacy: .public)")
+    }
+
+    /// `?file=bench-hard.json` (in Downloads/MeetingFlow Snapshots): runs the
+    /// retrieval benchmark end to end and writes `reference-eval.txt`.
+    private func debugReferenceEval(_ request: DebugURLRequest) {
+        guard let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first else { return }
+        let file = query(request, "file") ?? "bench-hard.json"
+        let url = downloads.appendingPathComponent("MeetingFlow Snapshots", isDirectory: true).appendingPathComponent(file)
+        Task { @MainActor in
+            let report = await ReferenceRetrievalEval.run(benchURL: url)
+            self.writeDebugReport("reference-eval-\((file as NSString).deletingPathExtension)", report)
+        }
     }
 
     private func debugLaneFault(_ request: DebugURLRequest) {

@@ -181,11 +181,20 @@ impl ContextManager {
         pinned_turns: Vec<ConversationTurn>,
         screen_context: String,
     ) -> String {
-        self.build_prompt_for_turn_with_references(turn, profile, pinned_turns, screen_context, None)
+        self.build_prompt_for_turn_with_references(turn, profile, pinned_turns, screen_context, None, None)
+    }
+
+    /// The text this turn searches the reference documents with — what the
+    /// platform embeds for `reference_query_vector`.
+    pub fn reference_query_for_turn(&self, turn: ConversationTurn) -> String {
+        let state = self.lock();
+        context_user_prompt::reference_query(&state, &turn)
     }
 
     /// [`Self::build_prompt_for_turn`] plus the passages of the profile's
-    /// reference documents that this turn is about.
+    /// reference documents that this turn is about. `reference_query_vector`
+    /// is [`Self::reference_query_for_turn`] embedded (base64 float32); None
+    /// ranks by words alone.
     pub fn build_prompt_for_turn_with_references(
         &self,
         turn: ConversationTurn,
@@ -193,6 +202,7 @@ impl ContextManager {
         pinned_turns: Vec<ConversationTurn>,
         screen_context: String,
         references: Option<std::sync::Arc<crate::reference_documents::ReferenceLibrary>>,
+        reference_query_vector: Option<String>,
     ) -> String {
         let policy = crate::adaptive_response_policy::resolve_adaptive_policy(
             turn.clone(), profile.clone(), "en".to_string());
@@ -205,6 +215,7 @@ impl ContextManager {
             pinned_turns: &pinned_turns,
             screen_context: &screen_context,
             references: references.as_deref(),
+            reference_query_vector: reference_query_vector.as_deref(),
         })
     }
 

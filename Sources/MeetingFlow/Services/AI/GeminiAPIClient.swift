@@ -677,6 +677,56 @@ public actor GeminiAPIClient {
         }
     }
 
+    // MARK: - Reference Embeddings
+
+    public enum EmbeddingInputType: String, Sendable {
+        /// One question, on the live path. Not billed per call; no database work.
+        case query
+        /// A batch of reference-document chunks. Billed on its real cost.
+        case document
+    }
+
+    /// Embeds `inputs` with the reference-document model through the proxy
+    /// (`openrouter_embed`). Returns one base64 float32 vector per input, in
+    /// order — the format `ReferenceLibrary` reads.
+    public func generateEmbeddings(_ inputs: [String], as inputType: EmbeddingInputType) async throws -> [String] {
+        let token = try await SupabaseService.shared.getAccessToken()
+        var request = URLRequest(url: SupabaseService.proxyURL)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setDeviceIdentity()
+        request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")
+        request.setValue("openrouter_embed", forHTTPHeaderField: "x-request-type")
+        #if canImport(MeetingFlowCore)
+        request.setValue(MeetingFlowCore.referenceEmbeddingModel(), forHTTPHeaderField: "x-model")
+        #endif
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "input_type": inputType.rawValue,
+            "inputs": inputs,
+        ])
+        request.timeoutInterval = inputType == .query ? 5 : 40
+
+        do {
+            let (data, response) = try await session.data(for: request)
+            guard let httpResponse = response as? HTTPURLResponse else { throw AppError.apiResponseMalformed }
+            try validateHTTPResponse(httpResponse, body: data)
+            guard let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let vectors = payload["vectors"] as? [String], vectors.count == inputs.count else {
+                throw AppError.apiResponseMalformed
+            }
+            return vectors
+        } catch let error as AppError {
+            throw error
+        } catch {
+            let nsError = error as NSError
+            if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled {
+                throw CancellationError()
+            }
+            throw error
+        }
+    }
+
     // MARK: - Request Priority
 
     /// Saved profile identifiers are normally UUID v4 values. Omit the

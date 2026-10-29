@@ -815,21 +815,24 @@ fn reference_passages_reach_the_prompt_only_when_relevant() {
     let question = ConversationTurn::new(SpeakerLabel::Interviewer, "What does the Growth plan cost?".to_string(), 0.95);
     manager.add_turn(question.clone());
     let prompt = manager.build_prompt_for_turn_with_references(
-        question, &profile, vec![], String::new(), Some(library.clone()));
+        question, &profile, vec![], String::new(), Some(library.clone()), None);
     let refs = prompt.find("<reference_documents>").expect("section present");
     assert!(prompt[refs..].contains("$199"));
     assert!(refs < prompt.find("<user_speech>").unwrap(), "passages come before the question");
 
-    // A short follow-up borrows the previous question's words.
+    // A short follow-up borrows the previous question's words, and that is
+    // the text the platform is told to embed.
     let follow_up = ConversationTurn::new(SpeakerLabel::Interviewer, "And per month?".to_string(), 0.95);
     manager.add_turn(follow_up.clone());
+    assert_eq!(manager.reference_query_for_turn(follow_up.clone()),
+        "What does the Growth plan cost? And per month?");
     let prompt = manager.build_prompt_for_turn_with_references(
-        follow_up, &profile, vec![], String::new(), Some(library.clone()));
+        follow_up, &profile, vec![], String::new(), Some(library.clone()), None);
     assert!(prompt.contains("$199"));
 
     let chat = ConversationTurn::new(SpeakerLabel::Interviewer, "How was your weekend trip to the mountains?".to_string(), 0.95);
     let prompt = ContextManager::new().build_prompt_for_turn_with_references(
-        chat.clone(), &profile, vec![], String::new(), Some(library));
+        chat.clone(), &profile, vec![], String::new(), Some(library), None);
     assert!(!prompt.contains("<reference_documents>"));
     assert_eq!(prompt, ContextManager::new().build_prompt_for_turn(chat, &profile, vec![], String::new()),
         "no relevant passage leaves the prompt exactly as before");

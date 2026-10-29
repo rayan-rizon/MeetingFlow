@@ -3,7 +3,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Files attached to the active profile. Answers quote the passages a question
-/// is about; the text stays encrypted on this Mac.
+/// is about. The text is stored encrypted on this Mac and indexed once through
+/// the cloud embedding model, so questions in other words or languages find it.
 struct ReferenceDocumentsSection: View {
     @ObservedObject private var store = ReferenceDocumentStore.shared
     @State private var error: String?
@@ -11,7 +12,7 @@ struct ReferenceDocumentsSection: View {
     var body: some View {
         ModernSettingsSection("Reference Documents", icon: "doc.text.magnifyingglass") {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Price sheets, product briefs, notes. Each answer reads only the parts it needs. Stored on this Mac.")
+                Text("Price sheets, product briefs, notes. Each answer reads only the parts it needs. Stored encrypted on this Mac and indexed once in the cloud.")
                     .font(.system(size: 12))
                     .foregroundStyle(Color.settingsSecondary)
                     .lineSpacing(2)
@@ -41,6 +42,12 @@ struct ReferenceDocumentsSection: View {
                     }
                 }
 
+                if let status = indexingStatus {
+                    Text(status)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.settingsSecondary)
+                }
+
                 if let error {
                     Text(error)
                         .font(.system(size: 11))
@@ -59,6 +66,14 @@ struct ReferenceDocumentsSection: View {
                     .disabled(store.documents.count >= ReferenceDocumentStore.maxDocuments)
                 }
             }
+        }
+    }
+
+    private var indexingStatus: String? {
+        switch store.indexing {
+        case .idle: return nil
+        case .indexing(let done, let total): return "Indexing for search… \(done) of \(total) passages"
+        case .failed: return "Searching by words only for now. Indexing retries when a meeting starts."
         }
     }
 

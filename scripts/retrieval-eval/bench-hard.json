@@ -1,0 +1,298 @@
+{
+ "passages": [
+  {
+   "id": 1,
+   "doc": "acme-pricing.pdf",
+   "text": "Starter plan: $49 per user per month, billed monthly. Includes 10 projects and email support with a 2 business-day response time."
+  },
+  {
+   "id": 2,
+   "doc": "acme-pricing.pdf",
+   "text": "Growth plan: $199 per month for up to 25 users. Adds single sign-on (SSO via Okta or Azure AD), audit logs and priority chat support."
+  },
+  {
+   "id": 3,
+   "doc": "acme-pricing.pdf",
+   "text": "Enterprise contracts are signed for 12 months and renew automatically. Either side may terminate with 30 days' written notice before the renewal date; there is no early-exit refund."
+  },
+  {
+   "id": 4,
+   "doc": "acme-pricing.pdf",
+   "text": "Annual prepayment earns a 15% discount on any plan. Non-profits and schools receive an additional 20% off after verification."
+  },
+  {
+   "id": 5,
+   "doc": "acme-pricing.pdf",
+   "text": "Uptime commitment: 99.9% monthly availability. If we miss it, customers receive service credits of 10% of the monthly fee for each 0.1% below target."
+  },
+  {
+   "id": 6,
+   "doc": "acme-pricing.pdf",
+   "text": "Data is stored in AWS Frankfurt (eu-central-1) by default; US and Singapore regions are available on Enterprise. Backups are encrypted with AES-256 and kept for 35 days."
+  },
+  {
+   "id": 7,
+   "doc": "acme-pricing.pdf",
+   "text": "Onboarding: a named customer success manager runs a kickoff call in week one and migrates data from Salesforce, HubSpot or CSV within 14 days."
+  },
+  {
+   "id": 8,
+   "doc": "acme-pricing.pdf",
+   "text": "API rate limits: 600 requests per minute per workspace on Growth, 3,000 on Enterprise. Webhooks retry failed deliveries five times with exponential backoff."
+  },
+  {
+   "id": 9,
+   "doc": "cv-rafi.pdf",
+   "text": "Senior Software Engineer, Pathao (Dhaka), 2021-2024. Led a team of five engineers that rebuilt the payments service in Go, cutting checkout latency from 1.8s to 400ms."
+  },
+  {
+   "id": 10,
+   "doc": "cv-rafi.pdf",
+   "text": "Designed a fraud-scoring model that reduced card chargebacks by 38% in six months, using gradient-boosted trees on transaction features."
+  },
+  {
+   "id": 11,
+   "doc": "cv-rafi.pdf",
+   "text": "Software Engineer, Brain Station 23, 2018-2021. Built React Native apps for two banks; owned the release pipeline and cut the crash rate below 0.2%."
+  },
+  {
+   "id": 12,
+   "doc": "cv-rafi.pdf",
+   "text": "Education: BSc in Computer Science and Engineering, BUET, 2018. Thesis on Bengali speech recognition with CTC models."
+  },
+  {
+   "id": 13,
+   "doc": "cv-rafi.pdf",
+   "text": "Hiring and mentoring: interviewed over 60 candidates and mentored three junior developers who were promoted within a year."
+  },
+  {
+   "id": 14,
+   "doc": "cv-rafi.pdf",
+   "text": "Biggest failure: a 2022 database migration ran without a rollback plan and caused a 47-minute outage; afterwards I introduced staged rollouts and runbooks."
+  },
+  {
+   "id": 15,
+   "doc": "bn-product-faq.docx",
+   "text": "ডেলিভারি চার্জ: ঢাকা শহরের ভেতরে ৬০ টাকা, ঢাকার বাইরে ১২০ টাকা। ১,৫০০ টাকার বেশি অর্ডারে ডেলিভারি ফ্রি।"
+  },
+  {
+   "id": 16,
+   "doc": "bn-product-faq.docx",
+   "text": "রিফান্ড নীতি: পণ্য হাতে পাওয়ার ৭ দিনের মধ্যে ফেরত দিলে পুরো টাকা বিকাশ বা ব্যাংক অ্যাকাউন্টে ফেরত দেওয়া হয়, সাধারণত ৩ থেকে ৫ কর্মদিবসে।"
+  },
+  {
+   "id": 17,
+   "doc": "bn-product-faq.docx",
+   "text": "ক্যাশ অন ডেলিভারি সব জেলায় পাওয়া যায়, তবে ১০,০০০ টাকার বেশি অর্ডারে অগ্রিম পেমেন্ট লাগবে।"
+  },
+  {
+   "id": 18,
+   "doc": "bn-product-faq.docx",
+   "text": "কাস্টমার সাপোর্ট সকাল ৯টা থেকে রাত ১০টা পর্যন্ত খোলা থাকে, শুক্রবারসহ। হটলাইন নম্বর ১৬৭৮৯।"
+  },
+  {
+   "id": 19,
+   "doc": "bn-product-faq.docx",
+   "text": "বিক্রেতারা প্রতি বিক্রয়ে ১০% কমিশন দেন এবং প্রতি বৃহস্পতিবার সাপ্তাহিক পেমেন্ট পান।"
+  },
+  {
+   "id": 20,
+   "doc": "politique-rh.pdf",
+   "text": "Les employés bénéficient de 25 jours de congés payés par an, plus les jours fériés. Le télétravail est autorisé trois jours par semaine."
+  },
+  {
+   "id": 21,
+   "doc": "politique-rh.pdf",
+   "text": "La période d'essai est de quatre mois pour les cadres, renouvelable une fois."
+  },
+  {
+   "id": 22,
+   "doc": "onboarding-hi.pdf",
+   "text": "हमारी कंपनी में नए कर्मचारियों को पहले तीन महीने एक मेंटर के साथ काम करना होता है, और हर शुक्रवार को प्रगति की समीक्षा होती है।"
+  },
+  {
+   "id": 23,
+   "doc": "acme-pricing.pdf",
+   "text": "Our blog covers product updates, customer stories and release notes every two weeks."
+  },
+  {
+   "id": 24,
+   "doc": "acme-pricing.pdf",
+   "text": "The mobile app supports dark mode, offline drafts and push notifications on iOS and Android."
+  },
+  {
+   "id": 25,
+   "doc": "acme-pricing.pdf",
+   "text": "Security questionnaires (SIG Lite, CAIQ) are answered within five business days by our compliance team; the SOC 2 Type II report is available under NDA."
+  },
+  {
+   "id": 26,
+   "doc": "cv-rafi.pdf",
+   "text": "Hobbies: competitive chess (rated 1850), long-distance cycling, volunteering as a coding instructor."
+  }
+ ],
+ "queries": [
+  {
+   "id": "h-backup",
+   "kind": "paraphrase",
+   "q": "How long do you keep backups?",
+   "gold": [
+    6
+   ]
+  },
+  {
+   "id": "h-bn-mistake",
+   "kind": "bn-to-en",
+   "q": "আপনার সবচেয়ে বড় ভুল কোনটা ছিল?",
+   "gold": [
+    14
+   ]
+  },
+  {
+   "id": "h-bn-checkout",
+   "kind": "bn-to-en",
+   "q": "চেকআউট কতটা দ্রুত করতে পেরেছিলেন?",
+   "gold": [
+    9
+   ]
+  },
+  {
+   "id": "h-bn-uptime",
+   "kind": "bn-to-en",
+   "q": "আপনাদের আপটাইম গ্যারান্টি কত?",
+   "gold": [
+    5
+   ]
+  },
+  {
+   "id": "h-bn-okta",
+   "kind": "bn-to-en",
+   "q": "ওকটা দিয়ে লগইন করা যাবে?",
+   "gold": [
+    2
+   ]
+  },
+  {
+   "id": "h-banglish-refund",
+   "kind": "banglish",
+   "q": "refund pete koto din lage?",
+   "gold": [
+    16
+   ]
+  },
+  {
+   "id": "h-banglish-team",
+   "kind": "banglish",
+   "q": "apnar team e koto jon chilo?",
+   "gold": [
+    9
+   ]
+  },
+  {
+   "id": "h-mix-refund",
+   "kind": "banglish",
+   "q": "okay so refund er policy ta ki?",
+   "gold": [
+    16
+   ]
+  },
+  {
+   "id": "h-hi-annual",
+   "kind": "hi",
+   "q": "क्या सालाना भुगतान पर छूट मिलती है?",
+   "gold": [
+    4
+   ]
+  },
+  {
+   "id": "h-hi-delivery",
+   "kind": "hi",
+   "q": "ढाका के बाहर डिलीवरी शुल्क कितना है?",
+   "gold": [
+    15
+   ]
+  },
+  {
+   "id": "h-fr-data",
+   "kind": "fr",
+   "q": "Où sont stockées nos données ?",
+   "gold": [
+    6
+   ]
+  },
+  {
+   "id": "h-es-growth",
+   "kind": "fr",
+   "q": "¿Cuánto cuesta el plan Growth al mes?",
+   "gold": [
+    2
+   ]
+  },
+  {
+   "id": "h-stt-downtime",
+   "kind": "noisy-stt",
+   "q": "so yeah like the the uh downtime thing what do we get back if you guys are down",
+   "gold": [
+    5
+   ]
+  },
+  {
+   "id": "h-proud",
+   "kind": "paraphrase",
+   "q": "What's your proudest technical achievement?",
+   "gold": [
+    9,
+    10
+   ]
+  },
+  {
+   "id": "h-ml",
+   "kind": "paraphrase",
+   "q": "Do you have any experience with machine learning?",
+   "gold": [
+    10
+   ]
+  },
+  {
+   "id": "h-langs",
+   "kind": "paraphrase",
+   "q": "Which programming languages have you worked with?",
+   "gold": [
+    9,
+    11
+   ]
+  },
+  {
+   "id": "h-freeship",
+   "kind": "en-to-bn",
+   "q": "Is there a minimum order for free delivery?",
+   "gold": [
+    15
+   ]
+  },
+  {
+   "id": "h-cod-big",
+   "kind": "en-to-bn",
+   "q": "What if I order something really expensive and want to pay on delivery?",
+   "gold": [
+    17
+   ]
+  },
+  {
+   "id": "h-email",
+   "kind": "paraphrase",
+   "q": "How quickly do you answer support emails?",
+   "gold": [
+    1
+   ]
+  },
+  {
+   "id": "h-probation",
+   "kind": "en-to-fr",
+   "q": "How long is the probation period for managers?",
+   "gold": [
+    21
+   ]
+  }
+ ]
+}

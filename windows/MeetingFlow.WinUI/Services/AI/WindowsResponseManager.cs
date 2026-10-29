@@ -397,6 +397,8 @@ internal sealed partial class WindowsResponseManager : IDisposable
 
     public void BeginSession()
     {
+        // Documents that failed to index (offline, signed out) get another try.
+        ReferenceDocumentStore.Shared.ResumeIndexingIfNeeded();
         EventBus.Shared.PublishReplyRoutingNotice(null);
         SessionCaptureStore.Shared.Begin();
         LiveMeetingNotesService.Shared.Reset();
@@ -631,6 +633,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
         CancelPendingWork();
         _contextManager.ClearHistory();
         ConversationContextManager.Shared.Clear();
+        ReferenceQueryEmbedder.Shared.Reset();
         lock (_sessionTurnsLock) _sessionTurns.Clear();
         QuestionsAnswered = 0;
         SessionCost = 0;
@@ -654,6 +657,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
         CancelPendingWork();
         _contextManager.ClearHistory();
         ConversationContextManager.Shared.Clear();
+        ReferenceQueryEmbedder.Shared.Reset();
         lock (_sessionTurnsLock) _sessionTurns.Clear();
         QuestionsAnswered = 0;
         SessionCost = 0;
@@ -851,6 +855,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
 
             generation.Token.ThrowIfCancellationRequested();
 
+            await ConversationContextManager.Shared.AwaitReferenceVectorAsync(ReferenceTurn(setup.Context.Question));
             liveGeneration = BuildLiveGenerationPlan(setup.Context);
             if (await TryPublishSpeculativeResponseAsync(setup.Context, liveGeneration.Policy))
             {
@@ -1556,6 +1561,14 @@ internal sealed partial class WindowsResponseManager : IDisposable
         }, cacheScope);
     }
 
+
+    /// <summary>
+    /// The turn a question's reference query is computed from. Its text is all
+    /// that matters: <see cref="BuildPrompt"/> builds the same shape, so the
+    /// prefetched vector is found by the query text it searches with.
+    /// </summary>
+    private static ConversationTurn ReferenceTurn(string question) =>
+        new() { Speaker = "interviewer", Text = question };
 
     private string BuildPrompt(string question, string category, string detectedLanguage, UserProfileModel profile, TurnAnalysis analysis, AdaptiveResponsePolicy? policy = null)
     {

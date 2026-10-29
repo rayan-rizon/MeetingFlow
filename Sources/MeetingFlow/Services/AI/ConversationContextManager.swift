@@ -212,6 +212,31 @@ public final class ConversationContextManager: ObservableObject {
         return prompt
     }
 
+    /// The text `turn` searches the reference documents with, or nil when the
+    /// profile has no indexed documents (nothing to embed it for).
+    private func referenceQuery(for turn: ConversationTurn) -> String? {
+        #if canImport(MeetingFlowCore)
+        guard ReferenceDocumentStore.shared.isSemanticallyIndexed else { return nil }
+        rustContext.setHistorySnapshot(history: history.map { $0.toRust() }, summary: historicalSummary)
+        return rustContext.referenceQueryForTurn(turn: turn.toRust())
+        #else
+        return nil
+        #endif
+    }
+
+    /// Starts embedding `turn`'s reference query, to run beside the Jev decision.
+    public func prefetchReferenceVector(for turn: ConversationTurn) {
+        guard let query = referenceQuery(for: turn) else { return }
+        ReferenceQueryEmbedder.shared.prefetch(query)
+    }
+
+    /// Waits a bounded time for `turn`'s reference-query vector, so the prompt
+    /// built next can rank passages by meaning as well as words.
+    public func awaitReferenceVector(for turn: ConversationTurn) async {
+        guard let query = referenceQuery(for: turn) else { return }
+        _ = await ReferenceQueryEmbedder.shared.vector(for: query)
+    }
+
     public func buildPrompt(for turn: ConversationTurn, policy: AdaptiveResponsePolicy? = nil) -> String {
         #if canImport(MeetingFlowCore)
         if policy != nil {
@@ -224,12 +249,19 @@ public final class ConversationContextManager: ObservableObject {
                 history: history.map { $0.toRust() },
                 summary: historicalSummary
             )
+            let references = ReferenceDocumentStore.shared.library
+            let queryVector = references == nil ? nil : ReferenceQueryEmbedder.shared.cachedVector(
+                for: rustContext.referenceQueryForTurn(turn: turn.toRust()))
+            if references != nil {
+                AppLogger.ai.info("RETRIEVAL rank=\(queryVector == nil ? "words" : "hybrid", privacy: .public)")
+            }
             let prompt = rustContext.buildPromptForTurnWithReferences(
                 turn: turn.toRust(),
                 profile: ProfileManager.shared.activeProfile.toRust(),
                 pinnedTurns: pinnedTurns.map { $0.toRust() },
                 screenContext: screenContext,
-                references: ReferenceDocumentStore.shared.library
+                references: references,
+                referenceQueryVector: queryVector
             )
             // The Rust prompt ends with its own per-question language line, which
             // always follows the question. The platform decides whether the

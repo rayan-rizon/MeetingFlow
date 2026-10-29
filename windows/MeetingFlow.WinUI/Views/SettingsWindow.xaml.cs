@@ -1229,6 +1229,14 @@ public sealed partial class SettingsWindow : Window
             row.Children.Add(remove);
             ReferenceDocsList.Children.Add(row);
         }
+        string? status = store.Indexing switch
+        {
+            ReferenceDocumentStore.IndexingPhase.Indexing => $"Indexing for search… {store.IndexedDone} of {store.IndexedTotal} passages",
+            ReferenceDocumentStore.IndexingPhase.Failed => "Searching by words only for now. Indexing retries when a meeting starts.",
+            _ => null,
+        };
+        if (status is not null)
+            ReferenceDocsList.Children.Add(new TextBlock { Text = status, FontSize = 11, Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
         AddReferenceDocBtn.IsEnabled = store.Documents.Count < ReferenceDocumentStore.MaxDocuments;
     }
 

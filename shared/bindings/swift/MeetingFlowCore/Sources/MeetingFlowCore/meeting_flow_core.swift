@@ -788,9 +788,11 @@ public protocol ContextManagerProtocol : AnyObject {
     
     /**
      * [`Self::build_prompt_for_turn`] plus the passages of the profile's
-     * reference documents that this turn is about.
+     * reference documents that this turn is about. `reference_query_vector`
+     * is [`Self::reference_query_for_turn`] embedded (base64 float32); None
+     * ranks by words alone.
      */
-    func buildPromptForTurnWithReferences(turn: ConversationTurn, profile: UserProfile, pinnedTurns: [ConversationTurn], screenContext: String, references: ReferenceLibrary?)  -> String
+    func buildPromptForTurnWithReferences(turn: ConversationTurn, profile: UserProfile, pinnedTurns: [ConversationTurn], screenContext: String, references: ReferenceLibrary?, referenceQueryVector: String?)  -> String
     
     /**
      * Build the system instruction for Gemini's `system_instruction` field.
@@ -811,6 +813,12 @@ public protocol ContextManagerProtocol : AnyObject {
      * Get the last N turns as a snapshot (for platform UI display).
      */
     func recentTurns(n: Int32)  -> [ConversationTurn]
+    
+    /**
+     * The text this turn searches the reference documents with — what the
+     * platform embeds for `reference_query_vector`.
+     */
+    func referenceQueryForTurn(turn: ConversationTurn)  -> String
     
     /**
      * Replace the prompt-history snapshot directly from the platform's already
@@ -918,16 +926,19 @@ open func buildPromptForTurn(turn: ConversationTurn, profile: UserProfile, pinne
     
     /**
      * [`Self::build_prompt_for_turn`] plus the passages of the profile's
-     * reference documents that this turn is about.
+     * reference documents that this turn is about. `reference_query_vector`
+     * is [`Self::reference_query_for_turn`] embedded (base64 float32); None
+     * ranks by words alone.
      */
-open func buildPromptForTurnWithReferences(turn: ConversationTurn, profile: UserProfile, pinnedTurns: [ConversationTurn], screenContext: String, references: ReferenceLibrary?) -> String {
+open func buildPromptForTurnWithReferences(turn: ConversationTurn, profile: UserProfile, pinnedTurns: [ConversationTurn], screenContext: String, references: ReferenceLibrary?, referenceQueryVector: String?) -> String {
     return try!  FfiConverterString.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_method_contextmanager_build_prompt_for_turn_with_references(self.uniffiClonePointer(),
         FfiConverterTypeConversationTurn.lower(turn),
         FfiConverterTypeUserProfile.lower(profile),
         FfiConverterSequenceTypeConversationTurn.lower(pinnedTurns),
         FfiConverterString.lower(screenContext),
-        FfiConverterOptionTypeReferenceLibrary.lower(references),$0
+        FfiConverterOptionTypeReferenceLibrary.lower(references),
+        FfiConverterOptionString.lower(referenceQueryVector),$0
     )
 })
 }
@@ -970,6 +981,18 @@ open func recentTurns(n: Int32) -> [ConversationTurn] {
     return try!  FfiConverterSequenceTypeConversationTurn.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_method_contextmanager_recent_turns(self.uniffiClonePointer(),
         FfiConverterInt32.lower(n),$0
+    )
+})
+}
+    
+    /**
+     * The text this turn searches the reference documents with — what the
+     * platform embeds for `reference_query_vector`.
+     */
+open func referenceQueryForTurn(turn: ConversationTurn) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_contextmanager_reference_query_for_turn(self.uniffiClonePointer(),
+        FfiConverterTypeConversationTurn.lower(turn),$0
     )
 })
 }
@@ -2147,13 +2170,32 @@ public func FfiConverterTypeRateLimitManager_lower(_ value: RateLimitManager) ->
  */
 public protocol ReferenceLibraryProtocol : AnyObject {
     
+    /**
+     * Every chunk, once per distinct text, in document order: what the
+     * platform embeds and stores.
+     */
+    func chunks()  -> [ReferenceChunk]
+    
+    /**
+     * Chunks that carry a vector, out of [`Self::passage_count`].
+     */
+    func indexedCount()  -> UInt32
+    
     func passageCount()  -> UInt32
     
     /**
-     * The passages that answer `query`, best first, at most `max_excerpts`.
-     * Empty when nothing in the documents shares a meaningful word with it.
+     * BM25 alone: the passages that share meaningful words with `query`.
      */
     func relevantExcerpts(query: String, maxExcerpts: UInt32)  -> [ReferenceExcerpt]
+    
+    /**
+     * The passages that answer `query`, best first, at most `max_excerpts`.
+     * With `query_vector_base64` (the question embedded by the same model as
+     * the chunks), BM25 and cosine rankings are fused; without it, or for
+     * chunks not yet indexed, BM25 decides alone. Empty when nothing is
+     * related: no shared meaningful word and no chunk above the cosine floor.
+     */
+    func relevantExcerptsHybrid(query: String, queryVectorBase64: String?, maxExcerpts: UInt32)  -> [ReferenceExcerpt]
     
 }
 
@@ -2217,7 +2259,41 @@ public convenience init(documents: [ReferenceDocument]) {
     }
 
     
+    /**
+     * A library whose chunks carry their stored vectors. Vectors for chunks
+     * that no longer exist are ignored; chunks without one rank by BM25 only.
+     */
+public static func withVectors(documents: [ReferenceDocument], vectors: [ReferenceChunkVector]) -> ReferenceLibrary {
+    return try!  FfiConverterTypeReferenceLibrary.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_constructor_referencelibrary_with_vectors(
+        FfiConverterSequenceTypeReferenceDocument.lower(documents),
+        FfiConverterSequenceTypeReferenceChunkVector.lower(vectors),$0
+    )
+})
+}
+    
 
+    
+    /**
+     * Every chunk, once per distinct text, in document order: what the
+     * platform embeds and stores.
+     */
+open func chunks() -> [ReferenceChunk] {
+    return try!  FfiConverterSequenceTypeReferenceChunk.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_referencelibrary_chunks(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * Chunks that carry a vector, out of [`Self::passage_count`].
+     */
+open func indexedCount() -> UInt32 {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_referencelibrary_indexed_count(self.uniffiClonePointer(),$0
+    )
+})
+}
     
 open func passageCount() -> UInt32 {
     return try!  FfiConverterUInt32.lift(try! rustCall() {
@@ -2227,13 +2303,29 @@ open func passageCount() -> UInt32 {
 }
     
     /**
-     * The passages that answer `query`, best first, at most `max_excerpts`.
-     * Empty when nothing in the documents shares a meaningful word with it.
+     * BM25 alone: the passages that share meaningful words with `query`.
      */
 open func relevantExcerpts(query: String, maxExcerpts: UInt32) -> [ReferenceExcerpt] {
     return try!  FfiConverterSequenceTypeReferenceExcerpt.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_method_referencelibrary_relevant_excerpts(self.uniffiClonePointer(),
         FfiConverterString.lower(query),
+        FfiConverterUInt32.lower(maxExcerpts),$0
+    )
+})
+}
+    
+    /**
+     * The passages that answer `query`, best first, at most `max_excerpts`.
+     * With `query_vector_base64` (the question embedded by the same model as
+     * the chunks), BM25 and cosine rankings are fused; without it, or for
+     * chunks not yet indexed, BM25 decides alone. Empty when nothing is
+     * related: no shared meaningful word and no chunk above the cosine floor.
+     */
+open func relevantExcerptsHybrid(query: String, queryVectorBase64: String?, maxExcerpts: UInt32) -> [ReferenceExcerpt] {
+    return try!  FfiConverterSequenceTypeReferenceExcerpt.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_referencelibrary_relevant_excerpts_hybrid(self.uniffiClonePointer(),
+        FfiConverterString.lower(query),
+        FfiConverterOptionString.lower(queryVectorBase64),
         FfiConverterUInt32.lower(maxExcerpts),$0
     )
 })
@@ -7663,6 +7755,145 @@ public func FfiConverterTypeQuestionChecklistItem_lower(_ value: QuestionCheckli
 }
 
 
+/**
+ * One chunk to embed. `key` is stable across launches and app versions for
+ * the same text, so a stored vector is reused until its text changes.
+ */
+public struct ReferenceChunk {
+    public var key: String
+    public var text: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(key: String, text: String) {
+        self.key = key
+        self.text = text
+    }
+}
+
+
+
+extension ReferenceChunk: Equatable, Hashable {
+    public static func ==(lhs: ReferenceChunk, rhs: ReferenceChunk) -> Bool {
+        if lhs.key != rhs.key {
+            return false
+        }
+        if lhs.text != rhs.text {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(key)
+        hasher.combine(text)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeReferenceChunk: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReferenceChunk {
+        return
+            try ReferenceChunk(
+                key: FfiConverterString.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ReferenceChunk, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.key, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReferenceChunk_lift(_ buf: RustBuffer) throws -> ReferenceChunk {
+    return try FfiConverterTypeReferenceChunk.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReferenceChunk_lower(_ value: ReferenceChunk) -> RustBuffer {
+    return FfiConverterTypeReferenceChunk.lower(value)
+}
+
+
+/**
+ * A stored chunk vector: base64 float32 little-endian, as the proxy returns it.
+ */
+public struct ReferenceChunkVector {
+    public var key: String
+    public var vectorBase64: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(key: String, vectorBase64: String) {
+        self.key = key
+        self.vectorBase64 = vectorBase64
+    }
+}
+
+
+
+extension ReferenceChunkVector: Equatable, Hashable {
+    public static func ==(lhs: ReferenceChunkVector, rhs: ReferenceChunkVector) -> Bool {
+        if lhs.key != rhs.key {
+            return false
+        }
+        if lhs.vectorBase64 != rhs.vectorBase64 {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(key)
+        hasher.combine(vectorBase64)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeReferenceChunkVector: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReferenceChunkVector {
+        return
+            try ReferenceChunkVector(
+                key: FfiConverterString.read(from: &buf), 
+                vectorBase64: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ReferenceChunkVector, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.key, into: &buf)
+        FfiConverterString.write(value.vectorBase64, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReferenceChunkVector_lift(_ buf: RustBuffer) throws -> ReferenceChunkVector {
+    return try FfiConverterTypeReferenceChunkVector.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReferenceChunkVector_lower(_ value: ReferenceChunkVector) -> RustBuffer {
+    return FfiConverterTypeReferenceChunkVector.lower(value)
+}
+
+
 public struct ReferenceDocument {
     public var name: String
     public var text: String
@@ -12811,6 +13042,56 @@ fileprivate struct FfiConverterSequenceTypeQuestionChecklistItem: FfiConverterRu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeReferenceChunk: FfiConverterRustBuffer {
+    typealias SwiftType = [ReferenceChunk]
+
+    public static func write(_ value: [ReferenceChunk], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeReferenceChunk.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ReferenceChunk] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ReferenceChunk]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeReferenceChunk.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeReferenceChunkVector: FfiConverterRustBuffer {
+    typealias SwiftType = [ReferenceChunkVector]
+
+    public static func write(_ value: [ReferenceChunkVector], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeReferenceChunkVector.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ReferenceChunkVector] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ReferenceChunkVector]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeReferenceChunkVector.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeReferenceDocument: FfiConverterRustBuffer {
     typealias SwiftType = [ReferenceDocument]
 
@@ -14115,6 +14396,18 @@ public func recoveryTokenBudget(model: GeminiModel, liveTokenBudget: UInt32, pol
     )
 })
 }
+public func referenceEmbeddingBatch() -> UInt32 {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_reference_embedding_batch($0
+    )
+})
+}
+public func referenceEmbeddingModel() -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_reference_embedding_model($0
+    )
+})
+}
 /**
  * Every current model is sent as-is. Kept as the seam that maps a model id the
  * backend stops accepting onto a supported one.
@@ -14831,6 +15124,12 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_recovery_token_budget() != 2537) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_reference_embedding_batch() != 18087) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_reference_embedding_model() != 24715) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_request_compatible_model() != 36396) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -14951,7 +15250,7 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_method_contextmanager_build_prompt_for_turn() != 26633) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_method_contextmanager_build_prompt_for_turn_with_references() != 8388) {
+    if (uniffi_meeting_flow_core_checksum_method_contextmanager_build_prompt_for_turn_with_references() != 22) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_method_contextmanager_build_system_instruction() != 64576) {
@@ -14964,6 +15263,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_method_contextmanager_recent_turns() != 33390) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_contextmanager_reference_query_for_turn() != 59999) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_method_contextmanager_set_history_snapshot() != 61266) {
@@ -15056,10 +15358,19 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_method_ratelimitmanager_wait_duration_if_capped() != 32436) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_method_referencelibrary_chunks() != 29776) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_referencelibrary_indexed_count() != 1990) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_method_referencelibrary_passage_count() != 45813) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_method_referencelibrary_relevant_excerpts() != 8625) {
+    if (uniffi_meeting_flow_core_checksum_method_referencelibrary_relevant_excerpts() != 47099) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_referencelibrary_relevant_excerpts_hybrid() != 39105) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_method_responsememorycache_clear_all() != 3918) {
@@ -15201,6 +15512,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_constructor_referencelibrary_new() != 17703) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_constructor_referencelibrary_with_vectors() != 2191) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_constructor_responsememorycache_new() != 6037) {

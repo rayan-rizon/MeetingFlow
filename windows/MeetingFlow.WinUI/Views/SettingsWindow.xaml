@@ -637,7 +637,7 @@
                     <!-- REFERENCE DOCUMENTS -->
                     <controls:ModernSettingsSection Title="Reference Documents" IconGlyph="&#xE8A5;">
                         <StackPanel Spacing="10">
-                            <TextBlock Text="Price sheets, product briefs, notes. Each answer reads only the parts it needs. Stored on this PC."
+                            <TextBlock Text="Price sheets, product briefs, notes. Each answer reads only the parts it needs. Stored encrypted on this PC and indexed once in the cloud."
                                        FontSize="13" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/>
                             <StackPanel x:Name="ReferenceDocsList" Spacing="6"/>
                             <TextBlock x:Name="ReferenceDocsError" FontSize="11" TextWrapping="Wrap" Foreground="#E5484D" Visibility="Collapsed"/>

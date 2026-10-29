@@ -1,6 +1,15 @@
 import { classifyProviderFailure, providerErrorMessage, providerFailureSummary } from "./provider-failure.ts";
 import { estimateTokensForText } from "./token-estimate.ts";
 import { estimateImageTokens } from "./image-tokens.ts";
+import {
+  buildEmbeddingRequest,
+  EMBEDDING_MODEL,
+  EMBEDDING_PRICE_PER_MILLION,
+  type EmbeddingRequest,
+  QueryRateLimit,
+  validateEmbeddingPayload,
+  vectorsAsBase64,
+} from "./embeddings.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { IncompleteStreamError, createModeratedOpenRouterSSEStream } from "./openrouter-stream.ts";
@@ -81,6 +90,7 @@ const ALLOWED_REQUEST_TYPES = new Set([
   "openrouter_vision",
   "openrouter_decision",
   "openrouter_warmup",
+  "openrouter_embed",
 ]);
 const STT_REQUEST_TYPES = new Set(["openrouter_stt"]);
 const VISION_REQUEST_TYPES = new Set(["openrouter_vision"]);
@@ -410,6 +420,7 @@ const TOKEN_PRICES: Record<string, { input: number; output: number; fee: number 
   }])),
   "typesafe/jev-1.13":      { input: 0.042, output: 0, fee: OPENROUTER_FEE_FACTOR },
   "typesafe/jev-1.14":      { input: 0.042, output: 0, fee: OPENROUTER_FEE_FACTOR },
+  [EMBEDDING_MODEL]:        { input: EMBEDDING_PRICE_PER_MILLION, output: 0, fee: OPENROUTER_FEE_FACTOR },
 };
 
 // An unlisted model must never be cheap by accident. This rate is far above
@@ -893,6 +904,87 @@ async function proxyOpenRouterSTT(
   };
 }
 
+const EMBED_QUERY_DEADLINE_MS = 4_000;
+const EMBED_DOCUMENT_DEADLINE_MS = 30_000;
+const embedQueryLimit = new QueryRateLimit();
+
+async function fetchEmbeddings(request: EmbeddingRequest): Promise<
+  { ok: true; vectors: string[]; tokens: number; costUSD?: number } | { ok: false; status: number; error: string }
+> {
+  try {
+    const upstream = await fetchWithDeadline("https://openrouter.ai/api/v1/embeddings", {
+      method: "POST",
+      headers: { "Authorization": `Bearer ${openRouterApiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify(buildEmbeddingRequest(request)),
+    }, request.inputType === "query" ? EMBED_QUERY_DEADLINE_MS : EMBED_DOCUMENT_DEADLINE_MS);
+    const body = await upstream.json().catch(() => null);
+    const vectors = upstream.ok ? vectorsAsBase64(body?.data, request.inputs.length) : null;
+    if (!vectors) {
+      console.error("embedding provider failed", upstream.status, JSON.stringify(body)?.slice(0, 300));
+      return { ok: false, status: upstream.ok ? 502 : upstream.status, error: "Embedding provider failed" };
+    }
+    const usage = body?.usage ?? {};
+    return {
+      ok: true,
+      vectors,
+      tokens: usage.prompt_tokens ?? usage.total_tokens ?? 0,
+      costUSD: reportedCostUSD(usage),
+    };
+  } catch (error) {
+    const timedOut = isOutboundRequestTimeout(error);
+    return { ok: false, status: timedOut ? 504 : 502, error: timedOut ? "Embedding timed out" : "Embedding provider failed" };
+  }
+}
+
+/**
+ * `openrouter_embed`. A `query` never touches the database: admission and
+ * credit holds are database transactions that stall for seconds on this
+ * instance, and a question's embedding runs on the live path. A `document`
+ * batch is metered: credit hold (which also enforces balance and email
+ * verification), dispatch, then settlement on the billed cost.
+ */
+async function handleEmbedding(req: Request, userId: string, model: string, startedAt: number): Promise<Response> {
+  if (model !== EMBEDDING_MODEL) return jsonResponse({ error: "Unsupported embedding model" }, 403);
+  if (!openRouterApiKey) return jsonResponse({ error: "OpenRouter not configured" }, 503);
+  const request = validateEmbeddingPayload(await req.json().catch(() => null));
+  if (typeof request === "string") return jsonResponse({ error: request }, 400);
+
+  if (request.inputType === "query") {
+    if (!embedQueryLimit.allow(userId)) {
+      return new Response(JSON.stringify({ error: "Too many embedding requests" }), {
+        status: 429, headers: { ...corsHeaders, "Content-Type": "application/json", "Retry-After": "5" },
+      });
+    }
+    const result = await fetchEmbeddings(request);
+    console.log(`timing openrouter_embed query upstream;dur=${Math.round(performance.now() - startedAt)} ok=${result.ok}`);
+    if (!result.ok) return jsonResponse({ error: result.error }, result.status);
+    return jsonResponse({ model, vectors: result.vectors }, 200);
+  }
+
+  const supabase = createClient(supabaseUrl, supabaseServiceKey);
+  const accounting = new UsageAccounting(supabase, userId, "openrouter_embed", model);
+  const inputTokens = estimateTokensForText(request.inputs.join("\n"));
+  const reserved = creditsForTokens(model, inputTokens, 0);
+  const reservation = await reserveUsageCredits(accounting, reserved);
+  if (reservation instanceof Response) return reservation;
+  try {
+    await accounting.dispatch();
+  } catch {
+    await accounting.complete({ outcome: "refunded", model, credits: 0, tokensIn: 0, tokensOut: 0, durationSeconds: 0 });
+    return jsonResponse({ error: "Usage accounting unavailable" }, 503);
+  }
+  const result = await fetchEmbeddings(request);
+  const durationSeconds = (performance.now() - startedAt) / 1000;
+  if (!result.ok) {
+    await accounting.complete({ outcome: "refunded", model, credits: 0, tokensIn: 0, tokensOut: 0, durationSeconds });
+    return jsonResponse({ error: result.error }, result.status);
+  }
+  const credits = measuredCredits(model, { tokensIn: result.tokens || inputTokens, tokensOut: 0, costUSD: result.costUSD });
+  await accounting.complete({ outcome: "settled", model, credits, tokensIn: result.tokens || inputTokens, tokensOut: 0, durationSeconds });
+  console.log(`timing openrouter_embed document inputs=${request.inputs.length} dur=${Math.round(durationSeconds * 1000)} credits=${credits}`);
+  return jsonResponse({ model, vectors: result.vectors, credits }, 200);
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -936,6 +1028,9 @@ Deno.serve(async (req: Request) => {
   }
   if (requestType === "openrouter_decision" && !JEV_ACCEPTED_MODELS.has(requestedModel)) {
     return jsonResponse({ error: "Unsupported decision model" }, 403);
+  }
+  if (requestType === "openrouter_embed") {
+    return await handleEmbedding(req, user.id, requestedModel, timingStart);
   }
 
   // A live answer's input screening is an OpenAI round trip (~0.5-1 s from

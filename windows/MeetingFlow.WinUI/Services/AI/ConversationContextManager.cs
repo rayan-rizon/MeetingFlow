@@ -372,6 +372,32 @@ public sealed class ConversationContextManager
     /// caller) stays native. Mirrors macOS 07300c99. The full native assembler is
     /// retained as <see cref="BuildPromptNative"/> for parity tests / fallback.
     /// </summary>
+    /// <summary>
+    /// The text <paramref name="turn"/> searches the reference documents with,
+    /// or null when the profile has no indexed documents (nothing to embed it for).
+    /// </summary>
+    private string? ReferenceQuery(ConversationTurn turn)
+    {
+        if (!ReferenceDocumentStore.Shared.IsSemanticallyIndexed) return null;
+        lock (_lock)
+        {
+            _core.SetHistorySnapshot(_history.Select(ToCoreTurn).ToList(), _historicalSummary);
+            return _core.ReferenceQueryForTurn(ToCoreTurn(turn));
+        }
+    }
+
+    /// <summary>Starts embedding the turn's reference query, to run beside the Jev decision.</summary>
+    public void PrefetchReferenceVector(ConversationTurn turn)
+    {
+        if (ReferenceQuery(turn) is { } query) ReferenceQueryEmbedder.Shared.Prefetch(query);
+    }
+
+    /// <summary>Waits a bounded time for the turn's reference-query vector before the prompt is built.</summary>
+    public async Task AwaitReferenceVectorAsync(ConversationTurn turn)
+    {
+        if (ReferenceQuery(turn) is { } query) await ReferenceQueryEmbedder.Shared.VectorAsync(query);
+    }
+
     public string BuildPrompt(ConversationTurn turn, AdaptiveResponsePolicy? policy = null)
     {
         if (policy is not null)
@@ -382,12 +408,19 @@ public sealed class ConversationContextManager
                     _history.Select(ToCoreTurn).ToList(),
                     _historicalSummary);
 
+                var references = ReferenceDocumentStore.Shared.Library;
+                string? queryVector = references is null
+                    ? null
+                    : ReferenceQueryEmbedder.Shared.CachedVector(_core.ReferenceQueryForTurn(ToCoreTurn(turn)));
+                if (references is not null)
+                    AppLogger.AI.Info($"RETRIEVAL rank={(queryVector is null ? "words" : "hybrid")}");
                 var prompt = _core.BuildPromptForTurnWithReferences(
                     ToCoreTurn(turn),
                     ProfileManager.Shared.ActiveProfile.ToCoreProfile(),
                     _history.Where(t => _pinnedTurnIds.Contains(t.Id)).Select(ToCoreTurn).ToList(),
                     _screenContext ?? string.Empty,
-                    ReferenceDocumentStore.Shared.Library);
+                    references,
+                    queryVector);
 
                 // The core prompt already ends with the per-question language line.
                 return prompt + BuildLiveRecoverySection(turn);
