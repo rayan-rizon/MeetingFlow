@@ -1,8 +1,6 @@
 import Combine
 import Foundation
-#if canImport(MeetingFlowCore)
 import MeetingFlowCore   // Shared Rust core (UniFFI) — figure grounding
-#endif
 
 enum ResponseTransientRecoveryPolicy {
     static let nonStreamingRecoveryAttempts = 2
@@ -63,46 +61,6 @@ public final class ResponseManager: ObservableObject {
 
     /// Dismiss the error banner.
     public func dismissError() { lastErrorMessage = nil }
-
-    // MARK: - Error Fallback Generation
-
-    private static let shortFallbacks: [String] = [
-        "I'd be happy to dig into that — give me just a moment.",
-        "Got it — let me think about how best to phrase that.",
-        "I'm with you — could you give me just a second?",
-        "Interesting question — let me gather some thoughts on that.",
-        "I'd love to elaborate on that — just a moment while I prepare a detailed response."
-    ]
-
-    private static let reflectivePhrases: [String] = [
-        "I'm happy to dive deeper into any of these areas. What would be most helpful to explore next?",
-        "That covers the main points. Are there specific parts you'd like me to expand on?",
-        "Does that align with what you were looking for, or should we toggle to a different topic?",
-        "I want to make sure I'm hitting the right level of detail. Any follow-up questions?",
-        "We could look at the technical trade-offs or the team impact next. Which interests you more?",
-        "That's my take. What are your thoughts on this approach?",
-        "Does that clarify the situation, or is there another angle we should consider?",
-        "I'm curious to hear your perspective on this — any immediate reactions?",
-        "Let me know if we should keep drilling down or move to the next item.",
-        "That's the high-level view. Where should we go from here?"
-    ]
-
-    private static var fallbackRotationIndex = 0
-    private static var reflectiveRotationIndex = 0
-
-    /// Generates a natural-sounding, intent-aware fallback phrase to display in the AI response bubble
-    /// when the live API fails. This prevents raw error strings from leaking into the conversation UI.
-    private static func neutralFallbackForError(turn: ConversationTurn, error: AppError) -> String {
-        if AdaptiveResponsePolicy.isReflectiveFollowUp(turn.text) {
-            let phrase = reflectivePhrases[reflectiveRotationIndex % reflectivePhrases.count]
-            reflectiveRotationIndex += 1
-            return phrase
-        }
-
-        let phrase = shortFallbacks[fallbackRotationIndex % shortFallbacks.count]
-        fallbackRotationIndex += 1
-        return phrase
-    }
 
     // MARK: - Singleton
 
@@ -1706,7 +1664,6 @@ public final class ResponseManager: ObservableObject {
         to quality: ResponseQualityScore,
         responseText: String
     ) -> ResponseQualityScore {
-        #if canImport(MeetingFlowCore)
         let penalty = MeetingFlowCore.groundingPenalty(
             responseText: responseText,
             contextText: context.groundingContext
@@ -1732,9 +1689,6 @@ public final class ResponseManager: ObservableObject {
             coherencePenalty: quality.coherencePenalty,
             truncationPenalty: quality.truncationPenalty
         )
-        #else
-        return quality
-        #endif
     }
 
     private func applySessionCoherencePenalty(

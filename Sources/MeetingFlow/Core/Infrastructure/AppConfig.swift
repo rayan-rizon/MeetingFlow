@@ -345,12 +345,6 @@ public enum AppConfig {
     /// [free, starter, pro, premium]
     public static let hourlyCaps: [Int] = [120, 300, 700, 1200]
 
-    // MARK: - Backoff (for API errors only, not user-facing rate limits)
-    /// Initial backoff delay in seconds after an API error.
-    public static let initialBackoffSeconds: Double = 1.0
-    /// Maximum backoff ceiling in seconds.
-    public static let maxBackoffSeconds: Double = 30.0
-
     // MARK: Cache
     /// Cache maximum size in bytes (256 MB).
     public static let cacheMaxBytes: Int = 256 * 1024 * 1024
@@ -407,16 +401,12 @@ public enum AppConfig {
     public static let speculativeMinAttemptsBeforeGating: Int = 3
     /// Interval (in accumulated characters) between mid-stream health checks.
     public static let streamHealthCheckIntervalChars: Int = 200
-    /// Jaccard character similarity threshold for repetition detection in stream.
-    public static let streamRepetitionThreshold: Double = 0.85
     /// Multiplier for maxOutputTokens when retrying after quality failure (uses cheaper model).
     public static let qualityRetryMaxOutputTokensMultiplier: Double = 0.5
     /// Network latency threshold (ms) before warning the user.
     public static let networkLatencyWarningMs: Int = 200
     /// API latency threshold (ms) beyond which we auto-downgrade the model.
     public static let adaptiveModelLatencyThresholdMs: Int = 300
-    /// Dead letter queue entry expiry in seconds.
-    public static let deadLetterExpirySeconds: TimeInterval = 60
     /// Maximum retry attempts for dead letter queue items.
     public static let deadLetterMaxRetries: Int = 3
 

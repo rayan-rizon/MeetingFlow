@@ -2,9 +2,7 @@ import AppKit
 import Combine
 import Foundation
 import PDFKit
-#if canImport(MeetingFlowCore)
 import MeetingFlowCore
-#endif
 
 /// One file the user attached to a profile, as text.
 struct ReferenceDocumentFile: Codable, Identifiable, Equatable {
@@ -53,10 +51,8 @@ final class ReferenceDocumentStore: ObservableObject {
     @Published private(set) var documents: [ReferenceDocumentFile] = []
     @Published private(set) var indexing: IndexingState = .idle
 
-    #if canImport(MeetingFlowCore)
     /// The searchable passages of `documents`; nil when there are none.
     private(set) var library: ReferenceLibrary?
-    #endif
 
     /// Stored chunk vectors (chunk key → base64 float32) for `vectorModel`.
     private var vectors: [String: String] = [:]
@@ -70,19 +66,11 @@ final class ReferenceDocumentStore: ObservableObject {
     /// True when at least one passage has a vector, so a question's own vector
     /// is worth fetching.
     var isSemanticallyIndexed: Bool {
-        #if canImport(MeetingFlowCore)
         (library?.indexedCount() ?? 0) > 0
-        #else
-        false
-        #endif
     }
 
     nonisolated static var maxDocuments: Int {
-        #if canImport(MeetingFlowCore)
         Int(MeetingFlowCore.maxReferenceDocuments())
-        #else
-        5
-        #endif
     }
 
     private init() {
@@ -172,11 +160,7 @@ final class ReferenceDocumentStore: ObservableObject {
     }
 
     nonisolated static func cleaned(_ text: String) -> String {
-        #if canImport(MeetingFlowCore)
         MeetingFlowCore.cleanReferenceText(text: text)
-        #else
-        text.trimmingCharacters(in: .whitespacesAndNewlines)
-        #endif
     }
 
     // MARK: - Storage
@@ -205,11 +189,9 @@ final class ReferenceDocumentStore: ObservableObject {
     }
 
     private func rebuildLibrary(thenIndex: Bool = true) {
-        #if canImport(MeetingFlowCore)
         library = documents.isEmpty ? nil : ReferenceLibrary.withVectors(
             documents: documents.map { ReferenceDocument(name: $0.name, text: $0.text) },
             vectors: vectors.map { ReferenceChunkVector(key: $0.key, vectorBase64: $0.value) })
-        #endif
         if thenIndex { scheduleIndexing() }
     }
 
@@ -220,7 +202,6 @@ final class ReferenceDocumentStore: ObservableObject {
     private func scheduleIndexing() {
         indexTask?.cancel()
         indexTask = nil
-        #if canImport(MeetingFlowCore)
         guard let library else {
             indexing = .idle
             return
@@ -275,7 +256,6 @@ final class ReferenceDocumentStore: ObservableObject {
             // Answers cached before indexing were grounded in words-only passages.
             if done > 0 { Task { await ResponseCache.shared.clearAll() } }
         }
-        #endif
     }
 
     private struct EmbeddingInput: Sendable {
@@ -283,7 +263,6 @@ final class ReferenceDocumentStore: ObservableObject {
         let text: String
     }
 
-    #if canImport(MeetingFlowCore)
     /// One metered embedding request; nil when it failed.
     private static func embed(_ batch: [EmbeddingInput]) async -> [(String, String)]? {
         let metered = await MainActor.run { SubscriptionService.shared.beginMeteredAIRequest() }
@@ -296,7 +275,6 @@ final class ReferenceDocumentStore: ObservableObject {
             return nil
         }
     }
-    #endif
 
     private struct StoredVectors: Codable {
         var model: String
@@ -304,11 +282,7 @@ final class ReferenceDocumentStore: ObservableObject {
     }
 
     private static var vectorModel: String {
-        #if canImport(MeetingFlowCore)
         MeetingFlowCore.referenceEmbeddingModel()
-        #else
-        ""
-        #endif
     }
 
     private func persistVectors() {

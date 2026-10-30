@@ -8,7 +8,6 @@ import Foundation
 // These extensions allow ContextManagerBridge and GeminiClientBridge to
 // cleanly convert types without cluttering the bridge files.
 
-#if canImport(MeetingFlowCore)
 import MeetingFlowCore
 
 // MARK: - ConversationTurn: Swift → Rust
@@ -558,4 +557,3 @@ extension MeetingFlowCore.TranscriptionEnvelope {
         )
     }
 }
-#endif

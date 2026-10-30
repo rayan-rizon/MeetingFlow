@@ -1,7 +1,11 @@
-use super::constants::{FILLER_PHRASES, PLACEHOLDER_PATTERN, VERBATIM_BLOCKLIST};
+use super::constants::{
+    AUTO_FIX_PLACEHOLDER, FILLER_PHRASES, PLACEHOLDER_PATTERN, VERBATIM_BLOCKLIST,
+};
 use super::cutoff::check_truncation_artifact;
 use super::text::{trim_ws_nl, word_count};
 use super::{ResponseBand, ResponseQualityScore};
+use crate::foundation_text;
+use regex::Regex;
 use std::collections::HashSet;
 
 /// `checkLengthAdherence`
@@ -76,6 +80,44 @@ pub fn check_filler_opening(text: &str) -> f32 {
         }
     }
     0.0
+}
+
+/// Removes the filler opening, blocklisted stock lines and unresolved
+/// placeholder brackets that the checks above penalise.
+pub fn auto_fix(response_text: &str) -> String {
+    let text = strip_filler_opening(response_text);
+    let text = strip_verbatim_blocklist(&text);
+    let text = AUTO_FIX_PLACEHOLDER.replace_all(&text, "");
+    foundation_text::trim_whitespace(&text).to_string()
+}
+
+fn strip_filler_opening(text: &str) -> String {
+    let lowered = text.to_lowercase();
+    let Some(filler) = FILLER_PHRASES
+        .iter()
+        .find(|filler| lowered.starts_with(&filler.to_lowercase()))
+    else {
+        return text.to_string();
+    };
+    let rest: String = text.chars().skip(filler.chars().count()).collect();
+    let rest = foundation_text::trim_whitespace(&rest);
+    let mut chars = rest.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
+fn strip_verbatim_blocklist(text: &str) -> String {
+    let mut text = text.to_string();
+    for verbatim in VERBATIM_BLOCKLIST {
+        let pattern = format!("(?i){}", regex::escape(verbatim));
+        if let Ok(regex) = Regex::new(&pattern) {
+            text = regex.replace_all(&text, "").into_owned();
+        }
+        text = text.replace("  ", " ");
+    }
+    text
 }
 
 /// `checkPlaceholders`

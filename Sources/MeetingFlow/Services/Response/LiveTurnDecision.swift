@@ -1,7 +1,5 @@
 import Foundation
-#if canImport(MeetingFlowCore)
 import MeetingFlowCore
-#endif
 
 enum LiveTurnDecisionPhase: String, Codable, Sendable {
     case partial
@@ -164,15 +162,11 @@ enum LiveTurnRoutingPolicy {
     }
 
     static func needsAddressingReview(_ text: String, context: LiveTurnDecisionContext) -> Bool {
-        #if canImport(MeetingFlowCore)
         return turnNeedsAddressingReview(
             text: text,
             userFullName: context.userName,
             lastAnswered: context.lastAnswered
         )
-        #else
-        return false
-        #endif
     }
 
     /// `?`, the fullwidth `？` used in Chinese and Japanese, and the Arabic `؟`.

@@ -15754,11 +15754,25 @@ public func qualityAdjustedConfidence(score: ResponseQualityScore) -> Float {
     )
 })
 }
+public func qualityAutoFix(responseText: String) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_quality_auto_fix(
+        FfiConverterString.lower(responseText),$0
+    )
+})
+}
 public func qualityCheckSessionCoherence(newResponse: String, previousResponses: [String]) -> Float {
     return try!  FfiConverterFloat.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_quality_check_session_coherence(
         FfiConverterString.lower(newResponse),
         FfiConverterSequenceString.lower(previousResponses),$0
+    )
+})
+}
+public func qualityHasUnbalancedDelimiters(text: String) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_quality_has_unbalanced_delimiters(
+        FfiConverterString.lower(text),$0
     )
 })
 }
@@ -16647,7 +16661,13 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_quality_adjusted_confidence() != 59075) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_quality_auto_fix() != 44344) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_quality_check_session_coherence() != 31560) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_quality_has_unbalanced_delimiters() != 48477) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_quality_is_likely_cut_off() != 14829) {

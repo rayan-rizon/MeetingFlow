@@ -1,8 +1,6 @@
 import Foundation
 import NaturalLanguage
-#if canImport(MeetingFlowCore)
 import MeetingFlowCore
-#endif
 
 // MARK: - ResponseQualityValidator
 
@@ -80,9 +78,7 @@ public enum ResponseQualityValidator {
         expectedLanguage: String?,
         baseConfidence: Float = 0.85
     ) -> ResponseQualityScore {
-        #if canImport(MeetingFlowCore)
         let trimmed = responseText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let request = LanguageDetectionRequest(responseText: trimmed, expectedLanguage: expectedLanguage, prefixLength: 200)
         let score = MeetingFlowCore.validateResponseQuality(
             responseText: trimmed,
             question: question,
@@ -92,54 +88,80 @@ public enum ResponseQualityValidator {
             isBrief: policy.isBrief,
             isRolePlay: AdaptiveResponsePolicy.isRolePlay(question),
             expectedLanguage: expectedLanguage,
-            detectedResponseLanguage: detectDominantLanguage(request),
+            detectedResponseLanguage: detectDominantLanguageForMismatch(trimmed, expectedLanguage: expectedLanguage),
             baseConfidence: baseConfidence
         )
         return score.toSwift()
-        #else
-        return validateNative(
-            responseText,
-            question: question,
-            policy: policy,
-            expectedLanguage: expectedLanguage,
-            baseConfidence: baseConfidence
-        )
-        #endif
-    }
-
-    /// Native validator (source of truth for parity tests).
-    static func validateNative(
-        _ responseText: String,
-        question: String,
-        policy: AdaptiveResponsePolicy,
-        expectedLanguage: String?,
-        baseConfidence: Float = 0.85
-    ) -> ResponseQualityScore {
-        validateNativeImpl(
-            NativeValidationRequest(
-                responseText: responseText,
-                question: question,
-                policy: policy,
-                expectedLanguage: expectedLanguage,
-                baseConfidence: baseConfidence
-            )
-        )
     }
 
     /// Attempt to auto-fix common quality issues (filler stripping, placeholder removal).
     public static func autoFix(_ responseText: String) -> String {
-        autoFixImpl(ResponseText(responseText))
+        MeetingFlowCore.qualityAutoFix(responseText: responseText)
+    }
+
+    /// Public helper used by runtime and test harness to reject incomplete outputs.
+    public static func isLikelyCutOff(
+        _ responseText: String,
+        minimumWordsForSignal: Int = 6,
+        policy: AdaptiveResponsePolicy? = nil,
+        isRolePlay: Bool = false
+    ) -> Bool {
+        MeetingFlowCore.qualityIsLikelyCutOff(
+            responseText: responseText,
+            minimumWordsForSignal: Int32(minimumWordsForSignal),
+            isBrief: policy?.isBrief ?? false,
+            isRolePlay: isRolePlay,
+            hasPolicy: policy != nil
+        )
+    }
+
+    static func hasUnbalancedDelimiters(_ text: String) -> Bool {
+        MeetingFlowCore.qualityHasUnbalancedDelimiters(text: text)
+    }
+
+    /// Lightweight checkpoint called during streaming to detect degenerate output early.
+    public static func streamCheckpoint(
+        _ partialText: String,
+        question: String,
+        expectedLanguage: String?
+    ) -> StreamHealth {
+        MeetingFlowCore.qualityStreamCheckpoint(
+            partialText: partialText,
+            question: question,
+            expectedLanguage: expectedLanguage,
+            detectedPartialLanguage: detectDominantLanguage(partialText, expectedLanguage: expectedLanguage, prefixLength: 300)
+        ).toSwift()
+    }
+
+    /// Check if a new response is too similar to recent previous responses in the session.
+    public static func checkSessionCoherence(
+        newResponse: String,
+        previousResponses: [String]
+    ) -> Float {
+        MeetingFlowCore.qualityCheckSessionCoherence(
+            newResponse: newResponse,
+            previousResponses: previousResponses
+        )
     }
 
     static func detectDominantLanguageForMismatch(_ responseText: String, expectedLanguage: String?) -> String? {
-        detectDominantLanguage(
-            LanguageDetectionRequest(responseText: responseText, expectedLanguage: expectedLanguage, prefixLength: 200)
-        )
+        detectDominantLanguage(responseText, expectedLanguage: expectedLanguage, prefixLength: 200)
     }
 
-    static func checkTruncationArtifact(_ text: String, policy: AdaptiveResponsePolicy, isRolePlay: Bool = false) -> Float {
-        checkTruncationArtifactImpl(
-            TruncationArtifactRequest(text: text, policy: policy, isRolePlay: isRolePlay)
-        )
+    /// Language detection stays on the Mac (`NLLanguageRecognizer`). The result
+    /// goes into the shared heuristics as a language code.
+    private static func detectDominantLanguage(
+        _ responseText: String,
+        expectedLanguage: String?,
+        prefixLength: Int
+    ) -> String? {
+        guard let expected = expectedLanguage, !expected.isEmpty, expected != "auto" else {
+            return nil
+        }
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(String(responseText.prefix(prefixLength)))
+        guard let (language, confidence) = recognizer.languageHypotheses(withMaximum: 1).first,
+              confidence >= SpokenLanguageDetector.minimumConfidence else { return nil }
+        return SpokenLanguageDetector.baseCode(of: language)
     }
 }

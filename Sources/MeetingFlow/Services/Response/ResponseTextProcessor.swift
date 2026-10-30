@@ -9,6 +9,14 @@ struct ResponsePostProcessContext {
     let priorResponse: String?
 }
 
+struct ResponseText {
+    let value: String
+
+    init(_ value: String) {
+        self.value = value
+    }
+}
+
 extension ResponseText {
     var trimmed: String {
         value.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -1,8 +1,6 @@
 import Combine
 import Foundation
-#if canImport(MeetingFlowCore)
 import MeetingFlowCore   // Shared Rust core (UniFFI) — glance bullets + live facts
-#endif
 
 // MARK: - LiveAssistService
 
@@ -152,14 +150,10 @@ public final class LiveAssistService: ObservableObject {
             glanceBullets = []
             return
         }
-        #if canImport(MeetingFlowCore)
         glanceBullets = MeetingFlowCore.glanceBullets(
             text: trimmed,
             maxBullets: Self.maxGlanceBullets
         )
-        #else
-        glanceBullets = []
-        #endif
     }
 
     // MARK: - Live Facts
@@ -176,19 +170,14 @@ public final class LiveAssistService: ObservableObject {
             return
         }
 
-        #if canImport(MeetingFlowCore)
         liveFacts = MeetingFlowCore.extractLiveFacts(
             text: trimmed,
             maxFacts: Self.maxLiveFacts
         ).map { fact in
             LiveFactItem(kind: Self.kind(from: fact.kind), text: fact.text)
         }
-        #else
-        liveFacts = []
-        #endif
     }
 
-    #if canImport(MeetingFlowCore)
     private static func kind(from core: MeetingFlowCore.LiveFactKind) -> LiveFactItem.Kind {
         switch core {
         case .figure: return .figure
@@ -197,7 +186,6 @@ public final class LiveAssistService: ObservableObject {
         case .term:   return .term
         }
     }
-    #endif
 
     // MARK: - Lifecycle
 

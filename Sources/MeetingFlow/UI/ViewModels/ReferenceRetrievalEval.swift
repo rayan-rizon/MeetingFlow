@@ -1,4 +1,4 @@
-#if DEBUG && canImport(MeetingFlowCore)
+#if DEBUG
 import Foundation
 import MeetingFlowCore
 

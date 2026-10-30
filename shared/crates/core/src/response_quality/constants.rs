@@ -109,5 +109,12 @@ pub(super) static PLACEHOLDER_PATTERN: Lazy<Regex> = Lazy::new(|| {
     Regex::new(r"(?i)\[(?:Company|Insert|Your|X|Role|Position|Team|Project|Name|Placeholder|Previous|Specific|mention).*?\]").unwrap()
 });
 
+/// What `auto_fix` removes. Narrower than `PLACEHOLDER_PATTERN` and case
+/// sensitive, so a real bracketed "[team]" survives the fix. `.` is spelled out
+/// because the Swift original stopped at every ICU line terminator.
+pub(super) static AUTO_FIX_PLACEHOLDER: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"\[(?:Company Name|Insert|Your|X|Company|Role|Position|Team|Project|Name|Placeholder)[^\n\x0B\x0C\r\x{85}\x{2028}\x{2029}]*?\]").unwrap()
+});
+
 pub(super) static NUMBERED_LIST_PREFIX: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"^[0-9]+\.\s").unwrap());

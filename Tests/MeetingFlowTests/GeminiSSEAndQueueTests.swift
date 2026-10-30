@@ -1,8 +1,6 @@
 import XCTest
 @testable import MeetingFlow
-#if canImport(MeetingFlowCore)
 import MeetingFlowCore
-#endif
 
 // MARK: - SSE Parser Tests
 
@@ -108,7 +106,6 @@ final class AdaptiveModelSelectorParityTests: XCTestCase {
         // never returns .offline from a latency sample.
     }
 
-    #if canImport(MeetingFlowCore)
     func testShouldOverrideForTierExhaustive() {
         // overrideActive == (tier < .good)
         XCTAssertFalse(MeetingFlowCore.shouldOverrideForTier(tier: NetworkQualityTier.excellent.toRust()))
@@ -150,7 +147,6 @@ final class AdaptiveModelSelectorParityTests: XCTestCase {
                            "latencyFallback(\(model.rawValue))")
         }
     }
-    #endif
 }
 
 // MARK: - DeadLetterQueue Tests
@@ -158,7 +154,6 @@ final class AdaptiveModelSelectorParityTests: XCTestCase {
 /// Verifies the Rust-delegated queue state machine: enqueue/count,
 /// hasPendingRetries, prune-on-enqueue (expiry), retry-count tracking, and
 /// clearAll. Uses the Rust core directly to control time-independent behavior.
-#if canImport(MeetingFlowCore)
 final class DeadLetterQueueParityTests: XCTestCase {
 
     func testEnqueueAndCount() {
@@ -217,4 +212,3 @@ final class DeadLetterQueueParityTests: XCTestCase {
         XCTAssertEqual(q.count(), 0)
     }
 }
-#endif

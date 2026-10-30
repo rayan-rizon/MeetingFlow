@@ -1,10 +1,7 @@
 import XCTest
 @testable import MeetingFlow
-#if canImport(MeetingFlowCore)
 import MeetingFlowCore
-#endif
 
-#if canImport(MeetingFlowCore)
 /// `ConversationTurn` crosses into the shared Rust core for context assembly,
 /// follow-up prediction and text processing. Its `timestamp` has to survive that
 /// trip: `is_cross_speaker_duplicate` admits a pair as mic-bleed only when they
@@ -75,4 +72,3 @@ final class TurnConversionTests: XCTestCase {
         )
     }
 }
-#endif

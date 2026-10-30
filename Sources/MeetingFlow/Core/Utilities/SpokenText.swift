@@ -12,7 +12,6 @@ import MeetingFlowCore
 /// "No answer was generated", where the same reply in English was shown.
 enum SentenceTerminator {
     static let characters: Set<Character> = [".", "!", "?", "。", "！", "？", "।", "॥", "؟", "۔"]
-    static let characterSet = CharacterSet(charactersIn: ".!?。！？।॥؟۔")
 
     static func contains(_ character: Character) -> Bool {
         characters.contains(character)

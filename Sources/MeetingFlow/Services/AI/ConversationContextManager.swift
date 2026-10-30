@@ -1,7 +1,5 @@
 import Foundation
-#if canImport(MeetingFlowCore)
 import MeetingFlowCore   // Shared Rust core (UniFFI) — prompt assembly
-#endif
 
 // MARK: - ConversationContextManager
 
@@ -25,11 +23,9 @@ public final class ConversationContextManager: ObservableObject {
     public static let shared = ConversationContextManager()
     private init() {}
 
-    #if canImport(MeetingFlowCore)
     /// Shared Rust core that owns the byte-exact prompt assembly. The Swift
     /// class keeps @Published history/dedup/UI state; prompt strings come from here.
     private let rustContext = MeetingFlowCore.ContextManager()
-    #endif
 
     // MARK: - Configuration
 
@@ -275,13 +271,9 @@ public final class ConversationContextManager: ObservableObject {
     /// The text `turn` searches the reference documents with, or nil when the
     /// profile has no indexed documents (nothing to embed it for).
     private func referenceQuery(for turn: ConversationTurn) -> String? {
-        #if canImport(MeetingFlowCore)
         guard ReferenceDocumentStore.shared.isSemanticallyIndexed else { return nil }
         rustContext.setHistorySnapshot(history: history.map { $0.toRust() }, summary: historicalSummary)
         return rustContext.referenceQueryForTurn(turn: turn.toRust())
-        #else
-        return nil
-        #endif
     }
 
     /// Starts embedding `turn`'s reference query, to run beside the Jev decision.
@@ -298,7 +290,6 @@ public final class ConversationContextManager: ObservableObject {
     }
 
     public func buildPrompt(for turn: ConversationTurn, policy: AdaptiveResponsePolicy? = nil) -> String {
-        #if canImport(MeetingFlowCore)
         if policy != nil {
             // Feed the shared Rust core the platform's already-deduped/pruned
             // history + its summary (no re-dedup → no timing dependence), then
@@ -329,7 +320,6 @@ public final class ConversationContextManager: ObservableObject {
             return Self.replacingTrailingLanguageLine(in: prompt, with: buildLanguageDirective(for: turn))
                 + buildLiveRecoverySection(for: turn)
         }
-        #endif
         let historySection = buildHistorySection()
         let adaptiveSection = buildAdaptiveSection(for: turn, policy: policy)
         let pinnedSection = buildPinnedSection()
@@ -1639,20 +1629,15 @@ public final class ConversationContextManager: ObservableObject {
     /// Extractive and instant — the same regex pass the live-facts strip uses,
     /// so a long meeting costs no extra model call to stay recallable.
     private static func factsFromTurns(_ turns: [ConversationTurn]) -> [String] {
-        #if canImport(MeetingFlowCore)
         return turns.flatMap { turn in
             MeetingFlowCore.extractLiveFacts(
                 text: turn.text,
                 maxFacts: UInt32(AppConfig.historySummaryMaxFacts)
             ).map(\.text)
         }
-        #else
-        return []
-        #endif
     }
 
     private static func statementsFromTurns(_ turns: [ConversationTurn]) -> [String] {
-        #if canImport(MeetingFlowCore)
         return turns.flatMap { turn in
             MeetingFlowCore.extractFactStatements(
                 text: turn.text,
@@ -1660,9 +1645,6 @@ public final class ConversationContextManager: ObservableObject {
                 maxStatements: UInt32(AppConfig.historySummaryMaxStatements)
             )
         }
-        #else
-        return []
-        #endif
     }
 
     /// Must match `summary_speaker` in the Rust core's context_history.rs.

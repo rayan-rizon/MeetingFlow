@@ -21,7 +21,7 @@ pub use grounding::{grounding_penalty, ungrounded_figures};
 pub use profile_facts::has_profile_fact_conflict;
 pub use stream::{jaccard_char_similarity, stream_checkpoint};
 pub use validation::{
-    check_duplicate_sentences, check_filler_opening, check_language_mismatch,
+    auto_fix, check_duplicate_sentences, check_filler_opening, check_language_mismatch,
     check_length_adherence, check_minimum_substance, check_placeholders, check_question_echo,
     check_verbatim_blocklist,
 };
@@ -142,6 +142,16 @@ pub fn quality_is_likely_cut_off(
             has_policy,
         },
     )
+}
+
+#[uniffi::export]
+pub fn quality_has_unbalanced_delimiters(text: String) -> bool {
+    has_unbalanced_delimiters(&text)
+}
+
+#[uniffi::export]
+pub fn quality_auto_fix(response_text: String) -> String {
+    auto_fix(&response_text)
 }
 
 #[uniffi::export]

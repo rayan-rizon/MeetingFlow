@@ -58,8 +58,6 @@ final class MultilingualAccuracyTests: XCTestCase {
         XCTAssertEqual(ResponseQualityValidator.detectDominantLanguageForMismatch(response, expectedLanguage: "no"), "no")
         XCTAssertNotEqual(ResponseQualityValidator.streamCheckpoint(response,
             question: "Hvordan kan vi gjøre programvaren vår mer pålitelig for kundene våre?", expectedLanguage: "no"), .degenerate)
-        XCTAssertNotEqual(ResponseQualityValidator.streamCheckpointNative(response,
-            question: "Hvordan kan vi gjøre programvaren vår mer pålitelig for kundene våre?", expectedLanguage: "no"), .degenerate)
     }
 
     func testWrongAnswerLanguageIsRejectedIncludingEnglishOutput() {
@@ -67,8 +65,6 @@ final class MultilingualAccuracyTests: XCTestCase {
         let english = "We can improve software reliability by testing critical customer journeys, monitoring production failures, and releasing small changes that are easy to roll back safely."
         for (text, expected) in [(spanish, "en"), (spanish, "fr"), (english, "es")] {
             XCTAssertEqual(ResponseQualityValidator.streamCheckpoint(text, question: "How can we improve reliability?",
-                expectedLanguage: expected), .degenerate)
-            XCTAssertEqual(ResponseQualityValidator.streamCheckpointNative(text, question: "How can we improve reliability?",
                 expectedLanguage: expected), .degenerate)
         }
         XCTAssertNotEqual(ResponseQualityValidator.streamCheckpoint(english, question: "How can we improve software reliability?",

@@ -1,13 +1,10 @@
 import XCTest
 @testable import MeetingFlow
-#if canImport(MeetingFlowCore)
 import MeetingFlowCore
-#endif
 
 /// Exhaustive gate for the answer-model decisions in the shared Rust core,
 /// which `GeminiAPIClient` now delegates to for every model. The input space is
 /// six models × a handful of statuses, so every combination is asserted.
-#if canImport(MeetingFlowCore)
 final class GeminiRustCoreParityTests: XCTestCase {
 
     private let allModels: [MeetingFlow.GeminiModel] = [
@@ -88,4 +85,3 @@ final class GeminiRustCoreParityTests: XCTestCase {
         )
     }
 }
-#endif

@@ -1,5 +1,4 @@
 import SwiftUI
-#if canImport(MeetingFlowCore)
 import MeetingFlowCore
 
 /// The diagram a design answer ends with, laid out by the shared core
@@ -105,4 +104,3 @@ struct AnswerDiagramView: View {
         return "Diagram: " + links.joined(separator: ", ")
     }
 }
-#endif

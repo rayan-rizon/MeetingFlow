@@ -1,8 +1,6 @@
 import AppKit
 import SwiftUI
-#if canImport(MeetingFlowCore)
 import MeetingFlowCore
-#endif
 
 struct FormattedResponseText: View {
     let text: String
@@ -15,7 +13,6 @@ struct FormattedResponseText: View {
     var highlightsKeyLines = false
 
     var body: some View {
-        #if canImport(MeetingFlowCore)
         // A design answer ends with a Mermaid block: the prose is shown as text
         // and the block as a drawn diagram (or a placeholder while it streams).
         let split = text.contains("```") ? splitAnswerDiagram(text: text) : nil
@@ -29,9 +26,6 @@ struct FormattedResponseText: View {
                     .foregroundStyle(.secondary)
             }
         }
-        #else
-        prose(text)
-        #endif
     }
 
     private func prose(_ text: String) -> some View {

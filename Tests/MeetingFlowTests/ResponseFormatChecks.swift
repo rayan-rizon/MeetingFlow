@@ -1,4 +1,7 @@
 import Foundation
+@testable import MeetingFlow
+
+/// Assertions for test suites: no production path reads these.
 
 extension ResponseQualityValidator {
     /// Check if response uses bullet points when expected.

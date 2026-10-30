@@ -1,7 +1,5 @@
 import Foundation
-#if canImport(MeetingFlowCore)
 import MeetingFlowCore
-#endif
 
 // MARK: - STTVocabulary
 
@@ -52,11 +50,7 @@ enum STTVocabulary {
     nonisolated static func correct(_ text: String) -> String {
         let terms = current
         guard !terms.isEmpty, !text.isEmpty else { return text }
-        #if canImport(MeetingFlowCore)
         return correctTranscriptVocabulary(text: text, terms: terms)
-        #else
-        return text
-        #endif
     }
 
     @MainActor
@@ -72,7 +66,6 @@ enum STTVocabulary {
     }
 
     nonisolated static func build(fullName: String, profile: UserProfile) -> [String] {
-        #if canImport(MeetingFlowCore)
         return sttKeyterms(
             userFullName: fullName,
             companyName: profile.companyName,
@@ -80,12 +73,6 @@ enum STTVocabulary {
             jobDescription: profile.jobDescription,
             resumeText: profile.resumeText
         )
-        #else
-        let first = fullName.split(separator: " ").first.map(String.init) ?? ""
-        return [first, profile.companyName]
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { (2...40).contains($0.count) }
-        #endif
     }
 
     #if DEBUG

@@ -551,3 +551,31 @@ fn length_checks_see_a_japanese_answer_as_the_length_it_is() {
     );
     assert!(!score.requires_replacement(), "{score:?}");
 }
+
+#[test]
+fn auto_fix_strips_the_filler_opening_and_capitalises_what_follows() {
+    assert_eq!(auto_fix("Sure!  we shipped it."), "We shipped it.");
+    assert_eq!(auto_fix("OF COURSE, we shipped it."), "We shipped it.");
+    assert_eq!(auto_fix("Sure!"), "");
+    // Only an opening counts.
+    assert_eq!(auto_fix("We shipped it. Sure!"), "We shipped it. Sure!");
+}
+
+#[test]
+fn auto_fix_removes_the_stock_line_in_any_case() {
+    let text = "Good. IN PRACTICE, I MAKE THE TRADE-OFFS EXPLICIT EARLY, VALIDATE WITH MEASURABLE OUTCOMES, AND ALIGN THE TEAM ON EXECUTION DETAILS done.";
+    assert_eq!(auto_fix(text), "Good. done.");
+}
+
+#[test]
+fn auto_fix_removes_known_placeholders_only() {
+    assert_eq!(auto_fix("At [Company Name] I led it."), "At  I led it.");
+    assert_eq!(auto_fix("See array[team] and [notes]."), "See array[team] and [notes].");
+    // A placeholder does not run across a line break.
+    assert_eq!(auto_fix("[Your name\n] stays"), "[Your name\n] stays");
+}
+
+#[test]
+fn auto_fix_collapses_double_spaces_even_with_nothing_to_strip() {
+    assert_eq!(auto_fix("  one  two   three  "), "one two  three");
+}

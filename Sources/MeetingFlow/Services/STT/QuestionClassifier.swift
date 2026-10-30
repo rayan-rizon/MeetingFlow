@@ -1,8 +1,6 @@
 import Foundation
 import NaturalLanguage
-#if canImport(MeetingFlowCore)
 import MeetingFlowCore   // Shared Rust core (UniFFI) — deterministic classify + intent
-#endif
 
 public struct TurnIntentAnalysis: Sendable, Hashable {
     public let category: QuestionCategory
@@ -185,27 +183,11 @@ public final class QuestionClassifier: Sendable {
     /// it is Apple-platform ML with no faithful Rust equivalent — and runs only
     /// when the regex pass returns `.unknown`, exactly as before.
     public func classify(_ text: String) -> QuestionCategory {
-        #if canImport(MeetingFlowCore)
         let rustCategory = MeetingFlowCore.classifyQuestion(text: text).toSwift()
         if rustCategory != .unknown {
             return rustCategory
         }
         return fallbackClassify(text.lowercased())
-        #else
-        let normalized = text.lowercased()
-        let range = NSRange(normalized.startIndex..., in: normalized)
-
-        for (category, regexes) in compiledPatterns {
-            for regex in regexes {
-                if regex.firstMatch(in: normalized, range: range) != nil {
-                    return category
-                }
-            }
-        }
-
-        // NaturalLanguage fallback: look for dominating term types
-        return fallbackClassify(normalized)
-        #endif
     }
 
     public func analyze(_ text: String) -> TurnIntentAnalysis {
@@ -218,10 +200,8 @@ public final class QuestionClassifier: Sendable {
     /// Classify the conversational intent of a turn.
     ///
     /// Fully deterministic (regex + punctuation) → delegated to the shared Rust
-    /// core. Behaviour is identical to the native implementation kept under
-    /// `#else` for non-binding builds.
+    /// core.
     public func classifyIntent(_ text: String, category: QuestionCategory? = nil) -> UtteranceIntent {
-        #if canImport(MeetingFlowCore)
         let normalized = normalize(text)
         let rustIntent = MeetingFlowCore.classifyIntent(
             text: text,
@@ -234,40 +214,6 @@ public final class QuestionClassifier: Sendable {
             return .question
         }
         return rustIntent
-        #else
-        let normalized = normalize(text)
-
-        if normalized.isEmpty {
-            return .filler
-        }
-
-        if matchesAnyCompiled(compiledCheckIn, in: normalized) {
-            return .checkIn
-        }
-
-        if matchesAnyCompiled(compiledScheduling, in: normalized) {
-            return .scheduling
-        }
-
-        if matchesAnyCompiled(compiledInstruction, in: normalized),
-           !looksLikeFullQuestion(normalized) {
-            return .instruction
-        }
-
-        if matchesAnyCompiled(compiledAcknowledgement, in: normalized), !looksLikeFullQuestion(normalized) {
-            return .acknowledgement
-        }
-
-        if looksLikeFullQuestion(normalized) {
-            return .question
-        }
-
-        if category == .smallTalk {
-            return .acknowledgement
-        }
-
-        return .statement
-        #endif
     }
 
     // MARK: - Fallback

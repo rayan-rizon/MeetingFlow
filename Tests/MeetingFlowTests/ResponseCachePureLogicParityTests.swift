@@ -1,8 +1,6 @@
 import XCTest
 @testable import MeetingFlow
-#if canImport(MeetingFlowCore)
 import MeetingFlowCore
-#endif
 
 /// Parity gate for the pure ResponseCache logic delegated to the shared Rust core.
 ///
@@ -37,7 +35,6 @@ final class ResponseCachePureLogicParityTests: XCTestCase {
         daysSinceAccess - (2.0 * Double(confidence)) - (0.5 * Double(hitCount))
     }
 
-    #if canImport(MeetingFlowCore)
     func testScopedKeyParityWithNative() {
         let cases: [(String, String, String, String)] = [
             ("tell me about yourself", "competency", "default", "abc123"),
@@ -105,5 +102,4 @@ final class ResponseCachePureLogicParityTests: XCTestCase {
         let cache = MeetingFlowCore.ResponseMemoryCache()
         XCTAssertEqual(cache.evictionScore(key: "missing", now: 0), Double.greatestFiniteMagnitude)
     }
-    #endif
 }

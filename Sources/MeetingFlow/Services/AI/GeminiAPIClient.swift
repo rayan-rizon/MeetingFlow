@@ -1,8 +1,6 @@
 import Foundation
 import IOKit
-#if canImport(MeetingFlowCore)
 import MeetingFlowCore   // Shared Rust core (UniFFI) — model-fallback + SSE-parse logic
-#endif
 
 public struct GeminiTokenUsage: Sendable, Equatable {
     public let promptTokenCount: Int
@@ -698,9 +696,7 @@ public actor GeminiAPIClient {
         request.setDeviceIdentity()
         request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")
         request.setValue("openrouter_embed", forHTTPHeaderField: "x-request-type")
-        #if canImport(MeetingFlowCore)
         request.setValue(MeetingFlowCore.referenceEmbeddingModel(), forHTTPHeaderField: "x-model")
-        #endif
         request.httpBody = try JSONSerialization.data(withJSONObject: [
             "input_type": inputType.rawValue,
             "inputs": inputs,

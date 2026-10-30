@@ -1,7 +1,5 @@
 import Foundation
-#if canImport(MeetingFlowCore)
 import MeetingFlowCore   // Shared Rust core (UniFFI) — adaptive model-selection logic
-#endif
 
 // MARK: - Network Quality Tier
 
@@ -29,16 +27,7 @@ public enum NetworkQualityTier: String, Sendable, Comparable {
 
     /// Derive tier from a latency value in milliseconds.
     public static func from(latencyMs: Int) -> NetworkQualityTier {
-        #if canImport(MeetingFlowCore)
         return MeetingFlowCore.networkQualityTierFromLatency(latencyMs: Int32(latencyMs)).toSwift()
-        #else
-        switch latencyMs {
-        case ..<50:   return .excellent
-        case ..<150:  return .good
-        case ..<300:  return .fair
-        default:      return .poor
-        }
-        #endif
     }
 }
 
@@ -71,11 +60,7 @@ public actor AdaptiveModelSelector {
 
         if previousTier != tier {
             AppLogger.network.info("AdaptiveModelSelector: network quality changed \(previousTier.rawValue, privacy: .public) → \(tier.rawValue, privacy: .public)")
-            #if canImport(MeetingFlowCore)
             overrideActive = MeetingFlowCore.shouldOverrideForTier(tier: tier.toRust())
-            #else
-            overrideActive = tier < .good
-            #endif
         }
     }
 

@@ -2,9 +2,7 @@ import CryptoKit
 import Foundation
 import SQLite
 import NaturalLanguage
-#if canImport(MeetingFlowCore)
 import MeetingFlowCore   // Shared Rust core (UniFFI) — pure cache key/eviction logic
-#endif
 
 // MARK: - ResponseCache
 
@@ -173,19 +171,13 @@ public actor ResponseCache {
 
         // Cache keys are: normalizedQ_category_policy_profileHash. The stale-key
         // predicate (4-component shape + final-component mismatch) is delegated to
-        // the Rust core; native fallback kept under #else.
+        // the Rust core.
         let staleKeys = candidates.filter { key in
             // Builds before scoped-key preservation converted the separator into
             // spaces.  Those rows cannot be attributed safely, so never retain
             // them across a profile change.
             guard key.contains(Self.scopeSeparator) else { return true }
-            #if canImport(MeetingFlowCore)
             return MeetingFlowCore.isStaleProfileKey(key: key, currentHash: currentHash)
-            #else
-            let components = key.components(separatedBy: Self.scopeSeparator)
-            guard components.count >= 4 else { return false }
-            return components.last != currentHash
-            #endif
         }
         for key in staleKeys {
             memoryCache.removeValue(forKey: key)
@@ -235,16 +227,12 @@ public actor ResponseCache {
         let normalizedQuestion = normalizeKeyText(question)
         let scopeHash = scopeHash(for: profile)
         let policyKey = policy?.cacheVariantKey ?? "default"
-        #if canImport(MeetingFlowCore)
         return MeetingFlowCore.scopedKey(
             normalizedQuestion: normalizedQuestion,
             categoryRaw: category.rawValue,
             policyKey: policyKey,
             scopeHash: scopeHash
         )
-        #else
-        return [normalizedQuestion, category.rawValue, policyKey, scopeHash].joined(separator: scopeSeparator)
-        #endif
     }
 
     public func get(
