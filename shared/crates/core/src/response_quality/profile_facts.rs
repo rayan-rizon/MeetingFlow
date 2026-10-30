@@ -1,4 +1,9 @@
-//! Exact-profile metric guard, matching ResponseQualityValidator+FactAccuracy.swift.
+//! Exact-profile metric guard: a figure the user claims must be one their
+//! profile or resume states.
+//!
+//! Only claims are judged. An answer may quote any figure when it explains a
+//! topic or does a sum: "A payment API should target 99.99%" says nothing about
+//! the user, and withholding it left them with no answer at all.
 use once_cell::sync::Lazy;
 use regex::Regex;
 use std::collections::HashSet;
@@ -33,6 +38,58 @@ const METRIC_CUES: &[&str] = &[
     "revenue",
     "conversion",
 ];
+
+/// A question about the user's own work, as opposed to a topic.
+const OWN_WORK_CUES: &[&str] = &[
+    "tell me about",
+    "walk me through",
+    "describe a time",
+    "give me an example",
+    "quantify",
+    "what was",
+    "what were",
+    "how much did",
+    "how many did",
+    "did you",
+    "have you",
+    "you've",
+    "your project",
+    "your work",
+    "your role",
+    "your team",
+    "your last",
+    "your previous",
+];
+/// Words after "I" or "we" that give advice or a habit, not something done.
+const ADVICE_WORDS: &[&str] = &[
+    "would", "should", "could", "might", "may", "can", "will", "recommend", "suggest", "aim",
+    "target", "usually", "typically", "generally", "often", "tend", "want", "need", "think",
+    "expect", "prefer",
+];
+
+static SENTENCE_END: Lazy<Regex> = Lazy::new(|| Regex::new(r"[.!?。！？।]\s+|\n+").unwrap());
+static FIRST_PERSON: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"(?i)\b(?:i|we)(?:['’](?:ve|m|re))?\s+(\w+)").unwrap());
+static OWN_WORK_SUBJECT: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"(?i)\b(?:my|our|(?:the|that|this)\s+(?:project|migration|rollout|work|change|team))\b")
+        .unwrap()
+});
+
+fn is_claim_about_the_user(sentence: &str) -> bool {
+    OWN_WORK_SUBJECT.is_match(sentence)
+        || FIRST_PERSON.captures_iter(sentence).any(|capture| {
+            !ADVICE_WORDS.contains(&capture[1].to_lowercase().as_str())
+        })
+}
+
+/// The sentences of `text` that claim something about the user.
+fn claims_about_the_user(text: &str) -> String {
+    SENTENCE_END
+        .split(text)
+        .filter(|sentence| is_claim_about_the_user(sentence))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
 
 fn number_key(value: &str) -> String {
     let (integer, fraction) = value.split_once('.').unwrap_or((value, ""));
@@ -108,18 +165,25 @@ pub fn has_profile_fact_conflict(
     if context_facts.is_empty() {
         return false;
     }
-    let response_percentages = values(&PERCENT, &response_text);
-    let response_multipliers = values(&MULTIPLIER, &response_text);
+    let question = question.to_lowercase();
+    let asks_for_own_metric = METRIC_CUES.iter().any(|cue| question.contains(cue))
+        && OWN_WORK_CUES.iter().any(|cue| question.contains(cue));
+    let judged_text = if asks_for_own_metric {
+        response_text
+    } else {
+        claims_about_the_user(&response_text)
+    };
+    let response_percentages = values(&PERCENT, &judged_text);
+    let response_multipliers = values(&MULTIPLIER, &judged_text);
     if !response_percentages.is_subset(&context_percentages)
         || !response_multipliers.is_subset(&context_multipliers)
     {
         return true;
     }
-    let question = question.to_lowercase();
-    if !METRIC_CUES.iter().any(|cue| question.contains(cue)) {
+    if !asks_for_own_metric {
         return false;
     }
-    let response_facts = facts(&response_text, &response_percentages, &response_multipliers);
+    let response_facts = facts(&judged_text, &response_percentages, &response_multipliers);
     !response_facts.is_subset(&context_facts) || response_facts.is_disjoint(&context_facts)
 }
 
@@ -155,6 +219,51 @@ mod tests {
             "What was the impact?",
             "",
             "Made it 2x faster."
+        ));
+    }
+
+    const PROFILE: &str = "Cut p95 latency by exactly 35%.";
+
+    #[test]
+    fn a_figure_that_is_not_a_claim_about_the_user_is_left_alone() {
+        let cases = [
+            ("10% is 234 and 7% is 163.8, so 17% of 2,340 is 397.8.", "What is 17% of 2,340?"),
+            (
+                "A payment API should target 99.99% uptime.",
+                "What uptime should a payment API target, as a percentage?",
+            ),
+            ("I'd aim for a 90% hit rate.", "What is a good cache hit rate?"),
+            ("We would target 95% for reads.", "What is a good cache hit rate?"),
+            ("Add a cache and measure it.", "How would you improve API performance?"),
+        ];
+        for (answer, question) in cases {
+            assert!(!conflict(answer, question, PROFILE, ""), "{answer}");
+        }
+    }
+
+    #[test]
+    fn a_claim_about_the_user_is_judged_whatever_the_question() {
+        let cases = [
+            "We cut costs by 59%.",
+            "I've reduced latency by 59%.",
+            "We've made it 4x faster.",
+            "My caching work saved 59%.",
+            "The project reduced latency by 59%.",
+            "A 99% hit rate is typical. We reached 59%.",
+        ];
+        for answer in cases {
+            assert!(conflict(answer, "How did that go?", PROFILE, ""), "{answer}");
+        }
+        assert!(!conflict("We cut latency by 35%.", "How did that go?", PROFILE, ""));
+    }
+
+    #[test]
+    fn a_question_about_the_users_own_result_judges_every_figure() {
+        assert!(conflict(
+            "The result was a 59% improvement.",
+            "Tell me about a performance improvement and quantify the result.",
+            PROFILE,
+            ""
         ));
     }
 
