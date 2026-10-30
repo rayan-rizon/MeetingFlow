@@ -4042,6 +4042,159 @@ public func FfiConverterTypeAdaptiveResponsePolicy_lower(_ value: AdaptiveRespon
 
 
 /**
+ * The part of a turn admission reads. Times are seconds on one clock shared
+ * by every turn and `now` in a call (macOS passes the reference-date
+ * interval, so comparisons are exactly the ones `Date` makes).
+ */
+public struct AdmissionTurn {
+    public var id: String
+    public var speaker: SpeakerLabel
+    public var text: String
+    public var timeS: Double
+    public var confidence: Float
+    public var source: AdmissionSource
+    public var speakerIdentityId: String?
+    /**
+     * Silence before this speech on the provider's audio clock, when the
+     * lane reports it.
+     */
+    public var pauseBeforeS: Double?
+    /**
+     * The speech most recently joined onto this turn, and when it began. A
+     * joined turn keeps its first part's time, so the mic's copy of a later
+     * part is matched against that part, not the whole.
+     */
+    public var latestFragment: String?
+    public var latestFragmentS: Double?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, speaker: SpeakerLabel, text: String, timeS: Double, confidence: Float, source: AdmissionSource, speakerIdentityId: String?, 
+        /**
+         * Silence before this speech on the provider's audio clock, when the
+         * lane reports it.
+         */pauseBeforeS: Double?, 
+        /**
+         * The speech most recently joined onto this turn, and when it began. A
+         * joined turn keeps its first part's time, so the mic's copy of a later
+         * part is matched against that part, not the whole.
+         */latestFragment: String?, latestFragmentS: Double?) {
+        self.id = id
+        self.speaker = speaker
+        self.text = text
+        self.timeS = timeS
+        self.confidence = confidence
+        self.source = source
+        self.speakerIdentityId = speakerIdentityId
+        self.pauseBeforeS = pauseBeforeS
+        self.latestFragment = latestFragment
+        self.latestFragmentS = latestFragmentS
+    }
+}
+
+
+
+extension AdmissionTurn: Equatable, Hashable {
+    public static func ==(lhs: AdmissionTurn, rhs: AdmissionTurn) -> Bool {
+        if lhs.id != rhs.id {
+            return false
+        }
+        if lhs.speaker != rhs.speaker {
+            return false
+        }
+        if lhs.text != rhs.text {
+            return false
+        }
+        if lhs.timeS != rhs.timeS {
+            return false
+        }
+        if lhs.confidence != rhs.confidence {
+            return false
+        }
+        if lhs.source != rhs.source {
+            return false
+        }
+        if lhs.speakerIdentityId != rhs.speakerIdentityId {
+            return false
+        }
+        if lhs.pauseBeforeS != rhs.pauseBeforeS {
+            return false
+        }
+        if lhs.latestFragment != rhs.latestFragment {
+            return false
+        }
+        if lhs.latestFragmentS != rhs.latestFragmentS {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+        hasher.combine(speaker)
+        hasher.combine(text)
+        hasher.combine(timeS)
+        hasher.combine(confidence)
+        hasher.combine(source)
+        hasher.combine(speakerIdentityId)
+        hasher.combine(pauseBeforeS)
+        hasher.combine(latestFragment)
+        hasher.combine(latestFragmentS)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAdmissionTurn: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AdmissionTurn {
+        return
+            try AdmissionTurn(
+                id: FfiConverterString.read(from: &buf), 
+                speaker: FfiConverterTypeSpeakerLabel.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf), 
+                timeS: FfiConverterDouble.read(from: &buf), 
+                confidence: FfiConverterFloat.read(from: &buf), 
+                source: FfiConverterTypeAdmissionSource.read(from: &buf), 
+                speakerIdentityId: FfiConverterOptionString.read(from: &buf), 
+                pauseBeforeS: FfiConverterOptionDouble.read(from: &buf), 
+                latestFragment: FfiConverterOptionString.read(from: &buf), 
+                latestFragmentS: FfiConverterOptionDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AdmissionTurn, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterTypeSpeakerLabel.write(value.speaker, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterDouble.write(value.timeS, into: &buf)
+        FfiConverterFloat.write(value.confidence, into: &buf)
+        FfiConverterTypeAdmissionSource.write(value.source, into: &buf)
+        FfiConverterOptionString.write(value.speakerIdentityId, into: &buf)
+        FfiConverterOptionDouble.write(value.pauseBeforeS, into: &buf)
+        FfiConverterOptionString.write(value.latestFragment, into: &buf)
+        FfiConverterOptionDouble.write(value.latestFragmentS, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAdmissionTurn_lift(_ buf: RustBuffer) throws -> AdmissionTurn {
+    return try FfiConverterTypeAdmissionTurn.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAdmissionTurn_lower(_ value: AdmissionTurn) -> RustBuffer {
+    return FfiConverterTypeAdmissionTurn.lower(value)
+}
+
+
+/**
  * An AI-generated interview response returned by Gemini.
  */
 public struct AiResponse {
@@ -6492,6 +6645,75 @@ public func FfiConverterTypeInputDeviceInfo_lower(_ value: InputDeviceInfo) -> R
 }
 
 
+/**
+ * The speaker's most recently added human turn and when it was added.
+ */
+public struct LastHumanTurn {
+    public var id: String
+    public var addedAtS: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, addedAtS: Double) {
+        self.id = id
+        self.addedAtS = addedAtS
+    }
+}
+
+
+
+extension LastHumanTurn: Equatable, Hashable {
+    public static func ==(lhs: LastHumanTurn, rhs: LastHumanTurn) -> Bool {
+        if lhs.id != rhs.id {
+            return false
+        }
+        if lhs.addedAtS != rhs.addedAtS {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+        hasher.combine(addedAtS)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLastHumanTurn: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LastHumanTurn {
+        return
+            try LastHumanTurn(
+                id: FfiConverterString.read(from: &buf), 
+                addedAtS: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LastHumanTurn, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterDouble.write(value.addedAtS, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLastHumanTurn_lift(_ buf: RustBuffer) throws -> LastHumanTurn {
+    return try FfiConverterTypeLastHumanTurn.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLastHumanTurn_lower(_ value: LastHumanTurn) -> RustBuffer {
+    return FfiConverterTypeLastHumanTurn.lower(value)
+}
+
+
 public struct LevelReading {
     /**
      * 0…1, for the bar.
@@ -8769,6 +8991,75 @@ public func FfiConverterTypeTurnAssemblySnapshot_lower(_ value: TurnAssemblySnap
 
 
 /**
+ * The text and confidence of a turn after speech was joined onto it.
+ */
+public struct TurnContinuation {
+    public var text: String
+    public var confidence: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(text: String, confidence: Float) {
+        self.text = text
+        self.confidence = confidence
+    }
+}
+
+
+
+extension TurnContinuation: Equatable, Hashable {
+    public static func ==(lhs: TurnContinuation, rhs: TurnContinuation) -> Bool {
+        if lhs.text != rhs.text {
+            return false
+        }
+        if lhs.confidence != rhs.confidence {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(text)
+        hasher.combine(confidence)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTurnContinuation: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TurnContinuation {
+        return
+            try TurnContinuation(
+                text: FfiConverterString.read(from: &buf), 
+                confidence: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TurnContinuation, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterFloat.write(value.confidence, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTurnContinuation_lift(_ buf: RustBuffer) throws -> TurnContinuation {
+    return try FfiConverterTypeTurnContinuation.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTurnContinuation_lower(_ value: TurnContinuation) -> RustBuffer {
+    return FfiConverterTypeTurnContinuation.lower(value)
+}
+
+
+/**
  * Defines a comprehensive user profile for tailoring AI responses.
  */
 public struct UserProfile {
@@ -9166,6 +9457,87 @@ public func FfiConverterTypeWritingStyleProfile_lift(_ buf: RustBuffer) throws -
 public func FfiConverterTypeWritingStyleProfile_lower(_ value: WritingStyleProfile) -> RustBuffer {
     return FfiConverterTypeWritingStyleProfile.lower(value)
 }
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * Where a turn's audio came from. Mirrors Swift `TranscriptSource`.
+ */
+
+public enum AdmissionSource {
+    
+    case microphone
+    case systemAudio
+    case microphoneOnly
+    case generated
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAdmissionSource: FfiConverterRustBuffer {
+    typealias SwiftType = AdmissionSource
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AdmissionSource {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .microphone
+        
+        case 2: return .systemAudio
+        
+        case 3: return .microphoneOnly
+        
+        case 4: return .generated
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AdmissionSource, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .microphone:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .systemAudio:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .microphoneOnly:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .generated:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAdmissionSource_lift(_ buf: RustBuffer) throws -> AdmissionSource {
+    return try FfiConverterTypeAdmissionSource.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAdmissionSource_lower(_ value: AdmissionSource) -> RustBuffer {
+    return FfiConverterTypeAdmissionSource.lower(value)
+}
+
+
+
+extension AdmissionSource: Equatable, Hashable {}
+
+
 
 
 /**
@@ -11893,6 +12265,125 @@ extension TranscriptLanguageDecision: Equatable, Hashable {}
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
+ * What to do with an incoming turn. Indexes point into the history passed
+ * to [`admit_turn`].
+ */
+
+public enum TurnAdmission {
+    
+    /**
+     * A turn of its own: insert it by audio time.
+     */
+    case append
+    /**
+     * The speaker's last line again (a lane replaying audio, or the room's
+     * echo): drop it, its answer is already on screen.
+     */
+    case dropRepeat
+    /**
+     * The mic's copy of what the speaker said: drop it.
+     */
+    case dropBleed
+    /**
+     * The rest of the turn at `index`: replace that turn's text and
+     * confidence, keep its id, speaker, time and voice, take the incoming
+     * language, and re-classify the joined text.
+     */
+    case `continue`(index: UInt32, text: String, confidence: Float
+    )
+    /**
+     * The turn at `index` was the mic's copy of this speech: remove it and
+     * insert the incoming turn under the earlier turn's id with these fields.
+     */
+    case replace(index: UInt32, text: String, timeS: Double, confidence: Float
+    )
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTurnAdmission: FfiConverterRustBuffer {
+    typealias SwiftType = TurnAdmission
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TurnAdmission {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .append
+        
+        case 2: return .dropRepeat
+        
+        case 3: return .dropBleed
+        
+        case 4: return .`continue`(index: try FfiConverterUInt32.read(from: &buf), text: try FfiConverterString.read(from: &buf), confidence: try FfiConverterFloat.read(from: &buf)
+        )
+        
+        case 5: return .replace(index: try FfiConverterUInt32.read(from: &buf), text: try FfiConverterString.read(from: &buf), timeS: try FfiConverterDouble.read(from: &buf), confidence: try FfiConverterFloat.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: TurnAdmission, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .append:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .dropRepeat:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .dropBleed:
+            writeInt(&buf, Int32(3))
+        
+        
+        case let .`continue`(index,text,confidence):
+            writeInt(&buf, Int32(4))
+            FfiConverterUInt32.write(index, into: &buf)
+            FfiConverterString.write(text, into: &buf)
+            FfiConverterFloat.write(confidence, into: &buf)
+            
+        
+        case let .replace(index,text,timeS,confidence):
+            writeInt(&buf, Int32(5))
+            FfiConverterUInt32.write(index, into: &buf)
+            FfiConverterString.write(text, into: &buf)
+            FfiConverterDouble.write(timeS, into: &buf)
+            FfiConverterFloat.write(confidence, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTurnAdmission_lift(_ buf: RustBuffer) throws -> TurnAdmission {
+    return try FfiConverterTypeTurnAdmission.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTurnAdmission_lower(_ value: TurnAdmission) -> RustBuffer {
+    return FfiConverterTypeTurnAdmission.lower(value)
+}
+
+
+
+extension TurnAdmission: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
  * Lifecycle of a spoken turn from first partial to committed transcript.
  */
 
@@ -12496,6 +12987,54 @@ fileprivate struct FfiConverterOptionTypeGeminiTokenUsage: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeLastHumanTurn: FfiConverterRustBuffer {
+    typealias SwiftType = LastHumanTurn?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeLastHumanTurn.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeLastHumanTurn.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeTurnContinuation: FfiConverterRustBuffer {
+    typealias SwiftType = TurnContinuation?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeTurnContinuation.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeTurnContinuation.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoachTip: FfiConverterRustBuffer {
     typealias SwiftType = CoachTip?
 
@@ -12659,6 +13198,31 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterString.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeAdmissionTurn: FfiConverterRustBuffer {
+    typealias SwiftType = [AdmissionTurn]
+
+    public static func write(_ value: [AdmissionTurn], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAdmissionTurn.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AdmissionTurn] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AdmissionTurn]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAdmissionTurn.read(from: &buf))
         }
         return seq
     }
@@ -13226,6 +13790,36 @@ public func addWritingSample(samples: [String], sample: String) -> [String] {
 })
 }
 /**
+ * `incoming` reuses `existing`'s words but adds meaning of its own, so it is
+ * a second person speaking, never a copy: a negation `existing` lacks ("I
+ * don't think…"), a figure, or a concurrence marker ("…delay the launch
+ * too"). One-directional on purpose: echo and bleed reproduce the words, often
+ * only part of them, so an echo fragment may *drop* a negation said elsewhere
+ * in the line but never adds one.
+ */
+public func addsOwnMeaning(existing: String, incoming: String) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_adds_own_meaning(
+        FfiConverterString.lower(existing),
+        FfiConverterString.lower(incoming),$0
+    )
+})
+}
+/**
+ * Decide what an incoming turn is. `last_same_speaker` is the incoming
+ * speaker's most recently added human turn, `now_s` the time of this call.
+ */
+public func admitTurn(history: [AdmissionTurn], incoming: AdmissionTurn, lastSameSpeaker: LastHumanTurn?, nowS: Double) -> TurnAdmission {
+    return try!  FfiConverterTypeTurnAdmission.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_admit_turn(
+        FfiConverterSequenceTypeAdmissionTurn.lower(history),
+        FfiConverterTypeAdmissionTurn.lower(incoming),
+        FfiConverterOptionTypeLastHumanTurn.lower(lastSameSpeaker),
+        FfiConverterDouble.lower(nowS),$0
+    )
+})
+}
+/**
  * The prompt for one follow-up on the current capture.
  *
  * Built only from what the vision call already extracted (and the current
@@ -13625,6 +14219,19 @@ public func contextRelevance(question: String, context: String?) -> Double {
 })
 }
 /**
+ * [`continued_text`] across the FFI.
+ */
+public func continueTurn(previous: AdmissionTurn, incoming: AdmissionTurn, previousAddedAtS: Double?, nowS: Double) -> TurnContinuation? {
+    return try!  FfiConverterOptionTypeTurnContinuation.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_continue_turn(
+        FfiConverterTypeAdmissionTurn.lower(previous),
+        FfiConverterTypeAdmissionTurn.lower(incoming),
+        FfiConverterOptionDouble.lower(previousAddedAtS),
+        FfiConverterDouble.lower(nowS),$0
+    )
+})
+}
+/**
  * The transcript with spellings of technical vocabulary terms replaced by the
  * terms. Unchanged when nothing matched.
  */
@@ -13884,6 +14491,39 @@ public func hasProfileFactConflict(responseText: String, question: String, resum
 })
 }
 /**
+ * A client-call answer that opens with the speaker's own résumé instead of
+ * the client's situation.
+ */
+public func hasSelfFocusedClientCallOpening(responseText: String) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_has_self_focused_client_call_opening(
+        FfiConverterString.lower(responseText),$0
+    )
+})
+}
+/**
+ * Text a reader would see as broken: words glued together, a dangling
+ * quote, or a bullet with no space after its marker.
+ */
+public func hasTextIntegrityIssues(responseText: String) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_has_text_integrity_issues(
+        FfiConverterString.lower(responseText),$0
+    )
+})
+}
+/**
+ * Engineering jargon in a client-call answer that the client never used.
+ */
+public func hasUnpromptedClientCallJargon(responseText: String, question: String) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_has_unprompted_client_call_jargon(
+        FfiConverterString.lower(responseText),
+        FfiConverterString.lower(question),$0
+    )
+})
+}
+/**
  * True for vague follow-ups that need grounding in the prior response.
  */
 public func isAmbiguousFollowUpQuestion(text: String) -> Bool {
@@ -13958,6 +14598,19 @@ public func isInvalidGeneratedOutput(text: String) -> Bool {
 })
 }
 /**
+ * A short answer that never touches the question: no keyword of it, and no
+ * finished sentence. Only judged in English.
+ */
+public func isLikelyGenericOffTopic(responseText: String, question: String, expectedLanguage: String?) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_is_likely_generic_off_topic(
+        FfiConverterString.lower(responseText),
+        FfiConverterString.lower(question),
+        FfiConverterOptionString.lower(expectedLanguage),$0
+    )
+})
+}
+/**
  * Whether an edited draft differs enough from the generated one to be worth
  * learning from. Copying an untouched draft would only teach the model itself.
  */
@@ -13970,6 +14623,22 @@ public func isMeaningfulEdit(generated: String, edited: String) -> Bool {
 })
 }
 /**
+ * Is this pair one utterance captured twice (mic + system audio), rather
+ * than two people who happened to say similar things? Overlap is necessary
+ * but not sufficient: polarity, a new figure, a concurrence marker or a
+ * different word order each mark a real second speaker.
+ */
+public func isMicBleed(existingText: String, existingTimeS: Double, incomingText: String, incomingTimeS: Double) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_is_mic_bleed(
+        FfiConverterString.lower(existingText),
+        FfiConverterDouble.lower(existingTimeS),
+        FfiConverterString.lower(incomingText),
+        FfiConverterDouble.lower(incomingTimeS),$0
+    )
+})
+}
+/**
  * Reflective follow-up detection ("tell me more", "elaborate", …). Exported
  * because both platforms use it outside the policy resolver too.
  */
@@ -13977,6 +14646,18 @@ public func isReflectiveFollowUp(text: String) -> Bool {
     return try!  FfiConverterBool.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_is_reflective_follow_up(
         FfiConverterString.lower(text),$0
+    )
+})
+}
+/**
+ * A new line that is, in order, almost wholly inside an earlier one: the
+ * same audio transcribed twice, not a new sentence.
+ */
+public func isRepeatedCapture(existing: String, incoming: String) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_is_repeated_capture(
+        FfiConverterString.lower(existing),
+        FfiConverterString.lower(incoming),$0
     )
 })
 }
@@ -14009,6 +14690,18 @@ public func isValidSlackWebhookUrl(url: String) -> Bool {
     return try!  FfiConverterBool.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_is_valid_slack_webhook_url(
         FfiConverterString.lower(url),$0
+    )
+})
+}
+/**
+ * `earlier` + `addition`, without words repeated across the seam: "Hi.
+ * Thanks." then "Thanks for joining." reads "Hi. Thanks for joining."
+ */
+public func joinedContinuation(earlier: String, addition: String) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_joined_continuation(
+        FfiConverterString.lower(earlier),
+        FfiConverterString.lower(addition),$0
     )
 })
 }
@@ -14640,6 +15333,19 @@ public func snapshotIsThin(snapshot: FollowUpContextSnapshot) -> Bool {
 })
 }
 /**
+ * Another person began speaking after `turn` began: what follows it answers
+ * them, not it. The transcript asks this to draw continuing words inside the
+ * turn's bubble.
+ */
+public func someoneElseSpokeSinceTurn(turn: AdmissionTurn, history: [AdmissionTurn]) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_someone_else_spoke_since_turn(
+        FfiConverterTypeAdmissionTurn.lower(turn),
+        FfiConverterSequenceTypeAdmissionTurn.lower(history),$0
+    )
+})
+}
+/**
  * Splits a (possibly still streaming) answer into prose and diagram.
  */
 public func splitAnswerDiagram(text: String) -> AnswerDiagramSplit {
@@ -14727,6 +15433,25 @@ public func truncateToLastCompleteSentence(text: String) -> String {
 })
 }
 /**
+ * How long after a commit the transcript keeps drawing new speech inside the
+ * committed turn's bubble.
+ */
+public func turnContinuationWindowS() -> Double {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_turn_continuation_window_s($0
+    )
+})
+}
+/**
+ * The most words one continued turn may hold.
+ */
+public func turnContinuationWordLimit() -> UInt32 {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_turn_continuation_word_limit($0
+    )
+})
+}
+/**
  * Whether this turn should be decided by Jev instead of answered locally:
  * it calls on someone other than the listener by name, or restates the last
  * answered request.
@@ -14810,6 +15535,12 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.contractVersionMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_add_writing_sample() != 26640) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_adds_own_meaning() != 24407) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_admit_turn() != 33403) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_build_capture_follow_up_prompt() != 36621) {
@@ -14914,6 +15645,9 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_context_relevance() != 18665) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_continue_turn() != 10166) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_correct_transcript_vocabulary() != 20904) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -14983,6 +15717,15 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_has_profile_fact_conflict() != 46790) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_has_self_focused_client_call_opening() != 36434) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_has_text_integrity_issues() != 26879) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_has_unprompted_client_call_jargon() != 30048) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_is_ambiguous_follow_up_question() != 23234) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -15004,10 +15747,19 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_is_invalid_generated_output() != 18326) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_is_likely_generic_off_topic() != 61432) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_is_meaningful_edit() != 20084) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_is_mic_bleed() != 43030) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_is_reflective_follow_up() != 46280) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_is_repeated_capture() != 26744) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_is_role_play() != 1771) {
@@ -15017,6 +15769,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_is_valid_slack_webhook_url() != 7103) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_joined_continuation() != 19019) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_latency_fallback() != 59572) {
@@ -15190,6 +15945,9 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_snapshot_is_thin() != 14449) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_someone_else_spoke_since_turn() != 3292) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_split_answer_diagram() != 22617) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -15212,6 +15970,12 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_truncate_to_last_complete_sentence() != 45150) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_turn_continuation_window_s() != 57392) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_turn_continuation_word_limit() != 8034) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_turn_needs_addressing_review() != 15200) {

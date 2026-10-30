@@ -84,8 +84,8 @@ final class STTHardeningTests: XCTestCase {
     func testDedupWindowIsMeasuredBetweenCaptureTimes() {
         let system = Date(timeIntervalSince1970: 1_000)
         // The large Whisper model returned the mic's copy 10s later; the audio itself ended 0.4s apart.
-        XCTAssertLessThan(STTService.dedupGap(system, system.addingTimeInterval(0.4)), 8)
-        XCTAssertEqual(STTService.dedupGap(system.addingTimeInterval(3), system), 3)
+        XCTAssertLessThan(AttributionArbiter.gap(system, system.addingTimeInterval(0.4)), 8)
+        XCTAssertEqual(AttributionArbiter.gap(system.addingTimeInterval(3), system), 3)
     }
 
     func testSmartSaverIsRecommendedAndPricedAsOneSonioxLane() {

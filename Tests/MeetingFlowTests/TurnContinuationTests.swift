@@ -127,6 +127,31 @@ final class TurnContinuationTests: XCTestCase {
         context.clear()
     }
 
+    @MainActor
+    func testMicEchoOfAJoinedPartIsDroppedAndTheAnswerKept() {
+        // Live replay, 2026-10-30: the echo of the question's second part came
+        // 9.5s after the joined turn began, past the 8s bleed window, and was
+        // filed as the candidate's own line.
+        let context = ConversationContextManager.shared
+        context.clear()
+        let first = turn("Can you tell me about the time you had to handle a difficult stakeholder?", at: 0)
+        context.addTurn(first, now: committedAt.addingTimeInterval(5.3))
+        let second = turn("The project that was running late,", at: 5.24, pause: 0.53)
+        let joined = context.addTurn(second, now: committedAt.addingTimeInterval(8.3))
+        XCTAssertEqual(joined.id, first.id)
+        XCTAssertEqual(joined.latestFragment, "The project that was running late,")
+
+        let echo = turn("The project that was running late,", at: 9.51, speaker: .candidate, source: .microphone, voice: nil)
+        context.addTurn(echo, now: committedAt.addingTimeInterval(9.52))
+        let answer = turn("Sure. Last year our launch slipped by two weeks.", at: 12.97,
+                          speaker: .candidate, source: .microphone, voice: nil)
+        context.addTurn(answer, now: committedAt.addingTimeInterval(20.6))
+
+        XCTAssertEqual(context.history.map(\.speaker), [.interviewer, .candidate])
+        XCTAssertEqual(context.history.last?.text, answer.text)
+        context.clear()
+    }
+
     func testCandidateLineBegunEarlierDoesNotSplitTheQuestion() {
         let question = turn("What's your name?", at: -1)
         // Begun before the question, committed between its halves.

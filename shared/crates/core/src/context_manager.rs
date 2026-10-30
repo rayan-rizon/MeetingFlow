@@ -3,8 +3,8 @@ use crate::models::{
     ConversationTurn, MeetingType, QuestionCategory, SpeakerLabel, UserProfile, UtteranceIntent,
 };
 use crate::question_classifier::classify_question;
+use crate::turn_admission;
 
-use std::collections::HashSet;
 use std::sync::Mutex;
 
 mod context_adaptive;
@@ -108,25 +108,6 @@ struct ContextState {
     /// (mirrors Swift `previousScreenContextHash`; we compare the string directly).
     previous_screen_context: Option<String>,
 }
-
-// Matches the STT source-reconciliation window: a system-audio final can arrive
-// several seconds after the mic-bleed final on a slow device or cloud engine.
-const CROSS_SPEAKER_DEDUP_WINDOW_MS: i64 = 8_000;
-const CROSS_SPEAKER_SIMILARITY_THRESHOLD: f64 = 0.65;
-const CROSS_SPEAKER_CONTAINMENT_THRESHOLD: f64 = 0.60;
-const CROSS_SPEAKER_SEQUENCE_THRESHOLD: f64 = 0.60;
-/// Below this many words a turn carries too little signal to be judged across
-/// the full reconciliation window.
-const SHORT_TURN_TOKEN_COUNT: usize = 4;
-const SHORT_TURN_DEDUP_WINDOW_MS: i64 = 1_500;
-
-/// Negation words that flip a sentence's meaning while leaving its vocabulary
-/// almost untouched — invisible to any set-based similarity measure.
-const NEGATION_TOKENS: [&str; 20] = [
-    "not", "no", "never", "dont", "doesnt", "didnt", "cant", "cannot", "wont", "shouldnt",
-    "wouldnt", "isnt", "arent", "wasnt", "werent", "nothing", "nobody", "neither", "nor",
-    "without",
-];
 
 #[uniffi::export]
 impl ContextManager {
@@ -324,166 +305,23 @@ fn is_human_speaker(speaker: SpeakerLabel) -> bool {
     matches!(speaker, SpeakerLabel::Candidate | SpeakerLabel::Interviewer)
 }
 
-/// Is this pair one utterance captured twice (mic + system audio), rather than
-/// two people who happened to say similar things?
-///
-/// Word overlap alone cannot tell those apart. It is a set intersection, so it
-/// sees neither negation nor word order, and it scored "I don't think we should
-/// delay the launch" against "I think we should delay the launch" at 0.78 —
-/// high enough to delete the speaker's actual disagreement before the model
-/// ever saw it. Overlap is now necessary but not sufficient: a pair must also
-/// clear three guards, each covering a way two turns share vocabulary while
-/// meaning different things.
+/// One utterance captured twice, by the mic and by system audio. The
+/// predicate is shared with the platforms' turn admission.
 fn is_cross_speaker_duplicate(existing: &ConversationTurn, turn: &ConversationTurn) -> bool {
-    if !is_human_speaker(existing.speaker) || existing.speaker == turn.speaker {
-        return false;
-    }
-    let gap_ms = (existing.timestamp_ms - turn.timestamp_ms).abs();
-    if gap_ms > CROSS_SPEAKER_DEDUP_WINDOW_MS {
-        return false;
-    }
-
-    let overlaps = text_similarity(&existing.text, &turn.text) >= CROSS_SPEAKER_SIMILARITY_THRESHOLD
-        || has_one_sided_containment(&existing.text, &turn.text);
-    if !overlaps {
-        return false;
-    }
-
-    // A disagreement is the most important thing in the meeting to keep.
-    if polarity_differs(&existing.text, &turn.text) {
-        return false;
-    }
-
-    // A figure the first turn did not have means the speaker added information,
-    // whatever else they repeated.
-    if adds_new_figure(&existing.text, &turn.text) {
-        return false;
-    }
-
-    // "…delay the launch" and "…delay the launch too" differ by exactly the word
-    // that makes the second one agreement rather than an echo. Concurrence
-    // markers are the cheapest reliable tell that a speaker is responding to the
-    // first turn rather than being a second transcription of it. A generic
-    // new-vocabulary threshold cannot serve here: real bleed regularly adds
-    // words, because one engine hears "Can you explain…" where the other caught
-    // only "Explain…".
-    if adds_concurrence_marker(&existing.text, &turn.text) {
-        return false;
-    }
-
-    // The same audio transcribed twice comes back in the same order; a reply
-    // that reuses the words in a different order is a new sentence.
-    if sequence_similarity(&existing.text, &turn.text) < CROSS_SPEAKER_SEQUENCE_THRESHOLD {
-        return false;
-    }
-
-    // Two people saying "yeah, exactly" in the same breath is real bleed. Saying
-    // it seconds apart is two people agreeing, and must be kept.
-    if word_count(&turn.text) < SHORT_TURN_TOKEN_COUNT {
-        return gap_ms <= SHORT_TURN_DEDUP_WINDOW_MS;
-    }
-    true
+    is_human_speaker(existing.speaker)
+        && existing.speaker != turn.speaker
+        && (existing.timestamp_ms - turn.timestamp_ms).abs() as f64 / 1_000.0
+            <= turn_admission::CROSS_SPEAKER_DEDUP_WINDOW_S
+        && turn_admission::is_mic_bleed(
+            &existing.text,
+            existing.timestamp_ms as f64 / 1_000.0,
+            &turn.text,
+            turn.timestamp_ms as f64 / 1_000.0,
+        )
 }
 
-fn word_count(text: &str) -> usize {
-    normalized_token_sequence(text).len()
-}
-
-fn has_one_sided_containment(lhs: &str, rhs: &str) -> bool {
-    let left = normalized_tokens(lhs);
-    let right = normalized_tokens(rhs);
-    let (shorter, longer) = if left.len() <= right.len() {
-        (left, right)
-    } else {
-        (right, left)
-    };
-    if shorter.len() < 3 {
-        return false;
-    }
-    shorter.intersection(&longer).count() as f64 / shorter.len() as f64
-        >= CROSS_SPEAKER_CONTAINMENT_THRESHOLD
-}
-
-fn polarity_differs(lhs: &str, rhs: &str) -> bool {
-    negations_in(lhs) != negations_in(rhs)
-}
-
-fn negations_in(text: &str) -> HashSet<String> {
-    // Apostrophes must go before splitting, or "don't" tokenizes to "don" + "t"
-    // and every contracted negation — the common way people disagree out loud —
-    // slips past the guard.
-    let flattened: String = text
-        .chars()
-        .filter(|c| !matches!(c, '\'' | '\u{2019}' | '\u{02BC}'))
-        .collect();
-    flattened
-        .to_lowercase()
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|token| NEGATION_TOKENS.contains(token))
-        .map(str::to_string)
-        .collect()
-}
-
-/// Words a speaker adds when agreeing with what was just said. Their presence
-/// in the second turn but not the first means someone is responding, not being
-/// transcribed twice.
-const CONCURRENCE_MARKERS: [&str; 8] = [
-    "too", "also", "likewise", "agreed", "same", "seconded", "ditto", "similarly",
-];
-
-fn adds_concurrence_marker(existing: &str, incoming: &str) -> bool {
-    let known = normalized_tokens(existing);
-    normalized_tokens(incoming)
-        .iter()
-        .any(|token| CONCURRENCE_MARKERS.contains(&token.as_str()) && !known.contains(token))
-}
-
-fn adds_new_figure(existing: &str, incoming: &str) -> bool {
-    let known = figure_tokens(existing);
-    figure_tokens(incoming).difference(&known).count() > 0
-}
-
-fn figure_tokens(text: &str) -> HashSet<String> {
-    normalized_tokens(text)
-        .into_iter()
-        .filter(|token| token.chars().any(|c| c.is_ascii_digit()))
-        .collect()
-}
-
-/// Longest-common-subsequence ratio over the token *sequence*, which unlike a
-/// set intersection is sensitive to order.
-fn sequence_similarity(lhs: &str, rhs: &str) -> f64 {
-    let left = normalized_token_sequence(lhs);
-    let right = normalized_token_sequence(rhs);
-    if left.is_empty() || right.is_empty() {
-        return 0.0;
-    }
-
-    let mut previous = vec![0usize; right.len() + 1];
-    let mut current = vec![0usize; right.len() + 1];
-    for l in 1..=left.len() {
-        for r in 1..=right.len() {
-            current[r] = if left[l - 1] == right[r - 1] {
-                previous[r - 1] + 1
-            } else {
-                previous[r].max(current[r - 1])
-            };
-        }
-        std::mem::swap(&mut previous, &mut current);
-    }
-    previous[right.len()] as f64 / left.len().max(right.len()) as f64
-}
-
-fn normalized_token_sequence(text: &str) -> Vec<String> {
-    text.to_lowercase()
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|s| !s.is_empty())
-        .map(|s| s.to_string())
-        .collect()
-}
-
-/// Re-attribute a candidate turn to the interviewer, keeping the longer text
-/// and the higher confidence.
+/// Re-attribute a candidate turn to the interviewer, keeping the longer text,
+/// the earlier time and the higher confidence.
 fn merged_interviewer_turn(
     existing: &ConversationTurn,
     turn: &ConversationTurn,
@@ -497,34 +335,12 @@ fn merged_interviewer_turn(
         id: existing.id.clone(),
         speaker: SpeakerLabel::Interviewer,
         text: chosen_text,
-        timestamp_ms: turn.timestamp_ms,
+        timestamp_ms: existing.timestamp_ms.min(turn.timestamp_ms),
         confidence: existing.confidence.max(turn.confidence),
         detected_language: turn.detected_language.clone(),
         question_category: turn.question_category,
         utterance_intent: turn.utterance_intent,
     }
-}
-
-fn text_similarity(lhs: &str, rhs: &str) -> f64 {
-    let left = normalized_tokens(lhs);
-    let right = normalized_tokens(rhs);
-    if left.is_empty() && right.is_empty() {
-        return 0.0;
-    }
-    let intersection = left.intersection(&right).count();
-    let union = left.union(&right).count();
-    if union == 0 {
-        return 0.0;
-    }
-    intersection as f64 / union as f64
-}
-
-fn normalized_tokens(text: &str) -> HashSet<String> {
-    text.to_lowercase()
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|s| !s.is_empty())
-        .map(|s| s.to_string())
-        .collect()
 }
 
 /// Swift `clampProfileText`: split on newlines, trim each, drop empties, join

@@ -1,42 +1,6 @@
 import Foundation
 
 extension ResponseQualityValidator {
-    static let clientCallJargonTerms: [String] = [
-        "kafka", "kubernetes", "redis", "cassandra", "graphql", "microservices",
-        "event-driven", "latency", "throughput", "sharding", "cqrs", "saga",
-        "distributed tracing", "grpc", "terraform", "helm", "istio"
-    ]
-
-    static let clientCallSelfFocusedPrefixes: [String] = [
-        "i have experience with",
-        "i have a lot of experience",
-        "my experience with",
-        "my background in",
-        "in my experience,",
-        "i've spent years",
-        "i've worked extensively",
-        "i've been doing this",
-        "i spent several years",
-        "i led the",
-        "i built the",
-        "i managed the",
-        "at my previous company",
-        "at my last company"
-    ]
-
-    static let clientCallPreferredOpeners: [String] = [
-        "absolutely", "happy to help", "it sounds like", "from your perspective",
-        "for your situation", "the key thing for you", "that makes sense"
-    ]
-
-    static let knownMergedFragments: [String] = [
-        "thekey", "themost", "focuson", "goingwell", "digginginto", "directlytranslates",
-        "toreproduce", "confirmthe", "meantthat", "duringpeak", "wherethe",
-        "increasedoperational", "latencyona", "stabledelivery", "criticalincidents",
-        "apidesigns", "directlydrive", "thismeant", "thisallowed", "myapproach",
-        "asituation", "irecall", "forthat", "andthe", "notesennett", "approacheshare"
-    ]
-
     static let verbatimBlocklist: [String] = [
         "In practice, I make the trade-offs explicit early, validate with measurable outcomes, and align the team on execution details",
     ]

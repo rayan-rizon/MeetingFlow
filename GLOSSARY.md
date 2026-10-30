@@ -1,0 +1,37 @@
+# Glossary
+
+Domain terms used in code, reviews and architecture notes. One meaning each.
+
+**Lane** — one capture source and its transcription: the *mic lane* (the user)
+and the *speaker lane* (system or loopback audio, the other people in the call).
+
+**Streaming lane** — a lane transcribed over a live socket (Nova-3, Flux,
+Soniox). The *lane set* is a meeting's streaming lanes; it is *live* only once
+every lane in it has confirmed (`StreamingLaneSet`).
+
+**Turn** — one committed utterance of one speaker, as it enters the
+conversation history (`ConversationTurn`).
+
+**Turn admission** — what happens to a turn before it enters history: dropped
+as a repeat, joined onto the speaker's previous turn, dropped or re-attributed
+as mic bleed, or appended (`turn_admission.rs`, `admit_turn`).
+
+**Continuation** — speech joined onto the same speaker's previous turn after a
+short pause. The joined turn keeps its first part's time; its *latest fragment*
+is the part joined last.
+
+**Mic bleed** — the speaker's audio picked up by the mic, so one utterance is
+transcribed on both lanes. *Loudspeaker echo* is mic bleed from speakers
+playing into the room.
+
+**Attribution** — deciding whose voice a mic line is: the user's own, or mic
+bleed of the speaker.
+
+**Attribution arbiter** — the module that owns attribution's evidence over
+time: when the speaker's lane sounded and spoke, speech bursts on each lane,
+mic speech heard during the speaker's, and each lane's recent finals
+(`AttributionArbiter`). Times are passed in, so a meeting can be replayed in a
+test.
+
+**Attribution hold** — a mic turn's commit waiting for the speaker lane to
+catch up before deciding whose it is (`shouldDeferCandidateAttribution`).

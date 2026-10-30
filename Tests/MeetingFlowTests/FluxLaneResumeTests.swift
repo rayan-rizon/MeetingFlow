@@ -11,14 +11,14 @@ final class FluxLaneResumeTests: XCTestCase {
 
     func testLaneQuietPastThresholdIsIdle() {
         let now = t0.addingTimeInterval(AppConfig.fluxIdleSuspendSeconds + 1)
-        XCTAssertTrue(STTService.fluxLaneIsIdle(now: now, lastSpeechAt: t0, liveSince: t0))
+        XCTAssertTrue(StreamingLaneSet.isIdle(now: now, lastSpeechAt: t0, liveSince: t0))
     }
 
     func testLaneThatJustWentLiveIsNotIdleEvenIfSpeechWasLongAgo() {
         // Spoke at t0, relay admitted the resume 18s later.
         let liveSince = t0.addingTimeInterval(18)
-        XCTAssertFalse(STTService.fluxLaneIsIdle(now: liveSince.addingTimeInterval(2), lastSpeechAt: t0, liveSince: liveSince))
-        XCTAssertTrue(STTService.fluxLaneIsIdle(
+        XCTAssertFalse(StreamingLaneSet.isIdle(now: liveSince.addingTimeInterval(2), lastSpeechAt: t0, liveSince: liveSince))
+        XCTAssertTrue(StreamingLaneSet.isIdle(
             now: liveSince.addingTimeInterval(AppConfig.fluxIdleSuspendSeconds),
             lastSpeechAt: t0,
             liveSince: liveSince
@@ -27,7 +27,7 @@ final class FluxLaneResumeTests: XCTestCase {
 
     func testRecentSpeechKeepsLaneOpen() {
         let now = t0.addingTimeInterval(30)
-        XCTAssertFalse(STTService.fluxLaneIsIdle(now: now, lastSpeechAt: now.addingTimeInterval(-3), liveSince: t0))
+        XCTAssertFalse(StreamingLaneSet.isIdle(now: now, lastSpeechAt: now.addingTimeInterval(-3), liveSince: t0))
     }
 
     func testRetryBackoffCoversTheRelayOneStreamGuard() {

@@ -8,7 +8,7 @@ extension STTService {
             // `@Published` fires on equal writes; clearing an already-empty
             // partial happens on every discard path and re-rendered the overlay.
             if speakerPartialTranscript != text { speakerPartialTranscript = text }
-            if !text.isEmpty { lastSpeakerTextAt = Date() }
+            if !text.isEmpty { attribution.hearSpeakerText(at: Date()) }
         }
 
         reconcileCandidateLiveTranscriptSuppression()

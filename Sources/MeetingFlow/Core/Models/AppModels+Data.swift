@@ -31,6 +31,11 @@ public struct ConversationTurn: Codable, Identifiable, Sendable, Hashable {
     /// not saved, and a lagging lane does not skew it the way local onset
     /// timestamps are skewed.
     public var pauseBefore: TimeInterval? = nil
+    /// The speech last joined onto this turn and when it began. A joined turn
+    /// keeps its first part's time, so the mic's copy of a later part is
+    /// matched against that part. Live only: not saved.
+    public var latestFragment: String? = nil
+    public var latestFragmentAt: Date? = nil
 
     public var displaySpeaker: String {
         if let name = speakerName, !name.isEmpty { return name }

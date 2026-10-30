@@ -173,7 +173,9 @@ public final class STTService: ObservableObject {
     private let continuationWindow: TimeInterval = 5.0
 
     /// Whether the system audio service has been started by AppDelegate.
-    @Published public private(set) var isSystemAudioServiceRunning = false
+    @Published public private(set) var isSystemAudioServiceRunning = false {
+        didSet { attribution.isCapturingSpeaker = isSystemAudioServiceRunning }
+    }
     
     /// True if > 30 seconds have passed since the last detected speech.
     @Published public internal(set) var isProlongedSilence = false
@@ -188,49 +190,26 @@ public final class STTService: ObservableObject {
     /// Diagnostic status string for logs.
     public private(set) var systemAudioDiagnostic: String = "Not started"
 
-    // MARK: - System Audio Energy Tracking (Fast Lane)
+    // MARK: - Attribution
 
-    /// When the system audio pipeline last had a chunk with non-trivial energy.
-    /// Updated on EVERY system audio chunk — no VAD delay.
-    /// This is the primary signal for "the speaker is currently speaking."
-    private var lastSystemAudioEnergyTime: Date?
+    /// Whose voice each mic line is. Owns the timeline both lanes leave behind
+    /// and their recent finals; see ``AttributionArbiter``.
+    var attribution = AttributionArbiter()
 
     /// Minimum RMS energy to consider system audio "active" (not silence/noise).
-    /// Calibrated to sit above fan/AC noise floor while catching quiet speech.
     /// See AppConfig.systemAudioEnergyThreshold for the tuning rationale.
     private let systemAudioEnergyThreshold: Float = AppConfig.systemAudioEnergyThreshold
 
-    /// How long after the last energetic system audio chunk we consider
-    /// the speaker as "still speaking" (covers natural word pauses).
-    private let systemAudioActiveWindow: TimeInterval = 2.0
-
-    /// Narrower attribution window used to decide whether mic text is bleed-through.
-    private let systemAudioAttributionWindow: TimeInterval = 0.45
-
     /// Whether system audio is currently playing (speaker is speaking).
-    /// Based on raw energy tracking — fires within milliseconds, no VAD delay.
-    var isSystemAudioPlayingNow: Bool {
-        guard isSystemAudioServiceRunning,
-              let lastEnergy = lastSystemAudioEnergyTime else { return false }
-        return Date().timeIntervalSince(lastEnergy) < systemAudioActiveWindow
-    }
+    var isSystemAudioPlayingNow: Bool { attribution.isSpeakerPlaying(at: Date()) }
 
-    /// Echo of the speaker can only begin while the speaker is audible: the
-    /// candidate's turn started inside the speaker's sound, or the speaker is
-    /// sounding now. Word overlap alone deleted real answers that reuse the
-    /// question's words — "Yes, I can hear you." matched "Can you hear me
-    /// okay?" on three of four words and was rolled back after it had streamed.
-    ///
-    /// A live lane ends its turn about a second after the words, and its turn
-    /// can open on room noise long before them, so neither moment saw the
-    /// speaker's sound when a loudspeaker played "What's your name? And where
-    /// are you from?" into the mic: both lanes committed it, as two Speaker
-    /// lines or a "You" copy. Mic speech heard *during* the speaker's, for
-    /// longer than one chunk of overlap, is that echo too. An answer given
-    /// right after the question overlaps it by one chunk at most.
+    /// Whether the open mic turn could be the speaker's sound coming back.
     var micTurnCouldBeSpeakerBleed: Bool {
-        micTurn.startedDuringSystemAudioActivity || isSystemAudioRecentlyActiveForAttribution
-            || Self.micTurnOverlappedSpeaker(turnStartedAt: micTurn.startedAt, overlapAt: micSpeakerOverlapAt)
+        attribution.micTurnCouldBeBleed(
+            startedAt: micTurn.startedAt,
+            startedDuringSpeakerSound: micTurn.startedDuringSystemAudioActivity,
+            at: Date()
+        )
     }
 
     /// New words on the speaker's lane since its last commit.
@@ -238,88 +217,27 @@ public final class STTService: ObservableObject {
         !speakerPartialTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// Sound on the speaker's lane after `date`. Raw energy, not the voice
-    /// detector: that holds "speech" for 1.4s after the audio stops
-    /// (`systemAudioVadHangoverMs`), so it reported the speaker still talking
-    /// after their question had ended.
+    /// Sound on the speaker's lane after `date`.
     public func speakerSoundedAfter(_ date: Date) -> Bool {
-        lastSystemAudioEnergyTime.map { $0 > date.addingTimeInterval(0.1) } ?? false
+        attribution.speakerSoundedAfter(date)
     }
 
     /// Sound on the speaker's lane in the last chunk or so: they are talking
     /// right now, whether or not words have come back yet.
     public func speakerSounding(now: Date = Date()) -> Bool {
-        lastSystemAudioEnergyTime.map { now.timeIntervalSince($0) <= 0.5 } ?? false
+        attribution.speakerSounding(at: now)
     }
 
-    nonisolated static func micTurnOverlappedSpeaker(turnStartedAt: Date?, overlapAt: Date?) -> Bool {
-        guard let turnStartedAt, let overlapAt else { return false }
-        return overlapAt >= turnStartedAt.addingTimeInterval(-AppConfig.audioChunkDuration)
-    }
+    var isSystemAudioRecentlyActiveForAttribution: Bool { attribution.isSpeakerRecentlyActive(at: Date()) }
 
-    /// Chunks of mic speech, in a row, that must coincide with the speaker's
-    /// before the mic counts as hearing them.
-    nonisolated static let micSpeakerOverlapChunks = 2
-
-    var isSystemAudioRecentlyActiveForAttribution: Bool {
-        guard isSystemAudioServiceRunning,
-              let lastEnergy = lastSystemAudioEnergyTime else { return false }
-        return Date().timeIntervalSince(lastEnergy) < systemAudioAttributionWindow
-    }
-
-    /// Shorter active window used specifically for mic suppression decisions.
-    /// Releases suppression faster (0.8s vs 2.0s) so the candidate can respond
-    /// promptly after the speaker stops. The full 2.0s window remains for
-    /// speaker bubble visibility where lingering is desirable.
-    private var isSystemAudioPlayingNowForSuppression: Bool {
-        guard isSystemAudioServiceRunning,
-              let lastEnergy = lastSystemAudioEnergyTime else { return false }
-        return Date().timeIntervalSince(lastEnergy) < AppConfig.systemAudioActiveWindowForSuppression
-    }
-
-    // MARK: - Simultaneous Speech — Grace Period
-
-    /// Consecutive system audio chunks above the energy threshold.
-    /// Mic flush is deferred until this reaches `AppConfig.systemAudioFlushGraceChunks`.
-    /// Prevents a single cough or breath from wiping the candidate's in-progress speech.
-    private var systemAudioConsecutiveActiveChunks: Int = 0
-
-    // MARK: - System Audio Flow Tracking (VAD-based)
-
-    /// When the system audio pipeline last detected VAD speech.
-    private var lastSystemAudioSpeechTime: Date?
-    /// When the speaker's current burst of speech began, and when the mic last
-    /// heard the candidate. Together they say whether the two overlapped.
-    private var systemSpeechBurstStartedAt: Date?
-    private var lastMicSpeechHeardAt: Date?
-    private var micSpeechBurstStartedAt: Date?
-    /// Mic speech heard while the speaker lane was speaking, in consecutive
-    /// capture chunks, and when that last ran long enough to be their sound
-    /// coming back through the room. See ``micTurnCouldBeSpeakerBleed``.
-    private var micSpeakerOverlapRun = 0
-    private var micSpeakerOverlapAt: Date?
-    /// When the speaker's lane last produced words, live or final.
-    var lastSpeakerTextAt: Date?
     private var lastStreamedCommitAt: [AudioSource: Date] = [:]
     /// End of the last committed turn on each live socket's audio clock. A new
     /// socket starts its clock at zero, so a connection clears its lane.
     private var lastStreamedTurnAudioEnd: [AudioSource: Double] = [:]
 
-    /// How long system audio "flow" is considered active after last speech (seconds).
-    private let systemAudioFlowTimeout: TimeInterval = 10.0
-
     /// Whether system audio is actually flowing (chunks with speech arrived recently).
-    var isSystemAudioFlowing: Bool {
-        guard let lastSpeech = lastSystemAudioSpeechTime else { return false }
-        return Date().timeIntervalSince(lastSpeech) < systemAudioFlowTimeout
-    }
+    var isSystemAudioFlowing: Bool { attribution.isSpeakerFlowing(at: Date()) }
 
-    // MARK: - Text De-duplication
-
-    /// Last final transcription from each pipeline (for cross-pipeline de-dup).
-    private var lastSystemAudioTranscription: (text: String, time: Date)?
-    private var lastMicTranscription: (text: String, time: Date, couldBeBleed: Bool)?
-    
     /// Throttling for high-frequency Apple Speech partial updates (jitter prevention).
     private var lastApplePartialUpdateTime: [AudioSource: Date] = [:]
     private let applePartialThrottleInterval: TimeInterval = 0.166 // ~6Hz updates
@@ -332,10 +250,11 @@ public final class STTService: ObservableObject {
     private var pipelineLagPeakSeconds: TimeInterval = 0
     private var lastPipelineLagReport = Date.distantPast
 
-    /// Whether both Flux sockets are live. False until they connect, and on any
-    /// failure — the pipeline then behaves exactly as it does for Nova-3, so a
-    /// server without `DEEPGRAM_API_KEY` degrades instead of going silent.
-    private var isFluxConnected = false
+    /// The meeting's streaming lanes. Not live until every lane confirms, and
+    /// not live after any failure — the pipeline then behaves exactly as it
+    /// does for Nova-3, so a server without `DEEPGRAM_API_KEY` degrades instead
+    /// of going silent.
+    private var lanes = StreamingLaneSet()
     private var activeStreamingKind: DeepgramFluxEngine.StreamKind = .flux
     /// Batch transcriptions of speech a dead lane lost (recoverLostStreamingSpeech).
     private var lostSpeechRecoveryTasks: [UUID: (source: AudioSource, task: Task<Void, Never>)] = [:]
@@ -344,12 +263,6 @@ public final class STTService: ObservableObject {
     /// 1.5s before Stop came back 6s later and was committed as "You" in the
     /// meeting started in between.
     private var listeningEpoch = 0
-    private var connectedFluxSources = Set<AudioSource>()
-    /// Lanes whose socket is opening. Their audio already goes to the socket:
-    /// routing it to the batch engine until the relay answered split the
-    /// meeting's first sentence in two, half on each engine, 2–3s apart.
-    private var startingFluxSources = Set<AudioSource>()
-    private var requiredFluxSources = Set<AudioSource>()
     private var isFluxShutdownInProgress = false
 
     // MARK: Idle lane suspension
@@ -363,24 +276,10 @@ public final class STTService: ObservableObject {
     // its socket; the relay finalizes its lease from server time and the meter
     // stops. Speech onset reopens it and replays the pre-roll ring.
 
-    /// When each lane last carried speech, per the local VAD. The VAD runs on
-    /// every chunk regardless of engine, so this stays accurate while suspended.
-    private var fluxLaneLastSpeechAt: [AudioSource: Date] = [:]
-    /// Lanes currently closed to save cost. Deliberately separate from
-    /// `connectedFluxSources` so a suspension is never mistaken for a failure.
-    private var suspendedFluxSources = Set<AudioSource>()
-    /// Guards against a second resume being launched while the first is still
-    /// opening its socket.
-    private var resumingFluxSources = Set<AudioSource>()
     private var fluxIdleAuditTask: Task<Void, Never>?
     /// Session accounting, surfaced in the meeting report so the saving is
     /// visible rather than merely claimed.
-    private(set) var fluxSuspendedSeconds: TimeInterval = 0
-    private var fluxSuspendStartedAt: [AudioSource: Date] = [:]
-    /// When each lane's current relay socket opened. The relay ends a socket at
-    /// 110 seconds (Supabase caps an Edge Function worker at 150), so each lane
-    /// is recycled on its own clock — see ``recycleAgedFluxLanes(now:)``.
-    private var fluxLaneOpenedAt: [AudioSource: Date] = [:]
+    var fluxSuspendedSeconds: TimeInterval { lanes.suspendedSeconds }
     private static let streamingReconnectDelays: [TimeInterval] = [1.5, 4, 10]
     /// Between single retries once the burst above is spent on a provider outage.
     static let streamingSlowReconnectDelay: TimeInterval = 60
@@ -393,13 +292,6 @@ public final class STTService: ObservableObject {
     private var liveWordsLoggedSources: Set<AudioSource> = []
 
     private var isReconcilingCandidateLiveTranscript = false
-
-    /// Window for text-similarity de-duplication.
-    private let textDeduplicationWindow: TimeInterval = 8.0
-    private var recentSystemFinals: [(text: String, time: Date)] = []
-
-    /// Minimum word overlap to consider two transcriptions as duplicates.
-    private let textSimilarityThreshold: Double = 0.50
 
     // MARK: - Voice Analysis State
     var pitchHistory: [Float] = []
@@ -469,7 +361,7 @@ public final class STTService: ObservableObject {
             return
         }
         if ownsWarning { warningMessage = nil }
-        guard !isPaused, !isFluxConnected, !isFluxShutdownInProgress,
+        guard !isPaused, !lanes.isLive, !isFluxShutdownInProgress,
               currentTranscriptionEngine().detectsEndOfTurn else { return }
         AppLogger.stt.info("⚡ Network back — reconnecting live transcription")
         streamingReconnectAttempts = 0
@@ -486,12 +378,8 @@ public final class STTService: ObservableObject {
             warningMessage = "No system audio. Turn it on in Settings to capture the other speaker."
         }
         
-        lastSystemAudioSpeechTime = nil
-        lastSystemAudioEnergyTime = nil
+        attribution.forgetSpeaker()
         isSpeakerSpeechActive = false
-        systemAudioConsecutiveActiveChunks = 0
-        lastSystemAudioTranscription = nil
-        lastMicTranscription = nil
         systemPipeline.reset()
         systemTurn.reset()
         isCandidateLiveTranscriptSuppressed = false
@@ -592,14 +480,8 @@ public final class STTService: ObservableObject {
         isSpeakerSpeechActive = false
         isCandidateLiveTranscriptSuppressed = false
         isCandidateAttributionPending = false
-        systemAudioConsecutiveActiveChunks = 0
         lastMicSpeechEndTime = nil
-        lastMicSpeechHeardAt = nil
-        systemSpeechBurstStartedAt = nil
-        micSpeechBurstStartedAt = nil
-        micSpeakerOverlapRun = 0
-        micSpeakerOverlapAt = nil
-        lastSpeakerTextAt = nil
+        attribution.beginMeeting()
         lastStreamedCommitAt.removeAll()
         lastSpeakerSpeechEndTime = nil
         lastApplePartialUpdateTime.removeAll()
@@ -712,7 +594,7 @@ public final class STTService: ObservableObject {
         listeningEpoch += 1
         for entry in lostSpeechRecoveryTasks.values { entry.task.cancel() }
         lostSpeechRecoveryTasks.removeAll()
-        recentSystemFinals.removeAll()
+        attribution.forgetRecentSpeakerFinals()
         configurationRefreshTask?.cancel()
         configurationRefreshTask = nil
         runningConfiguration = nil
@@ -744,28 +626,18 @@ public final class STTService: ObservableObject {
         micLevel = 0.0
         isSpeakerSpeechActive = false
         isCandidateLiveTranscriptSuppressed = false
-        systemAudioConsecutiveActiveChunks = 0
         cancellables.removeAll()
         micPipeline.reset()
         systemPipeline.reset()
         micTurn.reset()
         systemTurn.reset()
-        lastSystemAudioSpeechTime = nil
-        lastSystemAudioEnergyTime = nil
-        lastSystemAudioTranscription = nil
-        lastMicTranscription = nil
+        attribution.reset()
         partialTranscript = ""
         speakerPartialTranscript = ""
         cancelTurnCommitTimers()
         systemAudioLevel = 0.0
         liveSystemAudioLevel = 0.0
         lastMicSpeechEndTime = nil
-        lastMicSpeechHeardAt = nil
-        systemSpeechBurstStartedAt = nil
-        micSpeechBurstStartedAt = nil
-        micSpeakerOverlapRun = 0
-        micSpeakerOverlapAt = nil
-        lastSpeakerTextAt = nil
         lastStreamedCommitAt.removeAll()
         lastSpeakerSpeechEndTime = nil
         candidateAttributionDeferralStartedAt = nil
@@ -957,7 +829,7 @@ public final class STTService: ObservableObject {
             // lane ready as a bounded fallback if relay admission fails.
             await connectStreamingLanes(kind: .nova3)
             guard isListening, !Task.isCancelled else { return }
-            if !isFluxConnected {
+            if !lanes.isLive {
                 await prepareAppleSpeechLanes(announce: false)
                 guard isListening, !Task.isCancelled else { return }
                 refreshLocalDraftLaneAvailability()
@@ -1005,23 +877,10 @@ public final class STTService: ObservableObject {
         guard !sources.isEmpty else { return }
         // Before any lane opens: resumes and recycles reuse the same list.
         STTVocabulary.refresh()
-        requiredFluxSources = Set(sources)
-        connectedFluxSources.removeAll()
-        startingFluxSources = Set(sources)
-        isFluxConnected = false
+        lanes.begin(Set(sources), at: Date())
         activeStreamingKind = kind
         streamingGeneration = UUID()
         isFluxShutdownInProgress = false
-        // A rebuilt lane set starts unsuspended; the idle audit re-suspends any
-        // lane that is still quiet within one threshold.
-        suspendedFluxSources.removeAll()
-        resumingFluxSources.removeAll()
-        fluxSuspendStartedAt.removeAll()
-        let connectedAt = Date()
-        for source in sources {
-            fluxLaneLastSpeechAt[source] = connectedAt
-            fluxLaneOpenedAt[source] = connectedAt
-        }
 
         do {
             let accessToken = try await SupabaseService.shared.getAccessToken()
@@ -1039,7 +898,7 @@ public final class STTService: ObservableObject {
                 }
             }
 
-            // Deliberately NOT setting `isFluxConnected` here. `resume()` returns
+            // Deliberately NOT marking the lanes live here. `resume()` returns
             // immediately whether or not the handshake succeeds, so setting it
             // optimistically meant a rejected request (a bad query parameter, an
             // expired key) still routed all audio into a dead socket while
@@ -1057,8 +916,7 @@ public final class STTService: ObservableObject {
             }
             refreshLocalDraftLaneAvailability()
         } catch {
-            isFluxConnected = false
-            connectedFluxSources.removeAll()
+            lanes.failToOpen()
             disconnectFluxLanes()
             guard isListening, !Task.isCancelled else { return }
             AppLogger.stt.error("⚡ \(kind.logName, privacy: .public) unavailable, falling back to batch transcription: \(error.localizedDescription, privacy: .public)")
@@ -1080,10 +938,6 @@ public final class STTService: ObservableObject {
                 }
             }
         }
-    }
-
-    nonisolated static func fluxEngine(for source: AudioSource) -> DeepgramFluxEngine {
-        source == .microphone ? .microphone : .systemAudio
     }
 
     nonisolated static func streamingEngine(
@@ -1114,7 +968,9 @@ public final class STTService: ObservableObject {
             // previous turn decides this turn's speaker attribution.
             turn.lastSegmentRMS = 0
             if turn.startedAt == nil {
-                turn.startedAt = streamedTurnOnset(for: source)
+                turn.startedAt = attribution.streamedTurnOnset(
+                    for: source, lastCommitAt: lastStreamedCommitAt[source], at: Date()
+                )
                 if source == .microphone {
                     turn.startedDuringSystemAudioActivity = isSystemAudioRecentlyActiveForAttribution
                 }
@@ -1157,19 +1013,16 @@ public final class STTService: ObservableObject {
         // The authenticated relay accepted the upgrade and buffers audio
         // while Deepgram finishes opening upstream. It is now safe to route
         // audio away from the batch path without clipping the first word.
-        guard requiredFluxSources.contains(source), !isFluxShutdownInProgress else { return }
-        startingFluxSources.remove(source)
-        connectedFluxSources.insert(source)
-        guard connectedFluxSources.isSuperset(of: requiredFluxSources), !isFluxConnected else { return }
+        guard lanes.required.contains(source), !isFluxShutdownInProgress else { return }
+        guard lanes.confirm(source) else { return }
         handleStreamingFallbackNotice()
-        isFluxConnected = true
         startFluxIdleAudit()
         Task { await SubscriptionService.shared.refresh() }
         if activeStreamingKind == .nova3 {
             // Nova owns the live row once the relay is ready. An Apple
             // fallback session may have been opened during admission, so
             // close it before its callback can overwrite Nova's interim.
-            for connectedSource in requiredFluxSources {
+            for connectedSource in lanes.required {
                 endLocalDraftSession(source: connectedSource)
                 setPartialTranscript("", for: connectedSource)
             }
@@ -1182,14 +1035,14 @@ public final class STTService: ObservableObject {
         // during the reconnect, measured at 4.7s. Finish the segment on the
         // batch engine instead and let finals in flight land. Only the lanes
         // that now stream: in Smart Saver the microphone stays on Whisper.
-        for streamingSource in requiredFluxSources {
+        for streamingSource in lanes.required {
             let pipeline = streamingSource == .microphone ? micPipeline : systemPipeline
             if !pipeline.speechFrames.isEmpty {
                 finishSpeechSegment(pipeline: pipeline, turn: turnAssembly(for: streamingSource), source: streamingSource)
             }
             pipeline.flushSpeechKeepingFinals()
         }
-        if requiredFluxSources.contains(.microphone) { resetVoiceAnalysis() }
+        if lanes.required.contains(.microphone) { resetVoiceAnalysis() }
         let readySource = readiness == .relay ? "relay" : "provider"
         AppLogger.stt.info("⚡ \(self.activeStreamingKind.logName, privacy: .public) socket live via \(readySource, privacy: .public) — streaming turns")
         streamingReconnectAttempts = 0
@@ -1202,10 +1055,9 @@ public final class STTService: ObservableObject {
         // fallback disabled. That combination is total silence with nothing
         // reported anywhere, which is exactly how a rejected query parameter
         // presented: connected-looking, transcribing nothing.
-        guard requiredFluxSources.contains(source), !isFluxShutdownInProgress else { return }
+        guard lanes.required.contains(source), !isFluxShutdownInProgress else { return }
         let lostSpeech = takeUncommittedStreamingSpeech()
-        connectedFluxSources.remove(source)
-        isFluxConnected = false
+        lanes.lose(source)
         AppLogger.stt.error("⚡ \(self.activeStreamingKind.logName, privacy: .public) socket lost — reverting to batch transcription: \(reason, privacy: .public)")
         handleStreamingFallbackNotice()
         disconnectFluxLanes()
@@ -1275,7 +1127,7 @@ public final class STTService: ObservableObject {
     #if DEBUG
     /// `meetingflow://debug/lane-fault`: fault a live lane of the running meeting.
     func debugFaultLane(_ source: AudioSource, stall: Bool) async {
-        guard requiredFluxSources.contains(source) else {
+        guard lanes.required.contains(source) else {
             AppLogger.stt.notice("🧪 lane-fault: \(source.rawValue, privacy: .public) lane is not streaming")
             return
         }
@@ -1403,26 +1255,18 @@ public final class STTService: ObservableObject {
     }
 
     private func suspendIdleFluxLanes() {
-        guard isFluxConnected, !isFluxShutdownInProgress,
+        guard lanes.isLive, !isFluxShutdownInProgress,
               currentTranscriptionEngine().detectsEndOfTurn else { return }
 
         let now = Date()
-        for source in requiredFluxSources
-        where !suspendedFluxSources.contains(source) && !resumingFluxSources.contains(source) {
+        for source in lanes.openLanes {
             // Never cut a lane mid-turn. Flux finalizes after 1.8s of silence,
             // so an open turn here means the speaker is still going and closing
             // the socket would drop the tail of what they said.
             guard !turnAssembly(for: source).isTurnOpen else { continue }
+            guard lanes.isIdle(source, at: now) else { continue }
 
-            guard Self.fluxLaneIsIdle(
-                now: now,
-                lastSpeechAt: fluxLaneLastSpeechAt[source] ?? now,
-                liveSince: fluxLaneOpenedAt[source]
-            ) else { continue }
-
-            suspendedFluxSources.insert(source)
-            fluxSuspendStartedAt[source] = now
-            fluxLaneOpenedAt.removeValue(forKey: source)
+            lanes.suspendToSave(source, at: now)
             let engine = Self.streamingEngine(for: source, kind: activeStreamingKind)
             Task { await engine.suspend() }
         }
@@ -1437,25 +1281,12 @@ public final class STTService: ObservableObject {
         endLocalDraftSession(source: .microphone)
         micPipeline.reset()
         partialTranscript = ""
-        guard isFluxConnected, !isFluxShutdownInProgress,
-              requiredFluxSources.contains(.microphone),
-              !suspendedFluxSources.contains(.microphone),
-              !resumingFluxSources.contains(.microphone) else { return }
-        let now = Date()
-        suspendedFluxSources.insert(.microphone)
-        fluxSuspendStartedAt[.microphone] = now
-        fluxLaneOpenedAt.removeValue(forKey: .microphone)
+        guard lanes.isLive, !isFluxShutdownInProgress,
+              lanes.openLanes.contains(.microphone) else { return }
+        lanes.suspendToSave(.microphone, at: Date())
         let engine = Self.streamingEngine(for: .microphone, kind: activeStreamingKind)
         Task { await engine.suspend() }
         AppLogger.stt.info("🔇 Microphone lane closed — muted in the call")
-    }
-
-    /// Idle is counted from when the lane last went live as well as from the
-    /// last speech: a resume the relay took 15s+ to admit has only just flushed
-    /// the sentence that woke it, and the provider has not answered yet.
-    nonisolated static func fluxLaneIsIdle(now: Date, lastSpeechAt: Date, liveSince: Date?) -> Bool {
-        let idleSince = max(lastSpeechAt, liveSince ?? .distantPast)
-        return now.timeIntervalSince(idleSince) >= AppConfig.fluxIdleSuspendSeconds
     }
 
     /// Reopen a lane's socket before the relay's 110-second limit ends it.
@@ -1473,18 +1304,13 @@ public final class STTService: ObservableObject {
     /// suspend/resume path, which keeps the engine kind and the partial turn,
     /// and the relay buffers audio while its upstream reconnects.
     private func recycleAgedFluxLanes(now: Date) {
-        for source in requiredFluxSources
-        where !suspendedFluxSources.contains(source) && !resumingFluxSources.contains(source) {
-            guard let openedAt = fluxLaneOpenedAt[source] else { continue }
-            let age = now.timeIntervalSince(openedAt)
-            guard age >= AppConfig.fluxLaneRecycleSeconds else { continue }
-            let lastSpeech = fluxLaneLastSpeechAt[source] ?? .distantPast
-            let midSpeech = turnAssembly(for: source).isTurnOpen || now.timeIntervalSince(lastSpeech) < 1.0
-            guard !midSpeech || age >= AppConfig.fluxLaneRecycleDeadlineSeconds else { continue }
+        for source in lanes.openLanes {
+            guard let due = lanes.recycleAge(
+                of: source, at: now, turnOpen: turnAssembly(for: source).isTurnOpen
+            ) else { continue }
 
-            AppLogger.stt.info("♻️ Recycling \(source.rawValue, privacy: .public) lane at \(Int(age), privacy: .public)s (midSpeech=\(midSpeech, privacy: .public))")
-            suspendedFluxSources.insert(source)
-            fluxLaneOpenedAt.removeValue(forKey: source)
+            AppLogger.stt.info("♻️ Recycling \(source.rawValue, privacy: .public) lane at \(Int(due.age), privacy: .public)s (midSpeech=\(due.midSpeech, privacy: .public))")
+            lanes.suspendToRecycle(source)
             let engine = Self.streamingEngine(for: source, kind: activeStreamingKind)
             Task { [weak self] in
                 await engine.suspend()
@@ -1499,14 +1325,7 @@ public final class STTService: ObservableObject {
     /// opens on a detached task while incoming chunks accumulate in the engine's
     /// pre-roll ring and are replayed the moment it is live.
     private func resumeFluxLane(_ source: AudioSource) {
-        guard suspendedFluxSources.contains(source),
-              !resumingFluxSources.contains(source),
-              !isFluxShutdownInProgress else { return }
-        resumingFluxSources.insert(source)
-
-        if let startedAt = fluxSuspendStartedAt.removeValue(forKey: source) {
-            fluxSuspendedSeconds += Date().timeIntervalSince(startedAt)
-        }
+        guard !isFluxShutdownInProgress, lanes.beginResume(source, at: Date()) else { return }
 
         Task { [weak self] in
             guard let self else { return }
@@ -1514,15 +1333,11 @@ public final class STTService: ObservableObject {
             do {
                 let token = try await SupabaseService.shared.getAccessToken()
                 try await engine.resume(accessToken: token)
-                await MainActor.run {
-                    self.suspendedFluxSources.remove(source)
-                    self.resumingFluxSources.remove(source)
-                    self.fluxLaneOpenedAt[source] = Date()
-                }
+                await MainActor.run { self.lanes.finishResume(source, at: Date()) }
             } catch is CancellationError {
                 // The lane was closed while the relay admitted it (the meeting
                 // stopped or reconnected); whoever closed it owns what follows.
-                await MainActor.run { _ = self.resumingFluxSources.remove(source) }
+                await MainActor.run { self.lanes.cancelResume(source) }
             } catch {
                 // A lane that cannot reopen must not stay silently closed —
                 // that would look exactly like transcription being broken.
@@ -1531,8 +1346,7 @@ public final class STTService: ObservableObject {
                     "⚡ Flux lane resume failed (\(source.rawValue, privacy: .public)): \(error.localizedDescription, privacy: .public)"
                 )
                 await MainActor.run {
-                    self.resumingFluxSources.remove(source)
-                    self.suspendedFluxSources.remove(source)
+                    self.lanes.failResume(source)
                     self.disconnectFluxLanes()
                 }
             }
@@ -1550,8 +1364,8 @@ public final class STTService: ObservableObject {
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(Self.streamingHandshakeTimeout))
             guard let self, self.streamingGeneration == generation,
-                  self.isListening, !self.isPaused, !self.isFluxConnected,
-                  !self.isFluxShutdownInProgress, !self.requiredFluxSources.isEmpty else { return }
+                  self.isListening, !self.isPaused, !self.lanes.isLive,
+                  !self.isFluxShutdownInProgress, !self.lanes.required.isEmpty else { return }
             AppLogger.stt.error("⚡ \(self.activeStreamingKind.logName, privacy: .public) not live after \(Int(Self.streamingHandshakeTimeout), privacy: .public)s — reconnecting")
             // Starting lanes took speech from the first chunk; it never came back.
             let lostSpeech = self.takeUncommittedStreamingSpeech()
@@ -1612,7 +1426,7 @@ public final class STTService: ObservableObject {
                 try? await Task.sleep(for: .milliseconds(100))
                 guard !Task.isCancelled else { return }
             }
-            guard self.isListening, !self.isPaused, self.requiredFluxSources.isEmpty,
+            guard self.isListening, !self.isPaused, self.lanes.required.isEmpty,
                   self.currentTranscriptionEngine().detectsEndOfTurn else { return }
             AppLogger.stt.info("⚡ Reconnecting live transcription (\(attempt.map { "attempt \($0)" } ?? "slow retry", privacy: .public))")
             await self.connectStreamingLanes(kind: self.activeStreamingKind)
@@ -1623,33 +1437,22 @@ public final class STTService: ObservableObject {
     /// its provider last ended a turn exists only in its engine.
     private func takeUncommittedStreamingSpeech() -> [(AudioSource, [Float])] {
         let kind = activeStreamingKind
-        return requiredFluxSources.map { lane in
+        return lanes.required.map { lane in
             let engine = Self.streamingEngine(for: lane, kind: kind)
-            return (lane, startingFluxSources.contains(lane)
+            return (lane, lanes.starting.contains(lane)
                 ? engine.takeUnheardSpeech()
                 : engine.takeUncommittedSpeech())
         }
     }
 
     private func disconnectFluxLanes(reconnectAfter: Bool = false) {
-        guard isFluxConnected || !requiredFluxSources.isEmpty || !connectedFluxSources.isEmpty else { return }
+        guard !lanes.isEmpty else { return }
         isFluxShutdownInProgress = true
         streamingGeneration = UUID()
-        isFluxConnected = false
-        connectedFluxSources.removeAll()
-        startingFluxSources.removeAll()
         fluxIdleAuditTask?.cancel()
         fluxIdleAuditTask = nil
-        for (_, startedAt) in fluxSuspendStartedAt {
-            fluxSuspendedSeconds += Date().timeIntervalSince(startedAt)
-        }
-        fluxSuspendStartedAt.removeAll()
-        suspendedFluxSources.removeAll()
-        resumingFluxSources.removeAll()
-        fluxLaneOpenedAt.removeAll()
-        let sources = requiredFluxSources
+        let sources = lanes.closeAll(at: Date())
         let closingKind = activeStreamingKind
-        requiredFluxSources.removeAll()
         Task {
             for source in sources {
                 let engine = Self.streamingEngine(for: source, kind: closingKind)
@@ -1760,7 +1563,7 @@ public final class STTService: ObservableObject {
     private func usesLocalDraftLane(for source: AudioSource) -> Bool {
         currentTranscriptionEngine(for: source) == .nova3 &&
             isLocalDraftLaneAvailable &&
-            !connectedFluxSources.contains(source)
+            !lanes.connected.contains(source)
     }
 
     /// A connected Deepgram stream owns segmentation end to end: it decides when
@@ -1768,14 +1571,14 @@ public final class STTService: ObservableObject {
     /// bypassed for both Flux and Nova-3.
     private func usesStreamingTurnDetection(for source: AudioSource) -> Bool {
         currentTranscriptionEngine(for: source).detectsEndOfTurn &&
-            (connectedFluxSources.contains(source) || startingFluxSources.contains(source))
+            lanes.routesToSocket(source)
     }
 
     /// Deepgram's interim result is already the provider's current full
     /// hypothesis. The transcript UI must render it directly instead of
     /// waiting for three identical recognizer hypotheses.
     var usesStreamingTranscriptPresentation: Bool {
-        !connectedFluxSources.isEmpty
+        !lanes.connected.isEmpty
     }
 
     private func handleVADSpeechStart(pipeline: STTPipelineState, turn: TurnAssembly, source: AudioSource) {
@@ -1901,8 +1704,7 @@ public final class STTService: ObservableObject {
         // suspended lane reopens it; the chunk still goes to `send` below,
         // which parks it in the pre-roll ring until the socket is live.
         if decision.isSpeech {
-            fluxLaneLastSpeechAt[source] = Date()
-            if suspendedFluxSources.contains(source) { resumeFluxLane(source) }
+            if lanes.hearSpeech(on: source, at: Date()) { resumeFluxLane(source) }
         }
         // Flux is a continuous socket with its own turn detection, so the
         // whole stream goes out — including the silence our VAD would have
@@ -1998,49 +1800,9 @@ public final class STTService: ObservableObject {
             EventBus.shared.publish(event)
         }
 
-        let now = Date()
-        if source == .microphone {
-            let speakerSpeaking = now.timeIntervalSince(lastSystemAudioSpeechTime ?? .distantPast)
-                < AppConfig.audioChunkDuration * 1.2
-            micSpeakerOverlapRun = decision.isSpeech && speakerSpeaking ? micSpeakerOverlapRun + 1 : 0
-            if micSpeakerOverlapRun >= Self.micSpeakerOverlapChunks {
-                if micSpeakerOverlapRun == Self.micSpeakerOverlapChunks {
-                    AppLogger.stt.info("🔁 Mic hears speech while the speaker talks — treating it as possible echo")
-                }
-                micSpeakerOverlapAt = now
-            }
+        if attribution.hearVoiceDecision(on: source, isSpeech: decision.isSpeech, at: Date()) {
+            AppLogger.stt.info("🔁 Mic hears speech while the speaker talks — treating it as possible echo")
         }
-        guard decision.isSpeech else { return }
-        if source == .systemAudio {
-            if now.timeIntervalSince(lastSystemAudioSpeechTime ?? .distantPast) > AppConfig.speakerBurstGapSeconds {
-                systemSpeechBurstStartedAt = now
-            }
-            lastSystemAudioSpeechTime = now
-        } else {
-            if now.timeIntervalSince(lastMicSpeechHeardAt ?? .distantPast) > AppConfig.speakerBurstGapSeconds {
-                micSpeechBurstStartedAt = now
-            }
-            lastMicSpeechHeardAt = now
-        }
-    }
-
-    /// When a streamed turn actually began. The provider's StartOfTurn lags the
-    /// audio, and after an idle lane resumes it lagged by up to 9s (measured
-    /// 2026-10-28), so the speaker's question was stamped after the candidate's
-    /// reply and sorted below it. The local VAD heard the onset on time; it is
-    /// used when it falls after the lane's previous commit, so two turns from
-    /// one continuous burst still keep their own order.
-    private func streamedTurnOnset(for source: AudioSource, now: Date = Date()) -> Date {
-        let burst = source == .systemAudio ? systemSpeechBurstStartedAt : micSpeechBurstStartedAt
-        guard let burst else { return now }
-        return min(now, max(burst, lastStreamedCommitAt[source] ?? .distantPast))
-    }
-
-    /// Whether the speaker's current burst of speech began while the candidate
-    /// was still talking. Only overlapping speech can have bled into the mic.
-    private func systemSpeechOverlapsMicTurn() -> Bool {
-        guard let burst = systemSpeechBurstStartedAt else { return false }
-        return burst <= (lastMicSpeechHeardAt ?? Date())
     }
 
     private func handleSpeechChunk(
@@ -2367,10 +2129,20 @@ public final class STTService: ObservableObject {
     }
 
     private func markSpeechInactive(pipeline: STTPipelineState, source: AudioSource) {
+        let wasSpeaking = pipeline.isSpeechDetected
         pipeline.isSpeechDetected = false
         if source == .microphone {
             isSpeechDetected = false
             suspendVoiceAnalysis()
+        }
+        // A commit deferred while this lane was speaking waits for the speech
+        // to end. Streamed lanes end speech here, not in `finishSpeechSegment`,
+        // so without this the deferred turn stayed open until the provider's
+        // next final arrived and was committed with it: the echo of the
+        // speaker's "…running late." opened the candidate's answer 5s later
+        // (live replay, 2026-10-30).
+        if wasSpeaking {
+            finishDeferredCommitIfReady(source: source)
         }
     }
 
@@ -2516,8 +2288,7 @@ public final class STTService: ObservableObject {
 
     private func updateSystemAudioEnergyDetected(_ chunkRMS: Float) {
         let wasPlaying = isSystemAudioPlayingNow
-        lastSystemAudioEnergyTime = Date()
-        systemAudioConsecutiveActiveChunks += 1
+        attribution.hearSpeakerChunk(rms: chunkRMS, at: Date())
         systemAudioDiagnostic = "🟢 Energy detected (RMS=\(String(format: "%.4f", chunkRMS)))"
 
         if !wasPlaying {
@@ -2526,7 +2297,6 @@ public final class STTService: ObservableObject {
     }
 
     private func updateSystemAudioInactiveDiagnostic() {
-        systemAudioConsecutiveActiveChunks = 0
         if totalSystemAudioChunks <= 5 {
             systemAudioDiagnostic = "Chunks flowing (\(totalSystemAudioChunks)) — no energy yet"
         }
@@ -2917,8 +2687,10 @@ public final class STTService: ObservableObject {
     }
 
     private func updateMicSpeakerOverride(text: String, confidence: Float, turn: TurnAssembly) {
-        let similarityToSystem = lastSystemAudioTranscription.map {
-            Self.textSimilarity(.init(lhs: $0.text, rhs: text))
+        // A reply that says something of its own is never the speaker's line,
+        // however many of its words it reuses.
+        let similarityToSystem = attribution.lastSpeakerFinal.map {
+            Self.isDistinctReply(text, to: $0.text) ? 0 : Self.textSimilarity(.init(lhs: $0.text, rhs: text))
         } ?? 0
         let context = RelabelContext(
             systemAudioEnabled: isSystemAudioServiceRunning,
@@ -2957,46 +2729,27 @@ public final class STTService: ObservableObject {
     }
 
     private func recordMicFinalTranscription(_ text: String, capturedAt: Date, isBleedResidual: Bool) -> Bool {
-        recentSystemFinals.removeAll { Self.dedupGap($0.time, capturedAt) > textDeduplicationWindow }
         // What is left after the speaker's sentences were cut is the
         // candidate's. A whole-line comparison then deleted the reply itself:
         // "Yes, I can hear you." after the echo of "Can you hear me okay?".
         let couldBeBleed = micTurnCouldBeSpeakerBleed && !isBleedResidual
-        if couldBeBleed, Self.matchesCombinedSystemSegments(text, segments: recentSystemFinals.map(\.text)) {
+        switch attribution.recordMicFinal(text, capturedAt: capturedAt, couldBeBleed: couldBeBleed) {
+        case .kept:
+            return true
+        case .spansSpeakerFinals:
             AppLogger.stt.info("Suppressing mic bleed spanning multiple system transcript segments")
-            rollbackDuplicate(for: .microphone, text: text)
-            return false
-        }
-        if couldBeBleed, let lastSys = lastSystemAudioTranscription,
-           Self.dedupGap(lastSys.time, capturedAt) < textDeduplicationWindow,
-           Self.textSimilarity(.init(lhs: lastSys.text, rhs: text)) >= textSimilarityThreshold {
+        case .repeatsSpeakerFinal:
             AppLogger.stt.info("🔇 Suppressing duplicate mic transcription (matches recent system audio)")
-            rollbackDuplicate(for: .microphone, text: text)
-            return false
         }
-
-        lastMicTranscription = (text: text, time: capturedAt, couldBeBleed: couldBeBleed)
-        return true
-    }
-
-    nonisolated static func dedupGap(_ first: Date, _ second: Date) -> TimeInterval {
-        abs(first.timeIntervalSince(second))
+        rollbackDuplicate(for: .microphone, text: text)
+        return false
     }
 
     private func recordSystemFinalTranscription(_ text: String, capturedAt: Date) {
-        recentSystemFinals.removeAll { Self.dedupGap($0.time, capturedAt) > textDeduplicationWindow }
-        recentSystemFinals.append((text, capturedAt))
-        lastSpeakerTextAt = Date()
-        recentSystemFinals = Array(recentSystemFinals.suffix(6))
-        if let lastMic = lastMicTranscription, lastMic.couldBeBleed,
-           Self.dedupGap(lastMic.time, capturedAt) < textDeduplicationWindow,
-           Self.textSimilarity(.init(lhs: lastMic.text, rhs: text)) >= textSimilarityThreshold {
+        if let micCopy = attribution.recordSpeakerFinal(text, capturedAt: capturedAt, at: Date()) {
             AppLogger.stt.info("🔇 Replacing duplicate mic transcription with system audio")
-            rollbackDuplicate(for: .microphone, text: lastMic.text)
-            lastMicTranscription = nil
+            rollbackDuplicate(for: .microphone, text: micCopy)
         }
-
-        lastSystemAudioTranscription = (text: text, time: capturedAt)
     }
 
     private func transcriptionEnvelope(
@@ -3496,30 +3249,7 @@ public final class STTService: ObservableObject {
     }
 
     func liveSystemTranscriptCandidates() -> [String] {
-        var texts: [String] = []
-        texts.append(speakerPartialTranscript)
-        texts.append(confirmedSpeakerTranscript)
-        if let lastSystemAudioTranscription {
-            texts.append(lastSystemAudioTranscription.text)
-        }
-        // Live lanes end a turn at each sentence, while the mic's copy of the
-        // echo arrives as one: "What's your name? And where are you from?"
-        // was checked against the second sentence only, and its first stayed
-        // on the mic as "You".
-        let now = Date()
-        texts += recentSystemFinals
-            .filter { Self.dedupGap($0.time, now) < textDeduplicationWindow }
-            .map(\.text)
-        return texts.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    }
-
-    private func provenSystemTranscriptCandidates() -> [String] {
-        var texts: [String] = []
-        texts.append(confirmedSpeakerTranscript)
-        if let lastSystemAudioTranscription {
-            texts.append(lastSystemAudioTranscription.text)
-        }
-        return texts.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        attribution.speakerTexts(livePartial: speakerPartialTranscript, openTurn: confirmedSpeakerTranscript, at: Date())
     }
 
     func reconcileCandidateLiveTranscriptSuppression() {
@@ -3569,11 +3299,11 @@ public final class STTService: ObservableObject {
     }
 
     private func rollbackConfirmedMicDuplicateIfNeeded() {
-        guard let lastMicTranscription, lastMicTranscription.couldBeBleed else { return }
+        guard let lastMicTranscription = attribution.lastMicFinal, lastMicTranscription.couldBeBleed else { return }
         guard Self.shouldRollbackCandidateConfirmedTranscript(context: .init(
             match: .init(
                 candidateText: lastMicTranscription.text,
-                speakerTexts: provenSystemTranscriptCandidates()
+                speakerTexts: attribution.provenSpeakerTexts(openTurn: confirmedSpeakerTranscript)
             ),
             systemAudioEnabled: isSystemAudioServiceRunning,
             speakerActivityConfirmed: true
@@ -3582,7 +3312,7 @@ public final class STTService: ObservableObject {
         }
 
         rollbackDuplicate(for: .microphone, text: lastMicTranscription.text)
-        self.lastMicTranscription = nil
+        attribution.forgetMicFinal()
         AppLogger.stt.info("🔇 Rolled back confirmed mic transcript after speaker confirmation")
     }
 
@@ -3731,12 +3461,10 @@ public final class STTService: ObservableObject {
                 elapsed: Date().timeIntervalSince(startedAt),
                 startedDuringSystemAudioActivity: turn.startedDuringSystemAudioActivity,
                 textDistinctFromSpeaker: !micTurnCouldBeSpeakerBleed || micTextIsDistinctFromSpeaker(),
-                systemSpeechOverlapsTurn: systemSpeechOverlapsMicTurn(),
+                systemSpeechOverlapsTurn: attribution.speakerBurstOverlapsMicSpeech(at: Date()),
                 hasCurrentSpeakerText: !(speakerPartialTranscript + confirmedSpeakerTranscript)
                     .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                echoAwaitsSpeakerText: Self.micTurnOverlappedSpeaker(
-                    turnStartedAt: turn.startedAt, overlapAt: micSpeakerOverlapAt
-                ) && (lastSpeakerTextAt ?? .distantPast) < (micSpeakerOverlapAt ?? .distantPast)
+                echoAwaitsSpeakerText: attribution.echoAwaitsSpeakerText(turnStartedAt: turn.startedAt)
             )
             if Self.shouldDeferCandidateAttribution(attributionContext) {
                 isCandidateAttributionPending = true

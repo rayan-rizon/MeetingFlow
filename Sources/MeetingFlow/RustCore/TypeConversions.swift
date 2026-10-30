@@ -68,6 +68,38 @@ extension MeetingFlowCore.ConversationTurn {
     }
 }
 
+// MARK: - Turn admission: Swift → Rust
+
+extension ConversationTurn {
+    /// What the shared turn admission reads. Times are reference-date seconds,
+    /// so every comparison it makes is the one `Date` itself would make.
+    func toAdmission() -> AdmissionTurn {
+        AdmissionTurn(
+            id: id.uuidString,
+            speaker: speaker.toRust(),
+            text: text,
+            timeS: timestamp.timeIntervalSinceReferenceDate,
+            confidence: confidence,
+            source: transcriptSource.toAdmission(),
+            speakerIdentityId: speakerIdentityID,
+            pauseBeforeS: pauseBefore,
+            latestFragment: latestFragment,
+            latestFragmentS: latestFragmentAt?.timeIntervalSinceReferenceDate
+        )
+    }
+}
+
+extension TranscriptSource {
+    func toAdmission() -> AdmissionSource {
+        switch self {
+        case .microphone:     return .microphone
+        case .systemAudio:    return .systemAudio
+        case .microphoneOnly: return .microphoneOnly
+        case .generated:      return .generated
+        }
+    }
+}
+
 // MARK: - SpeakerLabel: Swift ↔ Rust
 
 extension SpeakerLabel {

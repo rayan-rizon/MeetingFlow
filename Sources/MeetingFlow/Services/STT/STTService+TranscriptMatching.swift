@@ -1,4 +1,5 @@
 import Foundation
+import MeetingFlowCore
 
 extension STTService {
     /// A remote sentence may arrive as several stable provider segments while
@@ -239,6 +240,13 @@ extension STTService {
         return !live.isEmpty && live == normalizedComparisonText(.init(value: committedText))
     }
 
+    /// Mic text that reuses the speaker's words but adds meaning of its own
+    /// ("…delay the launch too", "I don't think…", a new figure) is the user
+    /// answering, never a copy, however many words it shares.
+    nonisolated static func isDistinctReply(_ micText: String, to speakerText: String) -> Bool {
+        MeetingFlowCore.addsOwnMeaning(existing: speakerText, incoming: micText)
+    }
+
     nonisolated static func candidateTextMatchesSpeakerText(_ match: SpeakerTextMatch) -> Bool {
         let normalizedMic = normalizedComparisonText(.init(value: match.candidateText))
         guard !normalizedMic.isEmpty else { return false }
@@ -250,7 +258,8 @@ extension STTService {
 
         for speakerText in match.speakerTexts {
             let normalizedSystem = normalizedComparisonText(.init(value: speakerText))
-            guard !normalizedSystem.isEmpty else { continue }
+            guard !normalizedSystem.isEmpty,
+                  !isDistinctReply(match.candidateText, to: speakerText) else { continue }
 
             if textSimilarity(.init(lhs: normalizedMic, rhs: normalizedSystem)) >= suppressThreshold {
                 return true
@@ -333,8 +342,9 @@ extension STTService {
         _ text: String,
         speakerTexts: [String]
     ) -> (residual: String, droppedAny: Bool)? {
-        let speakerTokens = speakerTexts.map { Set(ComparisonTokens.tokens($0)) }.filter { !$0.isEmpty }
-        guard !speakerTokens.isEmpty,
+        let speakers = speakerTexts.map { (text: $0, tokens: Set(ComparisonTokens.tokens($0))) }
+            .filter { !$0.tokens.isEmpty }
+        guard !speakers.isEmpty,
               let splitter = try? NSRegularExpression(pattern: "[^.?!。？！]+[.?!。？！]?") else { return nil }
         let range = NSRange(text.startIndex..., in: text)
         let sentences = splitter.matches(in: text, range: range).compactMap { Range($0.range, in: text).map { String(text[$0]) } }
@@ -344,8 +354,9 @@ extension STTService {
         var droppedAny = false
         for sentence in sentences {
             let tokens = ComparisonTokens.tokens(sentence)
-            let isBleed = tokens.count >= 3 && speakerTokens.contains { speaker in
-                Double(tokens.filter { speaker.contains($0) }.count) / Double(tokens.count) >= sentenceBleedContainment
+            let isBleed = tokens.count >= 3 && speakers.contains { speaker in
+                Double(tokens.filter { speaker.tokens.contains($0) }.count) / Double(tokens.count) >= sentenceBleedContainment
+                    && !isDistinctReply(sentence, to: speaker.text)
             }
             if isBleed { droppedAny = true } else { kept.append(sentence.trimmingCharacters(in: .whitespaces)) }
         }

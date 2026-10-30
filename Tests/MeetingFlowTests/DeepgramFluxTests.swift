@@ -236,9 +236,14 @@ final class DeepgramFluxTests: XCTestCase {
     }
 
     func testEachCaptureSourceGetsItsOwnSocket() {
-        XCTAssertTrue(STTService.fluxEngine(for: .microphone) === DeepgramFluxEngine.microphone)
-        XCTAssertTrue(STTService.fluxEngine(for: .systemAudio) === DeepgramFluxEngine.systemAudio)
-        XCTAssertFalse(STTService.fluxEngine(for: .microphone) === STTService.fluxEngine(for: .systemAudio))
+        // Through the factory the live path uses, for every lane kind.
+        for kind in [DeepgramFluxEngine.StreamKind.flux, .nova3, .soniox] {
+            let microphone = STTService.streamingEngine(for: .microphone, kind: kind)
+            let speaker = STTService.streamingEngine(for: .systemAudio, kind: kind)
+            XCTAssertFalse(microphone === speaker, "\(kind) shares one socket between sources")
+            XCTAssertTrue(microphone === STTService.streamingEngine(for: .microphone, kind: kind))
+        }
+        XCTAssertTrue(STTService.streamingEngine(for: .microphone, kind: .flux) === DeepgramFluxEngine.microphone)
     }
 
     func testFluxUsesProviderRecommendedEightyMillisecondFrames() {

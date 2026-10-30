@@ -10,12 +10,6 @@ import MeetingFlowCore   // Shared Rust core (UniFFI) — prompt assembly
 /// and builds the complete prompt for each API call.
 @MainActor
 public final class ConversationContextManager: ObservableObject {
-    private enum TurnIngestDecision {
-        case append(ConversationTurn)
-        case replace(index: Int, with: ConversationTurn)
-        case drop
-    }
-
     // MARK: - Published State
 
     @Published public private(set) var history: [ConversationTurn] = []
@@ -54,44 +48,12 @@ public final class ConversationContextManager: ObservableObject {
     /// Hash of the most recently included screen context, for deduplication.
     private var previousScreenContextHash: Int?
 
-    // Match the STT source-reconciliation window. The system-audio final can
-    // legitimately arrive several seconds after a mic-bleed final on slower
-    // devices/cloud STT, so the history repair must not use a narrower policy.
-    private let crossSpeakerDeduplicationWindow: TimeInterval = 8.0
-
-    /// A cloud lane ends a turn at its own pause rule, and Soniox punctuates
-    /// fragments as finished sentences: "Recently?" / "The Jamuna River?" /
-    /// "…Have you visited." arrived as three turns, each answered on its own.
-    /// The first fragment still commits (and starts its answer) at once; speech
-    /// from the same voice after a short pause joins it, and the answer restarts
-    /// on the whole utterance.
-    ///
-    /// The pause is read from the provider's audio clock when the lane reports
-    /// it. Local onsets are clamped to the previous commit, so on a lane running
-    /// ten seconds behind every turn looked like it resumed at once, and
-    /// separate questions merged. Soniox word times are coarse: a 0.6s gap
-    /// between "Recently?" and "The Jamuna River?" measured 1.32s there and
-    /// 0.51s on Nova; separate questions measured 5s and more on both.
-    nonisolated static let continuationPause: TimeInterval = 1.5
-    /// Without a provider clock: the onset must fall this close to the previous
-    /// commit, and the commits themselves this close together.
-    nonisolated static let continuationWindow: TimeInterval = 1.5
-    nonisolated static let continuationCommitGap: TimeInterval = 4
-    /// Soniox's speaker label is unreliable sentence to sentence: Google
-    /// Translate reading "What's your name? What's your plan for tomorrow? I
-    /// think you should quit this as soon as possible." came back as two voices,
-    /// and the statement was answered on its own. A sentence that follows this
-    /// closely, on the provider's clock, is the same breath and joins whatever
-    /// its label or shape. A short reply ("Yes, sure.") from another voice
-    /// still stands alone.
-    nonisolated static let voiceChangeJoinPause: TimeInterval = 1.0
-    nonisolated static let voiceChangeReplyWords = 3
-    /// The same speech committed a second time — a lane replaying audio it
-    /// had already transcribed, or the room's echo filed as the speaker — is
-    /// dropped rather than answered again.
-    nonisolated static let repeatedCaptureWindow: TimeInterval = 15
+    /// How long after a commit the transcript keeps drawing new speech inside
+    /// the committed turn's bubble. Admission policy (repeats, continuation,
+    /// mic bleed) lives in the shared core's `turn_admission`.
+    nonisolated static let continuationWindow: TimeInterval = MeetingFlowCore.turnContinuationWindowS()
     /// Keeps one long monologue from becoming a single unreadable bubble.
-    nonisolated static let continuationWordLimit = 120
+    nonisolated static let continuationWordLimit = Int(MeetingFlowCore.turnContinuationWordLimit())
     /// The human turn added last and when. Not `history.last`: history is in
     /// spoken order, so the answer to a fragment sorts after a continuation
     /// that began before that answer arrived.
@@ -112,26 +74,23 @@ public final class ConversationContextManager: ObservableObject {
     @discardableResult
     public func addTurn(_ incoming: ConversationTurn, now: Date = Date()) -> ConversationTurn {
         var turn = incoming
-        // Before the continuation check, which would join the repeat onto the
-        // line it repeats. Asked again after someone answered, it is a new turn.
-        if turn.speaker == .interviewer,
-           history.contains(where: { earlier in
-               earlier.speaker == .interviewer
-                   && abs(earlier.timestamp.timeIntervalSince(turn.timestamp)) <= Self.repeatedCaptureWindow
-                   && !history.contains { $0.speaker == .candidate
-                       && $0.timestamp > earlier.timestamp && $0.timestamp < turn.timestamp }
-                   && Self.isRepeatedCapture(earlier.text, turn.text)
-           }) {
+        let last = lastHumanTurn[turn.speaker]
+        let decision = MeetingFlowCore.admitTurn(
+            history: history.map { $0.toAdmission() },
+            incoming: turn.toAdmission(),
+            lastSameSpeaker: last.map {
+                LastHumanTurn(id: $0.id.uuidString, addedAtS: $0.addedAt.timeIntervalSinceReferenceDate)
+            },
+            nowS: now.timeIntervalSinceReferenceDate
+        )
+        if case .dropRepeat = decision {
             AppLogger.ai.info("Context: dropped a repeat of the speaker's last line")
             return turn
         }
         assignVoiceNumber(to: &turn)
-        if let last = lastHumanTurn[turn.speaker],
-           let index = history.lastIndex(where: { $0.id == last.id }),
-           !Self.someoneElseSpokeSince(history[index], in: history),
-           let continued = Self.continuedTurn(previous: history[index], incoming: turn,
-                                              previousAddedAt: last.addedAt, now: now) {
-            history[index] = continued
+        if case .continue(let index, let text, let confidence) = decision {
+            let continued = Self.continuation(of: history[Int(index)], by: turn, text: text, confidence: confidence)
+            history[Int(index)] = continued
             lastHumanTurn[turn.speaker] = (continued.id, now)
             recalculateTokenEstimate()
             invalidatePromptCache()
@@ -139,22 +98,38 @@ public final class ConversationContextManager: ObservableObject {
             return continued
         }
         #if DEBUG
-        if let last = lastHumanTurn[turn.speaker], turn.speaker == .interviewer,
+        if let last, turn.speaker == .interviewer,
            let previous = history.first(where: { $0.id == last.id }), previous.speaker == .interviewer {
             AppLogger.ai.info("Context: new turn, not a continuation — voice \(previous.speakerIdentityID == turn.speakerIdentityID ? "same" : "changed", privacy: .public) source \(previous.transcriptSource == turn.transcriptSource ? "same" : "changed", privacy: .public) pause=\(turn.pauseBefore.map { String(format: "%.2f", $0) } ?? "-", privacy: .public) sinceCommit=\(String(format: "%.2f", now.timeIntervalSince(last.addedAt)), privacy: .public)")
         }
         #endif
         let stored: ConversationTurn
-        switch resolveIncomingTurn(turn) {
-        case .append(let turn):
-            insertChronologically(turn)
-            stored = turn
-        case .replace(let index, let replacement):
-            history.remove(at: index)
+        switch decision {
+        case .replace(let index, let text, let timeS, let confidence):
+            let existing = history.remove(at: Int(index))
+            var replacement = ConversationTurn(
+                id: existing.id,
+                speaker: .interviewer,
+                text: text,
+                timestamp: Date(timeIntervalSinceReferenceDate: timeS),
+                confidence: confidence,
+                detectedLanguage: turn.detectedLanguage,
+                questionCategory: turn.questionCategory,
+                utteranceIntent: turn.utteranceIntent,
+                transcriptSource: turn.transcriptSource,
+                speakerIdentityID: turn.speakerIdentityID,
+                speakerName: turn.speakerName
+            )
+            replacement.voiceNumber = turn.voiceNumber
+            replacement.speakerNameAppliesToVoice = turn.speakerNameAppliesToVoice
             insertChronologically(replacement)
             stored = replacement
-        case .drop:
+        case .dropBleed:
+            AppLogger.ai.info("Context: dropped cross-speaker duplicate turn")
             return turn
+        case .append, .dropRepeat, .continue:
+            insertChronologically(turn)
+            stored = turn
         }
         if stored.speaker == .candidate || stored.speaker == .interviewer {
             lastHumanTurn[stored.speaker] = (stored.id, now)
@@ -461,53 +436,6 @@ public final class ConversationContextManager: ObservableObject {
             .replacingOccurrences(of: "\"", with: "&quot;")
     }
 
-    private func resolveIncomingTurn(_ turn: ConversationTurn) -> TurnIngestDecision {
-        guard turn.speaker == .candidate || turn.speaker == .interviewer else {
-            return .append(turn)
-        }
-
-        guard let index = history.indices.reversed().first(where: { candidateIndex in
-            let existing = history[candidateIndex]
-            guard existing.speaker == .candidate || existing.speaker == .interviewer else {
-                return false
-            }
-            guard existing.speaker != turn.speaker else { return false }
-            guard abs(existing.timestamp.timeIntervalSince(turn.timestamp)) <= crossSpeakerDeduplicationWindow else {
-                return false
-            }
-            return Self.isMicBleed(existing, turn)
-        }) else {
-            return .append(turn)
-        }
-
-        let existing = history[index]
-        if existing.speaker == .interviewer && turn.speaker == .candidate {
-            AppLogger.ai.info("Context: dropped cross-speaker duplicate turn")
-            return .drop
-        }
-
-        if existing.speaker == .candidate && turn.speaker == .interviewer {
-            var replacement = ConversationTurn(
-                id: existing.id,
-                speaker: .interviewer,
-                text: turn.text.count >= existing.text.count ? turn.text : existing.text,
-                timestamp: min(existing.timestamp, turn.timestamp),
-                confidence: max(existing.confidence, turn.confidence),
-                detectedLanguage: turn.detectedLanguage,
-                questionCategory: turn.questionCategory,
-                utteranceIntent: turn.utteranceIntent,
-                transcriptSource: turn.transcriptSource,
-                speakerIdentityID: turn.speakerIdentityID,
-                speakerName: turn.speakerName
-            )
-            replacement.voiceNumber = turn.voiceNumber
-            replacement.speakerNameAppliesToVoice = turn.speakerNameAppliesToVoice
-            return .replace(index: index, with: replacement)
-        }
-
-        return .append(turn)
-    }
-
     /// Recognition finishes asynchronously per source. Insert by audio time so
     /// a slow system-audio final cannot reorder an earlier candidate sentence.
     /// `previous` continued by `incoming`, or nil when `incoming` is a turn of
@@ -536,46 +464,41 @@ public final class ConversationContextManager: ObservableObject {
     /// Another person began speaking after `turn` began: what follows it
     /// answers them, not it.
     nonisolated static func someoneElseSpokeSince(_ turn: ConversationTurn, in history: [ConversationTurn]) -> Bool {
-        history.contains {
-            $0.speaker != turn.speaker && $0.speaker != .ai && $0.timestamp > turn.timestamp
-        }
+        MeetingFlowCore.someoneElseSpokeSinceTurn(turn: turn.toAdmission(), history: history.map { $0.toAdmission() })
     }
 
+    /// `previous` continued by `incoming`, or nil when `incoming` is a turn of
+    /// its own.
     nonisolated static func continuedTurn(
         previous: ConversationTurn,
         incoming: ConversationTurn,
         previousAddedAt: Date?,
         now: Date
     ) -> ConversationTurn? {
-        guard let previousAddedAt,
-              previous.speaker == incoming.speaker,
-              previous.speaker == .interviewer || previous.speaker == .candidate,
-              previous.transcriptSource == incoming.transcriptSource,
-              incoming.transcriptSource == .systemAudio || incoming.transcriptSource == .microphoneOnly
-        else { return nil }
-        if previous.speakerIdentityID != incoming.speakerIdentityID {
-            guard let pause = incoming.pauseBefore, pause <= voiceChangeJoinPause,
-                  !isShortReply(incoming.text) else { return nil }
-        }
-        if let pause = incoming.pauseBefore {
-            guard pause <= continuationPause else { return nil }
-        } else {
-            guard incoming.timestamp.timeIntervalSince(previousAddedAt) <= continuationWindow,
-                  now.timeIntervalSince(previousAddedAt) <= continuationCommitGap else { return nil }
-        }
-        let addition = incoming.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !addition.isEmpty,
-              SpokenWordCount.count(previous.text) + SpokenWordCount.count(addition) <= continuationWordLimit
-        else { return nil }
+        MeetingFlowCore.continueTurn(
+            previous: previous.toAdmission(),
+            incoming: incoming.toAdmission(),
+            previousAddedAtS: previousAddedAt?.timeIntervalSinceReferenceDate,
+            nowS: now.timeIntervalSinceReferenceDate
+        ).map { continuation(of: previous, by: incoming, text: $0.text, confidence: $0.confidence) }
+    }
 
-        let text = joinedContinuation(previous.text, addition)
+    /// `previous` with the joined text. It keeps its id, speaker, time and
+    /// voice, takes the newer language, and is classified again: the whole
+    /// may be a question its first fragment was not.
+    private nonisolated static func continuation(
+        of previous: ConversationTurn,
+        by incoming: ConversationTurn,
+        text: String,
+        confidence: Float
+    ) -> ConversationTurn {
         let analysis = QuestionClassifier.shared.analyze(text)
         var continued = ConversationTurn(
             id: previous.id,
             speaker: previous.speaker,
             text: text,
             timestamp: previous.timestamp,
-            confidence: min(previous.confidence, incoming.confidence),
+            confidence: confidence,
             detectedLanguage: incoming.detectedLanguage,
             questionCategory: analysis.category,
             utteranceIntent: analysis.intent,
@@ -585,24 +508,14 @@ public final class ConversationContextManager: ObservableObject {
         )
         continued.voiceNumber = previous.voiceNumber
         continued.speakerNameAppliesToVoice = previous.speakerNameAppliesToVoice
+        continued.latestFragment = incoming.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        continued.latestFragmentAt = incoming.timestamp
         return continued
     }
 
-    /// `earlier` + `addition`, without words repeated across the seam. Soniox's
-    /// voice tracking heard "Hi, thanks for joining." as "Hi. Thanks." then
-    /// "Thanks for joining."; the earlier copy goes, so the sentence reads as said.
+    /// `earlier` + `addition`, without words repeated across the seam.
     nonisolated static func joinedContinuation(_ earlier: String, _ addition: String) -> String {
-        var head = earlier.split(whereSeparator: \.isWhitespace).map(String.init)
-        let tail = addition.split(whereSeparator: \.isWhitespace).map(String.init)
-        func key(_ word: String) -> String { word.lowercased().filter { $0.isLetter || $0.isNumber } }
-        for count in stride(from: min(3, head.count, tail.count), through: 1, by: -1) {
-            let repeated = head.suffix(count).map(key)
-            if !repeated.contains(""), repeated == tail.prefix(count).map(key) {
-                head.removeLast(count)
-                break
-            }
-        }
-        return (head + tail).joined(separator: " ")
+        MeetingFlowCore.joinedContinuation(earlier: earlier, addition: addition)
     }
 
     private func insertChronologically(_ turn: ConversationTurn) {
@@ -610,185 +523,10 @@ public final class ConversationContextManager: ObservableObject {
         history.insert(turn, at: insertionIndex)
     }
 
-    private static func textSimilarity(_ lhs: String, _ rhs: String) -> Double {
-        let left = normalizedTokens(from: lhs)
-        let right = normalizedTokens(from: rhs)
-        guard !left.isEmpty || !right.isEmpty else { return 0 }
-        let intersection = left.intersection(right).count
-        let union = left.union(right).count
-        guard union > 0 else { return 0 }
-        return Double(intersection) / Double(union)
-    }
-
-    private static func normalizedTokens(from text: String) -> Set<String> {
-        Set(
-            text.lowercased()
-                .components(separatedBy: CharacterSet.alphanumerics.inverted)
-                .filter { !$0.isEmpty }
-        )
-    }
-
-    private static func hasOneSidedContainment(_ lhs: String, _ rhs: String) -> Bool {
-        let left = normalizedTokens(from: lhs)
-        let right = normalizedTokens(from: rhs)
-        let shorter = left.count <= right.count ? left : right
-        let longer = left.count <= right.count ? right : left
-        guard shorter.count >= 3 else { return false }
-        return Double(shorter.intersection(longer).count) / Double(shorter.count) >= 0.60
-    }
-
-    /// "Yes, sure." from another voice answers the line before it; it does
-    /// not continue it.
-    nonisolated static func isShortReply(_ text: String) -> Bool {
-        SpokenWordCount.count(text) <= voiceChangeReplyWords
-            && QuestionClassifier.shared.analyze(text).intent != .question
-    }
-
     /// A new line that is, in order, almost wholly inside an earlier one: the
-    /// same audio transcribed twice, not a new sentence. "What's your plan for
-    /// next week?" after "…for tomorrow?" keeps only 5 of 7 words in order and
-    /// stands; so does a line that repeats an earlier one and goes on.
+    /// same audio transcribed twice, not a new sentence.
     static func isRepeatedCapture(_ existing: String, _ incoming: String) -> Bool {
-        let earlier = tokenSequence(from: existing)
-        let repeated = tokenSequence(from: incoming)
-        guard repeated.count >= 4,
-              !polarityDiffers(existing, incoming),
-              !addsNewFigure(existing, incoming) else { return false }
-        return Double(longestCommonSubsequence(earlier, repeated)) / Double(repeated.count) >= 0.85
-    }
-
-    // MARK: - Mic bleed
-
-    /// Is this pair one utterance captured twice (mic + system audio), rather
-    /// than two people who happened to say similar things?
-    ///
-    /// Word-overlap alone cannot tell those apart: it is a set intersection, so
-    /// it cannot see negation or word order, and it scored "I don't think we
-    /// should delay the launch" against "I think we should delay the launch" at
-    /// 0.78 — high enough to delete the speaker's actual disagreement. The
-    /// overlap tests below are now necessary but not sufficient; a pair must
-    /// also survive three guards, each covering a way two turns can share
-    /// vocabulary while meaning different things.
-    static func isMicBleed(_ existing: ConversationTurn, _ incoming: ConversationTurn) -> Bool {
-        let overlaps = textSimilarity(existing.text, incoming.text) >= crossSpeakerSimilarityThreshold
-            || hasOneSidedContainment(existing.text, incoming.text)
-        guard overlaps else { return false }
-
-        // Opposite polarity is a disagreement, which is the most important thing
-        // in the meeting to keep, not a duplicate.
-        guard !polarityDiffers(existing.text, incoming.text) else { return false }
-
-        // The second turn carries a figure the first did not. Someone answering
-        // with a number is adding information, whatever else they repeated.
-        guard !addsNewFigure(existing.text, incoming.text) else { return false }
-
-        // "…delay the launch" and "…delay the launch too" differ by exactly the
-        // word that makes the second one agreement rather than an echo.
-        // Concurrence markers are the cheapest reliable tell that a speaker is
-        // responding to the first turn rather than being a second transcription
-        // of it. A generic new-vocabulary threshold cannot serve here: real
-        // bleed regularly adds words, because one engine hears "Can you
-        // explain…" where the other caught only "Explain…".
-        guard !addsConcurrenceMarker(existing.text, incoming.text) else { return false }
-
-        // Same audio transcribed twice comes back in the same order. A reply
-        // that reuses the words in a different order is a new sentence.
-        guard sequenceSimilarity(existing.text, incoming.text) >= sequenceSimilarityThreshold else {
-            return false
-        }
-
-        // Two people saying "yeah, exactly" in the same breath is real bleed;
-        // saying it several seconds apart is two people agreeing. Short turns
-        // carry too little signal to survive the wide reconciliation window.
-        let tokenCount = normalizedTokens(from: incoming.text).count
-        if tokenCount < shortTurnTokenCount {
-            return abs(existing.timestamp.timeIntervalSince(incoming.timestamp)) <= shortTurnDeduplicationWindow
-        }
-        return true
-    }
-
-    private static let crossSpeakerSimilarityThreshold: Double = 0.65
-    private static let sequenceSimilarityThreshold: Double = 0.60
-    private static let shortTurnTokenCount: Int = 4
-    private static let shortTurnDeduplicationWindow: TimeInterval = 1.5
-
-    /// Negation words that flip a sentence's meaning without changing much else.
-    private static let negationTokens: Set<String> = [
-        "not", "no", "never", "dont", "doesnt", "didnt", "cant", "cannot",
-        "wont", "shouldnt", "wouldnt", "isnt", "arent", "wasnt", "werent",
-        "nothing", "nobody", "neither", "nor", "without"
-    ]
-
-    private static func polarityDiffers(_ lhs: String, _ rhs: String) -> Bool {
-        negations(in: lhs) != negations(in: rhs)
-    }
-
-    private static func negations(in text: String) -> Set<String> {
-        // Apostrophes must go before splitting, or "don't" tokenizes to "don" +
-        // "t" and every contracted negation — the common way people disagree out
-        // loud — slips past the guard.
-        let flattened = text.replacingOccurrences(of: "'", with: "")
-            .replacingOccurrences(of: "\u{2019}", with: "")
-            .replacingOccurrences(of: "\u{02BC}", with: "")
-        return Set(
-            flattened.lowercased()
-                .components(separatedBy: CharacterSet.alphanumerics.inverted)
-                .filter { negationTokens.contains($0) }
-        )
-    }
-
-    /// Words a speaker adds when agreeing with what was just said. Their presence
-    /// in the second turn but not the first means someone is responding, not
-    /// being transcribed twice.
-    private static let concurrenceMarkers: Set<String> = [
-        "too", "also", "likewise", "agreed", "same", "seconded", "ditto", "similarly"
-    ]
-
-    private static func addsConcurrenceMarker(_ existing: String, _ incoming: String) -> Bool {
-        let known = normalizedTokens(from: existing)
-        return normalizedTokens(from: incoming)
-            .contains { concurrenceMarkers.contains($0) && !known.contains($0) }
-    }
-
-    private static func addsNewFigure(_ existing: String, _ incoming: String) -> Bool {
-        let known = figureTokens(from: existing)
-        return !figureTokens(from: incoming).subtracting(known).isEmpty
-    }
-
-    private static func figureTokens(from text: String) -> Set<String> {
-        Set(normalizedTokens(from: text).filter { token in
-            token.contains(where: \.isNumber)
-        })
-    }
-
-    /// Longest-common-subsequence ratio over the token *sequence*, which unlike
-    /// a set intersection is sensitive to order.
-    private static func sequenceSimilarity(_ lhs: String, _ rhs: String) -> Double {
-        let left = tokenSequence(from: lhs)
-        let right = tokenSequence(from: rhs)
-        guard !left.isEmpty, !right.isEmpty else { return 0 }
-        return Double(longestCommonSubsequence(left, right)) / Double(max(left.count, right.count))
-    }
-
-    private static func longestCommonSubsequence(_ left: [String], _ right: [String]) -> Int {
-        guard !left.isEmpty, !right.isEmpty else { return 0 }
-        var previous = [Int](repeating: 0, count: right.count + 1)
-        var current = previous
-        for i in 1...left.count {
-            for j in 1...right.count {
-                current[j] = left[i - 1] == right[j - 1]
-                    ? previous[j - 1] + 1
-                    : max(previous[j], current[j - 1])
-            }
-            swap(&previous, &current)
-        }
-        return previous[right.count]
-    }
-
-    private static func tokenSequence(from text: String) -> [String] {
-        text.lowercased()
-            .components(separatedBy: CharacterSet.alphanumerics.inverted)
-            .filter { !$0.isEmpty }
+        MeetingFlowCore.isRepeatedCapture(existing: existing, incoming: incoming)
     }
 
     private func buildSystemPrompt() -> String {

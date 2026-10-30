@@ -45,32 +45,31 @@ public struct ResponseQualityScore: Sendable {
 }
 
 public enum ResponseQualityValidator {
+    // The answer-gate predicates live in the shared core (`response_relevance`).
+
     /// Detect short, generic acknowledgements that fail to answer the actual question.
     public static func isLikelyGenericOffTopic(
         _ responseText: String,
         question: String,
         expectedLanguage: String?
     ) -> Bool {
-        isLikelyGenericOffTopicImpl(
-            OffTopicRequest(responseText: responseText, question: question, expectedLanguage: expectedLanguage)
-        )
+        MeetingFlowCore.isLikelyGenericOffTopic(
+            responseText: responseText, question: question, expectedLanguage: expectedLanguage)
     }
 
     public static func hasUnpromptedClientCallJargon(
         responseText: String,
         question: String
     ) -> Bool {
-        hasUnpromptedClientCallJargonImpl(
-            ClientCallJargonRequest(responseText: responseText, question: question)
-        )
+        MeetingFlowCore.hasUnpromptedClientCallJargon(responseText: responseText, question: question)
     }
 
     public static func hasSelfFocusedClientCallOpening(_ responseText: String) -> Bool {
-        hasSelfFocusedClientCallOpeningImpl(ResponseText(responseText))
+        MeetingFlowCore.hasSelfFocusedClientCallOpening(responseText: responseText)
     }
 
     public static func hasTextIntegrityIssues(_ responseText: String) -> Bool {
-        hasTextIntegrityIssuesImpl(ResponseText(responseText))
+        MeetingFlowCore.hasTextIntegrityIssues(responseText: responseText)
     }
 
     /// Validate a completed AI response and return an adjusted quality score.

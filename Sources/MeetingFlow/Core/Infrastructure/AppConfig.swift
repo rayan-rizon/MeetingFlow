@@ -501,15 +501,6 @@ public enum AppConfig {
     /// Zoom/Meet audio has network-jitter gaps and codec fades that the 800ms mic
     /// hangover interprets as end-of-speech, splitting sentences into fragments.
     public static let systemAudioVadHangoverMs: Int = 1400
-    /// Consecutive system audio chunks above threshold before the mic pipeline is flushed.
-    /// Each chunk ≈ 0.3s. Default 2 = ~0.6s grace period.
-    /// Prevents a single cough, breath, or UI keystroke from wiping the candidate's partial mid-sentence.
-    public static let systemAudioFlushGraceChunks: Int = 2
-    /// Shortened active window for mic suppression decisions (seconds).
-    /// The full systemAudioActiveWindow (2.0s in STTService) keeps the speaker bubble visible
-    /// during natural pauses, but 2.0s is too long for mic suppression — it prevents the
-    /// candidate from responding promptly. 0.8s releases suppression faster after the speaker stops.
-    public static let systemAudioActiveWindowForSuppression: TimeInterval = 0.8
     /// Minimum one-sided word containment ratio to consider mic text as speaker bleed-through.
     /// 0.55 aggressively catches bleed-through fragments (which share most words with the speaker).
     /// Genuine candidate speech over the speaker would use different topic-words, so false

@@ -42,13 +42,13 @@ final class SpeakerEchoTests: XCTestCase {
 
     func testMicTurnOverlapsSpeakerOnlyWhenTheOverlapIsInsideTheTurn() {
         let start = Date()
-        XCTAssertFalse(STTService.micTurnOverlappedSpeaker(turnStartedAt: start, overlapAt: nil))
-        XCTAssertFalse(STTService.micTurnOverlappedSpeaker(turnStartedAt: nil, overlapAt: start))
+        XCTAssertFalse(AttributionArbiter.micTurnOverlappedSpeaker(turnStartedAt: start, overlapAt: nil))
+        XCTAssertFalse(AttributionArbiter.micTurnOverlappedSpeaker(turnStartedAt: nil, overlapAt: start))
         // A live lane opens its turn after the first words: one chunk of slack.
-        XCTAssertTrue(STTService.micTurnOverlappedSpeaker(turnStartedAt: start, overlapAt: start.addingTimeInterval(-0.2)))
-        XCTAssertTrue(STTService.micTurnOverlappedSpeaker(turnStartedAt: start, overlapAt: start.addingTimeInterval(2)))
+        XCTAssertTrue(AttributionArbiter.micTurnOverlappedSpeaker(turnStartedAt: start, overlapAt: start.addingTimeInterval(-0.2)))
+        XCTAssertTrue(AttributionArbiter.micTurnOverlappedSpeaker(turnStartedAt: start, overlapAt: start.addingTimeInterval(2)))
         // Echo of the question before this turn does not make the reply bleed.
-        XCTAssertFalse(STTService.micTurnOverlappedSpeaker(turnStartedAt: start, overlapAt: start.addingTimeInterval(-1)))
+        XCTAssertFalse(AttributionArbiter.micTurnOverlappedSpeaker(turnStartedAt: start, overlapAt: start.addingTimeInterval(-1)))
     }
 
     func testEchoWaitsForTheLaggingSpeakerLane() {
