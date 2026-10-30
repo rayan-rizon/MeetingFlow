@@ -41,3 +41,10 @@ first *gate* it fails spends the turn's one quality retry, then a final verdict
 delivers or withholds it (`response_refinement.rs`, `ResponseRefinement`).
 
 **Withheld answer** — an answer that fails the final verdict and is never shown.
+
+**Meeting pipeline** — the module that starts, recovers and ends a meeting's
+capture: microphone, then speaker tap, then transcription (`MeetingPipeline`).
+
+**Speaker tap** — the capture source of the speaker lane
+(`SystemAudioCaptureService`). It is *stalled* when it still reports capturing
+but has stopped delivering audio; *recovery* rebuilds it, three tries at most.

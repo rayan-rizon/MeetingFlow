@@ -583,7 +583,7 @@ public struct AudioModelSettingsView: View {
             #if canImport(AppKit)
             guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
             guard enabled else {
-                appDelegate.stopSystemAudioCapture()
+                appDelegate.meetingPipeline.stopSpeakerCapture()
                 SystemAudioStatus.shared.setDisabled()
                 return
             }
@@ -600,7 +600,7 @@ public struct AudioModelSettingsView: View {
                 return
             }
 
-            await appDelegate.startSystemAudioCapture()
+            await appDelegate.meetingPipeline.startSpeakerCapture()
             #endif
         }
     }

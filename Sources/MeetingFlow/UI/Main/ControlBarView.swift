@@ -179,12 +179,12 @@ struct ControlBarView: View {
 
     private var needsAttention: Bool { systemAudioStatus.state == .permissionRequired }
 
-    /// Stop from the minimized pill. Routes through the same `finishMeeting()`
+    /// Stop from the minimized pill. Routes through the same `MeetingPipeline.finish()`
     /// as every other stop entry point so the report is still produced.
     private func stopMeetingFromPill() {
         guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
         guard stopConfirmation.request(settle: StopMeetingConfirmation.pointerSettle) else { return }
-        appDelegate.finishMeeting()
+        appDelegate.meetingPipeline.finish()
     }
 
     // MARK: - Expanded Bar
@@ -625,8 +625,8 @@ struct ControlBarView: View {
             // arms, the second confirms (see `StopMeetingConfirmation`).
             guard stopConfirmation.request(settle: StopMeetingConfirmation.pointerSettle) else { return }
             // Snapshotting, report generation and teardown all live in
-            // `finishMeeting()` so the menu-bar stop behaves identically.
-            appDelegate.finishMeeting()
+            // `MeetingPipeline.finish()` so the menu-bar stop behaves identically.
+            appDelegate.meetingPipeline.finish()
         } else {
             showInterviewPreflight = true
         }
@@ -638,7 +638,7 @@ struct ControlBarView: View {
 
         isStartingMeeting = true
         Task { @MainActor in
-            let started = await appDelegate.startAudioPipeline()
+            let started = await appDelegate.meetingPipeline.start()
             isStartingMeeting = false
             guard started else { return }
 
@@ -1356,7 +1356,7 @@ struct ControlBarSettingsPopover: View {
         }
 
         Task { @MainActor in
-            await (NSApp.delegate as? AppDelegate)?.startSystemAudioCapture()
+            await (NSApp.delegate as? AppDelegate)?.meetingPipeline.startSpeakerCapture()
         }
     }
 

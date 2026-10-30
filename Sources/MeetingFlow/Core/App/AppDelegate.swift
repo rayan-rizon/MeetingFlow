@@ -18,11 +18,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Properties
 
-    private var audioCaptureService: AudioCaptureService?
-    private var systemAudioService: SystemAudioCaptureService?
-    private var systemAudioRestartTask: Task<Void, Never>?
-    private var systemAudioHealthTask: Task<Void, Never>?
-    private var systemAudioRestartAttempt = 0
+    let meetingPipeline = MeetingPipeline(dependencies: .live)
     private var settingsWindow: NSWindow?
     private var onboardingWindow: NSWindow?
     private var authWindow: NSWindow?
@@ -53,7 +49,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         // Register default fallback preferences (persisted user settings override these)
         UserDefaults.standard.register(defaults: [
             "isStealthMode": true,
-            Self.stealthOnMeetingStartKey: true,
+            MeetingPipeline.stealthOnMeetingStartKey: true,
             "isClickThrough": false,
             "enableSystemAudio": true,
             STTService.transcribeMicrophoneKey: true
@@ -105,7 +101,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard STTService.shared.isListening else { return .terminateNow }
         guard confirmQuitDuringMeeting() else { return .terminateCancel }
-        finishMeeting()
+        meetingPipeline.finish()
         return .terminateNow
     }
 
@@ -128,11 +124,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     public func applicationWillTerminate(_ notification: Notification) {
         AppLogger.app.info("Meeting Flow shutting down")
-        STTService.shared.stopListening()
-        audioCaptureService?.stopCapture()
-        systemAudioRestartTask?.cancel()
-        systemAudioHealthTask?.cancel()
-        systemAudioService?.stopCapture()
+        meetingPipeline.shutDown()
         LocalWebServer.shared.stop()
         MicrophoneMuteMonitor.shared.stop()
         MemoryPressureResponder.shared.stop()
@@ -364,7 +356,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Now set up the main app
         UnifiedWindowController.shared.setup()
-        startServicesAsync()
+        meetingPipeline.warmUpAtLaunch()
         ResponseManager.shared.setupOnce()
 
         let onboardingComplete = UserDefaults.standard.bool(forKey: "onboardingComplete")
@@ -413,7 +405,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                         LocalWebServer.shared.stop()
                         
                         // Stop any active meeting and clear UI state on sign out
-                        self.stopAudioPipeline()
+                        self.meetingPipeline.stop()
                         ResponseManager.shared.startNewSession()
                         NotificationCenter.default.post(name: .hideTranscript, object: nil)
                         
@@ -623,9 +615,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         let stt = STTService.shared
         switch path {
         case "/start" where !stt.isListening && SupabaseService.shared.isAuthenticated:
-            Task { @MainActor in _ = await self.startAudioPipeline() }
+            Task { @MainActor in _ = await self.meetingPipeline.start() }
         case "/stop" where stt.isListening:
-            finishMeeting()
+            meetingPipeline.finish()
         default:
             DebugURLActions(settingsWindow: settingsWindow).handle(DebugURLRequest(path: path, url: url))
         }
@@ -705,345 +697,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func startServicesAsync() {
-        // Whisper warm-up: load and prime the model in the background so the Neural Engine
-        // is ready before the user speaks. Eliminates the 400–800ms cold-start latency on
-        // first inference that can race against the turn commit timer.
-        Task.detached(priority: .utility) {
-            let engineRaw = UserDefaults.standard.string(forKey: "transcriptionEngine")
-                ?? TranscriptionEngine.whisper.rawValue
-            let modeRaw = UserDefaults.standard.string(forKey: "transcriptionRoutingMode")
-                ?? TranscriptionRoutingMode.smartSaver.rawValue
-            // Only warm Whisper when something will use it. This used to warm for
-            // everything except Apple Dictation, so a Nova-3 user paid for a
-            // multi-hundred-megabyte model load at every launch — and if the model
-            // was not on disk yet, `loadModel` downloads it, which is why a cloud
-            // user saw a model-download banner for an engine they never selected.
-            // Smart Saver (the default) always transcribes the microphone with
-            // Whisper, whatever the engine preference says; skipping it there
-            // left a ~28s cold load for the first meeting.
-            // Judge by the engine the meeting will really run, not the raw
-            // preference: Cloud Quality never runs Whisper, Local Privacy does.
-            let mode = TranscriptionRoutingMode(rawValue: modeRaw) ?? .smartSaver
-            let selected = TranscriptionEngine(rawValue: engineRaw) ?? .whisper
-            let whisperInUse = mode == .smartSaver
-                || TranscriptionRoutingMode.liveEngine(routing: mode, selected: selected) == .whisper
-            guard whisperInUse else {
-                AppLogger.app.info("Skipping Whisper warm-up — engine is \(engineRaw, privacy: .public)")
-                return
-            }
-            do {
-                try await WhisperEngine.shared.loadModel(WhisperModelResolver.resolvedModel())
-                await WhisperEngine.shared.warmup()
-                AppLogger.app.info("✅ Whisper model pre-warmed at launch")
-            } catch {
-                AppLogger.app.warning("⚠️ Whisper warmup failed at launch: \(error.localizedDescription)")
-            }
-        }
-
-        // Use Task.detached to fully detach from MainActor isolation.
-        Task.detached(priority: .utility) {
-            // Start companion server immediately if previously enabled
-            let isAuthenticated = await MainActor.run { SupabaseService.shared.isAuthenticated }
-            if UserDefaults.standard.bool(forKey: "companionModeEnabled")
-                && isAuthenticated {
-                await MainActor.run { LocalWebServer.shared.start() }
-                AppLogger.app.info("✅ Companion server started (restored from settings)")
-            }
-        }
-    }
-
-    enum MeetingStartBlocker: Equatable {
-        case screenRecordingPermission
-    }
-
-    nonisolated static func meetingStartBlocker(
-        systemAudioEnabled: Bool,
-        screenRecordingGranted: Bool
-    ) -> MeetingStartBlocker? {
-        guard systemAudioEnabled, !screenRecordingGranted else { return nil }
-        return .screenRecordingPermission
-    }
-
-    /// Starts the audio capture → system capture → STT pipeline only after the
-    /// required permissions are ready. The meeting timer must not start while a
-    /// source is blocked, so callers await the success result.
-    @discardableResult
-    public func startAudioPipeline() async -> Bool {
-        let systemAudioEnabled = UserDefaults.standard.bool(forKey: "enableSystemAudio")
-        if Self.meetingStartBlocker(
-            systemAudioEnabled: systemAudioEnabled,
-            screenRecordingGranted: SystemAudioStatus.hasScreenRecordingPermission()
-        ) != nil {
-            SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)
-            STTService.shared.errorMessage = nil
-            STTService.shared.warningMessage = nil
-            AppLogger.audio.warning("Meeting start blocked — Screen Recording permission is required")
-            return false
-        }
-
-        enableStealthForMeetingStart()
-
-        guard !resumeExistingAudioPipelineIfPossible() else { return true }
-
-        let capture = audioCaptureService ?? AudioCaptureService()
-        audioCaptureService = capture
-        return await startAudioPipeline(using: capture)
-    }
-
-    static let stealthOnMeetingStartKey = "stealthOnMeetingStart"
-
-    /// Every start path (control bar, menu bar, detected call, shortcut) comes
-    /// through here, so the overlay is hidden from the share before the first
-    /// caption or answer can appear. Turning stealth off mid-meeting still sticks.
-    private func enableStealthForMeetingStart() {
-        let defaults = UserDefaults.standard
-        guard defaults.bool(forKey: Self.stealthOnMeetingStartKey),
-              !defaults.bool(forKey: "isStealthMode") else { return }
-        defaults.set(true, forKey: "isStealthMode")
-        AppLogger.app.info("Stealth Mode turned on for meeting start")
-    }
-
-    private func resumeExistingAudioPipelineIfPossible() -> Bool {
-        guard let existing = audioCaptureService, existing.isCapturing else { return false }
-
-        if !STTService.shared.isListening {
-            ResponseManager.shared.prepareForMeetingStart()
-            STTService.shared.startListening()
-        }
-        AppLogger.audio.info("Audio pipeline already running")
-        return true
-    }
-
-    private func startAudioPipeline(using capture: AudioCaptureService) async -> Bool {
-        guard await ensureMicrophonePermission(for: capture) else { return false }
-
-        do {
-            try await capture.startCapture()
-            guard await startConfiguredSystemAudioCapture() else {
-                capture.stopCapture()
-                audioCaptureService = nil
-                AppLogger.audio.warning("Meeting start rolled back — speaker capture did not become active")
-                return false
-            }
-            ResponseManager.shared.prepareForMeetingStart()
-            STTService.shared.startListening()
-            warnIfAIAnswersUnavailable()
-            MicrophoneMuteMonitor.shared.start()
-            AppLogger.audio.info("✅ Audio pipeline started — isCapturing=\(capture.isCapturing) isListening=\(STTService.shared.isListening)")
-            return true
-        } catch {
-            AppLogger.logError(error, context: "AppDelegate.startCapture", logger: AppLogger.audio)
-            STTService.shared.errorMessage = ErrorPresentation.message(for: error, fallback: "Couldn’t start the microphone. Check Microphone access in System Settings and your selected audio device, then try again.")
-            return false
-        }
-    }
-
-    /// Captions work without AI access; answers do not, so say so once. Account
-    /// data that has not loaded yet reads as "no plan, no credits": checked at
-    /// once, the banner flashed at most starts and vanished seconds later.
-    private func warnIfAIAnswersUnavailable() {
-        Task { @MainActor in
-            let subscription = SubscriptionService.shared
-            if !subscription.hasLoadedInitialData || subscription.isLoading {
-                await subscription.refresh()
-            }
-            guard STTService.shared.isListening,
-                  NetworkMonitorService.shared.isOnline,
-                  subscription.hasLoadedInitialData,
-                  !subscription.canStartBillableRequest,
-                  STTService.shared.warningMessage == nil else { return }
-            STTService.shared.warningMessage = STTService.aiLimitedWarning
-        }
-    }
-
-    private func ensureMicrophonePermission(for capture: AudioCaptureService) async -> Bool {
-        let status = AVCaptureDevice.authorizationStatus(for: .audio)
-        switch status {
-        case .authorized:
-            AppLogger.audio.info("Microphone already authorized — skipping permission request")
-            return true
-        case .notDetermined:
-            let granted = await capture.requestMicrophonePermission()
-            if !granted {
-                AppLogger.audio.warning("⚠️ Microphone permission denied at startup")
-                STTService.shared.errorMessage = "⚠️ Microphone access denied."
-            }
-            return granted
-        case .denied, .restricted:
-            handleUnavailableMicrophonePermission(status)
-            return false
-        @unknown default:
-            AppLogger.audio.warning("⚠️ Unknown microphone authorization status")
-            STTService.shared.errorMessage = "⚠️ Unknown microphone authorization status."
-            return false
-        }
-    }
-
-    private func handleUnavailableMicrophonePermission(_ status: AVAuthorizationStatus) {
-        let statusName = status == .denied ? "denied" : "restricted"
-        AppLogger.audio.warning("⚠️ Microphone permission \(statusName) — cannot start capture")
-        EventBus.shared.publish(.errorOccurred(.audioPermissionDenied))
-        STTService.shared.errorMessage = "⚠️ Microphone access denied. Check System Settings > Privacy & Security."
-    }
-
-    private func startConfiguredSystemAudioCapture() async -> Bool {
-        if UserDefaults.standard.bool(forKey: "enableSystemAudio") {
-            await startSystemAudioCapture()
-            return SystemAudioStatus.shared.isActive
-        } else {
-            SystemAudioStatus.shared.setDisabled()
-            STTService.shared.warningMessage = "Speaker capture is off. Microphone text is not attributed to you or the speaker; turn on System Audio for speaker transcripts and AI answers."
-            return true
-        }
-    }
-
-    /// End the meeting the way a user means it: capture the session, publish the
-    /// report, then tear the pipeline down.
-    ///
-    /// Every stop entry point routes through here. Only the control bar used to
-    /// build the report, so stopping from the menu bar silently discarded the
-    /// whole session.
-    public func finishMeeting() {
-        StopMeetingConfirmation.shared.disarm()
-        let stt = STTService.shared
-        let turns = stt.reportSnapshot(merging: ConversationContextManager.shared.history)
-        // Snapshot before `stopAudioPipeline()` — stopping clears the capture
-        // state, and a capture-only session is still a session worth reporting.
-        let captures = ScreenCaptureViewModel.shared.sessionCaptures
-
-        if !turns.isEmpty || !captures.isEmpty {
-            MeetingReportService.shared.generateReport(
-                turns: turns,
-                responses: ResponseManager.shared.responseHistory,
-                profileName: ProfileManager.shared.activeProfile.profileName,
-                sessionCost: ResponseManager.shared.sessionCost,
-                inputTokens: ResponseManager.shared.inputTokensThisSession,
-                outputTokens: ResponseManager.shared.outputTokensThisSession,
-                sessionStartedAt: stt.listeningStartedAt,
-                captures: captures
-            )
-        }
-
-        // Save while `currentReport` is still set — `startNewSession()` dismisses
-        // the report, and a deferred save would then have nothing to attach to.
-        ResponseManager.shared.saveCurrentSession()
-
-        let stopWarning: String?
-        if turns.isEmpty && captures.isEmpty {
-            // Silence here reads as a broken app: the meeting just ends and the
-            // panel collapses with nothing to show for it.
-            stopWarning = "No speech captured. Check your mic and speaker sources."
-        } else if turns.isEmpty {
-            // Captures alone still produce a report; say why it has no transcript
-            // rather than letting the empty talk-balance read as a bug.
-            stopWarning = "No speech captured; report covers screen captures only."
-        } else {
-            stopWarning = nil
-        }
-
-        // Publish the final warning as part of the stop transaction. Posting the
-        // hide first let SwiftUI draw a banner after the native panel had already
-        // shrunk to the bar height, which produced a clipped strip on stop.
-        stopAudioPipeline(preservingWarning: stopWarning)
-    }
-
-    /// Stops the full audio capture → STT pipeline.
-    ///
-    /// Prefer `finishMeeting()` for a user-initiated stop; this is the teardown
-    /// half on its own, for sign-out and other involuntary ends.
-    public func stopAudioPipeline(preservingWarning: String? = nil) {
-        let stt = STTService.shared
-        stt.stopListening()
-        MicrophoneMuteMonitor.shared.stop()
-        stt.errorMessage = nil
-        stt.warningMessage = nil
-        audioCaptureService?.stopCapture()
-        audioCaptureService = nil
-
-        // Fully stop system audio so it cleans up SCK streams
-        stopSystemAudioCapture()
-
-        // A meeting can be stopped while a response/final transcription task is
-        // still unwinding. Collapse the *real* panel immediately; otherwise its
-        // old transcript-sized mouse surface remains above the app underneath.
-        //
-        // A finished report is the one thing worth keeping the surface open for.
-        // Hiding unconditionally raced the report publisher — both land on the
-        // main run loop — and when the hide won, the report was never drawn.
-        if let preservingWarning {
-            stt.warningMessage = preservingWarning
-        }
-        if MeetingReportService.shared.currentReport == nil {
-            NotificationCenter.default.post(name: .hideTranscript, object: nil)
-        } else {
-            NotificationCenter.default.post(name: .showTranscript, object: nil)
-        }
-
-        AppLogger.audio.info("Audio pipeline stopped")
-    }
-
-    // MARK: - System Audio
-
-    /// Start capturing system audio (interviewer speaker output) via ScreenCaptureKit.
-    public func startSystemAudioCapture() async {
-        await startSystemAudioCapture(reportFailureToUser: true)
-    }
-
-    private func startSystemAudioCapture(reportFailureToUser _: Bool) async {
-        AppLogger.audio.debug("System audio capture requested")
-        if let existingService = systemAudioService, existingService.isCapturing {
-            AppLogger.audio.info("System audio capture already running")
-            SystemAudioStatus.shared.setActive()
-            STTService.shared.activateSystemAudioMode()
-            startSystemAudioHealthMonitoring(for: existingService)
-            return
-        }
-
-        // Permission is an explicit preflight. Capture never raises a surprise
-        // system prompt after the meeting has already started.
-        if !SystemAudioStatus.hasScreenRecordingPermission() {
-            AppLogger.audio.debug("System-audio start blocked — Screen Recording not granted")
-            SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)
-            STTService.shared.activateSystemAudioMode(error: "Screen Recording permission required")
-            return
-        }
-
-        SystemAudioStatus.shared.setStarting()
-        systemAudioService = nil
-        let service = SystemAudioCaptureService { [weak self] error in
-            self?.handleUnexpectedSystemAudioStop(error)
-        }
-        systemAudioService = service
-        do {
-            try await service.startCapture()
-            // Signal STTService that dual-source mode is now active.
-            // Mic audio will be locked as .candidate; system audio as .interviewer.
-            SystemAudioStatus.shared.setActive()
-            STTService.shared.activateSystemAudioMode()
-            systemAudioRestartAttempt = 0
-            systemAudioRestartTask = nil
-            startSystemAudioHealthMonitoring(for: service)
-            AppLogger.audio.info("✅ System audio capture active — dual-source mode ON")
-        } catch {
-            systemAudioHealthTask?.cancel()
-            systemAudioHealthTask = nil
-            let errorMsg = error.localizedDescription
-            AppLogger.logError(error, context: "SystemAudioCapture.start", logger: AppLogger.audio)
-            systemAudioService = nil
-
-            // The stored preference stays ON so a transient failure doesn't force
-            // the user to re-toggle it. `SystemAudioStatus` carries the real state
-            // so the settings switch can show "Permission needed" instead of
-            // silently reading as if capture were running. This is recorded on
-            // silent background retries too — that is exactly when the user has no
-            // other signal that speaker audio is missing.
-            SystemAudioStatus.shared.setFailure(error)
-            STTService.shared.activateSystemAudioMode(error: errorMsg)
-            AppLogger.audio.warning("⚠️ System audio capture failed to start — STT falls back to text heuristics")
-        }
-    }
-
     /// Picks speaker capture back up as soon as the user grants Screen Recording.
     ///
     /// Granting the permission happens in System Settings, outside the app, and
@@ -1054,7 +707,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
             .sink { [weak self] _ in
                 self?.restoreUnifiedPanelIfAppropriate()
-                self?.retrySystemAudioIfPermissionGranted()
+                self?.meetingPipeline.retrySpeakerCaptureIfPermissionGranted()
                 // Picks up changes made on the website or another device.
                 Task { @MainActor in await SubscriptionService.shared.refreshIfStale(maxAge: 60); await BasicSyncService.shared.sync() }
             }
@@ -1064,134 +717,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private func restoreUnifiedPanelIfAppropriate() {
         guard settingsWindow?.isVisible != true else { return }
         UnifiedWindowController.shared.setInteractionEnabled(true)
-    }
-
-    private func retrySystemAudioIfPermissionGranted() {
-        guard SystemAudioStatus.shared.state == .permissionRequired else { return }
-        guard SystemAudioStatus.hasScreenRecordingPermission() else { return }
-        guard UserDefaults.standard.bool(forKey: "enableSystemAudio") else { return }
-
-        AppLogger.audio.info("🔓 Screen Recording granted — retrying speaker capture")
-        STTService.shared.clearSystemAudioWarning()
-        SystemAudioStatus.shared.setStarting()
-
-        Task { [weak self] in
-            guard let self else { return }
-            guard STTService.shared.isListening else {
-                SystemAudioStatus.shared.setIdle()
-                return
-            }
-            await self.startSystemAudioCapture(reportFailureToUser: false)
-        }
-    }
-
-    private func handleUnexpectedSystemAudioStop(_ error: Error) {
-        guard systemAudioService?.isCapturing == false else { return }
-
-        systemAudioHealthTask?.cancel()
-        systemAudioHealthTask = nil
-        systemAudioService = nil
-        SystemAudioStatus.shared.setDegraded("The speaker stream stopped unexpectedly")
-        STTService.shared.deactivateSystemAudioMode()
-        STTService.shared.warningMessage = "⚠️ Speaker audio stopped. Meeting Flow is reconnecting."
-        AppLogger.audio.warning("System audio interrupted; scheduling recovery: \(error.localizedDescription, privacy: .public)")
-        scheduleSystemAudioRecovery()
-    }
-
-    /// ScreenCaptureKit does not always call `didStopWithError` when its output
-    /// queue disappears. Poll the last decoded buffer instead of trusting only
-    /// the stream's `isCapturing` flag, then route the failure through the same
-    /// bounded recovery path used for explicit stream errors.
-    private func startSystemAudioHealthMonitoring(for service: SystemAudioCaptureService) {
-        systemAudioHealthTask?.cancel()
-        guard let startedAt = service.captureStartedAt else { return }
-
-        systemAudioHealthTask = Task { [weak self, weak service] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(2))
-                guard !Task.isCancelled,
-                      let self,
-                      let service,
-                      self.systemAudioService === service,
-                      service.isCapturing,
-                      STTService.shared.isListening else {
-                    return
-                }
-
-                if SystemAudioOutputHealth.requiresRecovery(
-                    lastOutputAt: service.lastAudioOutputAt,
-                    startedAt: startedAt,
-                    now: Date()
-                ) {
-                    self.handleStalledSystemAudioOutput(for: service)
-                    return
-                }
-            }
-        }
-    }
-
-    private func handleStalledSystemAudioOutput(for service: SystemAudioCaptureService) {
-        guard systemAudioService === service, service.isCapturing else { return }
-
-        systemAudioHealthTask?.cancel()
-        systemAudioHealthTask = nil
-        systemAudioService = nil
-        service.stopCapture()
-        SystemAudioStatus.shared.setDegraded()
-        STTService.shared.deactivateSystemAudioMode()
-        STTService.shared.warningMessage = "⚠️ Speaker audio paused. Meeting Flow is reconnecting."
-        AppLogger.audio.error("System audio output stalled while SCStream remained active; rebuilding capture")
-        scheduleSystemAudioRecovery()
-    }
-
-    private func scheduleSystemAudioRecovery() {
-        guard STTService.shared.isListening,
-              UserDefaults.standard.bool(forKey: "enableSystemAudio") else {
-            return
-        }
-
-        systemAudioRestartAttempt += 1
-        guard let delay = SystemAudioCaptureRetryPolicy.delaySeconds(forAttempt: systemAudioRestartAttempt) else {
-            STTService.shared.warningMessage = "⚠️ System audio stopped. Toggle System Audio in Settings to retry."
-            AppLogger.audio.error("System audio recovery exhausted after \(SystemAudioCaptureRetryPolicy.maxAttempts) attempts")
-            return
-        }
-
-        systemAudioRestartTask?.cancel()
-        systemAudioRestartTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(delay))
-            guard !Task.isCancelled, let self else { return }
-            guard STTService.shared.isListening,
-                  UserDefaults.standard.bool(forKey: "enableSystemAudio") else {
-                return
-            }
-
-            await self.startSystemAudioCapture(reportFailureToUser: false)
-            if self.systemAudioService?.isCapturing != true {
-                self.scheduleSystemAudioRecovery()
-            }
-        }
-    }
-
-    /// Stop system audio capture.
-    public func stopSystemAudioCapture() {
-        systemAudioRestartTask?.cancel()
-        systemAudioRestartTask = nil
-        systemAudioHealthTask?.cancel()
-        systemAudioHealthTask = nil
-        systemAudioRestartAttempt = 0
-        systemAudioService?.stopCapture()
-        systemAudioService = nil
-        // Ending a meeting is not the same as the user switching speaker capture
-        // off — the preference decides which resting state to show.
-        if UserDefaults.standard.bool(forKey: "enableSystemAudio") {
-            SystemAudioStatus.shared.setIdle()
-        } else {
-            SystemAudioStatus.shared.setDisabled()
-        }
-        // Signal STTService to fall back to text-heuristic labeling.
-        STTService.shared.deactivateSystemAudioMode()
-        AppLogger.audio.info("System audio capture stopped — dual-source mode OFF")
     }
 
     @objc private func fitWindowsToDesktop() {

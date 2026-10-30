@@ -38,7 +38,11 @@ public final class SystemAudioStatus: ObservableObject {
 
     @Published public private(set) var state: State = .idle
 
-    private init() {}
+    private let screenRecordingGranted: @MainActor () -> Bool
+
+    init(screenRecordingGranted: @escaping @MainActor () -> Bool = { SystemAudioStatus.hasScreenRecordingPermission() }) {
+        self.screenRecordingGranted = screenRecordingGranted
+    }
 
     // MARK: - Presentation
 
@@ -92,7 +96,7 @@ public final class SystemAudioStatus: ObservableObject {
     public func setFailure(_ error: Error) {
         if let appError = error as? AppError, case .audioPermissionDenied = appError {
             state = .permissionRequired
-        } else if !Self.hasScreenRecordingPermission() {
+        } else if !screenRecordingGranted() {
             // ScreenCaptureKit surfaces a missing TCC grant through several
             // different error domains; the preflight is the reliable signal.
             state = .permissionRequired

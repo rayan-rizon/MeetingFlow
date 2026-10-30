@@ -1487,7 +1487,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         }
         if StopMeetingConfirmation.shared.request() {
             ShortcutFeedback.shared.show("Meeting ended", systemImage: "stop.circle.fill")
-            (NSApp.delegate as? AppDelegate)?.finishMeeting()
+            (NSApp.delegate as? AppDelegate)?.meetingPipeline.finish()
             return
         }
         // The question is drawn in the overlay, so it has to be on screen.
@@ -1779,7 +1779,7 @@ enum OverlayWindowLayout {
     /// visible — a report included, since it renders inside `OverlayView`.
     ///
     /// Expanding on `hasReport` alone is what produced the invisible window: stop
-    /// the meeting and the report publisher and `stopAudioPipeline`'s hide request
+    /// the meeting and the report publisher and `MeetingPipeline.stop`'s hide request
     /// both land on the main run loop, so the hide could win. SwiftUI then drew
     /// only the 56pt bar while the panel stayed 640pt tall, and every click in the
     /// transparent remainder was swallowed instead of reaching the app below.

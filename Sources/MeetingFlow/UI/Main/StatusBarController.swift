@@ -142,13 +142,13 @@ public final class StatusBarController {
             // Same path as the control bar: capture the session and publish the
             // report, then stop capture. This used to tear down the pipeline
             // directly and threw the whole session away.
-            appDelegate.finishMeeting()
+            appDelegate.meetingPipeline.finish()
             updateInterviewState(false)
         } else {
             // Start asynchronously and update the menu only after every required
             // capture source passes preflight.
             Task { @MainActor in
-                let started = await appDelegate.startAudioPipeline()
+                let started = await appDelegate.meetingPipeline.start()
                 self.updateInterviewState(started)
             }
         }

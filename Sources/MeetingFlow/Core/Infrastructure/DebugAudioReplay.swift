@@ -117,7 +117,7 @@ final class DebugAudioReplay {
                 AppLogger.stt.notice("🧪 replay mic noise floor rms=\(micFloor, privacy: .public)")
             }
             if startMeeting, let delegate = NSApp.delegate as? AppDelegate {
-                guard await delegate.startAudioPipeline() else { return }
+                guard await delegate.meetingPipeline.start() else { return }
             }
             await self.stream(mic: mic, sys: sys)
         }

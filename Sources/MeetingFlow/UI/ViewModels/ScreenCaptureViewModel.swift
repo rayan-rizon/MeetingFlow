@@ -114,7 +114,7 @@ public final class ScreenCaptureViewModel: ObservableObject {
     public let scrollRequests = PassthroughSubject<Int, Never>()
 
     /// Every capture analysed during the current meeting, oldest first, for the
-    /// session report. Cleared when the meeting ends — `finishMeeting()` reads
+    /// session report. Cleared when the meeting ends — `MeetingPipeline.finish()` reads
     /// it before tearing the pipeline down.
     @Published public private(set) var sessionCaptures: [ReportCapture] = []
 
@@ -763,7 +763,7 @@ public final class ScreenCaptureViewModel: ObservableObject {
         isTypingMode = false
         lastSource = nil
         // Captures are session-scoped and hold screen content, so they go with
-        // the rest of the sensitive state. `finishMeeting()` snapshots them into
+        // the rest of the sensitive state. `MeetingPipeline.finish()` snapshots them into
         // the report before it stops the pipeline, which is what triggers this.
         sessionCaptures = []
         ConversationContextManager.shared.screenContext = ""

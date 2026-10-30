@@ -305,7 +305,7 @@ public final class STTService: ObservableObject {
 
     // MARK: - System Audio Mode Control
 
-    /// Called by AppDelegate after SystemAudioCaptureService successfully starts (or fails).
+    /// Called by MeetingPipeline after SystemAudioCaptureService successfully starts (or fails).
     /// Clears a speaker-capture warning once the underlying problem is resolved.
     public func clearSystemAudioWarning() {
         guard warningMessage != nil else { return }
@@ -368,7 +368,7 @@ public final class STTService: ObservableObject {
         scheduleStreamingReconnect()
     }
 
-    /// Called by AppDelegate when SystemAudioCaptureService stops.
+    /// Called by MeetingPipeline when SystemAudioCaptureService stops.
     public func deactivateSystemAudioMode() {
         guard isSystemAudioServiceRunning else { return }
         isSystemAudioServiceRunning = false

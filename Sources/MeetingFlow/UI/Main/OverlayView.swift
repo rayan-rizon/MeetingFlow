@@ -863,7 +863,7 @@ struct OverlayView: View {
         }
 
         Task { @MainActor in
-            await (NSApp.delegate as? AppDelegate)?.startSystemAudioCapture()
+            await (NSApp.delegate as? AppDelegate)?.meetingPipeline.startSpeakerCapture()
         }
     }
 
