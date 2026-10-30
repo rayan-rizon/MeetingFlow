@@ -78,12 +78,18 @@ public final class ConversationContextManager: ObservableObject {
     nonisolated static let continuationWindow: TimeInterval = 1.5
     nonisolated static let continuationCommitGap: TimeInterval = 4
     /// Soniox's speaker label is unreliable sentence to sentence: Google
-    /// Translate reading "What's your name? And where are you from?" came back
-    /// as two voices about half the time, so the second question was answered
-    /// on its own. A question that follows a question this closely, on the
-    /// provider's clock, joins it whatever its label. A reply ("Yes.") from
-    /// another voice still stands alone.
+    /// Translate reading "What's your name? What's your plan for tomorrow? I
+    /// think you should quit this as soon as possible." came back as two voices,
+    /// and the statement was answered on its own. A sentence that follows this
+    /// closely, on the provider's clock, is the same breath and joins whatever
+    /// its label or shape. A short reply ("Yes, sure.") from another voice
+    /// still stands alone.
     nonisolated static let voiceChangeJoinPause: TimeInterval = 1.0
+    nonisolated static let voiceChangeReplyWords = 3
+    /// The same speech committed a second time — a lane replaying audio it
+    /// had already transcribed, or the room's echo filed as the speaker — is
+    /// dropped rather than answered again.
+    nonisolated static let repeatedCaptureWindow: TimeInterval = 15
     /// Keeps one long monologue from becoming a single unreadable bubble.
     nonisolated static let continuationWordLimit = 120
     /// The human turn added last and when. Not `history.last`: history is in
@@ -101,10 +107,24 @@ public final class ConversationContextManager: ObservableObject {
     private var voiceNumbers: [String: Int] = [:]
 
     /// Returns the turn as stored: the incoming one, or the earlier turn it
-    /// continued, which is what the AI should answer.
+    /// continued, which is what the AI should answer. A dropped duplicate
+    /// comes back as passed in and is not in `history`.
     @discardableResult
     public func addTurn(_ incoming: ConversationTurn, now: Date = Date()) -> ConversationTurn {
         var turn = incoming
+        // Before the continuation check, which would join the repeat onto the
+        // line it repeats. Asked again after someone answered, it is a new turn.
+        if turn.speaker == .interviewer,
+           history.contains(where: { earlier in
+               earlier.speaker == .interviewer
+                   && abs(earlier.timestamp.timeIntervalSince(turn.timestamp)) <= Self.repeatedCaptureWindow
+                   && !history.contains { $0.speaker == .candidate
+                       && $0.timestamp > earlier.timestamp && $0.timestamp < turn.timestamp }
+                   && Self.isRepeatedCapture(earlier.text, turn.text)
+           }) {
+            AppLogger.ai.info("Context: dropped a repeat of the speaker's last line")
+            return turn
+        }
         assignVoiceNumber(to: &turn)
         if let last = lastHumanTurn[turn.speaker],
            let index = history.lastIndex(where: { $0.id == last.id }),
@@ -134,7 +154,6 @@ public final class ConversationContextManager: ObservableObject {
             insertChronologically(replacement)
             stored = replacement
         case .drop:
-            AppLogger.ai.info("Context: dropped cross-speaker duplicate turn")
             return turn
         }
         if stored.speaker == .candidate || stored.speaker == .interviewer {
@@ -463,6 +482,7 @@ public final class ConversationContextManager: ObservableObject {
 
         let existing = history[index]
         if existing.speaker == .interviewer && turn.speaker == .candidate {
+            AppLogger.ai.info("Context: dropped cross-speaker duplicate turn")
             return .drop
         }
 
@@ -535,8 +555,7 @@ public final class ConversationContextManager: ObservableObject {
         else { return nil }
         if previous.speakerIdentityID != incoming.speakerIdentityID {
             guard let pause = incoming.pauseBefore, pause <= voiceChangeJoinPause,
-                  QuestionClassifier.shared.analyze(previous.text).intent == .question,
-                  QuestionClassifier.shared.analyze(incoming.text).intent == .question else { return nil }
+                  !isShortReply(incoming.text) else { return nil }
         }
         if let pause = incoming.pauseBefore {
             guard pause <= continuationPause else { return nil }
@@ -616,6 +635,26 @@ public final class ConversationContextManager: ObservableObject {
         let longer = left.count <= right.count ? right : left
         guard shorter.count >= 3 else { return false }
         return Double(shorter.intersection(longer).count) / Double(shorter.count) >= 0.60
+    }
+
+    /// "Yes, sure." from another voice answers the line before it; it does
+    /// not continue it.
+    nonisolated static func isShortReply(_ text: String) -> Bool {
+        SpokenWordCount.count(text) <= voiceChangeReplyWords
+            && QuestionClassifier.shared.analyze(text).intent != .question
+    }
+
+    /// A new line that is, in order, almost wholly inside an earlier one: the
+    /// same audio transcribed twice, not a new sentence. "What's your plan for
+    /// next week?" after "…for tomorrow?" keeps only 5 of 7 words in order and
+    /// stands; so does a line that repeats an earlier one and goes on.
+    static func isRepeatedCapture(_ existing: String, _ incoming: String) -> Bool {
+        let earlier = tokenSequence(from: existing)
+        let repeated = tokenSequence(from: incoming)
+        guard repeated.count >= 4,
+              !polarityDiffers(existing, incoming),
+              !addsNewFigure(existing, incoming) else { return false }
+        return Double(longestCommonSubsequence(earlier, repeated)) / Double(repeated.count) >= 0.85
     }
 
     // MARK: - Mic bleed
@@ -728,7 +767,11 @@ public final class ConversationContextManager: ObservableObject {
         let left = tokenSequence(from: lhs)
         let right = tokenSequence(from: rhs)
         guard !left.isEmpty, !right.isEmpty else { return 0 }
+        return Double(longestCommonSubsequence(left, right)) / Double(max(left.count, right.count))
+    }
 
+    private static func longestCommonSubsequence(_ left: [String], _ right: [String]) -> Int {
+        guard !left.isEmpty, !right.isEmpty else { return 0 }
         var previous = [Int](repeating: 0, count: right.count + 1)
         var current = previous
         for i in 1...left.count {
@@ -739,7 +782,7 @@ public final class ConversationContextManager: ObservableObject {
             }
             swap(&previous, &current)
         }
-        return Double(previous[right.count]) / Double(max(left.count, right.count))
+        return previous[right.count]
     }
 
     private static func tokenSequence(from text: String) -> [String] {

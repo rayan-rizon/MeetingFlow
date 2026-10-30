@@ -198,6 +198,7 @@ public sealed class ConversationContextManager
     /// <summary>
     /// Returns the turn as stored: <paramref name="turn"/>, or the earlier turn
     /// it continued (same id as that turn), which is what the AI should answer.
+    /// A dropped repeat comes back as passed in and is not in the history.
     /// </summary>
     public ConversationTurn AddTurn(ConversationTurn turn, DateTime? now = null)
     {
@@ -205,6 +206,18 @@ public sealed class ConversationContextManager
         ConversationTurn stored = turn;
         lock (_lock)
         {
+            // Before the continuation check, which would join the repeat onto
+            // the line it repeats. Asked again after someone answered, it is a new turn.
+            if (turn.Speaker == "interviewer" && _history.Any(t => t.Speaker == "interviewer"
+                    && Math.Abs((t.Timestamp - turn.Timestamp).TotalSeconds) <= TurnContinuationPolicy.RepeatedCaptureWindow
+                    && !_history.Any(c => c.Speaker == "candidate" && c.Timestamp > t.Timestamp && c.Timestamp < turn.Timestamp)
+                    && IsRepeatedCapture(t.Text, turn.Text)))
+            {
+                AppLogger.Core.Info("Context: dropped a repeat of the speaker's last line");
+                var droppedId = turn.Id;
+                EventBus.DispatchUI(() => TurnDropped?.Invoke(droppedId));
+                return turn;
+            }
             if (turn.SpeakerIdentityId is { } voice) {
                 if (!_voiceNumbers.ContainsKey(voice)) _voiceNumbers[voice] = _voiceNumbers.Values.DefaultIfEmpty().Max() + 1;
                 turn.VoiceNumber = _voiceNumbers[voice];
@@ -287,7 +300,8 @@ public sealed class ConversationContextManager
         // follows a question this closely joins it whatever its label.
         if (previous.SpeakerIdentityId != incoming.SpeakerIdentityId
             && !TurnContinuationPolicy.JoinsAcrossVoices(
-                incoming.PauseBefore, previous.UtteranceIntent == "question", incoming.UtteranceIntent == "question"))
+                incoming.PauseBefore,
+                TurnContinuationPolicy.IsShortReply(SpokenText.WordCount(incoming.Text), incoming.UtteranceIntent == "question")))
             return null;
         var addition = incoming.Text.Trim();
         if (addition.Length == 0
@@ -318,6 +332,13 @@ public sealed class ConversationContextManager
     /// transcript folds the incoming line into the earlier bubble.
     /// </summary>
     public event Action<Guid, Guid, string>? TurnContinued;
+
+    /// <summary>A repeat of the speaker's last line was dropped (its id); the transcript removes its bubble.</summary>
+    public event Action<Guid>? TurnDropped;
+
+    private static bool IsRepeatedCapture(string existing, string incoming)
+        => !PolarityDiffers(existing, incoming) && !AddsNewFigure(existing, incoming)
+            && TurnContinuationPolicy.IsRepeatedCapture(NormalizedTokenSequence(existing), NormalizedTokenSequence(incoming));
 
     public (Guid Id, DateTime AddedAt)? ContinuableTurn(string speaker)
     {

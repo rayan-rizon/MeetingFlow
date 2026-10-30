@@ -239,6 +239,12 @@ public final class STTService: ObservableObject {
         lastSystemAudioEnergyTime.map { $0 > date.addingTimeInterval(0.1) } ?? false
     }
 
+    /// Sound on the speaker's lane in the last chunk or so: they are talking
+    /// right now, whether or not words have come back yet.
+    public func speakerSounding(now: Date = Date()) -> Bool {
+        lastSystemAudioEnergyTime.map { now.timeIntervalSince($0) <= 0.5 } ?? false
+    }
+
     nonisolated static func micTurnOverlappedSpeaker(turnStartedAt: Date?, overlapAt: Date?) -> Bool {
         guard let turnStartedAt, let overlapAt else { return false }
         return overlapAt >= turnStartedAt.addingTimeInterval(-AppConfig.audioChunkDuration)

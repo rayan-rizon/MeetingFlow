@@ -72,12 +72,31 @@ public sealed class TurnContinuationPolicyTests
         Assert.Equal(expected, TurnContinuationPolicy.JoinedText(earlier, addition));
 
     [Fact]
-    public void FollowUpQuestionJoinsAcrossAVoiceFlipButAReplyDoesNot()
+    public void NextSentenceJoinsAcrossAVoiceFlipButAReplyDoesNot()
     {
-        Assert.True(TurnContinuationPolicy.JoinsAcrossVoices(0.66, true, true));
-        Assert.False(TurnContinuationPolicy.JoinsAcrossVoices(1.3, true, true));
-        Assert.False(TurnContinuationPolicy.JoinsAcrossVoices(null, true, true));
-        Assert.False(TurnContinuationPolicy.JoinsAcrossVoices(0.3, true, false));
+        // "I think you should quit this as soon as possible." after the questions, 0.48s later.
+        Assert.True(TurnContinuationPolicy.JoinsAcrossVoices(0.48, TurnContinuationPolicy.IsShortReply(10, false)));
+        Assert.True(TurnContinuationPolicy.JoinsAcrossVoices(0.66, TurnContinuationPolicy.IsShortReply(5, true)));
+        Assert.False(TurnContinuationPolicy.JoinsAcrossVoices(1.3, false));
+        Assert.False(TurnContinuationPolicy.JoinsAcrossVoices(null, false));
+        Assert.False(TurnContinuationPolicy.JoinsAcrossVoices(0.3, TurnContinuationPolicy.IsShortReply(3, false)));
+    }
+
+    private static string[] Words(string text) =>
+        text.ToLowerInvariant().Split(text.Where(c => !char.IsLetterOrDigit(c)).Distinct().ToArray(),
+            StringSplitOptions.RemoveEmptyEntries);
+
+    [Fact]
+    public void TheSameSpeechCapturedTwiceIsARepeat()
+    {
+        var full = Words("What's your name? What's your plan for tomorrow? I think you should quit this as soon as possible.");
+        Assert.True(TurnContinuationPolicy.IsRepeatedCapture(full,
+            Words("What's your plan for tomorrow? I think you quit this as soon as possible.")));
+        // Repeating an earlier line and going on adds words: it stands.
+        Assert.False(TurnContinuationPolicy.IsRepeatedCapture(Words("What's your plan for tomorrow?"), full));
+        Assert.False(TurnContinuationPolicy.IsRepeatedCapture(
+            Words("What's your plan for tomorrow?"), Words("What's your plan for next week?")));
+        Assert.False(TurnContinuationPolicy.IsRepeatedCapture(Words("Why?"), Words("Why?")));
     }
 
     [Fact]
@@ -88,6 +107,9 @@ public sealed class TurnContinuationPolicyTests
         Assert.Equal(TurnContinuationPolicy.Hold.Wait, TurnContinuationPolicy.HoldDecision(true, true, 2.5));
         Assert.Equal(TurnContinuationPolicy.Hold.Answer, TurnContinuationPolicy.HoldDecision(false, true, TurnContinuationPolicy.HoldWordsDeadline));
         Assert.Equal(TurnContinuationPolicy.Hold.Answer, TurnContinuationPolicy.HoldDecision(true, false, TurnContinuationPolicy.HoldLimit));
+        // Sound still going: the next sentence's words come back late.
+        Assert.Equal(TurnContinuationPolicy.Hold.Wait, TurnContinuationPolicy.HoldDecision(false, true, 1.5, soundingNow: true));
+        Assert.Equal(TurnContinuationPolicy.Hold.Answer, TurnContinuationPolicy.HoldDecision(false, true, TurnContinuationPolicy.HoldSoundDeadline, soundingNow: true));
     }
 
     [Fact]

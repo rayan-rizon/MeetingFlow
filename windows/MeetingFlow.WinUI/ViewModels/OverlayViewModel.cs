@@ -218,6 +218,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnSpeakerLabelChanged += HandleSpeakerLabel;
         EventBus.Shared.OnPartialTranscription += HandlePartialTranscription;
         ConversationContextManager.Shared.TurnContinued += HandleTurnContinued;
+        ConversationContextManager.Shared.TurnDropped += HandleTurnDropped;
         EventBus.Shared.OnTranscriptionState += HandleTranscriptionState;
         EventBus.Shared.OnResponseStreamText += HandleResponseStreamText;
         EventBus.Shared.OnResponseComplete += HandleResponseComplete;
@@ -2275,9 +2276,27 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             TranscriptItems.Remove(duplicate);
     }
 
+    /// <summary>Repeats of the speaker's last line, dropped from the history; whichever of the
+    /// event and the transcription arrives first, no bubble stays for them.</summary>
+    private readonly HashSet<Guid> _droppedTurns = new();
+
+    private void HandleTurnDropped(Guid turnId)
+    {
+        _droppedTurns.Add(turnId);
+        if (TranscriptItems.FirstOrDefault(x => x.TurnId == turnId) is { } repeat)
+            TranscriptItems.Remove(repeat);
+    }
+
     private void HandleTranscription(TranscriptionEvent evt)
     {
         MarkSpeechActivity();
+        if (evt.TurnId is { } dropped && _droppedTurns.Contains(dropped))
+        {
+            if (evt.Speaker == SpeakerLabel.Interviewer) _speakerPresence.Commit(evt.Text, evt.AudioStartedAt);
+            else _candidatePresence.Commit(evt.Text, evt.AudioStartedAt);
+            PublishTranscriptPresence();
+            return;
+        }
         if (evt.TurnId is { } incoming && _mergedInto.TryGetValue(incoming, out var continuedId)
             && TranscriptItems.FirstOrDefault(x => x.TurnId == continuedId) is { } merged)
         {
@@ -2858,6 +2877,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnSpeakerLabelChanged -= HandleSpeakerLabel;
         EventBus.Shared.OnPartialTranscription -= HandlePartialTranscription;
         ConversationContextManager.Shared.TurnContinued -= HandleTurnContinued;
+        ConversationContextManager.Shared.TurnDropped -= HandleTurnDropped;
         EventBus.Shared.OnTranscriptionState -= HandleTranscriptionState;
         EventBus.Shared.OnResponseStreamText -= HandleResponseStreamText;
         EventBus.Shared.OnResponseComplete -= HandleResponseComplete;

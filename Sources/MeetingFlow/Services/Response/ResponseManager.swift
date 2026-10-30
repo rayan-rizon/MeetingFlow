@@ -221,6 +221,9 @@ public final class ResponseManager: ObservableObject {
                 // A fragment that continues the previous turn is answered as
                 // the whole utterance, replacing the answer to its first half.
                 let stored = self.context.addTurn(turn)
+                // A repeat of the speaker's last line was dropped: its answer
+                // is already on screen.
+                guard self.context.history.contains(where: { $0.id == stored.id }) else { return }
                 Task {
                     await PrefetchManager.shared.invalidateCurrentSuggestions()
                     // generateResponse guards against non-interviewer turns internally;
@@ -974,7 +977,9 @@ public final class ResponseManager: ObservableObject {
             return
         }
         skippedReplyNotice = nil
-        if !explicitlyRequested, !continuesAnsweredTurn, turn.transcriptSource == .systemAudio,
+        // A continuation holds too: "…plan for tomorrow?" joined the first
+        // question while "I think you should quit…" was already being spoken.
+        if !explicitlyRequested, turn.transcriptSource == .systemAudio,
            await holdWhileSpeakerContinues(turn, committedAt: committedAt) {
             return
         }
@@ -2962,8 +2967,11 @@ public final class ResponseManager: ObservableObject {
     /// sentence to start. Returns true when the turn was continued (its answer
     /// now belongs to the longer turn) or the generation was superseded.
     nonisolated static let continuationGrace: TimeInterval = 0.6
-    /// Sound without words by then is not speech (music, a cough).
+    /// Sound that stopped without words by then is not speech (a cough).
     nonisolated static let continuationWordsDeadline: TimeInterval = 1.2
+    /// Sound still going: Soniox returned the next sentence's first words
+    /// 1.5s after the commit, and the half question was answered meanwhile.
+    nonisolated static let continuationSoundDeadline: TimeInterval = 2.5
     nonisolated static let continuationHoldLimit: TimeInterval = 4
 
     private func holdWhileSpeakerContinues(_ turn: ConversationTurn, committedAt: Date) async -> Bool {
@@ -2978,12 +2986,13 @@ public final class ResponseManager: ObservableObject {
             }
             let words = stt.speakerHasNewWords
             let sound = stt.speakerSoundedAfter(committedAt)
+            let sounding = sound && stt.speakerSounding()
             if (words || sound), !loggedHold {
                 loggedHold = true
                 AppLogger.ai.info("Answer held: the speaker is still talking")
             }
             switch Self.continuationHoldDecision(
-                newWords: words, soundSinceCommit: sound,
+                newWords: words, soundSinceCommit: sound, soundingNow: sounding,
                 elapsed: Date().timeIntervalSince(committedAt)
             ) {
             case .wait: break
@@ -3001,12 +3010,14 @@ public final class ResponseManager: ObservableObject {
     nonisolated static func continuationHoldDecision(
         newWords: Bool,
         soundSinceCommit: Bool,
+        soundingNow: Bool = false,
         elapsed: TimeInterval
     ) -> ContinuationHold {
         if elapsed >= continuationHoldLimit { return .answer }
         // Words on the lane: the next sentence is coming. It joins this turn,
         // or commits as one of its own (and the words clear).
         if newWords { return .wait }
+        if soundingNow, elapsed < continuationSoundDeadline { return .wait }
         if soundSinceCommit { return elapsed < continuationWordsDeadline ? .wait : .answer }
         return elapsed < continuationGrace ? .wait : .answer
     }

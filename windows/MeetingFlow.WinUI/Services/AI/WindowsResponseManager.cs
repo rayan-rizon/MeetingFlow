@@ -442,6 +442,8 @@ internal sealed partial class WindowsResponseManager : IDisposable
             Source = evt.Source,
             PauseBefore = evt.PauseBefore,
         });
+        // A repeat of the speaker's last line was dropped: its answer is already on screen.
+        if (!ConversationContextManager.Shared.History.Any(t => t.Id == stored.Id)) return;
         bool continued = stored.Id != turnId;
         string text = continued ? stored.Text : evt.Text;
         if (continued)
@@ -486,6 +488,10 @@ internal sealed partial class WindowsResponseManager : IDisposable
             if (_heldTurnId == stored.Id) _heldTurnId = null;
             AppLogger.AI.Info("Turn routed answer by=continuation");
             EventBus.Shared.PublishReplyRoutingNotice(null);
+            // A continuation holds too: "…plan for tomorrow?" joined the first
+            // question while "I think you should quit…" was already being spoken.
+            if (evt.Source == TranscriptSource.SystemAudio && await HoldWhileSpeakerContinuesAsync(stored.Id, text, committedAt))
+                return;
             await GenerateResponseAsync(text, category, evt.DetectedLanguage,
                 analysis ?? new TurnAnalysis(UtteranceIntent.Question, category), stored.Id);
             return;
@@ -568,12 +574,13 @@ internal sealed partial class WindowsResponseManager : IDisposable
             }
             bool words = SpeakerLaneActivity.HasNewWords;
             bool sound = SpeakerLaneActivity.SoundedAfter(committedAt);
+            bool sounding = sound && SpeakerLaneActivity.Sounding(DateTime.UtcNow);
             if ((words || sound) && !logged)
             {
                 logged = true;
                 AppLogger.AI.Info("Answer held: the speaker is still talking");
             }
-            if (TurnContinuationPolicy.HoldDecision(words, sound, (DateTime.UtcNow - committedAt).TotalSeconds)
+            if (TurnContinuationPolicy.HoldDecision(words, sound, (DateTime.UtcNow - committedAt).TotalSeconds, sounding)
                 == TurnContinuationPolicy.Hold.Answer)
             {
                 if (_heldTurnId == turnId) _heldTurnId = null;

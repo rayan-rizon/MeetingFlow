@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace MeetingFlow.WinUI.Services;
@@ -24,23 +25,57 @@ internal static class TurnContinuationPolicy
     // Keeps one long monologue from becoming a single unreadable bubble.
     internal const int MaxWords = 120;
 
-    // macOS voiceChangeJoinPause: Google Translate reading "What's your name? And
-    // where are you from?" came back as two Soniox voices about half the time.
+    // macOS voiceChangeJoinPause: Google Translate reading "What's your name?
+    // What's your plan for tomorrow? I think you should quit this as soon as
+    // possible." came back as two Soniox voices, and the statement was answered
+    // on its own.
     internal const double MaxVoiceChangePause = 1.0;
+    internal const int VoiceChangeReplyWords = 3;
 
     /// <summary>
     /// A turn labelled with another voice still continues the previous one when
-    /// both are questions and the provider measured a short pause. A reply
-    /// ("Yes.") from another voice stands alone.
+    /// the provider measured a short pause: the same breath, whatever its shape.
+    /// A short reply ("Yes, sure.") from another voice stands alone.
     /// </summary>
-    internal static bool JoinsAcrossVoices(double? providerPause, bool previousIsQuestion, bool incomingIsQuestion)
-        => providerPause is { } pause && pause <= MaxVoiceChangePause && previousIsQuestion && incomingIsQuestion;
+    internal static bool JoinsAcrossVoices(double? providerPause, bool incomingIsShortReply)
+        => providerPause is { } pause && pause <= MaxVoiceChangePause && !incomingIsShortReply;
+
+    internal static bool IsShortReply(int words, bool isQuestion) => words <= VoiceChangeReplyWords && !isQuestion;
+
+    // macOS repeatedCaptureWindow.
+    internal const double RepeatedCaptureWindow = 15;
+
+    /// <summary>
+    /// macOS <c>isRepeatedCapture</c>: a new line that is, in order, almost wholly
+    /// inside an earlier one is the same audio transcribed twice (a lane replaying
+    /// audio, the room's echo filed as the speaker), not a new sentence. A line
+    /// that repeats an earlier one and goes on stands. Token sequences, lowercased.
+    /// </summary>
+    internal static bool IsRepeatedCapture(IReadOnlyList<string> earlier, IReadOnlyList<string> repeated)
+        => repeated.Count >= 4 && (double)LongestCommonSubsequence(earlier, repeated) / repeated.Count >= 0.85;
+
+    internal static int LongestCommonSubsequence(IReadOnlyList<string> left, IReadOnlyList<string> right)
+    {
+        if (left.Count == 0 || right.Count == 0) return 0;
+        var previous = new int[right.Count + 1];
+        var current = new int[right.Count + 1];
+        for (int i = 1; i <= left.Count; i++)
+        {
+            for (int j = 1; j <= right.Count; j++)
+                current[j] = left[i - 1] == right[j - 1] ? previous[j - 1] + 1 : Math.Max(previous[j], current[j - 1]);
+            (previous, current) = (current, previous);
+        }
+        return previous[right.Count];
+    }
 
     internal enum Hold { Wait, Answer }
 
     // macOS continuationGrace / continuationWordsDeadline / continuationHoldLimit.
     internal const double HoldGrace = 0.6;
     internal const double HoldWordsDeadline = 1.2;
+    // macOS continuationSoundDeadline: Soniox returned the next sentence's first
+    // words 1.5s after the commit while the sound was still going.
+    internal const double HoldSoundDeadline = 2.5;
     internal const double HoldLimit = 4;
 
     /// <summary>
@@ -48,10 +83,11 @@ internal static class TurnContinuationPolicy
     /// continuationHoldDecision). Answering the first half at once paid for an
     /// answer that the second half replaced a second later.
     /// </summary>
-    internal static Hold HoldDecision(bool newWords, bool soundSinceCommit, double elapsed)
+    internal static Hold HoldDecision(bool newWords, bool soundSinceCommit, double elapsed, bool soundingNow = false)
     {
         if (elapsed >= HoldLimit) return Hold.Answer;
         if (newWords) return Hold.Wait;
+        if (soundingNow && elapsed < HoldSoundDeadline) return Hold.Wait;
         if (soundSinceCommit) return elapsed < HoldWordsDeadline ? Hold.Wait : Hold.Answer;
         return elapsed < HoldGrace ? Hold.Wait : Hold.Answer;
     }

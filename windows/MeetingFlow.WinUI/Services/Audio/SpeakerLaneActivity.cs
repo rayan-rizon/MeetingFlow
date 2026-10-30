@@ -24,6 +24,10 @@ internal static class SpeakerLaneActivity
     public static bool SoundedAfter(DateTime time)
         => new DateTime(Interlocked.Read(ref _lastSoundTicks), DateTimeKind.Utc) > time.AddSeconds(0.1);
 
+    /// <summary>Sound on the speaker's lane in the last chunk or so: they are talking now.</summary>
+    public static bool Sounding(DateTime now)
+        => (now - new DateTime(Interlocked.Read(ref _lastSoundTicks), DateTimeKind.Utc)).TotalSeconds <= 0.5;
+
     public static void Reset()
     {
         Interlocked.Exchange(ref _lastSoundTicks, 0);
