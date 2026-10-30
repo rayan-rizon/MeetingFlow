@@ -15402,6 +15402,20 @@ public func isRolePlay(text: String) -> Bool {
 })
 }
 /**
+ * Whether a question means the same thing in every meeting, so its answer can
+ * be reused. A cached answer has no conversation behind it: "What do you
+ * think?" once replayed a billing migration answer into a hiring discussion.
+ * A wrong "no" only costs one fresh answer, so anything unclear is a "no".
+ */
+public func isSelfContainedQuestion(text: String, language: String) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_is_self_contained_question(
+        FfiConverterString.lower(text),
+        FfiConverterString.lower(language),$0
+    )
+})
+}
+/**
  * Whether a key is "stale" relative to the current profile hash — i.e. the key
  * has the expected 4-component scoped shape and its last component differs from
  * `current_hash`. Mirrors `invalidateStaleProfileEntries`'s per-key predicate
@@ -16552,6 +16566,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_is_role_play() != 1771) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_is_self_contained_question() != 40343) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_is_stale_profile_key() != 41532) {

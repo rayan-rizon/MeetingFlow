@@ -20,6 +20,7 @@
 //! all time-dependent operations take an explicit `now` (epoch seconds, `i64`).
 //! Entry timestamps (`created_at`, `last_accessed_at`) are likewise `i64`.
 
+use crate::response_text_processor::is_ambiguous_follow_up_question;
 use crate::config::AppConfig;
 use std::collections::HashMap;
 
@@ -308,6 +309,50 @@ impl Default for ResponseMemoryCache {
     }
 }
 
+/// Words that point at the conversation rather than a topic.
+const CONTEXT_WORDS: &[&str] = &[
+    "that", "this", "these", "those", "it", "its", "they", "them", "their", "he", "she", "him",
+    "her", "there", "then", "we", "our", "us", "i", "my", "earlier", "before", "previous",
+    "previously", "last", "again", "already", "just", "now", "today", "tomorrow", "yesterday",
+    "next", "current", "latest", "recent", "else", "other", "another", "same",
+];
+/// Phrases whose answer is a reaction to what was just said.
+const CONTEXT_PHRASES: &[&str] = &[
+    "what do you think",
+    "do you agree",
+    "your thoughts",
+    "what about",
+    "how about",
+    "and you",
+    "why not",
+    "how so",
+];
+/// Too few words to carry their own topic ("Why is that?", "Go on.").
+const MINIMUM_SELF_CONTAINED_WORDS: usize = 4;
+
+/// Whether a question means the same thing in every meeting, so its answer can
+/// be reused. A cached answer has no conversation behind it: "What do you
+/// think?" once replayed a billing migration answer into a hiring discussion.
+/// A wrong "no" only costs one fresh answer, so anything unclear is a "no".
+#[uniffi::export]
+pub fn is_self_contained_question(text: &str, language: &str) -> bool {
+    if language != "en" {
+        return false;
+    }
+    let lowered = text.to_lowercase();
+    if CONTEXT_PHRASES.iter().any(|phrase| lowered.contains(phrase))
+        || is_ambiguous_follow_up_question(text.to_string())
+    {
+        return false;
+    }
+    let words: Vec<&str> = lowered
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect();
+    words.len() >= MINIMUM_SELF_CONTAINED_WORDS
+        && !words.iter().any(|word| CONTEXT_WORDS.contains(word))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -333,6 +378,31 @@ mod tests {
             last_accessed_at: accessed,
             token_count: (answer.len() / 4) as i32,
         }
+    }
+
+    #[test]
+    fn only_a_question_that_stands_alone_is_reusable() {
+        for question in [
+            "Tell me about yourself.",
+            "What is 17% of 2,340?",
+            "What is the difference between TCP and UDP?",
+        ] {
+            assert!(is_self_contained_question(question, "en"), "{question}");
+        }
+        for question in [
+            "What do you think?",
+            "What do you think about pricing?",
+            "Could you elaborate on that?",
+            "Why is that?",
+            "Go on.",
+            "What does this slide show?",
+            "How do we migrate the billing database?",
+            "What did I just ask you?",
+            "And what about the other option?",
+        ] {
+            assert!(!is_self_contained_question(question, "en"), "{question}");
+        }
+        assert!(!is_self_contained_question("Tell me about yourself.", "bn"));
     }
 
     #[test]
