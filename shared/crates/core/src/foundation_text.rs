@@ -49,6 +49,13 @@ pub fn trim_punctuation(text: &str) -> &str {
     text.trim_matches(is_punctuation)
 }
 
+/// `text` without leading and trailing whitespace, like Swift's
+/// `trimmingCharacters(in: .whitespacesAndNewlines)`. Foundation's set is
+/// Rust's White_Space plus the zero-width space.
+pub fn trim_whitespace(text: &str) -> &str {
+    text.trim_matches(|c: char| c.is_whitespace() || c == '\u{200B}')
+}
+
 // Generated from Foundation on macOS: scalars where `CharacterSet.alphanumerics`
 // and Rust's `char::is_alphanumeric` disagree. ADD = Foundation only,
 // REMOVE = Rust only. Regenerate if the Unicode version moves either side.

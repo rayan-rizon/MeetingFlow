@@ -35,3 +35,9 @@ test.
 
 **Attribution hold** — a mic turn's commit waiting for the speaker lane to
 catch up before deciding whose it is (`shouldDeferCandidateAttribution`).
+
+**Refinement** — what happens to a generated answer before it is shown: the
+first *gate* it fails spends the turn's one quality retry, then a final verdict
+delivers or withholds it (`response_refinement.rs`, `ResponseRefinement`).
+
+**Withheld answer** — an answer that fails the final verdict and is never shown.

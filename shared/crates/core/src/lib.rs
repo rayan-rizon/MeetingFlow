@@ -51,6 +51,7 @@ pub mod response_alternatives;
 pub mod response_analyzer;
 pub mod response_cache;
 pub mod response_quality;
+pub mod response_refinement;
 pub mod response_relevance;
 pub mod response_retry;
 pub mod response_sanitizer;

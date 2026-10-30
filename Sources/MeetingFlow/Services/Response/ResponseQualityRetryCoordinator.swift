@@ -12,6 +12,7 @@ struct ResponseQualityRetryRequest {
     let forcePlainLanguage: Bool
     let forceTextCleanup: Bool
     let forceContinuation: Bool
+    let forceFactAccuracy: Bool
 }
 
 @MainActor
@@ -78,7 +79,8 @@ struct ResponseQualityRetryCoordinator {
                 forceRelevance: request.forceRelevance,
                 forcePlainLanguage: request.forcePlainLanguage,
                 forceTextCleanup: request.forceTextCleanup,
-                forceContinuation: request.forceContinuation
+                forceContinuation: request.forceContinuation,
+                forceFactAccuracy: request.forceFactAccuracy
             )
         )
     }

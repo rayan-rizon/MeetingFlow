@@ -7826,14 +7826,16 @@ public struct QualityRetryFlags {
     public var forcePlainLanguage: Bool
     public var forceTextCleanup: Bool
     public var forceContinuation: Bool
+    public var forceFactAccuracy: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(forceRelevance: Bool, forcePlainLanguage: Bool, forceTextCleanup: Bool, forceContinuation: Bool) {
+    public init(forceRelevance: Bool, forcePlainLanguage: Bool, forceTextCleanup: Bool, forceContinuation: Bool, forceFactAccuracy: Bool) {
         self.forceRelevance = forceRelevance
         self.forcePlainLanguage = forcePlainLanguage
         self.forceTextCleanup = forceTextCleanup
         self.forceContinuation = forceContinuation
+        self.forceFactAccuracy = forceFactAccuracy
     }
 }
 
@@ -7853,6 +7855,9 @@ extension QualityRetryFlags: Equatable, Hashable {
         if lhs.forceContinuation != rhs.forceContinuation {
             return false
         }
+        if lhs.forceFactAccuracy != rhs.forceFactAccuracy {
+            return false
+        }
         return true
     }
 
@@ -7861,6 +7866,7 @@ extension QualityRetryFlags: Equatable, Hashable {
         hasher.combine(forcePlainLanguage)
         hasher.combine(forceTextCleanup)
         hasher.combine(forceContinuation)
+        hasher.combine(forceFactAccuracy)
     }
 }
 
@@ -7875,7 +7881,8 @@ public struct FfiConverterTypeQualityRetryFlags: FfiConverterRustBuffer {
                 forceRelevance: FfiConverterBool.read(from: &buf), 
                 forcePlainLanguage: FfiConverterBool.read(from: &buf), 
                 forceTextCleanup: FfiConverterBool.read(from: &buf), 
-                forceContinuation: FfiConverterBool.read(from: &buf)
+                forceContinuation: FfiConverterBool.read(from: &buf), 
+                forceFactAccuracy: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -7884,6 +7891,7 @@ public struct FfiConverterTypeQualityRetryFlags: FfiConverterRustBuffer {
         FfiConverterBool.write(value.forcePlainLanguage, into: &buf)
         FfiConverterBool.write(value.forceTextCleanup, into: &buf)
         FfiConverterBool.write(value.forceContinuation, into: &buf)
+        FfiConverterBool.write(value.forceFactAccuracy, into: &buf)
     }
 }
 
@@ -8253,6 +8261,273 @@ public func FfiConverterTypeReferenceExcerpt_lift(_ buf: RustBuffer) throws -> R
 #endif
 public func FfiConverterTypeReferenceExcerpt_lower(_ value: ReferenceExcerpt) -> RustBuffer {
     return FfiConverterTypeReferenceExcerpt.lower(value)
+}
+
+
+/**
+ * An answer under judgement.
+ *
+ * `needs_more_depth` and `has_profile_fact_conflict` are measured by the
+ * client: depth counts words with the platform's tokenizer, and the fact check
+ * reads the client's profile model.
+ */
+public struct RefinementAnswer {
+    public var text: String
+    public var quality: ResponseQualityScore
+    public var needsMoreDepth: Bool
+    public var hasProfileFactConflict: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(text: String, quality: ResponseQualityScore, needsMoreDepth: Bool, hasProfileFactConflict: Bool) {
+        self.text = text
+        self.quality = quality
+        self.needsMoreDepth = needsMoreDepth
+        self.hasProfileFactConflict = hasProfileFactConflict
+    }
+}
+
+
+
+extension RefinementAnswer: Equatable, Hashable {
+    public static func ==(lhs: RefinementAnswer, rhs: RefinementAnswer) -> Bool {
+        if lhs.text != rhs.text {
+            return false
+        }
+        if lhs.quality != rhs.quality {
+            return false
+        }
+        if lhs.needsMoreDepth != rhs.needsMoreDepth {
+            return false
+        }
+        if lhs.hasProfileFactConflict != rhs.hasProfileFactConflict {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(text)
+        hasher.combine(quality)
+        hasher.combine(needsMoreDepth)
+        hasher.combine(hasProfileFactConflict)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRefinementAnswer: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RefinementAnswer {
+        return
+            try RefinementAnswer(
+                text: FfiConverterString.read(from: &buf), 
+                quality: FfiConverterTypeResponseQualityScore.read(from: &buf), 
+                needsMoreDepth: FfiConverterBool.read(from: &buf), 
+                hasProfileFactConflict: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RefinementAnswer, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterTypeResponseQualityScore.write(value.quality, into: &buf)
+        FfiConverterBool.write(value.needsMoreDepth, into: &buf)
+        FfiConverterBool.write(value.hasProfileFactConflict, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRefinementAnswer_lift(_ buf: RustBuffer) throws -> RefinementAnswer {
+    return try FfiConverterTypeRefinementAnswer.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRefinementAnswer_lower(_ value: RefinementAnswer) -> RustBuffer {
+    return FfiConverterTypeRefinementAnswer.lower(value)
+}
+
+
+/**
+ * What a retry produced.
+ */
+public struct RefinementRetry {
+    public var text: String
+    public var hasProfileFactConflict: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(text: String, hasProfileFactConflict: Bool) {
+        self.text = text
+        self.hasProfileFactConflict = hasProfileFactConflict
+    }
+}
+
+
+
+extension RefinementRetry: Equatable, Hashable {
+    public static func ==(lhs: RefinementRetry, rhs: RefinementRetry) -> Bool {
+        if lhs.text != rhs.text {
+            return false
+        }
+        if lhs.hasProfileFactConflict != rhs.hasProfileFactConflict {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(text)
+        hasher.combine(hasProfileFactConflict)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRefinementRetry: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RefinementRetry {
+        return
+            try RefinementRetry(
+                text: FfiConverterString.read(from: &buf), 
+                hasProfileFactConflict: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RefinementRetry, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterBool.write(value.hasProfileFactConflict, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRefinementRetry_lift(_ buf: RustBuffer) throws -> RefinementRetry {
+    return try FfiConverterTypeRefinementRetry.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRefinementRetry_lower(_ value: RefinementRetry) -> RustBuffer {
+    return FfiConverterTypeRefinementRetry.lower(value)
+}
+
+
+/**
+ * The turn an answer is being judged against.
+ */
+public struct RefinementTurn {
+    public var question: String
+    public var expectedLanguage: String?
+    public var meetingType: MeetingType
+    public var utteranceIntent: UtteranceIntent
+    public var questionCategory: QuestionCategory
+    public var band: ResponseBand
+    public var minWords: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(question: String, expectedLanguage: String?, meetingType: MeetingType, utteranceIntent: UtteranceIntent, questionCategory: QuestionCategory, band: ResponseBand, minWords: UInt32) {
+        self.question = question
+        self.expectedLanguage = expectedLanguage
+        self.meetingType = meetingType
+        self.utteranceIntent = utteranceIntent
+        self.questionCategory = questionCategory
+        self.band = band
+        self.minWords = minWords
+    }
+}
+
+
+
+extension RefinementTurn: Equatable, Hashable {
+    public static func ==(lhs: RefinementTurn, rhs: RefinementTurn) -> Bool {
+        if lhs.question != rhs.question {
+            return false
+        }
+        if lhs.expectedLanguage != rhs.expectedLanguage {
+            return false
+        }
+        if lhs.meetingType != rhs.meetingType {
+            return false
+        }
+        if lhs.utteranceIntent != rhs.utteranceIntent {
+            return false
+        }
+        if lhs.questionCategory != rhs.questionCategory {
+            return false
+        }
+        if lhs.band != rhs.band {
+            return false
+        }
+        if lhs.minWords != rhs.minWords {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(question)
+        hasher.combine(expectedLanguage)
+        hasher.combine(meetingType)
+        hasher.combine(utteranceIntent)
+        hasher.combine(questionCategory)
+        hasher.combine(band)
+        hasher.combine(minWords)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRefinementTurn: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RefinementTurn {
+        return
+            try RefinementTurn(
+                question: FfiConverterString.read(from: &buf), 
+                expectedLanguage: FfiConverterOptionString.read(from: &buf), 
+                meetingType: FfiConverterTypeMeetingType.read(from: &buf), 
+                utteranceIntent: FfiConverterTypeUtteranceIntent.read(from: &buf), 
+                questionCategory: FfiConverterTypeQuestionCategory.read(from: &buf), 
+                band: FfiConverterTypeResponseBand.read(from: &buf), 
+                minWords: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RefinementTurn, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.question, into: &buf)
+        FfiConverterOptionString.write(value.expectedLanguage, into: &buf)
+        FfiConverterTypeMeetingType.write(value.meetingType, into: &buf)
+        FfiConverterTypeUtteranceIntent.write(value.utteranceIntent, into: &buf)
+        FfiConverterTypeQuestionCategory.write(value.questionCategory, into: &buf)
+        FfiConverterTypeResponseBand.write(value.band, into: &buf)
+        FfiConverterUInt32.write(value.minWords, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRefinementTurn_lift(_ buf: RustBuffer) throws -> RefinementTurn {
+    return try FfiConverterTypeRefinementTurn.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRefinementTurn_lower(_ value: RefinementTurn) -> RustBuffer {
+    return FfiConverterTypeRefinementTurn.lower(value)
 }
 
 
@@ -11506,6 +11781,429 @@ extension QuestionCategory: Equatable, Hashable {}
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * A check a generated answer can fail, and that a retry can repair.
+ */
+
+public enum RefinementGate {
+    
+    case lowQuality
+    case offTopic
+    case ambiguousFollowUp
+    case shallow
+    case clientCall
+    case textIntegrity
+    case profileFact
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRefinementGate: FfiConverterRustBuffer {
+    typealias SwiftType = RefinementGate
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RefinementGate {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .lowQuality
+        
+        case 2: return .offTopic
+        
+        case 3: return .ambiguousFollowUp
+        
+        case 4: return .shallow
+        
+        case 5: return .clientCall
+        
+        case 6: return .textIntegrity
+        
+        case 7: return .profileFact
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: RefinementGate, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .lowQuality:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .offTopic:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .ambiguousFollowUp:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .shallow:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .clientCall:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .textIntegrity:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .profileFact:
+            writeInt(&buf, Int32(7))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRefinementGate_lift(_ buf: RustBuffer) throws -> RefinementGate {
+    return try FfiConverterTypeRefinementGate.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRefinementGate_lower(_ value: RefinementGate) -> RustBuffer {
+    return FfiConverterTypeRefinementGate.lower(value)
+}
+
+
+
+extension RefinementGate: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum RefinementPlan {
+    
+    /**
+     * Nothing to retry: go on to the verdict.
+     */
+    case proceed
+    case retry(gate: RefinementGate, flags: QualityRetryFlags
+    )
+    /**
+     * The answer is unusable and no retry can run.
+     */
+    case withhold
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRefinementPlan: FfiConverterRustBuffer {
+    typealias SwiftType = RefinementPlan
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RefinementPlan {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .proceed
+        
+        case 2: return .retry(gate: try FfiConverterTypeRefinementGate.read(from: &buf), flags: try FfiConverterTypeQualityRetryFlags.read(from: &buf)
+        )
+        
+        case 3: return .withhold
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: RefinementPlan, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .proceed:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .retry(gate,flags):
+            writeInt(&buf, Int32(2))
+            FfiConverterTypeRefinementGate.write(gate, into: &buf)
+            FfiConverterTypeQualityRetryFlags.write(flags, into: &buf)
+            
+        
+        case .withhold:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRefinementPlan_lift(_ buf: RustBuffer) throws -> RefinementPlan {
+    return try FfiConverterTypeRefinementPlan.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRefinementPlan_lower(_ value: RefinementPlan) -> RustBuffer {
+    return FfiConverterTypeRefinementPlan.lower(value)
+}
+
+
+
+extension RefinementPlan: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum RefinementRetryOutcome {
+    
+    case keepOriginal
+    case useRetried(text: String
+    )
+    case withhold
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRefinementRetryOutcome: FfiConverterRustBuffer {
+    typealias SwiftType = RefinementRetryOutcome
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RefinementRetryOutcome {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .keepOriginal
+        
+        case 2: return .useRetried(text: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 3: return .withhold
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: RefinementRetryOutcome, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .keepOriginal:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .useRetried(text):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(text, into: &buf)
+            
+        
+        case .withhold:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRefinementRetryOutcome_lift(_ buf: RustBuffer) throws -> RefinementRetryOutcome {
+    return try FfiConverterTypeRefinementRetryOutcome.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRefinementRetryOutcome_lower(_ value: RefinementRetryOutcome) -> RustBuffer {
+    return FfiConverterTypeRefinementRetryOutcome.lower(value)
+}
+
+
+
+extension RefinementRetryOutcome: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum RefinementVerdict {
+    
+    case deliver
+    case withhold(reason: RefinementWithholdReason
+    )
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRefinementVerdict: FfiConverterRustBuffer {
+    typealias SwiftType = RefinementVerdict
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RefinementVerdict {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .deliver
+        
+        case 2: return .withhold(reason: try FfiConverterTypeRefinementWithholdReason.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: RefinementVerdict, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .deliver:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .withhold(reason):
+            writeInt(&buf, Int32(2))
+            FfiConverterTypeRefinementWithholdReason.write(reason, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRefinementVerdict_lift(_ buf: RustBuffer) throws -> RefinementVerdict {
+    return try FfiConverterTypeRefinementVerdict.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRefinementVerdict_lower(_ value: RefinementVerdict) -> RustBuffer {
+    return FfiConverterTypeRefinementVerdict.lower(value)
+}
+
+
+
+extension RefinementVerdict: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum RefinementWithholdReason {
+    
+    case invalidOutput
+    case cutOff
+    case tooShallow
+    case belowMeetingDepth
+    case profileFactConflict
+    case lowQuality
+    case offTopic
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRefinementWithholdReason: FfiConverterRustBuffer {
+    typealias SwiftType = RefinementWithholdReason
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RefinementWithholdReason {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .invalidOutput
+        
+        case 2: return .cutOff
+        
+        case 3: return .tooShallow
+        
+        case 4: return .belowMeetingDepth
+        
+        case 5: return .profileFactConflict
+        
+        case 6: return .lowQuality
+        
+        case 7: return .offTopic
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: RefinementWithholdReason, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .invalidOutput:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .cutOff:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .tooShallow:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .belowMeetingDepth:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .profileFactConflict:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .lowQuality:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .offTopic:
+            writeInt(&buf, Int32(7))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRefinementWithholdReason_lift(_ buf: RustBuffer) throws -> RefinementWithholdReason {
+    return try FfiConverterTypeRefinementWithholdReason.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRefinementWithholdReason_lower(_ value: RefinementWithholdReason) -> RustBuffer {
+    return FfiConverterTypeRefinementWithholdReason.lower(value)
+}
+
+
+
+extension RefinementWithholdReason: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum ResponseBand {
     
@@ -13003,6 +13701,30 @@ fileprivate struct FfiConverterOptionTypeLastHumanTurn: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeLastHumanTurn.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeRefinementRetry: FfiConverterRustBuffer {
+    typealias SwiftType = RefinementRetry?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeRefinementRetry.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeRefinementRetry.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -14566,6 +15288,17 @@ public func isClosingQuestion(text: String) -> Bool {
 })
 }
 /**
+ * A finished one-line reply, which is still a real answer after the depth
+ * retry.
+ */
+public func isCompleteShortAnswer(text: String) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_is_complete_short_answer(
+        FfiConverterString.lower(text),$0
+    )
+})
+}
+/**
  * Whether an entry is expired given the current time.
  * Mirrors `Date().timeIntervalSince(createdAt) > cacheExpirySeconds`.
  */
@@ -14690,6 +15423,18 @@ public func isValidSlackWebhookUrl(url: String) -> Bool {
     return try!  FfiConverterBool.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_is_valid_slack_webhook_url(
         FfiConverterString.lower(url),$0
+    )
+})
+}
+/**
+ * Jaccard similarity between the word sets of two strings. Letters lowercase
+ * one at a time, as Swift's do, so a Greek final sigma stays a sigma.
+ */
+public func jaccardWordSimilarity(a: String, b: String) -> Double {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_jaccard_word_similarity(
+        FfiConverterString.lower(a),
+        FfiConverterString.lower(b),$0
     )
 })
 }
@@ -14949,6 +15694,19 @@ public func parseSseChunk(jsonString: String) -> GeminiParsedChunk? {
 })
 }
 /**
+ * Decide whether this answer earns the turn's retry. `can_retry` is false when
+ * an earlier recovery already spent it.
+ */
+public func planRefinement(answer: RefinementAnswer, turn: RefinementTurn, canRetry: Bool) -> RefinementPlan {
+    return try!  FfiConverterTypeRefinementPlan.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_plan_refinement(
+        FfiConverterTypeRefinementAnswer.lower(answer),
+        FfiConverterTypeRefinementTurn.lower(turn),
+        FfiConverterBool.lower(canRetry),$0
+    )
+})
+}
+/**
  * Fix casing of technical/profile terms in an English transcript.
  * Longer needles win (e.g. "swift ui" before "swift") — Swift parity.
  */
@@ -15102,6 +15860,19 @@ public func referenceEmbeddingModel() -> String {
 })
 }
 /**
+ * Decide whether the final answer is shown. `answer.quality` is the plain
+ * score for this text: the session and grounding penalties steer the retry,
+ * and don't by themselves withhold an answer that retry could not improve.
+ */
+public func refinementVerdict(answer: RefinementAnswer, turn: RefinementTurn) -> RefinementVerdict {
+    return try!  FfiConverterTypeRefinementVerdict.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_refinement_verdict(
+        FfiConverterTypeRefinementAnswer.lower(answer),
+        FfiConverterTypeRefinementTurn.lower(turn),$0
+    )
+})
+}
+/**
  * Every current model is sent as-is. Kept as the seam that maps a model id the
  * backend stops accepting onto a supported one.
  */
@@ -15145,6 +15916,21 @@ public func resolveCallMuteState(labels: [String]) -> CallMuteState {
     return try!  FfiConverterTypeCallMuteState.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_resolve_call_mute_state(
         FfiConverterSequenceString.lower(labels),$0
+    )
+})
+}
+/**
+ * Decide what a retry changes. `retried` is `None` when it failed or was
+ * superseded. Only a low-quality answer is withheld then: every other gate
+ * failed on an answer that is still worth judging.
+ */
+public func resolveRefinementRetry(gate: RefinementGate, original: String, retried: RefinementRetry?, turn: RefinementTurn) -> RefinementRetryOutcome {
+    return try!  FfiConverterTypeRefinementRetryOutcome.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_resolve_refinement_retry(
+        FfiConverterTypeRefinementGate.lower(gate),
+        FfiConverterString.lower(original),
+        FfiConverterOptionTypeRefinementRetry.lower(retried),
+        FfiConverterTypeRefinementTurn.lower(turn),$0
     )
 })
 }
@@ -15738,6 +16524,9 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_is_closing_question() != 42632) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_is_complete_short_answer() != 44028) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_is_expired() != 27162) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -15769,6 +16558,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_is_valid_slack_webhook_url() != 7103) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_jaccard_word_similarity() != 62450) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_joined_continuation() != 19019) {
@@ -15840,6 +16632,9 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_parse_sse_chunk() != 4271) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_plan_refinement() != 7937) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_post_process_transcript() != 15964) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -15885,6 +16680,9 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_reference_embedding_model() != 24715) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_refinement_verdict() != 41015) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_request_compatible_model() != 36396) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -15895,6 +16693,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_resolve_call_mute_state() != 45073) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_resolve_refinement_retry() != 40189) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_resolve_solution_language() != 15311) {

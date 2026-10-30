@@ -1,4 +1,5 @@
 import XCTest
+import func MeetingFlowCore.isCompleteShortAnswer
 @testable import MeetingFlow
 
 final class ConciseResponseConsistencyTests: XCTestCase {
@@ -49,9 +50,9 @@ final class ConciseResponseConsistencyTests: XCTestCase {
             questionCategory: .unknown, utteranceIntent: .question
         ), profile: UserProfile())
         XCTAssertTrue(ResponseManager.needsMoreResponseDepth(reply, policy: policy))
-        XCTAssertTrue(ResponseManager.isCompleteShortAnswer(reply))
-        XCTAssertTrue(ResponseManager.isCompleteShortAnswer("Yes, of course I will come."))
-        XCTAssertFalse(ResponseManager.isCompleteShortAnswer("হ্যাঁ, অবশ্যই আসব কারণ"))
+        XCTAssertTrue(MeetingFlowCore.isCompleteShortAnswer(text: reply))
+        XCTAssertTrue(MeetingFlowCore.isCompleteShortAnswer(text: "Yes, of course I will come."))
+        XCTAssertFalse(MeetingFlowCore.isCompleteShortAnswer(text: "হ্যাঁ, অবশ্যই আসব কারণ"))
     }
 
     func testPlaceholderInOneBanglaSentenceKeepsTheRestOfTheAnswer() {
@@ -88,7 +89,7 @@ final class ConciseResponseConsistencyTests: XCTestCase {
         ]
         XCTAssertEqual(Set(replies.keys), Set(SupportedLanguage.all.map(\.code)))
         for (code, reply) in replies {
-            XCTAssertTrue(ResponseManager.isCompleteShortAnswer(reply), code)
+            XCTAssertTrue(MeetingFlowCore.isCompleteShortAnswer(text: reply), code)
             XCTAssertFalse(ResponseQualityValidator.isLikelyCutOff(reply, minimumWordsForSignal: 4), code)
             XCTAssertFalse(ResponseTextProcessor.isInvalidGeneratedOutput(ResponseText(reply)), code)
         }

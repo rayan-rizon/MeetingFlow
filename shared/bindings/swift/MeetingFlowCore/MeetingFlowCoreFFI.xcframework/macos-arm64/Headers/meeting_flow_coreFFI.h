@@ -1269,6 +1269,11 @@ int8_t uniffi_meeting_flow_core_fn_func_is_client_call_meeting(RustBuffer meetin
 int8_t uniffi_meeting_flow_core_fn_func_is_closing_question(RustBuffer text, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_IS_COMPLETE_SHORT_ANSWER
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_IS_COMPLETE_SHORT_ANSWER
+int8_t uniffi_meeting_flow_core_fn_func_is_complete_short_answer(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_IS_EXPIRED
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_IS_EXPIRED
 int8_t uniffi_meeting_flow_core_fn_func_is_expired(int64_t created_at, int64_t now, RustCallStatus *_Nonnull out_status
@@ -1322,6 +1327,11 @@ int8_t uniffi_meeting_flow_core_fn_func_is_stale_profile_key(RustBuffer key, Rus
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_IS_VALID_SLACK_WEBHOOK_URL
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_IS_VALID_SLACK_WEBHOOK_URL
 int8_t uniffi_meeting_flow_core_fn_func_is_valid_slack_webhook_url(RustBuffer url, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_JACCARD_WORD_SIMILARITY
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_JACCARD_WORD_SIMILARITY
+double uniffi_meeting_flow_core_fn_func_jaccard_word_similarity(RustBuffer a, RustBuffer b, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_JOINED_CONTINUATION
@@ -1442,6 +1452,11 @@ RustBuffer uniffi_meeting_flow_core_fn_func_parse_screen_insight_response(RustBu
 RustBuffer uniffi_meeting_flow_core_fn_func_parse_sse_chunk(RustBuffer json_string, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_PLAN_REFINEMENT
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_PLAN_REFINEMENT
+RustBuffer uniffi_meeting_flow_core_fn_func_plan_refinement(RustBuffer answer, RustBuffer turn, int8_t can_retry, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_POST_PROCESS_TRANSCRIPT
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_POST_PROCESS_TRANSCRIPT
 RustBuffer uniffi_meeting_flow_core_fn_func_post_process_transcript(RustBuffer text, RustBuffer profile, RustCallStatus *_Nonnull out_status
@@ -1519,6 +1534,11 @@ RustBuffer uniffi_meeting_flow_core_fn_func_reference_embedding_model(RustCallSt
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_REFINEMENT_VERDICT
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_REFINEMENT_VERDICT
+RustBuffer uniffi_meeting_flow_core_fn_func_refinement_verdict(RustBuffer answer, RustBuffer turn, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_REQUEST_COMPATIBLE_MODEL
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_REQUEST_COMPATIBLE_MODEL
 RustBuffer uniffi_meeting_flow_core_fn_func_request_compatible_model(RustBuffer model, RustCallStatus *_Nonnull out_status
@@ -1537,6 +1557,11 @@ RustBuffer uniffi_meeting_flow_core_fn_func_resolve_adaptive_policy(RustBuffer t
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_RESOLVE_CALL_MUTE_STATE
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_RESOLVE_CALL_MUTE_STATE
 RustBuffer uniffi_meeting_flow_core_fn_func_resolve_call_mute_state(RustBuffer labels, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_RESOLVE_REFINEMENT_RETRY
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_RESOLVE_REFINEMENT_RETRY
+RustBuffer uniffi_meeting_flow_core_fn_func_resolve_refinement_retry(RustBuffer gate, RustBuffer original, RustBuffer retried, RustBuffer turn, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_RESOLVE_SOLUTION_LANGUAGE
@@ -2389,6 +2414,12 @@ uint16_t uniffi_meeting_flow_core_checksum_func_is_closing_question(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_IS_COMPLETE_SHORT_ANSWER
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_IS_COMPLETE_SHORT_ANSWER
+uint16_t uniffi_meeting_flow_core_checksum_func_is_complete_short_answer(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_IS_EXPIRED
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_IS_EXPIRED
 uint16_t uniffi_meeting_flow_core_checksum_func_is_expired(void
@@ -2452,6 +2483,12 @@ uint16_t uniffi_meeting_flow_core_checksum_func_is_stale_profile_key(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_IS_VALID_SLACK_WEBHOOK_URL
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_IS_VALID_SLACK_WEBHOOK_URL
 uint16_t uniffi_meeting_flow_core_checksum_func_is_valid_slack_webhook_url(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_JACCARD_WORD_SIMILARITY
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_JACCARD_WORD_SIMILARITY
+uint16_t uniffi_meeting_flow_core_checksum_func_jaccard_word_similarity(void
     
 );
 #endif
@@ -2593,6 +2630,12 @@ uint16_t uniffi_meeting_flow_core_checksum_func_parse_sse_chunk(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_PLAN_REFINEMENT
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_PLAN_REFINEMENT
+uint16_t uniffi_meeting_flow_core_checksum_func_plan_refinement(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_POST_PROCESS_TRANSCRIPT
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_POST_PROCESS_TRANSCRIPT
 uint16_t uniffi_meeting_flow_core_checksum_func_post_process_transcript(void
@@ -2683,6 +2726,12 @@ uint16_t uniffi_meeting_flow_core_checksum_func_reference_embedding_model(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_REFINEMENT_VERDICT
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_REFINEMENT_VERDICT
+uint16_t uniffi_meeting_flow_core_checksum_func_refinement_verdict(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_REQUEST_COMPATIBLE_MODEL
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_REQUEST_COMPATIBLE_MODEL
 uint16_t uniffi_meeting_flow_core_checksum_func_request_compatible_model(void
@@ -2704,6 +2753,12 @@ uint16_t uniffi_meeting_flow_core_checksum_func_resolve_adaptive_policy(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_RESOLVE_CALL_MUTE_STATE
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_RESOLVE_CALL_MUTE_STATE
 uint16_t uniffi_meeting_flow_core_checksum_func_resolve_call_mute_state(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_RESOLVE_REFINEMENT_RETRY
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_RESOLVE_REFINEMENT_RETRY
+uint16_t uniffi_meeting_flow_core_checksum_func_resolve_refinement_retry(void
     
 );
 #endif

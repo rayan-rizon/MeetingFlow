@@ -16,6 +16,7 @@ pub struct QualityRetryFlags {
     pub force_plain_language: bool,
     pub force_text_cleanup: bool,
     pub force_continuation: bool,
+    pub force_fact_accuracy: bool,
 }
 
 /// Model to use for the quality retry.
@@ -57,12 +58,13 @@ pub fn build_quality_retry_prompt(
     flags: QualityRetryFlags,
 ) -> String {
     format!(
-        "{prompt}\n\n(Directly answer the question with a complete response and finish your final sentence. Avoid truncation or dangling endings.{}{}{}{}{})",
+        "{prompt}\n\n(Directly answer the question with a complete response and finish your final sentence. Avoid truncation or dangling endings.{}{}{}{}{}{})",
         language_hint(&turn),
         relevance_hint(flags),
         plain_language_hint(flags),
         text_cleanup_hint(flags),
         continuation_hint(flags),
+        fact_accuracy_hint(flags),
     )
 }
 
@@ -106,6 +108,14 @@ fn continuation_hint(flags: QualityRetryFlags) -> &'static str {
     }
 }
 
+fn fact_accuracy_hint(flags: QualityRetryFlags) -> &'static str {
+    if flags.force_fact_accuracy {
+        " A previous draft stated figures that contradict the user's profile. Give percentages, multipliers and durations exactly as the profile and resume state them, and do not state any other figure for them."
+    } else {
+        ""
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -118,6 +128,7 @@ mod tests {
             force_plain_language: false,
             force_text_cleanup: false,
             force_continuation: false,
+            force_fact_accuracy: false,
         }
     }
 
@@ -171,6 +182,21 @@ mod tests {
         assert!(prompt.contains("clean readable spacing"));
         assert!(!prompt.contains("client-facing"));
         assert!(!prompt.contains("Respond in the language"));
+        assert!(!prompt.contains("contradict the user's profile"));
+    }
+
+    #[test]
+    fn fact_accuracy_adds_the_profile_figures_hint() {
+        let prompt = build_quality_retry_prompt(
+            "Original prompt".to_string(),
+            turn("en"),
+            QualityRetryFlags {
+                force_fact_accuracy: true,
+                ..flags()
+            },
+        );
+        assert!(prompt.contains("contradict the user's profile"));
+        assert!(prompt.contains("exactly as the profile and resume state them"));
     }
 
     #[test]

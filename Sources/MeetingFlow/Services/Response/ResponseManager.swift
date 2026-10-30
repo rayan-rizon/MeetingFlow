@@ -416,7 +416,7 @@ public final class ResponseManager: ObservableObject {
             return nil
         }
 
-        let similarity = Self.jaccardWordSimilarity(partialText, finalText)
+        let similarity = MeetingFlowCore.jaccardWordSimilarity(a: partialText, b: finalText)
         let isHit = similarity >= AppConfig.speculativeSimilarityThreshold &&
             Self.canReuseSpeculativeResponse(response, generatedPolicyKey: speculativePolicyKey, finalPolicy: policy)
 
@@ -444,16 +444,6 @@ public final class ResponseManager: ObservableObject {
         speculativePartialText = nil
         speculativeResponse = nil
         speculativePolicyKey = nil
-    }
-
-    /// Jaccard similarity between word sets of two strings.
-    nonisolated static func jaccardWordSimilarity(_ a: String, _ b: String) -> Double {
-        let wordsA = Set(a.lowercased().split(whereSeparator: { $0.isWhitespace }).map(String.init))
-        let wordsB = Set(b.lowercased().split(whereSeparator: { $0.isWhitespace }).map(String.init))
-        guard !wordsA.isEmpty || !wordsB.isEmpty else { return 0 }
-        let intersection = wordsA.intersection(wordsB).count
-        let union = wordsA.union(wordsB).count
-        return Double(intersection) / Double(union)
     }
 
     private func monitorNetworkStatus() {
@@ -1659,80 +1649,19 @@ public final class ResponseManager: ObservableObject {
         quality = applyGroundingPenalty(to: quality, responseText: fullText)
 
         fullText = autoFixedStreamResponse(fullText, quality: quality)
-        guard let refinedText = await retryLowQualityStreamResponseIfNeeded(
+        let refinement = ResponseRefinement(turn: request.turn, profile: request.profile, policy: request.policy)
+        guard let refinedText = await refinement.retryFailingGate(
             fullText,
             quality: quality,
-            request: request
-        ) else { return nil }
-
-        fullText = refinedText
-        fullText = await retryGenericOrShortResponsesIfNeeded(fullText, request: request)
-        fullText = await retryClientCallResponseIfNeeded(fullText, request: request)
-        fullText = await retryTextIntegrityIfNeeded(fullText, request: request)
-        fullText = await retryProfileFactConflictIfNeeded(fullText, request: request)
-        guard let rescuedText = finalRescuedTextIfNeeded(fullText, request: request) else {
+            canRetry: qualityRetriesUsed < Self.maxQualityRetriesPerTurn,
+            retry: { flags in await self.qualityRetry(request: request, flags: flags) }
+        ), let deliverableText = refinement.deliverableText(refinedText) else {
             return nil
         }
-        fullText = rescuedText
+        fullText = deliverableText
 
         let confidence = quality.requiresReplacement ? Float(0.65) : quality.adjustedConfidence
         return ResponsePostProcessingResult(text: fullText, confidence: confidence)
-    }
-
-    private func finalRescuedTextIfNeeded(
-        _ currentText: String,
-        request: StreamingGenerationRequest
-    ) -> String? {
-        let trimmed = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let quality = ResponseQualityValidator.validate(
-            trimmed,
-            question: request.turn.text,
-            policy: request.policy,
-            expectedLanguage: request.turn.expectedAnswerLanguage
-        )
-
-        // The depth retry has already run. A complete one-line reply ("17% of 2,340
-        // is 397.8.") is the right answer to a lookup or a sum; withholding it
-        // left the user with nothing at all, which is worse than a short answer.
-        let isCompleteShortAnswer = Self.isCompleteShortAnswer(trimmed)
-        let mustRescue = ResponseTextProcessor.isInvalidGeneratedOutput(ResponseText(trimmed)) ||
-            ResponseQualityValidator.isLikelyCutOff(trimmed, minimumWordsForSignal: max(4, request.policy.minWords / 3)) ||
-            (Self.needsMoreResponseDepth(trimmed, policy: request.policy) && !isCompleteShortAnswer) ||
-            isBelowRequiredMeetingDepth(trimmed, request: request) ||
-            ResponseQualityValidator.hasProfileFactConflict(
-                responseText: trimmed,
-                question: request.turn.text,
-                profile: request.profile
-            ) ||
-            quality.requiresReplacement ||
-            ResponseQualityValidator.isLikelyGenericOffTopic(
-                trimmed,
-                question: request.turn.text,
-                expectedLanguage: request.turn.expectedAnswerLanguage
-            )
-
-        guard mustRescue else { return trimmed }
-        AppLogger.ai.warning("Final AI text failed validation after retries; withholding unsafe fallback.")
-        return nil
-    }
-
-    private func isBelowRequiredMeetingDepth(
-        _ text: String,
-        request: StreamingGenerationRequest
-    ) -> Bool {
-        let words = SpokenWordCount.count(text)
-        if request.profile.meetingType == .clientCall,
-           request.turn.utteranceIntent == .question,
-           request.policy.band >= .standard {
-            return words < max(24, request.policy.minWords / 2)
-        }
-        if request.profile.meetingType == .presentation,
-           request.turn.utteranceIntent == .instruction,
-           request.turn.questionCategory != .unknown,
-           request.turn.questionCategory != .smallTalk {
-            return words < 20
-        }
-        return false
     }
 
     private func autoFixedStreamResponse(
@@ -1745,33 +1674,9 @@ public final class ResponseManager: ObservableObject {
         return cleaned.isEmpty ? text : cleaned
     }
 
-    private func retryLowQualityStreamResponseIfNeeded(
-        _ currentText: String,
-        quality: ResponseQualityScore,
-        request: StreamingGenerationRequest
-    ) async -> String? {
-        guard quality.requiresReplacement else { return currentText }
-
-        AppLogger.ai.warning("Response quality too low (confidence=\(quality.adjustedConfidence)). Attempting quality retry on fallback model.")
-        guard let retried = await qualityRetry(request: request) else { return nil }
-        guard Self.shouldAcceptRefinedReplacement(
-            original: currentText,
-            refined: retried,
-            question: request.turn.text,
-            expectedLanguage: request.turn.expectedAnswerLanguage
-        ) else {
-            return currentText
-        }
-
-        return retried
-    }
-
     private func qualityRetry(
         request: StreamingGenerationRequest,
-        forceRelevance: Bool = false,
-        forcePlainLanguage: Bool = false,
-        forceTextCleanup: Bool = false,
-        forceContinuation: Bool = false
+        flags: QualityRetryFlags
     ) async -> String? {
         await qualityRetry(
             prompt: request.prompt,
@@ -1782,10 +1687,11 @@ public final class ResponseManager: ObservableObject {
             temperature: request.temperature,
             start: request.start,
             responseId: request.responseId,
-            forceRelevance: forceRelevance,
-            forcePlainLanguage: forcePlainLanguage,
-            forceTextCleanup: forceTextCleanup,
-            forceContinuation: forceContinuation
+            forceRelevance: flags.forceRelevance,
+            forcePlainLanguage: flags.forcePlainLanguage,
+            forceTextCleanup: flags.forceTextCleanup,
+            forceContinuation: flags.forceContinuation,
+            forceFactAccuracy: flags.forceFactAccuracy
         )
     }
 
@@ -1855,121 +1761,6 @@ public final class ResponseManager: ObservableObject {
         )
     }
 
-    private func retryGenericOrShortResponsesIfNeeded(_ initialText: String, request: StreamingGenerationRequest) async -> String {
-        let relevant = await retryOffTopicResponse(initialText, request: request)
-        let continued = await retryAmbiguousFollowUpResponse(relevant, request: request)
-        return await retryShallowResponse(continued, request: request)
-    }
-
-    private func retryOffTopicResponse(_ initialText: String, request: StreamingGenerationRequest) async -> String {
-        if ResponseQualityValidator.isLikelyGenericOffTopic(
-            initialText,
-            question: request.turn.text,
-            expectedLanguage: request.turn.expectedAnswerLanguage
-        ) {
-            AppLogger.ai.warning("Detected likely generic/off-topic response. Attempting relevance retry.")
-            if let retried = await qualityRetry(request: request, forceRelevance: true),
-               Self.shouldAcceptRefinedReplacement(
-                   original: initialText,
-                   refined: retried,
-                   question: request.turn.text,
-                   expectedLanguage: request.turn.expectedAnswerLanguage
-               ) {
-                return retried
-            }
-        }
-        return initialText
-    }
-
-    private func retryAmbiguousFollowUpResponse(_ initialText: String, request: StreamingGenerationRequest) async -> String {
-        if ResponseTextProcessor.isAmbiguousFollowUpQuestion(ResponseText(request.turn.text)),
-           SpokenWordCount.count(initialText) < 18 {
-            AppLogger.ai.warning("Ambiguous follow-up produced a too-short reply. Attempting continuation retry.")
-            if let retried = await qualityRetry(request: request, forceRelevance: true, forceContinuation: true) {
-                return retried
-            }
-        }
-        return initialText
-    }
-
-    private func retryShallowResponse(_ initialText: String, request: StreamingGenerationRequest) async -> String {
-        if Self.needsMoreResponseDepth(initialText, policy: request.policy) {
-            AppLogger.ai.warning("Response below the resolved turn depth. Attempting depth retry.")
-            if let retried = await qualityRetry(request: request, forceRelevance: true) {
-                return retried
-            }
-        }
-        return initialText
-    }
-
-    private func retryClientCallResponseIfNeeded(
-        _ initialText: String,
-        request: StreamingGenerationRequest
-    ) async -> String {
-        guard request.profile.meetingType == .clientCall else { return initialText }
-
-        var fullText = initialText
-        let violatesClientCallRules = ResponseQualityValidator.hasUnpromptedClientCallJargon(
-            responseText: fullText,
-            question: request.turn.text
-        ) || ResponseQualityValidator.hasSelfFocusedClientCallOpening(fullText)
-
-        if violatesClientCallRules {
-            AppLogger.ai.warning("Client-call response violated plain-language/opening rules. Attempting client-call retry.")
-            if let retried = await qualityRetry(request: request, forcePlainLanguage: true),
-               !ResponseQualityValidator.hasUnpromptedClientCallJargon(responseText: retried, question: request.turn.text),
-               !ResponseQualityValidator.hasSelfFocusedClientCallOpening(retried) {
-                fullText = retried
-            }
-        }
-
-        // A retry that still opens on the speaker keeps the model's wording: the
-        // canned opener that used to replace its first sentence deleted the
-        // answer itself.
-        return fullText
-    }
-
-    private func retryTextIntegrityIfNeeded(
-        _ initialText: String,
-        request: StreamingGenerationRequest
-    ) async -> String {
-        guard ResponseQualityValidator.hasTextIntegrityIssues(initialText) else { return initialText }
-
-        AppLogger.ai.warning("Response contains merged-word/text-integrity artifacts. Attempting cleanup retry.")
-        guard let retried = await qualityRetry(request: request, forceTextCleanup: true) else { return initialText }
-
-        let sanitizedRetry = ResponseOutputSanitizer.sanitize(retried)
-        return ResponseQualityValidator.hasTextIntegrityIssues(sanitizedRetry) ? initialText : sanitizedRetry
-    }
-
-    private func retryProfileFactConflictIfNeeded(
-        _ initialText: String,
-        request: StreamingGenerationRequest
-    ) async -> String {
-        guard ResponseQualityValidator.hasProfileFactConflict(
-            responseText: initialText,
-            question: request.turn.text,
-            profile: request.profile
-        ) else {
-            return initialText
-        }
-
-        AppLogger.ai.warning("Response contradicted an exact profile metric. Attempting fact-accuracy retry.")
-        guard let retried = await qualityRetry(
-            request: request,
-            forceRelevance: true,
-            forceTextCleanup: true
-        ) else {
-            return initialText
-        }
-
-        return ResponseQualityValidator.hasProfileFactConflict(
-            responseText: retried,
-            question: request.turn.text,
-            profile: request.profile
-        ) ? initialText : retried
-    }
-
     private func recoverIncompleteStream(
         prompt: String,
         systemInstruction: String,
@@ -1992,10 +1783,9 @@ public final class ResponseManager: ObservableObject {
 
     /// The most quality retries one turn may spend, across every validation rule.
     ///
-    /// Eight call sites reach `qualityRetry` — low score, generic answer, too
-    /// short, missing interview depth, client-call shape, text integrity,
-    /// profile-fact conflict, cut-off recovery — and each used to decide
-    /// independently. They compose: a single question could chain five or more
+    /// Cut-off recovery, a degenerate stream and every refinement gate reach
+    /// `qualityRetry`, and each used to decide independently. They compose: a
+    /// single question could chain five or more
     /// blocking, non-streaming round trips before anything reached the screen,
     /// which is both the latency the user sees and their metered credits. One
     /// retry is the useful one; past that the model is failing the question, not
@@ -2020,7 +1810,8 @@ public final class ResponseManager: ObservableObject {
         forceRelevance: Bool = false,
         forcePlainLanguage: Bool = false,
         forceTextCleanup: Bool = false,
-        forceContinuation: Bool = false
+        forceContinuation: Bool = false,
+        forceFactAccuracy: Bool = false
     ) async -> String? {
         guard isActiveGeneration(responseId) else {
             AppLogger.ai.debug("Skipping quality retry for a superseded generation.")
@@ -2046,7 +1837,8 @@ public final class ResponseManager: ObservableObject {
                 forceRelevance: forceRelevance,
                 forcePlainLanguage: forcePlainLanguage,
                 forceTextCleanup: forceTextCleanup,
-                forceContinuation: forceContinuation
+                forceContinuation: forceContinuation,
+                forceFactAccuracy: forceFactAccuracy
             )
         )
     }
@@ -2251,7 +2043,7 @@ public final class ResponseManager: ObservableObject {
         // delivered rather than dropped as "unusable".
         guard Self.isUsableFinalResponse(finalized, turn: turn, profile: profile,
                                         policy: policy,
-                                        allowsBriefAnswer: allowsBriefAnswer || Self.isCompleteShortAnswer(finalized)) else { return nil }
+                                        allowsBriefAnswer: allowsBriefAnswer || MeetingFlowCore.isCompleteShortAnswer(text: finalized)) else { return nil }
         return finalized
     }
 

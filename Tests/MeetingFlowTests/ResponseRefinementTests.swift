@@ -1,0 +1,168 @@
+import XCTest
+@testable import MeetingFlow
+
+/// `response_refinement_tests.rs` is the spec for the decisions. These cover what
+/// the Swift side adds: the facts it measures, and running the retry it is told to.
+@MainActor
+final class ResponseRefinementTests: XCTestCase {
+    private let soundAnswer = "We should ship the migration on Friday because the rollback plan is already tested and the on-call team has signed off on the checklist before the release window opens."
+    private let question = "When should we ship the migration?"
+    private let factContext = "A recent caching project reduced p95 latency by exactly 35%. Preserve that fact when relevant."
+
+    private func refinement(
+        question: String? = nil,
+        profile: UserProfile = UserProfile()
+    ) -> ResponseRefinement {
+        let turn = ConversationTurn(
+            speaker: .interviewer,
+            text: question ?? self.question,
+            confidence: 0.9,
+            questionCategory: .technical,
+            utteranceIntent: .question
+        )
+        return ResponseRefinement(
+            turn: turn,
+            profile: profile,
+            policy: AdaptiveResponsePolicy.resolve(for: turn, profile: profile)
+        )
+    }
+
+    private func quality(
+        of text: String,
+        in refinement: ResponseRefinement,
+        extraPenalty: Float = 0
+    ) -> ResponseQualityScore {
+        let score = ResponseQualityValidator.validate(
+            text,
+            question: refinement.turn.text,
+            policy: refinement.policy,
+            expectedLanguage: refinement.turn.expectedAnswerLanguage
+        )
+        return ResponseQualityScore(
+            baseConfidence: score.baseConfidence,
+            lengthAdherencePenalty: score.lengthAdherencePenalty,
+            fillerPenalty: score.fillerPenalty,
+            placeholderPenalty: score.placeholderPenalty,
+            questionEchoPenalty: score.questionEchoPenalty,
+            substancePenalty: score.substancePenalty + extraPenalty,
+            languageMismatchPenalty: score.languageMismatchPenalty,
+            coherencePenalty: score.coherencePenalty,
+            truncationPenalty: score.truncationPenalty
+        )
+    }
+
+    func testASoundAnswerSpendsNoRetry() async {
+        let refinement = refinement()
+        let carried = await refinement.retryFailingGate(
+            soundAnswer,
+            quality: quality(of: soundAnswer, in: refinement),
+            canRetry: true,
+            retry: { _ in
+                XCTFail("A sound answer must not retry")
+                return nil
+            }
+        )
+
+        XCTAssertEqual(carried, soundAnswer)
+        XCTAssertEqual(refinement.deliverableText("  \(soundAnswer)\n"), soundAnswer)
+    }
+
+    func testTheProfileCheckReachesTheFactGateAndItsRetry() async {
+        let refinement = refinement(
+            question: "Tell me about a performance improvement and quantify the result.",
+            profile: UserProfile(extraContext: factContext)
+        )
+        let wrong = "The result was a 59% improvement in p95 latency after we rebuilt the cache layer, and the team kept that gain through the next two releases without any rollback."
+        let corrected = wrong.replacingOccurrences(of: "59%", with: "35%")
+
+        var requestedFlags: [Bool] = []
+        let carried = await refinement.retryFailingGate(
+            wrong,
+            quality: quality(of: wrong, in: refinement),
+            canRetry: true,
+            retry: { flags in
+                requestedFlags = [flags.forceRelevance, flags.forceTextCleanup, flags.forceFactAccuracy]
+                return corrected
+            }
+        )
+
+        XCTAssertEqual(requestedFlags, [true, true, true])
+        XCTAssertEqual(carried, corrected)
+    }
+
+    func testAWrongFigureInAShallowAnswerGetsTheFactRetry() async {
+        let refinement = refinement(
+            question: "Tell me about a performance improvement and quantify the result.",
+            profile: UserProfile(extraContext: factContext)
+        )
+        let wrong = "The result was a 59% improvement in p95 latency."
+        XCTAssertTrue(ResponseManager.needsMoreResponseDepth(wrong, policy: refinement.policy))
+
+        var requestedFlags: [Bool] = []
+        _ = await refinement.retryFailingGate(
+            wrong,
+            quality: quality(of: wrong, in: refinement),
+            canRetry: true,
+            retry: { flags in
+                requestedFlags = [flags.forceRelevance, flags.forceTextCleanup, flags.forceFactAccuracy]
+                return nil
+            }
+        )
+
+        XCTAssertEqual(requestedFlags, [true, true, true])
+    }
+
+    func testAFactRetryThatKeepsTheWrongFigureIsRefused() async {
+        let refinement = refinement(
+            question: "Tell me about a performance improvement and quantify the result.",
+            profile: UserProfile(extraContext: factContext)
+        )
+        let wrong = "The result was a 59% improvement in p95 latency after we rebuilt the cache layer, and the team kept that gain through the next two releases without any rollback."
+
+        let carried = await refinement.retryFailingGate(
+            wrong,
+            quality: quality(of: wrong, in: refinement),
+            canRetry: true,
+            retry: { _ in "The result was a 60% improvement in p95 latency." }
+        )
+
+        XCTAssertEqual(carried, wrong)
+        XCTAssertNil(refinement.deliverableText(wrong), "A wrong figure is withheld, not shown")
+    }
+
+    func testALowQualityAnswerIsWithheldWhenItsRetryFails() async {
+        let refinement = refinement()
+        let carried = await refinement.retryFailingGate(
+            soundAnswer,
+            quality: quality(of: soundAnswer, in: refinement, extraPenalty: 0.9),
+            canRetry: true,
+            retry: { _ in nil }
+        )
+
+        XCTAssertNil(carried)
+    }
+
+    func testASpentRetryIsNotRunAgain() async {
+        let refinement = refinement()
+        let carried = await refinement.retryFailingGate(
+            soundAnswer,
+            quality: quality(of: soundAnswer, in: refinement, extraPenalty: 0.9),
+            canRetry: false,
+            retry: { _ in
+                XCTFail("The turn's retry is already spent")
+                return nil
+            }
+        )
+
+        XCTAssertNil(carried)
+    }
+
+    func testAFinishedShortAnswerPassesTheDepthCheckAndAFragmentDoesNot() {
+        let refinement = refinement(question: "What is 17% of 2,340?", profile: UserProfile(length: .concise))
+        let finished = "Seventeen percent of 2,340 comes to 397.8, which is the figure we agreed to report."
+
+        XCTAssertTrue(ResponseManager.needsMoreResponseDepth(finished, policy: refinement.policy))
+        XCTAssertEqual(refinement.deliverableText(finished), finished)
+        XCTAssertNil(refinement.deliverableText("Yes"))
+    }
+}

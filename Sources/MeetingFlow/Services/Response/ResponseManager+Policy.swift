@@ -41,29 +41,6 @@ extension ResponseManager {
         return textLength >= streamTimingProfile(for: model).visiblePreviewMinimum
     }
 
-    nonisolated static func shouldAcceptRefinedReplacement(
-        original: String,
-        refined: String,
-        question: String,
-        expectedLanguage: String?
-    ) -> Bool {
-        let originalTrimmed = original.trimmingCharacters(in: .whitespacesAndNewlines)
-        let refinedTrimmed = refined.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !originalTrimmed.isEmpty, !refinedTrimmed.isEmpty else { return false }
-
-        if ResponseQualityValidator.isLikelyCutOff(originalTrimmed) ||
-            ResponseQualityValidator.isLikelyGenericOffTopic(
-                originalTrimmed,
-                question: question,
-                expectedLanguage: expectedLanguage
-            ) {
-            return true
-        }
-
-        let similarity = jaccardWordSimilarity(originalTrimmed, refinedTrimmed)
-        return similarity >= 0.55
-    }
-
     nonisolated static func shouldUseTemplateFallback(for error: AppError, isOnline: Bool) -> Bool {
         // A local template can look like a real answer during a live meeting.
         // Surface a retryable failure instead of generating prose without a
@@ -92,15 +69,6 @@ extension ResponseManager {
 
     static func responsePolicy(for turn: ConversationTurn, profile: UserProfile) -> AdaptiveResponsePolicy {
         AdaptiveResponsePolicy.resolve(for: turn, profile: profile)
-    }
-
-    /// A finished one-line reply ("17% of 2,340 is 397.8."). After the depth
-    /// retry it is still the right answer to a lookup or a sum, and dropping it
-    /// leaves the user with no answer at all.
-    nonisolated static func isCompleteShortAnswer(_ text: String) -> Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return SpokenWordCount.count(trimmed) >= 3
-            && trimmed.last.map(SentenceTerminator.contains) == true
     }
 
     nonisolated static func needsMoreResponseDepth(_ text: String, policy: AdaptiveResponsePolicy) -> Bool {

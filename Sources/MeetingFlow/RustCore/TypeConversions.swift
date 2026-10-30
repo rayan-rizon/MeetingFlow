@@ -487,7 +487,7 @@ extension MeetingFlowCore.StreamHealth {
     }
 }
 
-// MARK: - ResponseQualityScore: Rust → Swift
+// MARK: - ResponseQualityScore: Swift ↔ Rust
 //
 // The Rust record carries the same nine penalty fields as the Swift struct;
 // the derived `totalPenalty` / `adjustedConfidence` / `requiresReplacement`
@@ -496,6 +496,22 @@ extension MeetingFlowCore.StreamHealth {
 extension MeetingFlowCore.ResponseQualityScore {
     func toSwift() -> ResponseQualityScore {
         ResponseQualityScore(
+            baseConfidence: baseConfidence,
+            lengthAdherencePenalty: lengthAdherencePenalty,
+            fillerPenalty: fillerPenalty,
+            placeholderPenalty: placeholderPenalty,
+            questionEchoPenalty: questionEchoPenalty,
+            substancePenalty: substancePenalty,
+            languageMismatchPenalty: languageMismatchPenalty,
+            coherencePenalty: coherencePenalty,
+            truncationPenalty: truncationPenalty
+        )
+    }
+}
+
+extension ResponseQualityScore {
+    func toRust() -> MeetingFlowCore.ResponseQualityScore {
+        MeetingFlowCore.ResponseQualityScore(
             baseConfidence: baseConfidence,
             lengthAdherencePenalty: lengthAdherencePenalty,
             fillerPenalty: fillerPenalty,
