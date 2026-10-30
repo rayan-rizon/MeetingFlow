@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertFalse } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import {
   CORS_HEADERS,
+  isAllowedWebReturnUrl,
   JSON_HEADERS,
   jsonResponder,
   NO_STORE_JSON_HEADERS,
@@ -38,4 +39,16 @@ Deno.test("the two UUID checks differ only on version and variant bits", () => {
   assert(UUID_SHAPE.test(nil) && UUID_SHAPE.test(v4));
   assertFalse(UUID_SHAPE.test(`${v4}0`));
   assertFalse(UUID_SHAPE.test("not-a-uuid"));
+});
+
+Deno.test("web return URLs are local development or a configured https origin", () => {
+  Deno.env.set("SITE_URL", "https://meetingflow.example/");
+  Deno.env.set("CHECKOUT_RETURN_ORIGINS", " https://a.example ,not a url,");
+  const allowed = (value: string) => isAllowedWebReturnUrl(new URL(value));
+  assert(allowed("http://localhost:3000/x") && allowed("http://127.0.0.1/x"));
+  assert(allowed("https://meetingflow.example/dashboard") && allowed("https://a.example/x"));
+  assertFalse(allowed("http://meetingflow.example/x"));
+  assertFalse(allowed("https://evil.example/x"));
+  assertFalse(allowed("https://localhost/x"));
+  assertFalse(allowed("meetingflow://settings"));
 });

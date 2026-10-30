@@ -1,31 +1,21 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { fetchWithDeadline } from "../_shared/outbound-fetch.ts";
 import { meetingFlowPortalConfiguration } from "../_shared/stripe-portal.ts";
 import { preparePlanPrices } from "../_shared/billing-catalogue.ts";
 import { jsonResponder, NO_STORE_JSON_HEADERS } from "../_shared/http.ts";
+import { requireAdmin } from "../_shared/edge-auth.ts";
+import { stripeClient } from "../_shared/stripe-client.ts";
 
 const headers=NO_STORE_JSON_HEADERS;
 const json=jsonResponder(headers);
-    async function stripe(path:string,params?:Record<string,string>,key?:string){
-      const response=await fetchWithDeadline(`https://api.stripe.com/v1${path}`,{method:params?'POST':'GET',headers:{Authorization:`Bearer ${Deno.env.get('STRIPE_SECRET_KEY')!}`,'Stripe-Version':Deno.env.get('STRIPE_API_VERSION')||'2026-02-25.clover',...(params?{'Content-Type':'application/x-www-form-urlencoded'}:{}),...(key?{'Idempotency-Key':key}:{})},...(params?{body:new URLSearchParams(params)}:{})},15000);
-      const result=await response.json();
-      if(!response.ok)throw new Error(`Stripe catalogue request failed (${response.status})`);
-      return result;
-    }
+const stripe=stripeClient({deadlineMs:15_000,failure:({status})=>new Error(`Stripe catalogue request failed (${status})`)}).call;
 Deno.serve(async req=>{
   if(req.method==='OPTIONS')return new Response(null,{headers});
   if(req.method!=='POST')return json({error:'Method not allowed'},405);
   let syncing=false;
   try {
-    const authorization=req.headers.get('Authorization');
-    if(!authorization)return json({error:'Unauthorized'},401);
-    const caller=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_ANON_KEY')!,{global:{headers:{Authorization:authorization}}});
-    const {data:{user},error:authError}=await caller.auth.getUser();
-    if(authError||!user)return json({error:'Unauthorized'},401);
-    const admin=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-    const {data:role,error:roleError}=await admin.from('user_roles').select('role').eq('user_id',user.id).maybeSingle();
-    if(roleError||role?.role!=='admin')return json({error:'Admin access required'},403);
+    const staff=await requireAdmin(req,json,'Admin access required');
+    if(staff instanceof Response)return staff;
+    const {user,admin}=staff;
     const body=await req.json();
     if(body.action==='sync_portals'){
       syncing=true;

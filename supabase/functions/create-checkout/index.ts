@@ -1,9 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import {
-  fetchWithDeadline,
-  isOutboundRequestTimeout,
-} from "../_shared/outbound-fetch.ts";
+import { isOutboundRequestTimeout } from "../_shared/outbound-fetch.ts";
 import { changePageUrl, deferredPlanChange } from "../_shared/subscription-changes.ts";
 import { meetingFlowPortalConfiguration } from "../_shared/stripe-portal.ts";
 import { CREDIT_PACKS_NEED_PLAN } from "../_shared/credit-pack-purchases.ts";
@@ -12,13 +9,13 @@ import {
   resolveCheckoutRequestId,
   stripeIdempotencyKey,
 } from "./security.ts";
+import { bearerUser } from "../_shared/edge-auth.ts";
+import { isAllowedWebReturnUrl, JSON_HEADERS, jsonResponder } from "../_shared/http.ts";
+import { stripeApiError, stripeClient } from "../_shared/stripe-client.ts";
 
 // ─── Environment ────────────────────────────────────────────
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const stripeSecretKey = Deno.env.get("STRIPE_SECRET_KEY")!;
-const stripeApiVersion = Deno.env.get("STRIPE_API_VERSION") ||
-  "2026-02-25.clover";
 const STRIPE_API_DEADLINE_MS = 15_000;
 
 const corsHeaders = {
@@ -27,54 +24,18 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
 };
 
-// ─── Stripe API Helper ──────────────────────────────────────
 class StripeRequestError extends Error {
   constructor(message: string, readonly definitivelyRejected: boolean) { super(message); }
 }
-async function stripePost(
-  path: string,
-  params: Record<string, string>,
-  idempotencyKey?: string,
-): Promise<any> {
-  const body = new URLSearchParams(params);
-  const res = await fetchWithDeadline(`https://api.stripe.com/v1${path}`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${stripeSecretKey}`,
-      "Content-Type": "application/x-www-form-urlencoded",
-      "Stripe-Version": stripeApiVersion,
-      ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
-    },
-    body: body.toString(),
-  }, STRIPE_API_DEADLINE_MS);
-  const data = await res.json();
-  if (!res.ok) {
-    throw new StripeRequestError(
-      `Stripe API error (${res.status}): ${
-        data.error?.message || JSON.stringify(data)
-      }`, res.status === 400 && data.error?.type === "invalid_request_error",
-    );
-  }
-  return data;
-}
-
-async function stripeGet(path: string): Promise<any> {
-  const res = await fetchWithDeadline(`https://api.stripe.com/v1${path}`, {
-    headers: {
-      Authorization: `Bearer ${stripeSecretKey}`,
-      "Stripe-Version": stripeApiVersion,
-    },
-  }, STRIPE_API_DEADLINE_MS);
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(
-      `Stripe API error (${res.status}): ${
-        data.error?.message || JSON.stringify(data)
-      }`,
-    );
-  }
-  return data;
-}
+const stripe = stripeClient({
+  deadlineMs: STRIPE_API_DEADLINE_MS,
+  failure: (failure) => failure.method === "POST"
+    ? new StripeRequestError(stripeApiError(failure).message,
+      failure.status === 400 && failure.data.error?.type === "invalid_request_error")
+    : stripeApiError(failure),
+});
+const stripeGet = stripe.get;
+const stripePost = stripe.post;
 
 async function ensureCreditPackPrice(
   supabase: any,
@@ -125,40 +86,6 @@ async function ensureCreditPackPrice(
   return price.id;
 }
 
-// ─── Authenticate user via Supabase JWT ─────────────────────
-
-
-async function authenticateUser(
-  req: Request,
-): Promise<{ userId: string; email: string } | Response> {
-  const authHeader = req.headers.get("Authorization");
-  if (!authHeader) {
-    return new Response(JSON.stringify({ error: "Missing authorization" }), {
-      status: 401,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
-  }
-
-  const supabase = createClient(supabaseUrl, supabaseServiceKey);
-  const token = authHeader.replace("Bearer ", "");
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser(token);
-
-  if (error || !user) {
-    return new Response(
-      JSON.stringify({ error: "Invalid or expired token" }),
-      {
-        status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      },
-    );
-  }
-
-  return { userId: user.id, email: user.email || "" };
-}
-
 // ─── Billing region ─────────────────────────────────────────
 //
 // Every checkout is global and priced in USD. Bangladesh (BDT) pricing and the
@@ -188,44 +115,11 @@ async function resolveBillingRegion(
   return { country, currency: "USD" };
 }
 
-function configuredCheckoutOrigins(): Set<string> {
-  const configured = [
-    Deno.env.get("SITE_URL") || "",
-    ...(Deno.env.get("CHECKOUT_RETURN_ORIGINS") || "").split(","),
-  ];
-
-  return new Set(
-    configured
-      .map((value) => value.trim())
-      .filter(Boolean)
-      .flatMap((value) => {
-        try {
-          return [new URL(value).origin];
-        } catch {
-          return [];
-        }
-      }),
-  );
-}
-
 function isAllowedReturnUrl(value: string): boolean {
   try {
     const url = new URL(value);
-    if (
-      url.protocol === "meetingflow:" &&
-      url.hostname === "subscription" &&
-      (url.pathname === "/success" || url.pathname === "/cancel")
-    ) {
-      return true;
-    }
-    if (
-      url.protocol === "http:" &&
-      (url.hostname === "localhost" || url.hostname === "127.0.0.1")
-    ) {
-      return true;
-    }
-    return url.protocol === "https:" &&
-      configuredCheckoutOrigins().has(url.origin);
+    return (url.protocol === "meetingflow:" && url.hostname === "subscription" &&
+      (url.pathname === "/success" || url.pathname === "/cancel")) || isAllowedWebReturnUrl(url);
   } catch {
     return false;
   }
@@ -245,9 +139,9 @@ Deno.serve(async (req: Request) => {
 
   try {
     // 1. Authenticate
-    const authResult = await authenticateUser(req);
-    if (authResult instanceof Response) return authResult;
-    const { userId, email } = authResult;
+    const signedIn = await bearerUser(req, createClient(supabaseUrl, supabaseServiceKey), jsonResponder(JSON_HEADERS));
+    if (signedIn instanceof Response) return signedIn;
+    const { id: userId, email } = signedIn;
 
     // 2. Parse request body
     // `currency` is intentionally absent: it is resolved server-side below,

@@ -1,6 +1,4 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { fetchWithDeadline } from "../_shared/outbound-fetch.ts";
 import { invoiceSubscriptionId } from "../_shared/stripe-subscription.ts";
 import {
   isDefinitiveRefusal,
@@ -13,6 +11,8 @@ import {
   type RefundClaim,
 } from "../_shared/refunds.ts";
 import { jsonResponder, NO_STORE_JSON_HEADERS, RFC_UUID } from "../_shared/http.ts";
+import { requireAdmin } from "../_shared/edge-auth.ts";
+import { stripeClient } from "../_shared/stripe-client.ts";
 
 /**
  * Refunds one payment for an admin. The admin panel's "Refund" button lands
@@ -36,22 +36,11 @@ const json = jsonResponder(headers);
 const TRANSACTION = /^(in|pi)_[A-Za-z0-9]+$/;
 const STRIPE_DEADLINE_MS = 15_000;
 
-async function stripe(path: string, init?: { method?: "POST" | "DELETE"; params?: Record<string, string>; key?: string }) {
-  const response = await fetchWithDeadline(`https://api.stripe.com/v1${path}`, {
-    method: init?.method ?? "GET",
-    headers: {
-      Authorization: `Bearer ${Deno.env.get("STRIPE_SECRET_KEY")!}`,
-      "Stripe-Version": Deno.env.get("STRIPE_API_VERSION") || "2026-02-25.clover",
-      ...(init?.params ? { "Content-Type": "application/x-www-form-urlencoded" } : {}),
-      ...(init?.key ? { "Idempotency-Key": init.key } : {}),
-    },
-    ...(init?.params ? { body: new URLSearchParams(init.params) } : {}),
-  }, STRIPE_DEADLINE_MS);
-  const result = await response.json();
-  if (!response.ok) throw new RefundError(result?.error?.code ?? `stripe_${response.status}`, result?.error?.message);
-  return result;
-}
-const stripeGet = (path: string) => stripe(path);
+const stripe = stripeClient({
+  deadlineMs: STRIPE_DEADLINE_MS,
+  failure: ({ status, data }) => new RefundError(data?.error?.code ?? `stripe_${status}`, data?.error?.message),
+});
+const stripeGet = stripe.get;
 
 /** Database refusals from `claim_refund`, worded for the admin. */
 const CLAIM_MESSAGES: Record<string, [number, string]> = {
@@ -71,10 +60,7 @@ async function cancelSubscriptionFor(transactionId: string, requestId: string): 
   if (!subscriptionId) return false;
   const subscription = await stripeGet(`/subscriptions/${subscriptionId}`);
   if (["canceled", "incomplete_expired"].includes(subscription.status)) return true;
-  await stripe(`/subscriptions/${subscriptionId}?invoice_now=false&prorate=false`, {
-    method: "DELETE",
-    key: `mf-refund-cancel-${requestId}`,
-  });
+  await stripe.delete(`/subscriptions/${subscriptionId}?invoice_now=false&prorate=false`, `mf-refund-cancel-${requestId}`);
   return true;
 }
 
@@ -82,16 +68,9 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
-  const authorization = req.headers.get("Authorization");
-  if (!authorization) return json({ error: "Unauthorized" }, 401);
-  const caller = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
-    global: { headers: { Authorization: authorization } },
-  });
-  const { data: { user }, error: authError } = await caller.auth.getUser();
-  if (authError || !user) return json({ error: "Unauthorized" }, 401);
-  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  const { data: role, error: roleError } = await admin.from("user_roles").select("role").eq("user_id", user.id).maybeSingle();
-  if (roleError || role?.role !== "admin") return json({ error: "Admin access required." }, 403);
+  const staff = await requireAdmin(req, json, "Admin access required.");
+  if (staff instanceof Response) return staff;
+  const { user, admin } = staff;
 
   let body: { request_id?: unknown; transaction_id?: unknown; amount_cents?: unknown; note?: unknown };
   try {
@@ -124,11 +103,7 @@ Deno.serve(async (req) => {
   let refund: { id: string; charge?: { amount_refunded?: number } };
   try {
     const paymentIntent = await paymentIntentFor(stripeGet, claim.transaction_id);
-    refund = await stripe("/refunds", {
-      method: "POST",
-      params: refundParams(claim, paymentIntent),
-      key: refundIdempotencyKey(claim),
-    });
+    refund = await stripe.post("/refunds", refundParams(claim, paymentIntent), refundIdempotencyKey(claim));
   } catch (error) {
     const message = refundFailureMessage(error);
     console.error("Stripe refund failed", claim.id, error instanceof RefundError ? error.code : error);

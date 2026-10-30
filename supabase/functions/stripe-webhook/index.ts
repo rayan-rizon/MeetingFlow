@@ -1,6 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { fetchWithDeadline } from "../_shared/outbound-fetch.ts";
 import {
   invoiceSubscriptionId,
   subscriptionIdForPaymentIntent,
@@ -13,6 +12,7 @@ import {
 import { confirmedPurchase, type ConfirmedPurchase } from "./purchase.ts";
 import { fulfillPackPayment } from "../_shared/credit-pack-purchases.ts";
 import { UUID_SHAPE } from "../_shared/http.ts";
+import { stripeCallError, stripeClient } from "../_shared/stripe-client.ts";
 
 async function recordPurchase(db: ReturnType<typeof createClient<any>>, purchase: ConfirmedPurchase | null) {
   if (!purchase) return;
@@ -23,45 +23,12 @@ async function recordPurchase(db: ReturnType<typeof createClient<any>>, purchase
 // ─── Environment ────────────────────────────────────────────
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const stripeSecretKey = Deno.env.get("STRIPE_SECRET_KEY")!;
 const stripeWebhookSecret = Deno.env.get("STRIPE_WEBHOOK_SECRET")!;
-const stripeApiVersion = Deno.env.get("STRIPE_API_VERSION") || "2026-02-25.clover";
 const STRIPE_API_DEADLINE_MS = 10_000;
 
-// ─── Stripe API Helper ──────────────────────────────────────
-async function stripeGet(path: string): Promise<any> {
-  const res = await fetchWithDeadline(`https://api.stripe.com/v1${path}`, {
-    headers: {
-      Authorization: `Bearer ${stripeSecretKey}`,
-      "Stripe-Version": stripeApiVersion,
-    },
-  }, STRIPE_API_DEADLINE_MS);
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(
-      `Stripe GET ${path} error (${res.status}): ${data.error?.message || JSON.stringify(data)}`,
-    );
-  }
-  return data;
-}
-
-async function stripeDelete(path: string, idempotencyKey: string): Promise<any> {
-  const res = await fetchWithDeadline(`https://api.stripe.com/v1${path}`, {
-    method: "DELETE",
-    headers: {
-      Authorization: `Bearer ${stripeSecretKey}`,
-      "Stripe-Version": stripeApiVersion,
-      "Idempotency-Key": idempotencyKey,
-    },
-  }, STRIPE_API_DEADLINE_MS);
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(
-      `Stripe DELETE ${path} error (${res.status}): ${data.error?.message || JSON.stringify(data)}`,
-    );
-  }
-  return data;
-}
+const stripe = stripeClient({ deadlineMs: STRIPE_API_DEADLINE_MS, failure: stripeCallError });
+const stripeGet = stripe.get;
+const stripeDelete = stripe.delete;
 
 // ─── Stripe Signature Verification ─────────────────────────
 // Tolerance window (seconds) for replay protection — matches Stripe's own SDK default.

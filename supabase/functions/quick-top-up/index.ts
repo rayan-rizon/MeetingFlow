@@ -1,8 +1,9 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { fetchWithDeadline } from "../_shared/outbound-fetch.ts";
 import { CREDIT_PACKS_NEED_PLAN, fulfillPackPayment, reconcileTopUp, resolve } from "../_shared/credit-pack-purchases.ts";
 import { CORS_HEADERS, JSON_HEADERS, jsonResponder, UUID_SHAPE } from "../_shared/http.ts";
+import { bearerUser } from "../_shared/edge-auth.ts";
+import { stripeClient } from "../_shared/stripe-client.ts";
 
 /**
  * One-tap credit packs, for the moment credits run low in a live meeting.
@@ -25,44 +26,17 @@ import { CORS_HEADERS, JSON_HEADERS, jsonResponder, UUID_SHAPE } from "../_share
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const stripeSecretKey = Deno.env.get("STRIPE_SECRET_KEY")!;
-const stripeApiVersion = Deno.env.get("STRIPE_API_VERSION") || "2026-02-25.clover";
 const STRIPE_API_DEADLINE_MS = 20_000;
 
 
 const json = jsonResponder(JSON_HEADERS);
 
-interface StripeResult {
-  ok: boolean;
-  status: number;
-  // deno-lint-ignore no-explicit-any
-  data: any;
-}
-
-async function stripeRequest(
-  method: "GET" | "POST",
-  path: string,
-  params?: Record<string, string>,
-  idempotencyKey?: string,
-): Promise<StripeResult> {
-  const res = await fetchWithDeadline(`https://api.stripe.com/v1${path}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${stripeSecretKey}`,
-      "Stripe-Version": stripeApiVersion,
-      ...(params ? { "Content-Type": "application/x-www-form-urlencoded" } : {}),
-      ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
-    },
-    ...(params ? { body: new URLSearchParams(params).toString() } : {}),
-  }, STRIPE_API_DEADLINE_MS);
-  return { ok: res.ok, status: res.status, data: await res.json() };
-}
-
-async function stripeGet(path: string) {
-  const result = await stripeRequest("GET", path);
-  if (!result.ok) throw new Error(`Stripe GET ${path}: ${result.data?.error?.message ?? "error"}`);
-  return result.data;
-}
+const stripe = stripeClient({
+  deadlineMs: STRIPE_API_DEADLINE_MS,
+  failure: ({ method, path, data }) => new Error(`Stripe ${method} ${path}: ${data?.error?.message ?? "error"}`),
+});
+const stripeRequest = stripe.request;
+const stripeGet = stripe.get;
 
 // deno-lint-ignore no-explicit-any
 function cardSummary(paymentMethod: any): { brand: string; last4: string } | null {
@@ -79,14 +53,10 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS_HEADERS });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
-  const authHeader = req.headers.get("Authorization");
-  if (!authHeader) return json({ error: "Missing authorization" }, 401);
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
-  const { data: { user }, error: authError } = await supabase.auth.getUser(
-    authHeader.replace("Bearer ", ""),
-  );
-  if (authError || !user) return json({ error: "Invalid or expired token" }, 401);
-  const userId = user.id;
+  const signedIn = await bearerUser(req, supabase, json);
+  if (signedIn instanceof Response) return signedIn;
+  const userId = signedIn.id;
 
   let body: { pack_id?: unknown; mode?: unknown; request_id?: unknown; protocol_version?: unknown };
   try { body = await req.json(); } catch { return json({ error: "Invalid request" }, 400); }

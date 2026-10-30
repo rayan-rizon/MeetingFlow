@@ -1,16 +1,14 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import {
-  fetchWithDeadline,
-  isOutboundRequestTimeout,
-} from "../_shared/outbound-fetch.ts";
+import { isOutboundRequestTimeout } from "../_shared/outbound-fetch.ts";
 import { subscriptionPeriod } from "../_shared/stripe-subscription.ts";
+import { bearerUser } from "../_shared/edge-auth.ts";
+import { JSON_HEADERS, jsonResponder } from "../_shared/http.ts";
+import { stripeCallError, stripeClient } from "../_shared/stripe-client.ts";
 
 // ─── Environment ────────────────────────────────────────────
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const stripeSecretKey = Deno.env.get("STRIPE_SECRET_KEY")!;
-const stripeApiVersion = Deno.env.get("STRIPE_API_VERSION") || "2026-02-25.clover";
 const STRIPE_API_DEADLINE_MS = 10_000;
 
 const corsHeaders = {
@@ -19,22 +17,7 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
 };
 
-// ─── Stripe API Helper ──────────────────────────────────────
-async function stripeGet(path: string): Promise<any> {
-  const res = await fetchWithDeadline(`https://api.stripe.com/v1${path}`, {
-    headers: {
-      Authorization: `Bearer ${stripeSecretKey}`,
-      "Stripe-Version": stripeApiVersion,
-    },
-  }, STRIPE_API_DEADLINE_MS);
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(
-      `Stripe GET ${path} error (${res.status}): ${data.error?.message || JSON.stringify(data)}`,
-    );
-  }
-  return data;
-}
+const stripeGet = stripeClient({ deadlineMs: STRIPE_API_DEADLINE_MS, failure: stripeCallError }).get;
 
 const STRIPE_PRICE_ID = /^price_[A-Za-z0-9]+$/;
 
@@ -71,27 +54,10 @@ Deno.serve(async (req: Request) => {
   }
 
   // 1. Authenticate user
-  const authHeader = req.headers.get("Authorization");
-  if (!authHeader) {
-    return new Response(
-      JSON.stringify({ error: "Missing authorization" }),
-      { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-    );
-  }
-
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
-  const token = authHeader.replace("Bearer ", "");
-  const { data: { user }, error: authError } = await supabase.auth.getUser(token);
-
-  if (authError || !user) {
-    return new Response(
-      JSON.stringify({ error: "Invalid or expired token" }),
-      { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-    );
-  }
-
-  const userId = user.id;
-  const email = user.email || "";
+  const signedIn = await bearerUser(req, supabase, jsonResponder(JSON_HEADERS));
+  if (signedIn instanceof Response) return signedIn;
+  const { id: userId, email } = signedIn;
 
   // Every call reaches Stripe, whose rate limit is shared by the whole
   // account; one looping client must not be able to starve checkout.

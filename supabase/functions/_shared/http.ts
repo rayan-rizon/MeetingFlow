@@ -28,3 +28,24 @@ export const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
  * form, so do not reject a valid identifier at the edge.
  */
 export const RFC_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/**
+ * Where a Stripe-hosted page may send a browser back to: local development, or
+ * an https origin this deployment names. App deep links are not here: checkout
+ * and the portal each return to their own, so each checks its own.
+ */
+export function isAllowedWebReturnUrl(url: URL): boolean {
+  if (url.protocol === "http:" && (url.hostname === "localhost" || url.hostname === "127.0.0.1")) return true;
+  if (url.protocol !== "https:") return false;
+  const origins = [
+    Deno.env.get("SITE_URL") || "",
+    ...(Deno.env.get("CHECKOUT_RETURN_ORIGINS") || "").split(","),
+  ].flatMap((entry) => {
+    try {
+      return entry.trim() ? [new URL(entry.trim()).origin] : [];
+    } catch {
+      return [];
+    }
+  });
+  return origins.includes(url.origin);
+}

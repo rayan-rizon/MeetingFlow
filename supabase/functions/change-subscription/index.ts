@@ -1,6 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { fetchWithDeadline } from "../_shared/outbound-fetch.ts";
 import {
   deferredPlanChange,
   scheduleOwner,
@@ -8,25 +7,29 @@ import {
 } from "../_shared/subscription-changes.ts";
 import { subscriptionPeriod } from "../_shared/stripe-subscription.ts";
 import { jsonResponder, NO_STORE_JSON_HEADERS } from "../_shared/http.ts";
+import { bearerUser } from "../_shared/edge-auth.ts";
+import { stripeClient } from "../_shared/stripe-client.ts";
 
 const headers = NO_STORE_JSON_HEADERS;
 const json = jsonResponder(headers);
+const stripe = stripeClient({
+  deadlineMs: 15_000,
+  failure: () => new Error("Stripe could not confirm the change. Refresh this page before trying again."),
+}).call;
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
   try {
-    const token = req.headers.get("Authorization")?.replace(/^Bearer /, "");
-    if (!token) {
-      return json({ error: "Sign in to manage your subscription." }, 401);
-    }
     const db = createClient(
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
-    const { data: { user }, error: authError } = await db.auth.getUser(token);
-    if (authError || !user) {
-      return json({ error: "Sign in to manage your subscription." }, 401);
-    }
+    const signedIn = await bearerUser(req, db, json, {
+      missing: "Sign in to manage your subscription.",
+      invalid: "Sign in to manage your subscription.",
+    });
+    if (signedIn instanceof Response) return signedIn;
+    const user = signedIn;
     const body = await req.json();
     if (body.expected_user_id && body.expected_user_id !== user.id) return json({error:"Sign in to the account you use in the app before changing billing."},403);
     if (!["preview", "schedule", "undo", "cancel"].includes(body.action)) {
@@ -39,32 +42,6 @@ Deno.serve(async (req) => {
       ).single();
     if (rowError || !row?.stripe_subscription_id) {
       return json({ error: "There is no subscription to change." }, 404);
-    }
-    async function stripe(
-      path: string,
-      params?: Record<string, string>,
-      key?: string,
-    ): Promise<any> {
-      const res = await fetchWithDeadline(`https://api.stripe.com/v1${path}`, {
-        method: params ? "POST" : "GET",
-        headers: {
-          Authorization: `Bearer ${Deno.env.get("STRIPE_SECRET_KEY")!}`,
-          "Stripe-Version": Deno.env.get("STRIPE_API_VERSION") ||
-            "2026-02-25.clover",
-          ...(params
-            ? { "Content-Type": "application/x-www-form-urlencoded" }
-            : {}),
-          ...(key ? { "Idempotency-Key": key } : {}),
-        },
-        ...(params ? { body: new URLSearchParams(params) } : {}),
-      }, 15000);
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(
-          "Stripe could not confirm the change. Refresh this page before trying again.",
-        );
-      }
-      return data;
     }
     const sub = await stripe(`/subscriptions/${row.stripe_subscription_id}`);
     if (

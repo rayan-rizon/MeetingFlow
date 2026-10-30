@@ -1,21 +1,19 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import {
-  fetchWithDeadline,
-  isOutboundRequestTimeout,
-} from "../_shared/outbound-fetch.ts";
+import { isOutboundRequestTimeout } from "../_shared/outbound-fetch.ts";
 import {
   meetingFlowPortalConfiguration,
   type PortalPurpose,
 } from "../_shared/stripe-portal.ts";
 import { changePageUrl } from "../_shared/subscription-changes.ts";
 import { ensureWinbackCoupon, winbackEligibility } from "../_shared/stripe-winback.ts";
+import { bearerUser } from "../_shared/edge-auth.ts";
+import { isAllowedWebReturnUrl, JSON_HEADERS, jsonResponder } from "../_shared/http.ts";
+import { stripeClient } from "../_shared/stripe-client.ts";
 
 // ─── Environment ────────────────────────────────────────────
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const stripeSecretKey = Deno.env.get("STRIPE_SECRET_KEY")!;
-const stripeApiVersion = Deno.env.get("STRIPE_API_VERSION") || "2026-02-25.clover";
 const STRIPE_API_DEADLINE_MS = 15_000;
 
 const corsHeaders = {
@@ -24,47 +22,9 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
 };
 
-// ─── Stripe API Helper ──────────────────────────────────────
-async function stripePost(
-  path: string,
-  params: Record<string, string>,
-  idempotencyKey?: string,
-): Promise<any> {
-  const body = new URLSearchParams(params);
-  const res = await fetchWithDeadline(`https://api.stripe.com/v1${path}`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${stripeSecretKey}`,
-      "Content-Type": "application/x-www-form-urlencoded",
-      "Stripe-Version": stripeApiVersion,
-      ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
-    },
-    body: body.toString(),
-  }, STRIPE_API_DEADLINE_MS);
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(
-      `Stripe API error (${res.status}): ${data.error?.message || JSON.stringify(data)}`,
-    );
-  }
-  return data;
-}
-
-async function stripeGet(path: string): Promise<any> {
-  const res = await fetchWithDeadline(`https://api.stripe.com/v1${path}`, {
-    headers: {
-      Authorization: `Bearer ${stripeSecretKey}`,
-      "Stripe-Version": stripeApiVersion,
-    },
-  }, STRIPE_API_DEADLINE_MS);
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(
-      `Stripe API error (${res.status}): ${data.error?.message || JSON.stringify(data)}`,
-    );
-  }
-  return data;
-}
+const stripe = stripeClient({ deadlineMs: STRIPE_API_DEADLINE_MS });
+const stripeGet = stripe.get;
+const stripePost = stripe.post;
 
 async function portalConfigurationParam(
   supabase: any,
@@ -124,61 +84,11 @@ async function cancellationSessionParams(
   return params;
 }
 
-// ─── Authenticate user via Supabase JWT ─────────────────────
-async function authenticateUser(
-  req: Request,
-): Promise<{ userId: string; email: string } | Response> {
-  const authHeader = req.headers.get("Authorization");
-  if (!authHeader) {
-    return new Response(JSON.stringify({ error: "Missing authorization" }), {
-      status: 401,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
-  }
-
-  const supabase = createClient(supabaseUrl, supabaseServiceKey);
-  const token = authHeader.replace("Bearer ", "");
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser(token);
-
-  if (error || !user) {
-    return new Response(
-      JSON.stringify({ error: "Invalid or expired token" }),
-      {
-        status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      },
-    );
-  }
-
-  return { userId: user.id, email: user.email || "" };
-}
-
 function isAllowedReturnUrl(value: string): boolean {
   try {
     const url = new URL(value);
-    if (url.protocol === "meetingflow:" && url.hostname === "settings" && url.pathname === "") {
-      return true;
-    }
-    if (
-      url.protocol === "http:" &&
-      (url.hostname === "localhost" || url.hostname === "127.0.0.1")
-    ) {
-      return true;
-    }
-    const configuredOrigins = [
-      Deno.env.get("SITE_URL") || "",
-      ...(Deno.env.get("CHECKOUT_RETURN_ORIGINS") || "").split(","),
-    ].flatMap((entry) => {
-      try {
-        return entry.trim() ? [new URL(entry.trim()).origin] : [];
-      } catch {
-        return [];
-      }
-    });
-    return url.protocol === "https:" && configuredOrigins.includes(url.origin);
+    return (url.protocol === "meetingflow:" && url.hostname === "settings" && url.pathname === "")
+      || isAllowedWebReturnUrl(url);
   } catch {
     return false;
   }
@@ -195,9 +105,9 @@ Deno.serve(async (req: Request) => {
 
   try {
     // 1. Authenticate
-    const authResult = await authenticateUser(req);
-    if (authResult instanceof Response) return authResult;
-    const { userId } = authResult;
+    const signedIn = await bearerUser(req, createClient(supabaseUrl, supabaseServiceKey), jsonResponder(JSON_HEADERS));
+    if (signedIn instanceof Response) return signedIn;
+    const { id: userId } = signedIn;
 
     // 2. Parse request body
     const { return_url = "meetingflow://settings", flow } = await req.json();
