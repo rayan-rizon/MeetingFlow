@@ -176,7 +176,7 @@ public final class CodeAnalysisService: ObservableObject {
         }
     }
 
-    private let apiClient = GeminiAPIClient.shared
+    private let apiClient = AIProxyClient.shared
 
     /// What the model has read off screens this session.
     ///

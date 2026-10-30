@@ -12,6 +12,7 @@ import {
   shouldCancelSubscription,
   type RefundClaim,
 } from "../_shared/refunds.ts";
+import { jsonResponder, NO_STORE_JSON_HEADERS, RFC_UUID } from "../_shared/http.ts";
 
 /**
  * Refunds one payment for an admin. The admin panel's "Refund" button lands
@@ -30,14 +31,8 @@ import {
  * takes the pack's credits back.
  */
 
-const headers = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Content-Type": "application/json",
-  "Cache-Control": "no-store",
-};
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const headers = NO_STORE_JSON_HEADERS;
+const json = jsonResponder(headers);
 const TRANSACTION = /^(in|pi)_[A-Za-z0-9]+$/;
 const STRIPE_DEADLINE_MS = 15_000;
 
@@ -104,7 +99,7 @@ Deno.serve(async (req) => {
   } catch {
     return json({ error: "Invalid request." }, 400);
   }
-  const requestId = typeof body.request_id === "string" && UUID.test(body.request_id) ? body.request_id : null;
+  const requestId = typeof body.request_id === "string" && RFC_UUID.test(body.request_id) ? body.request_id : null;
   const transactionId = typeof body.transaction_id === "string" && TRANSACTION.test(body.transaction_id) ? body.transaction_id : null;
   const amount = body.amount_cents;
   if ((!requestId && !transactionId) || !Number.isSafeInteger(amount) || (amount as number) <= 0) {

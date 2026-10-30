@@ -255,7 +255,7 @@ public final class STTService: ObservableObject {
     /// does for Nova-3, so a server without `DEEPGRAM_API_KEY` degrades instead
     /// of going silent.
     private var lanes = StreamingLaneSet()
-    private var activeStreamingKind: DeepgramFluxEngine.StreamKind = .flux
+    private var activeStreamingKind: StreamingLaneEngine.StreamKind = .flux
     /// Batch transcriptions of speech a dead lane lost (recoverLostStreamingSpeech).
     private var lostSpeechRecoveryTasks: [UUID: (source: AudioSource, task: Task<Void, Never>)] = [:]
     /// Bumped when a meeting starts or stops. A transcription that began in
@@ -862,7 +862,7 @@ public final class STTService: ObservableObject {
         await connectStreamingLanes(kind: .flux)
     }
 
-    private func connectStreamingLanes(kind: DeepgramFluxEngine.StreamKind) async {
+    private func connectStreamingLanes(kind: StreamingLaneEngine.StreamKind) async {
         guard isListening, !Task.isCancelled else { return }
         let languageHint = WhisperModelResolver.currentLanguageCode()
         var sources: [AudioSource]
@@ -888,7 +888,7 @@ public final class STTService: ObservableObject {
             await installFluxHandlers(for: sources)
             guard isListening, !Task.isCancelled else { return }
             for source in sources {
-                try await DeepgramFluxEngine.engine(for: kind, source: source).connect(
+                try await StreamingLaneEngine.engine(for: kind, source: source).connect(
                     accessToken: accessToken,
                     languageHint: languageHint
                 )
@@ -934,7 +934,7 @@ public final class STTService: ObservableObject {
             await engine.setOnEvent { @Sendable [weak self] event in
                 Task { @MainActor in
                     guard self?.streamingGeneration == generation else { return }
-                    self?.handleFluxEvent(event, source: source)
+                    self?.handleStreamingEvent(event, source: source)
                 }
             }
         }
@@ -942,12 +942,12 @@ public final class STTService: ObservableObject {
 
     nonisolated static func streamingEngine(
         for source: AudioSource,
-        kind: DeepgramFluxEngine.StreamKind
-    ) -> DeepgramFluxEngine {
-        DeepgramFluxEngine.engine(for: kind, source: source)
+        kind: StreamingLaneEngine.StreamKind
+    ) -> StreamingLaneEngine {
+        StreamingLaneEngine.engine(for: kind, source: source)
     }
 
-    func handleFluxEvent(_ event: DeepgramFluxEngine.Event, source: AudioSource, now: Date = Date()) {
+    func handleStreamingEvent(_ event: StreamingLaneEngine.Event, source: AudioSource, now: Date = Date()) {
         let turn = turnAssembly(for: source)
 
         switch event {
@@ -1009,7 +1009,7 @@ public final class STTService: ObservableObject {
         }
     }
 
-    private func handleStreamingConnection(_ readiness: DeepgramFluxEngine.Event.ConnectionReadiness, source: AudioSource) {
+    private func handleStreamingConnection(_ readiness: StreamingLaneEngine.Event.ConnectionReadiness, source: AudioSource) {
         // The authenticated relay accepted the upgrade and buffers audio
         // while Deepgram finishes opening upstream. It is now safe to route
         // audio away from the batch path without clipping the first word.
@@ -1711,7 +1711,7 @@ public final class STTService: ObservableObject {
         // trimmed, which is exactly what the model uses to decide a turn has
         // ended. The VAD above still runs, but only to drive levels, speaker
         // activity and mic-suppression state for the UI.
-        // Synchronous and ordered — see `DeepgramFluxEngine.send`. Wrapping
+        // Synchronous and ordered — see `StreamingLaneEngine.send`. Wrapping
         // this in `Task {}` let consecutive frames race each other to the
         // socket.
         Self.streamingEngine(
@@ -2840,7 +2840,7 @@ public final class STTService: ObservableObject {
         defer { endCloudRequest(for: source) }
 
         do {
-            let result = try await OpenAITranscriptionEngine.shared.transcribe(samples, isFinal: isFinal)
+            let result = try await BatchTranscriptionEngine.shared.transcribe(samples, isFinal: isFinal)
             let cloudEnvelope = TranscriptionEnvelope(result: result, engine: .nova3)
             guard cloudEnvelope.isUsable else {
                 return nil
@@ -3058,7 +3058,7 @@ public final class STTService: ObservableObject {
         defer { endCloudRequest(for: source) }
 
         do {
-            let cloudResult = try await OpenAITranscriptionEngine.shared.transcribe(samples, isFinal: isFinal)
+            let cloudResult = try await BatchTranscriptionEngine.shared.transcribe(samples, isFinal: isFinal)
             if cloudResult.isUsable {
                 let cloudEnvelope = TranscriptionEnvelope(
                     result: cloudResult,

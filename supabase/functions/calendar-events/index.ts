@@ -14,6 +14,7 @@ import {
   ReauthRequired,
   refreshAccessToken,
 } from "../_shared/calendar-providers.ts";
+import { CORS_HEADERS, jsonResponder, NO_STORE_JSON_HEADERS } from "../_shared/http.ts";
 
 // Today's meetings from every calendar the user connected. Provider tokens
 // stay here: the app sends a time window and gets normalised events back.
@@ -22,17 +23,7 @@ const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const tokenKey = Deno.env.get("CALENDAR_TOKEN_KEY") ?? "";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
-
-function json(body: unknown, status = 200, extra: Record<string, string> = {}): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store", ...extra },
-  });
-}
+const json = jsonResponder(NO_STORE_JSON_HEADERS);
 
 function credentialsFor(provider: CalendarProvider): ProviderCredentials | null {
   const prefix = provider === "google" ? "GOOGLE_CALENDAR" : "MICROSOFT_CALENDAR";
@@ -52,7 +43,7 @@ interface Connection {
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  if (req.method === "OPTIONS") return new Response(null, { headers: CORS_HEADERS });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   const authHeader = req.headers.get("Authorization");

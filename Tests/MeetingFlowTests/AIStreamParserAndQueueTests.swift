@@ -4,14 +4,14 @@ import MeetingFlowCore
 
 // MARK: - SSE Parser Tests
 
-/// Locks the byte-exact behavior of `GeminiAPIClient.parseSSEChunk`, which is
+/// Locks the byte-exact behavior of `AIProxyClient.parseSSEChunk`, which is
 /// delegated to the shared Rust core. Covers multi-part joining, snake_case +
 /// camelCase usage metadata, the [DONE] sentinel (handled by the caller, so it
 /// is exercised via the public parser only for non-sentinel payloads), and
 /// malformed JSON.
-final class GeminiSSEParserTests: XCTestCase {
+final class AIStreamParserTests: XCTestCase {
 
-    private let client = GeminiAPIClient.shared
+    private let client = AIProxyClient.shared
 
     func testMultiPartChunkConcatenatesWithoutSeparator() async {
         let json = """
@@ -116,7 +116,7 @@ final class AdaptiveModelSelectorParityTests: XCTestCase {
     }
 
     func testSelectModelTierTable() {
-        func sel(_ tier: MeetingFlow.NetworkQualityTier, _ pref: MeetingFlow.GeminiModel, override: Bool, downgrade: Bool) -> MeetingFlow.GeminiModel {
+        func sel(_ tier: MeetingFlow.NetworkQualityTier, _ pref: MeetingFlow.AIModel, override: Bool, downgrade: Bool) -> MeetingFlow.AIModel {
             MeetingFlowCore.selectModel(
                 currentTier: tier.toRust(),
                 preferredModel: pref.toRust(),
@@ -138,7 +138,7 @@ final class AdaptiveModelSelectorParityTests: XCTestCase {
     }
 
     func testLatencyFallbackExhaustive() {
-        let expected: [MeetingFlow.GeminiModel: MeetingFlow.GeminiModel] = [
+        let expected: [MeetingFlow.AIModel: MeetingFlow.AIModel] = [
             .gpt6Luna: .deepSeekV4Flash,
             .deepSeekV4Flash: .deepSeekV4Flash,
         ]
@@ -160,15 +160,15 @@ final class DeadLetterQueueParityTests: XCTestCase {
         let q = MeetingFlowCore.DeadLetterQueue()
         XCTAssertEqual(q.count(), 0)
         XCTAssertFalse(q.hasPendingRetries())
-        q.enqueue(prompt: "a", model: GeminiModel.gpt6Luna.toRust(), temperature: 0.4)
-        q.enqueue(prompt: "b", model: GeminiModel.gpt6Luna.toRust(), temperature: 0.7)
+        q.enqueue(prompt: "a", model: AIModel.gpt6Luna.toRust(), temperature: 0.4)
+        q.enqueue(prompt: "b", model: AIModel.gpt6Luna.toRust(), temperature: 0.7)
         XCTAssertEqual(q.count(), 2)
         XCTAssertTrue(q.hasPendingRetries())
     }
 
     func testClearAll() {
         let q = MeetingFlowCore.DeadLetterQueue()
-        q.enqueue(prompt: "a", model: GeminiModel.gpt6Luna.toRust(), temperature: 0.4)
+        q.enqueue(prompt: "a", model: AIModel.gpt6Luna.toRust(), temperature: 0.4)
         q.clearAll()
         XCTAssertEqual(q.count(), 0)
         XCTAssertFalse(q.hasPendingRetries())
@@ -176,7 +176,7 @@ final class DeadLetterQueueParityTests: XCTestCase {
 
     func testRetryableEntriesSnapshotAndStartRetryCount() {
         let q = MeetingFlowCore.DeadLetterQueue()
-        q.enqueue(prompt: "p1", model: GeminiModel.gpt6Luna.toRust(), temperature: 0.2)
+        q.enqueue(prompt: "p1", model: AIModel.gpt6Luna.toRust(), temperature: 0.2)
         let entries = q.retryableEntries()
         XCTAssertEqual(entries.count, 1)
         XCTAssertEqual(entries.first?.prompt, "p1")
@@ -186,7 +186,7 @@ final class DeadLetterQueueParityTests: XCTestCase {
 
     func testRecordRetrySuccessRemovesEntry() {
         let q = MeetingFlowCore.DeadLetterQueue()
-        q.enqueue(prompt: "p1", model: GeminiModel.gpt6Luna.toRust(), temperature: 0.2)
+        q.enqueue(prompt: "p1", model: AIModel.gpt6Luna.toRust(), temperature: 0.2)
         let id = q.retryableEntries().first!.id
         XCTAssertTrue(q.recordRetrySuccess(id: id))
         XCTAssertEqual(q.count(), 0)
@@ -196,7 +196,7 @@ final class DeadLetterQueueParityTests: XCTestCase {
 
     func testRecordRetryFailureIncrementsThenDropsAtMaxRetries() {
         let q = MeetingFlowCore.DeadLetterQueue()
-        q.enqueue(prompt: "p1", model: GeminiModel.gpt6Luna.toRust(), temperature: 0.2)
+        q.enqueue(prompt: "p1", model: AIModel.gpt6Luna.toRust(), temperature: 0.2)
         let id = q.retryableEntries().first!.id
 
         // deadLetterMaxRetries == 3. Two failures keep it queued (retryCount 1, 2).

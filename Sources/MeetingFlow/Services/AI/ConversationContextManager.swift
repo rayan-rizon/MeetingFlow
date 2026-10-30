@@ -3,7 +3,7 @@ import MeetingFlowCore   // Shared Rust core (UniFFI) — prompt assembly
 
 // MARK: - ConversationContextManager
 
-/// Maintains and manages the rolling conversation history passed to Gemini.
+/// Maintains and manages the rolling conversation history passed to the model.
 /// Enforces a token budget, auto-summarizes when the history grows too long,
 /// and builds the complete prompt for each API call.
 @MainActor
@@ -251,10 +251,10 @@ public final class ConversationContextManager: ObservableObject {
 
     // MARK: - Prompt Building
 
-    /// P0: Build the system instruction separately for Gemini's `system_instruction` field.
+    /// P0: Build the system instruction separately from the user prompt.
     /// Cached until the active profile changes — avoids resending identical system prompt.
     /// Screen context is NOT included here (moved to user prompt) to keep
-    /// the system instruction stable and cacheable via Gemini's `cached_content`.
+    /// the system instruction stable.
     public func buildSystemInstruction() -> String {
         let profile = ProfileManager.shared.activeProfile
         let profileHash = profile.hashValue
@@ -366,7 +366,7 @@ public final class ConversationContextManager: ObservableObject {
         return "\nPINNED KEY MOMENTS (reference these when relevant):\n<pinned_context>\n\(Self.escapePromptData(pinnedText))\n</pinned_context>\n"
     }
 
-    /// Pad the utterance with punctuation if missing to prevent Gemini from treating
+    /// Pad the utterance with punctuation if missing to prevent the model from treating
     /// it as a fill-in-the-blank autocomplete task.
     private func punctuateUtterance(_ text: String) -> String {
         let cleanText = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -374,7 +374,7 @@ public final class ConversationContextManager: ObservableObject {
         return hasTerminal ? cleanText : cleanText + "."
     }
 
-    /// Build the user prompt to send to Gemini.
+    /// Build the user prompt to send to the model.
     /// Contains conversation history, pinned context, and the new question.
     public func buildPrompt(for question: String) -> String {
         buildPrompt(

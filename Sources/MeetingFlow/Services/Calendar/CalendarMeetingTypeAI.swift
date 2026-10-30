@@ -105,7 +105,7 @@ public final class CalendarMeetingTypeResolver: ObservableObject {
         self.ask = ask ?? { system, prompt in
             // A label is one word: a few tokens, no randomness, and background
             // priority so it yields to anything the user is actually waiting on.
-            try await GeminiAPIClient.shared.generateResponse(
+            try await AIProxyClient.shared.generateResponse(
                 prompt: prompt,
                 systemInstruction: system,
                 temperature: 0,

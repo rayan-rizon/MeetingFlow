@@ -8,7 +8,7 @@ import MeetingFlowCore
 ///
 /// The batch fallback that takes over after a disconnect only hears audio
 /// captured from then on. Everything in the open turn — usually the question
-/// being asked — existed only on the dead socket. `DeepgramFluxEngine` records
+/// being asked — existed only on the dead socket. `StreamingLaneEngine` records
 /// what it sends here; `STTService` takes the speech out on disconnect and
 /// transcribes it with the batch engine.
 ///

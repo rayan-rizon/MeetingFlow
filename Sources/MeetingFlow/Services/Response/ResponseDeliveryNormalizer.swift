@@ -113,7 +113,7 @@ private struct ResponseDeliveryRequest {
 }
 
 extension AIResponse {
-    func replacingText(_ text: String, minimumConfidence: Float, model: GeminiModel? = nil) -> AIResponse {
+    func replacingText(_ text: String, minimumConfidence: Float, model: AIModel? = nil) -> AIResponse {
         AIResponse(
             id: id,
             text: text,

@@ -9,7 +9,7 @@ import SwiftUI
 ///   ├─────────────────────────────────┤
 ///   │ 🎤  "Tell me about yourself…"  │  ← live STT transcript
 ///   ├─────────────────────────────────┤
-///   │  Gemini Response               │
+///   │  AI Response                   │
 ///   │  Start by framing your story…  │  ← streaming AI answer
 ///   ├─────────────────────────────────┤
 ///   │ [Technical]  92%  •  230ms     │  ← footer metadata

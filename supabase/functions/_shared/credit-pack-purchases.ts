@@ -1,6 +1,5 @@
 // Shared by webhooks, saved-card status checks and the recovery worker.
 // These paths may run concurrently; only the SQL transaction grants credits.
-export const PURCHASE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Shown when an account without a paid plan tries to buy a Credit Boost pack. */
 export const CREDIT_PACKS_NEED_PLAN =

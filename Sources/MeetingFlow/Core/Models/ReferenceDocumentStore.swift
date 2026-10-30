@@ -268,7 +268,7 @@ final class ReferenceDocumentStore: ObservableObject {
         let metered = await MainActor.run { SubscriptionService.shared.beginMeteredAIRequest() }
         defer { Task { @MainActor in SubscriptionService.shared.finishMeteredAIRequest(metered) } }
         do {
-            let vectors = try await GeminiAPIClient.shared.generateEmbeddings(batch.map(\.text), as: .document)
+            let vectors = try await AIProxyClient.shared.generateEmbeddings(batch.map(\.text), as: .document)
             return Array(zip(batch.map(\.key), vectors))
         } catch {
             AppLogger.app.error("Reference indexing batch failed: \(error.localizedDescription, privacy: .public)")

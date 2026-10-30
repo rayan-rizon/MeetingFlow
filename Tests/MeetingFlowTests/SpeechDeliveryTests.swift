@@ -118,21 +118,21 @@ final class SpeechDeliveryTests: XCTestCase {
             let start = Date()
             service.micPipeline.speechStartTime = nil // Provider path bypasses batch segmentation.
             service.beginStreamingVoiceDelivery(now: start)
-            service.handleFluxEvent(.turnStarted, source: .microphone, now: start.addingTimeInterval(0.7))
+            service.handleStreamingEvent(.turnStarted, source: .microphone, now: start.addingTimeInterval(0.7))
             XCTAssertEqual(service.streamingPaceStartedAt, start, "Keep local onset before provider acknowledgement")
-            service.handleFluxEvent(.draft("hello there friend"), source: .microphone, now: start.addingTimeInterval(1.05))
+            service.handleStreamingEvent(.draft("hello there friend"), source: .microphone, now: start.addingTimeInterval(1.05))
             XCTAssertEqual(service.voiceDeliveryState, .good)
-            service.handleFluxEvent(.draft(words(16)), source: .microphone, now: start.addingTimeInterval(4))
-            service.handleFluxEvent(.draft(words(20)), source: .microphone, now: start.addingTimeInterval(5))
+            service.handleStreamingEvent(.draft(words(16)), source: .microphone, now: start.addingTimeInterval(4))
+            service.handleStreamingEvent(.draft(words(20)), source: .microphone, now: start.addingTimeInterval(5))
             XCTAssertEqual(service.voiceDeliveryState, .tooFast)
 
             service.suspendVoiceAnalysis()
             XCTAssertEqual(service.voiceDeliveryState, .good)
             service.beginStreamingVoiceDelivery(now: start.addingTimeInterval(10))
-            service.handleFluxEvent(.draft(words(23)), source: .microphone, now: start.addingTimeInterval(11.05))
+            service.handleStreamingEvent(.draft(words(23)), source: .microphone, now: start.addingTimeInterval(11.05))
             XCTAssertEqual(service.voiceDeliveryState, .good, "Earlier provider words are not new speech")
 
-            service.handleFluxEvent(.turnEnded(text: "", confidence: 1), source: .microphone)
+            service.handleStreamingEvent(.turnEnded(text: "", confidence: 1), source: .microphone)
             XCTAssertNil(service.streamingPaceStartedAt, "Even an unusable final must clear the pace clock")
             XCTAssertEqual(service.voiceDeliveryState, .good)
         }

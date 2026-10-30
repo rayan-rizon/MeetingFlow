@@ -419,7 +419,7 @@ struct DebugURLActions {
         // `?id=anthropic/claude-sonnet-5.5` — what Settings › Answer Model sets;
         // the sandboxed preferences cannot be written from outside the app.
         if let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-            .queryItems?.first(where: { $0.name == "id" })?.value, GeminiModel(rawValue: id) != nil {
+            .queryItems?.first(where: { $0.name == "id" })?.value, AIModel(rawValue: id) != nil {
             UserDefaults.standard.set(id, forKey: "selectedModel")
         }
         let effective = SubscriptionService.shared.selectedAnswerModel
@@ -515,9 +515,9 @@ struct DebugURLActions {
     private func debugRelayStall(_ request: DebugURLRequest) {
         // `?ms=<delay>&refuse=<count>`: stalls or refuses resumed relay admissions.
         let items = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        DeepgramFluxEngine.debugResumeStall = (items.first { $0.name == "ms" }?.value).flatMap(Double.init).map { $0 / 1000 } ?? 0
-        DeepgramFluxEngine.debugRefuseResumes = (items.first { $0.name == "refuse" }?.value).flatMap(Int.init) ?? 0
-        AppLogger.app.info("🧪 relay-stall \(DeepgramFluxEngine.debugResumeStall, privacy: .public)s refuse=\(DeepgramFluxEngine.debugRefuseResumes, privacy: .public)")
+        StreamingLaneEngine.debugResumeStall = (items.first { $0.name == "ms" }?.value).flatMap(Double.init).map { $0 / 1000 } ?? 0
+        StreamingLaneEngine.debugRefuseResumes = (items.first { $0.name == "refuse" }?.value).flatMap(Int.init) ?? 0
+        AppLogger.app.info("🧪 relay-stall \(StreamingLaneEngine.debugResumeStall, privacy: .public)s refuse=\(StreamingLaneEngine.debugRefuseResumes, privacy: .public)")
     }
 
     /// `?close=1` closes it. Opens the same system file picker the résumé upload

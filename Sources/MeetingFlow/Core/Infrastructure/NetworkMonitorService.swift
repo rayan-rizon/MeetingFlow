@@ -71,7 +71,7 @@ public final class NetworkMonitorService: @unchecked Sendable {
                     // Reconnected — update quality tier and retry dead letters
                     self.measureLatency()
                     Task {
-                        await DeadLetterQueue.shared.retryAll(using: GeminiAPIClient.shared)
+                        await DeadLetterQueue.shared.retryAll(using: AIProxyClient.shared)
                     }
                 } else {
                     self.qualityTier = .offline

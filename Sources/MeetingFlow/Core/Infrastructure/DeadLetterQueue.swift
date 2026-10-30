@@ -38,7 +38,7 @@ public actor DeadLetterQueue {
     ///   - prompt: The original prompt that failed.
     ///   - model: The model that was being used.
     ///   - temperature: The generation temperature.
-    public func enqueue(prompt: String, model: GeminiModel, temperature: Double) {
+    public func enqueue(prompt: String, model: AIModel, temperature: Double) {
         core.enqueue(prompt: prompt, model: model.toRust(), temperature: temperature)
         AppLogger.network.info("DeadLetterQueue: enqueued request (\(self.core.count(), privacy: .public) pending)")
     }
@@ -46,8 +46,8 @@ public actor DeadLetterQueue {
     // MARK: - Retry
 
     /// Attempt to retry all queued requests. Called when network reconnects.
-    /// - Parameter apiClient: The Gemini API client to use for retries.
-    public func retryAll(using apiClient: GeminiAPIClient) {
+    /// - Parameter apiClient: The AI client to use for retries.
+    public func retryAll(using apiClient: AIProxyClient) {
         retryTask?.cancel()
         let pending = core.count()
         // There is no live consumer after a reconnect. Regenerating an answer

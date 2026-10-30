@@ -57,13 +57,13 @@ public actor PerformanceProfiler {
     private var speculativeAttempts: Int = 0
 
     // Model-specific latency telemetry (rolling window)
-    private var modelE2ELatencyMs: [GeminiModel: [Double]] = [:]
-    private var modelTTFTLatencyMs: [GeminiModel: [Double]] = [:]
-    private var modelTimeouts: [GeminiModel: Int] = [:]
-    private var modelAttempts: [GeminiModel: Int] = [:]
+    private var modelE2ELatencyMs: [AIModel: [Double]] = [:]
+    private var modelTTFTLatencyMs: [AIModel: [Double]] = [:]
+    private var modelTimeouts: [AIModel: Int] = [:]
+    private var modelAttempts: [AIModel: Int] = [:]
 
     public struct ModelLatencySnapshot: Sendable {
-        public let model: GeminiModel
+        public let model: AIModel
         public let averageE2EMs: Double
         public let averageTTFTMs: Double
         public let timeoutRatePercent: Double
@@ -108,7 +108,7 @@ public actor PerformanceProfiler {
 
     /// Record per-model latency telemetry for adaptive model selection decisions.
     public func recordModelLatency(
-        model: GeminiModel,
+        model: AIModel,
         e2eMs: Double,
         ttftMs: Double?,
         timedOut: Bool
@@ -132,7 +132,7 @@ public actor PerformanceProfiler {
     }
 
     /// Returns true if recent model performance indicates we should downgrade.
-    public func shouldDowngrade(model: GeminiModel) -> Bool {
+    public func shouldDowngrade(model: AIModel) -> Bool {
         let attempts = modelAttempts[model, default: 0]
         guard attempts >= 3 else { return false }
 
@@ -156,26 +156,26 @@ public actor PerformanceProfiler {
         return avgE2E > e2eThreshold || timeoutRate >= 25
     }
 
-    public func averageModelE2E(model: GeminiModel) -> Double {
+    public func averageModelE2E(model: AIModel) -> Double {
         let samples = modelE2ELatencyMs[model] ?? []
         guard !samples.isEmpty else { return 0 }
         return samples.reduce(0, +) / Double(samples.count)
     }
 
-    public func averageModelTTFT(model: GeminiModel) -> Double {
+    public func averageModelTTFT(model: AIModel) -> Double {
         let samples = modelTTFTLatencyMs[model] ?? []
         guard !samples.isEmpty else { return 0 }
         return samples.reduce(0, +) / Double(samples.count)
     }
 
-    public func modelTimeoutRatePercent(model: GeminiModel) -> Double {
+    public func modelTimeoutRatePercent(model: AIModel) -> Double {
         let attempts = modelAttempts[model, default: 0]
         guard attempts > 0 else { return 0 }
         let timeouts = modelTimeouts[model, default: 0]
         return Double(timeouts) / Double(attempts) * 100.0
     }
 
-    public func modelLatencySnapshot(model: GeminiModel) -> ModelLatencySnapshot {
+    public func modelLatencySnapshot(model: AIModel) -> ModelLatencySnapshot {
         let attempts = modelAttempts[model, default: 0]
         return ModelLatencySnapshot(
             model: model,

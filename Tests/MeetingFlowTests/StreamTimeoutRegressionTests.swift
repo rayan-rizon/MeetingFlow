@@ -30,7 +30,7 @@ final class StreamTimeoutRegressionTests: XCTestCase {
     }
 
     private func makeConsumer(
-        model: GeminiModel,
+        model: AIModel,
         streamingText: @escaping (String) -> Void
     ) -> ResponseStreamConsumer {
         let turn = ConversationTurn(
@@ -58,7 +58,7 @@ final class StreamTimeoutRegressionTests: XCTestCase {
     private func pacedStream(
         tokens: [String],
         gap: Duration
-    ) -> AsyncThrowingStream<GeminiStreamEvent, Error> {
+    ) -> AsyncThrowingStream<AIStreamEvent, Error> {
         AsyncThrowingStream { continuation in
             Task {
                 for token in tokens {
@@ -72,7 +72,7 @@ final class StreamTimeoutRegressionTests: XCTestCase {
     }
 
     func testSteadilyStreamingAnswerIsNotKilledByTheIdleTimeout() async throws {
-        let model = GeminiModel.gpt6Luna
+        let model = AIModel.gpt6Luna
         let idleTimeout = ResponseManager.streamIdleTimeout(for: model)
 
         // Sentences, not fragments: the timeout only arms once enough text has
@@ -109,10 +109,10 @@ final class StreamTimeoutRegressionTests: XCTestCase {
     /// The complement: a stream that genuinely goes quiet must still be caught,
     /// so the fix above cannot be "never time out".
     func testGenuinelyStalledStreamStillTimesOut() async throws {
-        let model = GeminiModel.gpt6Luna
+        let model = AIModel.gpt6Luna
         let idleTimeout = ResponseManager.streamIdleTimeout(for: model)
 
-        let stream = AsyncThrowingStream<GeminiStreamEvent, Error> { continuation in
+        let stream = AsyncThrowingStream<AIStreamEvent, Error> { continuation in
             Task {
                 continuation.yield(.token(
                     "I led the migration of our billing service off a monolith, "

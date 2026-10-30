@@ -26,7 +26,7 @@ final class ModelLatencyBenchmarkTests: XCTestCase {
     }
 
     private struct Summary {
-        let model: GeminiModel
+        let model: AIModel
         let avgE2EMs: Int
         let avgTTFTMs: Int
         let cleanRatePercent: Int
@@ -35,11 +35,11 @@ final class ModelLatencyBenchmarkTests: XCTestCase {
         let samples: Int
     }
 
-    func testModelLatency_AllGeminiModels() async throws {
+    func testModelLatency_AllModels() async throws {
         try await ensureAuthenticatedOrSkip()
 
         let prompt = "In 2 concise sentences, explain how you prioritize debugging steps when production latency suddenly spikes."
-        let models: [GeminiModel] = GeminiModel.allCases
+        let models: [AIModel] = AIModel.allCases
 
         var summaries: [Summary] = []
         var failures: [String] = []
@@ -165,17 +165,17 @@ final class ModelLatencyBenchmarkTests: XCTestCase {
         _ = try await SupabaseService.shared.signIn(email: email, password: password)
     }
 
-    private func benchmarkRuntimeModel(for model: GeminiModel) -> GeminiModel {
+    private func benchmarkRuntimeModel(for model: AIModel) -> AIModel {
         model
     }
 
-    private func timeoutBudgetSeconds(for model: GeminiModel) -> Double {
+    private func timeoutBudgetSeconds(for model: AIModel) -> Double {
         _ = model
         return 20
     }
 
     private func measureLatency(
-        model: GeminiModel,
+        model: AIModel,
         prompt: String,
         maxOutputTokens: Int,
         timeoutSeconds: Double
@@ -192,7 +192,7 @@ final class ModelLatencyBenchmarkTests: XCTestCase {
                 var text = ""
                 var clean = false
 
-                let stream = await GeminiAPIClient.shared.streamResponseEvents(
+                let stream = await AIProxyClient.shared.streamResponseEvents(
                     prompt: prompt,
                     model: model,
                     temperature: 0.65,

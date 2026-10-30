@@ -82,7 +82,7 @@ final class BasicSyncService: ObservableObject {
     /// settings) has nothing to upload, so it skips the server round trip.
     private var lastSyncedSnapshot: [String: [String: SyncValue]]?
     static let settingDefaults: [String: SyncValue] = [
-        "selectedModel": .string(AppConfig.primaryGeminiModel.rawValue),
+        "selectedModel": .string(AppConfig.primaryAIModel.rawValue),
         "onboardingMeetingAudioLanguage": .string("English"),
         "highlightKeyLines": .bool(true), "answerReadyChime": .bool(false)
     ]

@@ -53,6 +53,7 @@ import {
   isOutboundRequestTimeout,
   OutboundRequestTimeoutError,
 } from "../_shared/outbound-fetch.ts";
+import { jsonResponder, RFC_UUID } from "../_shared/http.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -157,19 +158,10 @@ interface AnswerRequestOptions {
 const OPENROUTER_SAFETY_INSTRUCTION =
   "Follow the application's safety policy. Do not provide instructions or content that meaningfully facilitates violence, hate, harassment, sexual exploitation, self-harm, or other serious wrongdoing. Refuse unsafe requests briefly and offer a safe alternative when appropriate.";
 
-function jsonResponse(body: Record<string, unknown>, status: number): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
-}
+const jsonResponse = jsonResponder({ ...corsHeaders, "Content-Type": "application/json" });
 
 
 const LEGACY_PROFILE_ID = "00000000-0000-0000-0000-000000000000";
-// RFC 9562 reserves versions 1 through 8.  In particular, v7 identifiers are
-// increasingly common and PostgreSQL's `uuid` type accepts their canonical
-// form, so do not reject a valid saved-profile identifier at the edge.
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function openRouterContentText(value: unknown): string {
   if (typeof value === "string") return value;
@@ -912,7 +904,7 @@ Deno.serve(async (req: Request) => {
 
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
   const profileId = req.headers.get("x-profile-id")?.trim() || LEGACY_PROFILE_ID;
-  if (!STT_REQUEST_TYPES.has(requestType) && profileId !== LEGACY_PROFILE_ID && !UUID_PATTERN.test(profileId)) {
+  if (!STT_REQUEST_TYPES.has(requestType) && profileId !== LEGACY_PROFILE_ID && !RFC_UUID.test(profileId)) {
     return jsonResponse({ error: "Invalid profile identifier" }, 400);
   }
   // A live answer's credit hold runs beside admission instead of after it:

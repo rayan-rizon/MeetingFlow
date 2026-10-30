@@ -49,7 +49,7 @@ final class MeetingWarmupService: ObservableObject {
         let systemInstruction = ConversationContextManager.shared.buildSystemInstruction()
         task = Task { [weak self] in
             do {
-                let result = try await GeminiAPIClient.shared.warmUp(systemInstruction: systemInstruction)
+                let result = try await AIProxyClient.shared.warmUp(systemInstruction: systemInstruction)
                 guard !Task.isCancelled else { return }
                 self?.state = .ready
                 if let used = result.creditsUsed, let limit = result.creditsLimit,

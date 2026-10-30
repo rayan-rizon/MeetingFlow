@@ -15,7 +15,7 @@ enum ResponseTransientRecoveryPolicy {
 
 /// Orchestrates the full response pipeline:
 /// 1. Check `ResponseCache` for an instant cached response
-/// 2. Request live streaming from `GeminiAPIClient`
+/// 2. Request live streaming from `AIProxyClient`
 /// 3. Cache validated model output for future sessions
 /// 4. Generate 1–2 alternative responses on demand or for high-value questions
 @MainActor
@@ -75,7 +75,7 @@ public final class ResponseManager: ObservableObject {
     // All singletons are lazy so no heavy init happens before they're needed.
     private lazy var context   = ConversationContextManager.shared
     private lazy var cache     = ResponseCache.shared
-    private lazy var apiClient = GeminiAPIClient.shared
+    private lazy var apiClient = AIProxyClient.shared
     private var cancellables   = Set<AnyCancellable>()
     private var generationTask: Task<Void, Never>?
 
@@ -126,7 +126,7 @@ public final class ResponseManager: ObservableObject {
         let policy: AdaptiveResponsePolicy
         let prompt: String
         let systemInstruction: String
-        let model: GeminiModel
+        let model: AIModel
         let temperature: Double
         let liveTokenBudget: Int
     }
@@ -137,7 +137,7 @@ public final class ResponseManager: ObservableObject {
         var streamTimedOut: Bool
         var streamDegenerate: Bool
         /// Metrics reported by this stream's own terminal event.
-        var usage: GeminiTokenUsage?
+        var usage: AITokenUsage?
         var ttftMs: Int?
     }
 
@@ -334,7 +334,7 @@ public final class ResponseManager: ObservableObject {
                 let response = try await self.apiClient.generateResponse(
                     prompt: prompt,
                     systemInstruction: systemInstruction,
-                    model: AppConfig.fallbackGeminiModel, // Use cheaper model for speculation
+                    model: AppConfig.fallbackAIModel, // Use cheaper model for speculation
                     temperature: temperature,
                     maxOutputTokens: min(policy.maxOutputTokens, 320), // Cap speculative output
                     // Speculation is a bet on what the speaker is about to
@@ -753,7 +753,7 @@ public final class ResponseManager: ObservableObject {
                     prompt: prompt, imageBase64: imageBase64, systemInstruction: systemInstruction,
                     temperature: 0.3, maxOutputTokens: 900)
                 let response = AIResponse(id: responseId, text: text, questionText: shownQuestion,
-                                          model: AppConfig.primaryGeminiModel, confidence: 0.85,
+                                          model: AppConfig.primaryAIModel, confidence: 0.85,
                                           latencyMs: Int(Date().timeIntervalSince(start) * 1000))
                 _ = await self.deliver(response: response, streaming: false, turn: turn,
                                        allowsBriefAnswer: true, focusedTask: true)
@@ -967,27 +967,27 @@ public final class ResponseManager: ObservableObject {
             if await tryDeliverFastResponse(for: turn, responseId: responseId, start: start, profile: profile, policy: policy) {
                 return
             }
-            try await executeLiveGeminiStreaming(turn: turn, responseId: responseId, start: start, profile: profile, policy: policy)
+            try await executeLiveStreaming(turn: turn, responseId: responseId, start: start, profile: profile, policy: policy)
         } catch {
             await handleGenerationError(error, for: turn, responseId: responseId, start: start, context: "ResponseManager.generate")
         }
     }
 
-    private func executeLiveGeminiStreaming(
+    private func executeLiveStreaming(
         turn: ConversationTurn,
         responseId: UUID,
         start: Date,
         profile: UserProfile,
         policy: AdaptiveResponsePolicy
     ) async throws {
-        // 4. Live Gemini streaming
+        // 4. Live streaming
         try Task.checkCancellation()
         guard SubscriptionService.shared.canStartBillableRequest else {
             throw AppError.planUpgradeRequired(
                 message: SubscriptionService.shared.outOfCreditsMessage
             )
         }
-        await streamFromGemini(for: turn, responseId: responseId, start: start, profile: profile, policy: policy)
+        await streamFromModel(for: turn, responseId: responseId, start: start, profile: profile, policy: policy)
     }
 
     private func tryDeliverFastResponse(
@@ -1076,7 +1076,7 @@ public final class ResponseManager: ObservableObject {
             id: responseId,
             text: cachedText,
             questionText: turn.text,
-            model: GeminiModel.resolving(storedRawValue: cached.model),
+            model: AIModel.resolving(storedRawValue: cached.model),
             confidence: cached.confidence,
             questionCategory: QuestionCategory(rawValue: cached.questionCategory) ?? .unknown,
             latencyMs: Int(Date().timeIntervalSince(start) * 1000)
@@ -1113,7 +1113,7 @@ public final class ResponseManager: ObservableObject {
             id: responseId,
             text: speculativeText,
             questionText: turn.text,
-            model: AppConfig.fallbackGeminiModel,
+            model: AppConfig.fallbackAIModel,
             confidence: 0.75,
             questionCategory: turn.questionCategory,
             latencyMs: Int(Date().timeIntervalSince(start) * 1000)
@@ -1123,9 +1123,9 @@ public final class ResponseManager: ObservableObject {
         return true
     }
 
-    // MARK: - Streaming from Gemini
+    // MARK: - Streaming from the Model
 
-    private func streamFromGemini(
+    private func streamFromModel(
         for turn: ConversationTurn,
         responseId: UUID,
         start: Date,
@@ -1198,7 +1198,7 @@ public final class ResponseManager: ObservableObject {
         responseId: UUID,
         start: Date
     ) async throws -> Bool {
-        let stream = await openGeminiStream(request: request)
+        let stream = await openModelStream(request: request)
         let consumedState = try await consumeInitialStreamState(from: stream, request: request)
         // A newer question cancels this one, and the client ends a cancelled
         // stream quietly. Without this check that read as a provider cut-off
@@ -1257,14 +1257,14 @@ public final class ResponseManager: ObservableObject {
         }
     }
 
-    private func selectedStreamModel(for turn: ConversationTurn) -> GeminiModel {
+    private func selectedStreamModel(for turn: ConversationTurn) -> AIModel {
         let useAdaptive = UserDefaults.standard.bool(forKey: "adaptiveModelSelection")
         return useAdaptive ? costOptimizedModel(for: turn) : selectedPrimaryModel()
     }
 
-    private func openGeminiStream(
+    private func openModelStream(
         request: StreamingGenerationRequest
-    ) async -> AsyncThrowingStream<GeminiStreamEvent, Error> {
+    ) async -> AsyncThrowingStream<AIStreamEvent, Error> {
         primaryRequestsThisSession += 1
         return await apiClient.streamResponseEvents(
             prompt: request.prompt,
@@ -1278,7 +1278,7 @@ public final class ResponseManager: ObservableObject {
     }
 
     private func consumeInitialStreamState(
-        from stream: AsyncThrowingStream<GeminiStreamEvent, Error>,
+        from stream: AsyncThrowingStream<AIStreamEvent, Error>,
         request: StreamingGenerationRequest
     ) async throws -> StreamTextState {
         let consumedStream = try await ResponseStreamConsumer(
@@ -1462,7 +1462,7 @@ public final class ResponseManager: ObservableObject {
     ) async throws -> StreamTextState? {
         guard shouldRecoverUncleanCompletedStream(initialState) else { return initialState }
 
-        AppLogger.ai.warning("Gemini stream ended without terminal marker. Retrying once with non-streaming generation.")
+        AppLogger.ai.warning("Answer stream ended without terminal marker. Retrying once with non-streaming generation.")
         guard let recovered = try await recoverIncompleteStream(
             prompt: request.prompt,
             systemInstruction: request.systemInstruction,
@@ -1718,11 +1718,11 @@ public final class ResponseManager: ObservableObject {
     private func recoverIncompleteStream(
         prompt: String,
         systemInstruction: String,
-        model: GeminiModel,
+        model: AIModel,
         temperature: Double,
         maxOutputTokens: Int
     ) async throws -> String? {
-        AppLogger.ai.info("Issuing Gemini recovery request for incomplete streamed response")
+        AppLogger.ai.info("Issuing recovery request for incomplete streamed response")
         primaryRequestsThisSession += 1
         let recovered = try await apiClient.generateResponse(
             prompt: prompt,
@@ -1756,7 +1756,7 @@ public final class ResponseManager: ObservableObject {
         prompt: String,
         systemInstruction: String,
         turn: ConversationTurn,
-        primaryModel: GeminiModel,
+        primaryModel: AIModel,
         policy: AdaptiveResponsePolicy,
         temperature: Double,
         start: Date,
@@ -1833,7 +1833,7 @@ public final class ResponseManager: ObservableObject {
         responseId: UUID,
         start: Date
     ) async -> Bool {
-        let model = AppConfig.fallbackGeminiModel
+        let model = AppConfig.fallbackAIModel
         guard isActiveGeneration(responseId),
               SubscriptionService.shared.canStartBillableRequest,
               SubscriptionService.shared.isModelAllowed(model)
@@ -1960,7 +1960,7 @@ public final class ResponseManager: ObservableObject {
         if !isGeneratingIntent, !partial.isEmpty {
             let response = AIResponse(id: stoppedId ?? UUID(), text: partial,
                                       questionText: streamingQuestionText ?? latestInterviewerTurn?.text,
-                                      model: AppConfig.primaryGeminiModel)
+                                      model: AppConfig.primaryAIModel)
             currentResponse = response
             appendResponseToHistory(response)
         }
@@ -2082,7 +2082,7 @@ public final class ResponseManager: ObservableObject {
                     temperature: Self.temperatureForMeetingType(profile.meetingType),
                     start: Date(), responseId: response.id, forceRelevance: true) {
                 response = normalizedResponseForDelivery(response.replacingText(repaired,
-                    minimumConfidence: 0.75, model: AppConfig.primaryGeminiModel), turn: turn)
+                    minimumConfidence: 0.75, model: AppConfig.primaryAIModel), turn: turn)
             }
             guard isActiveGeneration(response.id) else { return nil }
             guard finalizedResponseText(for: turn, profile: profile, text: response.text,
@@ -2260,7 +2260,7 @@ public final class ResponseManager: ObservableObject {
                 let generated = try await self.apiClient.generateResponseDetailed(
                     prompt: intentPrompt,
                     systemInstruction: systemInstruction,
-                    model: AppConfig.fallbackGeminiModel,
+                    model: AppConfig.fallbackAIModel,
                     temperature: min(temperature + 0.05, 1.0),
                     maxOutputTokens: min(policy.maxOutputTokens, outputTokenLimit ?? policy.maxOutputTokens)
                 )
@@ -2280,7 +2280,7 @@ public final class ResponseManager: ObservableObject {
                     id: responseId,
                     text: text,
                     questionText: lastTurn.text,
-                    model: AppConfig.fallbackGeminiModel,
+                    model: AppConfig.fallbackAIModel,
                     confidence: 0.80,
                     questionCategory: lastTurn.questionCategory,
                     inputTokens: inputTokens,
@@ -2544,7 +2544,7 @@ public final class ResponseManager: ObservableObject {
                                         questionCategory: category, utteranceIntent: .question)
             turns.append(turn)
             turns.append(ConversationTurn(speaker: .candidate, text: "Sure, let me think about that.", confidence: 0.95))
-            responses.append(AIResponse(text: answer, questionText: question, model: AppConfig.primaryGeminiModel,
+            responses.append(AIResponse(text: answer, questionText: question, model: AppConfig.primaryAIModel,
                                         confidence: 0.9, questionCategory: category))
         }
         context.restoreHistory(turns)

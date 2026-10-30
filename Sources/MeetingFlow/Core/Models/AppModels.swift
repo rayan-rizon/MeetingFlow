@@ -504,11 +504,11 @@ public enum WhisperModelSize: String, CaseIterable, Sendable {
 // MARK: - Answer Model
 
 /// The models that generate answers, all served through OpenRouter by the
-/// `ai-proxy` Edge Function. The type keeps its historical `GeminiModel` name
+/// `ai-proxy` Edge Function. The type keeps its historical `AIModel` name
 /// because the shared Rust core's generated bindings use it; there are no
 /// Gemini models any more (removed 2026-09-24 — qa-eval: GPT-6 Luna 168/168,
 /// DeepSeek V4 Flash 153/168).
-public enum GeminiModel: String, CaseIterable, Sendable {
+public enum AIModel: String, CaseIterable, Sendable {
     /// Default for every text job and screen vision.
     case gpt6Luna = "openai/gpt-6-luna"
     /// Automatic fallback only — a different upstream provider.
@@ -524,15 +524,15 @@ public enum GeminiModel: String, CaseIterable, Sendable {
 
     /// The models a user can pick, in picker order. DeepSeek V4 Flash 0731 is
     /// left out: it is the automatic fallback, superseded by V4.1 as a choice.
-    public static let selectable: [GeminiModel] = [
+    public static let selectable: [AIModel] = [
         .gpt6Luna, .claudeHaiku55, .deepSeekV41Flash, .glm53Flash, .claudeSonnet55,
     ]
 
     /// Resolve a model id persisted by an older build (a saved preference, a
     /// cached answer, a queued retry). Every retired Gemini id — and anything
     /// else unknown — resolves to the primary model rather than failing.
-    public static func resolving(storedRawValue: String?) -> GeminiModel {
-        storedRawValue.flatMap(GeminiModel.init(rawValue:)) ?? AppConfig.primaryGeminiModel
+    public static func resolving(storedRawValue: String?) -> AIModel {
+        storedRawValue.flatMap(AIModel.init(rawValue:)) ?? AppConfig.primaryAIModel
     }
 
     public var displayName: String {

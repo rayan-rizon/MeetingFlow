@@ -4,6 +4,7 @@ import { fetchWithDeadline } from "../_shared/outbound-fetch.ts";
 import { secretsMatch } from "../_shared/secret-compare.ts";
 import { fulfillPackPayment, resolve } from "../_shared/credit-pack-purchases.ts";
 import { autoChargeOutcome, chargeableCard, pauseReasonFor } from "../_shared/auto-top-up.ts";
+import { UUID_SHAPE } from "../_shared/http.ts";
 
 /**
  * Buys the person's chosen Credit Boost pack on their saved card when about ten
@@ -23,7 +24,6 @@ const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const stripeSecretKey = Deno.env.get("STRIPE_SECRET_KEY")!;
 const stripeApiVersion = Deno.env.get("STRIPE_API_VERSION") || "2026-02-25.clover";
 const STRIPE_API_DEADLINE_MS = 20_000;
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function stripeRequest(method: "GET" | "POST", path: string, params?: Record<string, string>, idempotencyKey?: string) {
   const res = await fetchWithDeadline(`https://api.stripe.com/v1${path}`, {
@@ -52,7 +52,7 @@ Deno.serve(async (req: Request) => {
   }
   let userId = "";
   try { userId = String((await req.json())?.user_id ?? ""); } catch { /* handled below */ }
-  if (!UUID_PATTERN.test(userId)) return Response.json({ error: "Invalid request" }, { status: 400 });
+  if (!UUID_SHAPE.test(userId)) return Response.json({ error: "Invalid request" }, { status: 400 });
 
   const db = createClient(supabaseUrl, supabaseServiceKey);
   const pause = async (reason: string) => {

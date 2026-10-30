@@ -10,6 +10,7 @@ import {
   renderRefundEmail,
   type AssistContext,
 } from "../_shared/refund-assist.ts";
+import { jsonResponder, NO_STORE_JSON_HEADERS, RFC_UUID } from "../_shared/http.ts";
 
 /**
  * Answers refund emails for an admin.
@@ -22,14 +23,8 @@ import {
  * Money moves through `admin-refund` alone; this function never refunds.
  */
 
-const headers = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Content-Type": "application/json",
-  "Cache-Control": "no-store",
-};
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const headers = NO_STORE_JSON_HEADERS;
+const json = jsonResponder(headers);
 const TRANSACTION = /^(in|pi)_[A-Za-z0-9]+$/;
 const TYPE_LABEL: Record<string, string> = { subscription: "new subscription", renewal: "renewal", credit_pack: "credit pack" };
 
@@ -88,7 +83,7 @@ Deno.serve(async (req) => {
 
   if (body.action === "draft") {
     const message = typeof body.message === "string" ? body.message.slice(0, 5000) : "";
-    let requestId = typeof body.request_id === "string" && UUID.test(body.request_id) ? body.request_id : null;
+    let requestId = typeof body.request_id === "string" && RFC_UUID.test(body.request_id) ? body.request_id : null;
     if (!requestId) {
       if (typeof body.transaction_id !== "string" || !TRANSACTION.test(body.transaction_id)) {
         return json({ error: "Pick a payment first." }, 400);
@@ -149,7 +144,7 @@ Deno.serve(async (req) => {
   }
 
   if (body.action === "send") {
-    const requestId = typeof body.request_id === "string" && UUID.test(body.request_id) ? body.request_id : null;
+    const requestId = typeof body.request_id === "string" && RFC_UUID.test(body.request_id) ? body.request_id : null;
     const kind = body.kind === "approve" || body.kind === "decline" ? body.kind : null;
     const subject = typeof body.subject === "string" ? body.subject.trim().slice(0, 200) : "";
     const text = typeof body.body === "string" ? body.body.trim().slice(0, 5000) : "";
@@ -219,7 +214,7 @@ Deno.serve(async (req) => {
   if (body.action === "test") {
     // A preview for the admin: the saved draft, marked [Test], to any address.
     // It records nothing on the request and never counts as the reply.
-    const requestId = typeof body.request_id === "string" && UUID.test(body.request_id) ? body.request_id : null;
+    const requestId = typeof body.request_id === "string" && RFC_UUID.test(body.request_id) ? body.request_id : null;
     const kind = body.kind === "decline" ? "decline" : "approve";
     const to = typeof body.to === "string" ? body.to.trim().toLowerCase() : "";
     if (!requestId || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) || to.length > 254) return json({ error: "Enter a valid email address." }, 400);

@@ -114,7 +114,7 @@ actor LiveTurnDecisionClient {
             throw AppError.apiResponseMalformed
         }
         guard (200...299).contains(http.statusCode) else {
-            throw GeminiAPIClient.proxyError(
+            throw AIProxyClient.proxyError(
                 status: http.statusCode,
                 body: data,
                 retryAfterHeader: http.value(forHTTPHeaderField: "Retry-After")

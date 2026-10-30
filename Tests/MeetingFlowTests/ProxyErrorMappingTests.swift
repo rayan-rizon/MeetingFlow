@@ -14,7 +14,7 @@ final class ProxyErrorMappingTests: XCTestCase {
         _ json: String?,
         retryAfterHeader: String? = nil
     ) -> AppError {
-        GeminiAPIClient.proxyError(
+        AIProxyClient.proxyError(
             status: status,
             body: json?.data(using: .utf8),
             retryAfterHeader: retryAfterHeader

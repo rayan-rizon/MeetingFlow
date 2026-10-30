@@ -127,10 +127,10 @@ final class LiveTurnDecisionPerformanceTests: XCTestCase {
 
         let baselinePolicy = AdaptiveResponsePolicy.resolve(for: baseline, profile: profile)
         let baselineStart = Date()
-        let baselineResult = try await GeminiAPIClient.shared.generateResponseDetailed(
+        let baselineResult = try await AIProxyClient.shared.generateResponseDetailed(
             prompt: context.buildPrompt(for: baseline, policy: baselinePolicy),
             systemInstruction: systemInstruction,
-            model: AppConfig.fallbackGeminiModel,
+            model: AppConfig.fallbackAIModel,
             temperature: 0.4,
             maxOutputTokens: baselinePolicy.maxOutputTokens
         )
@@ -139,10 +139,10 @@ final class LiveTurnDecisionPerformanceTests: XCTestCase {
         try await Task.sleep(nanoseconds: 1_000_000_000)
         let routedPolicy = AdaptiveResponsePolicy.resolve(for: routed, profile: profile)
         let routedStart = Date()
-        let routedResult = try await GeminiAPIClient.shared.generateResponseDetailed(
+        let routedResult = try await AIProxyClient.shared.generateResponseDetailed(
             prompt: context.buildPrompt(for: routed, policy: routedPolicy),
             systemInstruction: systemInstruction,
-            model: AppConfig.fallbackGeminiModel,
+            model: AppConfig.fallbackAIModel,
             temperature: 0.4,
             maxOutputTokens: routedPolicy.maxOutputTokens
         )

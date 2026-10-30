@@ -191,7 +191,7 @@ final class MeetingNotesTests: XCTestCase {
 
     func testProviderVoiceMetadataIsParsedWithoutAssumingAName() {
         let frame = #"{"type":"TurnInfo","event":"EndOfTurn","transcript":"I will send the proposal.","speaker_id":"stream:2","confidence":0.9}"#
-        guard case .turnEnded(let text, _, let identity, _)? = DeepgramFluxEngine.parse(Data(frame.utf8)) else { return XCTFail("Final frame lost") }
+        guard case .turnEnded(let text, _, let identity, _)? = StreamingLaneEngine.parse(Data(frame.utf8)) else { return XCTFail("Final frame lost") }
         XCTAssertEqual(text, "I will send the proposal.")
         XCTAssertEqual(identity, "stream:2")
     }

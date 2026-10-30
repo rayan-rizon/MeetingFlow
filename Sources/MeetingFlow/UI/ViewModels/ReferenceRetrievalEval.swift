@@ -52,7 +52,7 @@ enum ReferenceRetrievalEval {
         let batchSize = Int(referenceEmbeddingBatch())
         for start in stride(from: 0, to: chunks.count, by: batchSize) {
             let batch = Array(chunks[start..<min(start + batchSize, chunks.count)])
-            guard let vectors = try? await GeminiAPIClient.shared.generateEmbeddings(batch.map(\.text), as: .document) else {
+            guard let vectors = try? await AIProxyClient.shared.generateEmbeddings(batch.map(\.text), as: .document) else {
                 return "REFEVAL indexing failed"
             }
             stored += zip(batch, vectors).map { ReferenceChunkVector(key: $0.key, vectorBase64: $1) }
@@ -85,7 +85,7 @@ enum ReferenceRetrievalEval {
         var sent = 0
         for query in bench.queries {
             let started = ContinuousClock.now
-            let vector = try? await GeminiAPIClient.shared.generateEmbeddings([query.q], as: .query).first
+            let vector = try? await AIProxyClient.shared.generateEmbeddings([query.q], as: .query).first
             latencies.append(Int((ContinuousClock.now - started) / .milliseconds(1)))
             let lexical = library.relevantExcerpts(query: query.q, maxExcerpts: 3)
             let fused = library.relevantExcerptsHybrid(query: query.q, queryVectorBase64: vector, maxExcerpts: 3)
@@ -99,7 +99,7 @@ enum ReferenceRetrievalEval {
         }
         var falseHits = 0
         for chatter in smallTalk {
-            let vector = try? await GeminiAPIClient.shared.generateEmbeddings([chatter], as: .query).first
+            let vector = try? await AIProxyClient.shared.generateEmbeddings([chatter], as: .query).first
             let fused = library.relevantExcerptsHybrid(query: chatter, queryVectorBase64: vector, maxExcerpts: 3)
             if !fused.isEmpty { falseHits += 1 }
             lines.append("REFEVAL smalltalk \"\(chatter)\" sent=\(fused.count) \(cosines(vector, gold: []))")

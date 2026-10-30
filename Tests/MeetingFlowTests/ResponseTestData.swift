@@ -346,7 +346,7 @@ public final class ResponseTestHarness {
         question: String,
         questionCategory: QuestionCategory,
         utteranceIntent: UtteranceIntent = .question,
-        modelOverride: GeminiModel? = nil,
+        modelOverride: AIModel? = nil,
         completion: @escaping ResponseCallback
     ) {
         executeTestOnMainThread(
@@ -364,7 +364,7 @@ public final class ResponseTestHarness {
         question: String,
         questionCategory: QuestionCategory,
         utteranceIntent: UtteranceIntent = .question,
-        modelOverride: GeminiModel? = nil,
+        modelOverride: AIModel? = nil,
         completion: @escaping ResponseCallback
     ) {
         let startTime = Date()
@@ -474,7 +474,7 @@ public final class ResponseTestHarness {
             let responseText = resolvedResponse?.text.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let inputTokens = resolvedResponse?.inputTokens ?? 0
             let outputTokens = resolvedResponse?.outputTokens ?? 0
-            let modelUsed = resolvedResponse?.model.rawValue ?? modelOverride?.rawValue ?? GeminiModel.gpt6Luna.rawValue
+            let modelUsed = resolvedResponse?.model.rawValue ?? modelOverride?.rawValue ?? AIModel.gpt6Luna.rawValue
             
             let latency = Int(Date().timeIntervalSince(startTime) * 1000)
             
@@ -596,7 +596,7 @@ public final class ResponseTestHarness {
             credit_limit: -1,
             usage_limit_minutes: -1,
             max_rpm: 240,
-            allowed_models: GeminiModel.allCases.map(\.rawValue),
+            allowed_models: AIModel.allCases.map(\.rawValue),
             max_languages: 999,
             max_history_sessions: 999,
             features: ["unlimited": true],
@@ -634,7 +634,7 @@ public final class ResponseTestHarness {
 
         // Default E2E baseline is flash-lite unless a test explicitly overrides it.
         if UserDefaults.standard.string(forKey: "selectedModel") == nil {
-            UserDefaults.standard.set(GeminiModel.gpt6Luna.rawValue, forKey: "selectedModel")
+            UserDefaults.standard.set(AIModel.gpt6Luna.rawValue, forKey: "selectedModel")
         }
     }
     

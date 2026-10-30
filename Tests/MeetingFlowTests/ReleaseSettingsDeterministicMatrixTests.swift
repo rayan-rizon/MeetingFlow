@@ -72,16 +72,16 @@ final class ReleaseSettingsDeterministicMatrixTests: XCTestCase {
     }
 
     func testLunaIsPrimaryAndDeepSeekIsTheFallbackWithCurrentSlugs() {
-        XCTAssertEqual(AppConfig.primaryGeminiModel, .gpt6Luna)
-        XCTAssertEqual(AppConfig.fallbackGeminiModel, .deepSeekV4Flash)
-        XCTAssertEqual(GeminiModel.gpt6Luna.rawValue, "openai/gpt-6-luna")
-        XCTAssertEqual(GeminiModel.deepSeekV4Flash.rawValue, "deepseek/deepseek-v4-flash-0731")
-        XCTAssertEqual(Set(GeminiModel.allCases),
+        XCTAssertEqual(AppConfig.primaryAIModel, .gpt6Luna)
+        XCTAssertEqual(AppConfig.fallbackAIModel, .deepSeekV4Flash)
+        XCTAssertEqual(AIModel.gpt6Luna.rawValue, "openai/gpt-6-luna")
+        XCTAssertEqual(AIModel.deepSeekV4Flash.rawValue, "deepseek/deepseek-v4-flash-0731")
+        XCTAssertEqual(Set(AIModel.allCases),
                        [.gpt6Luna, .deepSeekV4Flash, .claudeHaiku55, .deepSeekV41Flash, .glm53Flash, .claudeSonnet55])
         // Every plan must allow the fallback, or the proxy refuses the retry.
         XCTAssertEqual(AppConfig.planAnswerModels, [
-            GeminiModel.gpt6Luna.rawValue, GeminiModel.claudeHaiku55.rawValue, GeminiModel.deepSeekV41Flash.rawValue,
-            GeminiModel.glm53Flash.rawValue, GeminiModel.deepSeekV4Flash.rawValue,
+            AIModel.gpt6Luna.rawValue, AIModel.claudeHaiku55.rawValue, AIModel.deepSeekV41Flash.rawValue,
+            AIModel.glm53Flash.rawValue, AIModel.deepSeekV4Flash.rawValue,
         ])
     }
 

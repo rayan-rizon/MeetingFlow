@@ -5,7 +5,7 @@ import MeetingFlowCore   // Shared Rust core — budget math
 /// (response_streaming_budget.rs) — identical on Windows.
 enum ResponseStreamingBudget {
     nonisolated static func liveTokenBudget(
-        for model: GeminiModel,
+        for model: AIModel,
         policy: AdaptiveResponsePolicy,
         category: QuestionCategory
     ) -> Int {
@@ -17,7 +17,7 @@ enum ResponseStreamingBudget {
     }
 
     nonisolated static func recoveryTokenBudget(
-        model: GeminiModel,
+        model: AIModel,
         liveTokenBudget: Int,
         policy: AdaptiveResponsePolicy
     ) -> Int {

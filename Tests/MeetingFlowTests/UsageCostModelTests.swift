@@ -5,10 +5,10 @@ final class UsageCostModelTests: XCTestCase {
     func testPublishedModelPricesMatchServerCostTable() {
         // OpenRouter list prices, 2026-09-24. DeepSeek's is the typical
         // latency-routed endpoint (Wafer); the proxy settles on billed cost.
-        XCTAssertEqual(GeminiModel.gpt6Luna.inputCostPerMillionTokens, 0.10, accuracy: 0.000_001)
-        XCTAssertEqual(GeminiModel.gpt6Luna.outputCostPerMillionTokens, 0.50, accuracy: 0.000_001)
-        XCTAssertEqual(GeminiModel.deepSeekV4Flash.inputCostPerMillionTokens, 0.087, accuracy: 0.000_001)
-        XCTAssertEqual(GeminiModel.deepSeekV4Flash.outputCostPerMillionTokens, 0.35, accuracy: 0.000_001)
+        XCTAssertEqual(AIModel.gpt6Luna.inputCostPerMillionTokens, 0.10, accuracy: 0.000_001)
+        XCTAssertEqual(AIModel.gpt6Luna.outputCostPerMillionTokens, 0.50, accuracy: 0.000_001)
+        XCTAssertEqual(AIModel.deepSeekV4Flash.inputCostPerMillionTokens, 0.087, accuracy: 0.000_001)
+        XCTAssertEqual(AIModel.deepSeekV4Flash.outputCostPerMillionTokens, 0.35, accuracy: 0.000_001)
     }
 
     func testMixedUseEstimateCoversTheDefaultSmartSaverMinute() {

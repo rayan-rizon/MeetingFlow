@@ -24,7 +24,7 @@ enum VisionResolutionProbe {
             let metered = SubscriptionService.shared.beginMeteredAIRequest()
             let started = Date()
             do {
-                let text = try await GeminiAPIClient.shared.generateVisionResponse(
+                let text = try await AIProxyClient.shared.generateVisionResponse(
                     prompt: "Transcribe every line of code in the image exactly, character for character, keeping each line's text. Output only the code: no fences, no commentary.",
                     imageBase64: base64,
                     temperature: 0,

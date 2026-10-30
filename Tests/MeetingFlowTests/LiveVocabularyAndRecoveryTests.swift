@@ -22,7 +22,7 @@ final class LiveVocabularyAndRecoveryTests: XCTestCase {
     }
 
     func testRelayURLCarriesEachTermAsARepeatedKeyterm() throws {
-        let url = try XCTUnwrap(DeepgramFluxEngine.relayURL(
+        let url = try XCTUnwrap(StreamingLaneEngine.relayURL(
             kind: .soniox, lane: "microphone", languageHint: "en", keyterms: ["Rayan", "C++"]
         ))
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
@@ -30,14 +30,14 @@ final class LiveVocabularyAndRecoveryTests: XCTestCase {
         // The `+` must survive the query encoding, or the relay reads "C  ".
         XCTAssertTrue(url.absoluteString.contains("keyterm=C%2B%2B"), url.absoluteString)
         // Deepgram bills keyterms as an add-on: its lanes never carry them.
-        for kind in [DeepgramFluxEngine.StreamKind.flux, .nova3] {
-            let deepgram = try XCTUnwrap(DeepgramFluxEngine.relayURL(
+        for kind in [StreamingLaneEngine.StreamKind.flux, .nova3] {
+            let deepgram = try XCTUnwrap(StreamingLaneEngine.relayURL(
                 kind: kind, lane: "microphone", languageHint: "en", keyterms: ["Rayan"]
             ))
             XCTAssertFalse(deepgram.absoluteString.contains("keyterm"), "\(kind)")
         }
         // At most ten reach Soniox.
-        let many = try XCTUnwrap(DeepgramFluxEngine.relayURL(
+        let many = try XCTUnwrap(StreamingLaneEngine.relayURL(
             kind: .soniox, lane: "microphone", languageHint: "en", keyterms: (1...20).map { "Term\($0)" }
         ))
         let sent = URLComponents(url: many, resolvingAgainstBaseURL: false)?.queryItems?.filter { $0.name == "keyterm" }

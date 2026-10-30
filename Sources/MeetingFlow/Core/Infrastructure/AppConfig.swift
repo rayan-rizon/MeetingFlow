@@ -154,31 +154,31 @@ public enum AppConfig {
     /// Primary model for every text job — live answers, alternatives, follow-ups,
     /// résumé parsing, reports. Must match the Rust core (`PRIMARY_GEMINI_MODEL`)
     /// and AppConfig.cs.
-    public static let primaryGeminiModel: GeminiModel = .gpt6Luna
+    public static let primaryAIModel: AIModel = .gpt6Luna
     /// Reads every screenshot unless the user picked Claude Sonnet. Measured
     /// 2026-10-29 on a 16-inch MacBook editor at 10pt: Haiku 53/54 code lines
     /// exact, GPT-6 Luna 47/54 (and Luna invented code at 1280px). Same list
     /// price. Must match the proxy's `VISION_MODEL` and AppConfig.cs.
-    public static let screenReaderModel: GeminiModel = .claudeHaiku55
+    public static let screenReaderModel: AIModel = .claudeHaiku55
     /// Automatic fallback when the primary fails or stalls: another provider, so
     /// one provider's outage costs a retry rather than the answer.
-    public static let fallbackGeminiModel: GeminiModel = .deepSeekV4Flash
+    public static let fallbackAIModel: AIModel = .deepSeekV4Flash
     /// Every plan's answer-model allowlist (mirrors `subscription_plans.allowed_models`
     /// after migration 20261027180000). The fallback must be on it too, or the
     /// proxy would refuse the retry that the fallback exists for.
     public static let planAnswerModels: [String] = [
-        GeminiModel.gpt6Luna.rawValue,
-        GeminiModel.claudeHaiku55.rawValue,
-        GeminiModel.deepSeekV41Flash.rawValue,
-        GeminiModel.glm53Flash.rawValue,
-        GeminiModel.deepSeekV4Flash.rawValue,
+        AIModel.gpt6Luna.rawValue,
+        AIModel.claudeHaiku55.rawValue,
+        AIModel.deepSeekV41Flash.rawValue,
+        AIModel.glm53Flash.rawValue,
+        AIModel.deepSeekV4Flash.rawValue,
     ]
     /// The Premium (`unlimited`) plan's allowlist: every plan's models plus
     /// Claude Sonnet 5.5.
     public static let premiumPlanAnswerModels: [String] =
-        planAnswerModels + [GeminiModel.claudeSonnet55.rawValue]
+        planAnswerModels + [AIModel.claudeSonnet55.rawValue]
     /// Model for the optional "alternative answers" batch.
-    public static let alternativesModel: GeminiModel = .gpt6Luna
+    public static let alternativesModel: AIModel = .gpt6Luna
     /// Whether to automatically retry with fallback model on 503/429 errors.
     public static let enableModelFallback: Bool = true
     /// Max output tokens per response.
@@ -188,7 +188,7 @@ public enum AppConfig {
     public static let maxOutputTokens: Int = 2048
     /// Default generation temperature.
     public static let generationTemperature: Double = 0.4
-    /// Maximum conversation history tokens sent to Gemini.
+    /// Maximum conversation history tokens sent to the model.
     /// Set to 10,000 (down from 12,000) to account for actual system prompt overhead
     /// of ~2,000–4,000 tokens that the old history budget calculation did not reserve.
     public static let maxContextTokens: Int = 10_000
@@ -198,7 +198,7 @@ public enum AppConfig {
     public static let apiTimeoutSeconds: Double = 12.0
     /// Maximum seconds to wait for the first SSE data line after connection is established.
     /// Catches hung streams where the server accepts but never sends data.
-    /// Gemini Flash TTFT is typically 300-800ms; 6s provides 8-20x margin.
+    /// Live first-token times sit well under this; a stall past it goes to the fallback.
     public static let sseFirstTokenTimeoutSeconds: Double = 6.0
     /// Abort stream and deliver partial content after this many seconds.
     /// In real-time coaching, a partial good answer in 4s beats a perfect answer in 12s.
@@ -376,7 +376,7 @@ public enum AppConfig {
     /// Maximum concurrent background prefetch requests.
     public static let prefetchMaxConcurrent: Int = 3
     /// Model for follow-up question generation and answer prefetch.
-    public static let followUpGenerationModel: GeminiModel = .gpt6Luna
+    public static let followUpGenerationModel: AIModel = .gpt6Luna
     /// Number of recent turns included when generating contextual follow-up questions.
     public static let followUpContextTurns: Int = 6
     /// Maximum tokens for combined follow-up generation output.
@@ -415,16 +415,7 @@ public enum AppConfig {
     public static let keychainService   = "com.meetingflow.app.keys"
     public static let appGroupIdentifier = "group.com.meetingflow"
 
-    // MARK: Gemini Endpoints
-    public static func geminiEndpoint(model: GeminiModel, streaming: Bool) -> URL {
-        let base = "https://generativelanguage.googleapis.com/v1beta/models"
-        let method = streaming ? "streamGenerateContent" : "generateContent"
-        return URL(string: "\(base)/\(model.rawValue):\(method)?alt=sse")!
-    }
-    
-    // MARK: OpenAI Transcription
-    /// OpenAI transcription API endpoint.
-    public static let openAITranscriptionEndpoint = URL(string: "https://api.openai.com/v1/audio/transcriptions")!
+    // MARK: Batch Transcription
     /// Longest utterance uploaded for cloud transcription (seconds).
     ///
     /// This MUST track `maxWhisperContextSeconds`, which is what
@@ -440,7 +431,7 @@ public enum AppConfig {
     /// Ceiling for a cloud transcription request (seconds). Stays well under the
     /// proxy's own 90s transcription deadline so the client, not the server,
     /// decides when to give up.
-    public static let openAITranscriptionTimeoutCeiling: Double = 20.0
+    public static let batchTranscriptionTimeoutCeiling: Double = 20.0
 
     /// Floor for a cloud transcription request (seconds).
     ///
@@ -448,7 +439,7 @@ public enum AppConfig {
     /// how long a live meeting stalls before the utterance is abandoned. Short
     /// utterances are the overwhelming majority of meeting speech, and they keep
     /// exactly the 10s fast-failure they have always had.
-    public static let openAITranscriptionTimeoutFloor: Double = 10.0
+    public static let batchTranscriptionTimeoutFloor: Double = 10.0
 
     /// Request timeout scaled to the clip actually being sent.
     ///
@@ -468,8 +459,8 @@ public enum AppConfig {
         // generous so normal variance never trips the deadline.
         let perAudioSecond: Double = 0.4
         let scaled = fixedOverhead + (max(0, audioSeconds) * perAudioSecond)
-        return min(openAITranscriptionTimeoutCeiling,
-                   max(openAITranscriptionTimeoutFloor, scaled))
+        return min(batchTranscriptionTimeoutCeiling,
+                   max(batchTranscriptionTimeoutFloor, scaled))
     }
 
     // MARK: System Audio / Speaker Suppression

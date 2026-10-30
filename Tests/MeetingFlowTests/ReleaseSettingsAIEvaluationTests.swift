@@ -13,7 +13,7 @@ final class ReleaseSettingsAIEvaluationTests: XCTestCase {
         let question: String
         let category: QuestionCategory
         let intent: UtteranceIntent
-        let model: GeminiModel
+        let model: AIModel
         let requiredFragment: String?
         let forbiddenFragments: [String]
         let minimumWords: Int
@@ -84,7 +84,7 @@ final class ReleaseSettingsAIEvaluationTests: XCTestCase {
         }
 
         XCTAssertEqual(results.count, 6, "The paid native release gate is capped at six first-attempt English scenarios")
-        XCTAssertEqual(Set(results.map(\.metadata.model)), Set([AppConfig.primaryGeminiModel.rawValue, AppConfig.fallbackGeminiModel.rawValue]), "The live gate must exercise current primary and fallback models")
+        XCTAssertEqual(Set(results.map(\.metadata.model)), Set([AppConfig.primaryAIModel.rawValue, AppConfig.fallbackAIModel.rawValue]), "The live gate must exercise current primary and fallback models")
     }
 
     private func waitForRestoredSession() {
@@ -142,12 +142,12 @@ final class ReleaseSettingsAIEvaluationTests: XCTestCase {
         }
 
         return [
-            Scenario(name: "primary-formal-concise-context", profile: profile("formal", meetingType: .interview, tone: .formal, length: .concise, bullets: true, simple: false, extraContext: "A recent caching project reduced p95 latency by exactly 35%. Use that fact when relevant."), question: "Tell me about a time you improved a slow production system.", category: .behavioral, intent: .question, model: AppConfig.primaryGeminiModel, requiredFragment: "35%", forbiddenFragments: ["37%"], minimumWords: 20, maximumWords: 130),
-            Scenario(name: "primary-client-executive-detailed", profile: profile("client", meetingType: .clientCall, tone: .executive, length: .detailed, bullets: true, simple: false), question: "A customer says our last update broke their workflow. How should I respond on the call?", category: .roleplay, intent: .question, model: AppConfig.primaryGeminiModel, requiredFragment: nil, forbiddenFragments: [], minimumWords: 24, maximumWords: 180),
-            Scenario(name: "primary-presentation-technical-detailed", profile: profile("presentation", meetingType: .presentation, tone: .technical, length: .detailed, bullets: false, simple: false), question: "Explain hybrid vector and keyword search to an engineering audience.", category: .technical, intent: .instruction, model: AppConfig.primaryGeminiModel, requiredFragment: nil, forbiddenFragments: [], minimumWords: 24, maximumWords: 180),
-            Scenario(name: "primary-brainstorm-casual-comprehensive-english", profile: profile("brainstorm", meetingType: .brainstorming, tone: .casual, length: .comprehensive, bullets: false, simple: true, language: "en"), question: "Suggest practical ways to make shared notes useful after a meeting.", category: .caseStudy, intent: .question, model: AppConfig.primaryGeminiModel, requiredFragment: nil, forbiddenFragments: [], minimumWords: 80, maximumWords: 380),
-            Scenario(name: "primary-meeting-balanced-concise", profile: profile("meeting", meetingType: .meeting, tone: .balanced, length: .concise, bullets: true, simple: true), question: "What trade-off should we make first when planning a reliable release?", category: .systemDesign, intent: .question, model: AppConfig.primaryGeminiModel, requiredFragment: nil, forbiddenFragments: [], minimumWords: 20, maximumWords: 130),
-            Scenario(name: "fallback-exact-profile-fact", profile: profile("fallback", meetingType: .interview, tone: .formal, length: .concise, bullets: false, simple: true, extraContext: "My caching project reduced p95 latency by exactly 35%. Do not invent a different improvement."), question: "What measured improvement did your caching project deliver?", category: .behavioral, intent: .question, model: AppConfig.fallbackGeminiModel, requiredFragment: "35%", forbiddenFragments: ["37%"], minimumWords: 5, maximumWords: 130)
+            Scenario(name: "primary-formal-concise-context", profile: profile("formal", meetingType: .interview, tone: .formal, length: .concise, bullets: true, simple: false, extraContext: "A recent caching project reduced p95 latency by exactly 35%. Use that fact when relevant."), question: "Tell me about a time you improved a slow production system.", category: .behavioral, intent: .question, model: AppConfig.primaryAIModel, requiredFragment: "35%", forbiddenFragments: ["37%"], minimumWords: 20, maximumWords: 130),
+            Scenario(name: "primary-client-executive-detailed", profile: profile("client", meetingType: .clientCall, tone: .executive, length: .detailed, bullets: true, simple: false), question: "A customer says our last update broke their workflow. How should I respond on the call?", category: .roleplay, intent: .question, model: AppConfig.primaryAIModel, requiredFragment: nil, forbiddenFragments: [], minimumWords: 24, maximumWords: 180),
+            Scenario(name: "primary-presentation-technical-detailed", profile: profile("presentation", meetingType: .presentation, tone: .technical, length: .detailed, bullets: false, simple: false), question: "Explain hybrid vector and keyword search to an engineering audience.", category: .technical, intent: .instruction, model: AppConfig.primaryAIModel, requiredFragment: nil, forbiddenFragments: [], minimumWords: 24, maximumWords: 180),
+            Scenario(name: "primary-brainstorm-casual-comprehensive-english", profile: profile("brainstorm", meetingType: .brainstorming, tone: .casual, length: .comprehensive, bullets: false, simple: true, language: "en"), question: "Suggest practical ways to make shared notes useful after a meeting.", category: .caseStudy, intent: .question, model: AppConfig.primaryAIModel, requiredFragment: nil, forbiddenFragments: [], minimumWords: 80, maximumWords: 380),
+            Scenario(name: "primary-meeting-balanced-concise", profile: profile("meeting", meetingType: .meeting, tone: .balanced, length: .concise, bullets: true, simple: true), question: "What trade-off should we make first when planning a reliable release?", category: .systemDesign, intent: .question, model: AppConfig.primaryAIModel, requiredFragment: nil, forbiddenFragments: [], minimumWords: 20, maximumWords: 130),
+            Scenario(name: "fallback-exact-profile-fact", profile: profile("fallback", meetingType: .interview, tone: .formal, length: .concise, bullets: false, simple: true, extraContext: "My caching project reduced p95 latency by exactly 35%. Do not invent a different improvement."), question: "What measured improvement did your caching project deliver?", category: .behavioral, intent: .question, model: AppConfig.fallbackAIModel, requiredFragment: "35%", forbiddenFragments: ["37%"], minimumWords: 5, maximumWords: 130)
         ]
     }
 }

@@ -1,19 +1,20 @@
 import Foundation
 
-// MARK: - DeepgramFluxEngine
+// MARK: - StreamingLaneEngine
 
-/// Live transcription over Deepgram Flux or Nova-3 through Meeting Flow's
-/// authenticated, metered relay. The desktop never receives or contacts the
-/// provider with a key.
+/// One streaming lane: live transcription over Deepgram Flux, Nova-3 or Soniox
+/// through Meeting Flow's authenticated, metered relay. The desktop never
+/// receives or contacts the provider with a key.
 ///
-/// Both engines stream interim transcript updates while the speaker is talking
+/// Every kind streams interim transcript updates while the speaker is talking
 /// and provider turn events when speech ends. Flux has eager/retracted turn
-/// events; Nova-3 uses revisable interim results plus final/speech-final results.
+/// events; Nova-3 uses revisable interim results plus final/speech-final results;
+/// the relay translates Soniox into Flux frames.
 /// This keeps live captions independent of the slower per-segment batch path.
-public actor DeepgramFluxEngine {
+public actor StreamingLaneEngine {
 
-    /// Flux and Nova-3 share the authenticated relay and ordered PCM transport,
-    /// but their provider message formats and turn semantics differ.
+    /// All kinds share the authenticated relay and ordered PCM transport, but
+    /// their provider message formats and turn semantics differ.
     public enum StreamKind: Sendable, Equatable {
         case flux
         case nova3
@@ -72,12 +73,12 @@ public actor DeepgramFluxEngine {
     /// Capture lanes use independent sockets and turn state. Soniox optionally
     /// separates voices within each lane; provider IDs are scoped to that stream,
     /// never treated as a person's verified identity.
-    public static let microphone = DeepgramFluxEngine(lane: "microphone")
-    public static let systemAudio = DeepgramFluxEngine(lane: "system-audio")
-    public static let novaMicrophone = DeepgramFluxEngine(lane: "microphone", kind: .nova3)
-    public static let novaSystemAudio = DeepgramFluxEngine(lane: "system-audio", kind: .nova3)
-    public static let sonioxMicrophone = DeepgramFluxEngine(lane: "microphone", kind: .soniox)
-    public static let sonioxSystemAudio = DeepgramFluxEngine(lane: "system-audio", kind: .soniox)
+    public static let microphone = StreamingLaneEngine(lane: "microphone")
+    public static let systemAudio = StreamingLaneEngine(lane: "system-audio")
+    public static let novaMicrophone = StreamingLaneEngine(lane: "microphone", kind: .nova3)
+    public static let novaSystemAudio = StreamingLaneEngine(lane: "system-audio", kind: .nova3)
+    public static let sonioxMicrophone = StreamingLaneEngine(lane: "microphone", kind: .soniox)
+    public static let sonioxSystemAudio = StreamingLaneEngine(lane: "system-audio", kind: .soniox)
 
     private let lane: String
     private let kind: StreamKind
@@ -195,7 +196,7 @@ public actor DeepgramFluxEngine {
             }
             lastRealSendAt = Date()
             lastAnySendAt = Date()
-            DeepgramFluxEngine.enqueue(samples, on: socket)
+            StreamingLaneEngine.enqueue(samples, on: socket)
             sent.record(samples)
         }
 
@@ -215,7 +216,7 @@ public actor DeepgramFluxEngine {
             lastRealSendAt = Date()
             lastAnySendAt = Date()
             if !pending.isEmpty {
-                DeepgramFluxEngine.enqueue(pending, on: task)
+                StreamingLaneEngine.enqueue(pending, on: task)
                 sent.record(pending)
             }
             return pending.count
@@ -356,11 +357,11 @@ public actor DeepgramFluxEngine {
         return pinned ? language : "multi"
     }
 
-    nonisolated static func novaEngine(for source: AudioSource) -> DeepgramFluxEngine {
+    nonisolated static func novaEngine(for source: AudioSource) -> StreamingLaneEngine {
         source == .microphone ? .novaMicrophone : .novaSystemAudio
     }
 
-    nonisolated static func engine(for kind: StreamKind, source: AudioSource) -> DeepgramFluxEngine {
+    nonisolated static func engine(for kind: StreamKind, source: AudioSource) -> StreamingLaneEngine {
         switch kind {
         case .nova3: return novaEngine(for: source)
         case .soniox: return source == .microphone ? .sonioxMicrophone : .sonioxSystemAudio

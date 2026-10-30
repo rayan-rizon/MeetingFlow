@@ -34,7 +34,7 @@ public struct AudioModelSettingsView: View {
     @State private var waitingForAccessibility = false
     
     // AI Model settings
-    @AppStorage("selectedModel")          private var selectedModel = AppConfig.primaryGeminiModel.rawValue
+    @AppStorage("selectedModel")          private var selectedModel = AppConfig.primaryAIModel.rawValue
     @AppStorage("adaptiveModelSelection") private var adaptiveModelSelection = false
 
     public init() {}
@@ -449,11 +449,11 @@ public struct AudioModelSettingsView: View {
 
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 8) {
-                            modelPill(title: "Speed", value: speedHint(for: activeGeminiModel), color: .statusInfo)
-                            modelPill(title: "Quality", value: qualityHint(for: activeGeminiModel), color: .statusSuccess)
+                            modelPill(title: "Speed", value: speedHint(for: activeAIModel), color: .statusInfo)
+                            modelPill(title: "Quality", value: qualityHint(for: activeAIModel), color: .statusSuccess)
                         }
 
-                        Text(activeGeminiModel.useCaseHint)
+                        Text(activeAIModel.useCaseHint)
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(.primary.opacity(0.9))
                     }
@@ -472,7 +472,7 @@ public struct AudioModelSettingsView: View {
                             .labelsHidden()
                             .controlSize(.small)
                             .accessibilityLabel("Adaptive routing")
-                            .disabled(AdaptiveModelSelector.latencyFallback(for: activeGeminiModel) == activeGeminiModel)
+                            .disabled(AdaptiveModelSelector.latencyFallback(for: activeAIModel) == activeAIModel)
                     }
                 }
             }
@@ -870,23 +870,23 @@ public struct AudioModelSettingsView: View {
         }
     }
 
-    private var activeGeminiModel: GeminiModel {
+    private var activeAIModel: AIModel {
         subscriptionService.effectiveModel(from: selectedModel)
     }
 
-    private var allModelOptions: [GeminiModel] {
-        GeminiModel.selectable
+    private var allModelOptions: [AIModel] {
+        AIModel.selectable
     }
 
     private var adaptiveRoutingDescription: String {
-        let fallback = AdaptiveModelSelector.latencyFallback(for: activeGeminiModel)
-        if fallback == activeGeminiModel {
+        let fallback = AdaptiveModelSelector.latencyFallback(for: activeAIModel)
+        if fallback == activeAIModel {
             return "Provider routing stays automatic."
         }
-        return "May switch to \(fallback.displayName) if \(activeGeminiModel.displayName) stays slow."
+        return "May switch to \(fallback.displayName) if \(activeAIModel.displayName) stays slow."
     }
 
-    private func isModelSelectable(_ model: GeminiModel) -> Bool {
+    private func isModelSelectable(_ model: AIModel) -> Bool {
         // Before subscription data loads, let the user see/select all options.
         if subscriptionService.currentPlan == nil {
             return true
@@ -894,12 +894,12 @@ public struct AudioModelSettingsView: View {
         return subscriptionService.isModelAllowed(model)
     }
 
-    private func modelOptionLabel(for model: GeminiModel) -> String {
+    private func modelOptionLabel(for model: AIModel) -> String {
         if isModelSelectable(model) { return model.displayName }
         return model.isPremium ? "\(model.displayName) (Premium)" : "\(model.displayName) (Locked)"
     }
 
-    private func speedHint(for model: GeminiModel) -> String {
+    private func speedHint(for model: AIModel) -> String {
         switch model {
         case .deepSeekV4Flash, .deepSeekV41Flash: return "Fastest"
         case .gpt6Luna, .claudeHaiku55, .glm53Flash: return "Fast"
@@ -907,7 +907,7 @@ public struct AudioModelSettingsView: View {
         }
     }
 
-    private func qualityHint(for model: GeminiModel) -> String {
+    private func qualityHint(for model: AIModel) -> String {
         switch model {
         case .claudeSonnet55: return "Top"
         case .gpt6Luna, .claudeHaiku55: return "Best"

@@ -15,6 +15,7 @@ import {
   sonioxConfig,
   SonioxTurnTranslator,
 } from "./soniox.ts";
+import { jsonResponder } from "../_shared/http.ts";
 
 // Authenticated, metered WebSocket relay for streaming STT: Deepgram Flux,
 // Deepgram Nova-3, and Soniox. All stay behind this relay so the permanent
@@ -39,12 +40,7 @@ const MAX_AUDIO_FRAME_BYTES = 16_384;
 const MAX_BUFFERED_BYTES = 512 * 1024;
 const FINALIZE_RETRY_DELAYS_MS = [0, 1_000, 3_000];
 
-function json(body: unknown, status: number): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
-}
+const json = jsonResponder({ "Content-Type": "application/json" });
 
 function deepgramURL(
   engine: "flux" | "nova3",

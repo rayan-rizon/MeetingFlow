@@ -2,7 +2,7 @@ import XCTest
 @testable import MeetingFlow
 
 final class SystemPromptCacheTests: XCTestCase {
-    private let model = AppConfig.primaryGeminiModel
+    private let model = AppConfig.primaryAIModel
 
     func testStoreAndInvalidateRoundTripsOnlyForMatchingPrompt() async {
         let cache = SystemPromptCache.shared
@@ -30,8 +30,8 @@ final class SystemPromptCacheTests: XCTestCase {
     /// its own cache and resent the entire system instruction at full token
     /// price — every turn, on the latency-critical path.
     func testSecondaryModelDoesNotEvictPrimaryEntry() async {
-        let primary = GeminiModel.gpt6Luna
-        let secondary = GeminiModel.deepSeekV4Flash
+        let primary = AIModel.gpt6Luna
+        let secondary = AIModel.deepSeekV4Flash
 
         let cache = SystemPromptCache.shared
         await cache.invalidate()
@@ -74,8 +74,8 @@ final class SystemPromptCacheTests: XCTestCase {
         // Named explicitly rather than read from AppConfig: the point of the
         // test is that two *different* models do not share a cache entry, and
         // it must keep testing that if the configured defaults ever converge.
-        let model = GeminiModel.gpt6Luna
-        let other = GeminiModel.deepSeekV4Flash
+        let model = AIModel.gpt6Luna
+        let other = AIModel.deepSeekV4Flash
 
         let cache = SystemPromptCache.shared
         await cache.invalidate()

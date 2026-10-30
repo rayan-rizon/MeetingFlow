@@ -7,16 +7,10 @@ import {
   scheduleParameters,
 } from "../_shared/subscription-changes.ts";
 import { subscriptionPeriod } from "../_shared/stripe-subscription.ts";
+import { jsonResponder, NO_STORE_JSON_HEADERS } from "../_shared/http.ts";
 
-const headers = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
-  "Content-Type": "application/json",
-  "Cache-Control": "no-store",
-};
-const json = (value: unknown, status = 200) =>
-  new Response(JSON.stringify(value), { status, headers });
+const headers = NO_STORE_JSON_HEADERS;
+const json = jsonResponder(headers);
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);

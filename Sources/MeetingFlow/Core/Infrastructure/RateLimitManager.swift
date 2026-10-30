@@ -3,7 +3,7 @@ import MeetingFlowCore   // Shared Rust core (UniFFI) — burst-limiter state ma
 
 // MARK: - RateLimitManager
 
-/// Burst-protection rate limiter for the Gemini API.
+/// Burst-protection rate limiter for AI requests.
 ///
 /// The primary usage metering is now done via **credits** (monthly budget).
 /// This limiter acts as a **technical safeguard only** — catching runaway loops,

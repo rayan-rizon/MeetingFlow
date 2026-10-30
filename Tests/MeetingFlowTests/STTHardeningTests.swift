@@ -1184,17 +1184,17 @@ final class STTHardeningTests: XCTestCase {
     }
 
     func testBatchSTTModelUsesJsonResponseFormat() {
-        XCTAssertEqual(OpenAITranscriptionEngine.transcriptionModel, "microsoft/mai-transcribe-2")
-        XCTAssertEqual(OpenAITranscriptionEngine.proxyRequestType, "openrouter_stt")
+        XCTAssertEqual(BatchTranscriptionEngine.transcriptionModel, "microsoft/mai-transcribe-2")
+        XCTAssertEqual(BatchTranscriptionEngine.proxyRequestType, "openrouter_stt")
         XCTAssertEqual(
-            OpenAITranscriptionEngine.responseFormat(for: OpenAITranscriptionEngine.transcriptionModel),
+            BatchTranscriptionEngine.responseFormat(for: BatchTranscriptionEngine.transcriptionModel),
             "json"
         )
     }
 
     func testLegacyWhisperStyleModelsCanStillUseVerboseJson() {
         XCTAssertEqual(
-            OpenAITranscriptionEngine.responseFormat(for: "whisper-1"),
+            BatchTranscriptionEngine.responseFormat(for: "whisper-1"),
             "verbose_json"
         )
     }
@@ -1237,7 +1237,7 @@ extension STTHardeningTests {
         // Short utterances keep exactly the fast-failure they have always had.
         XCTAssertEqual(
             AppConfig.cloudTranscriptionTimeout(forAudioSeconds: 3),
-            AppConfig.openAITranscriptionTimeoutFloor,
+            AppConfig.batchTranscriptionTimeoutFloor,
             "A short utterance must not stall a live meeting any longer than before"
         )
 
@@ -1263,8 +1263,8 @@ extension STTHardeningTests {
         // client decides when to give up rather than the server.
         for seconds in [-5.0, 0.0, 1.0, 30.0, 120.0, 10_000.0] {
             let timeout = AppConfig.cloudTranscriptionTimeout(forAudioSeconds: seconds)
-            XCTAssertGreaterThanOrEqual(timeout, AppConfig.openAITranscriptionTimeoutFloor)
-            XCTAssertLessThanOrEqual(timeout, AppConfig.openAITranscriptionTimeoutCeiling)
+            XCTAssertGreaterThanOrEqual(timeout, AppConfig.batchTranscriptionTimeoutFloor)
+            XCTAssertLessThanOrEqual(timeout, AppConfig.batchTranscriptionTimeoutCeiling)
             XCTAssertLessThan(timeout, 90, "must expire before the proxy's transcription deadline")
         }
     }

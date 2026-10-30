@@ -297,7 +297,7 @@ public actor ResponseCache {
         category: QuestionCategory,
         policy: AdaptiveResponsePolicy? = nil,
         answer: String,
-        model: GeminiModel,
+        model: AIModel,
         confidence: Float,
         storedCategory: QuestionCategory
     ) async {
@@ -309,7 +309,7 @@ public actor ResponseCache {
     public func set(
         key: String,
         answer: String,
-        model: GeminiModel,
+        model: AIModel,
         confidence: Float,
         category: QuestionCategory
     ) async {

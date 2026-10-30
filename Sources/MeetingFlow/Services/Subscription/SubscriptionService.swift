@@ -133,9 +133,9 @@ public final class SubscriptionService: ObservableObject {
     /// Models the user is allowed to use.
     public var allowedModels: [String] { currentPlan?.allowed_models ?? AppConfig.planAnswerModels }
 
-    public var availableGeminiModels: [GeminiModel] {
-        let resolved = allowedModels.compactMap(GeminiModel.init(rawValue:))
-        let preferredOrder: [GeminiModel] = GeminiModel.selectable + [.deepSeekV4Flash]
+    public var availableAIModels: [AIModel] {
+        let resolved = allowedModels.compactMap(AIModel.init(rawValue:))
+        let preferredOrder: [AIModel] = AIModel.selectable + [.deepSeekV4Flash]
 
         let source = resolved.isEmpty ? preferredOrder : resolved
         var seen = Set<String>()
@@ -147,12 +147,12 @@ public final class SubscriptionService: ObservableObject {
     }
 
     /// Check if a specific model is available on the current plan.
-    public func isModelAllowed(_ model: GeminiModel) -> Bool {
+    public func isModelAllowed(_ model: AIModel) -> Bool {
         allowedModels.contains(model.rawValue)
     }
 
     /// The answer model the user picked in Settings, clamped to the plan.
-    public var selectedAnswerModel: GeminiModel {
+    public var selectedAnswerModel: AIModel {
         effectiveModel(from: UserDefaults.standard.string(forKey: "selectedModel"))
     }
 
@@ -781,8 +781,8 @@ public final class SubscriptionService: ObservableObject {
             clearUnreachable()
 
             // Sync rate limiter to plan RPM and warm the proxy connection
-            await GeminiAPIClient.shared.syncBurstLimitToSubscription()
-            Task { await GeminiAPIClient.shared.warmConnection() }
+            await AIProxyClient.shared.syncBurstLimitToSubscription()
+            Task { await AIProxyClient.shared.warmConnection() }
 
             // Persist for offline grace period
             persistToCache()
@@ -1063,11 +1063,11 @@ public final class SubscriptionService: ObservableObject {
         formatPrice(usdCents: (annualCents ?? annualTotalUsdCents(fromMonthly: usdCents)) / 12)
     }
 
-    public func effectiveModel(from rawValue: String?) -> GeminiModel {
-        let preferred = rawValue.flatMap(GeminiModel.init(rawValue:)) ?? AppConfig.primaryGeminiModel
+    public func effectiveModel(from rawValue: String?) -> AIModel {
+        let preferred = rawValue.flatMap(AIModel.init(rawValue:)) ?? AppConfig.primaryAIModel
         guard currentPlan != nil else { return preferred }
         if isModelAllowed(preferred) { return preferred }
-        return availableGeminiModels.first ?? AppConfig.primaryGeminiModel
+        return availableAIModels.first ?? AppConfig.primaryAIModel
     }
 
     public func clampModelRawValue(_ rawValue: String?) -> String {

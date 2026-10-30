@@ -11,7 +11,8 @@ import {
   type StripeEventCursor,
 } from "./subscription-event-ordering.ts";
 import { confirmedPurchase, type ConfirmedPurchase } from "./purchase.ts";
-import { fulfillPackPayment, PURCHASE_UUID } from "../_shared/credit-pack-purchases.ts";
+import { fulfillPackPayment } from "../_shared/credit-pack-purchases.ts";
+import { UUID_SHAPE } from "../_shared/http.ts";
 
 async function recordPurchase(db: ReturnType<typeof createClient<any>>, purchase: ConfirmedPurchase | null) {
   if (!purchase) return;
@@ -369,7 +370,7 @@ async function handleCheckoutCompleted(
     await assertPaymentCountryMatchesCurrency(session);
 
     const orderId = session.metadata?.order_id;
-    if (orderId !== undefined && (!PURCHASE_UUID.test(orderId) || orderId !== session.metadata.checkout_request_id)) throw new Error("Invalid purchase contract");
+    if (orderId !== undefined && (!UUID_SHAPE.test(orderId) || orderId !== session.metadata.checkout_request_id)) throw new Error("Invalid purchase contract");
     await fulfillPackPayment(supabase, { userId, packId, orderId, sessionId: session.id,
       paymentIntentId: session.payment_intent, currency, amount: session.amount_total });
     console.log(`Credit pack fulfilled: ${packId}`);
@@ -608,13 +609,13 @@ async function handleQuickTopUpSucceeded(
     throw new Error(`quick top-up amount mismatch for ${packId}`);
   }
 
-  if (typeof meta.request_id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(meta.request_id)) {
+  if (typeof meta.request_id === "string" && UUID_SHAPE.test(meta.request_id)) {
     const { error: admissionError } = await supabase.rpc("resolve_quick_top_up", {
       p_user_id: userId, p_request_id: meta.request_id, p_payment_intent_id: intent.id, p_state: "succeeded",
     });
     if (admissionError) throw new Error(`Top-up admission reconciliation failed: ${admissionError.message}`);
   }
-  if (meta.order_id !== undefined && (!PURCHASE_UUID.test(meta.order_id) || meta.order_id !== meta.request_id)) throw new Error("Invalid purchase contract");
+  if (meta.order_id !== undefined && (!UUID_SHAPE.test(meta.order_id) || meta.order_id !== meta.request_id)) throw new Error("Invalid purchase contract");
   await fulfillPackPayment(supabase, { userId, packId, orderId: meta.order_id,
     sessionId: intent.id, paymentIntentId: intent.id, currency: "USD", amount: intent.amount_received });
   await recordPurchase(supabase, confirmedPurchase(intent, "topup", userId, packId, event.created));

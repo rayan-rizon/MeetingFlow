@@ -68,7 +68,7 @@ final class AllModelsQualityTests: XCTestCase {
     }
 
     func testFlashTierModels_CoreQualityGate() {
-        let gatedModels: [GeminiModel] = GeminiModel.allCases
+        let gatedModels: [AIModel] = AIModel.allCases
 
         let threads = coreGateThreads()
         var allResults: [ResponseTestResult] = []
@@ -288,7 +288,7 @@ final class AllModelsQualityTests: XCTestCase {
         question: String,
         category: QuestionCategory,
         intent: UtteranceIntent,
-        modelOverride: GeminiModel
+        modelOverride: AIModel
     ) -> ResponseTestResult {
         let expectation = XCTestExpectation(description: "Wait for response from \(modelOverride.rawValue)")
         var result: ResponseTestResult?

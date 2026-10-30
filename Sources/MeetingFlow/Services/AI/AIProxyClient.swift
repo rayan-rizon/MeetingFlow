@@ -2,36 +2,36 @@ import Foundation
 import IOKit
 import MeetingFlowCore   // Shared Rust core (UniFFI) — model-fallback + SSE-parse logic
 
-public struct GeminiTokenUsage: Sendable, Equatable {
+public struct AITokenUsage: Sendable, Equatable {
     public let promptTokenCount: Int
     public let candidatesTokenCount: Int
     public let totalTokenCount: Int
 }
 
-public enum GeminiStreamEvent: Sendable, Equatable {
+public enum AIStreamEvent: Sendable, Equatable {
     case token(String)
     /// Terminal event, carrying the metrics for *this* stream.
     ///
-    /// Usage and TTFT used to be parked on `GeminiAPIClient` and picked up
+    /// Usage and TTFT used to be parked on `AIProxyClient` and picked up
     /// afterwards via `consumeLatestTokenUsage()`. That is a single slot on a
     /// shared actor, and this app routinely has several requests in flight at
     /// once — a streamed answer alongside background prefetch, alternatives and
     /// vision. Whichever finished last won the slot, so the main answer could be
     /// billed and profiled with a prefetch's numbers. Carrying the metrics on
     /// the event makes the mix-up unrepresentable.
-    case completed(cleanly: Bool, usage: GeminiTokenUsage?, ttftMs: Int?)
+    case completed(cleanly: Bool, usage: AITokenUsage?, ttftMs: Int?)
 }
 
 /// What one SSE stream produced, beyond its tokens.
-struct GeminiStreamOutcome: Sendable {
+struct AIStreamOutcome: Sendable {
     var sawDoneMarker: Bool
-    var usage: GeminiTokenUsage?
+    var usage: AITokenUsage?
     var ttftMs: Int?
 }
 
 /// Whether one answer stream has already put text in front of the user,
 /// across its primary and fallback attempts.
-final class GeminiStreamDelivery {
+final class AIStreamDelivery {
     private(set) var yieldedText = false
     private(set) var ttftMs: Int?
 
@@ -42,7 +42,7 @@ final class GeminiStreamDelivery {
 }
 
 /// What a failed answer stream does next.
-enum GeminiStreamFailureRoute: Equatable {
+enum AIStreamFailureRoute: Equatable {
     /// End the stream unclean; the consumer's cut-off recovery takes over.
     case endUnclean
     case retryOnFallback
@@ -50,32 +50,32 @@ enum GeminiStreamFailureRoute: Equatable {
 }
 
 /// A non-streaming generation and the metrics for that same call.
-public struct GeminiGenerationResult: Sendable {
+public struct AIGenerationResult: Sendable {
     public let text: String
-    public let usage: GeminiTokenUsage?
+    public let usage: AITokenUsage?
     public let ttftMs: Int?
 }
 
-struct GeminiParsedChunk: Sendable {
+struct AIParsedChunk: Sendable {
     let text: String
-    let usage: GeminiTokenUsage?
+    let usage: AITokenUsage?
 }
 
-struct GeminiParsedResponse: Sendable {
+struct AIParsedResponse: Sendable {
     let text: String
-    let usage: GeminiTokenUsage?
+    let usage: AITokenUsage?
 }
 
-// MARK: - GeminiAPIClient
+// MARK: - AIProxyClient
 
-/// URLSession-based Gemini streaming client using Server-Sent Events (SSE).
-/// Implements the `streamGenerateContent` endpoint with proper SSE parsing,
-/// error recovery, and cooperative task cancellation.
-public actor GeminiAPIClient {
+/// URLSession client for the `ai-proxy` edge function, the one route to every
+/// answer model. Streams over Server-Sent Events (SSE) with error recovery and
+/// cooperative task cancellation.
+public actor AIProxyClient {
 
     // MARK: - Singleton
 
-    public static let shared = GeminiAPIClient()
+    public static let shared = AIProxyClient()
     private init() {}
 
     // MARK: - Dependencies
@@ -149,16 +149,16 @@ public actor GeminiAPIClient {
 
     // MARK: - Primary API: Streaming Generation
 
-    /// Stream a Gemini response token by token using SSE.
+    /// Stream a response token by token using SSE.
     /// - Parameters:
     ///   - prompt: The full prompt (system + history + question).
-    ///   - model: Which Gemini model to use.
+    ///   - model: Which model to use.
     ///   - temperature: Generation temperature (0.0 = deterministic, 1.0 = creative).
     /// - Returns: An `AsyncThrowingStream` of text tokens.
     public func streamResponse(
         prompt: String,
         systemInstruction: String? = nil,
-        model: GeminiModel = AppConfig.primaryGeminiModel,
+        model: AIModel = AppConfig.primaryAIModel,
         temperature: Double = AppConfig.generationTemperature,
         maxOutputTokens: Int? = nil,
         topP: Double? = nil,
@@ -200,22 +200,22 @@ public actor GeminiAPIClient {
     public func streamResponseEvents(
         prompt: String,
         systemInstruction: String? = nil,
-        model: GeminiModel = AppConfig.primaryGeminiModel,
+        model: AIModel = AppConfig.primaryAIModel,
         temperature: Double = AppConfig.generationTemperature,
         maxOutputTokens: Int? = nil,
         topP: Double? = nil,
         topK: Int? = nil,
         useAdaptiveModel: Bool? = nil
-    ) -> AsyncThrowingStream<GeminiStreamEvent, Error> {
+    ) -> AsyncThrowingStream<AIStreamEvent, Error> {
         let traceId = AppLogger.newTraceId()
         // Phase 4: Adaptive model selection based on network quality
         // Must capture the effective model synchronously before returning the stream
-        let effectiveModel: GeminiModel = model
+        let effectiveModel: AIModel = model
         let shouldAdapt = useAdaptiveModel ?? UserDefaults.standard.bool(forKey: "adaptiveModelSelection")
         return AsyncThrowingStream { continuation in
             let pump = Task {
                 // Resolve adaptive model inside the async context
-                var resolvedModel: GeminiModel
+                var resolvedModel: AIModel
                 if shouldAdapt {
                     await AdaptiveModelSelector.shared.setUserPreference(effectiveModel)
                     resolvedModel = await AdaptiveModelSelector.shared.selectModel()
@@ -234,7 +234,7 @@ public actor GeminiAPIClient {
                     resolvedModel = fallback
                 }
                 let startTime = Date()
-                let delivery = GeminiStreamDelivery()
+                let delivery = AIStreamDelivery()
                 do {
                     // Route through Supabase Edge Function proxy (no API key needed)
                     var request = try await self.buildProxyRequest(
@@ -368,7 +368,7 @@ public actor GeminiAPIClient {
                         }
                     }
 
-                    AppLogger.logError(appError, context: "GeminiAPIClient.stream", logger: AppLogger.ai)
+                    AppLogger.logError(appError, context: "AIProxyClient.stream", logger: AppLogger.ai)
                     // Phase 4: Enqueue to dead letter queue on transient network failures
                     if appError.requiresOfflineFallback {
                         await DeadLetterQueue.shared.enqueue(
@@ -389,7 +389,7 @@ public actor GeminiAPIClient {
                         return
                     }
                     await rateLimiter.recordError()
-                    AppLogger.logError(error, context: "GeminiAPIClient.stream", logger: AppLogger.ai)
+                    AppLogger.logError(error, context: "AIProxyClient.stream", logger: AppLogger.ai)
 
                     let fallback = Self.compatibilityFallbackModel(for: resolvedModel)
                     let route = Self.streamFailureRoute(
@@ -485,7 +485,7 @@ public actor GeminiAPIClient {
     public func generateResponse(
         prompt: String,
         systemInstruction: String? = nil,
-        model: GeminiModel = AppConfig.primaryGeminiModel,
+        model: AIModel = AppConfig.primaryAIModel,
         temperature: Double = 0.7,
         maxOutputTokens: Int? = nil,
         priority: RequestPriority = .interactive,
@@ -506,12 +506,12 @@ public actor GeminiAPIClient {
     public func generateResponseDetailed(
         prompt: String,
         systemInstruction: String? = nil,
-        model: GeminiModel = AppConfig.primaryGeminiModel,
+        model: AIModel = AppConfig.primaryAIModel,
         temperature: Double = 0.7,
         maxOutputTokens: Int? = nil,
         priority: RequestPriority = .interactive,
         capability: String? = nil
-    ) async throws -> GeminiGenerationResult {
+    ) async throws -> AIGenerationResult {
         let startedAt = Date()
         if priority == .background && proxyShedBackground {
             AppLogger.network.debug("Skipping background proxy request while the server is shedding background work")
@@ -545,7 +545,7 @@ public actor GeminiAPIClient {
             await storeCachedContentIfPresent(httpResponse, systemInstruction: systemInstruction, model: model)
 
             let parsed = try parseNonStreamingResponse(data)
-            return GeminiGenerationResult(
+            return AIGenerationResult(
                 text: parsed.text,
                 usage: parsed.usage,
                 ttftMs: Int(Date().timeIntervalSince(startedAt) * 1000)
@@ -584,7 +584,7 @@ public actor GeminiAPIClient {
                 await storeCachedContentIfPresent(fallbackHTTP, systemInstruction: systemInstruction, model: fallback)
 
                 let parsed = try parseNonStreamingResponse(fallbackData)
-                return GeminiGenerationResult(
+                return AIGenerationResult(
                     text: parsed.text,
                     usage: parsed.usage,
                     ttftMs: Int(Date().timeIntervalSince(startedAt) * 1000)
@@ -779,7 +779,7 @@ public actor GeminiAPIClient {
         var request = try await buildProxyRequest(
             prompt: "",
             systemInstruction: systemInstruction,
-            model: AppConfig.primaryGeminiModel,
+            model: AppConfig.primaryAIModel,
             temperature: 0,
             maxOutputTokens: 1,
             requestType: "openrouter_warmup",
@@ -814,7 +814,7 @@ public actor GeminiAPIClient {
     private func buildProxyRequest(
         prompt: String,
         systemInstruction: String?,
-        model: GeminiModel,
+        model: AIModel,
         temperature: Double,
         topP: Double? = nil,
         topK: Int? = nil,
@@ -849,7 +849,7 @@ public actor GeminiAPIClient {
             request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
         }
 
-        // Build the proxy body (simplified — the proxy handles the full Gemini request)
+        // Build the proxy body (simplified — the proxy handles the full provider request)
         var body: [String: Any] = [
             "prompt": prompt,
             "temperature": temperature,
@@ -870,7 +870,7 @@ public actor GeminiAPIClient {
     private func storeCachedContentIfPresent(
         _ response: HTTPURLResponse,
         systemInstruction: String?,
-        model: GeminiModel
+        model: AIModel
     ) async {
         guard let systemInstruction,
               let cachedName = Self.cachedContentName(from: response),
@@ -921,12 +921,12 @@ public actor GeminiAPIClient {
         proxyShedBackground = response.value(forHTTPHeaderField: "x-shed-background") == "1"
     }
 
-    /// Extract rate limit info from Gemini API response headers (informational only).
+    /// Extract rate limit info from provider response headers (informational only).
     /// Limits are now governed by plan-based burst caps in RateLimitManager, not auto-detected.
     private func extractRateLimitHeaders(_ response: HTTPURLResponse) {
         if let limitStr = response.value(forHTTPHeaderField: "x-ratelimit-limit"),
            let limit = Int(limitStr), limit > 0 {
-            AppLogger.network.debug("Gemini reported rate limit header: \(limit, privacy: .public) rpm")
+            AppLogger.network.debug("Provider reported rate limit header: \(limit, privacy: .public) rpm")
         }
     }
 
@@ -936,16 +936,16 @@ public actor GeminiAPIClient {
     /// Returns whether a [DONE] marker was seen.
     private func processSSEStream(
         bytes: URLSession.AsyncBytes,
-        continuation: AsyncThrowingStream<GeminiStreamEvent, Error>.Continuation,
+        continuation: AsyncThrowingStream<AIStreamEvent, Error>.Continuation,
         traceId: String,
         startTime: Date,
         modelName: String,
-        delivery: GeminiStreamDelivery,
+        delivery: AIStreamDelivery,
         applyFirstTokenTimeout: Bool,
         firstTokenTimeoutSeconds: Double
-    ) async throws -> GeminiStreamOutcome {
+    ) async throws -> AIStreamOutcome {
         var firstTokenLogged = false
-        var outcome = GeminiStreamOutcome(sawDoneMarker: false, usage: nil, ttftMs: nil)
+        var outcome = AIStreamOutcome(sawDoneMarker: false, usage: nil, ttftMs: nil)
         let firstTokenDeadline = applyFirstTokenTimeout
             ? Date().addingTimeInterval(firstTokenTimeoutSeconds)
             : Date.distantFuture
@@ -974,7 +974,7 @@ public actor GeminiAPIClient {
             if !firstTokenLogged {
                 let latencyMs = Int(Date().timeIntervalSince(startTime) * 1000)
                 outcome.ttftMs = latencyMs
-                AppLogger.network.info("[trace=\(traceId, privacy: .public)] Gemini first token: \(latencyMs, privacy: .public)ms model=\(modelName, privacy: .public)")
+                AppLogger.network.info("[trace=\(traceId, privacy: .public)] Answer first token: \(latencyMs, privacy: .public)ms model=\(modelName, privacy: .public)")
                 firstTokenLogged = true
                 await PerformanceProfiler.shared.record(.ttft, valueMs: Double(latencyMs))
             }
@@ -989,7 +989,7 @@ public actor GeminiAPIClient {
     /// A failure after text reached the user must not switch model: the second
     /// model's answer would be appended to the first one's opening words, and a
     /// stall before the 24-character idle guard arms reaches here as a timeout.
-    nonisolated static func streamFailureRoute(yieldedText: Bool, retriable: Bool) -> GeminiStreamFailureRoute {
+    nonisolated static func streamFailureRoute(yieldedText: Bool, retriable: Bool) -> AIStreamFailureRoute {
         if yieldedText { return .endUnclean }
         return retriable ? .retryOnFallback : .fail
     }
@@ -997,8 +997,8 @@ public actor GeminiAPIClient {
     /// End a stream whose text is already on screen as an unclean completion,
     /// so the consumer keeps it or replaces it through its cut-off recovery.
     private nonisolated static func finishDeliveredStream(
-        _ continuation: AsyncThrowingStream<GeminiStreamEvent, Error>.Continuation,
-        delivery: GeminiStreamDelivery,
+        _ continuation: AsyncThrowingStream<AIStreamEvent, Error>.Continuation,
+        delivery: AIStreamDelivery,
         error: Error
     ) {
         AppLogger.ai.warning("Stream failed after text was shown; ending it unclean instead of switching model: \(error.localizedDescription, privacy: .public)")
@@ -1010,19 +1010,19 @@ public actor GeminiAPIClient {
     // and Windows cannot drift: each model retries on the other provider; 404,
     // a stalled stream (0) and provider failures (502/503/504) fall back, plan
     // and request errors do not.
-    private nonisolated static func compatibilityFallbackModel(for model: GeminiModel) -> GeminiModel {
+    private nonisolated static func compatibilityFallbackModel(for model: AIModel) -> AIModel {
         MeetingFlowCore.compatibilityFallbackModel(model: model.toRust()).toSwift()
     }
 
-    private nonisolated static func requestCompatibleModel(for model: GeminiModel) -> GeminiModel {
+    private nonisolated static func requestCompatibleModel(for model: AIModel) -> AIModel {
         MeetingFlowCore.requestCompatibleModel(model: model.toRust()).toSwift()
     }
 
-    private nonisolated static func shouldFallbackAfterMalformed(for model: GeminiModel) -> Bool {
+    private nonisolated static func shouldFallbackAfterMalformed(for model: AIModel) -> Bool {
         MeetingFlowCore.shouldFallbackAfterMalformed(model: model.toRust())
     }
 
-    private nonisolated static func shouldFallbackAfterHTTPError(_ error: AppError, model: GeminiModel) -> Bool {
+    private nonisolated static func shouldFallbackAfterHTTPError(_ error: AppError, model: AIModel) -> Bool {
         // Only an HTTP status can justify switching provider; the rule ignores
         // every other error kind, so only that case needs converting.
         guard case .requestFailed(let statusCode, let body) = error else { return false }
@@ -1032,13 +1032,13 @@ public actor GeminiAPIClient {
         )
     }
 
-    private nonisolated static func firstTokenTimeoutSeconds(for model: GeminiModel) -> Double {
+    private nonisolated static func firstTokenTimeoutSeconds(for model: AIModel) -> Double {
         MeetingFlowCore.firstTokenTimeoutSeconds(model: model.toRust())
     }
 
     // MARK: - Response Parsing
 
-    func parseSSEChunk(_ jsonString: String) -> GeminiParsedChunk? {
+    func parseSSEChunk(_ jsonString: String) -> AIParsedChunk? {
         guard let data = jsonString.data(using: .utf8),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else {
@@ -1049,10 +1049,10 @@ public actor GeminiAPIClient {
         // A streamed chunk's parts are token deltas — concatenate exactly.
         let text = Self.extractJoinedText(from: json, mode: .verbatim) ?? ""
 
-        return GeminiParsedChunk(text: text, usage: usage)
+        return AIParsedChunk(text: text, usage: usage)
     }
 
-    func parseNonStreamingResponse(_ data: Data) throws -> GeminiParsedResponse {
+    func parseNonStreamingResponse(_ data: Data) throws -> AIParsedResponse {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               // A completed response's parts are whole blocks, where a missing
               // separator is a real defect worth repairing.
@@ -1066,10 +1066,10 @@ public actor GeminiAPIClient {
             throw AppError.apiResponseMalformed
         }
         
-        return GeminiParsedResponse(text: text, usage: extractUsageMetadata(from: json))
+        return AIParsedResponse(text: text, usage: extractUsageMetadata(from: json))
     }
 
-    private func extractUsageMetadata(from json: [String: Any]) -> GeminiTokenUsage? {
+    private func extractUsageMetadata(from json: [String: Any]) -> AITokenUsage? {
         guard let usage = (json["usage_metadata"] as? [String: Any]) ?? (json["usageMetadata"] as? [String: Any])
         else {
             return nil
@@ -1082,7 +1082,7 @@ public actor GeminiAPIClient {
         }
 
         let total = intValue(usage["total_token_count"] ?? usage["totalTokenCount"]) ?? (prompt + output)
-        return GeminiTokenUsage(promptTokenCount: prompt, candidatesTokenCount: output, totalTokenCount: total)
+        return AITokenUsage(promptTokenCount: prompt, candidatesTokenCount: output, totalTokenCount: total)
     }
 
     private func intValue(_ value: Any?) -> Int? {
@@ -1097,7 +1097,7 @@ public actor GeminiAPIClient {
     }
 
     /// Every answer model is served through OpenRouter.
-    private nonisolated static func proxyRequestType(for model: GeminiModel, streaming: Bool) -> String {
+    private nonisolated static func proxyRequestType(for model: AIModel, streaming: Bool) -> String {
         _ = model
         return streaming ? "openrouter_stream" : "openrouter_generate"
     }

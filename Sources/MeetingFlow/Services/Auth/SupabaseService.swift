@@ -27,7 +27,7 @@ public final class SupabaseService: ObservableObject {
 
     /// Region of the project database (Singapore).
     nonisolated static let databaseRegion = "ap-southeast-1"
-    /// Canonical proxy endpoint for AI requests (Gemini, OpenAI STT).
+    /// Canonical proxy endpoint for AI requests (answers, batch STT).
     ///
     /// Pinned to the database's region. Edge Functions otherwise run nearest
     /// the user (Mumbai for South Asia), and every admission check — auth,
@@ -1272,8 +1272,8 @@ public struct PlanRow: Codable {
     public let max_profiles: Int
     public let ai_insights_enabled: Bool
     public let features: [String: Bool]?
-    /// Which multimodal path this plan reaches: "none", "basic" (Gemini vision)
-    /// or "advanced" (Gemini plus the sharper OpenAI model). The server enforces
+    /// Which multimodal path this plan reaches: "none", "basic" (the default
+    /// vision model) or "advanced" (the sharper vision model too). The server enforces
     /// it; this copy exists so the UI can disable a control rather than let the
     /// user press it and receive a 403.
     public let vision_tier: String

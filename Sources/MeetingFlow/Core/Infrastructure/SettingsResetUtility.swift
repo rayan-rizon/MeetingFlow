@@ -20,13 +20,13 @@ public enum SettingsResetUtility {
         // a now-nonexistent Gemini id — to Luna exactly once.
         if !defaults.bool(forKey: lunaMigrationKey) {
             if defaults.string(forKey: "selectedModel") != nil {
-                defaults.set(GeminiModel.gpt6Luna.rawValue, forKey: "selectedModel")
+                defaults.set(AIModel.gpt6Luna.rawValue, forKey: "selectedModel")
                 AppLogger.app.info("Migrated the stored answer model to GPT-6 Luna")
             }
             defaults.set(true, forKey: lunaMigrationKey)
         } else if let selected = defaults.string(forKey: "selectedModel"),
-                  GeminiModel(rawValue: selected) == nil {
-            defaults.set(GeminiModel.gpt6Luna.rawValue, forKey: "selectedModel")
+                  AIModel(rawValue: selected) == nil {
+            defaults.set(AIModel.gpt6Luna.rawValue, forKey: "selectedModel")
         }
         // The overlay used to default to 12–13 pt, which reads small on a
         // translucent panel. Raise a stored size below the standard once;
@@ -79,7 +79,7 @@ public enum SettingsResetUtility {
         defaults.removeObject(forKey: "selectedWhisper")
         defaults.set(true, forKey: "enableSystemAudio")
         defaults.set(true, forKey: STTService.transcribeMicrophoneKey)
-        defaults.set(AppConfig.primaryGeminiModel.rawValue, forKey: "selectedModel")
+        defaults.set(AppConfig.primaryAIModel.rawValue, forKey: "selectedModel")
         defaults.set(false, forKey: "adaptiveModelSelection")
         
         // --- Onboarding & Profile Settings ---

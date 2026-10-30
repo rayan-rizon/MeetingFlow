@@ -10,7 +10,7 @@ import MeetingFlowCore   // Shared Rust core (UniFFI) — hash + cache-state log
 // **How it helps:**
 // - Gemini's `system_instruction` field is sent with every request.
 //   When the content doesn't change between requests (which it rarely does
-//   within a session), we can tell GeminiAPIClient to include a
+//   within a session), we can tell AIProxyClient to include a
 //   `cached_content` reference instead of resending the full prompt,
 //   reducing input token billing by ~75%.
 //
@@ -38,7 +38,7 @@ import MeetingFlowCore   // Shared Rust core (UniFFI) — hash + cache-state log
 /// Each model therefore gets its own cache instance rather than sharing one
 /// keyed slot, which keeps the shared core's state machine as the single source
 /// of truth for *what* a valid entry is while letting several coexist.
-func systemPromptCacheKeyHash(profileHash: Int, model: GeminiModel) -> Int {
+func systemPromptCacheKeyHash(profileHash: Int, model: AIModel) -> Int {
     var hasher = Hasher()
     hasher.combine(profileHash)
     hasher.combine(model.rawValue)
@@ -55,11 +55,11 @@ public actor SystemPromptCache {
     /// One shared-core cache per model. The core keeps a single entry, which is
     /// correct *per model*; partitioning here is what stops a Flash-Lite
     /// prefetch evicting the primary model's entry.
-    private var cores: [GeminiModel: MeetingFlowCore.SystemPromptCache] = [:]
+    private var cores: [AIModel: MeetingFlowCore.SystemPromptCache] = [:]
 
     private init() {}
 
-    private func core(for model: GeminiModel) -> MeetingFlowCore.SystemPromptCache {
+    private func core(for model: AIModel) -> MeetingFlowCore.SystemPromptCache {
         if let existing = cores[model] { return existing }
         let created = MeetingFlowCore.SystemPromptCache()
         cores[model] = created
@@ -74,7 +74,7 @@ public actor SystemPromptCache {
     /// Callers should still send the full `system_instruction` on the first
     /// request (or after invalidation) and store the resulting cached-content
     /// name via `store(name:for:profileHash:)`.
-    public func getIfValid(for systemPrompt: String, profileHash: Int, model: GeminiModel) -> String? {
+    public func getIfValid(for systemPrompt: String, profileHash: Int, model: AIModel) -> String? {
         core(for: model).getIfValid(
             systemPrompt: systemPrompt,
             profileHash: Int64(systemPromptCacheKeyHash(profileHash: profileHash, model: model))
@@ -83,7 +83,7 @@ public actor SystemPromptCache {
 
     /// Store a cached content name returned by the Gemini caching API.
     /// Blank names are ignored (core-side guard).
-    public func store(name: String, for systemPrompt: String, profileHash: Int, model: GeminiModel) {
+    public func store(name: String, for systemPrompt: String, profileHash: Int, model: AIModel) {
         if core(for: model).store(
             name: name,
             systemPrompt: systemPrompt,

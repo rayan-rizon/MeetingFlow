@@ -3,21 +3,21 @@ import XCTest
 import MeetingFlowCore
 
 /// Exhaustive gate for the answer-model decisions in the shared Rust core,
-/// which `GeminiAPIClient` now delegates to for every model. The input space is
+/// which `AIProxyClient` now delegates to for every model. The input space is
 /// six models × a handful of statuses, so every combination is asserted.
-final class GeminiRustCoreParityTests: XCTestCase {
+final class AIClientRustCoreParityTests: XCTestCase {
 
-    private let allModels: [MeetingFlow.GeminiModel] = [
+    private let allModels: [MeetingFlow.AIModel] = [
         .gpt6Luna, .deepSeekV4Flash, .claudeHaiku55, .deepSeekV41Flash, .glm53Flash, .claudeSonnet55,
     ]
 
     func testSwiftAndRustModelsRoundTrip() {
-        XCTAssertEqual(Set(MeetingFlow.GeminiModel.allCases), Set(allModels))
+        XCTAssertEqual(Set(MeetingFlow.AIModel.allCases), Set(allModels))
         for model in allModels {
             XCTAssertEqual(model.toRust().toSwift(), model)
         }
-        XCTAssertEqual(AppConfig.primaryGeminiModel, .gpt6Luna)
-        XCTAssertEqual(AppConfig.fallbackGeminiModel, .deepSeekV4Flash)
+        XCTAssertEqual(AppConfig.primaryAIModel, .gpt6Luna)
+        XCTAssertEqual(AppConfig.fallbackAIModel, .deepSeekV4Flash)
     }
 
     func testEachModelFallsBackToTheOtherProvider() {
@@ -30,7 +30,7 @@ final class GeminiRustCoreParityTests: XCTestCase {
             .gpt6Luna
         )
         // Every selectable model falls back to GPT-6 Luna, another provider.
-        for model in [MeetingFlow.GeminiModel.claudeHaiku55, .deepSeekV41Flash, .glm53Flash, .claudeSonnet55] {
+        for model in [MeetingFlow.AIModel.claudeHaiku55, .deepSeekV41Flash, .glm53Flash, .claudeSonnet55] {
             XCTAssertEqual(MeetingFlowCore.compatibilityFallbackModel(model: model.toRust()).toSwift(), .gpt6Luna)
         }
         for model in allModels {
@@ -40,7 +40,7 @@ final class GeminiRustCoreParityTests: XCTestCase {
     }
 
     func testProviderFailuresFallBackButPlanAndRequestErrorsDoNot() {
-        func rust(_ status: Int32, _ model: MeetingFlow.GeminiModel) -> Bool {
+        func rust(_ status: Int32, _ model: MeetingFlow.AIModel) -> Bool {
             MeetingFlowCore.shouldFallbackAfterHttpError(
                 error: .RequestFailed(statusCode: status, body: ""),
                 model: model.toRust()
@@ -66,21 +66,21 @@ final class GeminiRustCoreParityTests: XCTestCase {
     }
 
     func testSelectableModelsAndPremiumGate() {
-        XCTAssertEqual(MeetingFlow.GeminiModel.selectable,
+        XCTAssertEqual(MeetingFlow.AIModel.selectable,
                        [.gpt6Luna, .claudeHaiku55, .deepSeekV41Flash, .glm53Flash, .claudeSonnet55])
-        XCTAssertEqual(MeetingFlow.GeminiModel.allCases.filter(\.isPremium), [.claudeSonnet55])
-        XCTAssertFalse(AppConfig.planAnswerModels.contains(MeetingFlow.GeminiModel.claudeSonnet55.rawValue))
-        XCTAssertTrue(AppConfig.premiumPlanAnswerModels.contains(MeetingFlow.GeminiModel.claudeSonnet55.rawValue))
+        XCTAssertEqual(MeetingFlow.AIModel.allCases.filter(\.isPremium), [.claudeSonnet55])
+        XCTAssertFalse(AppConfig.planAnswerModels.contains(MeetingFlow.AIModel.claudeSonnet55.rawValue))
+        XCTAssertTrue(AppConfig.premiumPlanAnswerModels.contains(MeetingFlow.AIModel.claudeSonnet55.rawValue))
         XCTAssertEqual(AdaptiveModelSelector.latencyFallback(for: .claudeSonnet55), .gpt6Luna)
     }
 
     func testRetiredModelIdsResolveToThePrimary() {
         for legacy in ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash",
                        "gemini-2.5-pro", "gemini-3.0-flash", "gemini-3.0-pro", "", nil] as [String?] {
-            XCTAssertEqual(MeetingFlow.GeminiModel.resolving(storedRawValue: legacy), .gpt6Luna)
+            XCTAssertEqual(MeetingFlow.AIModel.resolving(storedRawValue: legacy), .gpt6Luna)
         }
         XCTAssertEqual(
-            MeetingFlow.GeminiModel.resolving(storedRawValue: "deepseek/deepseek-v4-flash-0731"),
+            MeetingFlow.AIModel.resolving(storedRawValue: "deepseek/deepseek-v4-flash-0731"),
             .deepSeekV4Flash
         )
     }

@@ -1,8 +1,7 @@
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+import { RFC_UUID } from "../_shared/http.ts";
 
 export function isRequestUUID(value: unknown): value is string {
-  return typeof value === "string" && UUID_PATTERN.test(value);
+  return typeof value === "string" && RFC_UUID.test(value);
 }
 
 export async function sha256Hex(value: string): Promise<string> {

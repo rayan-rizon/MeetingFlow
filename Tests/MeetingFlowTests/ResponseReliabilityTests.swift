@@ -1,7 +1,7 @@
 import XCTest
 @testable import MeetingFlow
 
-final class GeminiAPIClientParserTests: XCTestCase {
+final class AIProxyClientParserTests: XCTestCase {
 
     func testParseSSEChunkJoinsAllContentParts() async {
         let json = """
@@ -24,7 +24,7 @@ final class GeminiAPIClientParserTests: XCTestCase {
         }
         """
 
-        let parsed = await GeminiAPIClient.shared.parseSSEChunk(json)
+        let parsed = await AIProxyClient.shared.parseSSEChunk(json)
 
         XCTAssertEqual(parsed?.text, "I tend to be more on the observant side, preferring to listen first.")
         XCTAssertEqual(parsed?.usage?.totalTokenCount, 63)
@@ -51,7 +51,7 @@ final class GeminiAPIClientParserTests: XCTestCase {
         }
         """.utf8)
 
-        let parsed = try await GeminiAPIClient.shared.parseNonStreamingResponse(data)
+        let parsed = try await AIProxyClient.shared.parseNonStreamingResponse(data)
 
         XCTAssertEqual(parsed.text, "Clear communication matters because it helps teams stay aligned.")
         XCTAssertEqual(parsed.usage?.promptTokenCount, 31)
@@ -73,7 +73,7 @@ final class GeminiAPIClientParserTests: XCTestCase {
         }
         """
 
-        let parsed = await GeminiAPIClient.shared.parseSSEChunk(json)
+        let parsed = await AIProxyClient.shared.parseSSEChunk(json)
         // Streaming parts are deltas, so inserting a guessed separator here
         // would also corrupt legitimate sub-word splits such as `th` + `e`.
         XCTAssertEqual(parsed?.text, "Themost important thing is reliability.")
@@ -99,7 +99,7 @@ final class GeminiAPIClientParserTests: XCTestCase {
         }
         """.utf8)
 
-        let parsed = try await GeminiAPIClient.shared.parseNonStreamingResponse(data)
+        let parsed = try await AIProxyClient.shared.parseNonStreamingResponse(data)
         XCTAssertEqual(parsed.text, "(Client-friendly) I'm ready.")
     }
 
@@ -119,7 +119,7 @@ final class GeminiAPIClientParserTests: XCTestCase {
         }
         """
 
-        let parsed = await GeminiAPIClient.shared.parseSSEChunk(json)
+        let parsed = await AIProxyClient.shared.parseSSEChunk(json)
         // The provider owns whitespace between streamed deltas. Boundary
         // repair is reserved for completed, non-streaming response parts.
         XCTAssertEqual(parsed?.text, "-First point")

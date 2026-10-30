@@ -213,7 +213,7 @@ final class TurnContinuationTests: XCTestCase {
 
     func testRelayFrameCarriesItsSpeechTiming() {
         let frame = #"{"type":"TurnInfo","event":"EndOfTurn","transcript":"Recently?","speech_start":4.0,"speech_end":4.6}"#
-        guard case .turnEnded(_, _, _, let window)? = DeepgramFluxEngine.parse(Data(frame.utf8)) else {
+        guard case .turnEnded(_, _, _, let window)? = StreamingLaneEngine.parse(Data(frame.utf8)) else {
             return XCTFail("Final frame lost")
         }
         XCTAssertEqual(window, 4.0...4.6)
@@ -222,7 +222,7 @@ final class TurnContinuationTests: XCTestCase {
     func testFluxAudioWindowIsNotSpeechTiming() {
         // Flux windows include the silence: every turn starts where the last ended.
         let frame = #"{"type":"TurnInfo","event":"EndOfTurn","transcript":"Why?","audio_window_start":8.2,"audio_window_end":9.9}"#
-        guard case .turnEnded(_, _, _, let window)? = DeepgramFluxEngine.parse(Data(frame.utf8)) else {
+        guard case .turnEnded(_, _, _, let window)? = StreamingLaneEngine.parse(Data(frame.utf8)) else {
             return XCTFail("Final frame lost")
         }
         XCTAssertNil(window)

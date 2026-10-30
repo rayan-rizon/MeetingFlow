@@ -127,11 +127,11 @@ final class StreamTokenAssemblyTests: XCTestCase {
 
     func testStreamedPartsAreJoinedVerbatim() {
         XCTAssertEqual(
-            GeminiAPIClient.joinTextParts(["bigge", "st"], mode: .verbatim),
+            AIProxyClient.joinTextParts(["bigge", "st"], mode: .verbatim),
             "biggest"
         )
         XCTAssertEqual(
-            GeminiAPIClient.joinTextParts(["I", "'", "ve"], mode: .verbatim),
+            AIProxyClient.joinTextParts(["I", "'", "ve"], mode: .verbatim),
             "I've"
         )
     }
@@ -140,7 +140,7 @@ final class StreamTokenAssemblyTests: XCTestCase {
         // The other entry point keeps repairing, because there its fragments
         // are whole blocks rather than sub-word deltas.
         XCTAssertEqual(
-            GeminiAPIClient.joinTextParts(["The", "most important thing"], mode: .repairWordBoundaries),
+            AIProxyClient.joinTextParts(["The", "most important thing"], mode: .repairWordBoundaries),
             "The most important thing"
         )
     }

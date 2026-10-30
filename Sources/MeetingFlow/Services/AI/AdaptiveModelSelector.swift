@@ -33,7 +33,7 @@ public enum NetworkQualityTier: String, Sendable, Comparable {
 
 // MARK: - AdaptiveModelSelector
 
-/// Automatically selects the optimal Gemini model based on current network quality.
+/// Automatically selects the optimal model based on current network quality.
 /// Downgrades to faster/cheaper models when network is slow, upgrades when fast.
 public actor AdaptiveModelSelector {
 
@@ -44,7 +44,7 @@ public actor AdaptiveModelSelector {
     // MARK: - State
 
     private var currentTier: NetworkQualityTier = .good
-    private var userPreferredModel: GeminiModel = AppConfig.primaryGeminiModel
+    private var userPreferredModel: AIModel = AppConfig.primaryAIModel
     private var overrideActive: Bool = false
 
     // MARK: - Init
@@ -65,7 +65,7 @@ public actor AdaptiveModelSelector {
     }
 
     /// Set the user's preferred model (from settings).
-    public func setUserPreference(_ model: GeminiModel) {
+    public func setUserPreference(_ model: AIModel) {
         userPreferredModel = model
     }
 
@@ -73,7 +73,7 @@ public actor AdaptiveModelSelector {
     /// core: the network tier no longer changes the model (both answer models
     /// are remote and equally affected by a slow link); measured sustained
     /// slowness of the chosen model steps it down to DeepSeek V4 Flash.
-    public func selectModel() async -> GeminiModel {
+    public func selectModel() async -> AIModel {
         let preferred = userPreferredModel
         let shouldDowngrade = await PerformanceProfiler.shared.shouldDowngrade(model: preferred)
         let selected = MeetingFlowCore.selectModel(
@@ -95,7 +95,7 @@ public actor AdaptiveModelSelector {
 
     /// The model a consistently slow `model` steps down to (itself when it has
     /// no faster step).
-    public nonisolated static func latencyFallback(for model: GeminiModel) -> GeminiModel {
+    public nonisolated static func latencyFallback(for model: AIModel) -> AIModel {
         MeetingFlowCore.latencyFallback(model: model.toRust()).toSwift()
     }
 

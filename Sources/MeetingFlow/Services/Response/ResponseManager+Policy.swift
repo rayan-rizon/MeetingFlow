@@ -2,7 +2,7 @@ import Foundation
 import NaturalLanguage
 
 extension ResponseManager {
-    nonisolated static func streamIdleTimeout(for model: GeminiModel) -> TimeInterval {
+    nonisolated static func streamIdleTimeout(for model: AIModel) -> TimeInterval {
         switch model {
         case .gpt6Luna, .deepSeekV4Flash, .claudeHaiku55, .deepSeekV41Flash, .glm53Flash:
             return min(AppConfig.streamIdleTimeoutSeconds, 2.2)
@@ -13,7 +13,7 @@ extension ResponseManager {
         }
     }
 
-    nonisolated static func streamAbortTimeout(for model: GeminiModel) -> TimeInterval {
+    nonisolated static func streamAbortTimeout(for model: AIModel) -> TimeInterval {
         switch model {
         case .gpt6Luna, .deepSeekV4Flash, .claudeHaiku55, .deepSeekV41Flash, .glm53Flash:
             return min(AppConfig.streamAbortTimeoutSeconds, 10.0)
@@ -24,14 +24,14 @@ extension ResponseManager {
         }
     }
 
-    nonisolated static func streamTimeoutMinCharacters(for model: GeminiModel) -> Int {
+    nonisolated static func streamTimeoutMinCharacters(for model: AIModel) -> Int {
         streamTimingProfile(for: model).timeoutMinCharacters
     }
 
     nonisolated static func shouldArmStreamTimeout(
         textLength: Int,
         hasRenderedPreview: Bool,
-        model: GeminiModel
+        model: AIModel
     ) -> Bool {
         if textLength >= streamTimeoutMinCharacters(for: model) {
             return true
@@ -131,7 +131,7 @@ extension ResponseManager {
             !ResponseQualityValidator.isLikelyCutOff(text)
     }
 
-    func selectedPrimaryModel() -> GeminiModel {
+    func selectedPrimaryModel() -> AIModel {
         SubscriptionService.shared.selectedAnswerModel
     }
 
@@ -139,7 +139,7 @@ extension ResponseManager {
     /// is now GPT-6 Luna at $0.10/$0.50 per 1M tokens, so a two-line reply costs
     /// a fraction of a cent either way; a second model for small talk would only
     /// add an accuracy seam.
-    func costOptimizedModel(for turn: ConversationTurn) -> GeminiModel {
+    func costOptimizedModel(for turn: ConversationTurn) -> AIModel {
         _ = turn
         return selectedPrimaryModel()
     }
@@ -151,7 +151,7 @@ extension ResponseManager {
         return max(1, Int(ceil(Double(text.count) / tokenCharacterDivisor(languageCode: normalized))))
     }
 
-    private nonisolated static func streamTimingProfile(for model: GeminiModel) -> StreamTimingProfile {
+    private nonisolated static func streamTimingProfile(for model: AIModel) -> StreamTimingProfile {
         switch model {
         case .deepSeekV4Flash, .deepSeekV41Flash, .glm53Flash:
             return StreamTimingProfile(timeoutMinCharacters: 16, visiblePreviewMinimum: 4)

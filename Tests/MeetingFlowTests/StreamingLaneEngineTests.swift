@@ -12,10 +12,10 @@ import XCTest
 /// the top-level `type` — and passed happily while the real integration
 /// transcribed nothing, because on the wire `type` is always `"TurnInfo"` and the
 /// event name lives in `event`. Invented fixtures test the mock, not the protocol.
-final class DeepgramFluxTests: XCTestCase {
+final class StreamingLaneEngineTests: XCTestCase {
 
-    private func event(_ json: String) -> DeepgramFluxEngine.Event? {
-        DeepgramFluxEngine.parse(Data(json.utf8))
+    private func event(_ json: String) -> StreamingLaneEngine.Event? {
+        StreamingLaneEngine.parse(Data(json.utf8))
     }
 
     @MainActor
@@ -114,9 +114,9 @@ final class DeepgramFluxTests: XCTestCase {
     /// English gets the dedicated model; everything else the app supports rides
     /// the multilingual one, which covers fewer languages than Nova-3.
     func testModelSelectionFollowsTheMeetingLanguage() {
-        XCTAssertEqual(DeepgramFluxEngine.model(for: "en"), "flux-general-en")
-        XCTAssertEqual(DeepgramFluxEngine.model(for: "en-US"), "flux-general-en")
-        XCTAssertEqual(DeepgramFluxEngine.model(for: "bn"), "flux-general-multi")
+        XCTAssertEqual(StreamingLaneEngine.model(for: "en"), "flux-general-en")
+        XCTAssertEqual(StreamingLaneEngine.model(for: "en-US"), "flux-general-en")
+        XCTAssertEqual(StreamingLaneEngine.model(for: "bn"), "flux-general-multi")
     }
 
     /// Streaming Deepgram engines report their own turn boundaries; the batch
@@ -140,7 +140,7 @@ final class DeepgramFluxTests: XCTestCase {
     /// The socket never opens, so this is not a parameter the server quietly
     /// ignores — sending it is total failure.
     func testLanguageHintIsOmittedForTheEnglishModel() {
-        let items = DeepgramFluxEngine.queryItems(languageHint: "en")
+        let items = StreamingLaneEngine.queryItems(languageHint: "en")
         let names = items.map(\.name)
 
         XCTAssertFalse(names.contains("language_hint"), "flux-general-en rejects language_hint")
@@ -154,7 +154,7 @@ final class DeepgramFluxTests: XCTestCase {
 
     /// It is required on the multilingual model, which is the only place it is valid.
     func testLanguageHintIsSentForTheMultilingualModel() {
-        let items = DeepgramFluxEngine.queryItems(languageHint: "bn")
+        let items = StreamingLaneEngine.queryItems(languageHint: "bn")
 
         XCTAssertEqual(items.first(where: { $0.name == "model" })?.value, "flux-general-multi")
         XCTAssertEqual(items.first(where: { $0.name == "language_hint" })?.value, "bn")
@@ -163,7 +163,7 @@ final class DeepgramFluxTests: XCTestCase {
     /// Locale tags must normalise, or "en-US" would select the multilingual model
     /// and send a hint the English model would have rejected.
     func testLocaleTaggedEnglishStillSelectsTheEnglishModel() {
-        let items = DeepgramFluxEngine.queryItems(languageHint: "en-US")
+        let items = StreamingLaneEngine.queryItems(languageHint: "en-US")
         XCTAssertEqual(items.first(where: { $0.name == "model" })?.value, "flux-general-en")
         XCTAssertFalse(items.map(\.name).contains("language_hint"))
     }
@@ -190,7 +190,7 @@ final class DeepgramFluxTests: XCTestCase {
 
     func testFluxConnectsOnlyToTheAuthenticatedRelay() throws {
         let url = try XCTUnwrap(
-            DeepgramFluxEngine.relayURL(lane: "system-audio", languageHint: "bn")
+            StreamingLaneEngine.relayURL(lane: "system-audio", languageHint: "bn")
         )
         XCTAssertEqual(url.scheme, "wss")
         XCTAssertEqual(url.host, "rapewbvtyyscdjrmpqxc.supabase.co")
@@ -213,8 +213,8 @@ final class DeepgramFluxTests: XCTestCase {
     func testPumpIsSafeWithNoSocketOpen() {
         // Never connected: must be an inert no-op rather than a crash, because
         // the pump ticks on a timer independent of connection state.
-        DeepgramFluxEngine.microphone.pumpSilenceIfStalled()
-        DeepgramFluxEngine.systemAudio.pumpSilenceIfStalled()
+        StreamingLaneEngine.microphone.pumpSilenceIfStalled()
+        StreamingLaneEngine.systemAudio.pumpSilenceIfStalled()
     }
 
     /// The pump must not race normally-arriving audio. Its threshold sits above
@@ -237,22 +237,22 @@ final class DeepgramFluxTests: XCTestCase {
 
     func testEachCaptureSourceGetsItsOwnSocket() {
         // Through the factory the live path uses, for every lane kind.
-        for kind in [DeepgramFluxEngine.StreamKind.flux, .nova3, .soniox] {
+        for kind in [StreamingLaneEngine.StreamKind.flux, .nova3, .soniox] {
             let microphone = STTService.streamingEngine(for: .microphone, kind: kind)
             let speaker = STTService.streamingEngine(for: .systemAudio, kind: kind)
             XCTAssertFalse(microphone === speaker, "\(kind) shares one socket between sources")
             XCTAssertTrue(microphone === STTService.streamingEngine(for: .microphone, kind: kind))
         }
-        XCTAssertTrue(STTService.streamingEngine(for: .microphone, kind: .flux) === DeepgramFluxEngine.microphone)
+        XCTAssertTrue(STTService.streamingEngine(for: .microphone, kind: .flux) === StreamingLaneEngine.microphone)
     }
 
     func testFluxUsesProviderRecommendedEightyMillisecondFrames() {
-        XCTAssertEqual(DeepgramFluxEngine.recommendedFrameSampleCount, 1_280)
-        XCTAssertEqual(DeepgramFluxEngine.silenceFrameDuration, 0.08, accuracy: 0.001)
+        XCTAssertEqual(StreamingLaneEngine.recommendedFrameSampleCount, 1_280)
+        XCTAssertEqual(StreamingLaneEngine.silenceFrameDuration, 0.08, accuracy: 0.001)
     }
 
     func testNovaEmptySpeechFinalImmediatelyCommitsEarlierStableWords() async {
-        let engine = DeepgramFluxEngine.novaSystemAudio
+        let engine = StreamingLaneEngine.novaSystemAudio
         await engine.disconnect()
         let stable = #"{"type":"Results","is_final":true,"speech_final":false,"channel":{"alternatives":[{"transcript":"Can you explain a process and a thread?"}]}}"#
         let boundary = #"{"type":"Results","is_final":true,"speech_final":true,"channel":{"alternatives":[{"transcript":""}]}}"#
@@ -267,7 +267,7 @@ final class DeepgramFluxTests: XCTestCase {
     }
 
     func testNovaTurnEndCarriesItsWordsSpanAcrossSegments() async {
-        let engine = DeepgramFluxEngine.novaSystemAudio
+        let engine = StreamingLaneEngine.novaSystemAudio
         await engine.disconnect()
         let first = #"{"type":"Results","is_final":true,"speech_final":false,"channel":{"alternatives":[{"transcript":"So tell me,","words":[{"word":"so","start":4.1,"end":4.3},{"word":"me","start":4.6,"end":4.9}]}]}}"#
         let second = #"{"type":"Results","is_final":true,"speech_final":true,"channel":{"alternatives":[{"transcript":"how?","words":[{"word":"how","start":5.4,"end":5.7}]}]}}"#
@@ -283,7 +283,7 @@ final class DeepgramFluxTests: XCTestCase {
 
     func testNovaRelayUsesTheAuthenticatedRelayAndStreamingConfiguration() throws {
         let url = try XCTUnwrap(
-            DeepgramFluxEngine.relayURL(kind: .nova3, lane: "microphone", languageHint: "en")
+            StreamingLaneEngine.relayURL(kind: .nova3, lane: "microphone", languageHint: "en")
         )
         XCTAssertEqual(url.scheme, "wss")
         XCTAssertEqual(url.host, "rapewbvtyyscdjrmpqxc.supabase.co")
@@ -292,7 +292,7 @@ final class DeepgramFluxTests: XCTestCase {
         XCTAssertFalse(url.absoluteString.contains("deepgram.com"))
         XCTAssertFalse(url.query?.contains("key") == true)
 
-        let items = DeepgramFluxEngine.queryItems(kind: .nova3, languageHint: "en-US")
+        let items = StreamingLaneEngine.queryItems(kind: .nova3, languageHint: "en-US")
         XCTAssertEqual(items.first(where: { $0.name == "model" })?.value, "nova-3")
         XCTAssertEqual(items.first(where: { $0.name == "interim_results" })?.value, "true")
         XCTAssertEqual(items.first(where: { $0.name == "endpointing" })?.value, "500")
@@ -302,31 +302,31 @@ final class DeepgramFluxTests: XCTestCase {
 
     func testNovaUsesMultilingualStreamingForForeignSpeech() {
         XCTAssertEqual(
-            DeepgramFluxEngine.streamingLanguage(for: .nova3, languageHint: "en"),
+            StreamingLaneEngine.streamingLanguage(for: .nova3, languageHint: "en"),
             "multi"
         )
-        XCTAssertEqual(DeepgramFluxEngine.streamingLanguage(for: .nova3, languageHint: "auto"), "multi")
+        XCTAssertEqual(StreamingLaneEngine.streamingLanguage(for: .nova3, languageHint: "auto"), "multi")
         XCTAssertEqual(
-            DeepgramFluxEngine.streamingLanguage(for: .nova3, languageHint: "bn"),
+            StreamingLaneEngine.streamingLanguage(for: .nova3, languageHint: "bn"),
             "bn",
             "multi does not cover Bangla; it came back as Spanish and French guesses"
         )
     }
 
     func testAutoDetectFluxUsesMultilingualModelWithoutABiasedHint() {
-        let items = DeepgramFluxEngine.queryItems(languageHint: "auto")
+        let items = StreamingLaneEngine.queryItems(languageHint: "auto")
         XCTAssertEqual(items.first(where: { $0.name == "model" })?.value, "flux-general-multi")
         XCTAssertFalse(items.map(\.name).contains("language_hint"))
     }
 
     func testNovaInterimResultsBecomeRevisableDrafts() {
         let result = #"{"type":"Results","is_final":false,"speech_final":false,"channel":{"alternatives":[{"transcript":"Tell me about","confidence":0.98}]}}"#
-        XCTAssertEqual(DeepgramFluxEngine.parseNova(Data(result.utf8)), .draft("Tell me about"))
+        XCTAssertEqual(StreamingLaneEngine.parseNova(Data(result.utf8)), .draft("Tell me about"))
     }
 
     func testNovaSpeechFinalResultBecomesACommittedTurn() {
         let result = #"{"type":"Results","is_final":true,"speech_final":true,"channel":{"alternatives":[{"transcript":"Tell me about your experience","confidence":0.96}]}}"#
-        guard case .turnEnded(let text, let confidence, _, _)? = DeepgramFluxEngine.parseNova(Data(result.utf8)) else {
+        guard case .turnEnded(let text, let confidence, _, _)? = StreamingLaneEngine.parseNova(Data(result.utf8)) else {
             return XCTFail("Expected Nova speech-final result")
         }
         XCTAssertEqual(text, "Tell me about your experience")
@@ -335,7 +335,7 @@ final class DeepgramFluxTests: XCTestCase {
 
     func testNovaProviderMetadataIsAReadinessSignal() {
         XCTAssertEqual(
-            DeepgramFluxEngine.parseNova(Data(#"{"type":"Metadata","request_id":"nova"}"#.utf8)),
+            StreamingLaneEngine.parseNova(Data(#"{"type":"Metadata","request_id":"nova"}"#.utf8)),
             .connected(.provider)
         )
     }
@@ -344,7 +344,7 @@ final class DeepgramFluxTests: XCTestCase {
 
     func testSonioxConnectsOnlyToTheAuthenticatedRelay() throws {
         let url = try XCTUnwrap(
-            DeepgramFluxEngine.relayURL(kind: .soniox, lane: "system-audio", languageHint: "es")
+            StreamingLaneEngine.relayURL(kind: .soniox, lane: "system-audio", languageHint: "es")
         )
         XCTAssertEqual(url.scheme, "wss")
         XCTAssertEqual(url.host, "rapewbvtyyscdjrmpqxc.supabase.co")
@@ -356,30 +356,30 @@ final class DeepgramFluxTests: XCTestCase {
     }
 
     func testSonioxLanesHaveTheirOwnSockets() {
-        let mic = DeepgramFluxEngine.engine(for: .soniox, source: .microphone)
-        let system = DeepgramFluxEngine.engine(for: .soniox, source: .systemAudio)
-        XCTAssertTrue(mic === DeepgramFluxEngine.sonioxMicrophone)
-        XCTAssertTrue(system === DeepgramFluxEngine.sonioxSystemAudio)
-        XCTAssertFalse(mic === DeepgramFluxEngine.microphone, "switching engines must not reuse a Flux socket")
+        let mic = StreamingLaneEngine.engine(for: .soniox, source: .microphone)
+        let system = StreamingLaneEngine.engine(for: .soniox, source: .systemAudio)
+        XCTAssertTrue(mic === StreamingLaneEngine.sonioxMicrophone)
+        XCTAssertTrue(system === StreamingLaneEngine.sonioxSystemAudio)
+        XCTAssertFalse(mic === StreamingLaneEngine.microphone, "switching engines must not reuse a Flux socket")
     }
 
     /// The relay translates Soniox tokens into these exact frames
     /// (supabase/functions/flux-relay/soniox.ts); the Flux parser must accept them.
     func testRelayTranslatedSonioxFramesParseAsFluxTurns() {
         XCTAssertEqual(
-            DeepgramFluxEngine.parse(Data(#"{"type":"TurnInfo","event":"StartOfTurn","turn_index":0,"transcript":""}"#.utf8)),
+            StreamingLaneEngine.parse(Data(#"{"type":"TurnInfo","event":"StartOfTurn","turn_index":0,"transcript":""}"#.utf8)),
             .turnStarted
         )
         XCTAssertEqual(
-            DeepgramFluxEngine.parse(Data(#"{"type":"TurnInfo","event":"Update","turn_index":0,"transcript":"What would you"}"#.utf8)),
+            StreamingLaneEngine.parse(Data(#"{"type":"TurnInfo","event":"Update","turn_index":0,"transcript":"What would you"}"#.utf8)),
             .draft("What would you")
         )
         XCTAssertEqual(
-            DeepgramFluxEngine.parse(Data(#"{"type":"TurnInfo","event":"EndOfTurn","turn_index":0,"transcript":"What would you do?","confidence":0.91}"#.utf8)),
+            StreamingLaneEngine.parse(Data(#"{"type":"TurnInfo","event":"EndOfTurn","turn_index":0,"transcript":"What would you do?","confidence":0.91}"#.utf8)),
             .turnEnded(text: "What would you do?", confidence: 0.91)
         )
         XCTAssertEqual(
-            DeepgramFluxEngine.parse(Data(#"{"type":"Connected","source":"provider"}"#.utf8)),
+            StreamingLaneEngine.parse(Data(#"{"type":"Connected","source":"provider"}"#.utf8)),
             .connected(.provider)
         )
     }

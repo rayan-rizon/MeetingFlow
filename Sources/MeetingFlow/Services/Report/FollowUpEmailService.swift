@@ -95,7 +95,7 @@ final class FollowUpEmailService: ObservableObject {
 
     init(
         generate: @escaping @MainActor (String) async throws -> String = { prompt in
-            try await GeminiAPIClient.shared.generateResponse(prompt: prompt, model: AppConfig.primaryGeminiModel,
+            try await AIProxyClient.shared.generateResponse(prompt: prompt, model: AppConfig.primaryAIModel,
                 temperature: 0.4, maxOutputTokens: 900, capability: "meeting_insights")
         },
         allowed: @escaping @MainActor () -> Bool = { SubscriptionService.shared.canUseAIInsights && SubscriptionService.shared.canStartBillableRequest },

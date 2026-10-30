@@ -273,7 +273,7 @@ final class LanguageHandlingTests: XCTestCase {
     func testAnswerCaptionDoesNotNameModels() {
         let caption = AnswerLanguageSupport.caption(outputLanguageName: "Japanese")
         XCTAssertTrue(caption.contains("Japanese"))
-        for model in GeminiModel.allCases {
+        for model in AIModel.allCases {
             XCTAssertFalse(caption.contains(model.displayName), caption)
         }
     }

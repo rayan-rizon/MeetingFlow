@@ -54,7 +54,7 @@ public actor PrefetchManager {
 
     private let predictor = FollowUpPredictor.shared
     private let cache = ResponseCache.shared
-    private let apiClient = GeminiAPIClient.shared
+    private let apiClient = AIProxyClient.shared
 
     // MARK: - Init
 

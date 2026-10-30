@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { fetchWithDeadline } from "../_shared/outbound-fetch.ts";
 import { CREDIT_PACKS_NEED_PLAN, fulfillPackPayment, reconcileTopUp, resolve } from "../_shared/credit-pack-purchases.ts";
+import { CORS_HEADERS, JSON_HEADERS, jsonResponder, UUID_SHAPE } from "../_shared/http.ts";
 
 /**
  * One-tap credit packs, for the moment credits run low in a live meeting.
@@ -27,19 +28,9 @@ const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const stripeSecretKey = Deno.env.get("STRIPE_SECRET_KEY")!;
 const stripeApiVersion = Deno.env.get("STRIPE_API_VERSION") || "2026-02-25.clover";
 const STRIPE_API_DEADLINE_MS = 20_000;
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
 
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
-}
+const json = jsonResponder(JSON_HEADERS);
 
 interface StripeResult {
   ok: boolean;
@@ -85,7 +76,7 @@ function cardSummary(paymentMethod: any): { brand: string; last4: string } | nul
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  if (req.method === "OPTIONS") return new Response(null, { headers: CORS_HEADERS });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   const authHeader = req.headers.get("Authorization");
@@ -111,7 +102,7 @@ Deno.serve(async (req: Request) => {
   if (!["preview", "charge", "status"].includes(String(mode))) return json({ error: "Invalid purchase action" }, 400);
   const packId = typeof body.pack_id === "string" ? body.pack_id : "";
   const requestId = typeof body.request_id === "string" ? body.request_id : "";
-  if (mode !== "preview" && !UUID_PATTERN.test(requestId)) return json({ error: "Missing purchase id" }, 400);
+  if (mode !== "preview" && !UUID_SHAPE.test(requestId)) return json({ error: "Missing purchase id" }, 400);
   const { data: waitSeconds, error: throttleError } = await supabase.rpc("throttle_user_action", {
     p_user_id: userId, p_action: `quick-top-up:${mode}`, p_min_interval_seconds: 2,
   });

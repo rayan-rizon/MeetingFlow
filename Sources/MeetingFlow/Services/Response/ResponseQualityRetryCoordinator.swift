@@ -5,7 +5,7 @@ struct ResponseQualityRetryRequest {
     let prompt: String
     let systemInstruction: String
     let turn: ConversationTurn
-    let primaryModel: GeminiModel
+    let primaryModel: AIModel
     let policy: AdaptiveResponsePolicy
     let temperature: Double
     let forceRelevance: Bool
@@ -17,13 +17,13 @@ struct ResponseQualityRetryRequest {
 
 @MainActor
 struct ResponseQualityRetryCoordinator {
-    let apiClient: GeminiAPIClient
+    let apiClient: AIProxyClient
     let onRequestStarted: () -> Void
 
     func retry(_ request: ResponseQualityRetryRequest) async -> String? {
         do {
             AppLogger.ai.info(
-                "Issuing Gemini quality retry request relevance=\(request.forceRelevance, privacy: .public) plainLanguage=\(request.forcePlainLanguage, privacy: .public) textCleanup=\(request.forceTextCleanup, privacy: .public)"
+                "Issuing quality retry request relevance=\(request.forceRelevance, privacy: .public) plainLanguage=\(request.forcePlainLanguage, privacy: .public) textCleanup=\(request.forceTextCleanup, privacy: .public)"
             )
             onRequestStarted()
 
@@ -59,7 +59,7 @@ struct ResponseQualityRetryCoordinator {
 
     // Model/budget/prompt decisions live in the shared Rust core (response_retry.rs).
 
-    private func retryModel(for primaryModel: GeminiModel) -> GeminiModel {
+    private func retryModel(for primaryModel: AIModel) -> AIModel {
         MeetingFlowCore.qualityRetryModel(primaryModel: primaryModel.toRust()).toSwift()
     }
 

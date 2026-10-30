@@ -12,6 +12,7 @@ import {
   verifyState,
 } from "../_shared/calendar.ts";
 import { exchangeCode, type ProviderCredentials, revokeToken } from "../_shared/calendar-providers.ts";
+import { CORS_HEADERS, jsonResponder, NO_STORE_JSON_HEADERS } from "../_shared/http.ts";
 
 // Connect, list and disconnect a read-only Google / Outlook calendar.
 //
@@ -31,23 +32,13 @@ const REDIRECT_URI = `${supabaseUrl}/functions/v1/calendar-oauth`;
 const APP_RETURN = "meetingflow://calendar";
 const MAX_CONNECTIONS_PER_USER = 4;
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+const json = jsonResponder(NO_STORE_JSON_HEADERS);
 
 function credentialsFor(provider: CalendarProvider): ProviderCredentials | null {
   const prefix = provider === "google" ? "GOOGLE_CALENDAR" : "MICROSOFT_CALENDAR";
   const clientId = Deno.env.get(`${prefix}_CLIENT_ID`);
   const clientSecret = Deno.env.get(`${prefix}_CLIENT_SECRET`);
   return clientId && clientSecret ? { clientId, clientSecret } : null;
-}
-
-function json(body: unknown, status = 200, extra: Record<string, string> = {}): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store", ...extra },
-  });
 }
 
 /** Sends the browser back to the app. The app reads `status` and shows it. */
@@ -61,7 +52,7 @@ function returnToApp(status: string, params: Record<string, string> = {}): Respo
 const supabase = createClient(supabaseUrl, serviceKey);
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  if (req.method === "OPTIONS") return new Response(null, { headers: CORS_HEADERS });
   if (req.method === "GET") return await handleCallback(new URL(req.url));
   if (req.method === "POST") return await handleAction(req);
   return json({ error: "Method not allowed" }, 405);

@@ -105,7 +105,7 @@ public struct ConversationTurn: Codable, Identifiable, Sendable, Hashable {
         speakerNameAppliesToVoice = try values.decodeIfPresent(Bool.self, forKey: .speakerNameAppliesToVoice)
     }
 
-    /// Formatted representation for inclusion in a Gemini prompt.
+    /// Formatted representation for inclusion in a model prompt.
     public var promptRepresentation: String {
         let role: String
         switch speaker {
@@ -131,12 +131,12 @@ public struct ConversationTurn: Codable, Identifiable, Sendable, Hashable {
 
 // MARK: - AI Response
 
-/// An AI-generated interview response returned by Gemini.
+/// An AI-generated interview response returned by the model.
 public struct AIResponse: Identifiable, Sendable {
     public let id: UUID
     public let text: String
     public let questionText: String?
-    public let model: GeminiModel
+    public let model: AIModel
     public let confidence: Float
     public let questionCategory: QuestionCategory
     public let isTemplate: Bool
@@ -152,7 +152,7 @@ public struct AIResponse: Identifiable, Sendable {
         id: UUID = UUID(),
         text: String,
         questionText: String? = nil,
-        model: GeminiModel,
+        model: AIModel,
         confidence: Float = 0.8,
         questionCategory: QuestionCategory = .unknown,
         isTemplate: Bool = false,
@@ -278,7 +278,7 @@ public struct AudioChunk: Sendable {
 public struct CacheEntry: Codable, Sendable {
     public let key: String
     public let answer: String
-    public let model: GeminiModel.RawValue
+    public let model: AIModel.RawValue
     public let confidence: Float
     public let questionCategory: QuestionCategory.RawValue
     public let hitCount: Int

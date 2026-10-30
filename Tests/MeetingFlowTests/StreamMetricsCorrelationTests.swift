@@ -3,7 +3,7 @@ import XCTest
 
 /// Token usage and TTFT must belong to the request that produced them.
 ///
-/// They used to live in two `private var`s on the `GeminiAPIClient` singleton
+/// They used to live in two `private var`s on the `AIProxyClient` singleton
 /// and be collected afterwards with `consumeLatestTokenUsage()`. That is one
 /// slot shared by every in-flight request, and this app routinely runs several
 /// at once — a streamed answer alongside background prefetch, alternatives and
@@ -52,9 +52,9 @@ final class StreamMetricsCorrelationTests: XCTestCase {
     /// A stream that emits `text`, then completes carrying `usage`/`ttftMs`.
     private func stream(
         text: String,
-        usage: GeminiTokenUsage,
+        usage: AITokenUsage,
         ttftMs: Int
-    ) -> AsyncThrowingStream<GeminiStreamEvent, Error> {
+    ) -> AsyncThrowingStream<AIStreamEvent, Error> {
         AsyncThrowingStream { continuation in
             continuation.yield(.token(text))
             continuation.yield(.completed(cleanly: true, usage: usage, ttftMs: ttftMs))
@@ -63,7 +63,7 @@ final class StreamMetricsCorrelationTests: XCTestCase {
     }
 
     func testConsumerReportsItsOwnStreamMetrics() async throws {
-        let usage = GeminiTokenUsage(promptTokenCount: 111, candidatesTokenCount: 222, totalTokenCount: 333)
+        let usage = AITokenUsage(promptTokenCount: 111, candidatesTokenCount: 222, totalTokenCount: 333)
         let result = try await makeConsumer().consume(
             stream(text: "An answer that is long enough to be delivered. ", usage: usage, ttftMs: 42)
         )
@@ -75,8 +75,8 @@ final class StreamMetricsCorrelationTests: XCTestCase {
     /// The defect, reproduced in shape: two streams in flight at once, finishing
     /// out of order. Each consumer must report its own numbers.
     func testConcurrentStreamsDoNotCrossMetrics() async throws {
-        let answerUsage = GeminiTokenUsage(promptTokenCount: 1_000, candidatesTokenCount: 500, totalTokenCount: 1_500)
-        let prefetchUsage = GeminiTokenUsage(promptTokenCount: 7, candidatesTokenCount: 9, totalTokenCount: 16)
+        let answerUsage = AITokenUsage(promptTokenCount: 1_000, candidatesTokenCount: 500, totalTokenCount: 1_500)
+        let prefetchUsage = AITokenUsage(promptTokenCount: 7, candidatesTokenCount: 9, totalTokenCount: 16)
 
         // The prefetch finishes *after* the answer — under the old shared-slot
         // design this is exactly the interleaving that overwrote the answer's

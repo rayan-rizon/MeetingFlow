@@ -5,7 +5,7 @@ import Foundation
 // Phase 2: Bridging helpers that convert between the macOS Swift types
 // (AppModels.swift) and the Rust UniFFI-generated types (MeetingFlowCore).
 //
-// These extensions allow ContextManagerBridge and GeminiClientBridge to
+// These extensions allow ContextManagerBridge and the AI client bridge to
 // cleanly convert types without cluttering the bridge files.
 
 import MeetingFlowCore
@@ -191,9 +191,9 @@ extension UtteranceIntent {
     }
 }
 
-// MARK: - GeminiModel: Swift ↔ Rust
+// MARK: - AIModel: Swift ↔ Rust
 
-extension GeminiModel {
+extension AIModel {
     func toRust() -> MeetingFlowCore.GeminiModel {
         switch self {
         case .gpt6Luna:         return .gpt6Luna
@@ -207,7 +207,7 @@ extension GeminiModel {
 }
 
 extension MeetingFlowCore.GeminiModel {
-    func toSwift() -> GeminiModel {
+    func toSwift() -> AIModel {
         switch self {
         case .gpt6Luna:         return .gpt6Luna
         case .deepSeekV4Flash:  return .deepSeekV4Flash
@@ -219,11 +219,11 @@ extension MeetingFlowCore.GeminiModel {
     }
 }
 
-// MARK: - GeminiTokenUsage: Rust → Swift
+// MARK: - AITokenUsage: Rust → Swift
 
 extension MeetingFlowCore.GeminiTokenUsage {
-    func toSwift() -> GeminiTokenUsage {
-        return GeminiTokenUsage(
+    func toSwift() -> AITokenUsage {
+        return AITokenUsage(
             promptTokenCount: Int(promptTokenCount),
             candidatesTokenCount: Int(candidatesTokenCount),
             totalTokenCount: Int(totalTokenCount)

@@ -10,18 +10,18 @@ final class LiveFailureTimingTests: XCTestCase {
     // MARK: - Answer stream fallback
 
     func testFailureBeforeAnyTextSwitchesModelOnlyWhenRetriable() {
-        XCTAssertEqual(GeminiAPIClient.streamFailureRoute(yieldedText: false, retriable: true), .retryOnFallback)
-        XCTAssertEqual(GeminiAPIClient.streamFailureRoute(yieldedText: false, retriable: false), .fail)
+        XCTAssertEqual(AIProxyClient.streamFailureRoute(yieldedText: false, retriable: true), .retryOnFallback)
+        XCTAssertEqual(AIProxyClient.streamFailureRoute(yieldedText: false, retriable: false), .fail)
     }
 
     func testFailureAfterTextIsShownNeverStartsASecondAnswer() {
         // The second model's answer would be appended to the first one's words.
-        XCTAssertEqual(GeminiAPIClient.streamFailureRoute(yieldedText: true, retriable: true), .endUnclean)
-        XCTAssertEqual(GeminiAPIClient.streamFailureRoute(yieldedText: true, retriable: false), .endUnclean)
+        XCTAssertEqual(AIProxyClient.streamFailureRoute(yieldedText: true, retriable: true), .endUnclean)
+        XCTAssertEqual(AIProxyClient.streamFailureRoute(yieldedText: true, retriable: false), .endUnclean)
     }
 
     func testDeliveryKeepsTheFirstTokenTime() {
-        let delivery = GeminiStreamDelivery()
+        let delivery = AIStreamDelivery()
         XCTAssertFalse(delivery.yieldedText)
         delivery.recordToken(ttftMs: 1_200)
         delivery.recordToken(ttftMs: 1_900)

@@ -36,7 +36,7 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         // Force Flash 2.0 for final comprehensive evaluation as requested.
-        UserDefaults.standard.set(GeminiModel.gpt6Luna.rawValue, forKey: "selectedModel")
+        UserDefaults.standard.set(AIModel.gpt6Luna.rawValue, forKey: "selectedModel")
         
         testHarness = ResponseTestHarness(responseManager: ResponseManager.shared, minRequestIntervalSeconds: 2.0)
 
@@ -931,7 +931,7 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
         question: String,
         category: QuestionCategory,
         intent: UtteranceIntent = .question,
-        modelOverride: GeminiModel? = nil
+        modelOverride: AIModel? = nil
     ) -> ResponseTestResult {
         let expectation = XCTestExpectation(description: "Wait for Gemini response")
         var result: ResponseTestResult?

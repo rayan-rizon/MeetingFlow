@@ -65,7 +65,7 @@ final class ReferenceQueryEmbedder {
         let text = String(query.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxQueryCharacters))
         let task = Task<String?, Never> { [weak self] in
             let started = ContinuousClock.now
-            let vector = try? await GeminiAPIClient.shared.generateEmbeddings([text], as: .query).first
+            let vector = try? await AIProxyClient.shared.generateEmbeddings([text], as: .query).first
             let milliseconds = Int((ContinuousClock.now - started) / .milliseconds(1))
             AppLogger.ai.info("RETRIEVAL query-vector ok=\(vector != nil, privacy: .public) ms=\(milliseconds, privacy: .public)")
             await MainActor.run { self?.store(vector, for: key) }

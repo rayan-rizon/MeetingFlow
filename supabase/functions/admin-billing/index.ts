@@ -3,9 +3,10 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { fetchWithDeadline } from "../_shared/outbound-fetch.ts";
 import { meetingFlowPortalConfiguration } from "../_shared/stripe-portal.ts";
 import { preparePlanPrices } from "../_shared/billing-catalogue.ts";
+import { jsonResponder, NO_STORE_JSON_HEADERS } from "../_shared/http.ts";
 
-const headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Content-Type":"application/json","Cache-Control":"no-store"};
-const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers});
+const headers=NO_STORE_JSON_HEADERS;
+const json=jsonResponder(headers);
     async function stripe(path:string,params?:Record<string,string>,key?:string){
       const response=await fetchWithDeadline(`https://api.stripe.com/v1${path}`,{method:params?'POST':'GET',headers:{Authorization:`Bearer ${Deno.env.get('STRIPE_SECRET_KEY')!}`,'Stripe-Version':Deno.env.get('STRIPE_API_VERSION')||'2026-02-25.clover',...(params?{'Content-Type':'application/x-www-form-urlencoded'}:{}),...(key?{'Idempotency-Key':key}:{})},...(params?{body:new URLSearchParams(params)}:{})},15000);
       const result=await response.json();

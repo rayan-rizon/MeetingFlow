@@ -1,4 +1,5 @@
 import { freeTierRefusalForReason } from "../_shared/free-tier.ts";
+import { jsonResponder } from "../_shared/http.ts";
 
 export interface BudgetVerdict {
   allowed: boolean;
@@ -20,8 +21,7 @@ export async function admitAIRequest(
   capability: string | null,
   headers: Record<string, string>,
 ): Promise<{ plan: { planId: string; creditsUsed: number; creditsLimit: number }; budget: BudgetVerdict | null } | Response> {
-  const json = (body: Record<string, unknown>, status: number, extra = {}) =>
-    new Response(JSON.stringify(body), { status, headers: { ...headers, "Content-Type": "application/json", ...extra } });
+  const json = jsonResponder({ ...headers, "Content-Type": "application/json" });
   const { data, error } = await db.rpc("admit_ai_request", {
     p_user_id: userId, p_request_type: requestType, p_priority: priority,
     p_profile_id: profileId, p_device_id: deviceId, p_capability: capability,

@@ -7,7 +7,7 @@ struct ResponseStreamConsumptionState {
     var streamDegenerate: Bool
     /// Token accounting for *this* stream, taken from its own terminal event
     /// rather than read back off the shared client afterwards.
-    var usage: GeminiTokenUsage?
+    var usage: AITokenUsage?
     /// Time to first token for this stream, in milliseconds.
     var ttftMs: Int?
 }
@@ -17,12 +17,12 @@ struct ResponseStreamConsumer {
     let responseId: UUID
     let turn: ConversationTurn
     let policy: AdaptiveResponsePolicy
-    let model: GeminiModel
+    let model: AIModel
     let isGenerating: () -> Bool
     let currentStreamingText: () -> String
     let setStreamingText: (String) -> Void
 
-    func consume(_ stream: AsyncThrowingStream<GeminiStreamEvent, Error>) async throws -> ResponseStreamConsumptionState {
+    func consume(_ stream: AsyncThrowingStream<AIStreamEvent, Error>) async throws -> ResponseStreamConsumptionState {
         let progress = StreamProgress()
         let timeoutPolicy = StreamTimeoutPolicy(model: model)
 
@@ -244,7 +244,7 @@ struct ResponseStreamConsumer {
         let idleTimeout: TimeInterval
         let abortDeadline: Date
 
-        init(model: GeminiModel) {
+        init(model: AIModel) {
             idleTimeout = ResponseManager.streamIdleTimeout(for: model)
             abortDeadline = Date().addingTimeInterval(ResponseManager.streamAbortTimeout(for: model))
         }

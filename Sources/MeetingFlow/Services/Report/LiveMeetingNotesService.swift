@@ -23,8 +23,8 @@ public final class LiveMeetingNotesService: ObservableObject {
 
     init(
         generate: @escaping @MainActor (String) async throws -> String = { prompt in
-            try await GeminiAPIClient.shared.generateResponse(prompt: prompt,
-                model: AppConfig.primaryGeminiModel, temperature: 0.1,
+            try await AIProxyClient.shared.generateResponse(prompt: prompt,
+                model: AppConfig.primaryAIModel, temperature: 0.1,
                 maxOutputTokens: 2048, capability: "meeting_insights")
         },
         allowed: @escaping @MainActor () -> Bool = { SubscriptionService.shared.canUseAIInsights && SubscriptionService.shared.canStartBillableRequest },

@@ -9,7 +9,7 @@ import SwiftUI
 /// right behind the popover, so opacity and text size preview live.
 struct QuickSettingsPanel: View {
     @AppStorage(ReplyMode.defaultsKey) private var modeRaw = ReplyMode.questions.rawValue
-    @AppStorage("selectedModel") private var selectedModel = AppConfig.primaryGeminiModel.rawValue
+    @AppStorage("selectedModel") private var selectedModel = AppConfig.primaryAIModel.rawValue
     @ObservedObject private var subscription = SubscriptionService.shared
     @AppStorage("overlayOpacity") private var overlayOpacity = OverlaySurface.defaultOpacity
     @AppStorage("transcriptFontSize") private var fontSize = OverlaySurface.defaultFontSize
@@ -92,23 +92,23 @@ struct QuickSettingsPanel: View {
     /// The same list, labels and plan locks as Settings › AI Intelligence.
     private var modelPicker: some View {
         PillPicker(
-            options: GeminiModel.selectable.map(\.rawValue),
+            options: AIModel.selectable.map(\.rawValue),
             selection: modelBinding,
             title: { raw in
-                guard let model = GeminiModel.selectable.first(where: { $0.rawValue == raw }) else { return raw }
+                guard let model = AIModel.selectable.first(where: { $0.rawValue == raw }) else { return raw }
                 return isSelectable(model) ? model.displayName
                     : (model.isPremium ? "\(model.displayName) (Premium)" : "\(model.displayName) (Locked)")
             },
             width: 256,
             accessibilityName: "Answer model",
             isSelectable: { raw in
-                guard let model = GeminiModel.selectable.first(where: { $0.rawValue == raw }) else { return true }
+                guard let model = AIModel.selectable.first(where: { $0.rawValue == raw }) else { return true }
                 return isSelectable(model)
             }
         )
     }
 
-    private func isSelectable(_ model: GeminiModel) -> Bool {
+    private func isSelectable(_ model: AIModel) -> Bool {
         // Before the plan loads, every option is shown as available.
         subscription.currentPlan == nil || subscription.isModelAllowed(model)
     }
