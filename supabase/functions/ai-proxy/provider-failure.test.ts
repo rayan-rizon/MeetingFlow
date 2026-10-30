@@ -48,13 +48,12 @@ console.log("provider failure relay tests passed");
 
 Deno.test("an incident log carries the provider's own reason, bounded", async () => {
   const { providerFailureSummary } = await import("./provider-failure.ts");
-  const assert = await import("node:assert");
-  assert.strict.equal(
+  assertEquals(
     providerFailureSummary('{"error":{"code":402,"message":"Key credit limit exceeded"}}'),
     "402: Key credit limit exceeded",
   );
-  assert.strict.equal(providerFailureSummary('{"error":"Insufficient credits"}'), "Insufficient credits");
-  assert.strict.equal(providerFailureSummary("upstream\n  timed out"), "upstream timed out");
-  assert.strict.equal(providerFailureSummary(""), "(empty body)");
-  assert.strict.equal(providerFailureSummary("x".repeat(500)).length, 240);
+  assertEquals(providerFailureSummary('{"error":"Insufficient credits"}'), "Insufficient credits");
+  assertEquals(providerFailureSummary("upstream\n  timed out"), "upstream timed out");
+  assertEquals(providerFailureSummary(""), "(empty body)");
+  assertEquals(providerFailureSummary("x".repeat(500)).length, 240);
 });
