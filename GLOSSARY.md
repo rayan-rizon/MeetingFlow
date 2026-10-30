@@ -48,3 +48,8 @@ capture: microphone, then speaker tap, then transcription (`MeetingPipeline`).
 **Speaker tap** — the capture source of the speaker lane
 (`SystemAudioCaptureService`). It is *stalled* when it still reports capturing
 but has stopped delivering audio; *recovery* rebuilds it, three tries at most.
+
+**Metered call** — one request's paid work: a *hold* on credits, a *dispatch*
+checkpoint, then one outcome. *Settled* charges what was used, *refunded*
+charges nothing, *unknown* keeps the hold because the provider may have charged
+us (`MeteredCall`). A streaming lane's version is a *lease* (`MeteredLease`).

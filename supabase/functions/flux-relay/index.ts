@@ -16,6 +16,7 @@ import {
   SonioxTurnTranslator,
 } from "./soniox.ts";
 import { jsonResponder } from "../_shared/http.ts";
+import { CREDITS_EXHAUSTED, MeteredLease } from "../_shared/metered-call.ts";
 
 // Authenticated, metered WebSocket relay for streaming STT: Deepgram Flux,
 // Deepgram Nova-3, and Soniox. All stay behind this relay so the permanent
@@ -38,7 +39,6 @@ function parseEngine(value: string | null): Engine {
 const MAX_SESSION_MS = 110 * 1000;
 const MAX_AUDIO_FRAME_BYTES = 16_384;
 const MAX_BUFFERED_BYTES = 512 * 1024;
-const FINALIZE_RETRY_DELAYS_MS = [0, 1_000, 3_000];
 
 const json = jsonResponder({ "Content-Type": "application/json" });
 
@@ -158,7 +158,6 @@ Deno.serve(async (request) => {
   const keyterms = engine === "soniox" ? keytermsFromQuery(input.searchParams) : [];
   const diarization = input.searchParams.get("diarization") === "1";
 
-  let finalizationPromise: Promise<void> | null = null;
   let healthRecorded = false;
 
   // Open the provider socket while the lease is admitted. The Deepgram
@@ -200,18 +199,15 @@ Deno.serve(async (request) => {
     return json(freeRefusal.body, freeRefusal.status);
   }
 
-  const { data: leaseRows, error: leaseError } = await supabase.rpc(
-    "start_deepgram_stream_usage_lease",
-    {
-      p_user_id: userId,
-      p_model: leaseModel,
-      p_lane_count: 1,
-      p_lane: lane,
-    },
+  const started = await MeteredLease.start(
+    supabase,
+    { userId, model: leaseModel, lane },
+    engine,
   );
   mark("lease");
-  if (leaseError) {
+  if (started.kind === "error") {
     discardEarlySocket();
+    const leaseError = started.error;
     const failure = classifyLeaseAdmissionFailure(
       leaseError.code,
       leaseError.message,
@@ -223,54 +219,27 @@ Deno.serve(async (request) => {
     );
     return json({ error: failure.error }, failure.status);
   }
-  const lease = leaseRows?.[0];
-  if (!lease?.allowed || !lease?.lease_id) {
+  if (started.kind === "refused") {
+    const row = started.row;
     console.warn(
       `REFUSED flux-relay credits user=${userId} lane=${lane} ` +
-        `used=${lease?.credits_used} limit=${lease?.credit_limit} reserve=${lease?.reserved_credits}`,
+        `used=${row?.credits_used} limit=${row?.credit_limit} reserve=${row?.reserved_credits}`,
     );
     discardEarlySocket();
     return json({
       error: "Usage limit exceeded",
-      code: "credits_exhausted",
+      code: CREDITS_EXHAUSTED,
       upgrade_required: true,
     }, 429);
   }
 
-  const leaseId: string = lease.lease_id;
   let upstream: WebSocket | null = null;
   // Count pre-roll from request arrival: the client keeps capturing while auth,
   // admission and the lease are set up (seen taking 4s), then flushes it at once.
   const audioBudget = new AudioBudget(startedAt);
   let relayClosed = false;
 
-  const finalize = (): Promise<void> => {
-    if (finalizationPromise) return finalizationPromise;
-    finalizationPromise = (async () => {
-      // A single failed finalize (a statement timeout while the database was
-      // slow, seen 2026-09-27) left the lease active until it expired; the next
-      // connection then billed the whole 120s reservation instead of the
-      // seconds actually streamed. Finalize is idempotent — it returns early
-      // once the lease is no longer active — so retrying is safe.
-      for (const delayMs of FINALIZE_RETRY_DELAYS_MS) {
-        if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
-        const { error } = await supabase.rpc(
-          "finalize_deepgram_stream_usage_lease",
-          {
-            p_user_id: userId,
-            p_lease_id: leaseId,
-            p_audio_seconds: audioBudget.audioSeconds,
-          },
-        );
-        if (!error) return;
-        console.error(
-          `Stream lease finalization failed (${engine}, attempt after ${delayMs}ms):`,
-          error.message,
-        );
-      }
-    })();
-    return finalizationPromise;
-  };
+  const finalize = () => started.lease.finalize(() => audioBudget.audioSeconds);
 
   let client: WebSocket;
   let response: Response;

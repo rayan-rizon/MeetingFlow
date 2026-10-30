@@ -22,7 +22,7 @@ import {
 } from "./embeddings.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { IncompleteStreamError, createModeratedOpenRouterSSEStream } from "./openrouter-stream.ts";
+import { createModeratedOpenRouterSSEStream } from "./openrouter-stream.ts";
 import { lookupGenerationUsage, reportedCostUSD } from "./openrouter-cost.ts";
 import {
   ANSWER_MODEL_SPECS,
@@ -39,7 +39,8 @@ import { DEVICE_ID_HEADER } from "../_shared/free-tier.ts";
 import { admitAIRequest } from "./admission.ts";
 import { userIdFromVerifiedJwt } from "./gateway-auth.ts";
 import { generateWhileScreening, screenAndReserve, settledValue } from "./screen-and-reserve.ts";
-import { UsageAccounting } from "./usage-accounting.ts";
+import { MeteredCall, UsageAccounting, type UsageReservation } from "../_shared/metered-call.ts";
+import { settlementFor } from "./usage-settlement.ts";
 import { parseWavDurationSeconds, wavDurationFloorSeconds } from "./wav-duration.ts";
 import {
   buildJevDecisionRequest,
@@ -388,68 +389,6 @@ function authenticateUser(req: Request): { user: { id: string } } | Response {
   }
   return { user: { id: userId } };
 }
-
-interface UsageReservation {
-  creditsUsed: number;
-  creditsLimit: number;
-  planId: string;
-}
-
-async function reserveUsageCredits(
-  accounting: UsageAccounting,
-  creditsCost: number,
-): Promise<UsageReservation | Response> {
-  const userId = accounting.userId;
-  const { data, error } = await accounting.reserve(creditsCost);
-
-  if (error) {
-    // P0002 is the reservation function's explicit "email not verified" signal.
-    // It has to stay distinguishable from "out of credits": one is fixed by
-    // clicking a link, the other by upgrading, and telling a user the wrong one
-    // sends them to the wrong place.
-    if (error.code === "P0002" || /not verified/i.test(error.message ?? "")) {
-      return jsonResponse({
-        error: "Confirm your email address to start using AI features.",
-        verification_required: true,
-      }, 403);
-    }
-    console.error("reserve_ai_usage RPC error:", error.message, error.code);
-    return jsonResponse({ error: "Usage accounting unavailable" }, 503);
-  }
-
-  const row = data?.[0];
-  if (!row?.allowed) {
-    // Every 429 this function can emit says "Usage limit exceeded" or nothing
-    // useful, which made a refused request impossible to attribute from the
-    // outside: three different gates, one indistinguishable response.
-    console.warn(
-      `REFUSED reserve_ai_usage user=${userId} cost=${creditsCost} ` +
-      `used=${row?.credits_used ?? "?"} limit=${row?.credit_limit ?? "?"} plan=${row?.plan_id ?? "?"}`,
-    );
-    return jsonResponse({
-      error: "Usage limit exceeded",
-      code: CREDITS_EXHAUSTED,
-      credits_used: row?.credits_used ?? 0,
-      credits_limit: row?.credit_limit ?? 0,
-      plan_id: row?.plan_id ?? "free",
-      upgrade_required: true,
-    }, 429);
-  }
-
-  return {
-    creditsUsed: row.credits_used,
-    creditsLimit: row.credit_limit,
-    planId: row.plan_id,
-  };
-}
-
-/**
- * Stable machine-readable marker for "the allowance and any credit packs are
- * spent". Clients key the out-of-credits paywall (top up / upgrade / wait for
- * the reset) on this rather than on the prose `error`, which is for people.
- */
-const CREDITS_EXHAUSTED = "credits_exhausted";
-
 
 function tokenCountsFromUsage(data: any): TokenCounts {
   const usage = data?.usageMetadata;
@@ -809,25 +748,24 @@ async function handleEmbedding(req: Request, userId: string, model: string, star
   }
 
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
-  const accounting = new UsageAccounting(supabase, userId, "openrouter_embed", model);
+  const call = new MeteredCall(new UsageAccounting(supabase, userId, "openrouter_embed", model), jsonResponse);
   const inputTokens = estimateTokensForText(request.inputs.join("\n"));
-  const reserved = creditsForTokens(model, inputTokens, 0);
-  const reservation = await reserveUsageCredits(accounting, reserved);
+  const reservation = await call.hold(creditsForTokens(model, inputTokens, 0));
   if (reservation instanceof Response) return reservation;
   try {
-    await accounting.dispatch();
+    await call.dispatch();
   } catch {
-    await accounting.complete({ outcome: "refunded", model, credits: 0, tokensIn: 0, tokensOut: 0, durationSeconds: 0 });
+    await call.refund(model);
     return jsonResponse({ error: "Usage accounting unavailable" }, 503);
   }
   const result = await fetchEmbeddings(request);
   const durationSeconds = (performance.now() - startedAt) / 1000;
   if (!result.ok) {
-    await accounting.complete({ outcome: "refunded", model, credits: 0, tokensIn: 0, tokensOut: 0, durationSeconds });
+    await call.refund(model, durationSeconds);
     return jsonResponse({ error: result.error }, result.status);
   }
   const credits = measuredCredits(model, { tokensIn: result.tokens || inputTokens, tokensOut: 0, costUSD: result.costUSD });
-  await accounting.complete({ outcome: "settled", model, credits, tokensIn: result.tokens || inputTokens, tokensOut: 0, durationSeconds });
+  await call.settle({ model, credits, tokensIn: result.tokens || inputTokens, tokensOut: 0, durationSeconds });
   console.log(`timing openrouter_embed document inputs=${request.inputs.length} dur=${Math.round(durationSeconds * 1000)} credits=${credits}`);
   return jsonResponse({ model, vectors: result.vectors, credits }, 200);
 }
@@ -918,22 +856,20 @@ Deno.serve(async (req: Request) => {
   // them most often, and a hold-then-refund would be two extra writes on a
   // database short of disk I/O, for a request nobody is waiting on.
   const priority = req.headers.get("x-request-priority") === "background" ? "background" : "interactive";
-  let liveHold: { accounting: UsageAccounting; credits: number; result: Promise<UsageReservation | Response> } | null = null;
+  const meteredCall = (type: string, model: string) =>
+    new MeteredCall(new UsageAccounting(supabase, user.id, type, model), jsonResponse);
+  let liveHold: { call: MeteredCall; result: Promise<UsageReservation | Response> } | null = null;
   if (liveAnswer && priority === "interactive") {
-    const holdAccounting = new UsageAccounting(supabase, user.id, requestType, requestedModel);
+    const call = meteredCall(requestType, requestedModel);
     const credits = calculateReservationCredits(requestType, requestedModel, null, liveAnswer.body);
-    const result = reserveUsageCredits(holdAccounting, credits)
+    const result = call.hold(credits)
       .catch((error) => {
         console.error("reserve_ai_usage call failed:", error instanceof Error ? error.message : error);
         return jsonResponse({ error: "Usage accounting unavailable" }, 503);
       })
       .finally(() => mark("reserved"));
-    liveHold = { accounting: holdAccounting, credits, result };
+    liveHold = { call, result };
   }
-  const releaseLiveHold = async () => {
-    if (!liveHold || (await liveHold.result) instanceof Response) return;
-    await liveHold.accounting.complete({ outcome: "refunded", model: requestedModel, credits: 0, tokensIn: 0, tokensOut: 0, durationSeconds: 0 });
-  };
 
   const admission = await admitAIRequest(supabase, user.id, requestType, priority,
     STT_REQUEST_TYPES.has(requestType) ? null : profileId.toLowerCase(),
@@ -942,7 +878,7 @@ Deno.serve(async (req: Request) => {
   if (admission instanceof Response) {
     // Admission's refusal (credits, verification, Free limits, rate budget)
     // is the one the client acts on, as when it ran first.
-    await releaseLiveHold();
+    await liveHold?.call.refund(requestedModel);
     return admission;
   }
   const { plan, budget: requestBudget } = admission;
@@ -960,7 +896,7 @@ Deno.serve(async (req: Request) => {
     if (liveHold && (await liveHold.result) instanceof Response) liveHold = null;
   }
   const startTime = Date.now();
-  const accounting = liveHold?.accounting ?? new UsageAccounting(supabase, user.id,
+  const call = liveHold?.call ?? meteredCall(
     requestType === "openrouter_warmup" ? "openrouter_generate" : requestType, requestedModel);
 
   // Warmups are paid provider work and use the same atomic credit boundary.
@@ -979,16 +915,12 @@ Deno.serve(async (req: Request) => {
     if (openRouterApiKey && systemInstruction) {
       const options = { prompt: "Reply with OK.", systemInstruction, temperature: 0, topP: 1, topK: 1, maxOutputTokens: 1 };
       const reserved = calculateReservationCredits("openrouter_generate", PRIMARY_ANSWER_MODEL, null, options);
-      const admission = await reserveUsageCredits(accounting, reserved);
+      const admission = await call.hold(reserved);
       if (admission instanceof Response) return admission;
-      let charge = reserved;
-      let outcome: "settled" | "refunded" | "unknown" = "unknown";
-      let warmDispatched = false;
-      let counts: TokenCounts = { tokensIn: 0, tokensOut: 0 };
       const modelStart = performance.now();
+      const elapsedSeconds = () => (performance.now() - modelStart) / 1000;
       try {
-        await accounting.dispatch();
-        warmDispatched = true;
+        await call.dispatch();
         const warm = await fetchWithDeadline("https://openrouter.ai/api/v1/chat/completions", {
           method: "POST",
           headers: { "Authorization": `Bearer ${openRouterApiKey}`, "Content-Type": "application/json" },
@@ -996,24 +928,20 @@ Deno.serve(async (req: Request) => {
         }, WARMUP_DEADLINE_MS);
         if (!warm.ok) {
           await warm.body?.cancel();
-          charge = 0;
-          outcome = "refunded";
+          await call.refund(PRIMARY_ANSWER_MODEL, elapsedSeconds());
         } else {
           const result = await warm.json();
-          counts = { tokensIn: result.usage?.prompt_tokens ?? 0, tokensOut: result.usage?.completion_tokens ?? 0, costUSD: reportedCostUSD(result.usage) };
-          if (counts.tokensIn > 0 || counts.tokensOut > 0 || counts.costUSD !== undefined) {
-            charge = measuredCredits(PRIMARY_ANSWER_MODEL, counts);
-          }
-          outcome = "settled";
+          const counts = { tokensIn: result.usage?.prompt_tokens ?? 0, tokensOut: result.usage?.completion_tokens ?? 0, costUSD: reportedCostUSD(result.usage) };
+          const measured = counts.tokensIn > 0 || counts.tokensOut > 0 || counts.costUSD !== undefined;
           modelMs = Math.round(performance.now() - modelStart);
+          await call.settle({ model: PRIMARY_ANSWER_MODEL, credits: measured ? measuredCredits(PRIMARY_ANSWER_MODEL, counts) : reserved,
+            tokensIn: counts.tokensIn, tokensOut: counts.tokensOut, durationSeconds: elapsedSeconds() });
         }
       } catch {
         // Dispatch may have incurred input cost even if transport/usage failed.
         // Keep the admitted hold; no caller-controlled retry gets a free warmup.
-        if (!warmDispatched) outcome = "refunded";
+        await call.abandon(PRIMARY_ANSWER_MODEL, elapsedSeconds());
       }
-      await accounting.complete({ outcome, model: PRIMARY_ANSWER_MODEL, credits: charge,
-        tokensIn: counts.tokensIn, tokensOut: counts.tokensOut, durationSeconds: (performance.now() - modelStart) / 1000 });
     }
     mark("warmup");
     const { data: pack } = await supabase.from("credit_pack_balances")
@@ -1039,9 +967,6 @@ Deno.serve(async (req: Request) => {
     (globalThis as any).EdgeRuntime?.waitUntil?.(write);
   };
 
-  let reservation: UsageReservation | null = null;
-  let generationDispatched = false;
-  let reservedCreditsCost = 1;
   // Input-token estimate behind a stream's reservation, kept for settling a
   // stream that ends before its usage chunk.
   let streamInputTokens = 0;
@@ -1072,12 +997,9 @@ Deno.serve(async (req: Request) => {
       if (trustedAudioDurationSeconds > MAX_STT_AUDIO_SECONDS) {
         return jsonResponse({ error: "Audio clip too long" }, 413);
       }
-      reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, trustedAudioDurationSeconds);
-      const reserveResult = await reserveUsageCredits(accounting, reservedCreditsCost);
+      const reserveResult = await call.hold(calculateReservationCredits(requestType, requestedModel, trustedAudioDurationSeconds));
       if (reserveResult instanceof Response) return reserveResult;
-      reservation = reserveResult;
-      await accounting.dispatch();
-      generationDispatched = true;
+      await call.dispatch();
       const stt = await proxyOpenRouterSTT(audioData, requestedModel, req.headers.get("x-language"));
       response = stt.response;
       servedModel = stt.servedModel;
@@ -1097,22 +1019,19 @@ Deno.serve(async (req: Request) => {
       if (servedModel !== requestedModel) {
         // The fallback is dearer than the model the hold was sized for, so
         // settle up. STT rows are otherwise logged at the reserved figure.
-        reservedCreditsCost = calculateReservationCredits(requestType, servedModel, trustedAudioDurationSeconds);
+        call.resize(calculateReservationCredits(requestType, servedModel, trustedAudioDurationSeconds));
       }
     } else if (requestType === "openrouter_decision") {
       const body = await req.json();
       const payloadError = validateLiveTurnDecisionPayload(body);
       if (payloadError) return jsonResponse({ error: payloadError }, 400);
-      reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, null, body);
-      const reserveResult = await reserveUsageCredits(accounting, reservedCreditsCost);
+      const reserveResult = await call.hold(calculateReservationCredits(requestType, requestedModel, null, body));
       mark("reserve");
       if (reserveResult instanceof Response) return reserveResult;
-      reservation = reserveResult;
       if (!openRouterApiKey) {
         response = jsonResponse({ error: "OpenRouter not configured" }, 503);
       } else {
-        await accounting.dispatch();
-      generationDispatched = true;
+        await call.dispatch();
         const upstream = await fetchWithDeadline("https://openrouter.ai/api/alpha/decisions", {
           method: "POST",
           headers: {
@@ -1155,10 +1074,8 @@ Deno.serve(async (req: Request) => {
         prompt: body.prompt, systemInstruction, temperature: 0, topP: 1, topK: 1, maxOutputTokens: null,
       }).catch(() => jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503));
       if (safetyError) return safetyError;
-      reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, null, body);
-      const reserveResult = await reserveUsageCredits(accounting, reservedCreditsCost);
+      const reserveResult = await call.hold(calculateReservationCredits(requestType, requestedModel, null, body));
       if (reserveResult instanceof Response) return reserveResult;
-      reservation = reserveResult;
       const topP = body.topP ?? 0.95;
       const topK = body.topK ?? 40;
       const maxOutputTokens = resolveMaxOutputTokens(body);
@@ -1171,8 +1088,7 @@ Deno.serve(async (req: Request) => {
         topK,
         maxOutputTokens,
       };
-      await accounting.dispatch();
-      generationDispatched = true;
+      await call.dispatch();
       // `resolveAnswerRoute` already chose a vision-capable model.
       const result = await proxyOpenRouterVision(requestedModel, visionOptions);
       response = result.response;
@@ -1194,17 +1110,15 @@ Deno.serve(async (req: Request) => {
         topK,
         maxOutputTokens,
       };
-      reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, null, body);
+      const credits = calculateReservationCredits(requestType, requestedModel, null, body);
       const reserveResult = await screenAndReserve(
         () => moderateOpenRouterInput(options)
           .catch(() => jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503)),
-        () => reserveUsageCredits(accounting, reservedCreditsCost),
-        () => accounting.complete({ outcome: "refunded", model: requestedModel, credits: 0, tokensIn: 0, tokensOut: 0, durationSeconds: 0 }),
+        () => call.hold(credits),
+        () => call.refund(requestedModel),
       );
       if (reserveResult instanceof Response) return reserveResult;
-      reservation = reserveResult;
-      await accounting.dispatch();
-      generationDispatched = true;
+      await call.dispatch();
       const result = await fetchOpenRouter(requestedModel, options);
       response = result.response;
       finalTokenCounts = result.tokenCounts;
@@ -1217,24 +1131,20 @@ Deno.serve(async (req: Request) => {
       // no longer delays the model: it starts once the hold is in place, and
       // its output is released only after screening passes (see
       // `generateWhileScreening`).
-      const hold = liveHold;
-      reservedCreditsCost = hold ? hold.credits : calculateReservationCredits(requestType, requestedModel, null, body);
       streamInputTokens = estimatedTextTokens(body);
-      const refundHold = () => accounting.complete({ outcome: "refunded", model: requestedModel, credits: 0, tokensIn: 0, tokensOut: 0, durationSeconds: 0 });
-      const reserveResult = await (hold ? hold.result : reserveUsageCredits(accounting, reservedCreditsCost).finally(() => mark("reserved")));
+      const reserveResult = await (liveHold?.result ??
+        call.hold(calculateReservationCredits(requestType, requestedModel, null, body)).finally(() => mark("reserved")));
       mark("reserve");
       // A refusal already known costs no provider work. When both refuse, the
       // safety refusal wins, as before.
       const earlyRefusal = reserveResult instanceof Response ? await screening : await settledValue(screening);
       if (earlyRefusal) {
-        if (!(reserveResult instanceof Response)) await refundHold();
+        await call.refund(requestedModel);
         return earlyRefusal;
       }
       if (reserveResult instanceof Response) return reserveResult;
-      reservation = reserveResult;
-      await accounting.dispatch();
+      await call.dispatch();
       mark("dispatch");
-      generationDispatched = true;
       // The stream buffers provider text while screening runs, so text is
       // released to the client only once it is both written and screened.
       let textBuffered = false;
@@ -1265,8 +1175,7 @@ Deno.serve(async (req: Request) => {
       if ("blocked" in screened) {
         // The provider already started; that cost is ours. The user is refunded.
         console.warn(`SCREENED_AFTER_DISPATCH ${requestedModel} status=${screened.blocked.status}`);
-        await refundHold();
-        reservation = null;
+        await call.refund(requestedModel);
         return screened.blocked;
       }
       screenPassed = true;
@@ -1279,7 +1188,7 @@ Deno.serve(async (req: Request) => {
 
     // Provider errors deliver no billable value to the user. Release the
     // reservation instead of consuming monthly credits for a 4xx/5xx response.
-    if (!response.ok && reservation && !providerAccepted) {
+    if (!response.ok && call.isOpen && !providerAccepted) {
       // Read the body to classify the failure, then hand the client an
       // equivalent response — `Response` bodies are single-use, so the original
       // cannot be forwarded once it has been consumed.
@@ -1295,8 +1204,7 @@ Deno.serve(async (req: Request) => {
           `PROVIDER INCIDENT ${code} — ${health.provider} / ${requestedModel}: ${providerFailureSummary(failureBody)}`,
         );
       }
-      await accounting.complete({ outcome: "refunded", model: servedModel, credits: 0, tokensIn: 0, tokensOut: 0, durationSeconds: 0 });
-      reservation = null;
+      await call.refund(servedModel);
 
       // Never hand the provider's own response back to the client.
       //
@@ -1338,38 +1246,25 @@ Deno.serve(async (req: Request) => {
       ? Math.max(1, trustedAudioDurationSeconds ?? elapsedSeconds)
       : elapsedSeconds;
     const doLog = async () => {
-      let counts: TokenCounts;
-      try {
-        counts = tokenCountsPromise
-          ? await Promise.race([tokenCountsPromise, tokenCountsTimeout(STREAM_DEADLINE_MS + 5_000)])
-          : finalTokenCounts;
-      } catch (error) {
-        if (error instanceof IncompleteStreamError) {
-          // Charging the whole reservation billed a cancelled answer ~7x what
-          // it cost (5% of streams, Oct 2026). Settle on what OpenRouter billed
-          // for the generation, else on the tokens that had arrived.
-          const billed = error.generationId
-            ? await lookupGenerationUsage(error.generationId, openRouterApiKey)
-            : undefined;
-          const tokensIn = billed?.tokensIn || streamInputTokens;
-          const tokensOut = billed?.tokensOut || estimateTokensForText(error.outputText);
-          const credits = billed
-            ? creditsForBilledUSD(requestedModel, billed.costUSD)
-            : creditsForTokens(requestedModel, tokensIn, tokensOut);
-          await accounting.complete({ outcome: "settled", model: servedModel,
-            credits: Math.min(credits, reservedCreditsCost), tokensIn, tokensOut, durationSeconds });
-          if (!error.closedByClient) recordHealth("error", "PROVIDER_STREAM_FAILED");
-          return;
-        }
-        await accounting.complete({ outcome: "unknown", model: servedModel, credits: reservedCreditsCost,
-          tokensIn: 0, tokensOut: 0, durationSeconds });
-        recordHealth("error", isOutboundRequestTimeout(error) ? "PROVIDER_TIMEOUT" : "PROVIDER_STREAM_FAILED");
-        return;
+      const settlement = await settlementFor(
+        tokenCountsPromise
+          ? Promise.race([tokenCountsPromise, tokenCountsTimeout(STREAM_DEADLINE_MS + 5_000)])
+          : Promise.resolve(finalTokenCounts),
+        {
+          pricedModel: requestedModel,
+          fixedPrice: STT_REQUEST_TYPES.has(requestType),
+          heldCredits: call.heldCredits,
+          estimatedInputTokens: streamInputTokens,
+          lookupGeneration: (id) => lookupGenerationUsage(id, openRouterApiKey),
+        },
+      );
+      if (settlement.outcome === "settled") {
+        const { credits, tokensIn, tokensOut } = settlement;
+        await call.settle({ model: servedModel, credits, tokensIn, tokensOut, durationSeconds });
+      } else {
+        await call.markUnknown(servedModel, durationSeconds);
       }
-      const credits = !STT_REQUEST_TYPES.has(requestType) && (counts.tokensIn > 0 || counts.tokensOut > 0 || counts.costUSD !== undefined)
-        ? measuredCredits(requestedModel, counts) : reservedCreditsCost;
-      await accounting.complete({ outcome: "settled", model: servedModel, credits,
-        tokensIn: counts.tokensIn, tokensOut: counts.tokensOut, durationSeconds });
+      if (settlement.healthFailure) recordHealth("error", settlement.healthFailure);
     };
     const logPromise = doLog().catch((err: Error) => console.error("Usage log error:", err));
     (globalThis as any).EdgeRuntime?.waitUntil?.(logPromise);
@@ -1385,12 +1280,7 @@ Deno.serve(async (req: Request) => {
         ? "PROVIDER_TIMEOUT"
         : err instanceof Error ? err.name : "PROXY_ERROR",
     );
-    if (reservation && !generationDispatched) {
-      await accounting.complete({ outcome: "refunded", model: servedModel, credits: 0, tokensIn: 0, tokensOut: 0, durationSeconds: 0 });
-    } else if (reservation) {
-      await accounting.complete({ outcome: "unknown", model: servedModel, credits: reservedCreditsCost,
-        tokensIn: 0, tokensOut: 0, durationSeconds: trustedAudioDurationSeconds ?? (Date.now() - startTime) / 1000 });
-    }
+    await call.abandon(servedModel, trustedAudioDurationSeconds ?? (Date.now() - startTime) / 1000);
     console.error("Proxy error:", err);
     return new Response(JSON.stringify({
       error: isOutboundRequestTimeout(err)
