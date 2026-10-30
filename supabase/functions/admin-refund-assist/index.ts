@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { requireAdmin } from "../_shared/edge-auth.ts";
 import { fetchWithDeadline } from "../_shared/outbound-fetch.ts";
 import {
   ASSIST_MODELS,
@@ -63,16 +63,9 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
-  const authorization = req.headers.get("Authorization");
-  if (!authorization) return json({ error: "Unauthorized" }, 401);
-  const caller = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
-    global: { headers: { Authorization: authorization } },
-  });
-  const { data: { user }, error: authError } = await caller.auth.getUser();
-  if (authError || !user) return json({ error: "Unauthorized" }, 401);
-  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  const { data: role } = await db.from("user_roles").select("role").eq("user_id", user.id).maybeSingle();
-  if (role?.role !== "admin") return json({ error: "Admin access required." }, 403);
+  const staff = await requireAdmin(req, json, "Admin access required.");
+  if (staff instanceof Response) return staff;
+  const { user, admin: db } = staff;
 
   let body: Record<string, unknown>;
   try {

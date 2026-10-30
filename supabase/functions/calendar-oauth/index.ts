@@ -12,6 +12,7 @@ import {
   verifyState,
 } from "../_shared/calendar.ts";
 import { exchangeCode, type ProviderCredentials, revokeToken } from "../_shared/calendar-providers.ts";
+import { bearerUser } from "../_shared/edge-auth.ts";
 import { CORS_HEADERS, jsonResponder, NO_STORE_JSON_HEADERS } from "../_shared/http.ts";
 
 // Connect, list and disconnect a read-only Google / Outlook calendar.
@@ -114,10 +115,8 @@ async function handleCallback(url: URL): Promise<Response> {
 // ─── App actions ────────────────────────────────────────────
 
 async function handleAction(req: Request): Promise<Response> {
-  const authHeader = req.headers.get("Authorization");
-  if (!authHeader) return json({ error: "Missing authorization" }, 401);
-  const { data: { user }, error: authError } = await supabase.auth.getUser(authHeader.replace("Bearer ", ""));
-  if (authError || !user) return json({ error: "Invalid or expired token" }, 401);
+  const user = await bearerUser(req, supabase, json);
+  if (user instanceof Response) return user;
 
   let body: Record<string, unknown> = {};
   try {

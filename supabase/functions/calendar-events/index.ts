@@ -14,6 +14,7 @@ import {
   ReauthRequired,
   refreshAccessToken,
 } from "../_shared/calendar-providers.ts";
+import { bearerUser } from "../_shared/edge-auth.ts";
 import { CORS_HEADERS, jsonResponder, NO_STORE_JSON_HEADERS } from "../_shared/http.ts";
 
 // Today's meetings from every calendar the user connected. Provider tokens
@@ -46,10 +47,8 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS_HEADERS });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
-  const authHeader = req.headers.get("Authorization");
-  if (!authHeader) return json({ error: "Missing authorization" }, 401);
-  const { data: { user }, error: authError } = await supabase.auth.getUser(authHeader.replace("Bearer ", ""));
-  if (authError || !user) return json({ error: "Invalid or expired token" }, 401);
+  const user = await bearerUser(req, supabase, json);
+  if (user instanceof Response) return user;
 
   let body: Record<string, unknown> = {};
   try {

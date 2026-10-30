@@ -47,7 +47,9 @@ export async function requireAdmin(
   });
   const { data: { user }, error } = await caller.auth.getUser();
   if (error || !user) return json({ error: "Unauthorized" }, 401);
-  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
   const { data: role, error: roleError } = await admin.from("user_roles").select("role").eq("user_id", user.id).maybeSingle();
   if (roleError || role?.role !== "admin") return json({ error: deniedMessage }, 403);
   return { user, admin };

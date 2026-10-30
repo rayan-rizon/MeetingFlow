@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { readProviderBalances } from "./balances.ts";
+import { requireAdmin } from "../_shared/edge-auth.ts";
 import { JSON_HEADERS, jsonResponder } from "../_shared/http.ts";
 
 // What is left in each provider account, read live.
@@ -13,41 +13,21 @@ import { JSON_HEADERS, jsonResponder } from "../_shared/http.ts";
 // Provider keys live only in edge function secrets, so the balance has to be
 // read here rather than from the browser or a server component.
 
-const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
-const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-
 const json = jsonResponder(JSON_HEADERS);
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: JSON_HEADERS });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
-  const authorization = req.headers.get("Authorization");
-  if (!authorization) return json({ error: "Unauthorized" }, 401);
-
-  const callerClient = createClient(supabaseUrl, anonKey, {
-    global: { headers: { Authorization: authorization } },
-  });
-  const { data: { user }, error: userError } = await callerClient.auth.getUser();
-  if (userError || !user) return json({ error: "Unauthorized" }, 401);
-
-  // Balances describe the business, not the caller. Staff only, checked with
-  // the service key so the answer cannot depend on the caller's own RLS view.
-  const adminClient = createClient(supabaseUrl, serviceRoleKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
-  const { data: roleRow } = await adminClient
-    .from("user_roles")
-    .select("role")
-    .eq("user_id", user.id)
-    .maybeSingle();
-  if (roleRow?.role !== "admin") return json({ error: "Admin access required" }, 403);
+  // Balances describe the business, not the caller. Staff only.
+  const staff = await requireAdmin(req, json, "Admin access required");
+  if (staff instanceof Response) return staff;
+  const { admin } = staff;
 
   // The relay records a Soniox refusal for credit as PROVIDER_OUT_OF_CREDIT;
   // A recent refusal remains useful if the organization balance cannot be read. A
   // successful stream after it means someone topped up.
-  const { data: lastSoniox } = await adminClient
+  const { data: lastSoniox } = await admin
     .from("provider_health_events")
     .select("status,error_code,created_at")
     .eq("provider", "Soniox")
