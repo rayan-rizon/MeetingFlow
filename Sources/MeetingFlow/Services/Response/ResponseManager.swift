@@ -1043,6 +1043,27 @@ public final class ResponseManager: ObservableObject {
         #endif
     }
 
+    private func canReuseCachedAnswer(for turn: ConversationTurn) -> Bool {
+        !Self.debugSkipsResponseCache && Self.isReusableAnswer(
+            question: turn.text,
+            language: turn.detectedLanguage,
+            hasSharedScreen: !context.screenContext.isEmpty,
+            hasReferenceDocuments: ReferenceDocumentStore.shared.library != nil
+        )
+    }
+
+    /// A cached answer carries no conversation, screen or attached document, so
+    /// it is reused only for a question that depends on none of them.
+    nonisolated static func isReusableAnswer(
+        question: String,
+        language: String,
+        hasSharedScreen: Bool,
+        hasReferenceDocuments: Bool
+    ) -> Bool {
+        !hasSharedScreen && !hasReferenceDocuments
+            && MeetingFlowCore.isSelfContainedQuestion(text: question, language: language)
+    }
+
     private func deliverCachedResponseIfAvailable(
         for turn: ConversationTurn,
         responseId: UUID,
@@ -1050,7 +1071,7 @@ public final class ResponseManager: ObservableObject {
         profile: UserProfile,
         policy: AdaptiveResponsePolicy
     ) async -> Bool {
-        if Self.debugSkipsResponseCache { return false }
+        guard canReuseCachedAnswer(for: turn) else { return false }
         guard let cached = await cache.get(
             question: turn.text,
             profile: profile,
@@ -1386,7 +1407,7 @@ public final class ResponseManager: ObservableObject {
             latencyMs: metrics.latencyMs
         )
 
-        if !streamState.streamTimedOut && processed.confidence >= 0.60 && !Self.debugSkipsResponseCache {
+        if !streamState.streamTimedOut && processed.confidence >= 0.60 && canReuseCachedAnswer(for: request.turn) {
             await cache.set(
                 question: request.turn.text,
                 profile: request.profile,

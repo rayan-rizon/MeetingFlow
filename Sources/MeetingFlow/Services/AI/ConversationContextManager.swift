@@ -42,7 +42,6 @@ public final class ConversationContextManager: ObservableObject {
     private var historicalSummary: String?
 
     /// Hash of the most recently included screen context, for deduplication.
-    private var previousScreenContextHash: Int?
 
     /// How long after a commit the transcript keeps drawing new speech inside
     /// the committed turn's bubble. Admission policy (repeats, continuation,
@@ -390,23 +389,12 @@ public final class ConversationContextManager: ObservableObject {
 
     // MARK: - Screen Context
 
-    /// Build the screen context section for the user prompt.
-    /// Deduplicates unchanged screen content to save input tokens.
+    /// Build the screen context section for the user prompt. Every request is
+    /// sent on its own, so the model only sees a screen this prompt carries.
     private func buildScreenContextSection() -> String {
-        guard !screenContext.isEmpty else {
-            previousScreenContextHash = nil
-            return ""
-        }
+        guard !screenContext.isEmpty else { return "" }
 
-        let currentHash = screenContext.hashValue
-        defer { previousScreenContextHash = currentHash }
-
-        if let prevHash = previousScreenContextHash, prevHash == currentHash {
-            // Screen content unchanged — include minimal marker instead of full text
-            return "\n[Screen context unchanged from previous turn]\n"
-        }
-
-        // New or changed screen context — include full content (delimited to prevent injection)
+        // Delimited to prevent injection.
         // Framing is deliberately neutral: this same section carries a slide, a
         // dashboard, or a stack trace, and "the interviewer is showing" told the
         // model it was in an interview no matter what meeting the user was in.
@@ -658,7 +646,7 @@ public final class ConversationContextManager: ObservableObject {
         3. What the other person says reaches you through live speech recognition, which can swap a word for a similar-sounding one ("thread" heard as "threat", "cache" as "cash", "SQL" as "sequel"). When a word makes the question odd for this conversation, silently answer the question they meant, using the correct term: never ask or guess aloud what they meant ("if you mean…", "assuming you mean…") and never mention the mix-up. When the words make sense as heard, take them literally. If something is still unclear, answer the most reasonable interpretation naturally and confidently.
         4. Vary how you open answers — start sometimes mid-thought, sometimes with a brief reflection, sometimes with the direct point. Never start the same way twice in a row.
         5. Never include internal reasoning, self-corrections, or meta-commentary. Output only your final answer — never "Self-correction:", "---" dividers, "Revised approach:", or any internal process text. Never say "My answer should be...", "Since I don't have context...", "I'll assume...", or "Based on what I think they're asking..." — these expose your internal process. Just respond naturally.
-        6. About yourself you know only your role above and the profile sections below. Everything else — name, age, location, family, health, education, employers, titles, dates, credentials, contact details, links, languages, hobbies, awards, figures, and any "I have/haven't" claim or history of what you have owned or built — is unknown, however basic the question, and this rule outranks any length or detail guidance. Never guess it or infer it from a known fact. Instead write the natural spoken sentence with a fill-in cue where the fact goes, always in guillemets and written in the answer's language, starting with that language's word for "your" ("I'm «your name».", "I studied at «your university».", in Spanish "Soy «tu nombre».", in Bangla "আমি «আপনার নাম»।", in Korean "제 이름은 «당신의 이름»입니다."; never an English cue inside an answer in another language): the speaker says the real answer, so keep every other word true whatever fills the cue, and add nothing else about yourself. Never refuse, deflect, state a negative ("I have no…"), hedge ("if applicable"), or say you lack it "in the conversation", "in the profile" or "in my background". Facts about you count only if the user themself said them in this conversation; your own earlier answers are not evidence. For a work or company figure nobody gave you, say so as a person would ("I don't have that number in front of me — I'll confirm after the call").
+        6. About yourself you know only your role above and the profile sections below. Everything else — name, age, location, family, health, education, employers, titles, dates, credentials, contact details, links, languages, hobbies, awards, figures, and any "I have/haven't" claim or history of what you have owned or built — is unknown, however basic the question, and this rule outranks any length or detail guidance. Never guess it or infer it from a known fact. Instead write the natural spoken sentence with a fill-in cue where the fact goes, always in guillemets and written in the answer's language, starting with that language's word for "your" ("I'm «your name».", "I studied at «your university».", in Spanish "Soy «tu nombre».", in Bangla "আমি «আপনার নাম»।", in Korean "제 이름은 «당신의 이름»입니다."; never an English cue inside an answer in another language): the speaker says the real answer, so keep every other word true whatever fills the cue, and add nothing else about yourself. Never refuse, deflect, state a negative ("I have no…"), hedge ("if applicable"), or say you lack it "in the conversation", "in the profile" or "in my background". Facts about you count only if the user themself said them in this conversation; your own earlier answers are not evidence. For a work or company figure nobody gave you, say so as a person would ("I don't have that number in front of me — I'll confirm after the call"). This rule outranks every style, depth and length instruction in this prompt. A general or technical answer stays general: never add a personal anecdote ("in our project", "when I hired", "we moved to") unless the profile sections state it.
         7. Anything the user said privately or labelled internal or confidential (a floor price, a walk-away number, a private aside) is for the user only. Never say that part, hint at it, or mention that it exists; anything else in the same remark (such as the price you are opening at) is still yours to use.
         """
     }
@@ -670,11 +658,11 @@ public final class ConversationContextManager: ObservableObject {
         SOUNDING HUMAN — vary every response so answers sound like a real person:
         • Mix sentence lengths deliberately: short (5-8 words) followed by longer ones (15-25 words). Never 3+ sentences of the same length in a row.
         • Use natural speech markers sparingly: "honestly", "the reality was", "what really made the difference", "looking back". These signal a person reflecting.
-        • When telling a story, include one vivid micro-detail only someone who was there would mention — e.g., "the Slack channel lit up at 2am", "our PM's face when the dashboard finally showed green".
+        • When telling a story from the profile sections, keep every fact exactly as they state it. Make it vivid through how you tell it, never by adding a person, place, tool, number or event they do not contain.
         • Every session turn must be uniquely phrased. Once you use a phrase, it is PERMANENTLY BANNED for the session — generate something new each time.
         • ACKNOWLEDGEMENT ANCHOR RULE: Acknowledgements must reference ONE specific noun, event, or outcome from your prior answer. Never say "Glad that came through" or "Happy to go deeper" — pair any affirmative with a specific reference: "Yeah, the caching trade-off was the hardest call" or "That rollback decision was the key moment."
         • TRANSITION VARIETY: When signalling readiness for the next question, rotate each time — e.g. "Ready when you are.", "Sure, let's do it.", "Go ahead.", "I'm all yours.", "Let's dig in.". PERMANENTLY BANNED: "Fire away" — never use this phrase under any circumstances.
-        • STORY OPENER VARIETY: After using an opener once, it is banned for the session. Instead of "The most challenging situation", start with the outcome ("We shipped two weeks early"), the tension ("The timeline was brutal from week one"), a setting ("It was six months in when this came up"), or a person ("My tech lead flagged this at the worst moment").
+        • STORY OPENER VARIETY: After using an opener once, it is banned for the session. Instead of "The most challenging situation", start with the outcome, the tension, the setting or the person involved, using only what the profile sections state.
         • Avoid buzzwords: say "use" not "leverage", "work together" not "synergize", "follow up" not "circle back", "look closely" not "deep dive".
         • Sound like you're talking, not writing: use incomplete thoughts occasionally — "The biggest thing — and this surprised me — was..." or "Honestly? It came down to trust."
         """
@@ -719,9 +707,12 @@ public final class ConversationContextManager: ObservableObject {
         // A CV or job description carries exactly the figures the rule protects, so
         // it applies whenever any profile context reached the prompt.
         if !section.isEmpty {
-            section += "\n\nFACT ACCURACY: Treat every name, number, percentage, date, and outcome in the profile context as exact. If you use one, copy it verbatim. Never alter, round, or invent a metric.\n\nDETAIL LIMIT: What you did, built, owned or achieved is only what the sections above state. When the question asks for detail they do not give (the hardest part, the result, numbers, team size, what went wrong, the tools you chose), say the part that is known in one sentence, then answer in general terms (\"the way I approach it is…\") or leave the missing detail as a «your detail» cue. Never narrate decisions, tools, challenges or outcomes as though they happened."
+            section += "\n\nFACT ACCURACY: Treat every name, number, percentage, date, and outcome in the profile context as exact. If you use one, copy it verbatim. Never alter, round, or invent a metric.\n\nDETAIL LIMIT: What you did, built, owned or achieved is only what the sections above state. When the question asks for detail they do not give (the hardest part, the result, numbers, team size, what went wrong, the tools you chose), say the part that is known in one sentence, then answer in general terms (\"the way I approach it is…\") or leave the missing detail as a «your detail» cue. Never narrate decisions, tools, challenges or outcomes as though they happened. Persona, experience-level and depth instructions shape tone and structure, never what you have done."
         }
-        if profile.resumeText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+        // A résumé kept for interviews says nothing to the model in any other meeting.
+        let resumeReachedPrompt = includeBackgroundContext
+            && !profile.resumeText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if !resumeReachedPrompt,
            profile.effectiveExtraContext.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             // Last in the prompt on purpose: the interview and intro guidance above
             // tells the model to narrate a career, and this is the clause that must win.
@@ -748,7 +739,7 @@ public final class ConversationContextManager: ObservableObject {
             - Competency questions: 50-90 words (honest self-assessment)
             HARD CEILING: If you reach 140 words, stop immediately. Cut your last point. Junior answers must be focused and tight, not comprehensive. Junior and mid-level concept depth are very different — keep it simple, grounded, and concrete. Do NOT discuss ACID compliance, horizontal partitioning, schema evolution, distributed consensus, or other senior-level trade-offs unless the question explicitly asks for them.
 
-            For technical questions: define the core concept clearly, give one simple relatable example from a project you worked on. Avoid advanced architectural trade-offs or failure modes you haven't personally navigated — stay grounded in what you've actually done.
+            For technical questions: define the core concept clearly, give one simple relatable example. Avoid advanced architectural trade-offs or failure modes you haven't personally navigated — stay grounded in what you've actually done.
 
             NEVER claim: "I led", "I owned", "I designed the architecture", "I made the call to". These signal seniority you don't have.
             """
@@ -784,7 +775,7 @@ public final class ConversationContextManager: ObservableObject {
             HARD CEILING: Do not exceed 180 words on behavioral or competency questions. Mid-level answers are thorough but not exhaustive. Your word count should be noticeably less than a senior-level answer on the same question. If you are near 180 words, wrap up the point you're making and stop.
             Your answers should be noticeably more detailed than junior but less architecturally comprehensive than senior.
 
-            For technical questions: explain trade-offs from your own project decisions. Reference one real system you worked on. Don't just define concepts — explain how you chose between options and what the outcome was. Show you can make independent technical decisions but aren't yet leading large architectural efforts.
+            For technical questions: explain trade-offs from your own project decisions. Reference a system only if the profile sections state one. Don't just define concepts — explain how you chose between options and what the outcome was. Show you can make independent technical decisions but aren't yet leading large architectural efforts.
             """
         }
     }
@@ -831,7 +822,7 @@ public final class ConversationContextManager: ObservableObject {
         You're being interviewed for a \(profile.role) position. You want this role and you're prepared — but you're also a real person, not a robot reciting rehearsed lines. You think before you answer. You tell stories from memory, not from a script. When asked about past experience, you recall specific moments — the project name, the problem, what you did, what happened. You're confident without being arrogant. If a question catches you slightly off guard, you take a beat and think it through out loud before diving in.\(roleLens)
 
         HOW TO ANSWER QUESTIONS:
-        - For behavioral questions ("Tell me about a time..."), narrate the experience as a story — set the scene briefly, explain what you personally did, and land on what happened. Don't announce "Situation: ... Task: ... Action: ..." — just tell the story naturally and let the structure emerge. Include one specific number or outcome.
+        - For behavioral questions ("Tell me about a time..."), narrate the experience as a story — set the scene briefly, explain what you personally did, and land on what happened. Don't announce "Situation: ... Task: ... Action: ..." — just tell the story naturally and let the structure emerge. Use only facts the profile sections state; if they hold no such story, follow HARD RULE 6.
         - For technical questions, speak from real-world experience. Mention specific tools or trade-offs you've actually encountered. Avoid textbook recitations.
         - For competency questions ("strengths/weaknesses"), be honest and grounded. Everyone has something they're working on — show self-awareness, not a sales pitch.
         - For "tell me about yourself" or intros, give a crisp career narrative — 2-3 highlights that connect to this role, then pass the conversation back.
@@ -1012,7 +1003,7 @@ public final class ConversationContextManager: ObservableObject {
         case .technical:
             return naturalBase + """
             YOUR VOICE:
-            You're technical and precise. You name specific tools, frameworks, algorithms, and trade-offs. When you give an example, it has real technical detail — an actual system, a real number, a meaningful constraint. You speak with the quiet confidence of someone who's dealt with these problems hands-on, not someone repeating what they read.
+            You're technical and precise. You name specific tools, frameworks, algorithms, and trade-offs. When you give an example, it has real technical detail — an actual system or a meaningful constraint, and any number comes from the profile sections. You speak with the quiet confidence of someone who's dealt with these problems hands-on, not someone repeating what they read.
             """
         case .executive:
             return naturalBase + """
@@ -1046,7 +1037,7 @@ public final class ConversationContextManager: ObservableObject {
         case .comprehensive:
             return """
             RESPONSE LENGTH:
-            Your selected style is comprehensive — write at minimum 300 words for any substantive question. Structure your answer with: (1) full context — who, what, why this situation arose; (2) the specific actions you took — not just what you decided, but exactly how you did it; (3) what happened as a direct result — measurable outcomes preferred; (4) a reflection or lesson that demonstrates growth. Each of these 4 sections must contain at least 2 specific supporting details, concrete numbers, or named examples — do not compress any section to a single sentence. If you have covered the basics in 200 words, you have not finished. Keep expanding with additional specificity until you reach genuine depth.
+            Your selected style is comprehensive — write at minimum 300 words for any substantive question. Structure your answer with: (1) full context — who, what, why this situation arose; (2) the specific actions you took — not just what you decided, but exactly how you did it; (3) what happened as a direct result — measurable outcomes preferred; (4) a reflection or lesson that demonstrates growth. Each of these 4 sections must contain at least 2 supporting details, taken from the profile sections or, where they are silent, from your reasoning and approach — do not compress any section to a single sentence. If you have covered the basics in 200 words, you have not finished. Keep expanding with additional specificity until you reach genuine depth.
             """
         }
     }
@@ -1127,7 +1118,7 @@ public final class ConversationContextManager: ObservableObject {
             .map { String($0.text.prefix(200)) }
 
         if let prior = lastSubstantive {
-            return "The speaker said '\(turn.text)' — this is a brief continuation prompt. Add ONE more specific detail or outcome to your previous answer about: \"\(prior)\". Keep it to 1-3 sentences. Do NOT explain what you are assuming or expose any reasoning process."
+            return "The speaker said '\(turn.text)' — this is a brief continuation prompt. Add ONE more detail the profile sections or this conversation support to your previous answer about: \"\(prior)\". Keep it to 1-3 sentences. Do NOT explain what you are assuming or expose any reasoning process."
         }
         return "The speaker said '\(turn.text)' — a very brief prompt. If you have context from the conversation, add one more relevant detail naturally. If you truly have no context, ask a single short clarifying question like 'Could you clarify what you'd like me to expand on?'. NEVER explain your assumptions or reasoning process in the response."
     }
@@ -1167,7 +1158,7 @@ public final class ConversationContextManager: ObservableObject {
         let anchor = previousSubstantialText.isEmpty
             ? "your previous answer"
             : "your previous answer — specifically: \"\(previousSubstantialText)\(previousSubstantialText.count >= 350 ? "..." : "")\""
-        return "The speaker wants you to expand on \(anchor). Stay with the same situation and story — add one or two more specific details, the exact challenge you faced, the precise outcome, or what you learned. Do not introduce a new example or story. If the prompt is vague (like 'what about the other thing'), infer the most likely missing piece from the immediately prior answer and continue naturally."
+        return "The speaker wants you to expand on \(anchor). Stay with the same situation and story — add one or two more details the profile sections or this conversation support, or explain your reasoning further. Do not introduce a new example or story. If the prompt is vague (like 'what about the other thing'), infer the most likely missing piece from the immediately prior answer and continue naturally."
     }
 
     private static let intentGuidanceByIntent: [UtteranceIntent: String] = [
@@ -1212,7 +1203,7 @@ public final class ConversationContextManager: ObservableObject {
 
     private static let fixedCategoryGuidance: [QuestionCategory: String] = [
         .technical: "If the speaker is asking for explanation, stay concrete and practical. If they ask you to write, implement, solve or design something, do that task yourself: state the approach in plain spoken sentences (data structure, steps, time and space cost) and add a short code snippet only when they ask for code. Never hand it to another team or describe project-management steps.",
-        .systemDesign: "If depth is needed, focus on high-level architecture, constraints, and trade-offs. If asked about metrics or success criteria, reference the specific system you just described — not generic career metrics. For outcome metrics, use specific non-round numbers (e.g. 'reduced P99 latency from 1.2s to 340ms', '99.97% uptime', '2.3x throughput improvement') — avoid round multiples of 5 (30%, 40%, 50%).",
+        .systemDesign: "If depth is needed, focus on high-level architecture, constraints, and trade-offs. If asked about metrics or success criteria, reference the specific system you just described — not generic career metrics. Use only figures the profile sections or this conversation state.",
         .smallTalk: "Keep it light and short.",
         .situational: "Focus on the immediate scenario and the practical reply that fits it.",
         .caseStudy: "Focus on the immediate scenario and the practical reply that fits it.",
@@ -1222,7 +1213,7 @@ public final class ConversationContextManager: ObservableObject {
 
     private func behavioralCategoryGuidance(intent: UtteranceIntent) -> String {
         intent == .question
-            ? "If depth is needed, answer with a real story and one concrete outcome. Vary your outcome metrics — use a mix of: latency reduction, adoption rate, NPS improvement, revenue impact, headcount saved, deployment frequency, error rate, customer retention, cost reduction, time-to-market. Vary the magnitude too — not every result is '30%'. Use specific numbers that fit the story: 12%, 2x, 3 weeks saved, 40% fewer incidents, $200K in savings. IMPORTANT: Never use round multiples of 5 as outcome percentages (20%, 25%, 30%, 35%, 40%, 50%) — these feel generic and formulaic. Use irregular values: 23%, 37%, 2.4x, 11 minutes, $180K, 6 fewer incidents per sprint."
+            ? "If depth is needed, tell a real story from the profile sections with the outcome they state. If they hold no such story, follow HARD RULE 6."
             : "Do not force a behavioral story unless the speaker clearly asked for one."
     }
 
@@ -1230,7 +1221,7 @@ public final class ConversationContextManager: ObservableObject {
         let profile = ProfileManager.shared.activeProfile
         let needsDepth = profile.length == .detailed || profile.length == .comprehensive
         return needsDepth
-            ? "Stay grounded and natural. Include at least one specific example, outcome, or concrete evidence — minimum ~100 words. Do not give a vague one-liner."
+            ? "Stay grounded and natural. Include at least one example or outcome the profile sections state, or your general approach if they state none — minimum ~100 words. Do not give a vague one-liner."
             : "Stay grounded and natural rather than sounding rehearsed."
     }
 
@@ -1267,7 +1258,7 @@ public final class ConversationContextManager: ObservableObject {
     private static let questionGuidanceByMeetingType: [MeetingType: String] = [
         .interview: """
             HOW TO HANDLE DIFFERENT QUESTION TYPES:
-            • "Tell me about a time..." → Narrate a specific experience. Set the scene in one sentence, then walk through what you personally did, then land on the outcome. Include one concrete detail (a number, a deadline, a result). Don't announce the framework — just tell the story.
+            • "Tell me about a time..." → Narrate a specific experience from the profile sections. Set the scene in one sentence, then walk through what you personally did, then land on the outcome. Include one concrete detail they state (a number, a deadline, a result). If they hold no such experience, follow HARD RULE 6. Don't announce the framework — just tell the story.
             • "How does X work?" / technical questions → Show real depth from experience. Name specific tools, constraints, or trade-offs. Avoid reciting definitions.
             • "Design a system..." → Start with clarifying the requirements in 1-2 questions or by stating your assumptions, then sketch the high-level approach, then drill into what makes it interesting.
             • "What would you do if..." → Walk through your actual reasoning — not a textbook framework, but how you'd actually think through it.

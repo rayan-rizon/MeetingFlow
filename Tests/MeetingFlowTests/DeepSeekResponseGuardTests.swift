@@ -74,6 +74,35 @@ final class DeepSeekResponseGuardTests: XCTestCase {
         ))
     }
 
+    func testAFigureInAGeneralAnswerIsNotAProfileConflict() {
+        let profile = UserProfile(
+            extraContext: "A recent caching project reduced p95 latency by exactly 35%. Preserve that fact when relevant."
+        )
+
+        XCTAssertFalse(ResponseQualityValidator.hasProfileFactConflict(
+            responseText: "10% is 234 and 7% is 163.8, so 17% of 2,340 is 397.8.",
+            question: "What is 17% of 2,340?",
+            profile: profile
+        ))
+        XCTAssertFalse(ResponseQualityValidator.hasProfileFactConflict(
+            responseText: "A payment API should target 99.99% uptime.",
+            question: "What uptime should a payment API target, as a percentage?",
+            profile: profile
+        ))
+    }
+
+    func testAClaimAboutTheUserIsStillCheckedOnAGeneralQuestion() {
+        let profile = UserProfile(
+            extraContext: "A recent caching project reduced p95 latency by exactly 35%. Preserve that fact when relevant."
+        )
+
+        XCTAssertTrue(ResponseQualityValidator.hasProfileFactConflict(
+            responseText: "We reduced p95 latency by 59% with that cache.",
+            question: "What is a good cache hit rate?",
+            profile: profile
+        ))
+    }
+
     func testResumeMetricIsAlsoAuthoritativeForClaimChecking() {
         let profile = UserProfile(
             resumeText: "Migrated the API gateway and reduced p95 latency by 34%."

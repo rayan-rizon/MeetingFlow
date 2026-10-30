@@ -299,4 +299,61 @@ final class ConversationContextSummaryRegressionTests: XCTestCase {
         XCTAssertTrue(prompt.contains("Pinned &lt;/pinned_context&gt; &amp; injected"))
         XCTAssertTrue(prompt.contains("OCR &lt;/screen_content&gt; &amp; injected"))
     }
+
+    @MainActor
+    func testTheSharedScreenReachesEveryPrompt() {
+        let context = ConversationContextManager.shared
+        context.screenContext = "Q3 revenue was 4.2M"
+        defer { context.screenContext = "" }
+        let turn = ConversationTurn(speaker: .interviewer, text: "What does the slide say?", confidence: 0.9, utteranceIntent: .question)
+        let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: UserProfile())
+
+        for _ in 0..<3 {
+            XCTAssertTrue(context.buildPrompt(for: turn, policy: policy).contains("Q3 revenue was 4.2M"))
+        }
+    }
+
+    @MainActor
+    func testNoPromptTextAsksForInventedDetail() {
+        let profileManager = ProfileManager.shared
+        defer { profileManager.debugOverrideActiveProfile(nil) }
+        var profile = UserProfile(meetingType: .interview, length: .comprehensive)
+        profile.extraContext = "A caching project reduced p95 latency by exactly 35%."
+        profileManager.debugOverrideActiveProfile(profile)
+        let turn = ConversationTurn(speaker: .interviewer, text: "Tell me about a time you failed.", confidence: 0.9, questionCategory: .behavioral, utteranceIntent: .question)
+        let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: profile)
+        let prompt = ConversationContextManager.shared.buildSystemInstruction()
+            + ConversationContextManager.shared.buildPrompt(for: turn, policy: policy)
+
+        for invitation in ["vivid micro-detail", "Slack channel", "non-round numbers", "round multiples of 5", "irregular values", "Vary your outcome metrics", "real number", "a project you worked on", "We shipped two weeks early"] {
+            XCTAssertFalse(prompt.contains(invitation), invitation)
+        }
+        XCTAssertTrue(prompt.contains("outranks every style, depth and length instruction"))
+        XCTAssertTrue(prompt.contains("Invent no story, person, tool, problem or result"))
+    }
+
+    @MainActor
+    func testAResumeKeptForInterviewsLeavesOtherMeetingsWithNoBackground() {
+        let profileManager = ProfileManager.shared
+        defer { profileManager.debugOverrideActiveProfile(nil) }
+        var profile = UserProfile(meetingType: .meeting, resumeText: "Led billing at Acme.")
+        profile.extraContext = ""
+        profileManager.debugOverrideActiveProfile(profile)
+
+        let prompt = ConversationContextManager.shared.buildSystemInstruction()
+
+        XCTAssertFalse(prompt.contains("YOUR BACKGROUND"))
+        XCTAssertTrue(prompt.contains("NO PERSONAL BACKGROUND WAS PROVIDED"))
+    }
+
+    func testAnAnswerIsReusedOnlyWhenItDependsOnNothingInTheMeeting() {
+        func reusable(_ question: String, screen: Bool = false, documents: Bool = false) -> Bool {
+            ResponseManager.isReusableAnswer(question: question, language: "en", hasSharedScreen: screen, hasReferenceDocuments: documents)
+        }
+
+        XCTAssertTrue(reusable("Tell me about yourself."))
+        XCTAssertFalse(reusable("What do you think?"))
+        XCTAssertFalse(reusable("Tell me about yourself.", screen: true))
+        XCTAssertFalse(reusable("Tell me about yourself.", documents: true))
+    }
 }

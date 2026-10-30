@@ -1325,6 +1325,11 @@ int8_t uniffi_meeting_flow_core_fn_func_is_repeated_capture(RustBuffer existing,
 int8_t uniffi_meeting_flow_core_fn_func_is_role_play(RustBuffer text, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_IS_SELF_CONTAINED_QUESTION
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_IS_SELF_CONTAINED_QUESTION
+int8_t uniffi_meeting_flow_core_fn_func_is_self_contained_question(RustBuffer text, RustBuffer language, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_IS_STALE_PROFILE_KEY
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_IS_STALE_PROFILE_KEY
 int8_t uniffi_meeting_flow_core_fn_func_is_stale_profile_key(RustBuffer key, RustBuffer current_hash, RustCallStatus *_Nonnull out_status
@@ -2493,6 +2498,12 @@ uint16_t uniffi_meeting_flow_core_checksum_func_is_repeated_capture(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_IS_ROLE_PLAY
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_IS_ROLE_PLAY
 uint16_t uniffi_meeting_flow_core_checksum_func_is_role_play(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_IS_SELF_CONTAINED_QUESTION
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_IS_SELF_CONTAINED_QUESTION
+uint16_t uniffi_meeting_flow_core_checksum_func_is_self_contained_question(void
     
 );
 #endif

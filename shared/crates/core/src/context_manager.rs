@@ -104,9 +104,6 @@ struct ContextState {
     history: Vec<ConversationTurn>,
     detected_language: String,
     historical_summary: Option<String>,
-    /// Last screen-context string seen, for the unchanged-since-last-turn dedup
-    /// (mirrors Swift `previousScreenContextHash`; we compare the string directly).
-    previous_screen_context: Option<String>,
 }
 
 #[uniffi::export]
@@ -119,7 +116,6 @@ impl ContextManager {
                 history: Vec::new(),
                 detected_language: "en".to_string(),
                 historical_summary: None,
-                previous_screen_context: None,
             }),
             max_turns: AppConfig::MAX_HISTORY_TURNS,
         }

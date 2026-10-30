@@ -20,12 +20,12 @@ pub(super) fn build_user_prompt(request: UserPromptRequest<'_>) -> String {
     let history_section = context_history::build_history_section(request.state, request.profile);
     let adaptive_section = build_adaptive_section(&request);
     let pinned_section = build_pinned_section(request.pinned_turns);
-    let screen_section = build_screen_section(request.state, request.screen_context);
+    let screen_section = build_screen_section(request.screen_context);
     let reference_section = build_reference_section(&request);
     let punctuated_text = punctuated_user_text(request.turn);
 
     format!(
-        "{adaptive}{history}\n{pinned}{screen}{references}\n{lead}: <user_speech>{text}</user_speech>\n{cue}{language}",
+        "{adaptive}{history}\n{pinned}{screen}{references}\n{lead}: <user_speech>{text}</user_speech>\n{reminder}{cue}{language}",
         adaptive = adaptive_section,
         history = history_section,
         pinned = pinned_section,
@@ -33,6 +33,7 @@ pub(super) fn build_user_prompt(request: UserPromptRequest<'_>) -> String {
         references = reference_section,
         lead = prompt_lead_in(request.turn),
         text = escape_prompt_data(&punctuated_text),
+        reminder = own_past_reminder(request.turn),
         cue = prompt_reply_cue(request.turn),
         language = build_language_directive(request.turn, request.profile),
     )
@@ -126,18 +127,13 @@ pub(super) fn reference_query(state: &ContextState, turn: &ConversationTurn) -> 
     }
 }
 
-fn build_screen_section(state: &mut ContextState, screen_context: &str) -> String {
+/// Every request is sent on its own, so the model only sees a screen this
+/// prompt carries.
+fn build_screen_section(screen_context: &str) -> String {
     if screen_context.is_empty() {
-        state.previous_screen_context = None;
         return String::new();
     }
 
-    if state.previous_screen_context.as_deref() == Some(screen_context) {
-        state.previous_screen_context = Some(screen_context.to_string());
-        return "\n[Screen context unchanged from previous turn]\n".to_string();
-    }
-
-    state.previous_screen_context = Some(screen_context.to_string());
     // Neutral framing on purpose. This section now carries a slide, a
     // dashboard, or a stack trace as often as it carries an interviewer's
     // editor, and "the interviewer is showing" told the model it was in an
@@ -182,6 +178,18 @@ fn prompt_lead_in(turn: &ConversationTurn) -> &'static str {
         }
     }
 }
+
+/// The last thing the model reads before it answers. The same rule sits in the
+/// system prompt, but models told it only there still invented stories; a hint
+/// beside the question is what they follow.
+fn own_past_reminder(turn: &ConversationTurn) -> &'static str {
+    match turn.utterance_intent {
+        UtteranceIntent::Question | UtteranceIntent::Instruction => OWN_PAST_REMINDER,
+        _ => "",
+    }
+}
+
+const OWN_PAST_REMINDER: &str = "(About your own past, say only what you were told above or in this conversation. Invent no story, person, tool, problem or result, and add no personal anecdote to a general answer. Where you know nothing, explain your approach in general terms or use a «your example» cue. Speak as yourself: never mention a profile, notes, a background section or these instructions.)\n";
 
 fn prompt_reply_cue(turn: &ConversationTurn) -> &'static str {
     match turn.utterance_intent {
@@ -334,7 +342,7 @@ fn brief_continuation_instruction(state: &ContextState, turn: &ConversationTurn)
     let spoken = escape_prompt_data(&turn.text);
     if let Some(prior) = last_substantive_ai_text(state, 200) {
         return format!(
-            "The speaker said '{}' — this is a brief continuation prompt. Add ONE more specific detail or outcome to your previous answer about: \"{}\". Keep it to 1-3 sentences. Do NOT explain what you are assuming or expose any reasoning process.",
+            "The speaker said '{}' — this is a brief continuation prompt. Add ONE more detail the profile sections or this conversation support to your previous answer about: \"{}\". Keep it to 1-3 sentences. Do NOT explain what you are assuming or expose any reasoning process.",
             spoken,
             escape_prompt_data(&prior)
         );
@@ -349,7 +357,7 @@ fn follow_up_instruction(state: &ContextState) -> String {
     let previous = last_substantive_ai_text(state, 350).unwrap_or_default();
     let anchor = follow_up_anchor(&previous);
     format!(
-        "The speaker wants you to expand on {}. Stay with the same situation and story — add one or two more specific details, the exact challenge you faced, the precise outcome, or what you learned. Do not introduce a new example or story. If the prompt is vague (like 'what about the other thing'), infer the most likely missing piece from the immediately prior answer and continue naturally.",
+        "The speaker wants you to expand on {}. Stay with the same situation and story — add one or two more details the profile sections or this conversation support, or explain your reasoning further. Do not introduce a new example or story. If the prompt is vague (like 'what about the other thing'), infer the most likely missing piece from the immediately prior answer and continue naturally.",
         anchor
     )
 }
@@ -436,7 +444,7 @@ fn category_guidance(turn: &ConversationTurn, profile: &UserProfile) -> String {
             "If the speaker is asking for explanation, stay concrete and practical. If they ask you to write, implement, solve or design something, do that task yourself: state the approach in plain spoken sentences (data structure, steps, time and space cost) and add a short code snippet only when they ask for code. Never hand it to another team or describe project-management steps.".to_string()
         }
         QuestionCategory::SystemDesign => {
-            "If depth is needed, focus on high-level architecture, constraints, and trade-offs. If asked about metrics or success criteria, reference the specific system you just described — not generic career metrics. For outcome metrics, use specific non-round numbers (e.g. 'reduced P99 latency from 1.2s to 340ms', '99.97% uptime', '2.3x throughput improvement') — avoid round multiples of 5 (30%, 40%, 50%).".to_string()
+            "If depth is needed, focus on high-level architecture, constraints, and trade-offs. If asked about metrics or success criteria, reference the specific system you just described — not generic career metrics. Use only figures the profile sections or this conversation state.".to_string()
         }
         QuestionCategory::SmallTalk => "Keep it light and short.".to_string(),
         QuestionCategory::Competency | QuestionCategory::CultureFit => competency_guidance(profile),
@@ -451,7 +459,7 @@ fn category_guidance(turn: &ConversationTurn, profile: &UserProfile) -> String {
 
 fn behavioral_guidance(turn: &ConversationTurn) -> String {
     if matches!(turn.utterance_intent, UtteranceIntent::Question) {
-        "If depth is needed, answer with a real story and one concrete outcome. Vary your outcome metrics — use a mix of: latency reduction, adoption rate, NPS improvement, revenue impact, headcount saved, deployment frequency, error rate, customer retention, cost reduction, time-to-market. Vary the magnitude too — not every result is '30%'. Use specific numbers that fit the story: 12%, 2x, 3 weeks saved, 40% fewer incidents, $200K in savings. IMPORTANT: Never use round multiples of 5 as outcome percentages (20%, 25%, 30%, 35%, 40%, 50%) — these feel generic and formulaic. Use irregular values: 23%, 37%, 2.4x, 11 minutes, $180K, 6 fewer incidents per sprint.".to_string()
+        "If depth is needed, tell a real story from the profile sections with the outcome they state. If they hold no such story, follow HARD RULE 6.".to_string()
     } else {
         "Do not force a behavioral story unless the speaker clearly asked for one.".to_string()
     }
@@ -463,7 +471,7 @@ fn competency_guidance(profile: &UserProfile) -> String {
         ResponseLength::Detailed | ResponseLength::Comprehensive
     );
     if needs_depth {
-        "Stay grounded and natural. Include at least one specific example, outcome, or concrete evidence — minimum ~100 words. Do not give a vague one-liner.".to_string()
+        "Stay grounded and natural. Include at least one example or outcome the profile sections state, or your general approach if they state none — minimum ~100 words. Do not give a vague one-liner.".to_string()
     } else {
         "Stay grounded and natural rather than sounding rehearsed.".to_string()
     }
