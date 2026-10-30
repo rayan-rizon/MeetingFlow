@@ -1350,9 +1350,7 @@ struct SubscriptionView: View {
     private func formattedDate(_ isoString: String) -> String {
         let formatter = ISO8601DateFormatter()
         if let date = formatter.date(from: isoString) {
-            let df = DateFormatter()
-            df.dateStyle = .medium
-            return df.string(from: date)
+            return date.formatted(date: .abbreviated, time: .omitted)
         }
         return isoString
     }

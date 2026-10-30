@@ -5,7 +5,9 @@ extension STTService {
         if source == .microphone {
             setMicrophonePartialTranscript(text)
         } else {
-            speakerPartialTranscript = text
+            // `@Published` fires on equal writes; clearing an already-empty
+            // partial happens on every discard path and re-rendered the overlay.
+            if speakerPartialTranscript != text { speakerPartialTranscript = text }
             if !text.isEmpty { lastSpeakerTextAt = Date() }
         }
 
@@ -14,12 +16,12 @@ extension STTService {
 
     private func setMicrophonePartialTranscript(_ text: String) {
         guard !shouldSuppressMicrophonePartialTranscript(text) else {
-            partialTranscript = ""
+            if !partialTranscript.isEmpty { partialTranscript = "" }
             reconcileCandidateLiveTranscriptSuppression()
             return
         }
 
-        partialTranscript = text
+        if partialTranscript != text { partialTranscript = text }
     }
 
     private func shouldSuppressMicrophonePartialTranscript(_ text: String) -> Bool {

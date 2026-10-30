@@ -64,7 +64,11 @@ public final class STTService: ObservableObject {
     @Published public internal(set) var isSystemCloudTranscribing = false
     @Published public private(set) var isMicTranscribing = false
     @Published public private(set) var isSystemTranscribing = false
+    /// Speaker RMS for the level bars. Throttled like `micLevel`; decisions
+    /// inside this service read `liveSystemAudioLevel`, which is never stale.
     @Published public private(set) var systemAudioLevel: Float = 0.0
+    private var liveSystemAudioLevel: Float = 0.0
+    private var lastSystemLevelPublication = Date.distantPast
     /// Real-time RMS energy of the microphone, updated every audio chunk.
     /// Drives the live audio level bars in the candidate transcript bubble.
     @Published public private(set) var micLevel: Float = 0.0
@@ -176,10 +180,13 @@ public final class STTService: ObservableObject {
 
     // MARK: - Diagnostics
 
+    // Deliberately not `@Published`: both change on every system-audio chunk and
+    // no view reads them, so publishing only invalidated the whole overlay.
+
     /// Total system audio chunks received (for debugging).
-    @Published public private(set) var totalSystemAudioChunks: Int = 0
-    /// Diagnostic status string visible in UI.
-    @Published public private(set) var systemAudioDiagnostic: String = "Not started"
+    public private(set) var totalSystemAudioChunks: Int = 0
+    /// Diagnostic status string for logs.
+    public private(set) var systemAudioDiagnostic: String = "Not started"
 
     // MARK: - System Audio Energy Tracking (Fast Lane)
 
@@ -751,6 +758,7 @@ public final class STTService: ObservableObject {
         speakerPartialTranscript = ""
         cancelTurnCommitTimers()
         systemAudioLevel = 0.0
+        liveSystemAudioLevel = 0.0
         lastMicSpeechEndTime = nil
         lastMicSpeechHeardAt = nil
         systemSpeechBurstStartedAt = nil
@@ -807,6 +815,7 @@ public final class STTService: ObservableObject {
         isSpeakerSpeechActive = false
         micLevel = 0.0
         systemAudioLevel = 0.0
+        liveSystemAudioLevel = 0.0
         stopSilenceTimer()
         AppLogger.stt.info("⏸ STTService: paused — lanes closed, audio dropped")
     }
@@ -2474,10 +2483,20 @@ public final class STTService: ObservableObject {
         let chunkRMS = precomputedRMS >= 0 ? precomputedRMS : Self.computeRMS(.init(samples: chunk.samples))
 
         logSystemAudioChunkIfNeeded(chunkRMS)
-        systemAudioLevel = chunkRMS
+        publishSystemAudioLevel(chunkRMS)
         EventBus.shared.publish(.systemAudioLevel(rms: chunkRMS))
         updateSystemAudioActiveState(chunkRMS: chunkRMS)
         syncSpeakerSpeechActive()
+    }
+
+    /// Capture callbacks outpace what the level bars can show. Bound
+    /// ObservableObject invalidation the same way `publishMicLevel` does.
+    private func publishSystemAudioLevel(_ level: Float) {
+        liveSystemAudioLevel = level
+        let now = Date()
+        guard now.timeIntervalSince(lastSystemLevelPublication) >= 0.1 else { return }
+        lastSystemLevelPublication = now
+        systemAudioLevel = level
     }
 
     private func logSystemAudioChunkIfNeeded(_ chunkRMS: Float) {
@@ -2531,7 +2550,7 @@ public final class STTService: ObservableObject {
 
         let micIsDeliberatelySpeaking = Self.isMicDominantForSpeakerPriority(.init(
             micLevel: micRMS,
-            systemAudioLevel: systemAudioLevel
+            systemAudioLevel: liveSystemAudioLevel
         ))
         guard !micIsDeliberatelySpeaking else { return false }
 
@@ -2906,7 +2925,7 @@ public final class STTService: ObservableObject {
             recentSystemActivity: isSystemAudioRecentlyActiveForAttribution || isSystemAudioFlowing,
             textSimilarity: similarityToSystem,
             micRMS: turn.lastSegmentRMS,
-            systemAudioLevel: max(systemAudioLevel, AppConfig.systemAudioEnergyThreshold),
+            systemAudioLevel: max(liveSystemAudioLevel, AppConfig.systemAudioEnergyThreshold),
             confidence: confidence
         )
 
@@ -3703,7 +3722,7 @@ public final class STTService: ObservableObject {
                 hasSpeakerOverride: turn.speakerOverride != nil,
                 micClearlyDominant: Self.isMicClearlyDominantForAttribution(.init(
                     micLevel: turn.lastSegmentRMS,
-                    systemAudioLevel: max(systemTurn.lastSegmentRMS, systemAudioLevel)
+                    systemAudioLevel: max(systemTurn.lastSegmentRMS, liveSystemAudioLevel)
                 )),
                 systemSpeechActive: systemPipeline.isSpeechDetected || isSpeakerSpeechActive,
                 systemFinalPending: !systemPipeline.finalProcessingTasks.isEmpty,
