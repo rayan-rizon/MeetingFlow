@@ -18,6 +18,7 @@
 pub mod adaptive_model_selector;
 pub mod adaptive_response_policy;
 pub mod answer_diagram;
+pub mod billing_catalogue;
 pub mod capture_follow_up;
 pub mod circuit_breaker;
 pub mod code_analysis;

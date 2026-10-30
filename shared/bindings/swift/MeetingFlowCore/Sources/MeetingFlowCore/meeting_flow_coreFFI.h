@@ -939,6 +939,12 @@ int8_t uniffi_meeting_flow_core_fn_func_adds_own_meaning(RustBuffer existing, Ru
 RustBuffer uniffi_meeting_flow_core_fn_func_admit_turn(RustBuffer history, RustBuffer incoming, RustBuffer last_same_speaker, double now_s, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_BILLING_CATALOGUE_JSON
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_BILLING_CATALOGUE_JSON
+RustBuffer uniffi_meeting_flow_core_fn_func_billing_catalogue_json(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_BUILD_CAPTURE_FOLLOW_UP_PROMPT
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_BUILD_CAPTURE_FOLLOW_UP_PROMPT
 RustBuffer uniffi_meeting_flow_core_fn_func_build_capture_follow_up_prompt(RustBuffer analysis, RustBuffer solution, RustBuffer action, RustBuffer language, RustCallStatus *_Nonnull out_status
@@ -2031,6 +2037,12 @@ uint16_t uniffi_meeting_flow_core_checksum_func_adds_own_meaning(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_ADMIT_TURN
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_ADMIT_TURN
 uint16_t uniffi_meeting_flow_core_checksum_func_admit_turn(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_BILLING_CATALOGUE_JSON
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_BILLING_CATALOGUE_JSON
+uint16_t uniffi_meeting_flow_core_checksum_func_billing_catalogue_json(void
     
 );
 #endif

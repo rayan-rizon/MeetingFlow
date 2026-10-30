@@ -511,65 +511,8 @@ public final class SubscriptionService: ObservableObject {
 
     // MARK: - Fallback Data
 
-    private let fallbackPlans: [PlanRow] = [
-        PlanRow(
-            id: "free", name: "Free",
-            price_usd_cents: 0, price_bdt_cents: 0,
-            credit_limit: 120, credit_limit_bdt: nil, usage_limit_minutes: 26,
-            max_rpm: 10, allowed_models: AppConfig.planAnswerModels,
-            max_languages: 1, max_history_sessions: 3,
-            max_profiles: 1, ai_insights_enabled: false,
-            features: nil, vision_tier: "none",
-            stripe_price_id_usd: nil, stripe_price_id_bdt: nil,
-            stripe_price_id_usd_annual: nil, stripe_price_id_bdt_annual: nil,
-            sort_order: 0
-        ),
-        PlanRow(
-            id: "starter", name: "Starter",
-            price_usd_cents: 999, price_bdt_cents: 0,
-            credit_limit: 1000, credit_limit_bdt: nil, usage_limit_minutes: 222,
-            max_rpm: 20, allowed_models: AppConfig.planAnswerModels,
-            max_languages: 3, max_history_sessions: 10,
-            max_profiles: 3, ai_insights_enabled: false,
-            features: nil, vision_tier: "basic",
-            stripe_price_id_usd: "price_1T82jO87jcnM05LFzQQPoEb7",
-            stripe_price_id_bdt: nil,
-            stripe_price_id_usd_annual: "price_1TD2H487jcnM05LFP2HFYecK", stripe_price_id_bdt_annual: nil,
-            sort_order: 1
-        ),
-        PlanRow(
-            id: "pro", name: "Pro",
-            price_usd_cents: 1499, price_bdt_cents: 0,
-            credit_limit: 2500, credit_limit_bdt: nil, usage_limit_minutes: 555,
-            max_rpm: 40, allowed_models: AppConfig.planAnswerModels,
-            max_languages: 10, max_history_sessions: 50,
-            max_profiles: 10, ai_insights_enabled: true,
-            features: nil, vision_tier: "advanced",
-            stripe_price_id_usd: "price_1T82jP87jcnM05LFYLuCGIv9",
-            stripe_price_id_bdt: nil,
-            stripe_price_id_usd_annual: "price_1TD2H487jcnM05LFmPQiXmQA", stripe_price_id_bdt_annual: nil,
-            sort_order: 2
-        ),
-        PlanRow(
-            id: "unlimited", name: "Premium",
-            price_usd_cents: 1999, price_bdt_cents: 0,
-            credit_limit: 5000, credit_limit_bdt: nil, usage_limit_minutes: 1111,
-            max_rpm: 60, allowed_models: AppConfig.premiumPlanAnswerModels,
-            max_languages: -1, max_history_sessions: -1,
-            max_profiles: -1, ai_insights_enabled: true,
-            features: nil, vision_tier: "advanced",
-            stripe_price_id_usd: "price_1T82jR87jcnM05LFvwh96Cj8",
-            stripe_price_id_bdt: nil,
-            stripe_price_id_usd_annual: "price_1TD2H587jcnM05LFZjtT6SvH", stripe_price_id_bdt_annual: nil,
-            sort_order: 3
-        )
-    ]
-
-    private let fallbackCreditPacks: [CreditPackRow] = [
-        CreditPackRow(id: "boost", name: "Boost", credits: 250, credits_bdt: 250, price_usd_cents: 499, price_bdt_cents: 0, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 10),
-        CreditPackRow(id: "plus", name: "Plus", credits: 550, credits_bdt: 550, price_usd_cents: 999, price_bdt_cents: 0, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 20),
-        CreditPackRow(id: "power", name: "Power", credits: 1200, credits_bdt: 1200, price_usd_cents: 1999, price_bdt_cents: 0, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 30),
-    ]
+    private var fallbackPlans: [PlanRow] { FallbackBillingCatalogue.shared.plans }
+    private var fallbackCreditPacks: [CreditPackRow] { FallbackBillingCatalogue.shared.credit_packs }
 
     // MARK: - Offline Grace Period
 
@@ -1045,12 +988,7 @@ public final class SubscriptionService: ObservableObject {
 
     /// Map monthly USD cents → exact annual total USD cents (matching Stripe).
     private func annualTotalUsdCents(fromMonthly usdCents: Int) -> Int {
-        switch usdCents {
-        case 999:  return 9999   // Starter: $99.99/yr
-        case 1499: return 14999  // Pro:     $149.99/yr
-        case 1999: return 19999  // Premium: $199.99/yr
-        default:   return Int(Double(usdCents * 12) * 0.84) // Fallback ~16% off
-        }
+        FallbackBillingCatalogue.shared.annualTotalUsdCents(fromMonthly: usdCents)
     }
 
     /// Format the annual total price for display.

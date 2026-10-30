@@ -14541,6 +14541,12 @@ public func admitTurn(history: [AdmissionTurn], incoming: AdmissionTurn, lastSam
     )
 })
 }
+public func billingCatalogueJson() -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_billing_catalogue_json($0
+    )
+})
+}
 /**
  * The prompt for one follow-up on the current capture.
  *
@@ -16341,6 +16347,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_admit_turn() != 33403) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_billing_catalogue_json() != 3136) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_build_capture_follow_up_prompt() != 36621) {

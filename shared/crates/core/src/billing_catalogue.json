@@ -1,0 +1,64 @@
+{
+  "plans": [
+    {
+      "id": "free", "name": "Free",
+      "price_usd_cents": 0, "price_usd_annual_cents": 0, "price_bdt_cents": 0,
+      "credit_limit": 120, "usage_limit_minutes": 26, "max_rpm": 10,
+      "allowed_models": [
+        "openai/gpt-6-luna", "anthropic/claude-haiku-5.5", "deepseek/deepseek-v4.1-flash",
+        "z-ai/glm-5.3-flash", "deepseek/deepseek-v4-flash-0731"
+      ],
+      "max_languages": 5, "max_history_sessions": 3, "max_profiles": 1,
+      "ai_insights_enabled": false, "vision_tier": "none",
+      "stripe_price_id_usd": null, "stripe_price_id_usd_annual": null,
+      "sort_order": 0
+    },
+    {
+      "id": "starter", "name": "Starter",
+      "price_usd_cents": 999, "price_usd_annual_cents": 9999, "price_bdt_cents": 0,
+      "credit_limit": 1000, "usage_limit_minutes": 222, "max_rpm": 20,
+      "allowed_models": [
+        "openai/gpt-6-luna", "anthropic/claude-haiku-5.5", "deepseek/deepseek-v4.1-flash",
+        "z-ai/glm-5.3-flash", "deepseek/deepseek-v4-flash-0731"
+      ],
+      "max_languages": 20, "max_history_sessions": 30, "max_profiles": 3,
+      "ai_insights_enabled": false, "vision_tier": "basic",
+      "stripe_price_id_usd": "price_1T82jO87jcnM05LFzQQPoEb7",
+      "stripe_price_id_usd_annual": "price_1TD2H487jcnM05LFP2HFYecK",
+      "sort_order": 1
+    },
+    {
+      "id": "pro", "name": "Pro",
+      "price_usd_cents": 1499, "price_usd_annual_cents": 14999, "price_bdt_cents": 0,
+      "credit_limit": 2500, "usage_limit_minutes": 555, "max_rpm": 40,
+      "allowed_models": [
+        "openai/gpt-6-luna", "anthropic/claude-haiku-5.5", "deepseek/deepseek-v4.1-flash",
+        "z-ai/glm-5.3-flash", "deepseek/deepseek-v4-flash-0731"
+      ],
+      "max_languages": -1, "max_history_sessions": -1, "max_profiles": 10,
+      "ai_insights_enabled": true, "vision_tier": "advanced",
+      "stripe_price_id_usd": "price_1T82jP87jcnM05LFYLuCGIv9",
+      "stripe_price_id_usd_annual": "price_1TD2H487jcnM05LFmPQiXmQA",
+      "sort_order": 2
+    },
+    {
+      "id": "unlimited", "name": "Premium",
+      "price_usd_cents": 1999, "price_usd_annual_cents": 19999, "price_bdt_cents": 0,
+      "credit_limit": 5000, "usage_limit_minutes": 1111, "max_rpm": 60,
+      "allowed_models": [
+        "openai/gpt-6-luna", "anthropic/claude-haiku-5.5", "deepseek/deepseek-v4.1-flash",
+        "z-ai/glm-5.3-flash", "deepseek/deepseek-v4-flash-0731", "anthropic/claude-sonnet-5.5"
+      ],
+      "max_languages": -1, "max_history_sessions": -1, "max_profiles": -1,
+      "ai_insights_enabled": true, "vision_tier": "advanced",
+      "stripe_price_id_usd": "price_1T82jR87jcnM05LFvwh96Cj8",
+      "stripe_price_id_usd_annual": "price_1TD2H587jcnM05LFZjtT6SvH",
+      "sort_order": 3
+    }
+  ],
+  "credit_packs": [
+    { "id": "boost", "name": "Boost", "credits": 250, "credits_bdt": 250, "price_usd_cents": 499, "price_bdt_cents": 0, "sort_order": 10 },
+    { "id": "plus", "name": "Plus", "credits": 550, "credits_bdt": 550, "price_usd_cents": 999, "price_bdt_cents": 0, "sort_order": 20 },
+    { "id": "power", "name": "Power", "credits": 1200, "credits_bdt": 1200, "price_usd_cents": 1999, "price_bdt_cents": 0, "sort_order": 30 }
+  ]
+}

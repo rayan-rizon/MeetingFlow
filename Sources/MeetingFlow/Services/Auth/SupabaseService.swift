@@ -1254,7 +1254,7 @@ public struct UsageSummaryRow: Codable {
     }
 }
 
-public struct PlanRow: Codable {
+public struct PlanRow: Codable, Sendable {
     public let id: String
     public let name: String
     public let price_usd_annual_cents: Int?
@@ -1358,13 +1358,7 @@ public struct PlanRow: Codable {
 
     /// Annual price in USD cents (exact Stripe price matching).
     public var annualPriceUsdCents: Int {
-        if let price_usd_annual_cents { return price_usd_annual_cents }
-        switch price_usd_cents {
-        case 999:  return 9999   // Starter: $99.99/yr
-        case 1499: return 14999  // Pro:     $149.99/yr
-        case 1999: return 19999  // Premium: $199.99/yr
-        default:   return Int(Double(price_usd_cents * 12) * 0.84)
-        }
+        price_usd_annual_cents ?? FallbackBillingCatalogue.shared.annualTotalUsdCents(fromMonthly: price_usd_cents)
     }
 }
 
@@ -1430,7 +1424,7 @@ public struct CreditPackBalanceRow: Codable {
     public let available_credits: Double
 }
 
-public struct CreditPackRow: Codable, Identifiable {
+public struct CreditPackRow: Codable, Identifiable, Sendable {
     public let id: String
     public let name: String
     public let credits: Int

@@ -56,8 +56,9 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     // model. Seeding the same rows macOS ships keeps both clients showing the
     // same entitlements offline.
     //
-    // The server row always wins when one arrives; these values must track the
-    // `plans` table and the macOS copy.
+    // The server row always wins when one arrives. The rows come from
+    // shared/crates/core/src/billing_catalogue.json; BillingConstantsParityTests
+    // on macOS fails if these drift from it.
 
     private static List<PlanRow> BuildFallbackPlans() =>
     [
@@ -66,7 +67,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             PriceUsdCents: 0, PriceBdtCents: 0,
             UsageLimitMinutes: 26, MaxRpm: 10,
             AllowedModels: [.. AppConfig.PlanAnswerModels],
-            MaxLanguages: 1, MaxHistorySessions: 3, SortOrder: 0,
+            MaxLanguages: 5, MaxHistorySessions: 3, SortOrder: 0,
             StripePriceIdUsd: null, StripePriceIdBdt: null,
             StripePriceIdUsdAnnual: null, StripePriceIdBdtAnnual: null,
             Features: null)
@@ -79,7 +80,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             PriceUsdCents: 999, PriceBdtCents: 0,
             UsageLimitMinutes: 222, MaxRpm: 20,
             AllowedModels: [.. AppConfig.PlanAnswerModels],
-            MaxLanguages: 3, MaxHistorySessions: 10, SortOrder: 1,
+            MaxLanguages: 20, MaxHistorySessions: 30, SortOrder: 1,
             StripePriceIdUsd: "price_1T82jO87jcnM05LFzQQPoEb7",
             StripePriceIdBdt: null,
             StripePriceIdUsdAnnual: "price_1TD2H487jcnM05LFP2HFYecK",
@@ -94,7 +95,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             PriceUsdCents: 1_499, PriceBdtCents: 0,
             UsageLimitMinutes: 555, MaxRpm: 40,
             AllowedModels: [.. AppConfig.PlanAnswerModels],
-            MaxLanguages: 10, MaxHistorySessions: 50, SortOrder: 2,
+            MaxLanguages: -1, MaxHistorySessions: -1, SortOrder: 2,
             StripePriceIdUsd: "price_1T82jP87jcnM05LFYLuCGIv9",
             StripePriceIdBdt: null,
             StripePriceIdUsdAnnual: "price_1TD2H487jcnM05LFmPQiXmQA",

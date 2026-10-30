@@ -5,7 +5,9 @@
  * `subscription_plans` table at request time and are merged over these entries.
  * Anything numeric written below is a fallback for when the table is
  * unreachable, and the ids must match the database exactly: the Premium tier's
- * row id is `unlimited`, not `premium`.
+ * row id is `unlimited`, not `premium`. The fallbacks mirror
+ * shared/crates/core/src/billing_catalogue.json; BillingConstantsParityTests
+ * fails if they drift.
  */
 
 /**
