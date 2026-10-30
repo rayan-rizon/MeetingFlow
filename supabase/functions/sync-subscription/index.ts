@@ -3,19 +3,13 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isOutboundRequestTimeout } from "../_shared/outbound-fetch.ts";
 import { subscriptionPeriod } from "../_shared/stripe-subscription.ts";
 import { bearerUser } from "../_shared/edge-auth.ts";
-import { JSON_HEADERS, jsonResponder } from "../_shared/http.ts";
+import { CORS_HEADERS, JSON_HEADERS, jsonResponder } from "../_shared/http.ts";
 import { stripeCallError, stripeClient } from "../_shared/stripe-client.ts";
 
 // ─── Environment ────────────────────────────────────────────
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const STRIPE_API_DEADLINE_MS = 10_000;
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
-};
 
 const stripeGet = stripeClient({ deadlineMs: STRIPE_API_DEADLINE_MS, failure: stripeCallError }).get;
 
@@ -47,10 +41,10 @@ async function planIdForPrice(supabase: any, priceId: string): Promise<string | 
 // It acts as a self-healing mechanism that bypasses webhook timing issues.
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders });
+    return new Response(null, { headers: CORS_HEADERS });
   }
   if (req.method !== "POST") {
-    return new Response("Method not allowed", { status: 405, headers: corsHeaders });
+    return new Response("Method not allowed", { status: 405, headers: CORS_HEADERS });
   }
 
   // 1. Authenticate user
@@ -72,7 +66,7 @@ Deno.serve(async (req: Request) => {
       JSON.stringify({ error: "Please wait a moment and try again.", retry_after_seconds: waitSeconds }),
       {
         status: 429,
-        headers: { ...corsHeaders, "Content-Type": "application/json", "Retry-After": String(waitSeconds) },
+        headers: { ...CORS_HEADERS, "Content-Type": "application/json", "Retry-After": String(waitSeconds) },
       },
     );
   }
@@ -116,7 +110,7 @@ Deno.serve(async (req: Request) => {
           plan_id: existingSub?.plan_id ?? "free",
           message: "No Stripe customer found for this user",
         }),
-        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        { status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } },
       );
     }
 
@@ -147,7 +141,7 @@ Deno.serve(async (req: Request) => {
           plan_id: existingSub?.plan_id ?? "free",
           message: "No active Stripe subscription found",
         }),
-        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        { status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } },
       );
     }
 
@@ -194,7 +188,7 @@ Deno.serve(async (req: Request) => {
         stripe_subscription_id: stripeSub.id,
         current_period_end: period.current_period_end,
       }),
-      { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      { status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } },
     );
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err);
@@ -202,7 +196,7 @@ Deno.serve(async (req: Request) => {
     const status = isOutboundRequestTimeout(err) ? 504 : 500;
     return new Response(
       JSON.stringify({ error: "Subscription sync failed" }),
-      { status, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      { status, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } },
     );
   }
 });

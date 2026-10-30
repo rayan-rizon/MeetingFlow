@@ -272,7 +272,6 @@ public actor AIProxyClient {
                     }
                     // P5: Auto-detect rate limit from API headers
                     self.extractRateLimitHeaders(httpResponse)
-                    await self.storeCachedContentIfPresent(httpResponse, systemInstruction: systemInstruction, model: resolvedModel)
 
                     let outcome = try await self.processSSEStream(
                         bytes: bytes, continuation: continuation,
@@ -542,7 +541,6 @@ public actor AIProxyClient {
             }
             updateProxyBackpressure(httpResponse)
             try validateHTTPResponse(httpResponse, body: data)
-            await storeCachedContentIfPresent(httpResponse, systemInstruction: systemInstruction, model: model)
 
             let parsed = try parseNonStreamingResponse(data)
             return AIGenerationResult(
@@ -581,7 +579,6 @@ public actor AIProxyClient {
                 }
                 updateProxyBackpressure(fallbackHTTP)
                 try validateHTTPResponse(fallbackHTTP, body: fallbackData)
-                await storeCachedContentIfPresent(fallbackHTTP, systemInstruction: systemInstruction, model: fallback)
 
                 let parsed = try parseNonStreamingResponse(fallbackData)
                 return AIGenerationResult(
@@ -866,45 +863,6 @@ public actor AIProxyClient {
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         return request
     }
-
-    private func storeCachedContentIfPresent(
-        _ response: HTTPURLResponse,
-        systemInstruction: String?,
-        model: AIModel
-    ) async {
-        guard let systemInstruction,
-              let cachedName = Self.cachedContentName(from: response),
-              !cachedName.isEmpty else {
-            return
-        }
-
-        let profileHash = await ProfileManager.shared.activeProfile.hashValue
-        await SystemPromptCache.shared.store(
-            name: cachedName,
-            for: systemInstruction,
-            profileHash: profileHash,
-            model: Self.requestCompatibleModel(for: model)
-        )
-    }
-
-    private nonisolated static func cachedContentName(from response: HTTPURLResponse) -> String? {
-        let headerNames = [
-            "x-cached-content",
-            "x-cached-content-name",
-            "x-system-prompt-cache"
-        ]
-
-        for name in headerNames {
-            if let value = response.value(forHTTPHeaderField: name)?
-                .trimmingCharacters(in: .whitespacesAndNewlines),
-               !value.isEmpty {
-                return value
-            }
-        }
-
-        return nil
-    }
-
 
     // MARK: - Rate Limit Auto-Detection
 

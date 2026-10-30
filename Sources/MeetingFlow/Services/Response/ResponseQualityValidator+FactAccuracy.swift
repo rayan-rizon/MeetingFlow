@@ -7,13 +7,15 @@ extension ResponseQualityValidator {
     public static func hasProfileFactConflict(
         responseText: String,
         question: String,
-        profile: UserProfile
+        profile: UserProfile,
+        meetingText: String = ""
     ) -> Bool {
-        MeetingFlowCore.hasProfileFactConflict(
+        MeetingFlowCore.hasProfileFactConflictInMeeting(
             responseText: responseText,
             question: question,
             resumeText: profile.resumeText,
-            extraContext: profile.extraContext
+            extraContext: profile.extraContext,
+            meetingText: meetingText
         )
     }
 }

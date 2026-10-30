@@ -15219,6 +15219,23 @@ public func hasProfileFactConflict(responseText: String, question: String, resum
 })
 }
 /**
+ * The same check, for an answer given in a meeting. `meeting_text` is what people
+ * said and showed there. A figure from it is not the user inventing a result,
+ * unless the question asks for their own result: then only the profile counts,
+ * so a speaker's wrong guess cannot vouch for it.
+ */
+public func hasProfileFactConflictInMeeting(responseText: String, question: String, resumeText: String, extraContext: String, meetingText: String) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_has_profile_fact_conflict_in_meeting(
+        FfiConverterString.lower(responseText),
+        FfiConverterString.lower(question),
+        FfiConverterString.lower(resumeText),
+        FfiConverterString.lower(extraContext),
+        FfiConverterString.lower(meetingText),$0
+    )
+})
+}
+/**
  * A client-call answer that opens with the speaker's own résumé instead of
  * the client's situation.
  */
@@ -16538,6 +16555,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_has_profile_fact_conflict() != 46790) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_has_profile_fact_conflict_in_meeting() != 35745) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_has_self_focused_client_call_opening() != 36434) {

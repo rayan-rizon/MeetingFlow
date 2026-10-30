@@ -158,6 +158,27 @@ pub fn has_profile_fact_conflict(
     resume_text: String,
     extra_context: String,
 ) -> bool {
+    has_profile_fact_conflict_in_meeting(
+        response_text,
+        question,
+        resume_text,
+        extra_context,
+        String::new(),
+    )
+}
+
+/// The same check, for an answer given in a meeting. `meeting_text` is what people
+/// said and showed there. A figure from it is not the user inventing a result,
+/// unless the question asks for their own result: then only the profile counts,
+/// so a speaker's wrong guess cannot vouch for it.
+#[uniffi::export]
+pub fn has_profile_fact_conflict_in_meeting(
+    response_text: String,
+    question: String,
+    resume_text: String,
+    extra_context: String,
+    meeting_text: String,
+) -> bool {
     let context = format!("{resume_text}\n{extra_context}");
     let context_percentages = values(&PERCENT, &context);
     let context_multipliers = values(&MULTIPLIER, &context);
@@ -175,8 +196,14 @@ pub fn has_profile_fact_conflict(
     };
     let response_percentages = values(&PERCENT, &judged_text);
     let response_multipliers = values(&MULTIPLIER, &judged_text);
-    if !response_percentages.is_subset(&context_percentages)
-        || !response_multipliers.is_subset(&context_multipliers)
+    let mut known_percentages = context_percentages.clone();
+    let mut known_multipliers = context_multipliers.clone();
+    if !asks_for_own_metric {
+        known_percentages.extend(values(&PERCENT, &meeting_text));
+        known_multipliers.extend(values(&MULTIPLIER, &meeting_text));
+    }
+    if !response_percentages.is_subset(&known_percentages)
+        || !response_multipliers.is_subset(&known_multipliers)
     {
         return true;
     }
@@ -190,6 +217,29 @@ pub fn has_profile_fact_conflict(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_figure_from_the_meeting_is_not_an_invented_claim() {
+        let meeting_conflict = |answer: &str, question: &str, meeting: &str| {
+            has_profile_fact_conflict_in_meeting(
+                answer.into(),
+                question.into(),
+                String::new(),
+                "A caching project reduced p95 latency by exactly 35%.".into(),
+                meeting.into(),
+            )
+        };
+        let slide = "Slide: churn was 3.1%.";
+
+        assert!(!meeting_conflict("We lost 3.1% of customers in Q3.", "And the churn there?", slide));
+        assert!(meeting_conflict("We lost 4.8% of customers in Q3.", "And the churn there?", slide));
+        // The speaker's figure does not vouch for the user's own result.
+        assert!(meeting_conflict(
+            "I reduced latency by 60%.",
+            "Did you get a 60% latency improvement?",
+            "Did you get a 60% latency improvement?",
+        ));
+    }
+
     fn conflict(answer: &str, question: &str, resume: &str, extra: &str) -> bool {
         has_profile_fact_conflict(answer.into(), question.into(), resume.into(), extra.into())
     }

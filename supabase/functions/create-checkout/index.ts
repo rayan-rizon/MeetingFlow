@@ -10,19 +10,13 @@ import {
   stripeIdempotencyKey,
 } from "./security.ts";
 import { bearerUser } from "../_shared/edge-auth.ts";
-import { isAllowedWebReturnUrl, JSON_HEADERS, jsonResponder } from "../_shared/http.ts";
+import { CORS_HEADERS, isAllowedWebReturnUrl, JSON_HEADERS, jsonResponder } from "../_shared/http.ts";
 import { stripeApiError, stripeClient } from "../_shared/stripe-client.ts";
 
 // ─── Environment ────────────────────────────────────────────
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const STRIPE_API_DEADLINE_MS = 15_000;
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
-};
 
 class StripeRequestError extends Error {
   constructor(message: string, readonly definitivelyRejected: boolean) { super(message); }
@@ -128,12 +122,12 @@ function isAllowedReturnUrl(value: string): boolean {
 // ─── Main Handler ───────────────────────────────────────────
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders });
+    return new Response(null, { headers: CORS_HEADERS });
   }
   if (req.method !== "POST") {
     return new Response("Method not allowed", {
       status: 405,
-      headers: corsHeaders,
+      headers: CORS_HEADERS,
     });
   }
 
@@ -162,7 +156,7 @@ Deno.serve(async (req: Request) => {
         JSON.stringify({ error: "Provide exactly one plan_id or pack_id" }),
         {
           status: 400,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
         },
       );
     }
@@ -172,7 +166,7 @@ Deno.serve(async (req: Request) => {
         JSON.stringify({ error: "Invalid checkout return URL" }),
         {
           status: 400,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
         },
       );
     }
@@ -191,7 +185,7 @@ Deno.serve(async (req: Request) => {
       if (canBuy !== true) {
         return new Response(
           JSON.stringify({ error: CREDIT_PACKS_NEED_PLAN, code: "subscription_required" }),
-          { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+          { status: 403, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } },
         );
       }
     }
@@ -257,7 +251,7 @@ Deno.serve(async (req: Request) => {
         }),
         {
           status: 404,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
         },
       );
     }
@@ -265,7 +259,7 @@ Deno.serve(async (req: Request) => {
     const publishedAmount = isAnnual && !isPack ? product.price_usd_annual_cents : product.price_usd_cents;
     if (expected_price_usd_cents !== undefined &&
         (!Number.isSafeInteger(expected_price_usd_cents) || expected_price_usd_cents !== publishedAmount)) {
-      return new Response(JSON.stringify({ error: "This price changed. Reload Billing before continuing." }), { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      return new Response(JSON.stringify({ error: "This price changed. Reload Billing before continuing." }), { status: 409, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
     }
 
     let stripePriceId = product[priceColumn as "stripe_price_id_usd" | "stripe_price_id_usd_annual"];
@@ -276,7 +270,7 @@ Deno.serve(async (req: Request) => {
         }),
         {
           status: 400,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
         },
       );
     }
@@ -295,7 +289,7 @@ Deno.serve(async (req: Request) => {
           }),
           {
             status: 400,
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
+            headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
           },
         );
       }
@@ -312,7 +306,7 @@ Deno.serve(async (req: Request) => {
       if (promoError || !candidate) {
         return new Response(JSON.stringify({ error: "Invalid promo code." }), {
           status: 400,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
         });
       }
 
@@ -339,7 +333,7 @@ Deno.serve(async (req: Request) => {
       if (invalidReason) {
         return new Response(JSON.stringify({ error: invalidReason }), {
           status: 400,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
         });
       }
 
@@ -354,7 +348,7 @@ Deno.serve(async (req: Request) => {
           JSON.stringify({ error: "You have already used this code." }),
           {
             status: 400,
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
+            headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
           },
         );
       }
@@ -382,7 +376,7 @@ Deno.serve(async (req: Request) => {
         }),
         {
           status: 503,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
         },
       );
     }
@@ -395,7 +389,7 @@ Deno.serve(async (req: Request) => {
         }),
         {
           status: 200,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
         },
       );
     }
@@ -411,7 +405,7 @@ Deno.serve(async (req: Request) => {
         {
           status: isRateLimited ? 429 : 409,
           headers: {
-            ...corsHeaders,
+            ...CORS_HEADERS,
             "Content-Type": "application/json",
             "Retry-After": String(admission?.retry_after_seconds ?? 30),
           },
@@ -547,7 +541,7 @@ Deno.serve(async (req: Request) => {
         !isPack && existingSub.stripe_subscription_id &&
         LIVE_SUBSCRIPTION_STATUSES.has(existingSub.status)
       ) {
-        if (promo) return new Response(JSON.stringify({ error: "Promo codes apply to new subscriptions only. Manage your existing subscription without a promo code." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        if (promo) return new Response(JSON.stringify({ error: "Promo codes apply to new subscriptions only. Manage your existing subscription without a promo code." }), { status: 400, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
         const currentSubscription = await stripeGet(`/subscriptions/${existingSub.stripe_subscription_id}`);
         const currentItem = currentSubscription.items?.data?.[0];
         const { data: currentIdentity } = await supabase.from("subscription_plan_prices").select("plan_id").eq("stripe_price_id", currentItem?.price?.id).maybeSingle();
@@ -560,7 +554,7 @@ Deno.serve(async (req: Request) => {
           // current paid tier stays in place until Stripe changes its price.
           const result = { id: `change_${requestId}`, url: changePageUrl(plan_id, isAnnual, false, userId) };
           await completeIntent(result);
-          return new Response(JSON.stringify({ url: result.url, session_id: result.id }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+          return new Response(JSON.stringify({ url: result.url, session_id: result.id }), { headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
         }
         const upgradeConfig = await meetingFlowPortalConfiguration(supabase, stripeGet, stripePost, "upgrade", stripePriceId!);
         if (!upgradeConfig) throw new Error("Plan change portal unavailable");
@@ -592,7 +586,7 @@ Deno.serve(async (req: Request) => {
           }),
           {
             status: 200,
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
+            headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
           },
         );
       }
@@ -656,7 +650,7 @@ Deno.serve(async (req: Request) => {
           }),
           {
             status: 503,
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
+            headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
           },
         );
       }
@@ -665,7 +659,7 @@ Deno.serve(async (req: Request) => {
           JSON.stringify({ error: "Promo code is no longer available." }),
           {
             status: 409,
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
+            headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
           },
         );
       }
@@ -767,7 +761,7 @@ Deno.serve(async (req: Request) => {
       }),
       {
         status: 200,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
       },
     );
   } catch (err) {
@@ -779,7 +773,7 @@ Deno.serve(async (req: Request) => {
       }),
       {
         status: isOutboundRequestTimeout(err) ? 504 : 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
       },
     );
   }

@@ -1,7 +1,6 @@
 import CryptoKit
 import Foundation
 import SQLite
-import NaturalLanguage
 import MeetingFlowCore   // Shared Rust core (UniFFI) — pure cache key/eviction logic
 
 // MARK: - ResponseCache
@@ -247,47 +246,9 @@ public actor ResponseCache {
     }
 
     /// Look up a cached response for the given (normalized) question key.
-    /// P2: Falls back to NLEmbedding semantic similarity if exact key match fails.
     public func get(key: String) async -> CacheEntry? {
         await ensureReady()
-        let start = Date()
-        let normalizedKey = normalizeCacheKey(key)
-
-        // L1: memory cache (exact match)
-        if let entry = memoryCache[normalizedKey] {
-            guard !entry.isExpired else {
-                evictFromMemory(normalizedKey)
-                return nil
-            }
-            let hit = recordHit(normalizedKey) ?? entry
-            let ms = Int(Date().timeIntervalSince(start) * 1000)
-            AppLogger.logCache(hit: true, keyHash: normalizedKey.hashValue, latencyMs: ms)
-            return hit
-        }
-
-        // L2: SQLite (exact match)
-        if let entry = fetchFromDatabase(normalizedKey) {
-            guard !entry.isExpired else {
-                deleteFromDatabase(normalizedKey)
-                return nil
-            }
-            insertToMemory(entry)
-            let ms = Int(Date().timeIntervalSince(start) * 1000)
-            AppLogger.logCache(hit: true, keyHash: normalizedKey.hashValue, latencyMs: ms)
-            return entry
-        }
-
-        // P2: Semantic similarity lookup (NLEmbedding)
-        if let entry = semanticLookup(key: key) {
-            guard !entry.isExpired else { return nil }
-            let ms = Int(Date().timeIntervalSince(start) * 1000)
-            AppLogger.cache.debug("ResponseCache: semantic HIT keyHash=\(normalizedKey.hashValue, privacy: .public) in \(ms, privacy: .public)ms")
-            return entry
-        }
-
-        let ms = Int(Date().timeIntervalSince(start) * 1000)
-        AppLogger.logCache(hit: false, keyHash: normalizedKey.hashValue, latencyMs: ms)
-        return nil
+        return exactLookup(scopedKey: normalizeCacheKey(key))
     }
 
     // MARK: - Write
@@ -452,56 +413,6 @@ public actor ResponseCache {
     private nonisolated static func sha256(_ text: String) -> String {
         let digest = SHA256.hash(data: Data(text.utf8))
         return digest.map { String(format: "%02x", $0) }.joined()
-    }
-
-    // MARK: - P2: Semantic Similarity Lookup
-
-    /// Minimum cosine distance for semantic match (0 = identical, 2 = opposite).
-    /// Lower threshold = more strict matching. 1.15 ≈ ~0.85 cosine similarity.
-    private static let semanticDistanceThreshold: Double = 1.15
-
-    /// Find a semantic match in the memory cache using NLEmbedding.
-    /// Only checks in-memory entries to keep lookup fast.
-    /// Detects language from the query text and uses the appropriate embedding.
-    private func semanticLookup(key: String) -> CacheEntry? {
-        // Extract question text and scope hash from the composite key
-        let keyParts = key.components(separatedBy: Self.scopeSeparator)
-        let queryQuestion = keyParts.first ?? key
-        let queryScopeHash = keyParts.count >= 4 ? keyParts[3] : ""
-
-        // Detect language from question text, fall back to English
-        let recognizer = NLLanguageRecognizer()
-        recognizer.processString(queryQuestion)
-        let detectedLang = recognizer.dominantLanguage ?? .english
-
-        guard let embedding = NLEmbedding.sentenceEmbedding(for: detectedLang)
-                ?? NLEmbedding.sentenceEmbedding(for: .english) else {
-            return nil
-        }
-
-        let queryText = queryQuestion.lowercased()
-        var bestMatch: (key: String, distance: Double)?
-
-        for cachedKey in memoryCache.keys {
-            // Only consider entries with matching profile scope hash
-            let cachedParts = cachedKey.components(separatedBy: Self.scopeSeparator)
-            let cachedScopeHash = cachedParts.count >= 4 ? cachedParts[3] : ""
-            guard cachedScopeHash == queryScopeHash else { continue }
-
-            let cachedQuestion = (cachedParts.first ?? cachedKey).lowercased()
-            let distance = embedding.distance(between: queryText, and: cachedQuestion)
-            if distance < Self.semanticDistanceThreshold {
-                if bestMatch == nil || distance < bestMatch!.distance {
-                    bestMatch = (key: cachedKey, distance: distance)
-                }
-            }
-        }
-
-        guard let match = bestMatch, let entry = memoryCache[match.key] else {
-            return nil
-        }
-
-        return recordHit(match.key) ?? entry
     }
 
     // MARK: - LRU Helpers

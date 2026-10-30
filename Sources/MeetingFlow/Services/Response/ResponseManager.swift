@@ -118,7 +118,7 @@ public final class ResponseManager: ObservableObject {
     private var latestInterviewerTurn: ConversationTurn?
     private var lastFailedTurn: ConversationTurn?
 
-    private struct StreamingGenerationRequest {
+    private struct AnswerGenerationRequest {
         let turn: ConversationTurn
         let responseId: UUID
         let start: Date
@@ -529,6 +529,7 @@ public final class ResponseManager: ObservableObject {
             try await performRegenerationAPIRequest(
                 lastTurn: lastTurn,
                 policy: policy,
+                profile: profile,
                 prompt: prompt,
                 systemInstruction: systemInstruction,
                 temperature: temperature,
@@ -543,6 +544,7 @@ public final class ResponseManager: ObservableObject {
     private func performRegenerationAPIRequest(
         lastTurn: ConversationTurn,
         policy: AdaptiveResponsePolicy,
+        profile: UserProfile,
         prompt: String,
         systemInstruction: String,
         temperature: Double,
@@ -559,22 +561,44 @@ public final class ResponseManager: ObservableObject {
         self.primaryRequestsThisSession += 1
         // Ask for a fresh take — naturally, not with meta-instructions
         let regeneratePrompt = prompt + "\n\n(Give a fresh response to this — approach it from a slightly different angle or emphasis while staying equally strong and genuine.)"
+        let regenerateTemperature = min(temperature + 0.08, 1.0)
         let generated = try await apiClient.generateResponseDetailed(
             prompt: regeneratePrompt,
             systemInstruction: systemInstruction,
             model: model,
-            temperature: min(temperature + 0.08, 1.0),
+            temperature: regenerateTemperature,
             maxOutputTokens: policy.maxOutputTokens
         )
-        let altText = generated.text
+        guard isActiveGeneration(responseId) else { return }
         let usage = generated.usage
+
+        guard let refined = await validateAndRefineAnswer(
+            ResponseOutputSanitizer.sanitize(generated.text),
+            request: AnswerGenerationRequest(
+                turn: lastTurn,
+                responseId: responseId,
+                start: start,
+                profile: profile,
+                policy: policy,
+                prompt: regeneratePrompt,
+                systemInstruction: systemInstruction,
+                model: model,
+                temperature: regenerateTemperature,
+                liveTokenBudget: policy.maxOutputTokens
+            )
+        ) else {
+            if isActiveGeneration(responseId) {
+                presentGenerationFailure(for: lastTurn, message: "The AI returned an incomplete answer. Try again.")
+            }
+            return
+        }
 
         let response = AIResponse(
             id: responseId,
-            text: altText,
+            text: refined.text,
             questionText: lastTurn.text,
             model: model,
-            confidence: 0.85,
+            confidence: refined.confidence,
             questionCategory: lastTurn.questionCategory,
             inputTokens: usage?.promptTokenCount ?? 0,
             outputTokens: usage?.candidatesTokenCount ?? 0,
@@ -1159,6 +1183,12 @@ public final class ResponseManager: ObservableObject {
         let temperature = Self.temperatureForMeetingType(profile.meetingType)
 
         do {
+            #if DEBUG
+            if debugFailNextStream {
+                debugFailNextStream = false
+                throw AppError.modelOverloaded
+            }
+            #endif
             try await executeStreamAPIRequest(
                 turn: turn,
                 responseId: responseId,
@@ -1190,7 +1220,7 @@ public final class ResponseManager: ObservableObject {
             policy: policy,
             category: turn.questionCategory
         )
-        let request = StreamingGenerationRequest(
+        let request = AnswerGenerationRequest(
             turn: turn,
             responseId: responseId,
             start: start,
@@ -1214,7 +1244,7 @@ public final class ResponseManager: ObservableObject {
 
     /// Attempts to process the live stream. Returns false if it should fall back to a template response.
     private func tryProcessLiveStream(
-        request: StreamingGenerationRequest,
+        request: AnswerGenerationRequest,
         turn: ConversationTurn,
         responseId: UUID,
         start: Date
@@ -1235,7 +1265,7 @@ public final class ResponseManager: ObservableObject {
         }
 
         let metrics = await consumeStreamUsageMetrics(streamState: streamState, request: request)
-        guard let processed = await validateAndRefineStreamResponse(
+        guard let processed = await validateAndRefineAnswer(
             streamState.fullText,
             request: request,
             streamTimedOut: streamState.streamTimedOut
@@ -1284,7 +1314,7 @@ public final class ResponseManager: ObservableObject {
     }
 
     private func openModelStream(
-        request: StreamingGenerationRequest
+        request: AnswerGenerationRequest
     ) async -> AsyncThrowingStream<AIStreamEvent, Error> {
         primaryRequestsThisSession += 1
         return await apiClient.streamResponseEvents(
@@ -1300,7 +1330,7 @@ public final class ResponseManager: ObservableObject {
 
     private func consumeInitialStreamState(
         from stream: AsyncThrowingStream<AIStreamEvent, Error>,
-        request: StreamingGenerationRequest
+        request: AnswerGenerationRequest
     ) async throws -> StreamTextState {
         let consumedStream = try await ResponseStreamConsumer(
             responseId: request.responseId,
@@ -1331,7 +1361,7 @@ public final class ResponseManager: ObservableObject {
 
     private func recoverStreamStateOrFallback(
         _ streamState: StreamTextState,
-        request: StreamingGenerationRequest
+        request: AnswerGenerationRequest
     ) async throws -> StreamTextState? {
         switch try await recoverStreamTextIfNeeded(streamState, request: request) {
         case .ready(let state):
@@ -1343,7 +1373,7 @@ public final class ResponseManager: ObservableObject {
 
     private func consumeStreamUsageMetrics(
         streamState: StreamTextState,
-        request: StreamingGenerationRequest
+        request: AnswerGenerationRequest
     ) async -> StreamUsageMetrics {
         // Read from the stream that produced this answer, not from a shared slot
         // on the client. Prefetch, alternatives and vision run concurrently with
@@ -1379,7 +1409,7 @@ public final class ResponseManager: ObservableObject {
         _ processed: ResponsePostProcessingResult,
         streamState: StreamTextState,
         metrics: StreamUsageMetrics,
-        request: StreamingGenerationRequest
+        request: AnswerGenerationRequest
     ) async {
         guard let sanitizedText = finalizedResponseText(
             for: request.turn,
@@ -1429,7 +1459,7 @@ public final class ResponseManager: ObservableObject {
 
     private func recoverStreamTextIfNeeded(
         _ initialState: StreamTextState,
-        request: StreamingGenerationRequest
+        request: AnswerGenerationRequest
     ) async throws -> StreamRecoveryOutcome {
         guard let timedOutState = try await recoverTimedOutStreamState(initialState, request: request),
               let degenerateState = await recoverDegenerateStreamState(timedOutState, request: request),
@@ -1443,7 +1473,7 @@ public final class ResponseManager: ObservableObject {
 
     private func recoverTimedOutStreamState(
         _ initialState: StreamTextState,
-        request: StreamingGenerationRequest
+        request: AnswerGenerationRequest
     ) async throws -> StreamTextState? {
         guard initialState.streamTimedOut else { return initialState }
 
@@ -1465,7 +1495,7 @@ public final class ResponseManager: ObservableObject {
 
     private func recoverDegenerateStreamState(
         _ initialState: StreamTextState,
-        request: StreamingGenerationRequest
+        request: AnswerGenerationRequest
     ) async -> StreamTextState? {
         guard initialState.streamDegenerate else { return initialState }
 
@@ -1479,7 +1509,7 @@ public final class ResponseManager: ObservableObject {
 
     private func recoverUncleanCompletedStreamState(
         _ initialState: StreamTextState,
-        request: StreamingGenerationRequest
+        request: AnswerGenerationRequest
     ) async throws -> StreamTextState? {
         guard shouldRecoverUncleanCompletedStream(initialState) else { return initialState }
 
@@ -1505,7 +1535,7 @@ public final class ResponseManager: ObservableObject {
 
     private func recoverCutOffStreamState(
         _ initialState: StreamTextState,
-        request: StreamingGenerationRequest
+        request: AnswerGenerationRequest
     ) async throws -> StreamTextState? {
         guard ResponseQualityValidator.isLikelyCutOff(
             initialState.fullText,
@@ -1542,7 +1572,7 @@ public final class ResponseManager: ObservableObject {
         )
     }
 
-    private func recoverCutOffStream(request: StreamingGenerationRequest) async throws -> String? {
+    private func recoverCutOffStream(request: AnswerGenerationRequest) async throws -> String? {
         let recoveryTokens = ResponseStreamingBudget.recoveryTokenBudget(
             model: request.model,
             liveTokenBudget: request.liveTokenBudget,
@@ -1577,7 +1607,7 @@ public final class ResponseManager: ObservableObject {
 
     private func recoverDegenerateStream(
         _ initialState: StreamTextState,
-        request: StreamingGenerationRequest
+        request: AnswerGenerationRequest
     ) async -> StreamRecoveryOutcome {
         var state = initialState
         state.fullText = ResponseTextProcessor.truncateToLastCompleteSentence(ResponseText(state.fullText))
@@ -1609,12 +1639,18 @@ public final class ResponseManager: ObservableObject {
         return .ready(state)
     }
 
-    private func validateAndRefineStreamResponse(
+    private func validateAndRefineAnswer(
         _ rawText: String,
-        request: StreamingGenerationRequest,
-        streamTimedOut: Bool
+        request: AnswerGenerationRequest,
+        streamTimedOut: Bool = false
     ) async -> ResponsePostProcessingResult? {
         var fullText = rawText
+        #if DEBUG
+        if let forced = debugForcedAnswer {
+            debugForcedAnswer = nil
+            fullText = forced
+        }
+        #endif
         let baseConfidence: Float = streamTimedOut ? 0.70 : 0.85
         var quality = ResponseQualityValidator.validate(
             fullText,
@@ -1654,7 +1690,7 @@ public final class ResponseManager: ObservableObject {
     }
 
     private func qualityRetry(
-        request: StreamingGenerationRequest,
+        request: AnswerGenerationRequest,
         flags: QualityRetryFlags
     ) async -> String? {
         await qualityRetry(
@@ -1864,10 +1900,23 @@ public final class ResponseManager: ObservableObject {
         let policy = Self.responsePolicy(for: turn, profile: profile)
         let prompt = context.buildPrompt(for: turn, policy: policy)
         let systemInstruction = context.buildSystemInstruction()
+        let temperature = Self.temperatureForMeetingType(profile.meetingType)
         let maxOutputTokens = ResponseStreamingBudget.liveTokenBudget(
             for: model,
             policy: policy,
             category: turn.questionCategory
+        )
+        let request = AnswerGenerationRequest(
+            turn: turn,
+            responseId: responseId,
+            start: start,
+            profile: profile,
+            policy: policy,
+            prompt: prompt,
+            systemInstruction: systemInstruction,
+            model: model,
+            temperature: temperature,
+            liveTokenBudget: maxOutputTokens
         )
 
         for attempt in 0..<ResponseTransientRecoveryPolicy.nonStreamingRecoveryAttempts {
@@ -1877,21 +1926,24 @@ public final class ResponseManager: ObservableObject {
                     prompt: prompt,
                     systemInstruction: systemInstruction,
                     model: model,
-                    temperature: Self.temperatureForMeetingType(profile.meetingType),
+                    temperature: temperature,
                     maxOutputTokens: maxOutputTokens
                 )
                 guard isActiveGeneration(responseId) else { return false }
-                let text = ResponseOutputSanitizer.sanitize(generated.text)
 
                 let usage = generated.usage
                 inputTokensThisSession += usage?.promptTokenCount ?? 0
                 outputTokensThisSession += usage?.candidatesTokenCount ?? 0
+                guard let refined = await validateAndRefineAnswer(
+                    ResponseOutputSanitizer.sanitize(generated.text),
+                    request: request
+                ) else { return false }
                 let response = AIResponse(
                     id: responseId,
-                    text: text,
+                    text: refined.text,
                     questionText: turn.text,
                     model: model,
-                    confidence: 0.82,
+                    confidence: refined.confidence,
                     questionCategory: turn.questionCategory,
                     inputTokens: usage?.promptTokenCount ?? 0,
                     outputTokens: usage?.candidatesTokenCount ?? 0,
@@ -2293,7 +2345,8 @@ public final class ResponseManager: ObservableObject {
                 self.outputTokensThisSession += outputTokens
 
                 if checksProfileFacts,
-                   ResponseQualityValidator.hasProfileFactConflict(responseText: text, question: lastTurn.text, profile: profile) {
+                   ResponseQualityValidator.hasProfileFactConflict(responseText: text, question: lastTurn.text, profile: profile,
+                                                                   meetingText: context.humanGroundingContext) {
                     throw AppError.apiResponseMalformed
                 }
 
@@ -2529,6 +2582,10 @@ public final class ResponseManager: ObservableObject {
     }
 
     #if DEBUG
+    /// `meetingflow://debug/fail-stream`, `/force-answer`.
+    var debugFailNextStream = false
+    var debugForcedAnswer: String?
+
     /// `meetingflow://debug/simulate-failure`: a failed answer with the given
     /// banner text, as the real failure path leaves it (no answer, Retry).
     func debugPresentFailure(_ message: String) {

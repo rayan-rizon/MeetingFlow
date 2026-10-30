@@ -200,7 +200,6 @@ public struct DataPrivacySettingsView: View {
 
     private static func wipeLocalData() async {
         await ResponseCache.shared.wipeAllData()
-        await SystemPromptCache.shared.invalidate()
         await DeadLetterQueue.shared.clearAll()
         await MainActor.run {
             SessionStore.shared.wipeAllData()

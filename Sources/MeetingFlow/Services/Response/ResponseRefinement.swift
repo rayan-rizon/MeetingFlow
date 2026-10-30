@@ -98,7 +98,8 @@ struct ResponseRefinement {
         ResponseQualityValidator.hasProfileFactConflict(
             responseText: text,
             question: turn.text,
-            profile: profile
+            profile: profile,
+            meetingText: ConversationContextManager.shared.humanGroundingContext
         )
     }
 }

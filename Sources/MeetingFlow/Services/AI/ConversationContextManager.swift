@@ -237,10 +237,18 @@ public final class ConversationContextManager: ObservableObject {
     /// transcript, rolled-up summary and shared screen. Used to check that
     /// figures in an answer were actually mentioned; deliberately excludes the
     /// prompt scaffolding, whose own numbers are instructions, not meeting facts.
-    public var groundingContext: String {
+    public var groundingContext: String { groundingText(from: history) }
+
+    /// What people said and showed, without our own answers: a figure an answer
+    /// got wrong must not vouch for itself in the next one.
+    public var humanGroundingContext: String {
+        groundingText(from: history.filter { $0.speaker != .ai })
+    }
+
+    private func groundingText(from turns: [ConversationTurn]) -> String {
         var parts: [String] = []
         if let historicalSummary, !historicalSummary.isEmpty { parts.append(historicalSummary) }
-        parts.append(contentsOf: history.map(\.text))
+        parts.append(contentsOf: turns.map(\.text))
         if !screenContext.isEmpty { parts.append(screenContext) }
         // Figures quoted from the user's reference documents are grounded too.
         parts.append(contentsOf: ReferenceDocumentStore.shared.documents.map(\.text))

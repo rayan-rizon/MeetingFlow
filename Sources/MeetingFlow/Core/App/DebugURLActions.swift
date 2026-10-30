@@ -36,6 +36,10 @@ struct DebugURLActions {
             "/search": debugSearch,
             "/toggle": debugToggle,
             "/ask": debugAsk,
+            "/regenerate": debugRegenerate,
+            "/fail-stream": debugFailStream,
+            "/force-answer": debugForceAnswer,
+            "/screen": debugScreen,
             "/profile": debugProfile,
             "/pin": debugPin,
             "/route": debugRoute,
@@ -298,6 +302,30 @@ struct DebugURLActions {
         )))
     }
 
+    private func debugRegenerate(_ request: DebugURLRequest) {
+        // Same as the Regenerate button.
+        ResponseManager.shared.regenerateLastResponse()
+    }
+
+    private func debugFailStream(_ request: DebugURLRequest) {
+        // The next answer's stream fails as an overloaded provider does, so it
+        // goes through the non-streaming fallback.
+        ResponseManager.shared.debugFailNextStream = true
+    }
+
+    private func debugForceAnswer(_ request: DebugURLRequest) {
+        // The next generated answer is replaced before refinement sees it. A
+        // retry still goes to the model.
+        ResponseManager.shared.debugForcedAnswer = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "text" })?.value
+    }
+
+    private func debugScreen(_ request: DebugURLRequest) {
+        // `?text=`: the screen context a capture would leave behind.
+        ConversationContextManager.shared.screenContext = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "text" })?.value ?? ""
+    }
+
     private func debugProfile(_ request: DebugURLRequest) {
         let url = request.url
         // `?mode=empty` runs with factory settings (optionally `&extra=<notes>`
@@ -314,6 +342,9 @@ struct DebugURLActions {
             if let lang = items.first(where: { $0.name == "lang" })?.value { profile.interviewLanguage = lang }
             // `&company=…&jd=…&name=…`: the vocabulary and name-aware routing inputs.
             if let company = items.first(where: { $0.name == "company" })?.value { profile.companyName = company }
+            // `&meeting=<MeetingType raw value>`.
+            if let meeting = items.first(where: { $0.name == "meeting" })?.value,
+               let type = MeetingType(rawValue: meeting) { profile.meetingType = type }
             if let jd = items.first(where: { $0.name == "jd" })?.value { profile.jobDescription = jd }
             manager.debugOverrideActiveProfile(profile)
         }

@@ -8,7 +8,7 @@ struct ResponseDeliveryNormalizationContext {
 }
 
 enum ResponseDeliveryNormalizer {
-    static func normalizedResponse(for context: ResponseDeliveryNormalizationContext) -> AIResponse {
+    @MainActor static func normalizedResponse(for context: ResponseDeliveryNormalizationContext) -> AIResponse {
         guard let request = ResponseDeliveryRequest(response: context.response, originalTurn: context.turn) else {
             return context.response
         }
@@ -28,7 +28,7 @@ enum ResponseDeliveryNormalizer {
             policy: policy
         ))
 
-        if shouldUseFallback(text: text, request: request, policy: policy, outputLanguage: context.profile.interviewLanguage) {
+        if !ResponseManager.isUsableFinalResponse(text, turn: request.turn, profile: context.profile, policy: policy) {
             // The delivery layer cannot verify a replacement answer. Preserve the
             // provider result for the caller's explicit validation/error path
             // rather than silently swapping in invented prose.
@@ -37,33 +37,6 @@ enum ResponseDeliveryNormalizer {
 
         guard text != context.response.text else { return context.response }
         return context.response.replacingText(text, minimumConfidence: 0.62)
-    }
-
-    private static func shouldUseFallback(
-        text: String,
-        request: ResponseDeliveryRequest,
-        policy: AdaptiveResponsePolicy,
-        outputLanguage: String
-    ) -> Bool {
-        let quality = ResponseQualityValidator.validate(
-            text,
-            question: request.question,
-            policy: policy,
-            expectedLanguage: request.turn.expectedAnswerLanguage(outputLanguage: outputLanguage)
-        )
-
-        return ResponseTextProcessor.isInvalidGeneratedOutput(ResponseText(text)) ||
-            ResponseManager.needsMoreResponseDepth(text, policy: policy) ||
-            ResponseQualityValidator.isLikelyCutOff(
-                text,
-                minimumWordsForSignal: max(4, policy.minWords / 3)
-            ) ||
-            quality.requiresReplacement ||
-            ResponseQualityValidator.isLikelyGenericOffTopic(
-                text,
-                question: request.question,
-                expectedLanguage: request.turn.expectedAnswerLanguage(outputLanguage: outputLanguage)
-            )
     }
 }
 

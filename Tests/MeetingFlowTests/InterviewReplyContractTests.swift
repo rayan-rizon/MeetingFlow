@@ -27,6 +27,20 @@ final class InterviewReplyContractTests: XCTestCase {
         }
     }
 
+    func testEveryDeliverySourceIsHeldToTheCoreVerdict() {
+        let turn = ConversationTurn(speaker: .interviewer, text: "How would your team handle our migration?",
+            confidence: 0.95, questionCategory: .technical, utteranceIntent: .question)
+        let profile = UserProfile(meetingType: .clientCall, length: .concise)
+        let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: profile)
+        // Deep enough for the depth budget, too thin for a client's question.
+        let text = "We would move your data in small batches overnight, check each batch against the source, and keep the old system running."
+        let refinement = ResponseRefinement(turn: turn, profile: profile, policy: policy)
+
+        XCTAssertFalse(ResponseManager.needsMoreResponseDepth(text, policy: policy))
+        XCTAssertNil(refinement.deliverableText(text))
+        XCTAssertFalse(ResponseManager.isUsableFinalResponse(text, turn: turn, profile: profile, policy: policy))
+    }
+
     func testDeliveryUsesTheRoutedIntentInsteadOfInferringItFromTheCategory() {
         let turn = ConversationTurn(speaker: .interviewer, text: "Can you hear me?",
             confidence: 0.95, questionCategory: .technical, utteranceIntent: .checkIn)

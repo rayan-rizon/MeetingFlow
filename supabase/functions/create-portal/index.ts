@@ -8,19 +8,13 @@ import {
 import { changePageUrl } from "../_shared/subscription-changes.ts";
 import { ensureWinbackCoupon, winbackEligibility } from "../_shared/stripe-winback.ts";
 import { bearerUser } from "../_shared/edge-auth.ts";
-import { isAllowedWebReturnUrl, JSON_HEADERS, jsonResponder } from "../_shared/http.ts";
+import { CORS_HEADERS, isAllowedWebReturnUrl, JSON_HEADERS, jsonResponder } from "../_shared/http.ts";
 import { stripeClient } from "../_shared/stripe-client.ts";
 
 // ─── Environment ────────────────────────────────────────────
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const STRIPE_API_DEADLINE_MS = 15_000;
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
-};
 
 const stripe = stripeClient({ deadlineMs: STRIPE_API_DEADLINE_MS });
 const stripeGet = stripe.get;
@@ -97,10 +91,10 @@ function isAllowedReturnUrl(value: string): boolean {
 // ─── Main Handler ───────────────────────────────────────────
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders });
+    return new Response(null, { headers: CORS_HEADERS });
   }
   if (req.method !== "POST") {
-    return new Response("Method not allowed", { status: 405, headers: corsHeaders });
+    return new Response("Method not allowed", { status: 405, headers: CORS_HEADERS });
   }
 
   try {
@@ -114,7 +108,7 @@ Deno.serve(async (req: Request) => {
     if (!isAllowedReturnUrl(return_url)) {
       return new Response(JSON.stringify({ error: "Invalid portal return URL" }), {
         status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
       });
     }
 
@@ -134,7 +128,7 @@ Deno.serve(async (req: Request) => {
         JSON.stringify({ error: "Please wait a moment and try again.", retry_after_seconds: waitSeconds }),
         {
           status: 429,
-          headers: { ...corsHeaders, "Content-Type": "application/json", "Retry-After": String(waitSeconds) },
+          headers: { ...CORS_HEADERS, "Content-Type": "application/json", "Retry-After": String(waitSeconds) },
         },
       );
     }
@@ -152,7 +146,7 @@ Deno.serve(async (req: Request) => {
         }),
         {
           status: 404,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
         },
       );
     }
@@ -163,7 +157,7 @@ Deno.serve(async (req: Request) => {
       if (!existingSub.stripe_subscription_id) {
         return new Response(
           JSON.stringify({ error: "There is no active subscription to cancel." }),
-          { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+          { status: 404, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } },
         );
       }
       const cancelParams = await cancellationSessionParams(
@@ -175,10 +169,10 @@ Deno.serve(async (req: Request) => {
       if ("error" in cancelParams) {
         return new Response(JSON.stringify({ error: cancelParams.error }), {
           status: Number(cancelParams.status),
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
         });
       }
-      if (cancelParams.__change_url) return new Response(JSON.stringify({ url: cancelParams.__change_url }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      if (cancelParams.__change_url) return new Response(JSON.stringify({ url: cancelParams.__change_url }), { headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
       sessionParams = cancelParams;
     } else {
       sessionParams = await portalConfigurationParam(supabase);
@@ -195,7 +189,7 @@ Deno.serve(async (req: Request) => {
     // 5. Return portal URL
     return new Response(JSON.stringify({ url: portalSession.url }), {
       status: 200,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
     });
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err);
@@ -206,7 +200,7 @@ Deno.serve(async (req: Request) => {
       }),
       {
         status: isOutboundRequestTimeout(err) ? 504 : 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
       },
     );
   }

@@ -23,7 +23,7 @@ struct ResponseQualityRetryCoordinator {
     func retry(_ request: ResponseQualityRetryRequest) async -> String? {
         do {
             AppLogger.ai.info(
-                "Issuing quality retry request relevance=\(request.forceRelevance, privacy: .public) plainLanguage=\(request.forcePlainLanguage, privacy: .public) textCleanup=\(request.forceTextCleanup, privacy: .public)"
+                "Issuing quality retry request relevance=\(request.forceRelevance, privacy: .public) plainLanguage=\(request.forcePlainLanguage, privacy: .public) textCleanup=\(request.forceTextCleanup, privacy: .public) factAccuracy=\(request.forceFactAccuracy, privacy: .public)"
             )
             onRequestStarted()
 

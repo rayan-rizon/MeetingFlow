@@ -27,6 +27,20 @@ final class ResponseRefinementTests: XCTestCase {
         )
     }
 
+    func testAFigureOnTheSharedScreenIsNotTreatedAsAnInventedClaim() {
+        let context = ConversationContextManager.shared
+        let saved = context.screenContext
+        defer { context.screenContext = saved }
+        context.screenContext = "Slide: churn was 3.1%."
+        var profile = UserProfile()
+        profile.extraContext = factContext
+        let answer = "We lost 3.1% of our customers in the quarter, so that is the number I would watch next."
+
+        XCTAssertEqual(refinement(question: "And the churn there?", profile: profile).deliverableText(answer), answer)
+        context.screenContext = ""
+        XCTAssertNil(refinement(question: "And the churn there?", profile: profile).deliverableText(answer))
+    }
+
     private func quality(
         of text: String,
         in refinement: ResponseRefinement,

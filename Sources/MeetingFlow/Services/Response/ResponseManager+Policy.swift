@@ -95,16 +95,10 @@ extension ResponseManager {
         policy: AdaptiveResponsePolicy,
         allowsBriefAnswer: Bool = false
     ) -> Bool {
-        guard !ResponseTextProcessor.isInvalidGeneratedOutput(ResponseText(text)),
-              allowsBriefAnswer || !needsMoreResponseDepth(text, policy: policy),
-              !ResponseQualityValidator.isLikelyCutOff(text,
-                minimumWordsForSignal: max(4, policy.minWords / 3)),
-              !ResponseQualityValidator.hasProfileFactConflict(
-                responseText: text, question: turn.text, profile: profile) else { return false }
-        let quality = ResponseQualityValidator.validate(text, question: turn.text,
-            policy: policy, expectedLanguage: turn.expectedAnswerLanguage)
-        return !quality.requiresReplacement && !ResponseQualityValidator.isLikelyGenericOffTopic(
-            text, question: turn.text, expectedLanguage: turn.expectedAnswerLanguage)
+        // The core's verdict is the one definition. Asking for depth here as well
+        // is what gives a complete one-liner its retry before it is accepted.
+        (allowsBriefAnswer || !needsMoreResponseDepth(text, policy: policy)) &&
+            ResponseRefinement(turn: turn, profile: profile, policy: policy).deliverableText(text) != nil
     }
 
     nonisolated static func isUsableFocusedResponse(_ text: String) -> Bool {
