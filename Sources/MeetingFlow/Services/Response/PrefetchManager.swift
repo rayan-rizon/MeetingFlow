@@ -34,7 +34,7 @@ public actor PrefetchManager {
 
     // MARK: - Singleton
 
-    public static let shared = PrefetchManager()
+    public static let shared = PrefetchManager(transport: LiveAnswerTransport())
 
     // MARK: - State
 
@@ -54,11 +54,13 @@ public actor PrefetchManager {
 
     private let predictor = FollowUpPredictor.shared
     private let cache = ResponseCache.shared
-    private let apiClient = AIProxyClient.shared
+    private let transport: any AnswerTransport
 
     // MARK: - Init
 
-    private init() {}
+    init(transport: any AnswerTransport) {
+        self.transport = transport
+    }
 
     // MARK: - Public API
 
@@ -276,14 +278,14 @@ public actor PrefetchManager {
                 maxResults: UInt32(AppConfig.prefetchMaxConcurrent)
             )
 
-            let response = try await apiClient.generateResponse(
+            let response = try await transport.generate(
                 prompt: prompt,
                 systemInstruction: MeetingFlowCore.followUpGenerationSystemInstruction(profile: profile.toRust()),
                 model: AppConfig.followUpGenerationModel,
                 temperature: 0.2,
                 maxOutputTokens: AppConfig.followUpGenerationMaxOutputTokens,
                 priority: .background
-            )
+            ).text
 
             try Task.checkCancellation()
 
@@ -351,14 +353,14 @@ public actor PrefetchManager {
             maxResults: UInt32(maxResults)
         )
 
-        let response = try await apiClient.generateResponse(
+        let response = try await transport.generate(
             prompt: prompt,
             systemInstruction: MeetingFlowCore.followUpGenerationSystemInstruction(profile: profile.toRust()),
             model: AppConfig.followUpGenerationModel,
             temperature: 0.2,
             maxOutputTokens: AppConfig.followUpGenerationMaxOutputTokens,
             priority: .background
-        )
+        ).text
 
         let generated = MeetingFlowCore.parseGeneratedSilenceSuggestions(response: response)
             .map { $0.toSwift() }

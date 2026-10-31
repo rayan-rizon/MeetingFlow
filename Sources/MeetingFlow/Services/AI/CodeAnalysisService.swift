@@ -161,8 +161,11 @@ enum CaptureBilling {
 @MainActor
 public final class CodeAnalysisService: ObservableObject {
 
-    public static let shared = CodeAnalysisService()
-    private init() {}
+    public static let shared = CodeAnalysisService(transport: LiveAnswerTransport())
+
+    init(transport: any AnswerTransport) {
+        self.transport = transport
+    }
 
     public enum CaptureRequestError: LocalizedError {
         case blocked(String)
@@ -176,7 +179,7 @@ public final class CodeAnalysisService: ObservableObject {
         }
     }
 
-    private let apiClient = AIProxyClient.shared
+    private let transport: any AnswerTransport
 
     /// What the model has read off screens this session.
     ///
@@ -215,10 +218,10 @@ public final class CodeAnalysisService: ObservableObject {
         let metered = SubscriptionService.shared.beginMeteredAIRequest()
         defer { SubscriptionService.shared.finishMeteredAIRequest(metered) }
 
-        let response = try await apiClient.generateVisionResponse(
+        let response = try await transport.generateWithImage(
             prompt: MeetingFlowCore.buildScreenInsightPromptFor(imageCount: UInt32(max(1, imageCount))),
             imageBase64: imageBase64,
-            mimeType: "image/jpeg",
+            systemInstruction: nil,
             temperature: 0.1,
             maxOutputTokens: Self.visionMaxOutputTokens
         )
@@ -322,18 +325,21 @@ public final class CodeAnalysisService: ObservableObject {
         // Code solutions follow the user's pick: Claude Sonnet is the model
         // Premium users choose for exactly this.
         let model = SubscriptionService.shared.selectedAnswerModel
-        let stream = await apiClient.streamResponse(
+        let stream = await transport.stream(
             prompt: prompt,
             systemInstruction: system,
             model: model,
             temperature: 0.2,
             maxOutputTokens: maxOutputTokens,
+            topP: nil,
+            topK: nil,
             useAdaptiveModel: false
         )
         var text = ""
         var lastFlush = Date.distantPast
-        for try await token in stream {
+        for try await event in stream {
             try Task.checkCancellation()
+            guard case .token(let token) = event else { continue }
             text += token
             if Date().timeIntervalSince(lastFlush) >= 0.08 {
                 lastFlush = Date()

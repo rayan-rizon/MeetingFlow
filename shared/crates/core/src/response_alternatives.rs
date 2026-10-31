@@ -20,7 +20,7 @@ pub fn parse_response_alternatives(response: String, minimum_length: u32) -> Vec
         }
         let is_duplicate = validated
             .iter()
-            .any(|existing| overlap_ratio(existing, &alternative) > 0.90);
+            .any(|existing| is_near_duplicate(existing, &alternative));
         if !is_duplicate {
             validated.push(alternative);
         }
@@ -105,6 +105,33 @@ fn flush_answer(answer: &mut String, results: &mut Vec<String>) {
     answer.clear();
 }
 
+/// Words two answers share, relative to all the words either uses.
+const WORD_SIMILARITY_LIMIT: f64 = 0.85;
+const OVERLAP_LIMIT: f64 = 0.90;
+
+/// Two answers are the same answer when they share their ends (a trailing "!") or
+/// nearly all of their words (a phrase reworded in the middle).
+fn is_near_duplicate(first: &str, second: &str) -> bool {
+    overlap_ratio(first, second) > OVERLAP_LIMIT || word_similarity(first, second) > WORD_SIMILARITY_LIMIT
+}
+
+fn word_set(text: &str) -> std::collections::HashSet<String> {
+    text.split(|c: char| !c.is_alphanumeric() && c != '\'')
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+/// Jaccard similarity of the two answers' distinct words.
+fn word_similarity(first: &str, second: &str) -> f64 {
+    let (a, b) = (word_set(first), word_set(second));
+    let union = a.union(&b).count();
+    if union == 0 {
+        return 0.0;
+    }
+    a.intersection(&b).count() as f64 / union as f64
+}
+
 /// Prefix+suffix overlap relative to the longer string (Swift parity).
 fn overlap_ratio(first: &str, second: &str) -> f64 {
     let first_chars: Vec<char> = first.chars().collect();
@@ -163,6 +190,27 @@ mod tests {
         let response = format!("{base}\n---\n{base}!");
         let alternatives = parse_response_alternatives(response, 0);
         assert_eq!(alternatives.len(), 1);
+    }
+
+    #[test]
+    fn a_copy_reworded_in_the_middle_is_a_duplicate() {
+        // Prefix+suffix overlap only sees edits at the ends; two changed phrases in the
+        // middle of a long answer left a copy that was "different" by that measure.
+        let base = "When a deploy starts failing health checks, my first move is to stop the rollout immediately so that no more machines receive the bad version. I would then roll back the failed batch to the last known good version, because restoring service matters more than finding the cause while errors are served. Afterwards I would write a short blameless review covering what failed and how we noticed.";
+        let reworded = base
+            .replace("stop the rollout immediately", "pause the rollout straight away")
+            .replace("Afterwards I would write", "Later I would write");
+        assert_ne!(base, reworded);
+        let alternatives = parse_response_alternatives(format!("{base}\n---\n{reworded}"), 0);
+        assert_eq!(alternatives.len(), 1);
+    }
+
+    #[test]
+    fn a_different_angle_on_the_same_topic_is_kept() {
+        let first = "When a deploy starts failing health checks, my first move is to stop the rollout so that no more machines receive the bad version, then roll back the failed batch and tell the team what I see in the on-call channel.";
+        let second = "I try to make this situation boring before it happens, so the pipeline pauses itself, shifts no more traffic and returns to the previous release without waiting for anyone to notice a red dashboard.";
+        let alternatives = parse_response_alternatives(format!("{first}\n---\n{second}"), 0);
+        assert_eq!(alternatives.len(), 2);
     }
 
     #[test]

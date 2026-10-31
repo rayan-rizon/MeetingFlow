@@ -15,17 +15,34 @@ final class ScriptedAnswerTransport: AnswerTransport, @unchecked Sendable {
         let systemInstruction: String?
         let model: AIModel
         var priority: AIProxyClient.RequestPriority? = nil
+        var maxOutputTokens: Int? = nil
+        var useAdaptiveModel: Bool? = nil
+        var imageBase64: String? = nil
     }
 
     private let lock = NSLock()
     private var recorded: [Request] = []
     private var streamScripts: [[AIStreamEvent]]
     private var generateScripts: [String]
+    private let imageReply: String
+    private let streamError: Error?
+    private let generateError: Error?
 
     /// Each `stream` call plays the next script (the last one repeats); likewise `generate`.
-    init(streams: [[AIStreamEvent]], generated: [String] = []) {
+    /// A `streamError` makes every stream fail and a `generateError` every completion; an
+    /// `imageReply` is what an image request answers.
+    init(
+        streams: [[AIStreamEvent]] = [],
+        generated: [String] = [],
+        imageReply: String = "A diagram of two services behind a queue.",
+        streamError: Error? = nil,
+        generateError: Error? = nil
+    ) {
         streamScripts = streams
         generateScripts = generated
+        self.imageReply = imageReply
+        self.streamError = streamError
+        self.generateError = generateError
     }
 
     var requests: [Request] { lock.withLock { recorded } }
@@ -45,15 +62,18 @@ final class ScriptedAnswerTransport: AnswerTransport, @unchecked Sendable {
 
     func stream(
         prompt: String, systemInstruction: String?, model: AIModel, temperature: Double,
-        maxOutputTokens: Int?, topP: Double?, topK: Int?
+        maxOutputTokens: Int?, topP: Double?, topK: Int?, useAdaptiveModel: Bool?
     ) async -> AsyncThrowingStream<AIStreamEvent, Error> {
         let events: [AIStreamEvent] = lock.withLock {
-            recorded.append(Request(kind: .stream, prompt: prompt, systemInstruction: systemInstruction, model: model))
+            recorded.append(Request(
+                kind: .stream, prompt: prompt, systemInstruction: systemInstruction, model: model,
+                maxOutputTokens: maxOutputTokens, useAdaptiveModel: useAdaptiveModel))
             return streamScripts.count > 1 ? streamScripts.removeFirst() : (streamScripts.first ?? [])
         }
+        let failure = streamError
         return AsyncThrowingStream { continuation in
             for event in events { continuation.yield(event) }
-            continuation.finish()
+            continuation.finish(throwing: failure)
         }
     }
 
@@ -62,9 +82,12 @@ final class ScriptedAnswerTransport: AnswerTransport, @unchecked Sendable {
         maxOutputTokens: Int?, priority: AIProxyClient.RequestPriority
     ) async throws -> AIGenerationResult {
         let text: String = lock.withLock {
-            recorded.append(Request(kind: .generate, prompt: prompt, systemInstruction: systemInstruction, model: model, priority: priority))
+            recorded.append(Request(
+                kind: .generate, prompt: prompt, systemInstruction: systemInstruction, model: model,
+                priority: priority, maxOutputTokens: maxOutputTokens))
             return generateScripts.count > 1 ? generateScripts.removeFirst() : (generateScripts.first ?? "")
         }
+        if let generateError { throw generateError }
         return AIGenerationResult(text: text, usage: nil, ttftMs: nil)
     }
 
@@ -73,9 +96,11 @@ final class ScriptedAnswerTransport: AnswerTransport, @unchecked Sendable {
         temperature: Double, maxOutputTokens: Int?
     ) async throws -> String {
         lock.withLock {
-            recorded.append(Request(kind: .image, prompt: prompt, systemInstruction: systemInstruction, model: AppConfig.primaryAIModel))
+            recorded.append(Request(
+                kind: .image, prompt: prompt, systemInstruction: systemInstruction, model: AppConfig.primaryAIModel,
+                maxOutputTokens: maxOutputTokens, imageBase64: imageBase64))
         }
-        return "A diagram of two services behind a queue."
+        return imageReply
     }
 }
 
@@ -102,7 +127,7 @@ final class ResponseTransportSeamTests: XCTestCase {
             + "Finally, I would test the failure modes on purpose, by dropping events, partitioning a region and replaying old messages in staging, so that we know how the system behaves when the network misbehaves before production teaches us the same lesson.",
     ]
 
-    private static let rollbackAnswer = [
+    static let rollbackAnswer = [
         "When a deploy starts failing health checks halfway through, my first move is to stop the rollout immediately so that no more machines receive the bad version, and to make sure the traffic is still flowing to the instances that are healthy. ",
         "I would then roll back the batch that failed to the last known good version, because restoring service for customers matters more than working out the cause while errors are still being served. ",
         "Once things are stable, I would compare a failing host with a healthy one, looking at the configuration, the environment variables, the dependencies it can reach, and what changed in the release, since most failed health checks come from a bad config or a missing dependency. ",

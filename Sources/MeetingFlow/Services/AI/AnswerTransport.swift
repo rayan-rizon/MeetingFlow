@@ -14,7 +14,8 @@ protocol AnswerTransport: Sendable {
         temperature: Double,
         maxOutputTokens: Int?,
         topP: Double?,
-        topK: Int?
+        topK: Int?,
+        useAdaptiveModel: Bool?
     ) async -> AsyncThrowingStream<AIStreamEvent, Error>
 
     func generate(
@@ -66,7 +67,8 @@ struct LiveAnswerTransport: AnswerTransport {
         temperature: Double,
         maxOutputTokens: Int?,
         topP: Double?,
-        topK: Int?
+        topK: Int?,
+        useAdaptiveModel: Bool?
     ) async -> AsyncThrowingStream<AIStreamEvent, Error> {
         await AIProxyClient.shared.streamResponseEvents(
             prompt: prompt,
@@ -75,7 +77,8 @@ struct LiveAnswerTransport: AnswerTransport {
             temperature: temperature,
             maxOutputTokens: maxOutputTokens,
             topP: topP,
-            topK: topK
+            topK: topK,
+            useAdaptiveModel: useAdaptiveModel
         )
     }
 

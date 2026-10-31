@@ -1327,7 +1327,8 @@ public final class ResponseManager: ObservableObject {
             temperature: request.temperature,
             maxOutputTokens: request.liveTokenBudget,
             topP: request.policy.topP,
-            topK: request.policy.topK
+            topK: request.policy.topK,
+            useAdaptiveModel: nil
         )
     }
 
