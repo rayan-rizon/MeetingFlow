@@ -66,14 +66,14 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             Id: "free", Name: "Free",
             PriceUsdCents: 0, PriceBdtCents: 0,
             UsageLimitMinutes: 26, MaxRpm: 10,
-            AllowedModels: [.. AppConfig.PlanAnswerModels],
+            AllowedModels: [.. AppConfig.FreePlanAnswerModels],
             MaxLanguages: 5, MaxHistorySessions: 3, SortOrder: 0,
             StripePriceIdUsd: null, StripePriceIdBdt: null,
             StripePriceIdUsdAnnual: null, StripePriceIdBdtAnnual: null,
             Features: null)
         {
             CreditLimit = 120, CreditLimitBdt = 120,
-            VisionTier = "none", MaxProfiles = 1, AiInsightsEnabled = false
+            VisionTier = "basic", MaxProfiles = 1, AiInsightsEnabled = false, MonthlyCaptureLimit = 5
         },
         new PlanRow(
             Id: "starter", Name: "Starter",
@@ -88,7 +88,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             Features: null)
         {
             CreditLimit = 1_000, CreditLimitBdt = 1_000,
-            VisionTier = "basic", MaxProfiles = 3, AiInsightsEnabled = false
+            VisionTier = "basic", MaxProfiles = 3, AiInsightsEnabled = false, MonthlyCaptureLimit = -1
         },
         new PlanRow(
             Id: "pro", Name: "Pro",
@@ -103,7 +103,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             Features: null)
         {
             CreditLimit = 2_500, CreditLimitBdt = 2_500,
-            VisionTier = "advanced", MaxProfiles = 10, AiInsightsEnabled = true
+            VisionTier = "advanced", MaxProfiles = 10, AiInsightsEnabled = true, MonthlyCaptureLimit = -1
         },
         new PlanRow(
             Id: "unlimited", Name: "Premium",
@@ -118,7 +118,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             Features: null)
         {
             CreditLimit = 5_000, CreditLimitBdt = 5_000,
-            VisionTier = "advanced", MaxProfiles = -1, AiInsightsEnabled = true
+            VisionTier = "advanced", MaxProfiles = -1, AiInsightsEnabled = true, MonthlyCaptureLimit = -1
         },
     ];
 
@@ -344,10 +344,23 @@ public sealed class SubscriptionService : INotifyPropertyChanged
 
     public List<string> AllowedModels => CurrentPlan?.AllowedModels ?? [.. AppConfig.PlanAnswerModels];
 
-    public List<string> AvailableGeminiModels => AllowedModels
-        .Distinct(StringComparer.Ordinal)
-        .OrderBy(ModelSortKey)
-        .ToList();
+    /// <summary>
+    /// What the model picker offers. On Free the fallback is an internal retry,
+    /// not a pick, so the picker shows Luna alone.
+    /// </summary>
+    public List<string> AvailableGeminiModels
+    {
+        get
+        {
+            var all = AllowedModels.Distinct(StringComparer.Ordinal).OrderBy(ModelSortKey).ToList();
+            if (!IsFreePlan) return all;
+            var picks = all.Where(m => m != AppConfig.FallbackGeminiModel).ToList();
+            return picks.Count > 0 ? picks : all;
+        }
+    }
+
+    /// <summary>Screen captures a month the plan allows; null when it has no cap.</summary>
+    public int? MonthlyCaptureLimit => CurrentPlan is { MonthlyCaptureLimit: >= 0 } plan ? plan.MonthlyCaptureLimit : null;
 
     public bool IsModelAllowed(string modelRawValue) => AllowedModels.Contains(modelRawValue);
 
@@ -1032,7 +1045,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             return fallback;
         }
 
-        return IsModelAllowed(preferredModel) ? preferredModel : fallback;
+        return IsModelAllowed(preferredModel) && AvailableGeminiModels.Contains(preferredModel) ? preferredModel : fallback;
     }
 
     public string EffectiveModel(string? preferredModel) => ClampModelSelection(preferredModel);

@@ -143,7 +143,11 @@ public final class SubscriptionService: ObservableObject {
             source.contains(model) && seen.insert(model.rawValue).inserted
         }
         let remainder = source.filter { seen.insert($0.rawValue).inserted }
-        return ordered + remainder
+        let all = ordered + remainder
+        // On Free the fallback is an internal retry, not a pick: the picker
+        // shows Luna alone.
+        let picks = isFreePlan ? all.filter { $0 != AppConfig.fallbackAIModel } : all
+        return picks.isEmpty ? all : picks
     }
 
     /// Check if a specific model is available on the current plan.
@@ -169,8 +173,8 @@ public final class SubscriptionService: ObservableObject {
 
     // MARK: - Multimodal access
     //
-    // Screen capture and code analysis are paid features, tiered by what the
-    // two vision paths actually cost. The server is the enforcement point —
+    // Screen capture and code analysis are tiered by what the two vision paths
+    // actually cost; Free gets a few captures a month. The server is the enforcement point —
     // these exist so a control can be disabled with an explanation instead of
     // failing with a 403 after the user has already pressed it.
 
@@ -185,13 +189,19 @@ public final class SubscriptionService: ObservableObject {
     /// Whether this plan reaches any multimodal path at all.
     public var canUseVision: Bool { visionTier != .none }
 
+    /// Screen captures a month the plan allows; nil when it has no cap.
+    public var monthlyCaptureLimit: Int? {
+        guard let limit = currentPlan?.monthly_capture_limit, limit >= 0 else { return nil }
+        return limit
+    }
+
     /// Whether this plan reaches the sharper (and dearer) vision model.
     public var canUseAdvancedVision: Bool { visionTier == .advanced }
 
     /// Why multimodal is unavailable, phrased for the person reading it.
     public var visionUnavailableReason: String? {
         guard !canUseVision else { return nil }
-        return "Screen capture and multimodal analysis are available on Starter and above."
+        return "Screen capture and multimodal analysis aren't included in your plan."
     }
 
     public var canStartBillableRequest: Bool {
@@ -1004,7 +1014,7 @@ public final class SubscriptionService: ObservableObject {
     public func effectiveModel(from rawValue: String?) -> AIModel {
         let preferred = rawValue.flatMap(AIModel.init(rawValue:)) ?? AppConfig.primaryAIModel
         guard currentPlan != nil else { return preferred }
-        if isModelAllowed(preferred) { return preferred }
+        if isModelAllowed(preferred), availableAIModels.contains(preferred) { return preferred }
         return availableAIModels.first ?? AppConfig.primaryAIModel
     }
 

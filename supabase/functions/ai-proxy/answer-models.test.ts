@@ -5,7 +5,9 @@ import {
   FALLBACK_ANSWER_MODEL,
   modelForPlan,
   outputTokenLimit,
+  PLAN_ANSWER_MODELS,
   PREMIUM_ANSWER_MODEL,
+  PREMIUM_PLAN_IDS,
   PRIMARY_ANSWER_MODEL,
   reasoningParameter,
   resolveAnswerRoute,
@@ -84,9 +86,40 @@ function testPremiumModelsNeedThePremiumPlan() {
   assert.equal(modelForPlan(PREMIUM_ANSWER_MODEL, "unlimited"), PREMIUM_ANSWER_MODEL);
   for (const plan of ["free", "starter", "pro"]) {
     assert.equal(modelForPlan(PREMIUM_ANSWER_MODEL, plan), PRIMARY_ANSWER_MODEL);
+  }
+  for (const plan of ["starter", "pro"]) {
     for (const model of SELECTABLE.filter((m) => m !== PREMIUM_ANSWER_MODEL)) {
       assert.equal(modelForPlan(model, plan), model);
     }
+  }
+}
+
+function testFreeIsLimitedToLunaAndTheFallback() {
+  const allowed = [PRIMARY_ANSWER_MODEL, FALLBACK_ANSWER_MODEL];
+  for (const model of allowed) assert.equal(modelForPlan(model, "free"), model);
+  for (const model of ["anthropic/claude-haiku-5.5", "deepseek/deepseek-v4.1-flash", "z-ai/glm-5.3-flash", PREMIUM_ANSWER_MODEL]) {
+    assert.equal(modelForPlan(model, "free"), PRIMARY_ANSWER_MODEL, model);
+  }
+  // Screens are still read by the vision model on Free; that is not an answer pick.
+  assert.equal(modelForPlan(VISION_MODEL, "free", VISION_MODEL), VISION_MODEL);
+  // Models outside the answer family are never remapped.
+  for (const model of ["typesafe/jev-1.14", "microsoft/mai-transcribe-2"]) assert.equal(modelForPlan(model, "free"), model);
+  // Paid plans below Premium keep every non-premium model.
+  for (const plan of ["starter", "pro"]) {
+    for (const model of SELECTABLE.filter((m) => m !== PREMIUM_ANSWER_MODEL)) assert.equal(modelForPlan(model, plan), model);
+  }
+}
+
+async function testPlanModelListsMatchTheSharedCatalogue() {
+  const catalogue = JSON.parse(await Deno.readTextFile(
+    new URL("../../../shared/crates/core/src/billing_catalogue.json", import.meta.url)));
+  for (const plan of catalogue.plans) {
+    const listed: string[] = plan.allowed_models;
+    assert.equal(listed.includes(PREMIUM_ANSWER_MODEL), PREMIUM_PLAN_IDS.has(plan.id), `${plan.id} premium`);
+    const restricted = PLAN_ANSWER_MODELS[plan.id];
+    if (restricted) assert.deepEqual([...restricted].sort(), [...listed].sort(), `${plan.id} models`);
+    else assert.deepEqual(listed.filter((m) => m !== PREMIUM_ANSWER_MODEL).sort(),
+      [PRIMARY_ANSWER_MODEL, ...SELECTABLE, FALLBACK_ANSWER_MODEL].filter((m) => m !== PREMIUM_ANSWER_MODEL).sort(), `${plan.id} models`);
   }
 }
 
@@ -119,6 +152,8 @@ testOlderClientsAreServedByTheCurrentModels();
 testNonAnswerRoutesAreUntouched();
 testScreensAreReadByHaikuUnlessSonnetIsChosen();
 testPremiumModelsNeedThePremiumPlan();
+testFreeIsLimitedToLunaAndTheFallback();
+await testPlanModelListsMatchTheSharedCatalogue();
 testEveryModelHasAPriceCeiling();
 testReasoningIsOffUnlessTheEndpointRequiresIt();
 console.log("answer model routing tests passed");

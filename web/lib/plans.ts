@@ -42,7 +42,19 @@ export type PlanCopy = {
   /** Fallbacks, overwritten by the DB row when present. */
   fallbackUsdCents: number;
   fallbackCredits: number;
+  /** Screen captures a month on top of the vision tier; -1 means no cap. Mirrors `subscription_plans.monthly_capture_limit`. */
+  monthlyCaptureLimit: number;
 };
+
+/** The one feature row whose wording and state follow the stored plan row. */
+export const SCREEN_CAPTURE_LABEL = "Screen capture & multimodal";
+
+/** "5 screen captures a month" on a capped plan, the plain label otherwise. */
+export function captureLabel(monthlyCaptureLimit: number): string {
+  return monthlyCaptureLimit >= 0
+    ? `${monthlyCaptureLimit} screen capture${monthlyCaptureLimit === 1 ? "" : "s"} a month`
+    : SCREEN_CAPTURE_LABEL;
+}
 
 export const FREE_PLAN: PlanCopy = {
   id: "free",
@@ -50,23 +62,23 @@ export const FREE_PLAN: PlanCopy = {
   badge: null,
   tagline: "Try live AI assistance for free.",
   features: [
-    { label: "Fast streaming AI model", included: true },
-    { label: "Secure live cloud transcription", included: true },
+    { label: "1 AI model (GPT-6 Luna)", included: true },
+    { label: "Smart Saver transcription", included: true },
     { label: "Stealth overlay", included: true },
     { label: "1 saved profile", included: true },
+    { label: "Resume upload & job description matching", included: true },
+    { label: SCREEN_CAPTURE_LABEL, included: true },
     { label: "Profile, context & settings sync", included: false },
-    { label: "Resume upload & profile autofill", included: true },
-    { label: "Job description matching", included: false },
-    { label: "Screen capture & multimodal", included: false },
     { label: "AI feedback & analytics", included: false },
     { label: "Priority support", included: false },
   ],
   cta: "Start free",
   featured: false,
-  visionTier: "none",
+  visionTier: "basic",
   maxProfiles: 1,
   fallbackUsdCents: 0,
   fallbackCredits: 120,
+  monthlyCaptureLimit: 5,
 };
 
 export const PAID_PLANS: PlanCopy[] = [
@@ -76,14 +88,13 @@ export const PAID_PLANS: PlanCopy[] = [
     badge: null,
     tagline: "For occasional interviews and client calls.",
     features: [
-      { label: "Fast live AI model", included: true },
+      { label: "All fast AI models", included: true },
       { label: "3 saved profiles", included: true },
       { label: "Profile, context & settings sync", included: true },
       { label: "Smart Saver transcription", included: true },
-      { label: "Resume upload & profile autofill", included: true },
-      { label: "Job description matching", included: true },
+      { label: "Resume upload & job description matching", included: true },
       { label: "Stealth overlay", included: true },
-      { label: "Screen capture & multimodal", included: true },
+      { label: SCREEN_CAPTURE_LABEL, included: true },
       { label: "AI feedback & analytics", included: false },
       { label: "Priority support", included: false },
     ],
@@ -93,19 +104,19 @@ export const PAID_PLANS: PlanCopy[] = [
     maxProfiles: 3,
     fallbackUsdCents: 999,
     fallbackCredits: 1000,
+    monthlyCaptureLimit: -1,
   },
   {
     id: "pro",
     name: "Pro",
-    badge: "Most popular",
+    badge: "Recommended",
     tagline: "For regular interviews and weekly calls.",
     features: [
-      { label: "Fast + advanced AI models", included: true },
+      { label: "All fast AI models", included: true },
       { label: "10 saved profiles", included: true },
       { label: "Profile, context & settings sync", included: true },
       { label: "Smart Saver transcription", included: true },
-      { label: "Resume upload & profile autofill", included: true },
-      { label: "Job description matching", included: true },
+      { label: "Resume upload & job description matching", included: true },
       { label: "Stealth overlay", included: true },
       { label: "AI feedback & analytics", included: true },
       { label: "Advanced screen & code analysis", included: true },
@@ -117,6 +128,7 @@ export const PAID_PLANS: PlanCopy[] = [
     maxProfiles: 10,
     fallbackUsdCents: 1499,
     fallbackCredits: 2500,
+    monthlyCaptureLimit: -1,
   },
   {
     id: "unlimited",
@@ -124,12 +136,11 @@ export const PAID_PLANS: PlanCopy[] = [
     badge: "Highest limits",
     tagline: "For frequent calls and busy interview weeks.",
     features: [
-      { label: "Full advanced AI model access", included: true },
+      { label: "All AI models, incl. Claude Sonnet", included: true },
       { label: "Unlimited saved profiles", included: true },
       { label: "Profile, context & settings sync", included: true },
       { label: "Smart Saver transcription", included: true },
-      { label: "Resume upload & profile autofill", included: true },
-      { label: "Job description matching", included: true },
+      { label: "Resume upload & job description matching", included: true },
       { label: "Stealth overlay", included: true },
       { label: "AI feedback & analytics", included: true },
       { label: "Advanced screen & code analysis", included: true },
@@ -141,6 +152,7 @@ export const PAID_PLANS: PlanCopy[] = [
     maxProfiles: -1,
     fallbackUsdCents: 1999,
     fallbackCredits: 5000,
+    monthlyCaptureLimit: -1,
   },
 ];
 
@@ -169,7 +181,7 @@ export function annualMonthlyCents(monthlyCents: number, configuredAnnualCents?:
 export const PRICING_FAQ = [
   {
     q: "Is there a free plan?",
-    a: "Yes. Free includes 120 credits a month, live AI answers and the stealth overlay, and needs no card. Upgrade only when a week gets busy.",
+    a: "Yes. Free includes 120 credits a month (about 26 minutes of meetings), live AI answers with GPT-6 Luna, 5 screen captures and the stealth overlay, and needs no card. Upgrade only when a week gets busy.",
   },
   {
     q: "Can I change or cancel my plan at any time?",
@@ -181,11 +193,11 @@ export const PRICING_FAQ = [
   },
   {
     q: "What uses credits, and how do I make them last?",
-    a: "Live transcription is the biggest cost, charged per minute of each active audio lane. Answers, screen analysis and reports cost a fraction as much. Smart Saver transcribes your own microphone on your Mac, and silent cloud lanes pause automatically, so silence is never billed.",
+    a: "Live transcription is the biggest cost, charged per minute of each active audio lane. Answers, screen analysis and reports cost a fraction as much. Smart Saver transcribes your own microphone on your Mac, and silent cloud lanes pause automatically, so silence is never billed. The minutes shown on plans assume Smart Saver; Cloud Quality transcription uses roughly 4 times as many credits per minute.",
   },
   {
     q: "Can I get a refund?",
-    a: "Unused credit packs are refundable, and so is any charge you did not authorise. Partial months are not refunded automatically. The refund policy has the details.",
+    a: "A new subscription can be refunded within 48 hours if you have used no more than 5% of its credits, and an entirely unused credit pack within 14 days. Any charge you did not authorise is refunded too. Partial months are not refunded automatically. The refund policy has the details.",
   },
   {
     q: "Will other people in the meeting know I'm using it?",

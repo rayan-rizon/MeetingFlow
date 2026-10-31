@@ -8,6 +8,8 @@ import { BorderBeam } from "@/components/ui/landing-effects";
 import {
   ALL_PLAN_COPY,
   PRICING_FAQ,
+  SCREEN_CAPTURE_LABEL,
+  captureLabel,
   annualMonthlyCents,
   annualTotalCents,
   formatMoney,
@@ -25,6 +27,7 @@ export type DbPlan = {
   usage_limit_minutes: number;
   vision_tier: string | null;
   max_profiles: number | null;
+  monthly_capture_limit?: number | null;
   sort_order: number | null;
 };
 
@@ -136,8 +139,11 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
       // drifting until somebody notices a paid feature advertised on a plan
       // that cannot reach it.
       features: copy.features.map((feature) => {
-        if (feature.label === "Screen capture & multimodal") {
-          return { ...feature, included: visionTier !== "none" };
+        if (feature.label === SCREEN_CAPTURE_LABEL) {
+          return {
+            label: captureLabel(row?.monthly_capture_limit ?? copy.monthlyCaptureLimit),
+            included: visionTier !== "none",
+          };
         }
         if (feature.label === "Advanced screen & code analysis") {
           return { ...feature, included: visionTier === "advanced" };
@@ -272,11 +278,11 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                         className="mb-0.5 rounded-md border border-white/[0.1] bg-white/[0.045] px-2 py-1 text-[11px] font-semibold text-ink-secondary"
                         aria-label={`Regular monthly price ${regularMonthlyPrice}`}
                       >
-                        <span className="mr-1 text-ink-tertiary">was</span>
+                        <span className="mr-1 text-ink-tertiary">vs</span>
                         <span className="tabular line-through decoration-white/60 decoration-1">
                           {regularMonthlyPrice}
                         </span>
-                        <span className="ml-0.5 text-ink-tertiary">/ mo</span>
+                        <span className="ml-0.5 text-ink-tertiary">/ mo monthly</span>
                       </span>
                     ) : null}
                   </div>

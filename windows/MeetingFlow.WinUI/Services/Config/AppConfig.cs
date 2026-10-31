@@ -207,6 +207,8 @@ public static class AppConfig
     /// <summary>Every plan's answer models; the fallback must be allowed or its retry is refused.</summary>
     public static readonly string[] PlanAnswerModels =
         [PrimaryGeminiModel, ClaudeHaikuModel, DeepSeekV41FlashModel, Glm53FlashModel, FallbackGeminiModel];
+    /// <summary>Free plan: Luna plus the hidden fallback retry (the picker shows Luna alone).</summary>
+    public static readonly string[] FreePlanAnswerModels = [PrimaryGeminiModel, FallbackGeminiModel];
     /// <summary>The Premium (<c>unlimited</c>) plan's answer models; also every model id this build knows.</summary>
     public static readonly string[] PremiumPlanAnswerModels = [.. PlanAnswerModels, ClaudeSonnetModel];
 

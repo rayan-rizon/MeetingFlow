@@ -598,7 +598,7 @@ struct OverlayView: View {
                     TranscriptActionButton(
                         icon: "camera",
                         color: .secondary,
-                        tooltip: "Screen capture — available on Starter and above",
+                        tooltip: "Screen capture isn't included in your plan",
                         isActive: false,
                         badge: "lock.fill",
                         action: {
@@ -1960,11 +1960,11 @@ struct CaptureUpgradePrompt: View {
                 Image(systemName: "camera.viewfinder")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Color.brandOrange)
-                Text("Screen capture is a paid feature")
+                Text("Screen capture isn't included in your plan")
                     .font(.system(size: 13, weight: .semibold))
             }
 
-            Text("Capture a window during a meeting and Meeting Flow reads the problem on screen, then works the solution out with you. Available on Starter and above.")
+            Text("Capture a window during a meeting and Meeting Flow reads the problem on screen, then works the solution out with you. Free accounts get 5 captures a month; paid plans have no cap beyond their credits.")
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

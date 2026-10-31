@@ -48,10 +48,11 @@ public sealed class FallbackPlanCatalogueParityTests
         Assert.Equal(26, free.UsageLimitMinutes);
         Assert.Equal(10, free.MaxRpm);
         Assert.Equal(1, free.MaxProfiles);
-        Assert.Equal("none", free.VisionTier);
+        Assert.Equal("basic", free.VisionTier);
+        Assert.Equal(5, free.MonthlyCaptureLimit);
         Assert.False(free.AiInsightsEnabled);
-        Assert.Equal(["openai/gpt-6-luna", "anthropic/claude-haiku-5.5", "deepseek/deepseek-v4.1-flash",
-            "z-ai/glm-5.3-flash", "deepseek/deepseek-v4-flash-0731"], free.AllowedModels);
+        // One pick (Luna) plus the fallback the app retries on, which the picker hides.
+        Assert.Equal(["openai/gpt-6-luna", "deepseek/deepseek-v4-flash-0731"], free.AllowedModels);
     }
 
     [Fact]
@@ -66,6 +67,22 @@ public sealed class FallbackPlanCatalogueParityTests
         Assert.Equal((5_000, 60, -1, "advanced"),
             (Plan("unlimited").CreditLimit, Plan("unlimited").MaxRpm,
              Plan("unlimited").MaxProfiles, Plan("unlimited").VisionTier));
+    }
+
+    [Fact]
+    public void OnlyFreeCapsScreenCaptures()
+    {
+        foreach (var id in new[] { "starter", "pro", "unlimited" })
+            Assert.Equal(-1, Plan(id).MonthlyCaptureLimit);
+    }
+
+    [Fact]
+    public void FreePicker_ShowsLunaAloneAndHidesTheFallback()
+    {
+        Assert.Equal(["1 AI model"], new[] { PlanCardModel.ModelsTextFor(Plan("free")) });
+        Assert.Equal("5 screen captures a month", PlanCardModel.CapturesTextFor(Plan("free")));
+        Assert.Equal("All fast AI models", PlanCardModel.ModelsTextFor(Plan("pro")));
+        Assert.Equal("All AI models, incl. Claude Sonnet", PlanCardModel.ModelsTextFor(Plan("unlimited")));
     }
 
     [Fact]

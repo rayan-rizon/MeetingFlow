@@ -12,11 +12,16 @@ Deno.test("combined admission preserves plan and budget headroom", async () => {
   assert.deepEqual(result.budget, { allowed: true, scope: "ok", burstRemaining: 6.5, retryAfterSeconds: 0, shedBackground: true });
 });
 Deno.test("admission preserves quota, verification, feature and free eligibility refusals", async () => {
-  for (const [reason, status] of [["credits", 429], ["verification", 403], ["vision", 403], ["insights", 403]] as const) {
+  for (const [reason, status] of [["credits", 429], ["verification", 403], ["vision", 403], ["capture_limit", 403], ["insights", 403]] as const) {
     const result = await admission({ allowed: false, plan, reason });
     assert.ok(result instanceof Response); assert.equal(result.status, status);
     if (reason === "credits") assert.equal((await result.json()).code, "credits_exhausted");
   }
+  const spent = await admission({ allowed: false, plan: { ...plan, plan_id: "free" }, reason: "capture_limit", capture_limit: 5 });
+  assert.ok(spent instanceof Response);
+  const body = await spent.json();
+  assert.equal(body.upgrade_required, true); assert.equal(body.capture_limit, 5);
+  assert.match(body.error, /5 free screen captures/);
   const free = await admission({ allowed: false, plan, reason: "free", free_reason: "duplicate_email" });
   assert.ok(free instanceof Response); assert.equal((await free.json()).reason, "duplicate_email");
 });

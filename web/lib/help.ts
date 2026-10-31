@@ -140,10 +140,10 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         symptom: "Screen capture says I need to upgrade",
         cause:
-          "Screen capture and multimodal analysis are available from Starter upward. Pro and Premium additionally get the sharper vision model.",
+          "Free includes 5 screen captures a month and they reset at the start of each month. Once they are used, capture needs Starter or above. Pro and Premium additionally get the sharper vision model.",
         steps: [
           "Check which plan you are on in Dashboard → Billing.",
-          "Starter and above unlock screen capture; Pro and above unlock advanced screen and code analysis.",
+          "Starter and above have no capture cap beyond your credits; Pro and above unlock advanced screen and code analysis.",
         ],
         link: { label: "Compare plans", href: "/pricing" },
       },

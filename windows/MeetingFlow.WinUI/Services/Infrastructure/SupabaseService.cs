@@ -1203,6 +1203,8 @@ public record PlanRow(
     public int CreditLimit { get; init; }
     public int? CreditLimitBdt { get; init; }
     public string VisionTier { get; init; } = "none";
+    /// <summary>Screen captures a month on top of the vision tier; -1 means no cap. The server counts them.</summary>
+    public int MonthlyCaptureLimit { get; init; } = -1;
     public int MaxProfiles { get; init; } = 1;
     public bool AiInsightsEnabled { get; init; }
 
@@ -1267,6 +1269,7 @@ public record PlanRow(
                 ? creditsBdt.GetInt32()
                 : null,
             VisionTier = json.TryGetProperty("vision_tier", out var vision) ? vision.GetString() ?? "none" : "none",
+            MonthlyCaptureLimit = json.TryGetProperty("monthly_capture_limit", out var captures) && captures.ValueKind == JsonValueKind.Number ? captures.GetInt32() : -1,
             MaxProfiles = json.TryGetProperty("max_profiles", out var profiles) ? profiles.GetInt32() : 1,
             AiInsightsEnabled = json.TryGetProperty("ai_insights_enabled", out var insights) && insights.GetBoolean(),
         };

@@ -22,6 +22,7 @@ function offlineCatalogue(): DbPlan[] {
     usage_limit_minutes: 0,
     vision_tier: copy.visionTier,
     max_profiles: copy.maxProfiles,
+    monthly_capture_limit: copy.monthlyCaptureLimit,
     sort_order: index,
   }));
 }
@@ -30,7 +31,7 @@ export const getPlanCatalogue = cache(async (): Promise<DbPlan[]> => {
   try {
     const supabase = await createClient();
     const { data, error } = await supabase.from("subscription_plans")
-      .select("id,name,price_usd_cents,price_usd_annual_cents,credit_limit,usage_limit_minutes,vision_tier,max_profiles,sort_order")
+      .select("id,name,price_usd_cents,price_usd_annual_cents,credit_limit,usage_limit_minutes,vision_tier,max_profiles,monthly_capture_limit,sort_order")
       .eq("is_active", true).order("sort_order");
     if (error) throw error;
     // An empty table is as unusable as an unreachable one: the pricing page

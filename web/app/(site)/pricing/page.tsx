@@ -54,7 +54,7 @@ export default async function PricingPage() {
           </h1>
           <p className="mx-auto mt-3.5 sm:mt-5 max-w-xl text-[14.5px] sm:text-[15px] md:text-base leading-relaxed text-pretty text-ink-secondary">
             Compare AI meeting assistant plans, start free, and upgrade when a week gets heavy. Cancel from the portal in
-            two clicks. No seats, no annual lock-in, no sales call.
+            two clicks. No seats, no sales call, and a 48-hour refund on new subscriptions.
           </p>
         </div>
       </section>
@@ -69,7 +69,7 @@ export default async function PricingPage() {
             <span className="text-gradient-brand">real meeting first.</span>
           </>
         }
-        description="The free tier is enough to run a couple of full sessions. Judge it on your own call, not on a demo video."
+        description="Free gives you about 26 minutes of live meeting help and 5 screen captures a month, enough to judge it on your own call, not on a demo video."
         showCompareLink={false}
       />
     </>

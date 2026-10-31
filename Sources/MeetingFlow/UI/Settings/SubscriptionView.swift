@@ -642,6 +642,16 @@ struct SubscriptionView: View {
                 )
 
                 planFeatureRow(
+                    planModelsLine(plan),
+                    systemImage: "cpu",
+                    tint: .statusInfo
+                )
+
+                if let captures = planCapturesLine(plan) {
+                    planFeatureRow(captures, systemImage: "camera.viewfinder", tint: .statusInfo)
+                }
+
+                planFeatureRow(
                     plan.id == "free" ? "Profiles stay on this device" : "Profile, context & settings sync",
                     systemImage: plan.id == "free" ? "laptopcomputer" : "icloud",
                     tint: Color.settingsSecondary
@@ -723,6 +733,28 @@ struct SubscriptionView: View {
         .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: isAnnualBilling)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(plan.name) plan")
+    }
+
+    /// "1 AI model", "All fast AI models", "All AI models, incl. Claude Sonnet".
+    /// The Free fallback is a hidden retry, so it is not counted as a pick.
+    private func planModelsLine(_ plan: PlanRow) -> String {
+        let picks = plan.id == "free"
+            ? plan.allowed_models.filter { $0 != AppConfig.fallbackAIModel.rawValue }
+            : plan.allowed_models
+        if picks.count <= 1 { return "1 AI model" }
+        return picks.contains(AIModel.claudeSonnet55.rawValue)
+            ? "All AI models, incl. Claude Sonnet"
+            : "All fast AI models"
+    }
+
+    /// "5 screen captures a month" on a capped plan, "Screen capture" when the
+    /// plan has no cap, nil when it has none at all.
+    private func planCapturesLine(_ plan: PlanRow) -> String? {
+        if plan.vision_tier == "none" { return nil }
+        if plan.monthly_capture_limit >= 0 {
+            return "\(plan.monthly_capture_limit) screen captures a month"
+        }
+        return plan.vision_tier == "advanced" ? "Advanced screen & code analysis" : "Screen capture"
     }
 
     private func planActionNames(_ plan: PlanRow, canUpgrade: Bool) -> (title: String, accessibilityName: String) {

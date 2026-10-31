@@ -344,8 +344,8 @@ function SidebarContent({
             <div className="mt-2 space-y-2">
               <p className="text-[11px] leading-snug text-ink-secondary">
                 {plan.creditLimit > 0 && plan.creditsUsed >= plan.creditLimit
-                  ? "You've used all 120 credits. Upgrade for more credits and live assistance."
-                  : "Unlock screen capture, advanced AI models & more credits."}
+                  ? `You've used all ${plan.creditLimit.toLocaleString()} credits. Upgrade for more credits and live assistance.`
+                  : "Unlock unlimited screen capture, more AI models & more credits."}
               </p>
 
               <Link

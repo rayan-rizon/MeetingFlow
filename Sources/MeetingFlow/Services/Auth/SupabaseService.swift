@@ -1277,6 +1277,9 @@ public struct PlanRow: Codable, Sendable {
     /// it; this copy exists so the UI can disable a control rather than let the
     /// user press it and receive a 403.
     public let vision_tier: String
+    /// Screen captures a month on top of `vision_tier`; -1 means no cap. Free
+    /// gets five. The server counts them and refuses the next one.
+    public let monthly_capture_limit: Int
     public let stripe_price_id_usd: String?
     public let stripe_price_id_bdt: String?
     public let stripe_price_id_usd_annual: String?
@@ -1304,6 +1307,7 @@ public struct PlanRow: Codable, Sendable {
         // upgrade prompt until the column lands, not a free user reaching a
         // paid model.
         vision_tier                 = try c.decodeIfPresent(String.self, forKey: .vision_tier) ?? "none"
+        monthly_capture_limit       = try c.decodeIfPresent(Int.self, forKey: .monthly_capture_limit) ?? -1
         stripe_price_id_usd         = try c.decodeIfPresent(String.self, forKey: .stripe_price_id_usd)
         stripe_price_id_bdt         = try c.decodeIfPresent(String.self, forKey: .stripe_price_id_bdt)
         stripe_price_id_usd_annual  = try c.decodeIfPresent(String.self, forKey: .stripe_price_id_usd_annual)
@@ -1338,6 +1342,7 @@ public struct PlanRow: Codable, Sendable {
         max_profiles: Int = 1, ai_insights_enabled: Bool = false,
         features: [String: Bool]?,
         vision_tier: String = "none",
+        monthly_capture_limit: Int = -1,
         stripe_price_id_usd: String?, stripe_price_id_bdt: String?,
         stripe_price_id_usd_annual: String?, stripe_price_id_bdt_annual: String?,
         sort_order: Int, price_usd_annual_cents: Int? = nil
@@ -1351,6 +1356,7 @@ public struct PlanRow: Codable, Sendable {
         self.max_profiles = max_profiles; self.ai_insights_enabled = ai_insights_enabled
         self.features = features
         self.vision_tier = vision_tier
+        self.monthly_capture_limit = monthly_capture_limit
         self.stripe_price_id_usd = stripe_price_id_usd; self.stripe_price_id_bdt = stripe_price_id_bdt
         self.stripe_price_id_usd_annual = stripe_price_id_usd_annual; self.stripe_price_id_bdt_annual = stripe_price_id_bdt_annual
         self.sort_order = sort_order

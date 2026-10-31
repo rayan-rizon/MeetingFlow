@@ -28,6 +28,17 @@ export const PREMIUM_ANSWER_MODEL = "anthropic/claude-sonnet-5.5";
  */
 export const PREMIUM_PLAN_IDS: ReadonlySet<string> = new Set(["unlimited"]);
 
+/**
+ * Plans limited to a short list of answer models. Free gets GPT-6 Luna plus
+ * the automatic fallback (the app retries on it, so it must be served even
+ * though the picker never shows it). Every other plan may name any
+ * non-premium model. `billing_catalogue.json` must list the same models for
+ * these plans; a test fails when they drift.
+ */
+export const PLAN_ANSWER_MODELS: Readonly<Record<string, ReadonlySet<string>>> = {
+  free: new Set([PRIMARY_ANSWER_MODEL, FALLBACK_ANSWER_MODEL]),
+};
+
 /** USD per 1M tokens. */
 export interface TokenPrice {
   prompt: number;
@@ -164,13 +175,20 @@ export function outputTokenLimit(model: string, requested: number): number {
 }
 
 /**
- * The model a plan is actually served. A premium model named by a plan that
- * does not include it (a downgrade mid-session, a stale picker) is answered by
- * the primary model (vision: `VISION_MODEL`) and charged at its price, rather than refused: a refusal
+ * The model a plan is actually served. A model the plan does not include (a
+ * premium model after a downgrade, a stale picker, a Free account naming a
+ * model beyond its list) is answered by the primary model (vision:
+ * `VISION_MODEL`) and charged at its price, rather than refused: a refusal
  * would cost the user the answer, and the 4xx would not trigger a fallback.
+ * Models that are not answer models (decisions, embeddings, speech) pass
+ * through untouched.
  */
 export function modelForPlan(model: string, planId: string, standIn: string = PRIMARY_ANSWER_MODEL): string {
-  return answerModelSpec(model)?.premium && !PREMIUM_PLAN_IDS.has(planId) ? standIn : model;
+  const spec = answerModelSpec(model);
+  if (!spec) return model;
+  if (spec.premium && !PREMIUM_PLAN_IDS.has(planId)) return standIn;
+  const allowed = PLAN_ANSWER_MODELS[planId];
+  return allowed && !allowed.has(model) && model !== standIn ? standIn : model;
 }
 
 const LEGACY_ROUTES: Record<string, string> = {

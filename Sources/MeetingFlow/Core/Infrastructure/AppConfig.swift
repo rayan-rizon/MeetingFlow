@@ -173,6 +173,13 @@ public enum AppConfig {
         AIModel.glm53Flash.rawValue,
         AIModel.deepSeekV4Flash.rawValue,
     ]
+    /// The Free plan's allowlist: GPT-6 Luna, plus the fallback the app retries
+    /// on. The picker shows only Luna; the fallback stays allowed so the retry
+    /// is never refused.
+    public static let freePlanAnswerModels: [String] = [
+        AIModel.gpt6Luna.rawValue,
+        AIModel.deepSeekV4Flash.rawValue,
+    ]
     /// The Premium (`unlimited`) plan's allowlist: every plan's models plus
     /// Claude Sonnet 5.5.
     public static let premiumPlanAnswerModels: [String] =

@@ -50,8 +50,11 @@ export async function admitAIRequest(
         const refusal = freeTierRefusalForReason(data.free_reason);
         return json(refusal.body, refusal.status);
       }
-      case "vision": return json({ error: "Screen capture and multimodal analysis are available on Starter and above.",
+      case "vision": return json({ error: "Screen capture and multimodal analysis aren't included in this plan.",
         plan_id: p.plan_id, vision_tier: p.vision_tier, upgrade_required: true }, 403);
+      case "capture_limit": return json({
+        error: `You've used your ${data.capture_limit} free screen captures this month. Upgrade to keep capturing, or they reset next month.`,
+        plan_id: p.plan_id, capture_limit: data.capture_limit, upgrade_required: true }, 403);
       case "insights": return json({ error: "AI meeting insights are available on Pro and Premium.", plan_id: p.plan_id, upgrade_required: true }, 403);
       case "budget": return json({ error: budget?.scope === "background_shed"
         ? "Background suggestions paused to keep live answers responsive."

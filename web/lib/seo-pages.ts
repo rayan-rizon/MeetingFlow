@@ -142,7 +142,7 @@ export function interviewAssistantPage(ctx: PageContext): LandingPageContent {
       },
       {
         q: "Does it help with coding interviews?",
-        a: "Yes. Capture the problem for an approach and complexity. Screen capture starts on Starter; code analysis is on Pro.",
+        a: "Yes. Capture the problem for an approach and complexity. Free includes 5 captures a month, Starter and above have no cap beyond your credits, and code analysis is on Pro.",
       },
     ],
     related: [
@@ -478,7 +478,7 @@ export function comparePages(ctx: PageContext): ComparePageContent[] {
         },
         {
           q: "Does it handle coding interviews?",
-          a: "Yes. Capture the task for an approach and complexity. Screen capture starts on Starter; code analysis is on Pro.",
+          a: "Yes. Capture the task for an approach and complexity. Free includes 5 captures a month, Starter and above have no cap beyond your credits, and code analysis is on Pro.",
         },
       ],
       reviewed: COMPARE_REVIEWED,

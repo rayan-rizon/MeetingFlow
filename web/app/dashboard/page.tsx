@@ -456,16 +456,6 @@ export default async function DashboardOverviewPage() {
                     : String(plan?.max_profiles ?? 1)
                 }
               />
-              {plan?.max_languages ? (
-                <PlanRow
-                  label="Languages"
-                  value={
-                    plan.max_languages === -1
-                      ? "Unlimited"
-                      : String(plan.max_languages)
-                  }
-                />
-              ) : null}
               {subscription?.current_period_end ? (
                 <PlanRow
                   label="Renews"

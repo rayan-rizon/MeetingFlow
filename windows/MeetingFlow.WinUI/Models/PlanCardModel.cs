@@ -133,10 +133,10 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
     // pricing was retired 2026-09-27), models label, extra feature lines.
     private static readonly (string Id, string Name, int UsdCents, int BdtCents, int CreditLimitUsd, int CreditLimitBdt, string Models, string[] Extra)[] DefaultPlans =
     [
-        ("free",      "Free",      0,    0, 120,  120,  "2 AI models",                 new[] { "AI meeting assistance" }),
-        ("starter",   "Starter",   999,  0, 1000, 1000, "2 AI models",         new[] { "Credits refresh each billing cycle" }),
-        ("pro",       "Pro",       1499, 0, 2500, 2500, "All AI models",    new[] { "Screen capture support", "Priority support" }),
-        ("unlimited", "Premium",   1999, 0, 5000, 5000, "All AI models", new[] { "Screen capture + code panel", "Early access to new features" }),
+        ("free",      "Free",      0,    0, 120,  120,  "1 AI model",                  new[] { "5 screen captures a month" }),
+        ("starter",   "Starter",   999,  0, 1000, 1000, "All fast AI models",         new[] { "Screen capture" }),
+        ("pro",       "Pro",       1499, 0, 2500, 2500, "All fast AI models",         new[] { "Advanced screen & code analysis" }),
+        ("unlimited", "Premium",   1999, 0, 5000, 5000, "All AI models, incl. Claude Sonnet", new[] { "Advanced screen & code analysis", "Priority support" }),
     ];
 
     /// <summary>Build the ordered plan-card list from live plans, falling back to defaults.</summary>
@@ -174,10 +174,9 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
         bool isAnnualBilling)
     {
         int regionalCredits = plan.CreditLimitFor(sub.IsBangladeshi);
-        string models = plan.AllowedModels.Count > 4
-            ? "All AI models"
-            : $"{Math.Max(1, plan.AllowedModels.Count)} model{(plan.AllowedModels.Count == 1 ? "" : "s")}";
+        string models = ModelsTextFor(plan);
         var features = new List<string>();
+        if (CapturesTextFor(plan) is { } captures) features.Add(captures);
         if (plan.Features is { Count: > 0 })
         {
             foreach (var kv in plan.Features.Where(kv => kv.Value))
@@ -208,6 +207,25 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
         };
     }
 
+    /// <summary>"1 AI model", "All fast AI models" or "All AI models, incl. Claude Sonnet"; the Free fallback is a hidden retry, not a pick.</summary>
+    internal static string ModelsTextFor(PlanRow plan)
+    {
+        var picks = plan.Id == "free"
+            ? plan.AllowedModels.Where(m => m != AppConfig.FallbackGeminiModel).ToList()
+            : plan.AllowedModels;
+        if (picks.Count <= 1) return "1 AI model";
+        return picks.Contains(AppConfig.ClaudeSonnetModel) ? "All AI models, incl. Claude Sonnet" : "All fast AI models";
+    }
+
+    /// <summary>"5 screen captures a month" on a capped plan, the capture tier otherwise, null when the plan has no vision.</summary>
+    internal static string? CapturesTextFor(PlanRow plan)
+    {
+        if (string.Equals(plan.VisionTier, "none", StringComparison.OrdinalIgnoreCase)) return null;
+        if (plan.MonthlyCaptureLimit >= 0) return $"{plan.MonthlyCaptureLimit} screen captures a month";
+        return string.Equals(plan.VisionTier, "advanced", StringComparison.OrdinalIgnoreCase)
+            ? "Advanced screen & code analysis" : "Screen capture";
+    }
+
     private static PlanCardModel FromDefault(
         (string Id, string Name, int UsdCents, int BdtCents, int CreditLimitUsd, int CreditLimitBdt, string Models, string[] Extra) d,
         int sortOrder,
@@ -229,7 +247,7 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
             Tagline = PlanTagline(d.Id),
             CreditsText = FormatCreditsText(regionalCredits, perMonth: true),
             ProfilesText = d.Id == "unlimited" ? "Unlimited profiles" : d.Id == "free" ? "1 saved profile" : d.Id == "starter" ? "3 saved profiles" : "10 saved profiles",
-            ModelsText = d.Models.Contains("All", StringComparison.OrdinalIgnoreCase) ? "All AI models" : d.Models,
+            ModelsText = d.Models,
             BadgeText = BadgeFor(d.Id),
             BadgeBackgroundColor = BadgeBackgroundColorFor(d.Id),
             BadgeForegroundColor = BadgeForegroundColorFor(d.Id),
