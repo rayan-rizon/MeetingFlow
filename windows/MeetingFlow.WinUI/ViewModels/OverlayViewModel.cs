@@ -29,12 +29,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         bool IsAlreadyProlonged,
         double ElapsedSilenceSeconds);
 
-    // Keep the navigation window bounded just like macOS. The transcript and
-    // saved meeting report remain the canonical long-lived records; this list
-    // is only the in-memory response picker rendered by the overlay.
-    private const int ResponseHistoryLimit = 200;
-    private readonly List<ResponseHistoryItem> _responseHistory = [];
-    private int _currentResponseIndex = -1;
+    private readonly AnswerHistory _answers = new();
     private readonly ResponseVariants _variants = new();
     private bool _alternativesLoading;
     private string? _alternativesError;
@@ -106,6 +101,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     public OverlayViewModel()
     {
+        _ledger = new TranscriptLedger(TranscriptItems);
         InitializeControlBarState();
         InitializeCommands();
         SubscribeToStateChanges();
@@ -173,8 +169,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         RequestScreenCaptureCommand = new WinUIRelayCommand(() => EventBus.Shared.PublishScreenCaptureRequested());
         ReturnToLatestAnswerCommand = new WinUIRelayCommand(() =>
         {
-            if (_responseHistory.Count == 0) return;
-            _currentResponseIndex = _responseHistory.Count - 1;
+            if (!_answers.JumpToNewest()) return;
             ApplyHistoryItem();
         });
         RequestIntentResponseCommand = new WinUIRelayCommand<string>(intent =>
@@ -326,11 +321,10 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public ObservableCollection<TranscriptItem> FilteredTranscriptItems { get; } = [];
     /// <summary>Recent answers for the phone companion, oldest first.</summary>
     public IReadOnlyList<ResponseHistoryItem> RecentAnswers =>
-        _responseHistory.Skip(Math.Max(0, _responseHistory.Count - 15)).ToList();
+        _answers.Recent(15);
 
     public IReadOnlyList<ResponseHistoryItem> EarlierResponses =>
-        _responseHistory.Take(IsGenerating ? _responseHistory.Count : Math.Max(0, _currentResponseIndex))
-            .TakeLast(2).Reverse().ToArray();
+        _answers.Preceding(includeCurrent: IsGenerating);
     public bool HasEarlierResponses => EarlierResponses.Count > 0;
     public ObservableCollection<string> FollowUpSuggestions { get; } = [];
 
@@ -477,7 +471,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     /// The question the current answer is for, shown as one line above it. While an
     /// earlier answer is being re-read, the question that answer was for.
     public string ActiveQuestionLine => IsBrowsingEarlierAnswer
-        ? _responseHistory[_currentResponseIndex].Question.Trim()
+        ? (_answers.Current?.Question ?? string.Empty).Trim()
         : (_streamingQuestion ?? string.Empty).Trim();
     public bool HasActiveQuestion => ActiveQuestionLine.Length > 0;
 
@@ -673,8 +667,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     {
         get
         {
-            if (_currentResponseIndex >= 0 && _currentResponseIndex < _responseHistory.Count)
-                return _currentResponseIndex == _responseHistory.Count - 1 && _variants.ResponseId != Guid.Empty ? _variants.Displayed : _responseHistory[_currentResponseIndex].Text;
+            if (_answers.Current is { } current)
+                return _answers.IsAtNewest && _variants.ResponseId != Guid.Empty ? _variants.Displayed : current.Text;
             return _streamingBuffer;
         }
     }
@@ -682,7 +676,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public string ActiveStreamingBuffer => IsGenerating ? _streamingBuffer : string.Empty;
 
     public string CompletedResponseText =>
-        !IsGenerating && _currentResponseIndex >= 0 && _currentResponseIndex < _responseHistory.Count
+        !IsGenerating && _answers.Current is not null
             ? CurrentResponseText
             : string.Empty;
 
@@ -697,7 +691,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     public bool CanClearSession => HasTranscriptContent || HasResponse;
     public bool HasResponse => !string.IsNullOrWhiteSpace(CurrentResponseText) || IsGenerating;
-    public bool HasMultipleResponses => _responseHistory.Count > 1;
+    public bool HasMultipleResponses => _answers.HasMultiple;
     public bool HasFollowUps => FollowUpSuggestions.Count > 0;
     public bool ShowFollowUpSection =>
         IsProlongedSilence && !IsGenerating && (HasFollowUps || IsLoadingFollowUps);
@@ -1226,12 +1220,11 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             Text = "I would begin with the delivery guarantees and an idempotent consumer, then describe the recovery path and observable failure states. This sample checks wrapping inside the transcript pane.",
             Timestamp = DateTime.Now.AddSeconds(-10)
         });
-        _responseHistory.Add(new ResponseHistoryItem
+        _answers.Record(new ResponseHistoryItem
         {
             Text = "## Layout preview\n\nStart with **delivery guarantees** and explicit failure handling.\n\n- Use durable events and idempotent consumers.\n- Preserve ordering within the required scope.\n- Bound retries and expose failed work for recovery.\n\nDiscuss throughput, latency, and operating costs before choosing the final design.",
             Category = "System design", LatencyMs = 800
-        });
-        _currentResponseIndex = _responseHistory.Count - 1;
+        }, replacesLatest: false);
         QuestionCategory = "System design";
         NotifyResponseChanged();
         OnPropertyChanged(nameof(CompletedResponseText));
@@ -1263,7 +1256,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     public ICommand GenerateAlternatesCommand { get; private set; } = null!;
     public ICommand CycleAlternatesCommand { get; private set; } = null!;
-    private bool IsLatestAnswer => _currentResponseIndex == _responseHistory.Count - 1 && _variants.ResponseId != Guid.Empty;
+    private bool IsLatestAnswer => _answers.IsAtNewest && _variants.ResponseId != Guid.Empty;
     public bool ShowMoreResponses => IsLatestAnswer && _variants.Alternatives.Count > 0 && !IsGenerating && !IsGeneratingIntent;
     public bool ShowAlternatesLoading => IsLatestAnswer && _alternativesLoading;
     public bool ShowGenerateAlternates => IsLatestAnswer && !IsGenerating && !IsGeneratingIntent && !_alternativesLoading && _variants.Alternatives.Count == 0;
@@ -1293,7 +1286,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public string TranscriptToggleText => IsExpanded ? "Hide" : "Show/Hide";
     public string ToggleButtonText => IsListening ? "Stop Meeting" : "Start Meeting";
     public string ToggleButtonIcon => IsListening ? "Pause" : "Play";
-    public string ResponseIndexText => _responseHistory.Count > 0 ? $"{_currentResponseIndex + 1}/{_responseHistory.Count}" : string.Empty;
+    public string ResponseIndexText => _answers.IndexText;
     public string QuestionsAnsweredText => $"{_questionsAnswered} answered";
 
     public string StatusHeadline =>
@@ -1591,16 +1584,16 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public bool IsBrowsingEarlierAnswer =>
-        !IsGenerating && _currentResponseIndex >= 0 && _currentResponseIndex < _responseHistory.Count - 1;
-    public bool ShowAnswerPager => _responseHistory.Count > 1 && !IsGenerating && !IsGeneratingIntent;
-    public string AnswerPositionText => $"{Math.Max(1, _currentResponseIndex + 1)} of {_responseHistory.Count}";
-    public bool CanGoToEarlierAnswer => _currentResponseIndex > 0;
-    public bool CanGoToNewerAnswer => _currentResponseIndex < _responseHistory.Count - 1;
+        !IsGenerating && _answers.IsBrowsingEarlier;
+    public bool ShowAnswerPager => _answers.HasMultiple && !IsGenerating && !IsGeneratingIntent;
+    public string AnswerPositionText => _answers.PositionText;
+    public bool CanGoToEarlierAnswer => _answers.CanGoEarlier;
+    public bool CanGoToNewerAnswer => _answers.CanGoNewer;
     public bool HighlightKeyLines => AppPreferences.Shared.HighlightKeyLines;
 
     /// <summary>The question of the latest answer can be corrected while nothing is running.</summary>
     public bool CanCorrectQuestion =>
-        HasActiveQuestion && !IsBrowsingEarlierAnswer && !IsGenerating && !IsGeneratingIntent && _responseHistory.Count > 0;
+        HasActiveQuestion && !IsBrowsingEarlierAnswer && !IsGenerating && !IsGeneratingIntent && _answers.Count > 0;
 
     public void CorrectQuestion(string corrected)
     {
@@ -1638,7 +1631,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     }
 
     /// <summary>With an answer on screen a note steers it; before any answer it is a question.</summary>
-    public bool NoteSteersCurrentAnswer => _responseHistory.Count > 0 && !string.IsNullOrWhiteSpace(CurrentResponseText);
+    public bool NoteSteersCurrentAnswer => _answers.Count > 0 && !string.IsNullOrWhiteSpace(CurrentResponseText);
     public string AnswerNotePlaceholder => NoteSteersCurrentAnswer
         ? "Ask anything, or tell AI what to change in this answer"
         : "Ask anything about the meeting or your screen";
@@ -1807,7 +1800,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     private void HandleRefinementCreditsChanged(object? sender, PropertyChangedEventArgs e) { OnPropertyChanged(nameof(ShowInteractionBubbles)); NotifyAlternatives(); }
 
-    public bool ShowInteractionBubbles => _currentResponseIndex == _responseHistory.Count - 1 && HasResponse && !IsGenerating && !IsLoadingFollowUps && !IsGeneratingIntent && SubscriptionService.Shared.CanStartBillableRequest;
+    public bool ShowInteractionBubbles => _answers.IsAtNewest && HasResponse && !IsGenerating && !IsLoadingFollowUps && !IsGeneratingIntent && SubscriptionService.Shared.CanStartBillableRequest;
 
     private void HandleIntentGenerationState(bool running) => IsGeneratingIntent = running;
 
@@ -1886,7 +1879,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     {
         _undoSnapshot = (
             items: [.. TranscriptItems],
-            responses: [.. _responseHistory],
+            responses: [.. _answers.Snapshot()],
             question: _streamingQuestion
         );
         _undoQuestionsAnswered = _questionsAnswered;
@@ -1930,12 +1923,9 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
         _variants.Reset(Guid.Empty, "");
         _alternativesLoading = false; _alternativesError = null; NotifyAlternatives();
-        _responseHistory.Clear();
-        _responseHistory.AddRange(snapshot.responses);
-        TrimResponseHistory();
-        _currentResponseIndex = _responseHistory.Count - 1;
+        _answers.Restore(snapshot.responses);
         StreamingQuestion = snapshot.question;
-        _streamingBuffer = _currentResponseIndex >= 0 ? string.Empty : _streamingBuffer;
+        _streamingBuffer = _answers.Count > 0 ? string.Empty : _streamingBuffer;
 
         ApplyHistoryItem();
         NotifyResponseChanged();
@@ -1960,8 +1950,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         TranscriptItems.Clear();
         _variants.Reset(Guid.Empty, "");
         _alternativesLoading = false; _alternativesError = null; NotifyAlternatives();
-        _responseHistory.Clear();
-        _currentResponseIndex = -1;
+        _answers.Clear();
         _streamingBuffer = string.Empty;
         StreamingQuestion = string.Empty;
         IsGenerating = false;
@@ -1982,15 +1971,13 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     private void NextResponse()
     {
-        if (_currentResponseIndex >= _responseHistory.Count - 1) return;
-        _currentResponseIndex += 1;
+        if (!_answers.StepNewer()) return;
         ApplyHistoryItem();
     }
 
     private void PrevResponse()
     {
-        if (_currentResponseIndex <= 0) return;
-        _currentResponseIndex -= 1;
+        if (!_answers.StepEarlier()) return;
         ApplyHistoryItem();
     }
 
@@ -2146,8 +2133,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     private void ApplyHistoryItem()
     {
-        if (_currentResponseIndex < 0 || _currentResponseIndex >= _responseHistory.Count) return;
-        var item = _responseHistory[_currentResponseIndex];
+        if (_answers.Current is not { } item) return;
         QuestionCategory = item.Category;
         LatencyText = $"{item.LatencyMs:F0} ms";
         TokenCountText = $"{item.EstimatedTokens} tokens";
@@ -2251,88 +2237,35 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     // ── EventBus Handlers ────────────────────────────────────
 
-    private void HandleSpeakerLabel(Guid id, string name, bool allVoice) {
-        var selected = TranscriptItems.FirstOrDefault(x => x.TurnId == id);
-        if (selected is null) return;
-        foreach (var item in TranscriptItems.Where(x => x.TurnId == id || (allVoice && selected.SpeakerIdentityId != null && x.SpeakerIdentityId == selected.SpeakerIdentityId))) { item.SpeakerName = name; item.SpeakerNameAppliesToVoice = allVoice; }
-    }
+    private readonly TranscriptLedger _ledger;
 
-    // Continuations merged into an earlier turn: incoming turn id -> earlier id.
-    // Either event can arrive first, so both paths consult it.
-    private readonly Dictionary<Guid, Guid> _mergedInto = new();
+    private void HandleSpeakerLabel(Guid id, string name, bool allVoice) => _ledger.NameSpeaker(id, name, allVoice);
 
-    /// <summary>
-    /// macOS shows one bubble per merged turn: fold the continuing line into the
-    /// earlier bubble instead of keeping two.
-    /// </summary>
-    private void HandleTurnContinued(Guid continuedId, Guid incomingId, string text)
-    {
-        _mergedInto[incomingId] = continuedId;
-        if (TranscriptItems.FirstOrDefault(x => x.TurnId == continuedId) is { } target)
-        {
-            target.Text = text;
-            target.LiveTail = null;
-        }
-        if (TranscriptItems.FirstOrDefault(x => x.TurnId == incomingId) is { } duplicate)
-            TranscriptItems.Remove(duplicate);
-    }
-
-    /// <summary>Repeats of the speaker's last line, dropped from the history; whichever of the
-    /// event and the transcription arrives first, no bubble stays for them.</summary>
-    private readonly HashSet<Guid> _droppedTurns = new();
+    /// <summary>macOS shows one bubble per merged turn: the continuing line folds into the earlier bubble.</summary>
+    private void HandleTurnContinued(Guid continuedId, Guid incomingId, string text) =>
+        _ledger.ContinueTurn(continuedId, incomingId, text);
 
     /// <summary>The speaker's echo was cut from the user's committed line: show what is left.</summary>
-    private void HandleTurnTextReplaced(Guid turnId, string text)
-    {
-        if (TranscriptItems.FirstOrDefault(x => x.TurnId == turnId) is { } item) item.Text = text;
-    }
+    private void HandleTurnTextReplaced(Guid turnId, string text) => _ledger.ReplaceText(turnId, text);
 
-    private void HandleTurnDropped(Guid turnId)
-    {
-        _droppedTurns.Add(turnId);
-        if (TranscriptItems.FirstOrDefault(x => x.TurnId == turnId) is { } repeat)
-            TranscriptItems.Remove(repeat);
-    }
+    /// <summary>Repeats of the speaker's last line stay off the transcript.</summary>
+    private void HandleTurnDropped(Guid turnId) => _ledger.DropTurn(turnId);
 
     private void HandleTranscription(TranscriptionEvent evt)
     {
         MarkSpeechActivity();
-        if (evt.TurnId is { } dropped && _droppedTurns.Contains(dropped))
+        var outcome = _ledger.Commit(
+            new CommittedLine(evt.Text, evt.Speaker, evt.TurnId, evt.SpeakerIdentityId,
+                evt.Source == TranscriptSource.MicrophoneOnly, evt.AudioStartedAt),
+            id => ConversationContextManager.Shared.History.FirstOrDefault(t => t.Id == id)?.Text);
+        if (outcome != LedgerOutcome.Added)
         {
+            // A repeat or a continuation: no bubble, but the line still counts as heard.
             if (evt.Speaker == SpeakerLabel.Interviewer) _speakerPresence.Commit(evt.Text, evt.AudioStartedAt);
             else _candidatePresence.Commit(evt.Text, evt.AudioStartedAt);
             PublishTranscriptPresence();
             return;
         }
-        if (evt.TurnId is { } incoming && _mergedInto.TryGetValue(incoming, out var continuedId)
-            && TranscriptItems.FirstOrDefault(x => x.TurnId == continuedId) is { } merged)
-        {
-            if (ConversationContextManager.Shared.History.FirstOrDefault(t => t.Id == continuedId) is { } turn)
-                merged.Text = turn.Text;
-            merged.LiveTail = null;
-            if (evt.Speaker == SpeakerLabel.Interviewer) _speakerPresence.Commit(evt.Text, evt.AudioStartedAt);
-            else _candidatePresence.Commit(evt.Text, evt.AudioStartedAt);
-            PublishTranscriptPresence();
-            return;
-        }
-        var item = new TranscriptItem
-        {
-            Text = evt.Text,
-            Speaker = evt.Speaker,
-            TurnId = evt.TurnId ?? Guid.NewGuid(), SpeakerIdentityId = evt.SpeakerIdentityId,
-            VoiceNumber = evt.SpeakerIdentityId == null ? null : TranscriptItems.FirstOrDefault(x => x.SpeakerIdentityId == evt.SpeakerIdentityId)?.VoiceNumber ?? (TranscriptItems.Select(x => x.VoiceNumber ?? 0).DefaultIfEmpty().Max() + 1),
-            SpeakerName = TranscriptItems.LastOrDefault(x => evt.SpeakerIdentityId != null && x.SpeakerIdentityId == evt.SpeakerIdentityId && x.SpeakerNameAppliesToVoice)?.SpeakerName,
-            SpeakerNameAppliesToVoice = true,
-            IsMicrophoneOnly = evt.Source == TranscriptSource.MicrophoneOnly,
-            Timestamp = (evt.AudioStartedAt ?? DateTime.UtcNow).ToLocalTime()
-        };
-        var insertionIndex = 0;
-        while (insertionIndex < TranscriptItems.Count &&
-               TranscriptItems[insertionIndex].Timestamp <= item.Timestamp)
-        {
-            insertionIndex++;
-        }
-        TranscriptItems.Insert(insertionIndex, item);
 
         if (evt.Speaker == SpeakerLabel.Candidate)
         {
@@ -2547,7 +2480,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         }
         _activeResponseId = evt.ResponseId;
         // A refinement replaces the answer it reshapes and keeps that answer's question.
-        var refinedQuestion = evt.IsRefinement && _responseHistory.Count > 0 ? _responseHistory[^1].Question : null;
+        var refinedQuestion = evt.IsRefinement ? _answers.Latest?.Question : null;
         var primaryResponse = new ResponseHistoryItem
         {
             Text = evt.FullText,
@@ -2556,17 +2489,12 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             LatencyMs = evt.LatencyMs,
             EstimatedTokens = evt.EstimatedOutputTokens
         };
-        if ((evt.IsRefinement || evt.ReplacesPrevious) && _responseHistory.Count > 0) _responseHistory.RemoveAt(_responseHistory.Count - 1);
-        _responseHistory.Add(primaryResponse);
+        _answers.Record(primaryResponse, replacesLatest: evt.IsRefinement || evt.ReplacesPrevious);
 
         _variants.Reset(evt.ResponseId, evt.FullText, evt.AlternativeTexts);
         _alternativesLoading = false; _alternativesError = null;
         NotifyAlternatives();
 
-        TrimResponseHistory();
-        _currentResponseIndex = _responseHistory.IndexOf(primaryResponse);
-        if (_currentResponseIndex < 0)
-            _currentResponseIndex = _responseHistory.Count - 1;
         _streamingBuffer = string.Empty;
         IsGenerating = false;
         _isComposingNote = false;
@@ -2595,13 +2523,6 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
                 ReasoningHints.Add(hint);
         }
         OnPropertyChanged(nameof(HasReasoningHints));
-    }
-
-    private void TrimResponseHistory()
-    {
-        var excess = _responseHistory.Count - ResponseHistoryLimit;
-        if (excess > 0)
-            _responseHistory.RemoveRange(0, excess);
     }
 
     private void HandleFollowUpSuggestionsUpdated(FollowUpSuggestionsEvent evt)

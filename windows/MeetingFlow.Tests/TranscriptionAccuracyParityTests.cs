@@ -50,9 +50,9 @@ public sealed class TranscriptionAccuracyParityTests
     [Fact]
     public void SmartSaverIsPricedAsOneSonioxLane()
     {
-        Assert.Equal(AppConfig.CreditCostSonioxPerLaneMinute, SettingsViewModel.SttCreditsPerLaneMinute("soniox", "en"));
-        Assert.Equal(AppConfig.CreditCostFluxMultilingualPerLaneMinute, SettingsViewModel.SttCreditsPerLaneMinute("deepgram_flux", "bn"));
-        Assert.Null(SettingsViewModel.SttCreditsPerLaneMinute("whisper", "en"));
+        Assert.Equal(AppConfig.CreditCostSonioxPerLaneMinute, SttEngineCatalog.CreditsPerLaneMinute("soniox", "en"));
+        Assert.Equal(AppConfig.CreditCostFluxMultilingualPerLaneMinute, SttEngineCatalog.CreditsPerLaneMinute("deepgram_flux", "bn"));
+        Assert.Null(SttEngineCatalog.CreditsPerLaneMinute("whisper", "en"));
     }
 
     [Fact]
@@ -62,8 +62,8 @@ public sealed class TranscriptionAccuracyParityTests
         // Multilingual rate, a pinned language at monolingual Nova-3.
         Assert.Equal(0.0058 * 1.20 / 0.001, AppConfig.CreditCostNovaMultilingualStreamingPerLaneMinute, 6);
         Assert.Equal(0.0048 * 1.20 / 0.001, AppConfig.CreditCostNovaStreamingPerLaneMinute, 6);
-        Assert.Equal(AppConfig.CreditCostNovaMultilingualStreamingPerLaneMinute, SettingsViewModel.SttCreditsPerLaneMinute("nova_3", "en"));
-        Assert.Equal(AppConfig.CreditCostNovaStreamingPerLaneMinute, SettingsViewModel.SttCreditsPerLaneMinute("nova_3", "bn"));
+        Assert.Equal(AppConfig.CreditCostNovaMultilingualStreamingPerLaneMinute, SttEngineCatalog.CreditsPerLaneMinute("nova_3", "en"));
+        Assert.Equal(AppConfig.CreditCostNovaStreamingPerLaneMinute, SttEngineCatalog.CreditsPerLaneMinute("nova_3", "bn"));
     }
 }
 

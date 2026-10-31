@@ -410,7 +410,7 @@ public sealed partial class SettingsWindow : Window
             if (RoutingModeBox is not null)
                 RoutingModeBox.SelectedIndex = ViewModel.SelectedTranscriptionRoutingIndex;
             UpdateRoutingCards();
-            WhisperModelBox.ItemLabel = item => SettingsViewModel.WhisperModelTitle(item as string);
+            WhisperModelBox.ItemLabel = item => SttEngineCatalog.WhisperModelTitle(item as string);
             if (STTEngineBox is not null) STTEngineBox.SelectedIndex = ViewModel.SelectedSTTEngineIndex;
         }
         catch (Exception ex)

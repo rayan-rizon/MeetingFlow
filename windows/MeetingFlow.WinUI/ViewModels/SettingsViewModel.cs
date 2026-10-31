@@ -826,20 +826,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    /// <summary>"Balanced · Multilingual (base)": what the choice means, model name last (macOS parity).</summary>
-    public static string WhisperModelTitle(string? model)
-    {
-        if (string.IsNullOrEmpty(model)) return string.Empty;
-        var speed = model switch
-        {
-            "tiny.en" or "distil-small.en" => "Lightweight",
-            "base.en" or "base" => "Balanced",
-            _ => "Higher detail",
-        };
-        var language = model.EndsWith(".en", StringComparison.Ordinal) ? "English" : "Multilingual";
-        return $"{speed} · {language} ({model})";
-    }
-
     public bool IsSmartSaverRouting => AppPreferences.Shared.TranscriptionRoutingMode == "smart_saver";
     public bool ShowSTTEnginePicker => !IsSmartSaverRouting;
 
@@ -943,77 +929,24 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    public string SelectedSTTEngineDescription => SelectedSTTEngine switch
-    {
-        "nova_3" => "Fast cloud transcription through OpenRouter using Deepgram Nova-3.",
-        "deepgram_flux" => "Streaming transcription with built-in end-of-turn detection for the fastest question-to-answer handoff.",
-        "soniox" => "Live cloud transcription in 60+ languages at the lowest cloud credit cost, with estimated voice labels. Labels can split or merge people; use Name speaker to correct them during or after a meeting.",
-        _ => "Local high-accuracy AI transcription. Runs entirely on your device."
-    };
+    public string SelectedSTTEngineDescription => SttEngineCatalog.Description(SelectedSTTEngine);
 
     public bool ShowWhisperModelSelector => string.Equals(SelectedSTTEngine, "whisper", StringComparison.OrdinalIgnoreCase);
 
-    public string SelectedSTTEngineAccuracy => SelectedSTTEngine switch
-    {
-        "nova_3" or "deepgram_flux" => "98%",
-        "soniox" => "97%",
-        _ => "94%"
-    };
+    public string SelectedSTTEngineAccuracy => SttEngineCatalog.Accuracy(SelectedSTTEngine);
 
     /// <summary>"≈4.8 credits/min · Lowest cloud cost": price per meeting minute
     /// (both sides stream in Cloud Quality), then what the engine is for
     /// (macOS <c>engineSummary</c>).</summary>
-    public string SelectedSTTCostSummary => SttCreditsPerLaneMinute(SelectedSTTEngine, WhisperService.GetCurrentLanguageCode()) is double perMinute
-        ? $"≈{perMinute * 2:0.0} credits/min · {EngineStrength(SelectedSTTEngine)}"
-        : $"Free · {EngineStrength(SelectedSTTEngine)}";
+    public string SelectedSTTCostSummary => SttEngineCatalog.CostSummary(SelectedSTTEngine, WhisperService.GetCurrentLanguageCode());
 
-    internal static string EngineStrength(string engine) => engine switch
-    {
-        "soniox" => "Lowest cloud cost",
-        "nova_3" => "Highest accuracy",
-        "deepgram_flux" => "Fastest captions",
-        _ => "Most private",
-    };
+    /// <summary>Cloud Quality's price per meeting minute on the card.</summary>
+    public string CloudQualityCreditsEstimate => SttEngineCatalog.CloudQualityPerMeetingMinute(SelectedSTTEngine, WhisperService.GetCurrentLanguageCode());
 
-    /// <summary>Cloud Quality's price per meeting minute on the card: the picked
-    /// cloud engine, or Soniox, which choosing the mode switches to.</summary>
-    public string CloudQualityCreditsEstimate
-    {
-        get
-        {
-            var language = WhisperService.GetCurrentLanguageCode();
-            var perLane = SttCreditsPerLaneMinute(SelectedSTTEngine, language)
-                ?? SttCreditsPerLaneMinute("soniox", language)!.Value;
-            return $"{perLane * 2:0.0}";
-        }
-    }
-
-    /// <summary>Buffered credits per meeting minute for one audio lane (macOS
-    /// <c>TranscriptionEngine.creditsPerLaneMinute</c>); null for on-device engines.</summary>
-    internal static double? SttCreditsPerLaneMinute(string engine, string languageCode) => engine switch
-    {
-        "soniox" => AppConfig.CreditCostSonioxPerLaneMinute,
-        "nova_3" => AppConfig.NovaMonolingualLanguages.Contains(languageCode)
-            ? AppConfig.CreditCostNovaStreamingPerLaneMinute
-            : AppConfig.CreditCostNovaMultilingualStreamingPerLaneMinute,
-        "deepgram_flux" => languageCode == "en"
-            ? AppConfig.CreditCostFluxPerLaneMinute
-            : AppConfig.CreditCostFluxMultilingualPerLaneMinute,
-        _ => null,
-    };
-
-    /// <summary>Smart Saver streams only the other side, through Soniox; your
-    /// microphone stays on this PC for free (see <see cref="SpeechLaneRouting"/>).</summary>
-    public string SmartSaverCreditsEstimate =>
-        $"{SttCreditsPerLaneMinute(SpeechLaneRouting.Engine("smart_saver", "soniox", interviewer: true), "en"):0.0}";
-    public string SelectedSTTAudioLocation => SelectedSTTEngine == "whisper" ? "On this PC" : "Cloud processing";
-    public string SelectedSTTEngineLatency => SelectedSTTEngine switch
-    {
-        "nova_3" => "300 ms",
-        "deepgram_flux" => "260 ms",
-        "soniox" => "750 ms",
-        _ => "120 ms (local)"
-    };
+    /// <summary>Smart Saver streams only the other side; your microphone stays on this PC for free.</summary>
+    public string SmartSaverCreditsEstimate => SttEngineCatalog.SmartSaverPerMeetingMinute();
+    public string SelectedSTTAudioLocation => SttEngineCatalog.AudioLocation(SelectedSTTEngine);
+    public string SelectedSTTEngineLatency => SttEngineCatalog.Latency(SelectedSTTEngine);
 
     public List<string> WhisperModelOptions { get; } =
     [

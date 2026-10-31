@@ -8,6 +8,13 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../MeetingFlow.WinUI/ViewModels/TranscriptItem.cs" Link="TranscriptItem.cs" />
+    <Compile Include="../MeetingFlow.WinUI/ViewModels/TranscriptLedger.cs" Link="TranscriptLedger.cs" />
+    <Compile Include="../MeetingFlow.WinUI/ViewModels/ResponseHistoryItem.cs" Link="ResponseHistoryItem.cs" />
+    <Compile Include="../MeetingFlow.WinUI/ViewModels/AnswerHistory.cs" Link="AnswerHistory.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/Config/SttEngineCatalog.cs" Link="SttEngineCatalog.cs" />
+    <Compile Include="../MeetingFlow.Tests/SttEngineCatalogTests.cs" Link="SttEngineCatalogTests.cs" />
+    <Compile Include="../MeetingFlow.Tests/AnswerHistoryTests.cs" Link="AnswerHistoryTests.cs" />
+    <Compile Include="../MeetingFlow.Tests/TranscriptLedgerTests.cs" Link="TranscriptLedgerTests.cs" />
     <Compile Include="../MeetingFlow.WinUI/ViewModels/TranscriptFilterPolicy.cs" Link="TranscriptFilterPolicy.cs" />
     <Compile Include="../MeetingFlow.WinUI/ViewModels/OverlayLanguageCodes.cs" Link="OverlayLanguageCodes.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/RecentSampleBuffer.cs" Link="RecentSampleBuffer.cs" />
