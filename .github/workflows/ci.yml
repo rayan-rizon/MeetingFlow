@@ -189,7 +189,9 @@ jobs:
       # installed. `auto` lets Deno fetch them itself.
       - run: deno check --node-modules-dir=auto supabase/functions/ai-proxy/index.ts
       - name: Edge and billing contract regressions
-        run: deno test --node-modules-dir=none --allow-env --allow-read=supabase/functions/flux-relay --import-map=Tests/security/deno.import-map.json Tests/security/edge-boundaries.test.ts Tests/security/lifecycle-email-edge.test.ts supabase/functions/ai-proxy supabase/functions/flux-relay supabase/functions/_shared
+        # Read: the relay source and the shared billing catalogue, plus the temp dir
+        # the relay lifecycle tests write their rewritten copy to and import back.
+        run: deno test --node-modules-dir=none --allow-env --allow-read=supabase/functions/flux-relay,shared/crates/core/src/billing_catalogue.json,${TMPDIR:-/tmp} --allow-write=${TMPDIR:-/tmp} --import-map=Tests/security/deno.import-map.json Tests/security/edge-boundaries.test.ts Tests/security/lifecycle-email-edge.test.ts supabase/functions/ai-proxy supabase/functions/flux-relay supabase/functions/_shared
       - name: PostgreSQL billing, recovery and dashboard regressions
         env:
           PGHOST: localhost
