@@ -13,8 +13,8 @@
 //! a second request.
 //!
 //! The answer pipeline (length fitting, cut-off detection, sentence
-//! truncation) works on prose. [`split_prose`] takes the diagram off before it
-//! and [`with_prose`] puts it back after, so the block is never counted as
+//! truncation) works on prose. `split_prose` takes the diagram off before it
+//! and `with_prose` puts it back after, so the block is never counted as
 //! words, trimmed mid-line, or mistaken for an unfinished sentence.
 
 use std::collections::HashMap;

@@ -36,8 +36,9 @@ public class OverlayColumnOwnershipTests
         var actions = document.Descendants().Where(e => e.Attribute("Click")?.Value == "MeetingAction_Click").ToArray();
         Assert.Single(actions);
         Assert.Equal("{Binding Key}", actions[0].Attribute("Tag")?.Value);
-        Assert.Equal("{Binding Label}", actions[0].Attribute("Content")?.Value);
-        Assert.Contains(actions[0].Ancestors(), e => e.Attribute("ItemsSource")?.Value == "{Binding MeetingActions}");
+        // A chip's content is its number badge plus the label, so the name is stated explicitly.
+        Assert.Equal("{Binding Label}", actions[0].Attribute("AutomationProperties.Name")?.Value);
+        Assert.Contains(actions[0].Ancestors(), e => e.Attribute("ItemsSource")?.Value == "{Binding MeetingActionChips}");
         Assert.All(actions, e => Assert.Contains(e.Ancestors(), a => a.Attribute(X + "Name")?.Value == "ResponseScrollViewer"));
         Assert.All(actions, e => Assert.Contains(e.Ancestors(), a => a.Name.LocalName == "ScrollViewer" && a.Attribute("HorizontalScrollMode")?.Value == "Enabled" && a.Attribute("VerticalScrollMode")?.Value == "Disabled"));
         var history = document.Descendants().Single(e => e.Attribute("ItemsSource")?.Value == "{Binding EarlierResponses}");

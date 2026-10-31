@@ -38,9 +38,11 @@ public class MacPresentationContractTests
         };
         foreach (var (name, value) in actual)
         {
-            var match = Regex.Match(source, $@"static let {name}: CGFloat = ([\d_]+)");
+            // A constant may be a sum (minimizedWidth is two circles plus their insets), so read the
+            // whole expression; reading only its first number made the check compare against 4.
+            var match = Regex.Match(source, $@"static let {name}: CGFloat = ([\d_]+(?:\s*\+\s*[\d_]+)*)[ \t]*(?://.*)?$", RegexOptions.Multiline);
             Assert.True(match.Success, $"Missing macOS layout constant: {name}");
-            Assert.Equal(int.Parse(match.Groups[1].Value.Replace("_", "")), value);
+            Assert.Equal(match.Groups[1].Value.Split('+').Sum(term => int.Parse(term.Trim().Replace("_", ""))), value);
         }
     }
 
@@ -90,19 +92,24 @@ public class MacPresentationContractTests
         Assert.Equal(36, OverlayLayoutPolicy.CollapsedHeight(true, true));
     }
 
+    // The standard width is also the smallest, and macOS reads the 820 its old resets wrote as
+    // "no saved width"; OverlayGeometryTracksCurrentMacSource pins DefaultWidth to the Mac value.
     [Theory]
     [InlineData(0)]
     [InlineData(639)]
+    [InlineData(820)]
+    [InlineData(860)]
+    [InlineData(1041)]
     [InlineData(2000)]
     [InlineData(double.NaN)]
     public void InvalidSavedWidthUsesMacDefault(double saved) =>
-        Assert.Equal(920, OverlayLayoutPolicy.PreferredWidth(saved));
+        Assert.Equal(OverlayLayoutPolicy.DefaultWidth, OverlayLayoutPolicy.PreferredWidth(saved));
 
     [Theory]
-    [InlineData(640)]
-    [InlineData(860)]
+    [InlineData(880)]
     [InlineData(900)]
-    public void ValidNarrowWidthsRemainRestorable(double saved) =>
+    [InlineData(1040)]
+    public void ValidSavedWidthsAreRestoredAsTheyAre(double saved) =>
         Assert.Equal((int)saved, OverlayLayoutPolicy.PreferredWidth(saved));
 
     [Fact]

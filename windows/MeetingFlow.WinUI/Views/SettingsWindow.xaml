@@ -1672,6 +1672,7 @@
                                  Restart button arrives with a scale-and-fade (never from zero). -->
                             <Grid Grid.Column="1" VerticalAlignment="Center">
                                 <Button x:Name="CheckUpdatesButton" MinWidth="148" CornerRadius="14"
+                                        AutomationProperties.Name="{x:Bind ViewModel.UpdateButtonLabel, Mode=OneWay}"
                                         Command="{x:Bind ViewModel.CheckForUpdatesCommand}"
                                         IsEnabled="{x:Bind ViewModel.CanCheckForUpdates, Mode=OneWay}"
                                         Visibility="{x:Bind ViewModel.IsUpdateNotReady, Mode=OneWay}"

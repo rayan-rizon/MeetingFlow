@@ -41,6 +41,7 @@ jobs:
               - '.github/workflows/ci.yml'
             web:
               - 'web/**'
+              - 'Tests/security/**'
               - '.github/workflows/ci.yml'
             edge:
               - 'supabase/**'
@@ -160,6 +161,10 @@ jobs:
       - run: npm run lint
       - name: Usage dashboard render regressions
         run: node --test ../Tests/security/usage-dashboard-render.test.mjs
+      # These read the Mac and Windows sources, not only web/, and were left out of CI
+      # until they had silently stopped passing; running them on every dispatch keeps that from recurring.
+      - name: Companion, admin panel and single-source regressions
+        run: node --test ../Tests/security/companion-boundary.test.mjs ../Tests/security/panel-error-states.test.mjs ../Tests/security/windows-single-source.test.mjs ../Tests/security/native-recovery.test.mjs
       - name: Build Next.js and Cloudflare Worker
         run: npm run cf:build
 

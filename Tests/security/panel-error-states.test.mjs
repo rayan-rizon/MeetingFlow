@@ -2,13 +2,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createRequire } from 'node:module';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 const web = fileURLToPath(new URL('../../web/', import.meta.url));
 const require = createRequire(path.join(web, 'package.json'));
 const { build } = require('esbuild');
+// A fresh `npm ci` has no node_modules/.cache until some tool writes one.
+await mkdir(path.join(web, 'node_modules/.cache'), { recursive: true });
 const temp = await mkdtemp(path.join(web, 'node_modules/.cache/mf-panel-errors-'));
 const fixture = { role: 'admin', result: { data: { id: 'record' }, error: null }, calls: [], paths: [], serviceError: null };
 globalThis.__mfPanelErrors = fixture;
@@ -31,8 +33,9 @@ try {
   await build({ entryPoints: { actions: path.join(web, 'app/admin/actions.ts'), account: path.join(web, 'lib/account.ts') }, outdir: temp,
     bundle: true, platform: 'node', format: 'cjs', packages: 'external', alias: { '@': web }, logLevel: 'silent',
     plugins: [{ name: 'isolated-services', setup(b) {
-      b.onResolve({ filter: /^@\/lib\/(admin|supabase\/server)$|^next\/cache$/ }, args => ({ path: args.path, namespace: 'fixture' }));
-      b.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: `export const requireAdmin=async()=>({role:globalThis.__mfPanelErrors.role}); export const createClient=async()=>globalThis.__mfPanelErrors.client; export const revalidatePath=(p)=>globalThis.__mfPanelErrors.paths.push(p);`, loader: 'js' }));
+      // next/headers is stubbed too: outside a request, cookies() throws, and account.ts reads a debug cookie outside production.
+      b.onResolve({ filter: /^@\/lib\/(admin|supabase\/server)$|^next\/(cache|headers)$/ }, args => ({ path: args.path, namespace: 'fixture' }));
+      b.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: `export const requireAdmin=async()=>({role:globalThis.__mfPanelErrors.role}); export const createClient=async()=>globalThis.__mfPanelErrors.client; export const revalidatePath=(p)=>globalThis.__mfPanelErrors.paths.push(p); export const cookies=async()=>({get:()=>undefined});`, loader: 'js' }));
     } }] });
   const actions = require(path.join(temp, 'actions.js'));
   const { getAccountSnapshot } = require(path.join(temp, 'account.js'));

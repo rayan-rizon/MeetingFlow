@@ -351,51 +351,6 @@ public static class ResponseQualityValidator
         return CoreMethods.QualityCheckSessionCoherence(newResponse, previousResponses.ToList());
     }
 
-    // ── Format compliance checks (for test evaluation) ────────────────────
-
-    public static bool CheckBulletPointCompliance(string text, bool shouldUseBullets)
-    {
-        bool hasBullets = text.Split('\n').Any(line =>
-            Regex.IsMatch(line.Trim(), @"^[-•*]\s") ||
-            Regex.IsMatch(line.Trim(), @"^\d+\.\s"));
-        return shouldUseBullets ? hasBullets : true;
-    }
-
-    public static bool CheckMarkdownFormatting(string text)
-    {
-        bool hasMarkdown = text.Contains("**") || text.Contains('_') || text.Contains('#') ||
-                           text.Contains("\n-") || text.Contains("\n*");
-        return hasMarkdown || text.Length < 100;
-    }
-
-    public static (IReadOnlyList<bool> HasElements, bool AllPresent) CheckResponseSubstance(
-        string text, IReadOnlyList<string> expectedElements)
-    {
-        var results = expectedElements
-            .Select(e => text.Contains(e, StringComparison.OrdinalIgnoreCase))
-            .ToList();
-        return (results, results.All(r => r));
-    }
-
-    public static float CheckRoleSpecificKnowledge(string responseText, string role)
-    {
-        var indicators = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["Software Engineer"]  = ["architecture", "scalability", "performance", "system", "design", "code", "implement", "algorithm"],
-            ["Product Manager"]    = ["user", "customer", "roadmap", "metrics", "strategy", "feature", "business", "market"],
-            ["Designer"]           = ["user", "experience", "accessibility", "design", "interface", "visual", "usability", "research"],
-            ["Data Engineer"]      = ["data", "pipeline", "performance", "scale", "database", "query", "infrastructure", "processing"],
-            ["Sales Engineer"]     = ["solution", "client", "value", "roi", "technical", "business", "integration", "benefit"],
-            ["Business Analyst"]   = ["process", "requirement", "stakeholder", "analysis", "improvement", "workflow", "alignment", "gap"]
-        };
-
-        if (!indicators.TryGetValue(role, out var keywords)) return 0.5f;
-        var textLower = responseText.ToLowerInvariant();
-        int matchCount = keywords.Count(k => textLower.Contains(k));
-        return MathF.Min(1f, (float)matchCount / keywords.Length);
-    }
-
-
     // ── Constants ─────────────────────────────────────────────────────────
 
     private static readonly string[] VerbatimBlocklist =
