@@ -48,33 +48,40 @@ internal sealed class TranscriptLedger
     /// or <c>null</c> when it is not known.</param>
     public LedgerOutcome Commit(CommittedLine line, Func<Guid, string?> committedText)
     {
-        if (line.TurnId is { } dropped && _droppedTurns.Contains(dropped))
-            return LedgerOutcome.Suppressed;
+        if (IsDropped(line)) return LedgerOutcome.Suppressed;
+        if (FoldIntoEarlierTurn(line, committedText)) return LedgerOutcome.FoldedIntoEarlierTurn;
 
-        if (line.TurnId is { } incoming
-            && _mergedInto.TryGetValue(incoming, out var continuedId)
-            && Find(continuedId) is { } merged)
-        {
-            if (committedText(continuedId) is { } text) merged.Text = text;
-            merged.LiveTail = null;
-            return LedgerOutcome.FoldedIntoEarlierTurn;
-        }
-
-        var item = new TranscriptItem
-        {
-            Text = line.Text,
-            Speaker = line.Speaker,
-            TurnId = line.TurnId ?? Guid.NewGuid(),
-            SpeakerIdentityId = line.SpeakerIdentityId,
-            VoiceNumber = VoiceNumberFor(line.SpeakerIdentityId),
-            SpeakerName = NameOfVoice(line.SpeakerIdentityId),
-            SpeakerNameAppliesToVoice = true,
-            IsMicrophoneOnly = line.MicrophoneOnly,
-            Timestamp = (line.AudioStartedAt ?? DateTime.UtcNow).ToLocalTime(),
-        };
-        _items.Insert(InsertionIndexFor(item.Timestamp), item);
+        var bubble = NewBubble(line);
+        _items.Insert(InsertionIndexFor(bubble.Timestamp), bubble);
         return LedgerOutcome.Added;
     }
+
+    private bool IsDropped(CommittedLine line) => line.TurnId is { } id && _droppedTurns.Contains(id);
+
+    /// <summary>The line continues an earlier turn that is still on screen: that bubble takes it.</summary>
+    private bool FoldIntoEarlierTurn(CommittedLine line, Func<Guid, string?> committedText)
+    {
+        if (line.TurnId is not { } incoming) return false;
+        if (!_mergedInto.TryGetValue(incoming, out var continuedId)) return false;
+        if (Find(continuedId) is not { } merged) return false;
+
+        if (committedText(continuedId) is { } text) merged.Text = text;
+        merged.LiveTail = null;
+        return true;
+    }
+
+    private TranscriptItem NewBubble(CommittedLine line) => new()
+    {
+        Text = line.Text,
+        Speaker = line.Speaker,
+        TurnId = line.TurnId ?? Guid.NewGuid(),
+        SpeakerIdentityId = line.SpeakerIdentityId,
+        VoiceNumber = VoiceNumberFor(line.SpeakerIdentityId),
+        SpeakerName = NameOfVoice(line.SpeakerIdentityId),
+        SpeakerNameAppliesToVoice = true,
+        IsMicrophoneOnly = line.MicrophoneOnly,
+        Timestamp = (line.AudioStartedAt ?? DateTime.UtcNow).ToLocalTime(),
+    };
 
     /// <summary>Folds the continuing line into the earlier bubble instead of keeping two.</summary>
     public void ContinueTurn(Guid continuedId, Guid incomingId, string text)
@@ -105,14 +112,22 @@ internal sealed class TranscriptLedger
     public void NameSpeaker(Guid turnId, string name, bool allVoice)
     {
         if (Find(turnId) is not { } selected) return;
-        var sameVoice = allVoice && selected.SpeakerIdentityId != null;
-        foreach (var item in _items.Where(x => x.TurnId == turnId
-                     || (sameVoice && x.SpeakerIdentityId == selected.SpeakerIdentityId)))
+        foreach (var item in _items.Where(x => IsNamedBy(x, selected, allVoice)))
         {
             item.SpeakerName = name;
             item.SpeakerNameAppliesToVoice = allVoice;
         }
     }
+
+    /// <summary>The chosen bubble, and, when naming a whole voice, every bubble of that voice.</summary>
+    private static bool IsNamedBy(TranscriptItem candidate, TranscriptItem selected, bool allVoice)
+    {
+        if (candidate.TurnId == selected.TurnId) return true;
+        return allVoice && SharesVoice(candidate, selected);
+    }
+
+    private static bool SharesVoice(TranscriptItem a, TranscriptItem b) =>
+        a.SpeakerIdentityId != null && a.SpeakerIdentityId == b.SpeakerIdentityId;
 
     private TranscriptItem? Find(Guid turnId) => _items.FirstOrDefault(x => x.TurnId == turnId);
 
