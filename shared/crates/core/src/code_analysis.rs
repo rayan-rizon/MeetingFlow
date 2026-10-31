@@ -522,7 +522,7 @@ static CODE_BLOCK_RE: Lazy<Regex> =
 /// The fallback covers two real shapes: a model that wrote no fences at all
 /// (the section runs to the next header), and a response still streaming, whose
 /// fence has opened but not closed yet (the code written so far, without the
-/// ```lang line that opened it).
+/// opening fence line that carries the language tag).
 fn extract_code_block(text: &str) -> String {
     if let Some(captures) = CODE_BLOCK_RE.captures(text) {
         return captures[1].trim().to_string();
