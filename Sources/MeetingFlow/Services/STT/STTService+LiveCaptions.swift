@@ -106,9 +106,10 @@ extension STTService {
     /// A mic line accepted before the speaker's words arrived turned out to
     /// repeat them. Takes back their sentences only: a line can hold their echo
     /// and then the user's own "Okay, thank you.", and removing it whole lost
-    /// the reply whenever the speaker's lane was a few seconds behind.
+    /// the reply whenever the speaker's lane was a few seconds behind. A line
+    /// already committed is left alone: its residual would commit a second time.
     func rollBackMicLine(_ text: String, comparedWith speakerTexts: [String]) {
-        rollbackDuplicate(for: .microphone, text: text)
+        guard rollbackDuplicate(for: .microphone, text: text) else { return }
         if let residual = Self.textWithoutSpeakerBleed(text, speakerTexts: speakerTexts) {
             micTurn.appendConfirmedText(residual)
             setPartialTranscript(micTurn.confirmedText, for: .microphone)
@@ -120,11 +121,13 @@ extension STTService {
         }
     }
 
-    func rollbackDuplicate(for source: AudioSource, text: String) {
+    @discardableResult
+    func rollbackDuplicate(for source: AudioSource, text: String) -> Bool {
         let turn = turnAssembly(for: source)
-        turn.removeTrailingSegment(text)
+        guard turn.removeTrailingSegment(text) else { return false }
         if source == .microphone { releaseEmptiedMicTurnStart(turn) }
         setPartialTranscript(turn.confirmedText, for: source)
+        return true
     }
 
     /// A mic turn whose only words were the speaker's echo no longer starts

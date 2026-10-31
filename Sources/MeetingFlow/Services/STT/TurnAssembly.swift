@@ -87,25 +87,30 @@ final class TurnAssembly {
         }
     }
 
-    func removeTrailingSegment(_ text: String) {
+    /// Takes `text` back out of the open turn. False when it is no longer
+    /// there: the turn it belonged to has already been committed.
+    @discardableResult
+    func removeTrailingSegment(_ text: String) -> Bool {
         let normalized = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !normalized.isEmpty else { return }
+        guard !normalized.isEmpty else { return false }
 
         if confirmedText == normalized {
             confirmedText = ""
-            return
+            return true
         }
 
         let suffix = " " + normalized
         if confirmedText.hasSuffix(suffix) {
             confirmedText.removeLast(suffix.count)
             confirmedText = confirmedText.trimmingCharacters(in: .whitespacesAndNewlines)
-            return
+            return true
         }
 
+        guard confirmedText.contains(normalized) else { return false }
         confirmedText = confirmedText
             .replacingOccurrences(of: normalized, with: "")
             .replacingOccurrences(of: "  ", with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
+        return true
     }
 }
