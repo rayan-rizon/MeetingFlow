@@ -68,7 +68,12 @@ enum STTVocabulary {
     nonisolated static func build(fullName: String, profile: UserProfile) -> [String] {
         return sttKeyterms(
             userFullName: fullName,
-            companyName: profile.companyName,
+            // The other side's company is said aloud in the meeting, so it is a keyterm
+            // wherever the calendar put it. In an interview the Target Company is the
+            // one that counts, whatever an earlier call left in the meeting context.
+            companyName: profile.meetingType == .interview
+                ? profile.companyName
+                : (profile.meetingContext?.otherPartyCompany ?? profile.companyName),
             role: profile.role,
             jobDescription: profile.jobDescription,
             resumeText: profile.resumeText

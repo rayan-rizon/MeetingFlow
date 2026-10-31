@@ -219,6 +219,11 @@ The refresh arrow turns one eased circle per refresh (never swapped for a spinne
   your profile, and the "credits cover ~X of Y min" warning. The gate is `CalendarSmartPrep`
   (macOS) / `CalendarSmartPrep` in `CalendarMeeting.cs` (Windows). It stays locked until the plan has
   loaded, so a paying user never sees the free layout flash.
+- **Where Start puts the company:** for an interview it is the profile's Target Company. For every other
+  mode it is a line, `Other party's company: …`, at the top of the meeting context's Reference facts,
+  which the user can read and edit in that mode. Each Start replaces that line, and an event with no outside
+  company removes it, so one meeting's company never reaches the next meeting's prompt or the next interview.
+  The company is also a live-transcription keyterm in either place.
 - **Rules first, AI only if asked.** The kind comes from keywords in the title and from who is invited;
   the company comes from attendee email domains. Both run on the device. For an event the rules are
   unsure about (no keyword in the title: `CalendarMeetingHeuristics.guess` says `.invitees` or `.none`),

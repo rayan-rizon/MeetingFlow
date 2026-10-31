@@ -25,6 +25,7 @@
     <Compile Include="../MeetingFlow.Tests/TurnContinuationPolicyTests.cs" Link="TurnContinuationPolicyTests.cs" />
     <Compile Include="../MeetingFlow.WinUI/Models/MeetingRecap.cs" Link="MeetingRecap.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Config/MeetingModePolicy.cs" Link="MeetingModePolicy.cs" />
+    <Compile Include="../MeetingFlow.Tests/MeetingContextCompanyTests.cs" Link="MeetingContextCompanyTests.cs" />
     <Content Include="../../shared/test-fixtures/meeting-recap.json" Link="meeting-recap.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../MeetingFlow.WinUI/Services/Infrastructure/ErrorPresentation.cs" Link="ErrorPresentation.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Infrastructure/OfflineModelResources.cs" Link="OfflineModelResources.cs" />

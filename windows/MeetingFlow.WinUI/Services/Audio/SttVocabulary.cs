@@ -38,7 +38,7 @@ internal static class SttVocabulary
         {
             return CoreMethods.SttKeyterms(
                 fullName,
-                profile.CompanyName ?? string.Empty,
+                MeetingModePolicy.KeytermCompany(profile.MeetingType, profile.CompanyName, profile.MeetingContext),
                 profile.Role ?? string.Empty,
                 profile.JobDescription ?? string.Empty,
                 profile.ResumeText ?? string.Empty);

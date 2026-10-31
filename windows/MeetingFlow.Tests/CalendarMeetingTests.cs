@@ -76,9 +76,44 @@ public sealed class CalendarMeetingTests
     [Fact]
     public void ApplyReportsNoChangeWhenTheProfileAlreadyMatches()
     {
-        var profile = new UserProfileModel { MeetingType = "Business Meeting", CompanyName = "Acme" };
+        var profile = new UserProfileModel { MeetingType = "Business Meeting", MeetingContext = new MeetingContextData() };
+        profile.MeetingContext.SetOtherPartyCompany("Acme");
         var prefill = new CalendarMeetingPrefill("Business Meeting", "Acme", null);
         Assert.False(CalendarMeetingHeuristics.Apply(prefill, profile));
+
+        var interview = new UserProfileModel { MeetingType = "Interview", CompanyName = "Acme" };
+        Assert.False(CalendarMeetingHeuristics.Apply(new CalendarMeetingPrefill("Interview", "Acme", null), interview));
+    }
+
+    [Fact]
+    public void AClientCallsCompanyIsThisMeetingsNotTheInterviewsTarget()
+    {
+        var profile = new UserProfileModel { MeetingType = "Interview", CompanyName = "Target Inc" };
+        Assert.True(CalendarMeetingHeuristics.Apply(new CalendarMeetingPrefill("Client / Support Call", "Acme", null), profile));
+        Assert.Equal("Client / Support Call", profile.MeetingType);
+        Assert.Equal("Target Inc", profile.CompanyName);
+        Assert.Equal("Acme", profile.MeetingContext?.OtherPartyCompany());
+        Assert.Contains("Other party's company: Acme", profile.EffectiveExtraContext);
+    }
+
+    [Fact]
+    public void TheNextMeetingWithNoOutsideCompanyClearsTheLastOne()
+    {
+        var profile = new UserProfileModel { MeetingType = "Client / Support Call", MeetingContext = new MeetingContextData { Reference = "Budget is 50k" } };
+        Assert.True(CalendarMeetingHeuristics.Apply(new CalendarMeetingPrefill("Client / Support Call", "Acme", null), profile));
+        Assert.Equal("Other party's company: Acme\nBudget is 50k", profile.MeetingContext!.Reference);
+
+        Assert.True(CalendarMeetingHeuristics.Apply(new CalendarMeetingPrefill("Business Meeting", null, "Weekly sync"), profile));
+        Assert.Equal("Budget is 50k", profile.MeetingContext.Reference);
+        Assert.Equal("Weekly sync", profile.MeetingContext.Agenda);
+    }
+
+    [Fact]
+    public void ApplyWithNothingToPrefillDoesNotCreateAnEmptyContext()
+    {
+        var profile = new UserProfileModel { MeetingType = "Client / Support Call" };
+        Assert.False(CalendarMeetingHeuristics.Apply(new CalendarMeetingPrefill(null, null, null), profile));
+        Assert.Null(profile.MeetingContext);
     }
 
     [Fact]

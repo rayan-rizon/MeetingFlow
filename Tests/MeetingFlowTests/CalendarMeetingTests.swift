@@ -136,4 +136,88 @@ final class CalendarMeetingTests: XCTestCase {
         let updated = CalendarMeetingStarter.profile(applying: CalendarMeetingPrefill(), to: profile)
         XCTAssertEqual(updated, profile)
     }
+
+    // MARK: The other side's company, outside interviews
+
+    @MainActor
+    func testAClientCallsCompanyIsThisMeetingsNotTheInterviewsTarget() {
+        let profile = UserProfile(meetingType: .interview, companyName: "Target Inc")
+        let prefill = CalendarMeetingPrefill(meetingType: .clientCall, companyName: "Acme", agenda: nil)
+        let updated = CalendarMeetingStarter.profile(applying: prefill, to: profile)
+        XCTAssertEqual(updated.meetingType, .clientCall)
+        XCTAssertEqual(updated.companyName, "Target Inc", "the interview's Target Company is not a calendar field outside interviews")
+        XCTAssertEqual(updated.meetingContext?.otherPartyCompany, "Acme")
+        XCTAssertEqual(updated.meetingContext?.reference, "Other party's company: Acme", "an empty field gets the line alone, no stray blank line")
+        XCTAssertTrue(updated.effectiveExtraContext.contains("Other party's company: Acme"), updated.effectiveExtraContext)
+
+        var cleared = updated.meetingContext ?? MeetingContext()
+        cleared.setOtherPartyCompany(nil)
+        XCTAssertEqual(cleared.reference, "", "removing the only line leaves the field empty")
+    }
+
+    @MainActor
+    func testTheNextMeetingReplacesTheCompanyAndKeepsTheUsersOwnNotes() {
+        var profile = UserProfile(meetingType: .clientCall)
+        var context = MeetingContext()
+        context.reference = "Budget is 50k"
+        profile.meetingContext = context
+
+        let first = CalendarMeetingStarter.profile(
+            applying: CalendarMeetingPrefill(meetingType: .clientCall, companyName: "Acme", agenda: nil), to: profile)
+        XCTAssertEqual(first.meetingContext?.reference, "Other party's company: Acme\nBudget is 50k")
+
+        let second = CalendarMeetingStarter.profile(
+            applying: CalendarMeetingPrefill(meetingType: .clientCall, companyName: "Globex", agenda: nil), to: first)
+        XCTAssertEqual(second.meetingContext?.reference, "Other party's company: Globex\nBudget is 50k")
+
+        let third = CalendarMeetingStarter.profile(
+            applying: CalendarMeetingPrefill(meetingType: .meeting, companyName: nil, agenda: "Weekly sync"), to: second)
+        XCTAssertEqual(third.meetingContext?.reference, "Budget is 50k", "a meeting with no outside company must not inherit the last one")
+        XCTAssertNil(third.meetingContext?.otherPartyCompany)
+        XCTAssertEqual(third.meetingContext?.agenda, "Weekly sync")
+    }
+
+    @MainActor
+    func testAMeetingWithNothingToPrefillLeavesTheContextUntouched() {
+        let profile = UserProfile(meetingType: .clientCall)
+        let updated = CalendarMeetingStarter.profile(applying: CalendarMeetingPrefill(), to: profile)
+        XCTAssertEqual(updated, profile)
+        XCTAssertNil(updated.meetingContext, "no company and no agenda must not create an empty context")
+    }
+
+    func testALongCompanyNameStaysInsideTheFieldsLimits() {
+        var context = MeetingContext()
+        context.reference = String(repeating: "n", count: 395)
+        context.setOtherPartyCompany(String(repeating: "A", count: 200))
+        XCTAssertEqual(context.otherPartyCompany?.count, 80)
+        XCTAssertLessThanOrEqual(context.reference.count, 400)
+        XCTAssertTrue(context.reference.hasPrefix("Other party's company: "), "the company stays first so the prompt's 400-character cut keeps it")
+    }
+
+    func testAUsersLineThatLooksSimilarIsNeverTakenForTheCalendars() {
+        var context = MeetingContext()
+        context.reference = "Other party's company is Acme, per Ana"
+        XCTAssertNil(context.otherPartyCompany)
+        context.setOtherPartyCompany(nil)
+        XCTAssertEqual(context.reference, "Other party's company is Acme, per Ana")
+    }
+
+    func testTheMeetingsCompanyIsAKeytermOutsideInterviews() {
+        var profile = UserProfile(meetingType: .clientCall)
+        var context = MeetingContext()
+        context.setOtherPartyCompany("Acme Robotics")
+        profile.meetingContext = context
+        let terms = STTVocabulary.build(fullName: "", profile: profile)
+        XCTAssertTrue(terms.contains { $0.localizedCaseInsensitiveContains("Acme Robotics") }, "\(terms)")
+    }
+
+    func testAnInterviewKeepsItsTargetCompanyAsTheKeytermWhateverACallLeftBehind() {
+        var profile = UserProfile(meetingType: .interview, companyName: "Target Inc")
+        var context = MeetingContext()
+        context.setOtherPartyCompany("Acme Robotics")
+        profile.meetingContext = context
+        let terms = STTVocabulary.build(fullName: "", profile: profile)
+        XCTAssertTrue(terms.contains { $0.localizedCaseInsensitiveContains("Target Inc") }, "\(terms)")
+        XCTAssertFalse(terms.contains { $0.localizedCaseInsensitiveContains("Acme") }, "\(terms)")
+    }
 }

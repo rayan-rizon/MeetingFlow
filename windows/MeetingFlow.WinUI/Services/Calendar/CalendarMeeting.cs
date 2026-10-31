@@ -173,13 +173,25 @@ internal static class CalendarMeetingHeuristics
     {
         var changed = false;
         if (prefill.MeetingType is { } type && profile.MeetingType != type) { profile.MeetingType = type; changed = true; }
-        if (prefill.CompanyName is { } company && profile.CompanyName != company) { profile.CompanyName = company; changed = true; }
-        // The agenda belongs to the meeting-context block, which only the non-interview modes use.
-        if (!MeetingModePolicy.IsInterview(profile.MeetingType) && prefill.Agenda is { } agenda)
+        if (MeetingModePolicy.IsInterview(profile.MeetingType))
         {
-            var trimmed = agenda.Length > 400 ? agenda[..400] : agenda;
-            profile.MeetingContext ??= new MeetingContextData();
-            if (profile.MeetingContext.Agenda != trimmed) { profile.MeetingContext.Agenda = trimmed; changed = true; }
+            // An interview's Target Company is the one field the user fills in for it.
+            if (prefill.CompanyName is { } company && profile.CompanyName != company) { profile.CompanyName = company; changed = true; }
+            return changed;
+        }
+
+        // Outside interviews the meeting-context block holds what is true of this meeting. The company
+        // goes there, not into CompanyName: that field is only shown for interviews, so a value left in
+        // it would reach the next meeting's prompt, and the next interview's, where nobody can see it.
+        // An event with no outside company clears the last one for the same reason.
+        var context = profile.MeetingContext ?? new MeetingContextData();
+        var before = (context.Reference, context.Agenda);
+        context.SetOtherPartyCompany(prefill.CompanyName);
+        if (prefill.Agenda is { } agenda) context.Agenda = agenda.Length > 400 ? agenda[..400] : agenda;
+        if ((context.Reference, context.Agenda) != before)
+        {
+            profile.MeetingContext = context;
+            changed = true;
         }
         return changed;
     }

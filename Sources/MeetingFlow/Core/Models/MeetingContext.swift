@@ -9,6 +9,34 @@ public struct MeetingContext: Codable, Equatable, Hashable, Sendable {
 
     public init() {}
 
+    /// The line a calendar Start writes into Reference facts. That field is the one place
+    /// outside interviews where the user can read and edit a meeting's facts, and the fixed
+    /// label lets the next Start find and replace the line without touching their own notes.
+    static let otherPartyCompanyLabel = "Other party's company: "
+    private static let fieldLimit = 400
+
+    /// The company a calendar event named for this meeting, if Start put one in Reference facts.
+    public var otherPartyCompany: String? {
+        let line = reference.split(separator: "\n", omittingEmptySubsequences: false)
+            .first { $0.hasPrefix(Self.otherPartyCompanyLabel) }
+        guard let line else { return nil }
+        let name = line.dropFirst(Self.otherPartyCompanyLabel.count).trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? nil : name
+    }
+
+    /// Replaces the calendar's company line (nil removes it), first so the prompt's
+    /// 400-character cut of the field keeps it, and leaves the user's other lines as they are.
+    public mutating func setOtherPartyCompany(_ company: String?) {
+        var lines = reference.isEmpty ? [] : reference.split(separator: "\n", omittingEmptySubsequences: false)
+            .map(String.init)
+            .filter { !$0.hasPrefix(Self.otherPartyCompanyLabel) }
+        let name = (company ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !name.isEmpty {
+            lines.insert(Self.otherPartyCompanyLabel + String(name.prefix(AppConfig.promptCompanyNameMaxCharacters)), at: 0)
+        }
+        reference = String(lines.joined(separator: "\n").prefix(Self.fieldLimit))
+    }
+
     public var promptText: String {
         [("Goal", goal), ("Agenda", agenda), ("Reference facts", reference), ("Constraints", boundaries)]
             .filter { !$0.1.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }

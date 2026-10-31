@@ -8,13 +8,21 @@ enum CalendarMeetingStarter {
     static func profile(applying prefill: CalendarMeetingPrefill, to profile: UserProfile) -> UserProfile {
         var updated = profile
         if let type = prefill.meetingType { updated.meetingType = type }
-        if let company = prefill.companyName { updated.companyName = company }
-        // The agenda belongs to the meeting-context block, which only the
-        // non-interview modes use; an interview keeps its résumé and job post.
-        if updated.meetingType != .interview, let agenda = prefill.agenda {
-            var context = updated.meetingContext ?? MeetingContext()
-            context.agenda = agenda
-            updated.meetingContext = context
+        if updated.meetingType == .interview {
+            // An interview's Target Company is the one field the user fills in for it.
+            if let company = prefill.companyName { updated.companyName = company }
+        } else {
+            // Outside interviews the meeting-context block holds what is true of this
+            // meeting. The company goes there, not into `companyName`: that field is
+            // only shown for interviews, so a value left in it would reach the next
+            // meeting's prompt, and the next interview's, where nobody can see it.
+            // An event with no outside company clears the last one for the same reason;
+            // an interview keeps its résumé and job post.
+            let before = updated.meetingContext ?? MeetingContext()
+            var context = before
+            context.setOtherPartyCompany(prefill.companyName)
+            if let agenda = prefill.agenda { context.agenda = agenda }
+            if context != before { updated.meetingContext = context }
         }
         return updated
     }

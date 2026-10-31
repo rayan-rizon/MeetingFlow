@@ -11,6 +11,42 @@ public sealed class MeetingContextData
     public string Agenda { get; set; } = "";
     public string Reference { get; set; } = "";
     public string Boundaries { get; set; } = "";
+
+    // The line a calendar Start writes into Reference facts. That field is the one place outside
+    // interviews where the user can read and edit a meeting's facts, and the fixed label lets the
+    // next Start find and replace the line without touching their own notes (macOS parity:
+    // MeetingContext.otherPartyCompany).
+    private const string OtherPartyCompanyLabel = "Other party's company: ";
+    private const int FieldLimit = 400;
+
+    /// <summary>The company a calendar event named for this meeting, if Start put one in Reference facts.</summary>
+    public string? OtherPartyCompany()
+    {
+        foreach (var line in Reference.Split('\n'))
+        {
+            if (!line.StartsWith(OtherPartyCompanyLabel, StringComparison.Ordinal)) continue;
+            var name = line[OtherPartyCompanyLabel.Length..].Trim();
+            return name.Length == 0 ? null : name;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Replaces the calendar's company line (null removes it), first so the prompt's 400-character cut
+    /// of the field keeps it, and leaves the user's other lines as they are.
+    /// </summary>
+    public void SetOtherPartyCompany(string? company)
+    {
+        var lines = Reference.Length == 0
+            ? new List<string>()
+            : Reference.Split('\n').Where(l => !l.StartsWith(OtherPartyCompanyLabel, StringComparison.Ordinal)).ToList();
+        var name = (company ?? "").Trim();
+        if (name.Length > 0)
+            lines.Insert(0, OtherPartyCompanyLabel + name[..Math.Min(AppConfig.PromptCompanyNameMaxCharacters, name.Length)]);
+        var joined = string.Join("\n", lines);
+        Reference = joined[..Math.Min(FieldLimit, joined.Length)];
+    }
+
     [JsonIgnore]
     public string PromptText => string.Join("\n", new[] { ("Goal", Goal), ("Agenda", Agenda), ("Reference facts", Reference), ("Constraints", Boundaries) }
         .Where(p => !string.IsNullOrWhiteSpace(p.Item2))
@@ -22,6 +58,13 @@ public static class MeetingModePolicy
 {
     public static string ContextFingerprint(string context) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(context)));
     public static bool IsInterview(string? type) => string.Equals(type?.Trim(), "Interview", StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// The company to boost in live transcription. The other side's company is said aloud wherever the
+    /// calendar put it; in an interview the Target Company is the one that counts, whatever an earlier
+    /// call left in the meeting context.
+    /// </summary>
+    public static string KeytermCompany(string? type, string? companyName, MeetingContextData? context) =>
+        IsInterview(type) ? companyName ?? "" : context?.OtherPartyCompany() ?? companyName ?? "";
     public static bool IsClient(string? type) => type is "Client / Support Call" or "Sales / Client Meeting" or "Customer Support / Success";
     public static bool IsPresentation(string? type) => type is "Presentation / Workshop" or "Presentation/Speech" or "Training / Workshop";
     public static string ContextTitle(string type) => IsClient(type) ? "Client context" : IsPresentation(type) ? "Presentation context"
