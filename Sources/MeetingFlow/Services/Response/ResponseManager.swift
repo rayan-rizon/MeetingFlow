@@ -15,7 +15,7 @@ enum ResponseTransientRecoveryPolicy {
 
 /// Orchestrates the full response pipeline:
 /// 1. Check `ResponseCache` for an instant cached response
-/// 2. Request live streaming from `AIProxyClient`
+/// 2. Request live streaming through the `AnswerTransport` (the proxy, in the app)
 /// 3. Cache validated model output for future sessions
 /// 4. Generate 1–2 alternative responses on demand or for high-value questions
 @MainActor
@@ -65,7 +65,9 @@ public final class ResponseManager: ObservableObject {
     // MARK: - Singleton
 
     public static let shared = ResponseManager()
-    init() {
+    /// `transport` is how answers reach the model; tests pass a scripted one.
+    init(transport: any AnswerTransport = LiveAnswerTransport()) {
+        self.transport = transport
     }
 
     // MARK: - Private
@@ -75,7 +77,7 @@ public final class ResponseManager: ObservableObject {
     // All singletons are lazy so no heavy init happens before they're needed.
     private lazy var context   = ConversationContextManager.shared
     private lazy var cache     = ResponseCache.shared
-    private lazy var apiClient = AIProxyClient.shared
+    private let transport: any AnswerTransport
     private var cancellables   = Set<AnyCancellable>()
     private var generationTask: Task<Void, Never>?
 
@@ -331,7 +333,7 @@ public final class ResponseManager: ObservableObject {
 
             do {
                 guard SubscriptionService.shared.canStartBillableRequest else { return }
-                let response = try await self.apiClient.generateResponse(
+                let response = try await self.transport.generate(
                     prompt: prompt,
                     systemInstruction: systemInstruction,
                     model: AppConfig.fallbackAIModel, // Use cheaper model for speculation
@@ -341,7 +343,7 @@ public final class ResponseManager: ObservableObject {
                     // finish saying. It is the first thing that should stop
                     // when the account is under rate pressure.
                     priority: .background
-                )
+                ).text
                 guard !Task.isCancelled, self.speculativeGenerationID == generationID else { return }
                 self.speculativeResponse = response
                 AppLogger.ai.info("Speculative response ready (\(response.count) chars)")
@@ -563,7 +565,7 @@ public final class ResponseManager: ObservableObject {
         // Ask for a fresh take — naturally, not with meta-instructions
         let regeneratePrompt = prompt + "\n\n(Give a fresh response to this — approach it from a slightly different angle or emphasis while staying equally strong and genuine.)"
         let regenerateTemperature = min(temperature + 0.08, 1.0)
-        let generated = try await apiClient.generateResponseDetailed(
+        let generated = try await transport.generate(
             prompt: regeneratePrompt,
             systemInstruction: systemInstruction,
             model: model,
@@ -774,7 +776,7 @@ public final class ResponseManager: ObservableObject {
             guard let self else { return }
             let start = Date()
             do {
-                let text = try await self.apiClient.generateVisionResponse(
+                let text = try await self.transport.generateWithImage(
                     prompt: prompt, imageBase64: imageBase64, systemInstruction: systemInstruction,
                     temperature: 0.3, maxOutputTokens: 900)
                 let response = AIResponse(id: responseId, text: text, questionText: shownQuestion,
@@ -1318,7 +1320,7 @@ public final class ResponseManager: ObservableObject {
         request: AnswerGenerationRequest
     ) async -> AsyncThrowingStream<AIStreamEvent, Error> {
         primaryRequestsThisSession += 1
-        return await apiClient.streamResponseEvents(
+        return await transport.stream(
             prompt: request.prompt,
             systemInstruction: request.systemInstruction,
             model: request.model,
@@ -1743,13 +1745,13 @@ public final class ResponseManager: ObservableObject {
     ) async throws -> String? {
         AppLogger.ai.info("Issuing recovery request for incomplete streamed response")
         primaryRequestsThisSession += 1
-        let recovered = try await apiClient.generateResponse(
+        let recovered = try await transport.generate(
             prompt: prompt,
             systemInstruction: systemInstruction,
             model: model,
             temperature: temperature,
             maxOutputTokens: maxOutputTokens
-        )
+        ).text
 
         return recovered.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : recovered
     }
@@ -1786,7 +1788,7 @@ public final class ResponseManager: ObservableObject {
         qualityRetriesUsed += 1
 
         return await ResponseQualityRetryCoordinator(
-            apiClient: apiClient,
+            transport: transport,
             onRequestStarted: { [weak self] in self?.primaryRequestsThisSession += 1 }
         ).retry(
             ResponseQualityRetryRequest(
@@ -1869,7 +1871,7 @@ public final class ResponseManager: ObservableObject {
         for attempt in 0..<ResponseTransientRecoveryPolicy.nonStreamingRecoveryAttempts {
             do {
                 primaryRequestsThisSession += 1
-                let generated = try await apiClient.generateResponseDetailed(
+                let generated = try await transport.generate(
                     prompt: prompt,
                     systemInstruction: systemInstruction,
                     model: model,
@@ -2280,7 +2282,7 @@ public final class ResponseManager: ObservableObject {
             guard let self else { return }
             let start = Date()
             do {
-                let generated = try await self.apiClient.generateResponseDetailed(
+                let generated = try await self.transport.generate(
                     prompt: intentPrompt,
                     systemInstruction: systemInstruction,
                     model: AppConfig.fallbackAIModel,
@@ -2393,14 +2395,14 @@ public final class ResponseManager: ObservableObject {
         // the answer they are waiting for. Defaulting this to `.interactive` put
         // it in the same queue as the live answer and made it unsheddable, so it
         // competed for exactly the capacity it should yield.
-        let response = try await apiClient.generateResponse(
+        let response = try await transport.generate(
             prompt: batchPrompt,
             systemInstruction: systemInstruction,
             model: AppConfig.alternativesModel,
             temperature: min(temperature + 0.1, 1.0),
             maxOutputTokens: policy.alternativeMaxOutputTokens,
             priority: .background
-        )
+        ).text
 
         var alts: [AIResponse] = []
         // The core parser already drops an alternative that overlaps an earlier

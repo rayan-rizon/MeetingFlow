@@ -31,7 +31,7 @@ extension QualityRetryFlags {
 
 @MainActor
 struct ResponseQualityRetryCoordinator {
-    let apiClient: AIProxyClient
+    let transport: any AnswerTransport
     let onRequestStarted: () -> Void
 
     func retry(_ request: ResponseQualityRetryRequest) async -> String? {
@@ -41,13 +41,13 @@ struct ResponseQualityRetryCoordinator {
             )
             onRequestStarted()
 
-            let retried = try await apiClient.generateResponse(
+            let retried = try await transport.generate(
                 prompt: retryPrompt(for: request),
                 systemInstruction: request.systemInstruction,
                 model: retryModel(for: request.primaryModel),
                 temperature: MeetingFlowCore.qualityRetryTemperature(baseTemperature: request.temperature),
                 maxOutputTokens: retryTokenBudget(for: request)
-            )
+            ).text
 
             let trimmed = retried.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return nil }
