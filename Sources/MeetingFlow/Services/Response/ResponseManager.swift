@@ -326,7 +326,7 @@ public final class ResponseManager: ObservableObject {
             let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: profile)
             self.speculativePolicyKey = policy.cacheVariantKey
             let systemInstruction = self.context.buildSystemInstruction()
-            let prompt = self.context.buildPrompt(for: turn, policy: policy)
+            let prompt = self.context.buildPrompt(for: turn)
             let temperature = Self.temperatureForMeetingType(profile.meetingType)
 
             do {
@@ -521,7 +521,7 @@ public final class ResponseManager: ObservableObject {
         profile: UserProfile,
         responseId: UUID
     ) async {
-        let prompt = context.buildPrompt(for: lastTurn, policy: policy)
+        let prompt = context.buildPrompt(for: lastTurn)
         let systemInstruction = context.buildSystemInstruction()
         let start = Date()
         let temperature = Self.temperatureForMeetingType(profile.meetingType)
@@ -1180,7 +1180,7 @@ public final class ResponseManager: ObservableObject {
     ) async {
         let systemInstruction = context.buildSystemInstruction()
         await context.awaitReferenceVector(for: turn)
-        let prompt = context.buildPrompt(for: turn, policy: policy)
+        let prompt = context.buildPrompt(for: turn)
         let temperature = Self.temperatureForMeetingType(profile.meetingType)
 
         do {
@@ -1845,7 +1845,7 @@ public final class ResponseManager: ObservableObject {
 
         let profile = ProfileManager.shared.activeProfile
         let policy = Self.responsePolicy(for: turn, profile: profile)
-        let prompt = context.buildPrompt(for: turn, policy: policy)
+        let prompt = context.buildPrompt(for: turn)
         let systemInstruction = context.buildSystemInstruction()
         let temperature = Self.temperatureForMeetingType(profile.meetingType)
         let maxOutputTokens = ResponseStreamingBudget.liveTokenBudget(
@@ -2098,7 +2098,7 @@ public final class ResponseManager: ObservableObject {
                let repaired = await qualityRetry(
                     request: AnswerGenerationRequest(
                         turn: turn, responseId: response.id, start: Date(), profile: profile, policy: policy,
-                        prompt: context.buildPrompt(for: turn, policy: policy),
+                        prompt: context.buildPrompt(for: turn),
                         systemInstruction: context.buildSystemInstruction(),
                         model: response.model,
                         temperature: Self.temperatureForMeetingType(profile.meetingType),
@@ -2375,7 +2375,7 @@ public final class ResponseManager: ObservableObject {
         let profile = ProfileManager.shared.activeProfile
         let policy = Self.responsePolicy(for: turn, profile: profile)
         let systemInstruction = context.buildSystemInstruction()
-        let promptBase = context.buildPrompt(for: turn, policy: policy)
+        let promptBase = context.buildPrompt(for: turn)
         let temperature = Self.temperatureForMeetingType(profile.meetingType)
 
         alternativeRequestsThisSession += 1

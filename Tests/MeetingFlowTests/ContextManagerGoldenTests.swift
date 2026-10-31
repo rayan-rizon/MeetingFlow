@@ -105,7 +105,7 @@ final class ContextManagerGoldenTests: XCTestCase {
             let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: pm.activeProfile)
 
             let system = cm.buildSystemInstruction()
-            let user = cm.buildPrompt(for: turn, policy: policy)
+            let user = cm.buildPrompt(for: turn)
 
             snapshot += "==================== CASE: \(c.name) ====================\n"
             snapshot += "-------- SYSTEM INSTRUCTION --------\n\(system)\n"

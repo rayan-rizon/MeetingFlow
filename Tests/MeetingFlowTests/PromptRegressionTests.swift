@@ -146,7 +146,7 @@ final class ConversationContextSummaryRegressionTests: XCTestCase {
         )
         let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: ProfileManager.shared.activeProfile)
 
-        let prompt = ConversationContextManager.shared.buildPrompt(for: turn, policy: policy)
+        let prompt = ConversationContextManager.shared.buildPrompt(for: turn)
 
         XCTAssertTrue(prompt.contains("CURRENT RESPONSE MODE:"))
         XCTAssertTrue(prompt.contains(policy.band.displayName))
@@ -220,7 +220,7 @@ final class ConversationContextSummaryRegressionTests: XCTestCase {
         let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: UserProfile())
 
         for _ in 0..<3 {
-            XCTAssertTrue(context.buildPrompt(for: turn, policy: policy).contains("Q3 revenue was 4.2M"))
+            XCTAssertTrue(context.buildPrompt(for: turn).contains("Q3 revenue was 4.2M"))
         }
     }
 
@@ -234,7 +234,7 @@ final class ConversationContextSummaryRegressionTests: XCTestCase {
         let turn = ConversationTurn(speaker: .interviewer, text: "Tell me about a time you failed.", confidence: 0.9, questionCategory: .behavioral, utteranceIntent: .question)
         let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: profile)
         let prompt = ConversationContextManager.shared.buildSystemInstruction()
-            + ConversationContextManager.shared.buildPrompt(for: turn, policy: policy)
+            + ConversationContextManager.shared.buildPrompt(for: turn)
 
         for invitation in ["vivid micro-detail", "Slack channel", "non-round numbers", "round multiples of 5", "irregular values", "Vary your outcome metrics", "real number", "a project you worked on", "We shipped two weeks early"] {
             XCTAssertFalse(prompt.contains(invitation), invitation)

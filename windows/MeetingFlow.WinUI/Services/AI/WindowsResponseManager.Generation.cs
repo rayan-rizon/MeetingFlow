@@ -270,8 +270,7 @@ internal sealed partial class WindowsResponseManager
             context.Category,
             context.DetectedLanguage,
             context.Profile,
-            context.Analysis,
-            policy);
+            context.Analysis);
         var selectedModelRaw = AdaptiveModelSelector.Shared.SelectModel(
             SubscriptionService.Shared.EffectiveModel(_preferences.SelectedModel),
             _networkMonitor,

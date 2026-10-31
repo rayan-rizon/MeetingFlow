@@ -169,8 +169,7 @@ final class ScreenInsightTests: XCTestCase {
             questionCategory: .behavioral,
             utteranceIntent: .question
         )
-        let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: ProfileManager.shared.activeProfile)
-        let prompt = cm.buildPrompt(for: turn, policy: policy)
+        let prompt = cm.buildPrompt(for: turn)
 
         XCTAssertTrue(prompt.contains("SHARED SCREEN"))
         XCTAssertFalse(

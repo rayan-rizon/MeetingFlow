@@ -140,7 +140,7 @@ final class FollowUpRecoveryPromptTests: XCTestCase {
             profile: ProfileManager.shared.activeProfile
         )
 
-        let prompt = manager.buildPrompt(for: interruption, policy: policy)
+        let prompt = manager.buildPrompt(for: interruption)
 
         XCTAssertTrue(prompt.contains("FOLLOW-UP RECOVERY:"))
         XCTAssertTrue(prompt.contains("answer only the follow-up"))

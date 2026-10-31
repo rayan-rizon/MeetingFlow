@@ -19,6 +19,13 @@ test('Windows keeps no native copy of the system prompt', () => {
   }
 });
 
+test('Windows builds the user prompt only through the core', () => {
+  const s = read(AI + 'ConversationContextManager.cs');
+  assert.match(s, /_core\.BuildPromptForTurnWithReferences\(/, 'the core must still assemble the user prompt');
+  assert.doesNotMatch(s, /\bBuildPromptNative\b/, 'BuildPromptNative is a second copy of the core\'s user prompt');
+  assert.doesNotMatch(s, /BuildPrompt\([^)]*AdaptiveResponsePolicy\?/, 'the core resolves the policy; a policy argument only chose a native path');
+});
+
 test('Windows keeps no native copy of the response-quality verdict', () => {
   const s = read(AI + 'ResponseQualityValidator.cs');
   assert.match(s, /CoreMethods\.ValidateResponseQuality\(/, 'the core must still produce the verdict');

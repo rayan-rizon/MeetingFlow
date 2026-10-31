@@ -33,7 +33,7 @@ internal sealed partial class WindowsResponseManager
             var profile = ProfileManager.Shared.ActiveProfile;
             var analysis = AnalyzeTurn(question, category);
             var policy = AdaptiveResponsePolicy.Resolve(question, analysis.Intent.ToString(), category, profile);
-            var texts = await GenerateAlternativesAsync(BuildPrompt(question, category, profile.InterviewLanguage, profile, analysis, policy),
+            var texts = await GenerateAlternativesAsync(BuildPrompt(question, category, profile.InterviewLanguage, profile, analysis),
                 ConversationContextManager.Shared.BuildSystemInstruction(profile), AppConfig.PrimaryGeminiModel,
                 Math.Min(GetTemperatureForTurn(profile.MeetingType, analysis.Intent) + .1, 1), policy.AlternativeMaxOutputTokens,
                 primary, cancellation.Token);

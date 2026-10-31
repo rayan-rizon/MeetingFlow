@@ -303,6 +303,23 @@ public sealed class MacBehaviorParityRound2Tests
         }
     }
 
+    [Fact]
+    public void APromptNeedsNoPolicyToCarryTheResponseMode()
+    {
+        var context = ConversationContextManager.Shared;
+        context.Clear();
+        try
+        {
+            var prompt = context.BuildPrompt(Line("interviewer", "How does a hash map work?"));
+            Assert.Contains("CURRENT RESPONSE MODE:", prompt);
+            Assert.Contains("How does a hash map work?", prompt);
+        }
+        finally
+        {
+            context.Clear();
+        }
+    }
+
     // ── Stored/speculative answers (needsMoreResponseDepth) ────────────────
 
     [Fact]

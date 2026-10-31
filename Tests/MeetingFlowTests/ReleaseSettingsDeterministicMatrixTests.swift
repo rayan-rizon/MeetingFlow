@@ -56,7 +56,7 @@ final class ReleaseSettingsDeterministicMatrixTests: XCTestCase {
                     XCTAssertGreaterThan(policy.maxOutputTokens, 0)
                     XCTAssertGreaterThanOrEqual(policy.maxWords, policy.minWords)
 
-                    let prompt = context.buildPrompt(for: turn, policy: policy)
+                    let prompt = context.buildPrompt(for: turn)
                     XCTAssertTrue(prompt.contains("CURRENT RESPONSE MODE:"))
                     XCTAssertTrue(prompt.contains("reliable release"))
                     XCTAssertTrue(prompt.contains(policy.band.displayName))

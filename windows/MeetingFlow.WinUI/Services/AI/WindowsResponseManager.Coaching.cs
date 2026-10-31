@@ -99,7 +99,7 @@ internal sealed partial class WindowsResponseManager
                 analysis.Category,
                 profile);
             string language = WhisperService.GetCurrentLanguageCode();
-            string prompt = BuildPrompt(text, analysis.Category, language, profile, analysis, policy);
+            string prompt = BuildPrompt(text, analysis.Category, language, profile, analysis);
             string systemPrompt = BuildSystemPrompt(profile, language, analysis);
 
             lock (_requestLock)

@@ -1711,7 +1711,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
     private static ConversationTurn ReferenceTurn(string question) =>
         new() { Speaker = "interviewer", Text = question };
 
-    private string BuildPrompt(string question, string category, string detectedLanguage, UserProfileModel profile, TurnAnalysis analysis, AdaptiveResponsePolicy? policy = null)
+    private string BuildPrompt(string question, string category, string detectedLanguage, UserProfileModel profile, TurnAnalysis analysis)
     {
         // Phase 5: Delegate to ConversationContextManager.Shared (macOS-faithful prompt pipeline)
         var turn = new ConversationTurn
@@ -1726,7 +1726,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
         // Update screen context so the prompt includes current screen state
         ConversationContextManager.Shared.SetScreenContext(ViewModels.WinUIScreenContextBridge.SharedContext);
 
-        return ConversationContextManager.Shared.BuildPrompt(turn, policy);
+        return ConversationContextManager.Shared.BuildPrompt(turn);
     }
 
     internal static string DetectIntentLabel(string text)

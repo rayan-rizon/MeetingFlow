@@ -99,16 +99,11 @@ public sealed class ConversationContextManager
     private readonly List<ConversationTurn> _history = new();
     private readonly HashSet<Guid> _pinnedTurnIds = new();
     private string? _screenContext;
-    private int? _previousScreenContextHash;
-
-    // System prompt cache
     private string? _cachedSystemPrompt;
     private int _cachedProfileHash;
 
     // History section cache
     private string? _cachedHistorySection;
-    private int _cachedHistoryHash;
-
     private string? _historicalSummary;
     private string _detectedLanguage = "en";
 
@@ -544,15 +539,11 @@ public sealed class ConversationContextManager
     // ── User Prompt ───────────────────────────────────────────────────────
 
     /// <summary>
-    /// Build the full user-side prompt for the current turn.
-    ///
-    /// When a policy is supplied the assembly is delegated to the shared Rust core:
-    /// the platform feeds its already-deduped/pruned history + summary via
-    /// <c>SetHistorySnapshot</c> (no re-dedup → no timing dependence), then the
-    /// core assembles the user prompt (re-resolving the policy identically,
-    /// golden-verified on macOS). The policy==null convenience path (no live
-    /// caller) stays native. Mirrors macOS 07300c99. The full native assembler is
-    /// retained as <see cref="BuildPromptNative"/> for parity tests / fallback.
+    /// Build the full user-side prompt for the current turn, assembled by the shared
+    /// Rust core: the platform feeds its already-deduped/pruned history + summary via
+    /// <c>SetHistorySnapshot</c> (no re-dedup → no timing dependence), and the core
+    /// resolves the response policy itself (golden-verified on macOS). Mirrors
+    /// macOS <c>buildPrompt(for:)</c>.
     /// </summary>
     /// <summary>
     /// The text <paramref name="turn"/> searches the reference documents with,
@@ -580,36 +571,31 @@ public sealed class ConversationContextManager
         if (ReferenceQuery(turn) is { } query) await ReferenceQueryEmbedder.Shared.VectorAsync(query);
     }
 
-    public string BuildPrompt(ConversationTurn turn, AdaptiveResponsePolicy? policy = null)
+    public string BuildPrompt(ConversationTurn turn)
     {
-        if (policy is not null)
+        lock (_lock)
         {
-            lock (_lock)
-            {
-                _core.SetHistorySnapshot(
-                    _history.Select(ToCoreTurn).ToList(),
-                    _historicalSummary);
+            _core.SetHistorySnapshot(
+                _history.Select(ToCoreTurn).ToList(),
+                _historicalSummary);
 
-                var references = ReferenceDocumentStore.Shared.Library;
-                string? queryVector = references is null
-                    ? null
-                    : ReferenceQueryEmbedder.Shared.CachedVector(_core.ReferenceQueryForTurn(ToCoreTurn(turn)));
-                if (references is not null)
-                    AppLogger.AI.Info($"RETRIEVAL rank={(queryVector is null ? "words" : "hybrid")}");
-                var prompt = _core.BuildPromptForTurnWithReferences(
-                    ToCoreTurn(turn),
-                    ProfileManager.Shared.ActiveProfile.ToCoreProfile(),
-                    _history.Where(t => _pinnedTurnIds.Contains(t.Id)).Select(ToCoreTurn).ToList(),
-                    _screenContext ?? string.Empty,
-                    references,
-                    queryVector);
+            var references = ReferenceDocumentStore.Shared.Library;
+            string? queryVector = references is null
+                ? null
+                : ReferenceQueryEmbedder.Shared.CachedVector(_core.ReferenceQueryForTurn(ToCoreTurn(turn)));
+            if (references is not null)
+                AppLogger.AI.Info($"RETRIEVAL rank={(queryVector is null ? "words" : "hybrid")}");
+            var prompt = _core.BuildPromptForTurnWithReferences(
+                ToCoreTurn(turn),
+                ProfileManager.Shared.ActiveProfile.ToCoreProfile(),
+                _history.Where(t => _pinnedTurnIds.Contains(t.Id)).Select(ToCoreTurn).ToList(),
+                _screenContext ?? string.Empty,
+                references,
+                queryVector);
 
-                // The core prompt already ends with the per-question language line.
-                return prompt + BuildLiveRecoverySection(turn);
-            }
+            // The core prompt already ends with the per-question language line.
+            return prompt + BuildLiveRecoverySection(turn);
         }
-
-        return BuildPromptNative(turn, policy);
     }
 
     /// <summary>
@@ -693,53 +679,8 @@ public sealed class ConversationContextManager
         _ => CoreSpeakerLabel.Unknown,
     };
 
-    /// <summary>
-    /// Native (pre-Rust) user-prompt assembler. Retained for WinUIParityTests
-    /// comparison and as a fallback if the core is unavailable.
-    /// </summary>
-    private string BuildPromptNative(ConversationTurn turn, AdaptiveResponsePolicy? policy = null)
-    {
-        lock (_lock)
-        {
-            var historySection = BuildHistorySection();
-
-            var adaptiveSection = policy is not null
-                ? "CURRENT RESPONSE MODE:\n" + BuildAdaptiveResponseGuidance(turn, policy) + "\n\n"
-                : string.Empty;
-
-            // Pinned turns
-            string pinnedSection = string.Empty;
-            if (_pinnedTurnIds.Count > 0)
-            {
-                var pinnedText = _history
-                    .Where(t => _pinnedTurnIds.Contains(t.Id))
-                    .Select(t =>
-                    {
-                        var role = t.Speaker == "interviewer" ? "Interviewer" : "You";
-                        return $"[{role}] {t.Text}";
-                    });
-                pinnedSection = $"\nPINNED KEY MOMENTS (reference these when relevant):\n<pinned_context>\n{EscapePromptData(string.Join("\n", pinnedText))}\n</pinned_context>\n";
-            }
-
-            var screenSection = BuildScreenContextSection();
-
-            // Pad with punctuation if missing
-            var cleanText = turn.Text.Trim();
-            var hasTerminal = cleanText.EndsWith('.') || cleanText.EndsWith('?') || cleanText.EndsWith('!');
-            var punctuatedText = hasTerminal ? cleanText : cleanText + ".";
-
-            // Names the language of THIS question (identical to the shared core's text).
-            var languageDirective = SpokenText.LanguageDirective(
-                turn.DetectedLanguage, ProfileManager.Shared.ActiveProfile.InterviewLanguage,
-                followsQuestion: string.Equals(AppPreferences.Shared.MeetingAudioLanguage, "Auto-detect", StringComparison.OrdinalIgnoreCase));
-            var languageSection = languageDirective is null ? string.Empty : $"\n\nLANGUAGE: {languageDirective}";
-
-            return $"{adaptiveSection}{historySection}\n{pinnedSection}{screenSection}\n{PromptLeadIn(turn)}: <user_speech>{EscapePromptData(punctuatedText)}</user_speech>\n{PromptReplyCue(turn)}{languageSection}{BuildLiveRecoverySection(turn)}";
-        }
-    }
-
     /// <summary>Convenience overload — wraps a raw question string into an interviewer turn.</summary>
-    public string BuildPrompt(string question, AdaptiveResponsePolicy? policy = null) =>
+    public string BuildPrompt(string question) =>
         BuildPrompt(new ConversationTurn
         {
             Speaker = "interviewer",
@@ -747,252 +688,12 @@ public sealed class ConversationContextManager
             Confidence = 1.0f,
             Category = "unknown",
             UtteranceIntent = "question"
-        }, policy);
-
-    // ── Adaptive Response Guidance (per-turn) ─────────────────────────────
-
-    /// <summary>
-    /// Build the per-turn adaptive response guidance section.
-    /// Port of buildAdaptiveResponseGuidance(for:policy:) (macOS).
-    /// </summary>
-    public string BuildAdaptiveResponseGuidance(ConversationTurn turn, AdaptiveResponsePolicy policy)
-    {
-        var profile = ProfileManager.Shared.ActiveProfile;
-        var leadInstruction = policy.ShouldLeadWithDirectAnswer
-            ? "Lead with the direct answer in the first sentence, then add context if it helps."
-            : "Answer naturally, but surface the main point early and clearly.";
-        var structureInstruction = policy.PrefersBullets
-            ? "The speech asks for several distinct points: give one direct opening line, then 2–4 short bullets, one point each."
-            : "Keep the answer in prose unless structure would clearly improve clarity.";
-        // "One compact paragraph" beside a bullet instruction reads as "use prose".
-        var paragraphInstruction = policy.AllowsMultipleParagraphs
-            ? "Use at most two short paragraphs if the answer genuinely shifts ideas."
-            : policy.PrefersBullets
-                ? "Keep the opening line and each bullet short."
-                : "Keep it to one compact paragraph.";
-
-        var lower = turn.Text.ToLowerInvariant();
-        var turnWordCount = turn.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
-
-        var isFollowUp = turn.UtteranceIntent == "question"
-            && turnWordCount <= 16
-            && FollowUpPatterns.Any(lower.Contains);
-
-        var isAmbiguousFollowUp = turn.UtteranceIntent == "question"
-            && turn.QuestionCategory == "unknown"
-            && turnWordCount <= 8
-            && (lower.Contains("other thing") || lower.Contains("what about")
-                || lower.Contains("and what") || lower == "and?" || lower == "so?");
-
-        string intentInstruction;
-
-        if (turnWordCount <= 2 && turn.UtteranceIntent == "question")
-        {
-            var lastSubstantiveText = _history
-                .Where(t => t.Speaker == "ai" && t.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length > 50)
-                .LastOrDefault()?.Text;
-            var lastSubstantive = lastSubstantiveText is null
-                ? null
-                : lastSubstantiveText[..Math.Min(200, lastSubstantiveText.Length)];
-
-            if (lastSubstantive is not null)
-                intentInstruction = $"The speaker said '{turn.Text}' — this is a brief continuation prompt. Add ONE more specific detail or outcome to your previous answer about: \"{lastSubstantive}\". Keep it to 1-3 sentences. Do NOT explain what you are assuming or expose any reasoning process.";
-            else
-                intentInstruction = $"The speaker said '{turn.Text}' — a very brief prompt. If you have context from the conversation, add one more relevant detail naturally. If you truly have no context, ask a single short clarifying question like 'Could you clarify what you'd like me to expand on?'. NEVER explain your assumptions or reasoning process in the response.";
-        }
-        else if (isFollowUp || isAmbiguousFollowUp)
-        {
-            var previousSubstantialText = _history
-                .Where(t => t.Speaker == "ai" && t.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length > 50)
-                .LastOrDefault()?.Text ?? string.Empty;
-            if (previousSubstantialText.Length > 350) previousSubstantialText = previousSubstantialText[..350];
-
-            var anchor = string.IsNullOrEmpty(previousSubstantialText)
-                ? "your previous answer"
-                : $"your previous answer — specifically: \"{previousSubstantialText}{(previousSubstantialText.Length >= 350 ? "..." : "")}\"";
-
-            intentInstruction = $"The speaker wants you to expand on {anchor}. Stay with the same situation and story — add one or two more specific details, the exact challenge you faced, the precise outcome, or what you learned. Do not introduce a new example or story. If the prompt is vague (like 'what about the other thing'), infer the most likely missing piece from the immediately prior answer and continue naturally.";
-        }
-        else
-        {
-            intentInstruction = IntentGuidance(turn.UtteranceIntent);
-        }
-
-        var categoryInstruction = CategoryGuidance(turn, profile);
-
-        return $"""
-        This turn is a **{policy.Band.ToDisplayName()}** for a live spoken conversation.
-        - Target about {policy.MinSentences}-{policy.MaxSentences} sentences and roughly {policy.MinWords}-{policy.MaxWords} words.
-        - Treat the latest turn as a **{IntentDisplayName(turn.UtteranceIntent)}**.
-        - {intentInstruction}
-        - {leadInstruction}
-        - {policy.SpeakabilityHint}
-        - {structureInstruction}
-        - {paragraphInstruction}
-        - {categoryInstruction}
-        - Keep truly small talk, acknowledgements, and scheduling replies brief.
-        - For substantive questions, answer fully instead of returning a fragment or placeholder.
-        - Stay focused on helping the user reply to the actual speech in this meeting.
-        """;
-    }
+        });
 
 
 
 
 
-
-
-    // ── Intent and Category Guidance ──────────────────────────────────────
-
-    private static string IntentGuidance(string intent) => intent.ToLowerInvariant() switch
-    {
-        "question" =>
-            "Answer the actual question directly and do not drift into unrelated background.",
-        "checkin" or "check-in" =>
-            "Reply with a quick confirmation, correction, or very short clarification.",
-        "acknowledgement" =>
-            "Respond naturally based on the tone of what was said. " +
-            "CRITICAL: NEVER mirror their exact words back. NEVER give the same acknowledgement twice — every acknowledgement must be UNIQUELY PHRASED with no repeated sentence stems. " +
-            "• SIMPLE acknowledgement (\"Got it\", \"Okay\", \"Sure\", \"Hmm interesting\"): Reply with 1-3 varied words. " +
-            "Rotate through these — pick the one you have NOT used in this conversation: " +
-            "'Sounds good.', 'Got it.', 'Makes sense.', 'Noted.', 'Understood.', 'Appreciate that.', 'Fair enough.', 'Perfect.' " +
-            "• POSITIVE FEEDBACK or warmth (\"That's interesting\", \"Thanks for sharing\", \"Great point\", " +
-            "\"That's exactly what we're looking for\"): Respond with 1-2 warm sentences. " +
-            "You MUST reference ONE SPECIFIC noun, event, or outcome from the immediately prior substantive answer — " +
-            "identify the most important thing you just said and connect to it directly. " +
-            "BANNED PHRASES — never use these: \"Glad that came through\", \"Happy to go deeper\", \"turning point\", " +
-            "\"that really resonated\", \"I appreciate that\", \"Thanks for noticing\". " +
-            "BANNED PATTERNS — never use any sentence structure you already used this session. " +
-            "If you referenced 'the migration' before, reference something else entirely from the answer. " +
-            "Each acknowledgement must feel genuinely different — different topic reference, different phrasing, different sentence structure.",
-        "instruction" =>
-            "Signal readiness only — do NOT start answering the topic they named. Give a brief, varied response (1 sentence max). FORBIDDEN: Never say 'Fire away' — this phrase is BANNED. Vary your phrasing each time from these options (pick one you haven't used): 'Absolutely — go ahead.', 'Ready when you are.', 'Sure, let's do it.', 'Happy to — ask away.', 'I'm all yours.', 'Of course.', 'Go right ahead.', 'Let's dig in.', 'I'm with you — go for it.' Naturally reference what they just mentioned if possible: e.g., 'Happy to talk through the technical side — go ahead.' Never repeat a phrase you used earlier in the session.",
-        "scheduling" =>
-            "Confirm the timing, availability, or next step in one short reply.",
-        "statement" =>
-            "Reply to the point they made, not as if it were an interview question.",
-        _ =>
-            "Keep the reply minimal and grounded in the immediate moment. Vary your phrasing — do not repeat the same phrase twice in a conversation. Options: 'Got it.', 'Makes sense.', 'Noted.', 'Understood.', 'Sure thing.'"
-    };
-
-    private static string CategoryGuidance(ConversationTurn turn, UserProfileModel profile)
-    {
-        return turn.QuestionCategory.ToLowerInvariant() switch
-        {
-            "behavioral" => turn.UtteranceIntent == "question"
-                ? "If depth is needed, answer with a real story and one concrete outcome. Vary your outcome metrics — use a mix of: latency reduction, adoption rate, NPS improvement, revenue impact, headcount saved, deployment frequency, error rate, customer retention, cost reduction, time-to-market. Vary the magnitude too — not every result is '30%'. Use specific numbers that fit the story: 12%, 2x, 3 weeks saved, 40% fewer incidents, $200K in savings. IMPORTANT: Never use round multiples of 5 as outcome percentages (20%, 25%, 30%, 35%, 40%, 50%) — these feel generic and formulaic. Use irregular values: 23%, 37%, 2.4x, 11 minutes, $180K, 6 fewer incidents per sprint."
-                : "Do not force a behavioral story unless the speaker clearly asked for one.",
-            "technical" => "If the speaker is asking for explanation, stay concrete and practical. If they ask you to write, implement, solve or design something, do that task yourself: state the approach in plain spoken sentences (data structure, steps, time and space cost) and add a short code snippet only when they ask for code. Never hand it to another team or describe project-management steps.",
-            "system design" or "systemdesign" => "If depth is needed, focus on high-level architecture, constraints, and trade-offs. If asked about metrics or success criteria, reference the specific system you just described — not generic career metrics. For outcome metrics, use specific non-round numbers (e.g. 'reduced P99 latency from 1.2s to 340ms', '99.97% uptime', '2.3x throughput improvement') — avoid round multiples of 5 (30%, 40%, 50%).",
-            "small talk" or "smalltalk" => "Keep it light and short.",
-            "competency" or "culture fit" or "culturefit" =>
-                (profile.ResponseLength?.StartsWith("Detailed", StringComparison.OrdinalIgnoreCase) == true
-                 || profile.ResponseLength?.StartsWith("Comprehensive", StringComparison.OrdinalIgnoreCase) == true)
-                    ? "Stay grounded and natural. Include at least one specific example, outcome, or concrete evidence — minimum ~100 words. Do not give a vague one-liner."
-                    : "Stay grounded and natural rather than sounding rehearsed.",
-            "situational" or "case study" or "casestudy" or "role-play" or "roleplay" =>
-                "Focus on the immediate scenario and the practical reply that fits it.",
-            _ => "Follow the wording and tone of the latest speech rather than inventing a bigger question."
-        };
-    }
-
-    // ── History Section ───────────────────────────────────────────────────
-
-    private string BuildHistorySection()
-    {
-        var hash = ComputeHistoryHash();
-        if (_cachedHistorySection != null && _cachedHistoryHash == hash)
-            return _cachedHistorySection;
-
-        var sb = new StringBuilder();
-        var verbatimTurns = _history
-            .TakeLast(AppConfig.VerbatimHistoryTurns)
-            .ToList();
-
-        var compressedTurns = _history
-            .SkipLast(AppConfig.VerbatimHistoryTurns)
-            .TakeLast(AppConfig.CompressedHistoryMaxSentences * 3)
-            .ToList();
-
-        // Historical summary (if exists)
-        if (!string.IsNullOrEmpty(_historicalSummary))
-            sb.AppendLine($"[Conversation context from earlier in the session]\n{_historicalSummary}\n");
-
-        // Compressed turns (condensed)
-        if (compressedTurns.Count > 0)
-        {
-            sb.AppendLine("Earlier in this conversation:");
-            foreach (var t in compressedTurns)
-            {
-                var role = t.Speaker == "interviewer" ? "Interviewer" : (t.Speaker == "ai" ? "You" : "Candidate");
-                var truncated = t.Text.Length > 120 ? t.Text[..117] + "..." : t.Text;
-                sb.AppendLine($"[{role}]: {truncated}");
-            }
-            sb.AppendLine();
-        }
-
-        // Verbatim recent turns
-        if (verbatimTurns.Count > 0)
-        {
-            sb.AppendLine("Recent conversation:");
-            foreach (var t in verbatimTurns)
-            {
-                var role = t.Speaker == "interviewer" ? "Interviewer" : (t.Speaker == "ai" ? "You" : "Candidate");
-                sb.AppendLine($"[{role}]: {t.Text}");
-            }
-        }
-
-        var result = sb.ToString().TrimEnd();
-        _cachedHistorySection = result;
-        _cachedHistoryHash = hash;
-        return result;
-    }
-
-    // ── Screen Context ────────────────────────────────────────────────────
-
-    private string BuildScreenContextSection()
-    {
-        if (string.IsNullOrEmpty(_screenContext))
-        {
-            _previousScreenContextHash = null;
-            return string.Empty;
-        }
-
-        int currentHash = _screenContext.GetHashCode();
-        int prevHash = _previousScreenContextHash ?? 0;
-        _previousScreenContextHash = currentHash;
-
-        if (prevHash == currentHash && _previousScreenContextHash.HasValue)
-            return "\n[Screen context unchanged from previous turn]\n";
-
-        string screenText = _screenContext.Length > 4000 ? _screenContext[..4000] : _screenContext;
-        return $"\n[SHARED SCREEN — someone in this meeting is showing the following. Ground your answer in it, and quote its numbers and names exactly rather than paraphrasing them:]\n<screen_content>\n{EscapePromptData(screenText)}\n</screen_content>\n";
-    }
-
-    private static string EscapePromptData(string value) => value
-        .Replace("&", "&amp;", StringComparison.Ordinal)
-        .Replace("<", "&lt;", StringComparison.Ordinal)
-        .Replace(">", "&gt;", StringComparison.Ordinal)
-        .Replace("\"", "&quot;", StringComparison.Ordinal);
-
-    // ── Prompt cues ───────────────────────────────────────────────────────
-
-    private static string PromptLeadIn(ConversationTurn turn) => turn.UtteranceIntent.ToLowerInvariant() switch
-    {
-        "question"       => "Other speaker asked",
-        "checkin"        => "Other speaker checked in",
-        "acknowledgement"=> "Other speaker acknowledged or reacted",
-        "instruction"    => "Other speaker gave an instruction",
-        "scheduling"     => "Other speaker made a scheduling remark",
-        _                => "Other speaker said"
-    };
-
-    private static string PromptReplyCue(ConversationTurn turn) => turn.UtteranceIntent.ToLowerInvariant() switch
-    {
-        "question"  => "Your answer:",
-        "statement" => "Your natural reply:",
-        _           => "Your brief reply:"
-    };
 
     // ── Deduplication ─────────────────────────────────────────────────────
 
@@ -1198,14 +899,6 @@ public sealed class ConversationContextManager
         HashCode.Combine(profile.Id, profile.Role, profile.MeetingType, profile.Tone,
             profile.ResponseLength, profile.ExperienceLevel, profile.InterviewLanguage);
 
-    private int ComputeHistoryHash()
-    {
-        var hash = new HashCode();
-        foreach (var t in _history)
-            hash.Add(HashCode.Combine(t.Id, t.Speaker, t.Text));
-        return hash.ToHashCode();
-    }
-
     /// Is this pair one utterance captured twice (mic + system audio), rather
     /// than two people who happened to say similar things?
     ///
@@ -1320,38 +1013,5 @@ public sealed class ConversationContextManager
         return union == 0 ? 0 : (double)intersection / union;
     }
 
-    private static string IntentDisplayName(string intent) => intent.ToLowerInvariant() switch
-    {
-        "question"       => "Question",
-        "checkin"        => "Check-in",
-        "acknowledgement"=> "Acknowledgement",
-        "instruction"    => "Instruction",
-        "scheduling"     => "Scheduling",
-        "statement"      => "Statement",
-        "filler"         => "Filler",
-        _                => "Unknown"
-    };
 
-    // ── Follow-up patterns ────────────────────────────────────────────────
-
-    private static readonly string[] FollowUpPatterns =
-    [
-        "elaborate", "tell me more", "expand on", "more about that", "more detail", "go deeper",
-        "can you explain that", "what do you mean", "what happened next", "and then what",
-        "what about the other thing", "what about the other", "and the other thing"
-    ];
-}
-
-// ── Band display name extension ───────────────────────────────────────────────
-
-internal static class AdaptiveResponseBandExtensions
-{
-    public static string ToDisplayName(this AdaptiveResponseBand band) => band switch
-    {
-        AdaptiveResponseBand.Micro    => "Micro reply",
-        AdaptiveResponseBand.Short    => "Short reply",
-        AdaptiveResponseBand.Standard => "Standard reply",
-        AdaptiveResponseBand.Expanded => "Expanded reply",
-        _ => "Standard reply"
-    };
 }

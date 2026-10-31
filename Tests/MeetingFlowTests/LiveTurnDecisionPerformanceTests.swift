@@ -128,7 +128,7 @@ final class LiveTurnDecisionPerformanceTests: XCTestCase {
         let baselinePolicy = AdaptiveResponsePolicy.resolve(for: baseline, profile: profile)
         let baselineStart = Date()
         let baselineResult = try await AIProxyClient.shared.generateResponseDetailed(
-            prompt: context.buildPrompt(for: baseline, policy: baselinePolicy),
+            prompt: context.buildPrompt(for: baseline),
             systemInstruction: systemInstruction,
             model: AppConfig.fallbackAIModel,
             temperature: 0.4,
@@ -140,7 +140,7 @@ final class LiveTurnDecisionPerformanceTests: XCTestCase {
         let routedPolicy = AdaptiveResponsePolicy.resolve(for: routed, profile: profile)
         let routedStart = Date()
         let routedResult = try await AIProxyClient.shared.generateResponseDetailed(
-            prompt: context.buildPrompt(for: routed, policy: routedPolicy),
+            prompt: context.buildPrompt(for: routed),
             systemInstruction: systemInstruction,
             model: AppConfig.fallbackAIModel,
             temperature: 0.4,

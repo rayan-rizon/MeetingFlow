@@ -296,52 +296,36 @@ public final class ConversationContextManager: ObservableObject {
         _ = await ReferenceQueryEmbedder.shared.vector(for: query)
     }
 
-    public func buildPrompt(for turn: ConversationTurn, policy: AdaptiveResponsePolicy? = nil) -> String {
-        if policy != nil {
-            // Feed the shared Rust core the platform's already-deduped/pruned
-            // history + its summary (no re-dedup → no timing dependence), then
-            // assemble the user prompt there. Rust re-resolves the policy
-            // identically (golden-verified). The policy==nil convenience path
-            // (no live caller) stays native below.
-            rustContext.setHistorySnapshot(
-                history: history.map { $0.toRust() },
-                summary: historicalSummary
-            )
-            let references = ReferenceDocumentStore.shared.library
-            let queryVector = references == nil ? nil : ReferenceQueryEmbedder.shared.cachedVector(
-                for: rustContext.referenceQueryForTurn(turn: turn.toRust()))
-            if references != nil {
-                AppLogger.ai.info("RETRIEVAL rank=\(queryVector == nil ? "words" : "hybrid", privacy: .public)")
-            }
-            let prompt = rustContext.buildPromptForTurnWithReferences(
-                turn: turn.toRust(),
-                profile: ProfileManager.shared.activeProfile.toRust(),
-                pinnedTurns: pinnedTurns.map { $0.toRust() },
-                screenContext: screenContext,
-                references: references,
-                referenceQueryVector: queryVector
-            )
-            // The Rust prompt ends with its own per-question language line, which
-            // always follows the question. The platform decides whether the
-            // question or the Answer Language wins, so it writes that line.
-            return Self.replacingTrailingLanguageLine(in: prompt, with: buildLanguageDirective(for: turn))
-                + buildLiveRecoverySection(for: turn)
+    /// The user prompt for `turn`, assembled by the shared Rust core from the platform's
+    /// already-deduped and pruned history and its summary (no re-dedup, so no timing
+    /// dependence). The core resolves the response policy itself.
+    public func buildPrompt(for turn: ConversationTurn) -> String {
+        rustContext.setHistorySnapshot(
+            history: history.map { $0.toRust() },
+            summary: historicalSummary
+        )
+        let references = ReferenceDocumentStore.shared.library
+        let queryVector = references == nil ? nil : ReferenceQueryEmbedder.shared.cachedVector(
+            for: rustContext.referenceQueryForTurn(turn: turn.toRust()))
+        if references != nil {
+            AppLogger.ai.info("RETRIEVAL rank=\(queryVector == nil ? "words" : "hybrid", privacy: .public)")
         }
-        let historySection = buildHistorySection()
-        let adaptiveSection = buildAdaptiveSection(for: turn, policy: policy)
-        let pinnedSection = buildPinnedSection()
-        let screenSection = buildScreenContextSection()
-        let punctuatedText = punctuateUtterance(turn.text)
-
-        return """
-        \(adaptiveSection)\(historySection)
-        \(pinnedSection)\(screenSection)
-        \(promptLeadIn(for: turn)): <user_speech>\(Self.escapePromptData(punctuatedText))</user_speech>
-        \(promptReplyCue(for: turn))
-        """ + buildLanguageDirective(for: turn) + buildLiveRecoverySection(for: turn)
+        let prompt = rustContext.buildPromptForTurnWithReferences(
+            turn: turn.toRust(),
+            profile: ProfileManager.shared.activeProfile.toRust(),
+            pinnedTurns: pinnedTurns.map { $0.toRust() },
+            screenContext: screenContext,
+            references: references,
+            referenceQueryVector: queryVector
+        )
+        // The Rust prompt ends with its own per-question language line, which
+        // always follows the question. The platform decides whether the
+        // question or the Answer Language wins, so it writes that line.
+        return Self.replacingTrailingLanguageLine(in: prompt, with: buildLanguageDirective(for: turn))
+            + buildLiveRecoverySection(for: turn)
     }
 
-    /// Adds deterministic follow-up handling to both native and shared-core prompt paths.
+    /// Adds deterministic follow-up handling to the shared-core prompt.
     private func buildLiveRecoverySection(for turn: ConversationTurn) -> String {
         let guidanceHistory = history.last?.id == turn.id ? history : history + [turn]
         guard let recovery = LiveInterviewGuidanceEngine.snapshot(for: guidanceHistory).recovery else {
@@ -353,32 +337,6 @@ public final class ConversationContextManager: ObservableObject {
         FOLLOW-UP RECOVERY:
         \(recovery.promptInstruction)
         """
-    }
-
-    /// Build the adaptive response guidance prefix for the user prompt.
-    private func buildAdaptiveSection(for turn: ConversationTurn, policy: AdaptiveResponsePolicy?) -> String {
-        guard let policy = policy else { return "" }
-        return "CURRENT RESPONSE MODE:\n" + buildAdaptiveResponseGuidance(for: turn, policy: policy) + "\n\n"
-    }
-
-    /// Build the pinned-turns section for the user prompt.
-    private func buildPinnedSection() -> String {
-        guard !pinnedTurnIDs.isEmpty else { return "" }
-        let pinnedText = pinnedTurns
-            .map { turn in
-                let role = turn.speaker == .interviewer ? "Interviewer" : "You"
-                return "[\(role)] \(turn.text)"
-            }
-            .joined(separator: "\n")
-        return "\nPINNED KEY MOMENTS (reference these when relevant):\n<pinned_context>\n\(Self.escapePromptData(pinnedText))\n</pinned_context>\n"
-    }
-
-    /// Pad the utterance with punctuation if missing to prevent the model from treating
-    /// it as a fill-in-the-blank autocomplete task.
-    private func punctuateUtterance(_ text: String) -> String {
-        let cleanText = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let hasTerminal = [".", "?", "!"].contains(where: { cleanText.hasSuffix($0) })
-        return hasTerminal ? cleanText : cleanText + "."
     }
 
     /// Build the user prompt to send to the model.
@@ -395,32 +353,8 @@ public final class ConversationContextManager: ObservableObject {
         )
     }
 
-    // MARK: - Screen Context
-
-    /// Build the screen context section for the user prompt. Every request is
-    /// sent on its own, so the model only sees a screen this prompt carries.
-    private func buildScreenContextSection() -> String {
-        guard !screenContext.isEmpty else { return "" }
-
-        // Delimited to prevent injection.
-        // Framing is deliberately neutral: this same section carries a slide, a
-        // dashboard, or a stack trace, and "the interviewer is showing" told the
-        // model it was in an interview no matter what meeting the user was in.
-        let boundedScreenContext = String(screenContext.prefix(4_000))
-        return "\n[SHARED SCREEN — someone in this meeting is showing the following. Ground your answer in it, and quote its numbers and names exactly rather than paraphrasing them:]\n<screen_content>\n\(Self.escapePromptData(boundedScreenContext))\n</screen_content>\n"
-    }
 
     // MARK: - Private Helpers
-
-    /// Keeps dynamic meeting data inside its prompt-data element instead of
-    /// letting transcripts or OCR text create new instruction-bearing tags.
-    private static func escapePromptData(_ text: String) -> String {
-        text
-            .replacingOccurrences(of: "&", with: "&amp;")
-            .replacingOccurrences(of: "<", with: "&lt;")
-            .replacingOccurrences(of: ">", with: "&gt;")
-            .replacingOccurrences(of: "\"", with: "&quot;")
-    }
 
     /// Recognition finishes asynchronously per source. Insert by audio time so
     /// a slow system-audio final cannot reorder an earlier candidate sentence.
@@ -571,7 +505,7 @@ public final class ConversationContextManager: ObservableObject {
     }
 
 
-    // MARK: - Length Guidance Builder
+    // MARK: - Adaptive Response Guidance
 
     private static let followUpPatterns = [
         "elaborate", "tell me more", "expand on", "more about that", "more detail", "go deeper",
@@ -756,172 +690,8 @@ public final class ConversationContextManager: ObservableObject {
             : "Stay grounded and natural rather than sounding rehearsed."
     }
 
-    private func promptLeadIn(for turn: ConversationTurn) -> String {
-        switch turn.utteranceIntent {
-        case .question:
-            return "Other speaker asked"
-        case .checkIn:
-            return "Other speaker checked in"
-        case .acknowledgement:
-            return "Other speaker acknowledged or reacted"
-        case .instruction:
-            return "Other speaker gave an instruction"
-        case .scheduling:
-            return "Other speaker made a scheduling remark"
-        case .statement, .filler, .unknown:
-            return "Other speaker said"
-        }
-    }
 
-    private func promptReplyCue(for turn: ConversationTurn) -> String {
-        switch turn.utteranceIntent {
-        case .question:
-            return "Your answer:"
-        case .statement:
-            return "Your natural reply:"
-        case .checkIn, .acknowledgement, .instruction, .scheduling, .filler, .unknown:
-            return "Your brief reply:"
-        }
-    }
-
-    // MARK: - Question Guidance Builder
-
-    private func buildHistorySection() -> String {
-        var hasher = Hasher()
-        hasher.combine(history)
-        hasher.combine(historicalSummary)
-        let currentHash = hasher.finalize()
-        if let cached = cachedHistorySection, currentHash == cachedHistoryHash {
-            return cached
-        }
-
-        let summarySection = buildSummarySection()
-        let summaryTokens = summarySection.map { Self.estimateTokens(in: $0, languageCode: detectedLanguage) } ?? 0
-        let recentTurns = recentHistoryWithinBudget(reservedTokens: summaryTokens)
-
-        let section: String
-        if recentTurns.isEmpty, summarySection == nil {
-            section = sessionStartLabel(for: ProfileManager.shared.activeProfile.meetingType)
-        } else {
-            section = assembleHistorySections(summary: summarySection, recentTurns: recentTurns)
-        }
-
-        cachedHistorySection = section
-        cachedHistoryHash = currentHash
-        return section
-    }
-
-    /// Combines the summary and recent-turn sections into a single history string.
-    private func assembleHistorySections(summary: String?, recentTurns: [ConversationTurn]) -> String {
-        var sections: [String] = []
-        if let summary {
-            sections.append("=== Earlier Conversation Summary ===\n" + summary)
-        }
-        if !recentTurns.isEmpty {
-            let verbatimCount = AppConfig.verbatimHistoryTurns
-            let profile = ProfileManager.shared.activeProfile
-            let lines = recentTurns.enumerated().map { index, turn -> String in
-                let distanceFromEnd = recentTurns.count - 1 - index
-                if distanceFromEnd < verbatimCount {
-                    return turn.promptRepresentation
-                } else {
-                    return Self.compressTurnForPrompt(turn, meetingType: profile.meetingType)
-                }
-            }
-            sections.append("=== Conversation History ===\n" + lines.joined(separator: "\n"))
-        }
-        return sections.joined(separator: "\n\n")
-    }
-
-    /// Compress a conversation turn to its first sentence plus one additional
-    /// sentence (if available) to reduce input token cost for older history.
-    /// The other-speaker label is meeting-type aware — "Interviewer" is only
-    /// used in interview mode; business meetings use "Colleague", etc.
-    private static func compressTurnForPrompt(_ turn: ConversationTurn, meetingType: MeetingType = .interview) -> String {
-        // Other-speaker turns are usually short questions — keep them verbatim
-        if turn.speaker == .interviewer {
-            return turn.promptRepresentation
-        }
-
-        let compressed = compressTurnText(turn.text, maxSentences: AppConfig.compressedHistoryMaxSentences)
-        let role = roleName(for: turn.speaker, meetingType: meetingType)
-        return "[\(role)] \(compressed)"
-    }
-
-    /// Maps a speaker label + meeting type to the display name used in prompt history.
-    private static func roleName(for speaker: SpeakerLabel, meetingType: MeetingType) -> String {
-        switch speaker {
-        case .interviewer: return interviewerName(for: meetingType)
-        case .candidate:   return "You"
-        case .ai:          return "You"
-        case .unknown:     return "Unknown"
-        }
-    }
-
-    private static func interviewerName(for meetingType: MeetingType) -> String {
-        interviewerNameByMeetingType[meetingType] ?? interviewerNameByMeetingType[.unknown]!
-    }
-
-    private static let interviewerNameByMeetingType: [MeetingType: String] = [
-        .interview: "Interviewer",
-        .meeting: "Colleague",
-        .clientCall: "Client",
-        .casual: "Person",
-        .brainstorming: "Facilitator",
-        .presentation: "Audience",
-        .unknown: "Speaker"
-    ]
-
-    private static let sentenceTerminators: Set<Character> = [".", "!", "?"]
-
-    /// Extract the first N sentences from text for compression.
-    private static func compressTurnText(_ text: String, maxSentences: Int) -> String {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return trimmed }
-
-        let sentences = splitIntoSentences(trimmed)
-        guard sentences.count > maxSentences else { return trimmed }
-        return sentences.prefix(maxSentences).joined(separator: " ")
-    }
-
-    /// Splits text into sentences at `.`, `!`, or `?` boundaries.
-    private static func splitIntoSentences(_ text: String) -> [String] {
-        var sentences: [String] = []
-        var current = ""
-        for char in text {
-            current.append(char)
-            if sentenceTerminators.contains(char) {
-                let sentence = current.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !sentence.isEmpty {
-                    sentences.append(sentence)
-                }
-                current = ""
-            }
-        }
-        let remainder = current.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !remainder.isEmpty {
-            sentences.append(remainder)
-        }
-        return sentences
-    }
-
-    // MARK: - Meeting-Type Aware Helpers
-
-    /// Returns a context-appropriate session-start label so the model doesn't
-    /// see "Start of Interview" framing in business meetings or client calls.
-    private func sessionStartLabel(for meetingType: MeetingType) -> String {
-        Self.sessionStartLabelByMeetingType[meetingType] ?? Self.sessionStartLabelByMeetingType[.unknown]!
-    }
-
-    private static let sessionStartLabelByMeetingType: [MeetingType: String] = [
-        .interview: "=== Start of Interview ===",
-        .meeting: "=== Start of Meeting ===",
-        .clientCall: "=== Start of Client Call ===",
-        .casual: "=== Start of Conversation ===",
-        .brainstorming: "=== Start of Brainstorming Session ===",
-        .presentation: "=== Start of Presentation ===",
-        .unknown: "=== Start of Conversation ==="
-    ]
+    // MARK: - History and Summary
 
     private func invalidatePromptCache() {
         cachedHistorySection = nil
@@ -932,47 +702,6 @@ public final class ConversationContextManager: ObservableObject {
     public func invalidateSystemPromptCache() {
         cachedSystemPrompt = nil
         cachedProfileHash = 0
-    }
-
-    /// Returns the most recent history turns that fit within the token budget.
-    private func recentHistoryWithinBudget(reservedTokens: Int = 0) -> [ConversationTurn] {
-        // Reserve tokens for the system prompt + adaptive guidance + new question.
-        // System prompt baseline = ~1,800 tokens. With a full profile (JD + resume + extra)
-        // it can reach ~3,000 tokens. We use a conservative 2,000-token reserve so that
-        // total tokens sent never accidentally spill beyond the model's ideal window.
-        let systemPromptReserve = systemPromptTokenReserve()
-        let budget = max(0, maxTokens - systemPromptReserve - reservedTokens)
-        var tokenCount = 0
-        var result: [ConversationTurn] = []
-
-        for turn in history.reversed() {
-            let turnTokens = turn.estimatedTokens
-            if tokenCount + turnTokens > budget { break }
-            tokenCount += turnTokens
-            result.insert(turn, at: 0)
-        }
-        return result
-    }
-
-    /// Estimates the system prompt token overhead for the current profile.
-    /// Used to correctly size the history budget so we don't exceed the context window.
-    private func systemPromptTokenReserve() -> Int {
-        let profile = ProfileManager.shared.activeProfile
-        // Base system prompt is ~1,800 tokens (role/rules/SOUNDING HUMAN/meeting type/etc.)
-        var reserve = 1_800
-        // Add estimated tokens for injected profile text fields
-        if profile.meetingType == .interview && !profile.resumeText.isEmpty {
-            reserve += min(AppConfig.promptResumeMaxCharacters, profile.resumeText.count) / 4
-        }
-        if profile.meetingType == .interview && !profile.jobDescription.isEmpty {
-            reserve += min(AppConfig.promptJobDescriptionMaxCharacters, profile.jobDescription.count) / 4
-        }
-        if !profile.effectiveExtraContext.isEmpty {
-            reserve += min(AppConfig.promptExtraContextMaxCharacters, profile.effectiveExtraContext.count) / 4
-        }
-        // Add ~300 tokens for new question + adaptive guidance per turn
-        reserve += 300
-        return reserve
     }
 
     private func pruneHistoryIfNeeded() {
@@ -987,15 +716,6 @@ public final class ConversationContextManager: ObservableObject {
     private func recalculateTokenEstimate() {
         let summaryTokens = historicalSummary.map { Self.estimateTokens(in: $0, languageCode: detectedLanguage) } ?? 0
         estimatedTokensUsed = history.reduce(summaryTokens) { $0 + $1.estimatedTokens }
-    }
-
-    private func buildSummarySection() -> String? {
-        guard let historicalSummary,
-              !historicalSummary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return nil
-        }
-
-        return historicalSummary
     }
 
     /// Prefix of the summary's first line, which carries the recall-worthy items
