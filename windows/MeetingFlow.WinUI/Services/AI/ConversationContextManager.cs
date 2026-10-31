@@ -1662,6 +1662,11 @@ public sealed class ConversationContextManager
         // caught only "Explain…".
         if (AddsConcurrenceMarker(existing.Text, incoming.Text)) return false;
 
+        // Rust owns this rule, including REPLY_OPENERS: echo repeats what was
+        // said, so a line opening with a reply word the other person never used
+        // is someone answering them.
+        if (uniffi.meeting_flow_core.MeetingFlowCoreMethods.AddsOwnMeaning(existing.Text, incoming.Text)) return false;
+
         // The same audio transcribed twice comes back in the same order.
         if (SequenceSimilarity(existing.Text, incoming.Text) < CrossSpeakerSequenceThreshold)
             return false;

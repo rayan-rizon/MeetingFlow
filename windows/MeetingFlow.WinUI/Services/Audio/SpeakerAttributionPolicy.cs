@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CoreMethods = uniffi.meeting_flow_core.MeetingFlowCoreMethods;
 
 namespace MeetingFlow.WinUI.Services;
 
@@ -94,9 +95,17 @@ internal static class SpeakerAttributionPolicy
     /// a loudspeaker played the question into the mic. Mic speech heard *during*
     /// the speaker's sound, for more than one chunk, is echo too
     /// (<paramref name="overlappedSpeaker"/>; macOS micTurnOverlappedSpeaker).
+    ///
+    /// A turn stops qualifying once it holds words from audio clear of the speaker
+    /// (<paramref name="holdsSpeechClearOfSpeaker"/>): it is the candidate's whatever
+    /// words it shares with them.
     public static bool CandidateTurnCouldBeSpeakerBleed(
-        bool startedDuringSystemAudio, bool systemAudioRecentlyActive, bool overlappedSpeaker = false)
-        => startedDuringSystemAudio || systemAudioRecentlyActive || overlappedSpeaker;
+        bool startedDuringSystemAudio,
+        bool systemAudioRecentlyActive,
+        bool overlappedSpeaker = false,
+        bool holdsSpeechClearOfSpeaker = false)
+        => !holdsSpeechClearOfSpeaker &&
+           (startedDuringSystemAudio || systemAudioRecentlyActive || overlappedSpeaker);
 
     /// <summary>Consecutive mic chunks that must coincide with speaker sound.</summary>
     public const int MicSpeakerOverlapChunks = 2;
@@ -111,24 +120,98 @@ internal static class SpeakerAttributionPolicy
     /// (macOS isWhollySpeakerBleed). Live lanes file "What's your name? And where
     /// are you from?" as two turns, so the mic's one copy matched neither.
     /// </summary>
-    public static bool IsWhollySpeakerBleed(string text, IEnumerable<string> speakerTexts)
+    public static bool IsWhollySpeakerBleed(string text, IEnumerable<string> speakerTexts) =>
+        SpeakerBleedSplit(text, speakerTexts) is { DroppedAny: true } split &&
+        ComparisonTokens.Tokens(split.Residual).Count < 2;
+
+    /// <summary>
+    /// A microphone line with the speaker's sentences taken out, when any were and
+    /// the candidate's own words are left (macOS textWithoutSpeakerBleed). Null when
+    /// nothing was removed, or when nothing of theirs remains.
+    /// </summary>
+    public static string? TextWithoutSpeakerBleed(string text, IEnumerable<string> speakerTexts) =>
+        SpeakerBleedSplit(text, speakerTexts) is { DroppedAny: true } split &&
+        ComparisonTokens.Tokens(split.Residual).Count >= 2
+            ? split.Residual
+            : null;
+
+    private static (string Residual, bool DroppedAny)? SpeakerBleedSplit(string text, IEnumerable<string> speakerTexts)
     {
-        var speakerTokens = speakerTexts.Select(t => ComparisonTokens.Tokens(t).ToHashSet())
-            .Where(set => set.Count > 0).ToList();
-        if (speakerTokens.Count == 0) return false;
+        var speakers = speakerTexts.Select(t => (Text: t, Tokens: ComparisonTokens.Tokens(t).ToHashSet()))
+            .Where(speaker => speaker.Tokens.Count > 0).ToList();
+        if (speakers.Count == 0) return null;
         var sentences = System.Text.RegularExpressions.Regex.Matches(text, @"[^.?!。？！]+[.?!。？！]?")
             .Select(m => m.Value).Where(s => s.Trim().Length > 0).ToList();
-        if (sentences.Count < 2) return false;
+        if (sentences.Count < 2) return null;
         var kept = new List<string>();
         bool droppedAny = false;
         foreach (var sentence in sentences)
         {
             var tokens = ComparisonTokens.Tokens(sentence);
-            bool isBleed = tokens.Count >= 3 && speakerTokens.Any(speaker =>
-                (double)tokens.Count(speaker.Contains) / tokens.Count >= 0.8);
-            if (isBleed) droppedAny = true; else kept.Add(sentence);
+            bool isBleed = tokens.Count >= 3 && speakers.Any(speaker =>
+                (double)tokens.Count(speaker.Tokens.Contains) / tokens.Count >= 0.8 &&
+                !IsDistinctReply(sentence, speaker.Text));
+            if (isBleed) droppedAny = true; else kept.Add(sentence.Trim());
         }
-        return droppedAny && ComparisonTokens.Tokens(string.Join(" ", kept)).Count < 2;
+        return (string.Join(" ", kept), droppedAny);
+    }
+
+    /// <summary>
+    /// Words of their own: a negation, a figure, agreement, or an opening reply word
+    /// the speaker never used. Rust owns the rule (<c>adds_own_meaning</c>). It is
+    /// what protects the live lanes, which have no segment times.
+    /// </summary>
+    public static bool IsDistinctReply(string micText, string speakerText) =>
+        CoreMethods.AddsOwnMeaning(speakerText, micText);
+
+    /// <summary>Close enough to be the same line (macOS AttributionArbiter.isCopy).</summary>
+    public static bool IsCopy(string micText, string speakerText) =>
+        TextSimilarity(micText, speakerText) >= AttributionArbiter.DuplicateSimilarity &&
+        !IsDistinctReply(micText, speakerText);
+
+    private static double TextSimilarity(string left, string right)
+    {
+        var a = ComparisonTokens.Tokens(left).ToHashSet();
+        var b = ComparisonTokens.Tokens(right).ToHashSet();
+        int union = a.Union(b).Count();
+        return union == 0 ? 0 : (double)a.Intersect(b).Count() / union;
+    }
+
+    internal readonly record struct MicFinalJudgement(string Text, bool IsEcho, bool IsBleedResidual);
+
+    /// <summary>
+    /// What one microphone final leaves in its turn. <paramref name="couldBeBleed"/>
+    /// is about this segment's audio where that is known, so a reply said in the
+    /// speaker's pause keeps the words it shares with them. Mirrors the first half of
+    /// macOS applyFinalTranscription.
+    /// </summary>
+    public static MicFinalJudgement JudgeMicFinal(
+        string text, bool couldBeBleed, bool systemAudioEnabled, IReadOnlyList<string> speakerTexts)
+    {
+        if (!systemAudioEnabled || !couldBeBleed) return new(text, false, false);
+        if (IsWhollySpeakerBleed(text, speakerTexts) || IsSpeakerEchoFragment(text, speakerTexts))
+            return new(string.Empty, true, false);
+        return TextWithoutSpeakerBleed(text, speakerTexts) is { } ownWords
+            ? new(ownWords, false, true)
+            : new(text, false, false);
+    }
+
+    /// <summary>
+    /// A gap this long between two segments' audio ends the turn, even if the
+    /// finals behind them landed while speech was active (macOS closeMicTurnAcrossPause).
+    /// </summary>
+    public static bool PauseEndsTurn(DateTime? previousAudioEnd, DateTime nextAudioStart) =>
+        previousAudioEnd is { } end &&
+        (nextAudioStart - end).TotalSeconds > AppConfig.PostTranscriptionCommitDelay;
+
+    /// <summary>
+    /// The live line has no final behind it and nobody is still saying it, so it is
+    /// a hypothesis the recognizer took back (macOS shouldClearStaleLiveText).
+    /// </summary>
+    public static bool ShouldClearStaleLiveText(string liveText, string hypothesis, bool isSpeechActive, int pendingFinals)
+    {
+        if (string.IsNullOrWhiteSpace(liveText) || pendingFinals > 0) return false;
+        return !(isSpeechActive && !string.IsNullOrWhiteSpace(hypothesis));
     }
 
     /// <summary>
@@ -154,7 +237,7 @@ internal static class SpeakerAttributionPolicy
         foreach (string speakerText in speakerTexts)
         {
             var speakerWords = ComparisonTokens.Tokens(speakerText).ToHashSet();
-            if (speakerWords.Count == 0) continue;
+            if (speakerWords.Count == 0 || IsDistinctReply(candidateText, speakerText)) continue;
 
             int intersection = candidateWords.Count(speakerWords.Contains);
             int union = candidateWords.Union(speakerWords).Count();

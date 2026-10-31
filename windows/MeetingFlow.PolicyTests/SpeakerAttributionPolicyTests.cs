@@ -107,8 +107,9 @@ public sealed class SpeakerAttributionPolicyTests
     public void ARealAnswerThatReusesTheQuestionsWordsIsNotEcho()
     {
         // "Yes, I can hear you." shares most words with "Can you hear me okay?",
-        // but it began after the speaker stopped, so no echo rule may touch it.
-        Assert.True(SpeakerAttributionPolicy.CandidateTextMatchesSpeaker(
+        // but it opens with a reply word they never used, and it began after they
+        // stopped, so no echo rule may touch it.
+        Assert.False(SpeakerAttributionPolicy.CandidateTextMatchesSpeaker(
             "Yes, I can hear you.", new[] { "Can you hear me okay?" }, isEnglish: true));
         Assert.False(SpeakerAttributionPolicy.CandidateTurnCouldBeSpeakerBleed(
             startedDuringSystemAudio: false, systemAudioRecentlyActive: false));

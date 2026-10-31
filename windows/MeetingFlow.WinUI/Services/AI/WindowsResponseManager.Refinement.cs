@@ -17,7 +17,8 @@ internal sealed partial class WindowsResponseManager
         bool ForceRelevance = false,
         bool ForcePlainLanguage = false,
         bool ForceTextCleanup = false,
-        bool ForceContinuation = false);
+        bool ForceContinuation = false,
+        bool ForceFactAccuracy = false);
 
     private readonly record struct RefinementContext(
         PrimaryResponseContext Response,
@@ -118,7 +119,10 @@ internal sealed partial class WindowsResponseManager
             refinement.Response,
             refinement.Plan,
             cancellationToken,
-            new RetryDirective(ForceRelevance: factConflict, ForceTextCleanup: factConflict));
+            new RetryDirective(
+                ForceRelevance: factConflict,
+                ForceTextCleanup: factConflict,
+                ForceFactAccuracy: factConflict));
         return retry?.Text ??
             throw new UserFacingException("The AI returned an unreliable answer. Try again.");
     }
@@ -335,7 +339,8 @@ internal sealed partial class WindowsResponseManager
                 directive.ForceRelevance,
                 directive.ForcePlainLanguage,
                 directive.ForceTextCleanup,
-                directive.ForceContinuation));
+                directive.ForceContinuation,
+                directive.ForceFactAccuracy));
         return new ProxyRequestOptions(
             RequestTypeForModel(retryModel, streaming: false),
             retryPrompt,

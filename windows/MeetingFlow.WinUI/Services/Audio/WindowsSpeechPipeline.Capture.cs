@@ -57,6 +57,7 @@ internal sealed partial class WindowsSpeechPipeline
         if (chunk.RMSEnergy > AppConfig.SystemAudioEnergyThreshold)
         {
             _lastSystemEnergyAt = DateTime.UtcNow;
+            _attribution.HearSpeakerSound(_lastSystemEnergyAt);
             SpeakerLaneActivity.NoteSound();
         }
         EventBus.Shared.PublishSpeechDetection(new SpeechDetectionEvent(vad.IsSpeech, SpeakerLabel.Interviewer, vad.Energy));
@@ -126,12 +127,16 @@ internal sealed partial class WindowsSpeechPipeline
         var partialState = PartialStateFor(speaker);
         float[]? head = null;
         bool headAtSegmentEnd = false;
+        DateTime headAudioEnd = default;
         lock (_bufferLock)
         {
             if (buffer.Count == 0) buffer.AddRange(PreRollFor(speaker));
             SetPreRoll(speaker, []);
             buffer.AddRange(chunk.Samples);
-            levels.Add((buffer.Count, chunk.RMSEnergy));
+            var chunkAt = DateTime.UtcNow;
+            levels.Add((buffer.Count, chunk.RMSEnergy, chunkAt));
+            if (speaker == SpeakerLabel.Candidate) _micSegmentAudioEnd = chunkAt;
+            else _systemSegmentAudioEnd = chunkAt;
             partialState.RecordSamples(chunk);
 
             int? cut = SpeechSegmentPolicy.LongSegmentCutIndex(
@@ -141,16 +146,17 @@ internal sealed partial class WindowsSpeechPipeline
             {
                 int end = levels[index].End;
                 head = buffer.GetRange(0, end).ToArray();
+                headAudioEnd = levels[index].At;
                 buffer.RemoveRange(0, end);
                 headAtSegmentEnd = index == levels.Count - 1;
-                var remaining = levels.Skip(index + 1).Select(level => (level.End - end, level.Rms)).ToList();
+                var remaining = levels.Skip(index + 1).Select(level => (level.End - end, level.Rms, level.At)).ToList();
                 levels.Clear();
                 levels.AddRange(remaining);
             }
             // Backstop only: a segment is cut long before it reaches this.
             if (TrimBuffer(buffer)) levels.Clear();
         }
-        if (head is not null) CutLongSpeechSegment(speaker, head, headAtSegmentEnd);
+        if (head is not null) CutLongSpeechSegment(speaker, head, headAtSegmentEnd, headAudioEnd);
         SchedulePartial(speaker);
     }
 
@@ -164,7 +170,7 @@ internal sealed partial class WindowsSpeechPipeline
     /// capture order, so the pieces join the same turn, and the turn cannot commit
     /// while speech is still active. Mirrors macOS cutLongSpeechSegment.
     /// </summary>
-    private void CutLongSpeechSegment(SpeakerLabel speaker, float[] head, bool atSegmentEnd)
+    private void CutLongSpeechSegment(SpeakerLabel speaker, float[] head, bool atSegmentEnd, DateTime audioEnd)
     {
         var state = PartialStateFor(speaker);
         // The live hypothesis covers the head exactly only when the cut is at the
@@ -176,7 +182,7 @@ internal sealed partial class WindowsSpeechPipeline
         DraftFor(speaker).Reset();
         AppLogger.STT.Info(
             $"{speaker}: long segment cut at {head.Length / (double)AppConfig.AudioSampleRate:F1}s — transcribing it while speech continues");
-        QueueFinalTranscription(speaker, head, hypothesis);
+        QueueFinalTranscription(speaker, head, audioEnd, hypothesis);
     }
 
     // ── Segment state ─────────────────────────────────────────────────────
@@ -184,8 +190,12 @@ internal sealed partial class WindowsSpeechPipeline
     // hypotheses of cut segment heads, by sequence, by _pendingHeadGate.
     private float[] _micPreRoll = [];
     private float[] _systemPreRoll = [];
-    private readonly List<(int End, float Rms)> _micSegmentLevels = [];
-    private readonly List<(int End, float Rms)> _systemSegmentLevels = [];
+    private readonly List<(int End, float Rms, DateTime At)> _micSegmentLevels = [];
+    private readonly List<(int End, float Rms, DateTime At)> _systemSegmentLevels = [];
+    // When the newest buffered chunk ran. Chunks carry no capture time, and a
+    // slow transcriber returns a segment long after its audio.
+    private DateTime? _micSegmentAudioEnd;
+    private DateTime? _systemSegmentAudioEnd;
     private readonly object _pendingHeadGate = new();
     private readonly SortedDictionary<long, string> _candidatePendingHeads = [];
     private readonly SortedDictionary<long, string> _speakerPendingHeads = [];
@@ -199,8 +209,13 @@ internal sealed partial class WindowsSpeechPipeline
         else _systemPreRoll = samples;
     }
 
-    private List<(int End, float Rms)> SegmentLevelsFor(SpeakerLabel speaker) =>
+    private List<(int End, float Rms, DateTime At)> SegmentLevelsFor(SpeakerLabel speaker) =>
         speaker == SpeakerLabel.Candidate ? _micSegmentLevels : _systemSegmentLevels;
+
+    private DateTime? SegmentAudioEnd(SpeakerLabel speaker)
+    {
+        lock (_bufferLock) return speaker == SpeakerLabel.Candidate ? _micSegmentAudioEnd : _systemSegmentAudioEnd;
+    }
 
     private SortedDictionary<long, string> PendingHeadsFor(SpeakerLabel speaker) =>
         speaker == SpeakerLabel.Candidate ? _candidatePendingHeads : _speakerPendingHeads;
@@ -268,7 +283,11 @@ internal sealed partial class WindowsSpeechPipeline
         var gap = TimeSpan.FromSeconds(AppConfig.SpeakerBurstGapSeconds);
         if (speaker == SpeakerLabel.Interviewer)
         {
-            if (now - _lastSystemVadSpeechAt > gap) _systemSpeechBurstStartedAt = now;
+            if (now - _lastSystemVadSpeechAt > gap)
+            {
+                _systemSpeechBurstStartedAt = now;
+                _attribution.HearSpeakerBurst(now);
+            }
             _lastSystemVadSpeechAt = now;
         }
         else
@@ -284,11 +303,17 @@ internal sealed partial class WindowsSpeechPipeline
     /// 2026-10-28), so the speaker's question was stamped after the candidate's reply
     /// and sorted below it. The local VAD heard the onset on time; it is used when it
     /// falls after the lane's previous commit, so two turns from one continuous burst
-    /// still keep their own order. Mirrors macOS streamedTurnOnset.
+    /// still keep their own order. A speaker lane that is a whole sentence behind is
+    /// on its oldest unclaimed burst. Mirrors macOS streamedTurnOnset.
     /// </summary>
     private DateTime StreamedTurnOnset(SpeakerLabel source)
     {
         var now = DateTime.UtcNow;
+        if (source == SpeakerLabel.Interviewer &&
+            _attribution.OldestUnclaimedBurst(now, _systemSpeechBurstStartedAt) is { } pending)
+        {
+            return pending;
+        }
         var burst = source == SpeakerLabel.Interviewer ? _systemSpeechBurstStartedAt : _micSpeechBurstStartedAt;
         if (burst == DateTime.MinValue) return now;
         var lastCommit = source == SpeakerLabel.Interviewer ? _speakerLastCommitAt : _candidateLastCommitAt;

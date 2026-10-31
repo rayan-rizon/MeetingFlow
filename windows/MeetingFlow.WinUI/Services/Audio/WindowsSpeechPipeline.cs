@@ -341,7 +341,6 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         _lastCandidatePartial = string.Empty;
         _lastSpeakerPartial = string.Empty;
         _lastCommittedTurn = null;
-        lock (_recentSystemFinals) _recentSystemFinals.Clear();
         _lastSystemSpeechAt = DateTime.MinValue;
         ResetSpeechBursts();
         _candidateTurnStartedAt = null;
@@ -387,7 +386,6 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         _lastCandidatePartial = string.Empty;
         _lastSpeakerPartial = string.Empty;
         _lastCommittedTurn = null;
-        lock (_recentSystemFinals) _recentSystemFinals.Clear();
         _lastSystemSpeechAt = DateTime.MinValue;
         ResetSpeechBursts();
         _candidateTurnStartedAt = null;
@@ -417,6 +415,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         _micSpeakerOverlapRun = 0;
         _micSpeakerOverlapAt = DateTime.MinValue;
         _lastSpeakerTextAt = DateTime.MinValue;
+        ResetEchoState();
         SpeakerLaneActivity.Reset();
         _candidateLastCommitAt = DateTime.MinValue;
         _speakerLastCommitAt = DateTime.MinValue;
@@ -509,6 +508,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
 
     private void FinishSpeechSegment(SpeakerLabel speaker)
     {
+        var audioEnd = SegmentAudioEnd(speaker);
         float[] audio = TakeBuffer(speaker);
         if (audio.Length == 0)
         {
@@ -516,17 +516,18 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
             return;
         }
 
-        QueueFinalTranscription(speaker, audio);
+        QueueFinalTranscription(speaker, audio, audioEnd);
         ScheduleCommit(speaker);
     }
 
     private void QueueBufferedFinalIfNeeded(SpeakerLabel speaker)
     {
         TurnFor(speaker).SetSpeechActive(false);
+        var audioEnd = SegmentAudioEnd(speaker);
         float[] audio = TakeBuffer(speaker);
         if (audio.Length > 0)
         {
-            QueueFinalTranscription(speaker, audio);
+            QueueFinalTranscription(speaker, audio, audioEnd);
         }
     }
 
@@ -584,7 +585,11 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         }
     }
 
-    private void QueueFinalTranscription(SpeakerLabel speaker, float[] audio, string? headHypothesis = null)
+    private void QueueFinalTranscription(
+        SpeakerLabel speaker,
+        float[] audio,
+        DateTime? audioEnd,
+        string? headHypothesis = null)
     {
         var turn = TurnFor(speaker);
         long sequence = turn.BeginFinal();
@@ -598,7 +603,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
                 new TranscriptionStateEvent(speaker, true, UsesCloudTranscriptionFor(speaker)));
         }
 
-        var task = RunFinalTranscriptionAsync(speaker, audio, sequence, generation);
+        var task = RunFinalTranscriptionAsync(speaker, audio, sequence, generation, audioEnd);
         lock (_finalTasksGate)
         {
             _finalTasks.Add(task);
@@ -621,13 +626,15 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         SpeakerLabel speaker,
         float[] audio,
         long sequence,
-        int generation)
+        int generation,
+        DateTime? audioEnd)
     {
         var result = new FinalTranscriptResult(
             string.Empty,
             0,
             WhisperService.GetCurrentLanguageCode(),
-            audio.Length / (double)AppConfig.AudioSampleRate);
+            audio.Length / (double)AppConfig.AudioSampleRate,
+            audioEnd);
 
         try
         {
@@ -647,7 +654,8 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
                     processed,
                     confidence,
                     language,
-                    audio.Length / (double)AppConfig.AudioSampleRate);
+                    audio.Length / (double)AppConfig.AudioSampleRate,
+                    audioEnd);
             }
         }
         catch (Exception ex) when (MeetingCreditStages.CaptionsStoppedForCredits)
@@ -683,7 +691,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         }
 
         var turn = TurnFor(speaker);
-        var completion = turn.CompleteFinal(sequence, result);
+        var completion = ApplyFinal(speaker, sequence, result);
         if (!string.IsNullOrWhiteSpace(completion.NewlyConfirmedText))
         {
             // A cut segment's head lands while the person is still talking: keep
@@ -698,6 +706,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
             // The segment was heard as nothing (a cough, a chair). Close the empty
             // turn so its start time is not inherited by the next real sentence.
             CommitPendingTurn(speaker);
+            ClearStaleLiveText(speaker, completion.PendingFinalCount);
         }
 
         if (completion.PendingFinalCount == 0)
@@ -722,7 +731,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         }
     }
 
-    private void CommitPendingTurn(SpeakerLabel speaker, bool force = false)
+    private void CommitPendingTurn(SpeakerLabel speaker, bool force = false, bool closedEarly = false)
     {
         var turn = TurnFor(speaker);
         if (force)
@@ -730,7 +739,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
             turn.SetSpeechActive(false);
         }
 
-        var attempt = turn.RequestCommit();
+        var attempt = turn.RequestCommit(closedEarly);
         if (!attempt.HasText)
         {
             if (attempt.WasDeferred)
@@ -749,7 +758,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
             return;
         }
 
-        if (speaker == SpeakerLabel.Candidate && !force)
+        if (speaker == SpeakerLabel.Candidate && !force && !closedEarly)
         {
             var startedAt = _candidateAttributionDeferralStartedAt ?? DateTime.UtcNow;
             _candidateAttributionDeferralStartedAt = startedAt;
@@ -835,6 +844,16 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         // Read before the turn's timing is reset below.
         bool couldBeBleed = sourceSpeaker == SpeakerLabel.Candidate &&
             CandidateCouldBeBleed(DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450));
+        // The speaker's words can land only now, after the hold, on a lane that was
+        // slow to open. Their sentences go and the candidate's stay: suppressing the
+        // line whole lost the reply said over them.
+        if (sourceSpeaker == SpeakerLabel.Candidate && _systemAudioEnabled &&
+            (couldBeBleed || _candidateHoldsPossibleEcho) &&
+            SpeakerAttributionPolicy.TextWithoutSpeakerBleed(attempt.Text, SpeakerTexts(DateTime.UtcNow)) is { } ownWords)
+        {
+            attempt = attempt with { Text = ownWords };
+            speaker = SpeakerLabel.Candidate;
+        }
         ResetTurnTiming(sourceSpeaker);
         if (sourceSpeaker == SpeakerLabel.Candidate) _candidateLastCommitAt = DateTime.UtcNow;
         else _speakerLastCommitAt = DateTime.UtcNow;
@@ -882,10 +901,6 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
             _lastSpeakerTextAt = DateTime.UtcNow;
             SpeakerLaneActivity.SetNewWords(false);
         }
-        if (sourceSpeaker == SpeakerLabel.Interviewer) lock (_recentSystemFinals) {
-            _recentSystemFinals.Add((attempt.Text, DateTime.UtcNow));
-            while (_recentSystemFinals.Count > 6) _recentSystemFinals.RemoveAt(0);
-        }
         _lastCommittedTurn = (attempt.Text, speaker, sourceSpeaker, DateTime.UtcNow, couldBeBleed);
         EventBus.Shared.PublishTranscription(evt);
     }
@@ -912,6 +927,8 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
             _candidateTurnStartedAt = null;
             _candidateStartedDuringSystemAudio = false;
             _candidateAttributionDeferralStartedAt = null;
+            _candidateHoldsSpeechClearOfSpeaker = false;
+            _candidateHoldsPossibleEcho = false;
         }
         else
         {
@@ -1104,31 +1121,26 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         => languageCode is "bn" or "hi" or "ar" or "zh" or "ja" or "ko" or "ru";
 
 
-    private readonly List<(string Text, DateTime At)> _recentSystemFinals = [];
-
     /// <param name="couldBeBleed">For a microphone turn: whether it could be echo at
     /// all (<see cref="SpeakerAttributionPolicy.CandidateTurnCouldBeSpeakerBleed"/>).
     /// Word overlap alone deleted real answers that reuse the question's words.</param>
     private bool IsDuplicateOfRecent(string text, SpeakerLabel sourceSpeaker, bool couldBeBleed)
     {
         if (sourceSpeaker == SpeakerLabel.Candidate && !couldBeBleed) return false;
-        lock (_recentSystemFinals) {
-            _recentSystemFinals.RemoveAll(x => DateTime.UtcNow - x.At > TimeSpan.FromSeconds(8));
-            if (sourceSpeaker == SpeakerLabel.Candidate && TranscriptSegmentReconciliation.MatchesCombined(text, _recentSystemFinals.Select(x => x.Text))) return true;
+        if (sourceSpeaker == SpeakerLabel.Candidate)
+        {
+            var now = DateTime.UtcNow;
+            if (TranscriptSegmentReconciliation.MatchesCombined(text, _attribution.SpeakerFinalsAround(now))) return true;
             // Checked against every recent speaker sentence, not the last one:
             // the mic's single copy of a two-sentence question matched neither.
-            if (sourceSpeaker == SpeakerLabel.Candidate)
-            {
-                var speakerTexts = _recentSystemFinals.Select(x => x.Text)
-                    .Append(_lastSpeakerPartial).Append(_speakerTurn.ConfirmedText)
-                    .Where(t => !string.IsNullOrWhiteSpace(t)).ToList();
-                if (SpeakerAttributionPolicy.IsWhollySpeakerBleed(text, speakerTexts) ||
-                    SpeakerAttributionPolicy.IsSpeakerEchoFragment(text, speakerTexts)) return true;
-            }
+            var speakerTexts = SpeakerTexts(now);
+            if (SpeakerAttributionPolicy.IsWhollySpeakerBleed(text, speakerTexts) ||
+                SpeakerAttributionPolicy.IsSpeakerEchoFragment(text, speakerTexts)) return true;
         }
         if (!TryGetRecentOppositeSourceTurn(sourceSpeaker, out var previous)) return false;
         // A speaker turn duplicates a microphone turn only if that one was echo.
         if (sourceSpeaker == SpeakerLabel.Interviewer && !previous.CouldBeBleed) return false;
+        if (sourceSpeaker == SpeakerLabel.Candidate && SpeakerAttributionPolicy.IsDistinctReply(text, previous.Text)) return false;
 
         bool isEnglish = WhisperService.GetCurrentLanguageCode() == "en";
         double threshold = isEnglish ? 0.65 : 0.92;
@@ -1141,7 +1153,8 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         SpeakerAttributionPolicy.CandidateTurnCouldBeSpeakerBleed(
             _candidateStartedDuringSystemAudio,
             recentSystemActivity,
-            SpeakerAttributionPolicy.OverlapIsInTurn(_candidateTurnStartedAt, _micSpeakerOverlapAt));
+            SpeakerAttributionPolicy.OverlapIsInTurn(_candidateTurnStartedAt, _micSpeakerOverlapAt),
+            _candidateHoldsSpeechClearOfSpeaker);
 
     /// <summary>
     /// The mic overlapped the speaker and their lane has no words for it yet:
@@ -1154,12 +1167,12 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     /// <summary>Whether the microphone said something the speaker has not.</summary>
     private bool CandidateTextIsDistinctFromSpeaker(string candidateText)
     {
-        var speakerTexts = new List<string> { _lastSpeakerPartial, _speakerTurn.ConfirmedText };
-        lock (_recentSystemFinals) speakerTexts.AddRange(_recentSystemFinals.Select(x => x.Text));
-        if (_lastCommittedTurn is { } last && last.SourceSpeaker == SpeakerLabel.Interviewer) speakerTexts.Add(last.Text);
+        var speakerTexts = SpeakerTexts(DateTime.UtcNow);
         bool isEnglish = WhisperService.GetCurrentLanguageCode() == "en";
         return !string.IsNullOrWhiteSpace(candidateText) &&
-            !SpeakerAttributionPolicy.CandidateTextMatchesSpeaker(candidateText, speakerTexts, isEnglish);
+            !SpeakerAttributionPolicy.CandidateTextMatchesSpeaker(candidateText, speakerTexts, isEnglish) &&
+            SpeakerAttributionPolicy.TextWithoutSpeakerBleed(candidateText, speakerTexts) is null &&
+            !SpeakerAttributionPolicy.IsWhollySpeakerBleed(candidateText, speakerTexts);
     }
 
     /// <summary>The speaker's turn is mid-sentence: it has live or confirmed words.</summary>

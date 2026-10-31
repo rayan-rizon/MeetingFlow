@@ -1232,6 +1232,76 @@ static class _UniFFILib {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
         _UniFFILib.uniffiCheckApiChecksums();
@@ -1291,7 +1361,7 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
-    public static extern RustBuffer uniffi_meeting_flow_core_fn_method_contextmanager_build_prompt_for_turn_with_references(IntPtr @ptr,RustBuffer @turn,RustBuffer @profile,RustBuffer @pinnedTurns,RustBuffer @screenContext,RustBuffer @references,ref UniffiRustCallStatus _uniffi_out_err
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_method_contextmanager_build_prompt_for_turn_with_references(IntPtr @ptr,RustBuffer @turn,RustBuffer @profile,RustBuffer @pinnedTurns,RustBuffer @screenContext,RustBuffer @references,RustBuffer @referenceQueryVector,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1308,6 +1378,10 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_method_contextmanager_recent_turns(IntPtr @ptr,int @n,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_method_contextmanager_reference_query_for_turn(IntPtr @ptr,RustBuffer @turn,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1503,11 +1577,27 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr uniffi_meeting_flow_core_fn_constructor_referencelibrary_with_vectors(RustBuffer @documents,RustBuffer @vectors,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_method_referencelibrary_chunks(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern uint uniffi_meeting_flow_core_fn_method_referencelibrary_indexed_count(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern uint uniffi_meeting_flow_core_fn_method_referencelibrary_passage_count(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_method_referencelibrary_relevant_excerpts(IntPtr @ptr,RustBuffer @query,uint @maxExcerpts,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_method_referencelibrary_relevant_excerpts_hybrid(IntPtr @ptr,RustBuffer @query,RustBuffer @queryVectorBase64,uint @maxExcerpts,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1576,6 +1666,26 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_method_speechconfidencecoach_reset(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr uniffi_meeting_flow_core_fn_clone_speechlevelmeter(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_meeting_flow_core_fn_free_speechlevelmeter(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr uniffi_meeting_flow_core_fn_constructor_speechlevelmeter_new(ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_method_speechlevelmeter_push(IntPtr @ptr,float @rms,float @seconds,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_meeting_flow_core_fn_method_speechlevelmeter_reset(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1735,6 +1845,18 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern sbyte uniffi_meeting_flow_core_fn_func_adds_own_meaning(RustBuffer @existing,RustBuffer @incoming,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_admit_turn(RustBuffer @history,RustBuffer @incoming,RustBuffer @lastSameSpeaker,double @nowS,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_billing_catalogue_json(ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_func_build_capture_follow_up_prompt(RustBuffer @analysis,RustBuffer @solution,RustBuffer @action,RustBuffer @language,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1823,6 +1945,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_choose_input_device(RustBuffer @devices,RustBuffer @defaultUid,RustBuffer @pickedUid,sbyte @avoidBluetooth,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_func_classify_follow_up_recovery(RustBuffer @previousQuestion,RustBuffer @candidateAnswer,RustBuffer @currentQuestion,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1864,6 +1990,10 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern double uniffi_meeting_flow_core_fn_func_context_relevance(RustBuffer @question,RustBuffer @context,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_continue_turn(RustBuffer @previous,RustBuffer @incoming,RustBuffer @previousAddedAtS,double @nowS,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1959,6 +2089,22 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern sbyte uniffi_meeting_flow_core_fn_func_has_profile_fact_conflict_in_meeting(RustBuffer @responseText,RustBuffer @question,RustBuffer @resumeText,RustBuffer @extraContext,RustBuffer @meetingText,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern sbyte uniffi_meeting_flow_core_fn_func_has_self_focused_client_call_opening(RustBuffer @responseText,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern sbyte uniffi_meeting_flow_core_fn_func_has_text_integrity_issues(RustBuffer @responseText,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern sbyte uniffi_meeting_flow_core_fn_func_has_unprompted_client_call_jargon(RustBuffer @responseText,RustBuffer @question,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern sbyte uniffi_meeting_flow_core_fn_func_is_ambiguous_follow_up_question(RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1975,6 +2121,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern sbyte uniffi_meeting_flow_core_fn_func_is_complete_short_answer(RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern sbyte uniffi_meeting_flow_core_fn_func_is_expired(long @createdAt,long @now,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1987,7 +2137,15 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern sbyte uniffi_meeting_flow_core_fn_func_is_likely_generic_off_topic(RustBuffer @responseText,RustBuffer @question,RustBuffer @expectedLanguage,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern sbyte uniffi_meeting_flow_core_fn_func_is_meaningful_edit(RustBuffer @generated,RustBuffer @edited,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern sbyte uniffi_meeting_flow_core_fn_func_is_mic_bleed(RustBuffer @existingText,double @existingTimeS,RustBuffer @incomingText,double @incomingTimeS,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1995,7 +2153,15 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern sbyte uniffi_meeting_flow_core_fn_func_is_repeated_capture(RustBuffer @existing,RustBuffer @incoming,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern sbyte uniffi_meeting_flow_core_fn_func_is_role_play(RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern sbyte uniffi_meeting_flow_core_fn_func_is_self_contained_question(RustBuffer @text,RustBuffer @language,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2004,6 +2170,14 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern sbyte uniffi_meeting_flow_core_fn_func_is_valid_slack_webhook_url(RustBuffer @url,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern double uniffi_meeting_flow_core_fn_func_jaccard_word_similarity(RustBuffer @a,RustBuffer @b,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_joined_continuation(RustBuffer @earlier,RustBuffer @addition,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2095,6 +2269,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_plan_refinement(RustBuffer @answer,RustBuffer @turn,sbyte @canRetry,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_func_post_process_transcript(RustBuffer @text,RustBuffer @profile,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -2111,7 +2289,15 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_quality_auto_fix(RustBuffer @responseText,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern float uniffi_meeting_flow_core_fn_func_quality_check_session_coherence(RustBuffer @newResponse,RustBuffer @previousResponses,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern sbyte uniffi_meeting_flow_core_fn_func_quality_has_unbalanced_delimiters(RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2147,6 +2333,18 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern uint uniffi_meeting_flow_core_fn_func_reference_embedding_batch(ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_reference_embedding_model(ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_refinement_verdict(RustBuffer @answer,RustBuffer @turn,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_func_request_compatible_model(RustBuffer @model,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -2160,6 +2358,10 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_func_resolve_call_mute_state(RustBuffer @labels,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_resolve_refinement_retry(RustBuffer @gate,RustBuffer @original,RustBuffer @retried,RustBuffer @turn,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2227,6 +2429,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern sbyte uniffi_meeting_flow_core_fn_func_someone_else_spoke_since_turn(RustBuffer @turn,RustBuffer @history,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_func_split_answer_diagram(RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -2256,6 +2462,14 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_func_truncate_to_last_complete_sentence(RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern double uniffi_meeting_flow_core_fn_func_turn_continuation_window_s(ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern uint uniffi_meeting_flow_core_fn_func_turn_continuation_word_limit(ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2507,6 +2721,18 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_adds_own_meaning(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_admit_turn(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_billing_catalogue_json(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_build_capture_follow_up_prompt(
     );
 
@@ -2595,6 +2821,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_choose_input_device(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_classify_follow_up_recovery(
     );
 
@@ -2636,6 +2866,10 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_context_relevance(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_continue_turn(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2731,6 +2965,22 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_has_profile_fact_conflict_in_meeting(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_has_self_focused_client_call_opening(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_has_text_integrity_issues(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_has_unprompted_client_call_jargon(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_is_ambiguous_follow_up_question(
     );
 
@@ -2747,6 +2997,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_is_complete_short_answer(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_is_expired(
     );
 
@@ -2759,7 +3013,15 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_is_likely_generic_off_topic(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_is_meaningful_edit(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_is_mic_bleed(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2767,7 +3029,15 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_is_repeated_capture(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_is_role_play(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_is_self_contained_question(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2776,6 +3046,14 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_is_valid_slack_webhook_url(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_jaccard_word_similarity(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_joined_continuation(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2867,6 +3145,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_plan_refinement(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_post_process_transcript(
     );
 
@@ -2883,7 +3165,15 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_quality_auto_fix(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_quality_check_session_coherence(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_quality_has_unbalanced_delimiters(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2919,6 +3209,18 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_reference_embedding_batch(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_reference_embedding_model(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_refinement_verdict(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_request_compatible_model(
     );
 
@@ -2932,6 +3234,10 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_resolve_call_mute_state(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_resolve_refinement_retry(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2999,6 +3305,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_someone_else_spoke_since_turn(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_split_answer_diagram(
     );
 
@@ -3028,6 +3338,14 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_truncate_to_last_complete_sentence(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_turn_continuation_window_s(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_turn_continuation_word_limit(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -3096,6 +3414,10 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_method_contextmanager_recent_turns(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_method_contextmanager_reference_query_for_turn(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -3219,11 +3541,23 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_method_referencelibrary_chunks(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_method_referencelibrary_indexed_count(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_method_referencelibrary_passage_count(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_method_referencelibrary_relevant_excerpts(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_method_referencelibrary_relevant_excerpts_hybrid(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -3268,6 +3602,14 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_method_speechconfidencecoach_reset(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_method_speechlevelmeter_push(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_method_speechlevelmeter_reset(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -3407,11 +3749,19 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_constructor_referencelibrary_with_vectors(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_constructor_responsememorycache_new(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_constructor_speechconfidencecoach_new(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_constructor_speechlevelmeter_new(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -3448,6 +3798,24 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_add_writing_sample();
             if (checksum != 26640) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_add_writing_sample` checksum `26640`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_adds_own_meaning();
+            if (checksum != 24407) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_adds_own_meaning` checksum `24407`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_admit_turn();
+            if (checksum != 33403) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_admit_turn` checksum `33403`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_billing_catalogue_json();
+            if (checksum != 3136) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_billing_catalogue_json` checksum `3136`, library returned `{checksum}`");
             }
         }
         {
@@ -3583,6 +3951,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_choose_input_device();
+            if (checksum != 23153) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_choose_input_device` checksum `23153`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_classify_follow_up_recovery();
             if (checksum != 3094) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_classify_follow_up_recovery` checksum `3094`, library returned `{checksum}`");
@@ -3646,6 +4020,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_context_relevance();
             if (checksum != 18665) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_context_relevance` checksum `18665`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_continue_turn();
+            if (checksum != 10166) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_continue_turn` checksum `10166`, library returned `{checksum}`");
             }
         }
         {
@@ -3787,6 +4167,30 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_has_profile_fact_conflict_in_meeting();
+            if (checksum != 35745) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_has_profile_fact_conflict_in_meeting` checksum `35745`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_has_self_focused_client_call_opening();
+            if (checksum != 36434) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_has_self_focused_client_call_opening` checksum `36434`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_has_text_integrity_issues();
+            if (checksum != 26879) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_has_text_integrity_issues` checksum `26879`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_has_unprompted_client_call_jargon();
+            if (checksum != 30048) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_has_unprompted_client_call_jargon` checksum `30048`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_is_ambiguous_follow_up_question();
             if (checksum != 23234) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_is_ambiguous_follow_up_question` checksum `23234`, library returned `{checksum}`");
@@ -3811,6 +4215,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_is_complete_short_answer();
+            if (checksum != 44028) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_is_complete_short_answer` checksum `44028`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_is_expired();
             if (checksum != 27162) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_is_expired` checksum `27162`, library returned `{checksum}`");
@@ -3829,9 +4239,21 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_is_likely_generic_off_topic();
+            if (checksum != 61432) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_is_likely_generic_off_topic` checksum `61432`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_is_meaningful_edit();
             if (checksum != 20084) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_is_meaningful_edit` checksum `20084`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_is_mic_bleed();
+            if (checksum != 43030) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_is_mic_bleed` checksum `43030`, library returned `{checksum}`");
             }
         }
         {
@@ -3841,9 +4263,21 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_is_repeated_capture();
+            if (checksum != 26744) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_is_repeated_capture` checksum `26744`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_is_role_play();
             if (checksum != 1771) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_is_role_play` checksum `1771`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_is_self_contained_question();
+            if (checksum != 40343) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_is_self_contained_question` checksum `40343`, library returned `{checksum}`");
             }
         }
         {
@@ -3856,6 +4290,18 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_is_valid_slack_webhook_url();
             if (checksum != 7103) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_is_valid_slack_webhook_url` checksum `7103`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_jaccard_word_similarity();
+            if (checksum != 62450) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_jaccard_word_similarity` checksum `62450`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_joined_continuation();
+            if (checksum != 19019) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_joined_continuation` checksum `19019`, library returned `{checksum}`");
             }
         }
         {
@@ -3991,6 +4437,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_plan_refinement();
+            if (checksum != 7937) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_plan_refinement` checksum `7937`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_post_process_transcript();
             if (checksum != 15964) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_post_process_transcript` checksum `15964`, library returned `{checksum}`");
@@ -4015,9 +4467,21 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_quality_auto_fix();
+            if (checksum != 44344) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_quality_auto_fix` checksum `44344`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_quality_check_session_coherence();
             if (checksum != 31560) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_quality_check_session_coherence` checksum `31560`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_quality_has_unbalanced_delimiters();
+            if (checksum != 48477) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_quality_has_unbalanced_delimiters` checksum `48477`, library returned `{checksum}`");
             }
         }
         {
@@ -4069,6 +4533,24 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_reference_embedding_batch();
+            if (checksum != 18087) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_reference_embedding_batch` checksum `18087`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_reference_embedding_model();
+            if (checksum != 24715) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_reference_embedding_model` checksum `24715`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_refinement_verdict();
+            if (checksum != 41015) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_refinement_verdict` checksum `41015`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_request_compatible_model();
             if (checksum != 36396) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_request_compatible_model` checksum `36396`, library returned `{checksum}`");
@@ -4090,6 +4572,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_resolve_call_mute_state();
             if (checksum != 45073) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_resolve_call_mute_state` checksum `45073`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_resolve_refinement_retry();
+            if (checksum != 40189) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_resolve_refinement_retry` checksum `40189`, library returned `{checksum}`");
             }
         }
         {
@@ -4189,6 +4677,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_someone_else_spoke_since_turn();
+            if (checksum != 3292) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_someone_else_spoke_since_turn` checksum `3292`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_split_answer_diagram();
             if (checksum != 22617) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_split_answer_diagram` checksum `22617`, library returned `{checksum}`");
@@ -4234,6 +4728,18 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_truncate_to_last_complete_sentence();
             if (checksum != 45150) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_truncate_to_last_complete_sentence` checksum `45150`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_turn_continuation_window_s();
+            if (checksum != 57392) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_turn_continuation_window_s` checksum `57392`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_turn_continuation_word_limit();
+            if (checksum != 8034) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_turn_continuation_word_limit` checksum `8034`, library returned `{checksum}`");
             }
         }
         {
@@ -4310,8 +4816,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_contextmanager_build_prompt_for_turn_with_references();
-            if (checksum != 8388) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_contextmanager_build_prompt_for_turn_with_references` checksum `8388`, library returned `{checksum}`");
+            if (checksum != 22) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_contextmanager_build_prompt_for_turn_with_references` checksum `22`, library returned `{checksum}`");
             }
         }
         {
@@ -4336,6 +4842,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_contextmanager_recent_turns();
             if (checksum != 33390) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_contextmanager_recent_turns` checksum `33390`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_contextmanager_reference_query_for_turn();
+            if (checksum != 59999) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_contextmanager_reference_query_for_turn` checksum `59999`, library returned `{checksum}`");
             }
         }
         {
@@ -4519,6 +5031,18 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_referencelibrary_chunks();
+            if (checksum != 29776) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_referencelibrary_chunks` checksum `29776`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_referencelibrary_indexed_count();
+            if (checksum != 1990) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_referencelibrary_indexed_count` checksum `1990`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_referencelibrary_passage_count();
             if (checksum != 45813) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_referencelibrary_passage_count` checksum `45813`, library returned `{checksum}`");
@@ -4526,8 +5050,14 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_referencelibrary_relevant_excerpts();
-            if (checksum != 8625) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_referencelibrary_relevant_excerpts` checksum `8625`, library returned `{checksum}`");
+            if (checksum != 47099) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_referencelibrary_relevant_excerpts` checksum `47099`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_referencelibrary_relevant_excerpts_hybrid();
+            if (checksum != 39105) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_referencelibrary_relevant_excerpts_hybrid` checksum `39105`, library returned `{checksum}`");
             }
         }
         {
@@ -4594,6 +5124,18 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_speechconfidencecoach_reset();
             if (checksum != 39839) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_speechconfidencecoach_reset` checksum `39839`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_speechlevelmeter_push();
+            if (checksum != 34393) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_speechlevelmeter_push` checksum `34393`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_speechlevelmeter_reset();
+            if (checksum != 2460) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_speechlevelmeter_reset` checksum `2460`, library returned `{checksum}`");
             }
         }
         {
@@ -4801,6 +5343,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_constructor_referencelibrary_with_vectors();
+            if (checksum != 2191) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_constructor_referencelibrary_with_vectors` checksum `2191`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_constructor_responsememorycache_new();
             if (checksum != 6037) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_constructor_responsememorycache_new` checksum `6037`, library returned `{checksum}`");
@@ -4810,6 +5358,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_constructor_speechconfidencecoach_new();
             if (checksum != 25692) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_constructor_speechconfidencecoach_new` checksum `25692`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_constructor_speechlevelmeter_new();
+            if (checksum != 55438) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_constructor_speechlevelmeter_new` checksum `55438`, library returned `{checksum}`");
             }
         }
         {
@@ -5133,7 +5687,7 @@ internal class CircuitBreaker : ICircuitBreaker, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_circuitbreaker(this.pointer, ref status);
         });
@@ -5272,7 +5826,7 @@ class FfiConverterTypeCircuitBreaker: FfiConverter<CircuitBreaker, IntPtr> {
 
 
     public override IntPtr Lower(CircuitBreaker value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override CircuitBreaker Lift(IntPtr value) {
@@ -5310,9 +5864,11 @@ internal interface IContextManager {
     string BuildPromptForTurn(ConversationTurn @turn, UserProfile @profile, List<ConversationTurn> @pinnedTurns, string @screenContext);
     /// <summary>
     /// [`Self::build_prompt_for_turn`] plus the passages of the profile's
-    /// reference documents that this turn is about.
+    /// reference documents that this turn is about. `reference_query_vector`
+    /// is [`Self::reference_query_for_turn`] embedded (base64 float32); None
+    /// ranks by words alone.
     /// </summary>
-    string BuildPromptForTurnWithReferences(ConversationTurn @turn, UserProfile @profile, List<ConversationTurn> @pinnedTurns, string @screenContext, ReferenceLibrary? @references);
+    string BuildPromptForTurnWithReferences(ConversationTurn @turn, UserProfile @profile, List<ConversationTurn> @pinnedTurns, string @screenContext, ReferenceLibrary? @references, string? @referenceQueryVector);
     /// <summary>
     /// Build the system instruction for Gemini's `system_instruction` field.
     /// </summary>
@@ -5329,6 +5885,11 @@ internal interface IContextManager {
     /// Get the last N turns as a snapshot (for platform UI display).
     /// </summary>
     List<ConversationTurn> RecentTurns(int @n);
+    /// <summary>
+    /// The text this turn searches the reference documents with — what the
+    /// platform embeds for `reference_query_vector`.
+    /// </summary>
+    string ReferenceQueryForTurn(ConversationTurn @turn);
     /// <summary>
     /// Replace the prompt-history snapshot directly from the platform's already
     /// deduped + pruned history and its computed summary. No dedup/prune/
@@ -5373,7 +5934,7 @@ internal class ContextManager : IContextManager, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_contextmanager(this.pointer, ref status);
         });
@@ -5468,12 +6029,14 @@ internal class ContextManager : IContextManager, IDisposable {
 
     /// <summary>
     /// [`Self::build_prompt_for_turn`] plus the passages of the profile's
-    /// reference documents that this turn is about.
+    /// reference documents that this turn is about. `reference_query_vector`
+    /// is [`Self::reference_query_for_turn`] embedded (base64 float32); None
+    /// ranks by words alone.
     /// </summary>
-    public string BuildPromptForTurnWithReferences(ConversationTurn @turn, UserProfile @profile, List<ConversationTurn> @pinnedTurns, string @screenContext, ReferenceLibrary? @references) {
+    public string BuildPromptForTurnWithReferences(ConversationTurn @turn, UserProfile @profile, List<ConversationTurn> @pinnedTurns, string @screenContext, ReferenceLibrary? @references, string? @referenceQueryVector) {
         return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
-    _UniFFILib.uniffi_meeting_flow_core_fn_method_contextmanager_build_prompt_for_turn_with_references(thisPtr, FfiConverterTypeConversationTurn.INSTANCE.Lower(@turn), FfiConverterTypeUserProfile.INSTANCE.Lower(@profile), FfiConverterSequenceTypeConversationTurn.INSTANCE.Lower(@pinnedTurns), FfiConverterString.INSTANCE.Lower(@screenContext), FfiConverterOptionalTypeReferenceLibrary.INSTANCE.Lower(@references), ref _status)
+    _UniFFILib.uniffi_meeting_flow_core_fn_method_contextmanager_build_prompt_for_turn_with_references(thisPtr, FfiConverterTypeConversationTurn.INSTANCE.Lower(@turn), FfiConverterTypeUserProfile.INSTANCE.Lower(@profile), FfiConverterSequenceTypeConversationTurn.INSTANCE.Lower(@pinnedTurns), FfiConverterString.INSTANCE.Lower(@screenContext), FfiConverterOptionalTypeReferenceLibrary.INSTANCE.Lower(@references), FfiConverterOptionalString.INSTANCE.Lower(@referenceQueryVector), ref _status)
 )));
     }
 
@@ -5524,6 +6087,18 @@ internal class ContextManager : IContextManager, IDisposable {
 
 
     /// <summary>
+    /// The text this turn searches the reference documents with — what the
+    /// platform embeds for `reference_query_vector`.
+    /// </summary>
+    public string ReferenceQueryForTurn(ConversationTurn @turn) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_method_contextmanager_reference_query_for_turn(thisPtr, FfiConverterTypeConversationTurn.INSTANCE.Lower(@turn), ref _status)
+)));
+    }
+
+
+    /// <summary>
     /// Replace the prompt-history snapshot directly from the platform's already
     /// deduped + pruned history and its computed summary. No dedup/prune/
     /// summarize is re-run here — the platform stays the source of truth for
@@ -5557,7 +6132,7 @@ class FfiConverterTypeContextManager: FfiConverter<ContextManager, IntPtr> {
 
 
     public override IntPtr Lower(ContextManager value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override ContextManager Lift(IntPtr value) {
@@ -5661,7 +6236,7 @@ internal class DeadLetterQueue : IDeadLetterQueue, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_deadletterqueue(this.pointer, ref status);
         });
@@ -5842,7 +6417,7 @@ class FfiConverterTypeDeadLetterQueue: FfiConverter<DeadLetterQueue, IntPtr> {
 
 
     public override IntPtr Lower(DeadLetterQueue value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override DeadLetterQueue Lift(IntPtr value) {
@@ -5909,7 +6484,7 @@ internal class MeetingPromptPolicy : IMeetingPromptPolicy, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_meetingpromptpolicy(this.pointer, ref status);
         });
@@ -6011,7 +6586,7 @@ class FfiConverterTypeMeetingPromptPolicy: FfiConverter<MeetingPromptPolicy, Int
 
 
     public override IntPtr Lower(MeetingPromptPolicy value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override MeetingPromptPolicy Lift(IntPtr value) {
@@ -6077,7 +6652,7 @@ internal class MeetingSearchIndex : IMeetingSearchIndex, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_meetingsearchindex(this.pointer, ref status);
         });
@@ -6212,7 +6787,7 @@ class FfiConverterTypeMeetingSearchIndex: FfiConverter<MeetingSearchIndex, IntPt
 
 
     public override IntPtr Lower(MeetingSearchIndex value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override MeetingSearchIndex Lift(IntPtr value) {
@@ -6283,7 +6858,7 @@ internal class MicMuteGate : IMicMuteGate, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_micmutegate(this.pointer, ref status);
         });
@@ -6400,7 +6975,7 @@ class FfiConverterTypeMicMuteGate: FfiConverter<MicMuteGate, IntPtr> {
 
 
     public override IntPtr Lower(MicMuteGate value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override MicMuteGate Lift(IntPtr value) {
@@ -6497,7 +7072,7 @@ internal class RateLimitManager : IRateLimitManager, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_ratelimitmanager(this.pointer, ref status);
         });
@@ -6682,7 +7257,7 @@ class FfiConverterTypeRateLimitManager: FfiConverter<RateLimitManager, IntPtr> {
 
 
     public override IntPtr Lower(RateLimitManager value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override RateLimitManager Lift(IntPtr value) {
@@ -6709,12 +7284,28 @@ class FfiConverterTypeRateLimitManager: FfiConverter<RateLimitManager, IntPtr> {
 /// the documents change, not per question.
 /// </summary>
 internal interface IReferenceLibrary {
+    /// <summary>
+    /// Every chunk, once per distinct text, in document order: what the
+    /// platform embeds and stores.
+    /// </summary>
+    List<ReferenceChunk> Chunks();
+    /// <summary>
+    /// Chunks that carry a vector, out of [`Self::passage_count`].
+    /// </summary>
+    uint IndexedCount();
     uint PassageCount();
     /// <summary>
-    /// The passages that answer `query`, best first, at most `max_excerpts`.
-    /// Empty when nothing in the documents shares a meaningful word with it.
+    /// BM25 alone: the passages that share meaningful words with `query`.
     /// </summary>
     List<ReferenceExcerpt> RelevantExcerpts(string @query, uint @maxExcerpts);
+    /// <summary>
+    /// The passages that answer `query`, best first, at most `max_excerpts`.
+    /// With `query_vector_base64` (the question embedded by the same model as
+    /// the chunks), BM25 and cosine rankings are fused; without it, or for
+    /// chunks not yet indexed, BM25 decides alone. Empty when nothing is
+    /// related: no shared meaningful word and no chunk above the cosine floor.
+    /// </summary>
+    List<ReferenceExcerpt> RelevantExcerptsHybrid(string @query, string? @queryVectorBase64, uint @maxExcerpts);
 }
 /// <summary>
 /// The passages of one profile's documents, indexed for search. Build it when
@@ -6744,7 +7335,7 @@ internal class ReferenceLibrary : IReferenceLibrary, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_referencelibrary(this.pointer, ref status);
         });
@@ -6814,6 +7405,29 @@ internal class ReferenceLibrary : IReferenceLibrary, IDisposable {
     }
 
 
+    /// <summary>
+    /// Every chunk, once per distinct text, in document order: what the
+    /// platform embeds and stores.
+    /// </summary>
+    public List<ReferenceChunk> Chunks() {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeReferenceChunk.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_method_referencelibrary_chunks(thisPtr,  ref _status)
+)));
+    }
+
+
+    /// <summary>
+    /// Chunks that carry a vector, out of [`Self::passage_count`].
+    /// </summary>
+    public uint IndexedCount() {
+        return CallWithPointer(thisPtr => FfiConverterUInt32.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_method_referencelibrary_indexed_count(thisPtr,  ref _status)
+)));
+    }
+
+
     public uint PassageCount() {
         return CallWithPointer(thisPtr => FfiConverterUInt32.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
@@ -6823,8 +7437,7 @@ internal class ReferenceLibrary : IReferenceLibrary, IDisposable {
 
 
     /// <summary>
-    /// The passages that answer `query`, best first, at most `max_excerpts`.
-    /// Empty when nothing in the documents shares a meaningful word with it.
+    /// BM25 alone: the passages that share meaningful words with `query`.
     /// </summary>
     public List<ReferenceExcerpt> RelevantExcerpts(string @query, uint @maxExcerpts) {
         return CallWithPointer(thisPtr => FfiConverterSequenceTypeReferenceExcerpt.INSTANCE.Lift(
@@ -6834,6 +7447,33 @@ internal class ReferenceLibrary : IReferenceLibrary, IDisposable {
     }
 
 
+    /// <summary>
+    /// The passages that answer `query`, best first, at most `max_excerpts`.
+    /// With `query_vector_base64` (the question embedded by the same model as
+    /// the chunks), BM25 and cosine rankings are fused; without it, or for
+    /// chunks not yet indexed, BM25 decides alone. Empty when nothing is
+    /// related: no shared meaningful word and no chunk above the cosine floor.
+    /// </summary>
+    public List<ReferenceExcerpt> RelevantExcerptsHybrid(string @query, string? @queryVectorBase64, uint @maxExcerpts) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeReferenceExcerpt.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_method_referencelibrary_relevant_excerpts_hybrid(thisPtr, FfiConverterString.INSTANCE.Lower(@query), FfiConverterOptionalString.INSTANCE.Lower(@queryVectorBase64), FfiConverterUInt32.INSTANCE.Lower(@maxExcerpts), ref _status)
+)));
+    }
+
+
+
+
+    /// <summary>
+    /// A library whose chunks carry their stored vectors. Vectors for chunks
+    /// that no longer exist are ignored; chunks without one rank by BM25 only.
+    /// </summary>
+    public static ReferenceLibrary WithVectors(List<ReferenceDocument> @documents, List<ReferenceChunkVector> @vectors) {
+        return new ReferenceLibrary(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_constructor_referencelibrary_with_vectors(FfiConverterSequenceTypeReferenceDocument.INSTANCE.Lower(@documents), FfiConverterSequenceTypeReferenceChunkVector.INSTANCE.Lower(@vectors), ref _status)
+));
+    }
 
 
 }
@@ -6842,7 +7482,7 @@ class FfiConverterTypeReferenceLibrary: FfiConverter<ReferenceLibrary, IntPtr> {
 
 
     public override IntPtr Lower(ReferenceLibrary value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override ReferenceLibrary Lift(IntPtr value) {
@@ -6945,7 +7585,7 @@ internal class ResponseMemoryCache : IResponseMemoryCache, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_responsememorycache(this.pointer, ref status);
         });
@@ -7137,7 +7777,7 @@ class FfiConverterTypeResponseMemoryCache: FfiConverter<ResponseMemoryCache, Int
 
 
     public override IntPtr Lower(ResponseMemoryCache value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override ResponseMemoryCache Lift(IntPtr value) {
@@ -7200,7 +7840,7 @@ internal class SpeechConfidenceCoach : ISpeechConfidenceCoach, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_speechconfidencecoach(this.pointer, ref status);
         });
@@ -7301,7 +7941,7 @@ class FfiConverterTypeSpeechConfidenceCoach: FfiConverter<SpeechConfidenceCoach,
 
 
     public override IntPtr Lower(SpeechConfidenceCoach value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override SpeechConfidenceCoach Lift(IntPtr value) {
@@ -7317,6 +7957,163 @@ class FfiConverterTypeSpeechConfidenceCoach: FfiConverter<SpeechConfidenceCoach,
     }
 
     public override void Write(SpeechConfidenceCoach value, BigEndianStream stream) {
+        stream.WriteLong(Lower(value).ToInt64());
+    }
+}
+
+
+
+internal interface ISpeechLevelMeter {
+    /// <summary>
+    /// One buffer's RMS (linear, 0…1) covering `seconds` of audio.
+    /// </summary>
+    LevelReading Push(float @rms, float @seconds);
+    /// <summary>
+    /// Forget the room, e.g. after switching to another microphone.
+    /// </summary>
+    void Reset();
+}
+internal class SpeechLevelMeter : ISpeechLevelMeter, IDisposable {
+    protected IntPtr pointer;
+    private int _wasDestroyed = 0;
+    private long _callCounter = 1;
+
+    public SpeechLevelMeter(IntPtr pointer) {
+        this.pointer = pointer;
+    }
+
+    ~SpeechLevelMeter() {
+        Destroy();
+    }
+    public SpeechLevelMeter() :
+        this(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_constructor_speechlevelmeter_new( ref _status)
+)) {}
+
+    protected void FreeRustArcPtr() {
+        _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            _UniFFILib.uniffi_meeting_flow_core_fn_free_speechlevelmeter(this.pointer, ref status);
+        });
+    }
+
+    internal IntPtr CloneRustArcPtr() {
+        return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            return _UniFFILib.uniffi_meeting_flow_core_fn_clone_speechlevelmeter(this.pointer, ref status);
+        });
+    }
+
+    public void Destroy()
+    {
+        // Only allow a single call to this method.
+        if (Interlocked.CompareExchange(ref _wasDestroyed, 1, 0) == 0)
+        {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (Interlocked.Decrement(ref _callCounter) == 0)
+            {
+                FreeRustArcPtr();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        Destroy();
+        GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
+    }
+
+    private void IncrementCallCounter()
+    {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        long count;
+        do
+        {
+            count = Interlocked.Read(ref _callCounter);
+            if (count == 0L) throw new System.ObjectDisposedException(String.Format("'{0}' object has already been destroyed", this.GetType().Name));
+            if (count == long.MaxValue) throw new System.OverflowException(String.Format("'{0}' call counter would overflow", this.GetType().Name));
+
+        } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
+    }
+
+    private void DecrementCallCounter()
+    {
+        // This decrement always matches the increment we performed above.
+        if (Interlocked.Decrement(ref _callCounter) == 0) {
+            FreeRustArcPtr();
+        }
+    }
+
+    internal void CallWithPointer(Action<IntPtr> action)
+    {
+        IncrementCallCounter();
+        try {
+            action(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    internal T CallWithPointer<T>(Func<IntPtr, T> func)
+    {
+        IncrementCallCounter();
+        try {
+            return func(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+
+    /// <summary>
+    /// One buffer's RMS (linear, 0…1) covering `seconds` of audio.
+    /// </summary>
+    public LevelReading Push(float @rms, float @seconds) {
+        return CallWithPointer(thisPtr => FfiConverterTypeLevelReading.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_method_speechlevelmeter_push(thisPtr, FfiConverterFloat.INSTANCE.Lower(@rms), FfiConverterFloat.INSTANCE.Lower(@seconds), ref _status)
+)));
+    }
+
+
+    /// <summary>
+    /// Forget the room, e.g. after switching to another microphone.
+    /// </summary>
+    public void Reset() {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_method_speechlevelmeter_reset(thisPtr,  ref _status)
+));
+    }
+
+
+
+
+
+}
+class FfiConverterTypeSpeechLevelMeter: FfiConverter<SpeechLevelMeter, IntPtr> {
+    public static FfiConverterTypeSpeechLevelMeter INSTANCE = new FfiConverterTypeSpeechLevelMeter();
+
+
+    public override IntPtr Lower(SpeechLevelMeter value) {
+        return value.CloneRustArcPtr();
+    }
+
+    public override SpeechLevelMeter Lift(IntPtr value) {
+        return new SpeechLevelMeter(value);
+    }
+
+    public override SpeechLevelMeter Read(BigEndianStream stream) {
+        return Lift(new IntPtr(stream.ReadLong()));
+    }
+
+    public override int AllocationSize(SpeechLevelMeter value) {
+        return 8;
+    }
+
+    public override void Write(SpeechLevelMeter value, BigEndianStream stream) {
         stream.WriteLong(Lower(value).ToInt64());
     }
 }
@@ -7388,7 +8185,7 @@ internal class StreamingGapLedger : IStreamingGapLedger, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_streaminggapledger(this.pointer, ref status);
         });
@@ -7570,7 +8367,7 @@ class FfiConverterTypeStreamingGapLedger: FfiConverter<StreamingGapLedger, IntPt
 
 
     public override IntPtr Lower(StreamingGapLedger value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override StreamingGapLedger Lift(IntPtr value) {
@@ -7650,7 +8447,7 @@ internal class SystemPromptCache : ISystemPromptCache, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_systempromptcache(this.pointer, ref status);
         });
@@ -7781,7 +8578,7 @@ class FfiConverterTypeSystemPromptCache: FfiConverter<SystemPromptCache, IntPtr>
 
 
     public override IntPtr Lower(SystemPromptCache value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override SystemPromptCache Lift(IntPtr value) {
@@ -7859,7 +8656,7 @@ internal class TurnAssembly : ITurnAssembly, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_turnassembly(this.pointer, ref status);
         });
@@ -8046,7 +8843,7 @@ class FfiConverterTypeTurnAssembly: FfiConverter<TurnAssembly, IntPtr> {
 
 
     public override IntPtr Lower(TurnAssembly value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override TurnAssembly Lift(IntPtr value) {
@@ -8111,7 +8908,7 @@ internal class VadProcessor : IVadProcessor, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_vadprocessor(this.pointer, ref status);
         });
@@ -8212,7 +9009,7 @@ class FfiConverterTypeVadProcessor: FfiConverter<VadProcessor, IntPtr> {
 
 
     public override IntPtr Lower(VadProcessor value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override VadProcessor Lift(IntPtr value) {
@@ -8331,6 +9128,91 @@ class FfiConverterTypeAdaptiveResponsePolicy: FfiConverterRustBuffer<AdaptiveRes
             FfiConverterUInt32.INSTANCE.Write(value.@topK, stream);
             FfiConverterUInt32.INSTANCE.Write(value.@alternativeMaxOutputTokens, stream);
             FfiConverterString.INSTANCE.Write(value.@cacheVariantKey, stream);
+    }
+}
+
+
+
+/// <summary>
+/// The part of a turn admission reads. Times are seconds on one clock shared
+/// by every turn and `now` in a call (macOS passes the reference-date
+/// interval, so comparisons are exactly the ones `Date` makes).
+/// </summary>
+/// <param name="pause_before_s">
+/// Silence before this speech on the provider's audio clock, when the
+/// lane reports it.
+/// </param>
+/// <param name="latest_fragment">
+/// The speech most recently joined onto this turn, and when it began. A
+/// joined turn keeps its first part's time, so the mic's copy of a later
+/// part is matched against that part, not the whole.
+/// </param>
+internal record AdmissionTurn (
+    string @id,
+    SpeakerLabel @speaker,
+    string @text,
+    double @timeS,
+    float @confidence,
+    AdmissionSource @source,
+    string? @speakerIdentityId,
+    /// <summary>
+    /// Silence before this speech on the provider's audio clock, when the
+    /// lane reports it.
+    /// </summary>
+    double? @pauseBeforeS,
+    /// <summary>
+    /// The speech most recently joined onto this turn, and when it began. A
+    /// joined turn keeps its first part's time, so the mic's copy of a later
+    /// part is matched against that part, not the whole.
+    /// </summary>
+    string? @latestFragment,
+    double? @latestFragmentS
+) {
+}
+
+class FfiConverterTypeAdmissionTurn: FfiConverterRustBuffer<AdmissionTurn> {
+    public static FfiConverterTypeAdmissionTurn INSTANCE = new FfiConverterTypeAdmissionTurn();
+
+    public override AdmissionTurn Read(BigEndianStream stream) {
+        return new AdmissionTurn(
+            @id: FfiConverterString.INSTANCE.Read(stream),
+            @speaker: FfiConverterTypeSpeakerLabel.INSTANCE.Read(stream),
+            @text: FfiConverterString.INSTANCE.Read(stream),
+            @timeS: FfiConverterDouble.INSTANCE.Read(stream),
+            @confidence: FfiConverterFloat.INSTANCE.Read(stream),
+            @source: FfiConverterTypeAdmissionSource.INSTANCE.Read(stream),
+            @speakerIdentityId: FfiConverterOptionalString.INSTANCE.Read(stream),
+            @pauseBeforeS: FfiConverterOptionalDouble.INSTANCE.Read(stream),
+            @latestFragment: FfiConverterOptionalString.INSTANCE.Read(stream),
+            @latestFragmentS: FfiConverterOptionalDouble.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(AdmissionTurn value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@id)
+            + FfiConverterTypeSpeakerLabel.INSTANCE.AllocationSize(value.@speaker)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@text)
+            + FfiConverterDouble.INSTANCE.AllocationSize(value.@timeS)
+            + FfiConverterFloat.INSTANCE.AllocationSize(value.@confidence)
+            + FfiConverterTypeAdmissionSource.INSTANCE.AllocationSize(value.@source)
+            + FfiConverterOptionalString.INSTANCE.AllocationSize(value.@speakerIdentityId)
+            + FfiConverterOptionalDouble.INSTANCE.AllocationSize(value.@pauseBeforeS)
+            + FfiConverterOptionalString.INSTANCE.AllocationSize(value.@latestFragment)
+            + FfiConverterOptionalDouble.INSTANCE.AllocationSize(value.@latestFragmentS);
+    }
+
+    public override void Write(AdmissionTurn value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@id, stream);
+            FfiConverterTypeSpeakerLabel.INSTANCE.Write(value.@speaker, stream);
+            FfiConverterString.INSTANCE.Write(value.@text, stream);
+            FfiConverterDouble.INSTANCE.Write(value.@timeS, stream);
+            FfiConverterFloat.INSTANCE.Write(value.@confidence, stream);
+            FfiConverterTypeAdmissionSource.INSTANCE.Write(value.@source, stream);
+            FfiConverterOptionalString.INSTANCE.Write(value.@speakerIdentityId, stream);
+            FfiConverterOptionalDouble.INSTANCE.Write(value.@pauseBeforeS, stream);
+            FfiConverterOptionalString.INSTANCE.Write(value.@latestFragment, stream);
+            FfiConverterOptionalDouble.INSTANCE.Write(value.@latestFragmentS, stream);
     }
 }
 
@@ -9517,6 +10399,129 @@ class FfiConverterTypeGeminiTokenUsage: FfiConverterRustBuffer<GeminiTokenUsage>
 
 
 
+internal record InputDeviceInfo (
+    string @uid,
+    string @name,
+    bool @isBluetooth,
+    bool @isBuiltIn
+) {
+}
+
+class FfiConverterTypeInputDeviceInfo: FfiConverterRustBuffer<InputDeviceInfo> {
+    public static FfiConverterTypeInputDeviceInfo INSTANCE = new FfiConverterTypeInputDeviceInfo();
+
+    public override InputDeviceInfo Read(BigEndianStream stream) {
+        return new InputDeviceInfo(
+            @uid: FfiConverterString.INSTANCE.Read(stream),
+            @name: FfiConverterString.INSTANCE.Read(stream),
+            @isBluetooth: FfiConverterBoolean.INSTANCE.Read(stream),
+            @isBuiltIn: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(InputDeviceInfo value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@uid)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@name)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@isBluetooth)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@isBuiltIn);
+    }
+
+    public override void Write(InputDeviceInfo value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@uid, stream);
+            FfiConverterString.INSTANCE.Write(value.@name, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@isBluetooth, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@isBuiltIn, stream);
+    }
+}
+
+
+
+/// <summary>
+/// The speaker's most recently added human turn and when it was added.
+/// </summary>
+internal record LastHumanTurn (
+    string @id,
+    double @addedAtS
+) {
+}
+
+class FfiConverterTypeLastHumanTurn: FfiConverterRustBuffer<LastHumanTurn> {
+    public static FfiConverterTypeLastHumanTurn INSTANCE = new FfiConverterTypeLastHumanTurn();
+
+    public override LastHumanTurn Read(BigEndianStream stream) {
+        return new LastHumanTurn(
+            @id: FfiConverterString.INSTANCE.Read(stream),
+            @addedAtS: FfiConverterDouble.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(LastHumanTurn value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@id)
+            + FfiConverterDouble.INSTANCE.AllocationSize(value.@addedAtS);
+    }
+
+    public override void Write(LastHumanTurn value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@id, stream);
+            FfiConverterDouble.INSTANCE.Write(value.@addedAtS, stream);
+    }
+}
+
+
+
+/// <param name="level">
+/// 0…1, for the bar.
+/// </param>
+/// <param name="is_speech">
+/// Sound clearly above the room right now (held for a quarter second).
+/// </param>
+/// <param name="floor_db">
+/// The room's background level, in dBFS.
+/// </param>
+internal record LevelReading (
+    /// <summary>
+    /// 0…1, for the bar.
+    /// </summary>
+    float @level,
+    /// <summary>
+    /// Sound clearly above the room right now (held for a quarter second).
+    /// </summary>
+    bool @isSpeech,
+    /// <summary>
+    /// The room's background level, in dBFS.
+    /// </summary>
+    float @floorDb
+) {
+}
+
+class FfiConverterTypeLevelReading: FfiConverterRustBuffer<LevelReading> {
+    public static FfiConverterTypeLevelReading INSTANCE = new FfiConverterTypeLevelReading();
+
+    public override LevelReading Read(BigEndianStream stream) {
+        return new LevelReading(
+            @level: FfiConverterFloat.INSTANCE.Read(stream),
+            @isSpeech: FfiConverterBoolean.INSTANCE.Read(stream),
+            @floorDb: FfiConverterFloat.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(LevelReading value) {
+        return 0
+            + FfiConverterFloat.INSTANCE.AllocationSize(value.@level)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@isSpeech)
+            + FfiConverterFloat.INSTANCE.AllocationSize(value.@floorDb);
+    }
+
+    public override void Write(LevelReading value, BigEndianStream stream) {
+            FfiConverterFloat.INSTANCE.Write(value.@level, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@isSpeech, stream);
+            FfiConverterFloat.INSTANCE.Write(value.@floorDb, stream);
+    }
+}
+
+
+
 internal record LiveAnswerCoaching (
     string @coverageLabel,
     List<AnswerCoverageItem> @coverageItems,
@@ -10052,7 +11057,8 @@ internal record QualityRetryFlags (
     bool @forceRelevance,
     bool @forcePlainLanguage,
     bool @forceTextCleanup,
-    bool @forceContinuation
+    bool @forceContinuation,
+    bool @forceFactAccuracy
 ) {
 }
 
@@ -10064,7 +11070,8 @@ class FfiConverterTypeQualityRetryFlags: FfiConverterRustBuffer<QualityRetryFlag
             @forceRelevance: FfiConverterBoolean.INSTANCE.Read(stream),
             @forcePlainLanguage: FfiConverterBoolean.INSTANCE.Read(stream),
             @forceTextCleanup: FfiConverterBoolean.INSTANCE.Read(stream),
-            @forceContinuation: FfiConverterBoolean.INSTANCE.Read(stream)
+            @forceContinuation: FfiConverterBoolean.INSTANCE.Read(stream),
+            @forceFactAccuracy: FfiConverterBoolean.INSTANCE.Read(stream)
         );
     }
 
@@ -10073,7 +11080,8 @@ class FfiConverterTypeQualityRetryFlags: FfiConverterRustBuffer<QualityRetryFlag
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@forceRelevance)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@forcePlainLanguage)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@forceTextCleanup)
-            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@forceContinuation);
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@forceContinuation)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@forceFactAccuracy);
     }
 
     public override void Write(QualityRetryFlags value, BigEndianStream stream) {
@@ -10081,6 +11089,7 @@ class FfiConverterTypeQualityRetryFlags: FfiConverterRustBuffer<QualityRetryFlag
             FfiConverterBoolean.INSTANCE.Write(value.@forcePlainLanguage, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@forceTextCleanup, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@forceContinuation, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@forceFactAccuracy, stream);
     }
 }
 
@@ -10115,6 +11124,73 @@ class FfiConverterTypeQuestionChecklistItem: FfiConverterRustBuffer<QuestionChec
             FfiConverterString.INSTANCE.Write(value.@id, stream);
             FfiConverterString.INSTANCE.Write(value.@text, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@isCovered, stream);
+    }
+}
+
+
+
+/// <summary>
+/// One chunk to embed. `key` is stable across launches and app versions for
+/// the same text, so a stored vector is reused until its text changes.
+/// </summary>
+internal record ReferenceChunk (
+    string @key,
+    string @text
+) {
+}
+
+class FfiConverterTypeReferenceChunk: FfiConverterRustBuffer<ReferenceChunk> {
+    public static FfiConverterTypeReferenceChunk INSTANCE = new FfiConverterTypeReferenceChunk();
+
+    public override ReferenceChunk Read(BigEndianStream stream) {
+        return new ReferenceChunk(
+            @key: FfiConverterString.INSTANCE.Read(stream),
+            @text: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(ReferenceChunk value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@key)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@text);
+    }
+
+    public override void Write(ReferenceChunk value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@key, stream);
+            FfiConverterString.INSTANCE.Write(value.@text, stream);
+    }
+}
+
+
+
+/// <summary>
+/// A stored chunk vector: base64 float32 little-endian, as the proxy returns it.
+/// </summary>
+internal record ReferenceChunkVector (
+    string @key,
+    string @vectorBase64
+) {
+}
+
+class FfiConverterTypeReferenceChunkVector: FfiConverterRustBuffer<ReferenceChunkVector> {
+    public static FfiConverterTypeReferenceChunkVector INSTANCE = new FfiConverterTypeReferenceChunkVector();
+
+    public override ReferenceChunkVector Read(BigEndianStream stream) {
+        return new ReferenceChunkVector(
+            @key: FfiConverterString.INSTANCE.Read(stream),
+            @vectorBase64: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(ReferenceChunkVector value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@key)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@vectorBase64);
+    }
+
+    public override void Write(ReferenceChunkVector value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@key, stream);
+            FfiConverterString.INSTANCE.Write(value.@vectorBase64, stream);
     }
 }
 
@@ -10179,6 +11255,137 @@ class FfiConverterTypeReferenceExcerpt: FfiConverterRustBuffer<ReferenceExcerpt>
             FfiConverterString.INSTANCE.Write(value.@document, stream);
             FfiConverterString.INSTANCE.Write(value.@text, stream);
             FfiConverterDouble.INSTANCE.Write(value.@score, stream);
+    }
+}
+
+
+
+/// <summary>
+/// An answer under judgement.
+///
+/// `needs_more_depth` and `has_profile_fact_conflict` are measured by the
+/// client: depth counts words with the platform's tokenizer, and the fact check
+/// reads the client's profile model.
+/// </summary>
+internal record RefinementAnswer (
+    string @text,
+    ResponseQualityScore @quality,
+    bool @needsMoreDepth,
+    bool @hasProfileFactConflict
+) {
+}
+
+class FfiConverterTypeRefinementAnswer: FfiConverterRustBuffer<RefinementAnswer> {
+    public static FfiConverterTypeRefinementAnswer INSTANCE = new FfiConverterTypeRefinementAnswer();
+
+    public override RefinementAnswer Read(BigEndianStream stream) {
+        return new RefinementAnswer(
+            @text: FfiConverterString.INSTANCE.Read(stream),
+            @quality: FfiConverterTypeResponseQualityScore.INSTANCE.Read(stream),
+            @needsMoreDepth: FfiConverterBoolean.INSTANCE.Read(stream),
+            @hasProfileFactConflict: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(RefinementAnswer value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@text)
+            + FfiConverterTypeResponseQualityScore.INSTANCE.AllocationSize(value.@quality)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@needsMoreDepth)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@hasProfileFactConflict);
+    }
+
+    public override void Write(RefinementAnswer value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@text, stream);
+            FfiConverterTypeResponseQualityScore.INSTANCE.Write(value.@quality, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@needsMoreDepth, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@hasProfileFactConflict, stream);
+    }
+}
+
+
+
+/// <summary>
+/// What a retry produced.
+/// </summary>
+internal record RefinementRetry (
+    string @text,
+    bool @hasProfileFactConflict
+) {
+}
+
+class FfiConverterTypeRefinementRetry: FfiConverterRustBuffer<RefinementRetry> {
+    public static FfiConverterTypeRefinementRetry INSTANCE = new FfiConverterTypeRefinementRetry();
+
+    public override RefinementRetry Read(BigEndianStream stream) {
+        return new RefinementRetry(
+            @text: FfiConverterString.INSTANCE.Read(stream),
+            @hasProfileFactConflict: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(RefinementRetry value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@text)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@hasProfileFactConflict);
+    }
+
+    public override void Write(RefinementRetry value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@text, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@hasProfileFactConflict, stream);
+    }
+}
+
+
+
+/// <summary>
+/// The turn an answer is being judged against.
+/// </summary>
+internal record RefinementTurn (
+    string @question,
+    string? @expectedLanguage,
+    MeetingType @meetingType,
+    UtteranceIntent @utteranceIntent,
+    QuestionCategory @questionCategory,
+    ResponseBand @band,
+    uint @minWords
+) {
+}
+
+class FfiConverterTypeRefinementTurn: FfiConverterRustBuffer<RefinementTurn> {
+    public static FfiConverterTypeRefinementTurn INSTANCE = new FfiConverterTypeRefinementTurn();
+
+    public override RefinementTurn Read(BigEndianStream stream) {
+        return new RefinementTurn(
+            @question: FfiConverterString.INSTANCE.Read(stream),
+            @expectedLanguage: FfiConverterOptionalString.INSTANCE.Read(stream),
+            @meetingType: FfiConverterTypeMeetingType.INSTANCE.Read(stream),
+            @utteranceIntent: FfiConverterTypeUtteranceIntent.INSTANCE.Read(stream),
+            @questionCategory: FfiConverterTypeQuestionCategory.INSTANCE.Read(stream),
+            @band: FfiConverterTypeResponseBand.INSTANCE.Read(stream),
+            @minWords: FfiConverterUInt32.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(RefinementTurn value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@question)
+            + FfiConverterOptionalString.INSTANCE.AllocationSize(value.@expectedLanguage)
+            + FfiConverterTypeMeetingType.INSTANCE.AllocationSize(value.@meetingType)
+            + FfiConverterTypeUtteranceIntent.INSTANCE.AllocationSize(value.@utteranceIntent)
+            + FfiConverterTypeQuestionCategory.INSTANCE.AllocationSize(value.@questionCategory)
+            + FfiConverterTypeResponseBand.INSTANCE.AllocationSize(value.@band)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@minWords);
+    }
+
+    public override void Write(RefinementTurn value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@question, stream);
+            FfiConverterOptionalString.INSTANCE.Write(value.@expectedLanguage, stream);
+            FfiConverterTypeMeetingType.INSTANCE.Write(value.@meetingType, stream);
+            FfiConverterTypeUtteranceIntent.INSTANCE.Write(value.@utteranceIntent, stream);
+            FfiConverterTypeQuestionCategory.INSTANCE.Write(value.@questionCategory, stream);
+            FfiConverterTypeResponseBand.INSTANCE.Write(value.@band, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@minWords, stream);
     }
 }
 
@@ -10585,6 +11792,39 @@ class FfiConverterTypeTurnAssemblySnapshot: FfiConverterRustBuffer<TurnAssemblyS
 
 
 /// <summary>
+/// The text and confidence of a turn after speech was joined onto it.
+/// </summary>
+internal record TurnContinuation (
+    string @text,
+    float @confidence
+) {
+}
+
+class FfiConverterTypeTurnContinuation: FfiConverterRustBuffer<TurnContinuation> {
+    public static FfiConverterTypeTurnContinuation INSTANCE = new FfiConverterTypeTurnContinuation();
+
+    public override TurnContinuation Read(BigEndianStream stream) {
+        return new TurnContinuation(
+            @text: FfiConverterString.INSTANCE.Read(stream),
+            @confidence: FfiConverterFloat.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(TurnContinuation value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@text)
+            + FfiConverterFloat.INSTANCE.AllocationSize(value.@confidence);
+    }
+
+    public override void Write(TurnContinuation value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@text, stream);
+            FfiConverterFloat.INSTANCE.Write(value.@confidence, stream);
+    }
+}
+
+
+
+/// <summary>
 /// Defines a comprehensive user profile for tailoring AI responses.
 /// </summary>
 internal record UserProfile (
@@ -10793,6 +12033,44 @@ class FfiConverterTypeWritingStyleProfile: FfiConverterRustBuffer<WritingStylePr
             FfiConverterUInt32.INSTANCE.Write(value.@sampleCount, stream);
     }
 }
+
+
+
+
+
+/// <summary>
+/// Where a turn's audio came from. Mirrors Swift `TranscriptSource`.
+/// </summary>
+internal enum AdmissionSource: int {
+
+    Microphone,
+    SystemAudio,
+    MicrophoneOnly,
+    Generated
+}
+
+class FfiConverterTypeAdmissionSource: FfiConverterRustBuffer<AdmissionSource> {
+    public static FfiConverterTypeAdmissionSource INSTANCE = new FfiConverterTypeAdmissionSource();
+
+    public override AdmissionSource Read(BigEndianStream stream) {
+        var value = stream.ReadInt() - 1;
+        if (Enum.IsDefined(typeof(AdmissionSource), value)) {
+            return (AdmissionSource)value;
+        } else {
+            throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeAdmissionSource.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(AdmissionSource value) {
+        return 4;
+    }
+
+    public override void Write(AdmissionSource value, BigEndianStream stream) {
+        stream.WriteInt((int)value + 1);
+    }
+}
+
+
 
 
 
@@ -12018,6 +13296,309 @@ class FfiConverterTypeQuestionCategory: FfiConverterRustBuffer<QuestionCategory>
 
 
 
+/// <summary>
+/// A check a generated answer can fail, and that a retry can repair.
+/// </summary>
+internal enum RefinementGate: int {
+
+    LowQuality,
+    OffTopic,
+    AmbiguousFollowUp,
+    Shallow,
+    ClientCall,
+    TextIntegrity,
+    ProfileFact
+}
+
+class FfiConverterTypeRefinementGate: FfiConverterRustBuffer<RefinementGate> {
+    public static FfiConverterTypeRefinementGate INSTANCE = new FfiConverterTypeRefinementGate();
+
+    public override RefinementGate Read(BigEndianStream stream) {
+        var value = stream.ReadInt() - 1;
+        if (Enum.IsDefined(typeof(RefinementGate), value)) {
+            return (RefinementGate)value;
+        } else {
+            throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeRefinementGate.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(RefinementGate value) {
+        return 4;
+    }
+
+    public override void Write(RefinementGate value, BigEndianStream stream) {
+        stream.WriteInt((int)value + 1);
+    }
+}
+
+
+
+
+
+
+
+internal record RefinementPlan {
+
+    /// <summary>
+    /// Nothing to retry: go on to the verdict.
+    /// </summary>
+    public record Proceed: RefinementPlan {}
+
+
+    public record Retry (
+        RefinementGate @gate,
+        QualityRetryFlags @flags
+    ) : RefinementPlan {}
+
+    /// <summary>
+    /// The answer is unusable and no retry can run.
+    /// </summary>
+    public record Withhold: RefinementPlan {}
+
+
+
+
+}
+
+class FfiConverterTypeRefinementPlan : FfiConverterRustBuffer<RefinementPlan>{
+    public static FfiConverterRustBuffer<RefinementPlan> INSTANCE = new FfiConverterTypeRefinementPlan();
+
+    public override RefinementPlan Read(BigEndianStream stream) {
+        var value = stream.ReadInt();
+        switch (value) {
+            case 1:
+                return new RefinementPlan.Proceed(
+                );
+            case 2:
+                return new RefinementPlan.Retry(
+                    FfiConverterTypeRefinementGate.INSTANCE.Read(stream),
+                    FfiConverterTypeQualityRetryFlags.INSTANCE.Read(stream)
+                );
+            case 3:
+                return new RefinementPlan.Withhold(
+                );
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeRefinementPlan.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(RefinementPlan value) {
+        switch (value) {
+            case RefinementPlan.Proceed variant_value:
+                return 4;
+            case RefinementPlan.Retry variant_value:
+                return 4
+                    + FfiConverterTypeRefinementGate.INSTANCE.AllocationSize(variant_value.@gate)
+                    + FfiConverterTypeQualityRetryFlags.INSTANCE.AllocationSize(variant_value.@flags);
+            case RefinementPlan.Withhold variant_value:
+                return 4;
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeRefinementPlan.AllocationSize()", value));
+        }
+    }
+
+    public override void Write(RefinementPlan value, BigEndianStream stream) {
+        switch (value) {
+            case RefinementPlan.Proceed variant_value:
+                stream.WriteInt(1);
+                break;
+            case RefinementPlan.Retry variant_value:
+                stream.WriteInt(2);
+                FfiConverterTypeRefinementGate.INSTANCE.Write(variant_value.@gate, stream);
+                FfiConverterTypeQualityRetryFlags.INSTANCE.Write(variant_value.@flags, stream);
+                break;
+            case RefinementPlan.Withhold variant_value:
+                stream.WriteInt(3);
+                break;
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeRefinementPlan.Write()", value));
+        }
+    }
+}
+
+
+
+
+
+
+
+internal record RefinementRetryOutcome {
+
+    public record KeepOriginal: RefinementRetryOutcome {}
+
+
+    public record UseRetried (
+        string @text
+    ) : RefinementRetryOutcome {}
+
+    public record Withhold: RefinementRetryOutcome {}
+
+
+
+
+}
+
+class FfiConverterTypeRefinementRetryOutcome : FfiConverterRustBuffer<RefinementRetryOutcome>{
+    public static FfiConverterRustBuffer<RefinementRetryOutcome> INSTANCE = new FfiConverterTypeRefinementRetryOutcome();
+
+    public override RefinementRetryOutcome Read(BigEndianStream stream) {
+        var value = stream.ReadInt();
+        switch (value) {
+            case 1:
+                return new RefinementRetryOutcome.KeepOriginal(
+                );
+            case 2:
+                return new RefinementRetryOutcome.UseRetried(
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            case 3:
+                return new RefinementRetryOutcome.Withhold(
+                );
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeRefinementRetryOutcome.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(RefinementRetryOutcome value) {
+        switch (value) {
+            case RefinementRetryOutcome.KeepOriginal variant_value:
+                return 4;
+            case RefinementRetryOutcome.UseRetried variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.@text);
+            case RefinementRetryOutcome.Withhold variant_value:
+                return 4;
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeRefinementRetryOutcome.AllocationSize()", value));
+        }
+    }
+
+    public override void Write(RefinementRetryOutcome value, BigEndianStream stream) {
+        switch (value) {
+            case RefinementRetryOutcome.KeepOriginal variant_value:
+                stream.WriteInt(1);
+                break;
+            case RefinementRetryOutcome.UseRetried variant_value:
+                stream.WriteInt(2);
+                FfiConverterString.INSTANCE.Write(variant_value.@text, stream);
+                break;
+            case RefinementRetryOutcome.Withhold variant_value:
+                stream.WriteInt(3);
+                break;
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeRefinementRetryOutcome.Write()", value));
+        }
+    }
+}
+
+
+
+
+
+
+
+internal record RefinementVerdict {
+
+    public record Deliver: RefinementVerdict {}
+
+
+    public record Withhold (
+        RefinementWithholdReason @reason
+    ) : RefinementVerdict {}
+
+
+
+}
+
+class FfiConverterTypeRefinementVerdict : FfiConverterRustBuffer<RefinementVerdict>{
+    public static FfiConverterRustBuffer<RefinementVerdict> INSTANCE = new FfiConverterTypeRefinementVerdict();
+
+    public override RefinementVerdict Read(BigEndianStream stream) {
+        var value = stream.ReadInt();
+        switch (value) {
+            case 1:
+                return new RefinementVerdict.Deliver(
+                );
+            case 2:
+                return new RefinementVerdict.Withhold(
+                    FfiConverterTypeRefinementWithholdReason.INSTANCE.Read(stream)
+                );
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeRefinementVerdict.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(RefinementVerdict value) {
+        switch (value) {
+            case RefinementVerdict.Deliver variant_value:
+                return 4;
+            case RefinementVerdict.Withhold variant_value:
+                return 4
+                    + FfiConverterTypeRefinementWithholdReason.INSTANCE.AllocationSize(variant_value.@reason);
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeRefinementVerdict.AllocationSize()", value));
+        }
+    }
+
+    public override void Write(RefinementVerdict value, BigEndianStream stream) {
+        switch (value) {
+            case RefinementVerdict.Deliver variant_value:
+                stream.WriteInt(1);
+                break;
+            case RefinementVerdict.Withhold variant_value:
+                stream.WriteInt(2);
+                FfiConverterTypeRefinementWithholdReason.INSTANCE.Write(variant_value.@reason, stream);
+                break;
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeRefinementVerdict.Write()", value));
+        }
+    }
+}
+
+
+
+
+
+
+
+internal enum RefinementWithholdReason: int {
+
+    InvalidOutput,
+    CutOff,
+    TooShallow,
+    BelowMeetingDepth,
+    ProfileFactConflict,
+    LowQuality,
+    OffTopic
+}
+
+class FfiConverterTypeRefinementWithholdReason: FfiConverterRustBuffer<RefinementWithholdReason> {
+    public static FfiConverterTypeRefinementWithholdReason INSTANCE = new FfiConverterTypeRefinementWithholdReason();
+
+    public override RefinementWithholdReason Read(BigEndianStream stream) {
+        var value = stream.ReadInt() - 1;
+        if (Enum.IsDefined(typeof(RefinementWithholdReason), value)) {
+            return (RefinementWithholdReason)value;
+        } else {
+            throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeRefinementWithholdReason.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(RefinementWithholdReason value) {
+        return 4;
+    }
+
+    public override void Write(RefinementWithholdReason value, BigEndianStream stream) {
+        stream.WriteInt((int)value + 1);
+    }
+}
+
+
+
+
+
+
+
 internal enum ResponseBand: int {
 
     Micro,
@@ -12415,6 +13996,150 @@ class FfiConverterTypeTranscriptLanguageDecision: FfiConverterRustBuffer<Transcr
 
     public override void Write(TranscriptLanguageDecision value, BigEndianStream stream) {
         stream.WriteInt((int)value + 1);
+    }
+}
+
+
+
+
+
+
+
+/// <summary>
+/// What to do with an incoming turn. Indexes point into the history passed
+/// to [`admit_turn`].
+/// </summary>
+internal record TurnAdmission {
+
+    /// <summary>
+    /// A turn of its own: insert it by audio time.
+    /// </summary>
+    public record Append: TurnAdmission {}
+
+
+    /// <summary>
+    /// The speaker's last line again (a lane replaying audio, or the room's
+    /// echo): drop it, its answer is already on screen.
+    /// </summary>
+    public record DropRepeat: TurnAdmission {}
+
+
+    /// <summary>
+    /// The mic's copy of what the speaker said: drop it.
+    /// </summary>
+    public record DropBleed: TurnAdmission {}
+
+
+    /// <summary>
+    /// The rest of the turn at `index`: replace that turn's text and
+    /// confidence, keep its id, speaker, time and voice, take the incoming
+    /// language, and re-classify the joined text.
+    /// </summary>
+    public record Continue (
+        uint @index,
+        string @text,
+        float @confidence
+    ) : TurnAdmission {}
+
+    /// <summary>
+    /// The turn at `index` was the mic's copy of this speech: remove it and
+    /// insert the incoming turn under the earlier turn's id with these fields.
+    /// </summary>
+    public record Replace (
+        uint @index,
+        string @text,
+        double @timeS,
+        float @confidence
+    ) : TurnAdmission {}
+
+
+
+}
+
+class FfiConverterTypeTurnAdmission : FfiConverterRustBuffer<TurnAdmission>{
+    public static FfiConverterRustBuffer<TurnAdmission> INSTANCE = new FfiConverterTypeTurnAdmission();
+
+    public override TurnAdmission Read(BigEndianStream stream) {
+        var value = stream.ReadInt();
+        switch (value) {
+            case 1:
+                return new TurnAdmission.Append(
+                );
+            case 2:
+                return new TurnAdmission.DropRepeat(
+                );
+            case 3:
+                return new TurnAdmission.DropBleed(
+                );
+            case 4:
+                return new TurnAdmission.Continue(
+                    FfiConverterUInt32.INSTANCE.Read(stream),
+                    FfiConverterString.INSTANCE.Read(stream),
+                    FfiConverterFloat.INSTANCE.Read(stream)
+                );
+            case 5:
+                return new TurnAdmission.Replace(
+                    FfiConverterUInt32.INSTANCE.Read(stream),
+                    FfiConverterString.INSTANCE.Read(stream),
+                    FfiConverterDouble.INSTANCE.Read(stream),
+                    FfiConverterFloat.INSTANCE.Read(stream)
+                );
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeTurnAdmission.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(TurnAdmission value) {
+        switch (value) {
+            case TurnAdmission.Append variant_value:
+                return 4;
+            case TurnAdmission.DropRepeat variant_value:
+                return 4;
+            case TurnAdmission.DropBleed variant_value:
+                return 4;
+            case TurnAdmission.Continue variant_value:
+                return 4
+                    + FfiConverterUInt32.INSTANCE.AllocationSize(variant_value.@index)
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.@text)
+                    + FfiConverterFloat.INSTANCE.AllocationSize(variant_value.@confidence);
+            case TurnAdmission.Replace variant_value:
+                return 4
+                    + FfiConverterUInt32.INSTANCE.AllocationSize(variant_value.@index)
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.@text)
+                    + FfiConverterDouble.INSTANCE.AllocationSize(variant_value.@timeS)
+                    + FfiConverterFloat.INSTANCE.AllocationSize(variant_value.@confidence);
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeTurnAdmission.AllocationSize()", value));
+        }
+    }
+
+    public override void Write(TurnAdmission value, BigEndianStream stream) {
+        switch (value) {
+            case TurnAdmission.Append variant_value:
+                stream.WriteInt(1);
+                break;
+            case TurnAdmission.DropRepeat variant_value:
+                stream.WriteInt(2);
+                break;
+            case TurnAdmission.DropBleed variant_value:
+                stream.WriteInt(3);
+                break;
+            case TurnAdmission.Continue variant_value:
+                stream.WriteInt(4);
+                FfiConverterUInt32.INSTANCE.Write(variant_value.@index, stream);
+                FfiConverterString.INSTANCE.Write(variant_value.@text, stream);
+                FfiConverterFloat.INSTANCE.Write(variant_value.@confidence, stream);
+                break;
+            case TurnAdmission.Replace variant_value:
+                stream.WriteInt(5);
+                FfiConverterUInt32.INSTANCE.Write(variant_value.@index, stream);
+                FfiConverterString.INSTANCE.Write(variant_value.@text, stream);
+                FfiConverterDouble.INSTANCE.Write(variant_value.@timeS, stream);
+                FfiConverterFloat.INSTANCE.Write(variant_value.@confidence, stream);
+                break;
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeTurnAdmission.Write()", value));
+        }
     }
 }
 
@@ -12947,6 +14672,99 @@ class FfiConverterOptionalTypeGeminiTokenUsage: FfiConverterRustBuffer<GeminiTok
 
 
 
+class FfiConverterOptionalTypeLastHumanTurn: FfiConverterRustBuffer<LastHumanTurn?> {
+    public static FfiConverterOptionalTypeLastHumanTurn INSTANCE = new FfiConverterOptionalTypeLastHumanTurn();
+
+    public override LastHumanTurn? Read(BigEndianStream stream) {
+        if (stream.ReadByte() == 0) {
+            return null;
+        }
+        return FfiConverterTypeLastHumanTurn.INSTANCE.Read(stream);
+    }
+
+    public override int AllocationSize(LastHumanTurn? value) {
+        if (value == null) {
+            return 1;
+        } else {
+            return 1 + FfiConverterTypeLastHumanTurn.INSTANCE.AllocationSize((LastHumanTurn)value);
+        }
+    }
+
+    public override void Write(LastHumanTurn? value, BigEndianStream stream) {
+        if (value == null) {
+            stream.WriteByte(0);
+        } else {
+            stream.WriteByte(1);
+            FfiConverterTypeLastHumanTurn.INSTANCE.Write((LastHumanTurn)value, stream);
+        }
+    }
+}
+
+
+
+
+class FfiConverterOptionalTypeRefinementRetry: FfiConverterRustBuffer<RefinementRetry?> {
+    public static FfiConverterOptionalTypeRefinementRetry INSTANCE = new FfiConverterOptionalTypeRefinementRetry();
+
+    public override RefinementRetry? Read(BigEndianStream stream) {
+        if (stream.ReadByte() == 0) {
+            return null;
+        }
+        return FfiConverterTypeRefinementRetry.INSTANCE.Read(stream);
+    }
+
+    public override int AllocationSize(RefinementRetry? value) {
+        if (value == null) {
+            return 1;
+        } else {
+            return 1 + FfiConverterTypeRefinementRetry.INSTANCE.AllocationSize((RefinementRetry)value);
+        }
+    }
+
+    public override void Write(RefinementRetry? value, BigEndianStream stream) {
+        if (value == null) {
+            stream.WriteByte(0);
+        } else {
+            stream.WriteByte(1);
+            FfiConverterTypeRefinementRetry.INSTANCE.Write((RefinementRetry)value, stream);
+        }
+    }
+}
+
+
+
+
+class FfiConverterOptionalTypeTurnContinuation: FfiConverterRustBuffer<TurnContinuation?> {
+    public static FfiConverterOptionalTypeTurnContinuation INSTANCE = new FfiConverterOptionalTypeTurnContinuation();
+
+    public override TurnContinuation? Read(BigEndianStream stream) {
+        if (stream.ReadByte() == 0) {
+            return null;
+        }
+        return FfiConverterTypeTurnContinuation.INSTANCE.Read(stream);
+    }
+
+    public override int AllocationSize(TurnContinuation? value) {
+        if (value == null) {
+            return 1;
+        } else {
+            return 1 + FfiConverterTypeTurnContinuation.INSTANCE.AllocationSize((TurnContinuation)value);
+        }
+    }
+
+    public override void Write(TurnContinuation? value, BigEndianStream stream) {
+        if (value == null) {
+            stream.WriteByte(0);
+        } else {
+            stream.WriteByte(1);
+            FfiConverterTypeTurnContinuation.INSTANCE.Write((TurnContinuation)value, stream);
+        }
+    }
+}
+
+
+
+
 class FfiConverterOptionalTypeCoachTip: FfiConverterRustBuffer<CoachTip?> {
     public static FfiConverterOptionalTypeCoachTip INSTANCE = new FfiConverterOptionalTypeCoachTip();
 
@@ -13190,6 +15008,48 @@ class FfiConverterSequenceString: FfiConverterRustBuffer<List<string>> {
 
         stream.WriteInt(value.Count);
         var writerFn = FfiConverterString.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeAdmissionTurn: FfiConverterRustBuffer<List<AdmissionTurn>> {
+    public static FfiConverterSequenceTypeAdmissionTurn INSTANCE = new FfiConverterSequenceTypeAdmissionTurn();
+
+    public override List<AdmissionTurn> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<AdmissionTurn>(length);
+        var readFn = FfiConverterTypeAdmissionTurn.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<AdmissionTurn> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeAdmissionTurn.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<AdmissionTurn> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeAdmissionTurn.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }
@@ -13575,6 +15435,48 @@ class FfiConverterSequenceTypeFollowUpGenerationItem: FfiConverterRustBuffer<Lis
 
 
 
+class FfiConverterSequenceTypeInputDeviceInfo: FfiConverterRustBuffer<List<InputDeviceInfo>> {
+    public static FfiConverterSequenceTypeInputDeviceInfo INSTANCE = new FfiConverterSequenceTypeInputDeviceInfo();
+
+    public override List<InputDeviceInfo> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<InputDeviceInfo>(length);
+        var readFn = FfiConverterTypeInputDeviceInfo.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<InputDeviceInfo> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeInputDeviceInfo.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<InputDeviceInfo> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeInputDeviceInfo.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
 class FfiConverterSequenceTypeLiveFact: FfiConverterRustBuffer<List<LiveFact>> {
     public static FfiConverterSequenceTypeLiveFact INSTANCE = new FfiConverterSequenceTypeLiveFact();
 
@@ -13778,6 +15680,90 @@ class FfiConverterSequenceTypeQuestionChecklistItem: FfiConverterRustBuffer<List
 
         stream.WriteInt(value.Count);
         var writerFn = FfiConverterTypeQuestionChecklistItem.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeReferenceChunk: FfiConverterRustBuffer<List<ReferenceChunk>> {
+    public static FfiConverterSequenceTypeReferenceChunk INSTANCE = new FfiConverterSequenceTypeReferenceChunk();
+
+    public override List<ReferenceChunk> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<ReferenceChunk>(length);
+        var readFn = FfiConverterTypeReferenceChunk.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<ReferenceChunk> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeReferenceChunk.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<ReferenceChunk> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeReferenceChunk.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeReferenceChunkVector: FfiConverterRustBuffer<List<ReferenceChunkVector>> {
+    public static FfiConverterSequenceTypeReferenceChunkVector INSTANCE = new FfiConverterSequenceTypeReferenceChunkVector();
+
+    public override List<ReferenceChunkVector> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<ReferenceChunkVector>(length);
+        var readFn = FfiConverterTypeReferenceChunkVector.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<ReferenceChunkVector> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeReferenceChunkVector.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<ReferenceChunkVector> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeReferenceChunkVector.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }
@@ -14001,6 +15987,42 @@ internal static class MeetingFlowCoreMethods {
         return FfiConverterSequenceString.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_func_add_writing_sample(FfiConverterSequenceString.INSTANCE.Lower(@samples), FfiConverterString.INSTANCE.Lower(@sample), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// `incoming` reuses `existing`'s words but adds meaning of its own, so it is
+    /// a second person speaking, never a copy: a negation `existing` lacks ("I
+    /// don't think…"), a figure, or a concurrence marker ("…delay the launch
+    /// too"). One-directional on purpose: echo and bleed reproduce the words, often
+    /// only part of them, so an echo fragment may *drop* a negation said elsewhere
+    /// in the line but never adds one.
+    /// </summary>
+    public static bool AddsOwnMeaning(string @existing, string @incoming) {
+        return FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_adds_own_meaning(FfiConverterString.INSTANCE.Lower(@existing), FfiConverterString.INSTANCE.Lower(@incoming), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// Decide what an incoming turn is. `last_same_speaker` is the incoming
+    /// speaker's most recently added human turn, `now_s` the time of this call.
+    /// </summary>
+    public static TurnAdmission AdmitTurn(List<AdmissionTurn> @history, AdmissionTurn @incoming, LastHumanTurn? @lastSameSpeaker, double @nowS) {
+        return FfiConverterTypeTurnAdmission.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_admit_turn(FfiConverterSequenceTypeAdmissionTurn.INSTANCE.Lower(@history), FfiConverterTypeAdmissionTurn.INSTANCE.Lower(@incoming), FfiConverterOptionalTypeLastHumanTurn.INSTANCE.Lower(@lastSameSpeaker), FfiConverterDouble.INSTANCE.Lower(@nowS), ref _status)
+));
+    }
+
+
+    public static string BillingCatalogueJson() {
+        return FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_billing_catalogue_json( ref _status)
 ));
     }
 
@@ -14274,6 +16296,18 @@ internal static class MeetingFlowCoreMethods {
     }
 
 
+    /// <summary>
+    /// The uid of the device to record from instead of the system default, or
+    /// None to record from the default.
+    /// </summary>
+    public static string? ChooseInputDevice(List<InputDeviceInfo> @devices, string? @defaultUid, string? @pickedUid, bool @avoidBluetooth) {
+        return FfiConverterOptionalString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_choose_input_device(FfiConverterSequenceTypeInputDeviceInfo.INSTANCE.Lower(@devices), FfiConverterOptionalString.INSTANCE.Lower(@defaultUid), FfiConverterOptionalString.INSTANCE.Lower(@pickedUid), FfiConverterBoolean.INSTANCE.Lower(@avoidBluetooth), ref _status)
+));
+    }
+
+
     public static FollowUpRecoverySuggestion ClassifyFollowUpRecovery(string @previousQuestion, string @candidateAnswer, string @currentQuestion) {
         return FfiConverterTypeFollowUpRecoverySuggestion.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
@@ -14401,6 +16435,17 @@ internal static class MeetingFlowCoreMethods {
         return FfiConverterDouble.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_func_context_relevance(FfiConverterString.INSTANCE.Lower(@question), FfiConverterOptionalString.INSTANCE.Lower(@context), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// [`continued_text`] across the FFI.
+    /// </summary>
+    public static TurnContinuation? ContinueTurn(AdmissionTurn @previous, AdmissionTurn @incoming, double? @previousAddedAtS, double @nowS) {
+        return FfiConverterOptionalTypeTurnContinuation.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_continue_turn(FfiConverterTypeAdmissionTurn.INSTANCE.Lower(@previous), FfiConverterTypeAdmissionTurn.INSTANCE.Lower(@incoming), FfiConverterOptionalDouble.INSTANCE.Lower(@previousAddedAtS), FfiConverterDouble.INSTANCE.Lower(@nowS), ref _status)
 ));
     }
 
@@ -14668,6 +16713,55 @@ internal static class MeetingFlowCoreMethods {
 
 
     /// <summary>
+    /// The same check, for an answer given in a meeting. `meeting_text` is what people
+    /// said and showed there. A figure from it is not the user inventing a result,
+    /// unless the question asks for their own result: then only the profile counts,
+    /// so a speaker's wrong guess cannot vouch for it.
+    /// </summary>
+    public static bool HasProfileFactConflictInMeeting(string @responseText, string @question, string @resumeText, string @extraContext, string @meetingText) {
+        return FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_has_profile_fact_conflict_in_meeting(FfiConverterString.INSTANCE.Lower(@responseText), FfiConverterString.INSTANCE.Lower(@question), FfiConverterString.INSTANCE.Lower(@resumeText), FfiConverterString.INSTANCE.Lower(@extraContext), FfiConverterString.INSTANCE.Lower(@meetingText), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// A client-call answer that opens with the speaker's own résumé instead of
+    /// the client's situation.
+    /// </summary>
+    public static bool HasSelfFocusedClientCallOpening(string @responseText) {
+        return FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_has_self_focused_client_call_opening(FfiConverterString.INSTANCE.Lower(@responseText), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// Text a reader would see as broken: words glued together, a dangling
+    /// quote, or a bullet with no space after its marker.
+    /// </summary>
+    public static bool HasTextIntegrityIssues(string @responseText) {
+        return FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_has_text_integrity_issues(FfiConverterString.INSTANCE.Lower(@responseText), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// Engineering jargon in a client-call answer that the client never used.
+    /// </summary>
+    public static bool HasUnpromptedClientCallJargon(string @responseText, string @question) {
+        return FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_has_unprompted_client_call_jargon(FfiConverterString.INSTANCE.Lower(@responseText), FfiConverterString.INSTANCE.Lower(@question), ref _status)
+));
+    }
+
+
+    /// <summary>
     /// True for vague follow-ups that need grounding in the prior response.
     /// </summary>
     public static bool IsAmbiguousFollowUpQuestion(string @text) {
@@ -14713,6 +16807,18 @@ internal static class MeetingFlowCoreMethods {
 
 
     /// <summary>
+    /// A finished one-line reply, which is still a real answer after the depth
+    /// retry.
+    /// </summary>
+    public static bool IsCompleteShortAnswer(string @text) {
+        return FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_is_complete_short_answer(FfiConverterString.INSTANCE.Lower(@text), ref _status)
+));
+    }
+
+
+    /// <summary>
     /// Whether an entry is expired given the current time.
     /// Mirrors `Date().timeIntervalSince(createdAt) > cacheExpirySeconds`.
     /// </summary>
@@ -14747,6 +16853,18 @@ internal static class MeetingFlowCoreMethods {
 
 
     /// <summary>
+    /// A short answer that never touches the question: no keyword of it, and no
+    /// finished sentence. Only judged in English.
+    /// </summary>
+    public static bool IsLikelyGenericOffTopic(string @responseText, string @question, string? @expectedLanguage) {
+        return FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_is_likely_generic_off_topic(FfiConverterString.INSTANCE.Lower(@responseText), FfiConverterString.INSTANCE.Lower(@question), FfiConverterOptionalString.INSTANCE.Lower(@expectedLanguage), ref _status)
+));
+    }
+
+
+    /// <summary>
     /// Whether an edited draft differs enough from the generated one to be worth
     /// learning from. Copying an untouched draft would only teach the model itself.
     /// </summary>
@@ -14754,6 +16872,20 @@ internal static class MeetingFlowCoreMethods {
         return FfiConverterBoolean.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_func_is_meaningful_edit(FfiConverterString.INSTANCE.Lower(@generated), FfiConverterString.INSTANCE.Lower(@edited), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// Is this pair one utterance captured twice (mic + system audio), rather
+    /// than two people who happened to say similar things? Overlap is necessary
+    /// but not sufficient: polarity, a new figure, a concurrence marker or a
+    /// different word order each mark a real second speaker.
+    /// </summary>
+    public static bool IsMicBleed(string @existingText, double @existingTimeS, string @incomingText, double @incomingTimeS) {
+        return FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_is_mic_bleed(FfiConverterString.INSTANCE.Lower(@existingText), FfiConverterDouble.INSTANCE.Lower(@existingTimeS), FfiConverterString.INSTANCE.Lower(@incomingText), FfiConverterDouble.INSTANCE.Lower(@incomingTimeS), ref _status)
 ));
     }
 
@@ -14770,10 +16902,36 @@ internal static class MeetingFlowCoreMethods {
     }
 
 
+    /// <summary>
+    /// A new line that is, in order, almost wholly inside an earlier one: the
+    /// same audio transcribed twice, not a new sentence.
+    /// </summary>
+    public static bool IsRepeatedCapture(string @existing, string @incoming) {
+        return FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_is_repeated_capture(FfiConverterString.INSTANCE.Lower(@existing), FfiConverterString.INSTANCE.Lower(@incoming), ref _status)
+));
+    }
+
+
     public static bool IsRolePlay(string @text) {
         return FfiConverterBoolean.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_func_is_role_play(FfiConverterString.INSTANCE.Lower(@text), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// Whether a question means the same thing in every meeting, so its answer can
+    /// be reused. A cached answer has no conversation behind it: "What do you
+    /// think?" once replayed a billing migration answer into a hiring discussion.
+    /// A wrong "no" only costs one fresh answer, so anything unclear is a "no".
+    /// </summary>
+    public static bool IsSelfContainedQuestion(string @text, string @language) {
+        return FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_is_self_contained_question(FfiConverterString.INSTANCE.Lower(@text), FfiConverterString.INSTANCE.Lower(@language), ref _status)
 ));
     }
 
@@ -14800,6 +16958,30 @@ internal static class MeetingFlowCoreMethods {
         return FfiConverterBoolean.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_func_is_valid_slack_webhook_url(FfiConverterString.INSTANCE.Lower(@url), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// Jaccard similarity between the word sets of two strings. Letters lowercase
+    /// one at a time, as Swift's do, so a Greek final sigma stays a sigma.
+    /// </summary>
+    public static double JaccardWordSimilarity(string @a, string @b) {
+        return FfiConverterDouble.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_jaccard_word_similarity(FfiConverterString.INSTANCE.Lower(@a), FfiConverterString.INSTANCE.Lower(@b), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// `earlier` + `addition`, without words repeated across the seam: "Hi.
+    /// Thanks." then "Thanks for joining." reads "Hi. Thanks for joining."
+    /// </summary>
+    public static string JoinedContinuation(string @earlier, string @addition) {
+        return FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_joined_continuation(FfiConverterString.INSTANCE.Lower(@earlier), FfiConverterString.INSTANCE.Lower(@addition), ref _status)
 ));
     }
 
@@ -15067,6 +17249,18 @@ internal static class MeetingFlowCoreMethods {
 
 
     /// <summary>
+    /// Decide whether this answer earns the turn's retry. `can_retry` is false when
+    /// an earlier recovery already spent it.
+    /// </summary>
+    public static RefinementPlan PlanRefinement(RefinementAnswer @answer, RefinementTurn @turn, bool @canRetry) {
+        return FfiConverterTypeRefinementPlan.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_plan_refinement(FfiConverterTypeRefinementAnswer.INSTANCE.Lower(@answer), FfiConverterTypeRefinementTurn.INSTANCE.Lower(@turn), FfiConverterBoolean.INSTANCE.Lower(@canRetry), ref _status)
+));
+    }
+
+
+    /// <summary>
     /// Fix casing of technical/profile terms in an English transcript.
     /// Longer needles win (e.g. "swift ui" before "swift") — Swift parity.
     /// </summary>
@@ -15110,10 +17304,26 @@ internal static class MeetingFlowCoreMethods {
     }
 
 
+    public static string QualityAutoFix(string @responseText) {
+        return FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_quality_auto_fix(FfiConverterString.INSTANCE.Lower(@responseText), ref _status)
+));
+    }
+
+
     public static float QualityCheckSessionCoherence(string @newResponse, List<string> @previousResponses) {
         return FfiConverterFloat.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_func_quality_check_session_coherence(FfiConverterString.INSTANCE.Lower(@newResponse), FfiConverterSequenceString.INSTANCE.Lower(@previousResponses), ref _status)
+));
+    }
+
+
+    public static bool QualityHasUnbalancedDelimiters(string @text) {
+        return FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_quality_has_unbalanced_delimiters(FfiConverterString.INSTANCE.Lower(@text), ref _status)
 ));
     }
 
@@ -15200,6 +17410,35 @@ internal static class MeetingFlowCoreMethods {
     }
 
 
+    public static uint ReferenceEmbeddingBatch() {
+        return FfiConverterUInt32.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_reference_embedding_batch( ref _status)
+));
+    }
+
+
+    public static string ReferenceEmbeddingModel() {
+        return FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_reference_embedding_model( ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// Decide whether the final answer is shown. `answer.quality` is the plain
+    /// score for this text: the session and grounding penalties steer the retry,
+    /// and don't by themselves withhold an answer that retry could not improve.
+    /// </summary>
+    public static RefinementVerdict RefinementVerdict(RefinementAnswer @answer, RefinementTurn @turn) {
+        return FfiConverterTypeRefinementVerdict.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_refinement_verdict(FfiConverterTypeRefinementAnswer.INSTANCE.Lower(@answer), FfiConverterTypeRefinementTurn.INSTANCE.Lower(@turn), ref _status)
+));
+    }
+
+
     /// <summary>
     /// Every current model is sent as-is. Kept as the seam that maps a model id the
     /// backend stops accepting onto a supported one.
@@ -15245,6 +17484,19 @@ internal static class MeetingFlowCoreMethods {
         return FfiConverterTypeCallMuteState.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_func_resolve_call_mute_state(FfiConverterSequenceString.INSTANCE.Lower(@labels), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// Decide what a retry changes. `retried` is `None` when it failed or was
+    /// superseded. Only a low-quality answer is withheld then: every other gate
+    /// failed on an answer that is still worth judging.
+    /// </summary>
+    public static RefinementRetryOutcome ResolveRefinementRetry(RefinementGate @gate, string @original, RefinementRetry? @retried, RefinementTurn @turn) {
+        return FfiConverterTypeRefinementRetryOutcome.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_resolve_refinement_retry(FfiConverterTypeRefinementGate.INSTANCE.Lower(@gate), FfiConverterString.INSTANCE.Lower(@original), FfiConverterOptionalTypeRefinementRetry.INSTANCE.Lower(@retried), FfiConverterTypeRefinementTurn.INSTANCE.Lower(@turn), ref _status)
 ));
     }
 
@@ -15441,6 +17693,19 @@ internal static class MeetingFlowCoreMethods {
 
 
     /// <summary>
+    /// Another person began speaking after `turn` began: what follows it answers
+    /// them, not it. The transcript asks this to draw continuing words inside the
+    /// turn's bubble.
+    /// </summary>
+    public static bool SomeoneElseSpokeSinceTurn(AdmissionTurn @turn, List<AdmissionTurn> @history) {
+        return FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_someone_else_spoke_since_turn(FfiConverterTypeAdmissionTurn.INSTANCE.Lower(@turn), FfiConverterSequenceTypeAdmissionTurn.INSTANCE.Lower(@history), ref _status)
+));
+    }
+
+
+    /// <summary>
     /// Splits a (possibly still streaming) answer into prose and diagram.
     /// </summary>
     public static AnswerDiagramSplit SplitAnswerDiagram(string @text) {
@@ -15525,6 +17790,29 @@ internal static class MeetingFlowCoreMethods {
         return FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_func_truncate_to_last_complete_sentence(FfiConverterString.INSTANCE.Lower(@text), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// How long after a commit the transcript keeps drawing new speech inside the
+    /// committed turn's bubble.
+    /// </summary>
+    public static double TurnContinuationWindowS() {
+        return FfiConverterDouble.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_turn_continuation_window_s( ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// The most words one continued turn may hold.
+    /// </summary>
+    public static uint TurnContinuationWordLimit() {
+        return FfiConverterUInt32.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_turn_continuation_word_limit( ref _status)
 ));
     }
 

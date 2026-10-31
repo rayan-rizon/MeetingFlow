@@ -33,26 +33,65 @@ internal sealed class TranscriptTurnCoordinator
     {
         lock (_gate)
         {
-            _pendingFinalCount = Math.Max(0, _pendingFinalCount - 1);
-            _completed[sequence] = result;
+            var newlyConfirmed = ReleaseFinalLocked(sequence, result);
+            _confirmed.AddRange(newlyConfirmed);
+            return CurrentCompletionLocked(JoinText(newlyConfirmed));
+        }
+    }
 
-            var newlyConfirmed = new List<FinalTranscriptResult>();
-            while (_completed.Remove(_nextSequenceToApply, out var ordered))
+    /// <summary>
+    /// Marks a final finished and returns the results now next in capture order,
+    /// without confirming them, so the caller can judge each before
+    /// <see cref="Confirm"/>. The caller must keep two calls from interleaving.
+    /// </summary>
+    public IReadOnlyList<FinalTranscriptResult> ReleaseFinal(long sequence, FinalTranscriptResult result)
+    {
+        lock (_gate)
+        {
+            return ReleaseFinalLocked(sequence, result);
+        }
+    }
+
+    public void Confirm(FinalTranscriptResult result)
+    {
+        lock (_gate)
+        {
+            _confirmed.Add(result);
+        }
+    }
+
+    public FinalCompletion CurrentCompletion(string newlyConfirmedText)
+    {
+        lock (_gate)
+        {
+            return CurrentCompletionLocked(newlyConfirmedText);
+        }
+    }
+
+    /// <summary>
+    /// Takes back the tail of the confirmed text. False when it is no longer there:
+    /// the turn it belonged to has already been committed.
+    /// </summary>
+    public bool RemoveTrailing(string text)
+    {
+        string normalized = text.Trim();
+        lock (_gate)
+        {
+            string confirmed = JoinText(_confirmed);
+            if (normalized.Length == 0 || _confirmed.Count == 0) return false;
+            if (confirmed == normalized)
             {
-                _nextSequenceToApply++;
-                if (string.IsNullOrWhiteSpace(ordered.Text))
-                {
-                    continue;
-                }
-
-                _confirmed.Add(ordered);
-                newlyConfirmed.Add(ordered);
+                _confirmed.Clear();
+                return true;
             }
+            if (!confirmed.EndsWith(" " + normalized, StringComparison.Ordinal)) return false;
 
-            return new FinalCompletion(
-                NewlyConfirmedText: JoinText(newlyConfirmed),
-                PendingFinalCount: _pendingFinalCount,
-                ShouldCommitDeferred: CanCommitLocked() && _commitDeferred);
+            var last = _confirmed[^1];
+            double durationSeconds = _confirmed.Sum(result => result.DurationSeconds);
+            string remaining = confirmed[..^(normalized.Length + 1)];
+            _confirmed.Clear();
+            _confirmed.Add(last with { Text = remaining, DurationSeconds = durationSeconds });
+            return true;
         }
     }
 
@@ -76,6 +115,17 @@ internal sealed class TranscriptTurnCoordinator
         }
     }
 
+    public bool IsSpeechActive
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _isSpeechActive;
+            }
+        }
+    }
+
     public void SetSpeechActive(bool value)
     {
         lock (_gate)
@@ -84,11 +134,14 @@ internal sealed class TranscriptTurnCoordinator
         }
     }
 
-    public CommitAttempt RequestCommit()
+    /// <param name="closedEarly">The turn ended at an echo or a pause in audio that
+    /// has already run: finals are applied in order, so what is still running or
+    /// being said comes after it and belongs to the next turn.</param>
+    public CommitAttempt RequestCommit(bool closedEarly = false)
     {
         lock (_gate)
         {
-            if (_isSpeechActive || _pendingFinalCount > 0)
+            if (!closedEarly && (_isSpeechActive || _pendingFinalCount > 0))
             {
                 _commitDeferred = true;
                 return CommitAttempt.Deferred;
@@ -185,6 +238,28 @@ internal sealed class TranscriptTurnCoordinator
         }
     }
 
+    private List<FinalTranscriptResult> ReleaseFinalLocked(long sequence, FinalTranscriptResult result)
+    {
+        _pendingFinalCount = Math.Max(0, _pendingFinalCount - 1);
+        _completed[sequence] = result;
+
+        var ready = new List<FinalTranscriptResult>();
+        while (_completed.Remove(_nextSequenceToApply, out var ordered))
+        {
+            _nextSequenceToApply++;
+            if (!string.IsNullOrWhiteSpace(ordered.Text))
+            {
+                ready.Add(ordered);
+            }
+        }
+        return ready;
+    }
+
+    private FinalCompletion CurrentCompletionLocked(string newlyConfirmedText) => new(
+        NewlyConfirmedText: newlyConfirmedText,
+        PendingFinalCount: _pendingFinalCount,
+        ShouldCommitDeferred: CanCommitLocked() && _commitDeferred);
+
     private bool CanCommitLocked() =>
         !_isSpeechActive && _pendingFinalCount == 0 && _confirmed.Count > 0;
 
@@ -198,7 +273,13 @@ internal readonly record struct FinalTranscriptResult(
     string Text,
     float Confidence,
     string Language,
-    double DurationSeconds = 0);
+    double DurationSeconds = 0,
+    // When this segment's audio finished. Null on the live lanes, whose turn ends
+    // are not tied to local capture, and on recovered speech.
+    DateTime? AudioEnd = null)
+{
+    public DateTime? AudioStart => AudioEnd?.AddSeconds(-DurationSeconds);
+}
 
 internal readonly record struct FinalCompletion(
     string NewlyConfirmedText,

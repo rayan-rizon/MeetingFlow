@@ -222,7 +222,7 @@ internal sealed partial class WindowsSpeechPipeline
         if (samples.Length == 0) return;
         AppLogger.STT.Info(
             $"Recovering {samples.Length / (double)AppConfig.AudioSampleRate:F1}s of {source} speech the live lane lost");
-        QueueFinalTranscription(source, samples);
+        QueueFinalTranscription(source, samples, audioEnd: null);
         ScheduleCommit(source);
     }
 
@@ -244,6 +244,11 @@ internal sealed partial class WindowsSpeechPipeline
         }
         ClearSegmentState(source);
         TurnFor(source).Reset();
+        if (source == SpeakerLabel.Candidate)
+        {
+            _candidateHoldsSpeechClearOfSpeaker = false;
+            _candidateHoldsPossibleEcho = false;
+        }
         // A retired final never reports completion, so clear the lane's
         // "transcribing" indicator here or it would stay lit.
         EventBus.Shared.PublishTranscriptionState(
@@ -271,7 +276,12 @@ internal sealed partial class WindowsSpeechPipeline
         else
         {
             _speakerTurnPeakRms = 0;
-            _speakerTurnStartedAt ??= StreamedTurnOnset(source);
+            if (_speakerTurnStartedAt is null)
+            {
+                var onset = StreamedTurnOnset(source);
+                _speakerTurnStartedAt = onset;
+                _attribution.ClaimSpeakerBursts(onset);
+            }
             _isSpeakerSpeechActive = true;
             _lastSystemSpeechAt = DateTime.UtcNow;
         }
@@ -320,7 +330,7 @@ internal sealed partial class WindowsSpeechPipeline
             _isSpeakerSpeechActive = false;
         }
         long sequence = turn.BeginFinal();
-        turn.CompleteFinal(sequence, new FinalTranscriptResult(
+        ApplyFinal(source, sequence, new FinalTranscriptResult(
             normalized,
             confidence,
             language,
