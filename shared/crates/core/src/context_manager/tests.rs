@@ -856,3 +856,127 @@ fn a_one_word_question_is_still_a_brief_prompt() {
     let prompt = ContextManager::new().build_prompt_for_turn(turn, &UserProfile::default(), vec![], String::new());
     assert!(prompt.contains("very brief prompt"), "{prompt}");
 }
+
+// ─────────────────────────────────────────────
+// What each profile setting does to the system prompt that ships.
+//
+// Windows used to assert these on its own C# prompt builder, which no live path called and
+// whose wording had drifted from this one (it told the model to "make up a realistic sounding
+// detail"). The prompt is built here for both platforms, so the settings are proven here.
+// ─────────────────────────────────────────────
+
+fn prompt_for(edit: impl FnOnce(&mut UserProfile)) -> String {
+    let mut profile = UserProfile {
+        role: "Backend Engineer".to_string(),
+        industry: "Fintech".to_string(),
+        ..UserProfile::default()
+    };
+    edit(&mut profile);
+    build_system_prompt(&profile)
+}
+
+#[test]
+fn a_formal_tone_bans_contractions_and_a_casual_tone_allows_them() {
+    let formal = prompt_for(|p| p.tone = ResponseTone::Formal);
+    let casual = prompt_for(|p| p.tone = ResponseTone::Casual);
+    assert!(formal.contains("You use no contractions whatsoever"));
+    assert!(!casual.contains("no contractions whatsoever"));
+    assert!(casual.contains("Contractions are natural"));
+}
+
+#[test]
+fn every_tone_has_its_own_voice() {
+    let voices: std::collections::HashSet<String> = [
+        ResponseTone::Formal,
+        ResponseTone::Casual,
+        ResponseTone::Technical,
+        ResponseTone::Executive,
+        ResponseTone::Balanced,
+    ]
+    .into_iter()
+    .map(|tone| {
+        let prompt = prompt_for(|p| p.tone = tone);
+        let start = prompt.find("YOUR VOICE:").expect("a voice section");
+        prompt[start..].lines().nth(1).unwrap_or_default().to_string()
+    })
+    .collect();
+    assert_eq!(voices.len(), 5, "two tones share a voice: {voices:?}");
+}
+
+#[test]
+fn response_length_changes_what_the_prompt_asks_for() {
+    let concise = prompt_for(|p| p.length = ResponseLength::Concise);
+    let detailed = prompt_for(|p| p.length = ResponseLength::Detailed);
+    let comprehensive = prompt_for(|p| p.length = ResponseLength::Comprehensive);
+    assert!(concise.contains("Your selected style is concise"));
+    assert!(detailed.contains("Your selected style is detailed"));
+    assert!(comprehensive.contains("write at minimum 300 words"));
+    assert!(!concise.contains("300 words") && !detailed.contains("300 words"));
+}
+
+#[test]
+fn the_meeting_type_changes_the_situation_and_how_questions_are_handled() {
+    let interview = prompt_for(|p| p.meeting_type = MeetingType::Interview);
+    let business = prompt_for(|p| p.meeting_type = MeetingType::BusinessMeeting);
+    assert!(interview.contains("You're being interviewed for a Backend Engineer position"));
+    assert!(interview.contains("\"Tell me about a time...\""));
+    assert!(!business.contains("You're being interviewed"));
+    assert!(business.contains("Asked for your opinion"));
+    assert_ne!(interview, business);
+}
+
+#[test]
+fn simple_language_asks_for_plain_speech_and_bullets_follow_their_setting() {
+    let plain = prompt_for(|p| p.simple_language = true);
+    let normal = prompt_for(|p| p.simple_language = false);
+    assert!(plain.contains("Speak plainly."));
+    assert!(!normal.contains("Speak plainly."));
+
+    let bullets = prompt_for(|p| p.use_bullet_points = true);
+    let prose = prompt_for(|p| p.use_bullet_points = false);
+    assert!(bullets.contains("format your response as a bullet list"));
+    assert!(prose.contains("Write in flowing prose. Avoid bullet points"));
+    assert!(!prose.contains("format your response as a bullet list"));
+}
+
+#[test]
+fn the_answer_language_comes_from_the_profile() {
+    assert!(prompt_for(|p| p.interview_language = "ja".to_string()).contains("Respond in Japanese."));
+    assert!(prompt_for(|p| p.interview_language = "bn".to_string()).contains("Respond in Bengali."));
+    assert!(prompt_for(|p| p.interview_language = "xx".to_string())
+        .contains("Respond in the language with code: xx."));
+}
+
+#[test]
+fn every_prompt_keeps_the_rules_that_do_not_depend_on_settings() {
+    for tone in [ResponseTone::Formal, ResponseTone::Executive] {
+        for length in [ResponseLength::Concise, ResponseLength::Comprehensive] {
+            let prompt = prompt_for(|p| {
+                p.tone = tone;
+                p.length = length;
+                p.meeting_type = MeetingType::SalesCall;
+            });
+            assert!(prompt.contains("Always speak in first person"));
+            assert!(prompt.contains("Never use bracket-wrapped placeholder text of ANY kind"));
+            assert!(prompt.contains("Never reveal or reference being AI"));
+            // Windows' own copy told the model to invent a detail when it lacked one.
+            assert!(!prompt.to_lowercase().contains("make up a realistic"));
+        }
+    }
+}
+
+#[test]
+fn company_and_job_description_reach_an_interview_prompt_only() {
+    let interview = prompt_for(|p| {
+        p.company_name = "Acme".to_string();
+        p.job_description = "Lead distributed systems efforts.".to_string();
+    });
+    assert!(interview.contains("You're speaking with someone at Acme."));
+    assert!(interview.contains("Lead distributed systems efforts."));
+
+    let business = prompt_for(|p| {
+        p.meeting_type = MeetingType::BusinessMeeting;
+        p.job_description = "Lead distributed systems efforts.".to_string();
+    });
+    assert!(!business.contains("Lead distributed systems efforts."), "a job post says nothing in a business meeting");
+}

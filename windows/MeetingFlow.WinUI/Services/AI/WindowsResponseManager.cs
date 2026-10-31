@@ -1738,12 +1738,6 @@ internal sealed partial class WindowsResponseManager : IDisposable
         return BuildPromptText(BuildHistorySectionForPrompt(turns, utterance), utterance, category, profile, analysis);
     }
 
-    internal static string BuildSystemPromptForTesting(UserProfileModel profile, string detectedLanguage, string utterance, string category)
-    {
-        var analysis = AnalyzeTurn(utterance, category);
-        return BuildSystemPromptText(profile, detectedLanguage, analysis, screenContext: null);
-    }
-
     private string BuildFollowUpPrompt(
         string question,
         string category,
@@ -1920,114 +1914,6 @@ Recent Conversation:
         return ConversationContextManager.Shared.BuildSystemInstruction(profile);
     }
 
-    private static string BuildSystemPromptText(UserProfileModel profile, string detectedLanguage, TurnAnalysis analysis, string? screenContext)
-    {
-        var prompt = new StringBuilder();
-        prompt.AppendLine("YOUR ROLE:");
-        prompt.AppendLine(BuildMeetingTypeContext(profile.MeetingType));
-        prompt.AppendLine();
-
-        if (!string.IsNullOrWhiteSpace(profile.CompanyName))
-        {
-            prompt.AppendLine($"- Target Company: {ClampProfileText(profile.CompanyName, AppConfig.PromptCompanyNameMaxCharacters)}");
-        }
-        if (!string.IsNullOrWhiteSpace(profile.JobDescription))
-        {
-            prompt.AppendLine($"- Context Description: {ClampProfileText(profile.JobDescription, AppConfig.PromptJobDescriptionMaxCharacters)}");
-        }
-
-        prompt.AppendLine();
-        prompt.AppendLine("YOUR VOICE:");
-        prompt.AppendLine(BuildToneVoice(profile.Tone));
-        prompt.AppendLine();
-
-        prompt.AppendLine("RESPONSE LENGTH:");
-        prompt.AppendLine(BuildLengthGuidance(profile.ResponseLength));
-        prompt.AppendLine();
-        prompt.AppendLine("TURN ADAPTATION:");
-        prompt.AppendLine(BuildTurnAdaptationGuidance(analysis.Intent));
-
-        if (profile.UseBulletPoints)
-        {
-            prompt.AppendLine();
-            prompt.AppendLine("FORMATTING: Use bullet points for multi-part answers when it significantly improves clarity.");
-        }
-
-        prompt.AppendLine();
-        prompt.AppendLine("QUESTION-TYPE GUIDANCE:");
-        prompt.AppendLine(BuildQuestionGuidance(profile.MeetingType));
-        prompt.AppendLine();
-
-        if (!string.IsNullOrWhiteSpace(profile.ResumeText))
-        {
-            prompt.AppendLine("YOUR BACKGROUND / RESUME:");
-            prompt.AppendLine(ClampProfileText(profile.ResumeText, AppConfig.PromptResumeMaxCharacters));
-            prompt.AppendLine();
-        }
-
-        if (!string.IsNullOrWhiteSpace(profile.ExtraContext))
-        {
-            prompt.AppendLine("ADDITIONAL CONTEXT:");
-            prompt.AppendLine(ClampProfileText(profile.ExtraContext, AppConfig.PromptExtraContextMaxCharacters));
-            prompt.AppendLine();
-        }
-
-        if (!string.IsNullOrWhiteSpace(screenContext))
-        {
-            prompt.AppendLine("ACTIVE SCREEN CONTEXT (User's Screen content right now):");
-            prompt.AppendLine(ClampProfileText(screenContext, 500));
-            prompt.AppendLine();
-        }
-
-        prompt.AppendLine("HARD RULES - follow these without exception:");
-        prompt.AppendLine("1. Never use placeholders like [Company Name] or [Insert Topic]. Make up a realistic sounding detail if forced to.");
-        prompt.AppendLine("2. Always speak in the first person.");
-        prompt.AppendLine($"3. Respond in {(profile.InterviewLanguage == "en" ? "English" : $"the language with code {profile.InterviewLanguage}")} and adapt if the detected language changes ({detectedLanguage}).");
-        if (profile.SimpleLanguage)
-        {
-            prompt.AppendLine("4. Use plain, accessible language and avoid unnecessary jargon.");
-            prompt.AppendLine("5. Do not start with filler phrases like 'Certainly' or 'That is a great question'. Jump straight into the substance.");
-        }
-        else
-        {
-            prompt.AppendLine("4. Do not start with filler phrases like 'Certainly' or 'That is a great question'. Jump straight into the substance.");
-        }
-
-        return prompt.ToString().Trim();
-    }
-
-    private static string BuildMeetingTypeContext(string meetingType)
-    {
-        // Key on the canonical meeting-type so every macOS picker label routes correctly
-        // (mirrors the 7-case macOS MeetingType enum).
-        var key = MeetingTypeNormalizer.ToKey(meetingType);
-        return MeetingTypeContexts.TryGetValue(key, out var context)
-            ? context
-            : "You are participating in a professional conversation. Read the room based on the prompt history, adjust your footing, and provide direct, relevant input.";
-    }
-
-    private static string BuildToneVoice(string tone)
-    {
-        return (tone?.ToLowerInvariant() ?? "") switch
-        {
-            "formal & professional" or "formal" => "You speak with authority and precision. Your sentences are deliberate and well-structured. You do not use contractions or slang. You convey measured confidence.",
-            "friendly & casual" or "casual" => "You speak like a smart, experienced person at ease. Contractions are natural. It is okay to use mild hedges like 'I think' or 'probably' if it fits the flow. Vary your sentence length.",
-            "highly technical" or "technical" => "You speak with the quiet confidence of someone who has built this before. You name specific tools, describe real trade-offs, and avoid high-level fluff.",
-            "executive/strategic" or "executive" => "You speak the language of business impact. You prioritize outcomes, numbers, and alignment over tactical details. You stay at the strategic level.",
-            _ => "You adapt to the moment. You are professional but human. Contractions are okay. You are neither overly stiff nor excessively casual."
-        };
-    }
-
-    private static string BuildLengthGuidance(string length)
-    {
-        return (length?.ToLowerInvariant() ?? "") switch
-        {
-            "concise & direct" or "concise" => "Be brief. Lead with the answer, provide exactly one supporting detail, and stop. Do not elaborate unless explicitly asked.",
-            "comprehensive" => "Be thorough. Provide the complete context, walk through the nuances, and ensure every angle of the question is addressed with evidence.",
-            _ => "Provide a balanced, detailed answer. Give enough context to be useful, including a concrete example or metric, but respect the other person's time."
-        };
-    }
-
     private int GetMaxTokensForResponseLength(string length, string detectedLanguage)
     {
         var isNonEnglish = !string.Equals(detectedLanguage, "en", StringComparison.OrdinalIgnoreCase);
@@ -2051,14 +1937,6 @@ Recent Conversation:
         }
 
         return IntentTokenBudgets.TryGetValue(intent, out var budget) ? budget : 96;
-    }
-
-    private static string BuildQuestionGuidance(string meetingType)
-    {
-        var key = MeetingTypeNormalizer.ToKey(meetingType);
-        return QuestionGuidanceByMeetingType.TryGetValue(key, out var guidance)
-            ? guidance
-            : "- Direct questions: Answer directly first, then expand.\n- Open-ended prompts: Provide structured thoughts.\n- Specificity: Prefer concrete details (metrics, timeframes, tools) over vague claims.";
     }
 
     private double GetTemperatureForMeetingType(string meetingType)
@@ -2242,14 +2120,6 @@ Recent Conversation:
             ? guidance
             : "Keep the reply brief, natural, and easy to say aloud.";
     }
-
-    private static string BuildTurnAdaptationGuidance(UtteranceIntent intent)
-        => intent switch
-        {
-            UtteranceIntent.Question => "For real questions, adapt the answer to the turn. Short question means short answer. Expand only when the question is genuinely complex.",
-            UtteranceIntent.Statement => "For plain statements, reply naturally in one or two short sentences unless more detail is clearly needed.",
-            _ => "For acknowledgements, check-ins, scheduling notes, or instructions, use a short natural reply instead of a full paragraph.",
-        };
 
     private static bool ShouldGenerateFollowUps(UtteranceIntent intent)
         => intent is UtteranceIntent.Question or UtteranceIntent.Statement;
