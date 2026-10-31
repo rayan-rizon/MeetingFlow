@@ -47,6 +47,8 @@
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/ComparisonTokens.cs" Link="ComparisonTokens.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/SpeakerAttributionPolicy.cs" Link="SpeakerAttributionPolicy.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/AttributionArbiter.cs" Link="AttributionArbiter.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/Audio/StreamClock.cs" Link="StreamClock.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/Audio/StreamedDraftWatchdog.cs" Link="StreamedDraftWatchdog.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/TranscriptTurnCoordinator.cs" Link="TranscriptTurnCoordinator.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/SpeechSegmentPolicy.cs" Link="SpeechSegmentPolicy.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Config/AppConfig.cs" Link="AppConfig.cs" />

@@ -5,6 +5,8 @@ using CoreMethods = uniffi.meeting_flow_core.MeetingFlowCoreMethods;
 
 namespace MeetingFlow.WinUI.Services;
 
+internal enum EchoReclaimKind { Keep, Remove, Trim }
+
 /// <summary>
 /// Who said a microphone turn, and whether the microphone is transcribed at all.
 /// Mirrors macOS <c>STTService.shouldResolveCandidateAsInterviewerAfterDeferral</c>
@@ -135,25 +137,87 @@ internal static class SpeakerAttributionPolicy
             ? split.Residual
             : null;
 
-    private static (string Residual, bool DroppedAny)? SpeakerBleedSplit(string text, IEnumerable<string> speakerTexts)
+    /// <summary>
+    /// The speaker's echo is the first thing in the line, so whatever is left of it was
+    /// said after the echo (macOS speakerBleedOpensLine).
+    /// </summary>
+    public static bool SpeakerBleedOpensLine(string text, IEnumerable<string> speakerTexts) =>
+        SpeakerBleedSplit(text, speakerTexts) is { OpensWithBleed: true };
+
+    private static (string Residual, bool DroppedAny, bool OpensWithBleed)? SpeakerBleedSplit(
+        string text, IEnumerable<string> speakerTexts)
     {
-        var speakers = speakerTexts.Select(t => (Text: t, Tokens: ComparisonTokens.Tokens(t).ToHashSet()))
-            .Where(speaker => speaker.Tokens.Count > 0).ToList();
+        var speakers = speakerTexts.Select(t => (Text: t, Sequence: ComparisonTokens.Tokens(t).ToList()))
+            .Where(speaker => speaker.Sequence.Count > 0)
+            .Select(speaker => (speaker.Text, speaker.Sequence, Tokens: speaker.Sequence.ToHashSet())).ToList();
         if (speakers.Count == 0) return null;
         var sentences = System.Text.RegularExpressions.Regex.Matches(text, @"[^.?!。？！]+[.?!。？！]?")
             .Select(m => m.Value).Where(s => s.Trim().Length > 0).ToList();
         if (sentences.Count < 2) return null;
         var kept = new List<string>();
         bool droppedAny = false;
-        foreach (var sentence in sentences)
+        bool opensWithBleed = false;
+        for (int index = 0; index < sentences.Count; index++)
         {
+            string sentence = sentences[index];
             var tokens = ComparisonTokens.Tokens(sentence);
             bool isBleed = tokens.Count >= 3 && speakers.Any(speaker =>
-                (double)tokens.Count(speaker.Tokens.Contains) / tokens.Count >= 0.8 &&
+                ((double)tokens.Count(speaker.Tokens.Contains) / tokens.Count >= 0.8 ||
+                 IsGarbledEcho(tokens, speaker.Sequence)) &&
                 !IsDistinctReply(sentence, speaker.Text));
-            if (isBleed) droppedAny = true; else kept.Add(sentence.Trim());
+            if (isBleed)
+            {
+                droppedAny = true;
+                if (index == 0) opensWithBleed = true;
+            }
+            else kept.Add(sentence.Trim());
         }
-        return (string.Join(" ", kept), droppedAny);
+        return (string.Join(" ", kept), droppedAny, opensWithBleed);
+    }
+
+    /// <summary>
+    /// A short sentence that is, word for word and in order, most of a stretch of the
+    /// speaker's line: a recognizer's mishearing of the echo ("Do you need to." for
+    /// "You need to think before you answer.") shares too few distinct words to pass
+    /// the containment test (macOS isGarbledEcho).
+    /// </summary>
+    private static bool IsGarbledEcho(IReadOnlyList<string> tokens, IReadOnlyList<string> speaker)
+    {
+        if (tokens.Count is < 3 or > 12 || speaker.Count == 0) return false;
+        var previous = new int[speaker.Count + 1];
+        var current = new int[speaker.Count + 1];
+        foreach (string token in tokens)
+        {
+            for (int column = 1; column <= speaker.Count; column++)
+            {
+                current[column] = token == speaker[column - 1]
+                    ? previous[column - 1] + 1
+                    : Math.Max(previous[column], current[column - 1]);
+            }
+            (previous, current) = (current, previous);
+        }
+        return (double)previous[speaker.Count] / tokens.Count >= 0.75;
+    }
+
+    internal readonly record struct EchoReclaimDecision(EchoReclaimKind Kind, string? Residual = null);
+
+    /// <summary>
+    /// What a line already committed as the user's should become once the speaker's
+    /// lane has delivered its words (macOS echoReclaim). Wholly echo goes, a sentence
+    /// of it is cut, a line the user spoke in is never removed. The trim comes before
+    /// the whole-line match, which also reads a line that merely contains a speaker
+    /// sentence as a copy and would take the user's own words with it.
+    /// </summary>
+    internal static EchoReclaimDecision EchoReclaim(
+        string text, IReadOnlyList<string> speakerTexts, bool userSpokeInIt, bool isEnglish = true)
+    {
+        if (speakerTexts.Count == 0) return new(EchoReclaimKind.Keep);
+        if (IsWhollySpeakerBleed(text, speakerTexts))
+            return new(userSpokeInIt ? EchoReclaimKind.Keep : EchoReclaimKind.Remove);
+        if (TextWithoutSpeakerBleed(text, speakerTexts) is { } residual)
+            return new(EchoReclaimKind.Trim, residual);
+        bool matches = CandidateTextMatchesSpeaker(text, speakerTexts, isEnglish);
+        return new(matches && !userSpokeInIt ? EchoReclaimKind.Remove : EchoReclaimKind.Keep);
     }
 
     /// <summary>
@@ -168,6 +232,9 @@ internal static class SpeakerAttributionPolicy
     public static bool IsCopy(string micText, string speakerText) =>
         TextSimilarity(micText, speakerText) >= AttributionArbiter.DuplicateSimilarity &&
         !IsDistinctReply(micText, speakerText);
+
+    /// <summary>Share of words two lines have in common.</summary>
+    internal static double WordSimilarity(string left, string right) => TextSimilarity(left, right);
 
     private static double TextSimilarity(string left, string right)
     {

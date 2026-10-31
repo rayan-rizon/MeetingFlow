@@ -338,6 +338,8 @@ internal sealed partial class WindowsSpeechPipeline
     private bool ShouldSuppressCandidatePartial()
     {
         if (!_systemAudioEnabled) return false;
+        // Nothing but their echo, whether or not their lane has delivered these words.
+        if (CandidateTurnLooksLikeEchoOnly()) return true;
 
         bool awaitingSpeakerText = _isSpeakerSpeechActive && string.IsNullOrEmpty(_lastSpeakerPartial);
         bool systemSpeechRecent = DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450);

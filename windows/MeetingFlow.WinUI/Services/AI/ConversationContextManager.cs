@@ -447,6 +447,51 @@ public sealed class ConversationContextManager
         EventBus.DispatchUI(() => HistoryChanged?.Invoke());
     }
 
+    /// <summary>
+    /// Takes a turn out of the conversation: the mic's copy of the speaker's words,
+    /// recognised only once their own lane caught up (macOS removeTurn). The
+    /// transcript removes its bubble.
+    /// </summary>
+    public bool RemoveTurn(Guid id)
+    {
+        lock (_lock)
+        {
+            var index = _history.FindIndex(t => t.Id == id && t.Speaker != "ai");
+            if (index < 0) return false;
+            var removed = _history[index];
+            _history.RemoveAt(index);
+            if (_lastHumanTurn.TryGetValue(removed.Speaker, out var last) && last.Id == id) _lastHumanTurn.Remove(removed.Speaker);
+            _pinnedTurnIds.Remove(id);
+            InvalidatePromptCache();
+        }
+        EventBus.DispatchUI(() => TurnDropped?.Invoke(id));
+        EventBus.DispatchUI(() => HistoryChanged?.Invoke());
+        return true;
+    }
+
+    /// <summary>
+    /// A turn's words changed after it was committed: the speaker's echo was cut
+    /// from the user's line (macOS correctTurnText by id). The transcript updates its bubble.
+    /// </summary>
+    public bool ReplaceTurnText(Guid id, string text)
+    {
+        var clean = text.Trim();
+        if (clean.Length == 0) return false;
+        lock (_lock)
+        {
+            var index = _history.FindIndex(t => t.Id == id && t.Speaker != "ai");
+            if (index < 0 || _history[index].Text == clean) return false;
+            _history[index] = _history[index].WithText(clean);
+            InvalidatePromptCache();
+        }
+        EventBus.DispatchUI(() => TurnTextReplaced?.Invoke(id, clean));
+        EventBus.DispatchUI(() => HistoryChanged?.Invoke());
+        return true;
+    }
+
+    /// <summary>A committed turn's text changed (id, new text); the transcript updates its bubble.</summary>
+    public event Action<Guid, string>? TurnTextReplaced;
+
     public void RestoreHistory(IEnumerable<ConversationTurn> turns)
     {
         lock (_lock)

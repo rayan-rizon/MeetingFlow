@@ -50,20 +50,27 @@ internal sealed partial class WindowsSpeechPipeline
     {
         var now = DateTime.UtcNow;
         bool couldBeBleed = MicSegmentCouldBeBleed(final, now);
+        var speakerTexts = SpeakerTexts(final.AudioEnd ?? now);
         var judgement = SpeakerAttributionPolicy.JudgeMicFinal(
-            final.Text, couldBeBleed, _systemAudioEnabled, SpeakerTexts(final.AudioEnd ?? now));
-        if (judgement.IsEcho)
+            final.Text, couldBeBleed, _systemAudioEnabled, speakerTexts);
+        // Live lanes: a turn the mic only heard the speaker during is their echo
+        // whatever it says; their lane may never deliver the sentence.
+        bool echoOnly = final.AudioEnd is null && CandidateTurnLooksLikeEchoOnly();
+        if (judgement.IsEcho || echoOnly)
         {
-            AppLogger.STT.Info("Dropped a microphone line that is entirely the speaker's words");
+            AppLogger.STT.Info(echoOnly
+                ? "Dropped a microphone line with no voice of the user's in it"
+                : "Dropped a microphone line that is entirely the speaker's words");
             EndMicTurnAfterEcho(final.AudioEnd);
             return null;
         }
         // Live lanes give no segment times. The turn's start was the echo's; the
         // words left follow it.
         if (judgement.IsBleedResidual && final.AudioEnd is null &&
-            _candidateTurnStartedAt is { } started && started < _lastSystemEnergyAt)
+            SpeakerAttributionPolicy.SpeakerBleedOpensLine(final.Text, speakerTexts) &&
+            _candidateTurnStartedAt is { } started)
         {
-            _candidateTurnStartedAt = _lastSystemEnergyAt;
+            _candidateTurnStartedAt = _attribution.OnsetAfterEcho(started);
         }
 
         if (final.AudioStart is { } audioStart && final.AudioEnd is { } audioEnd)
@@ -106,6 +113,7 @@ internal sealed partial class WindowsSpeechPipeline
             RollBackMicLine(micCopy, [final.Text]);
         }
         RollBackConfirmedMicDuplicateIfNeeded();
+        ReclaimCommittedMicEcho();
         return final.Text;
     }
 
@@ -197,6 +205,8 @@ internal sealed partial class WindowsSpeechPipeline
     private void RollBackConfirmedMicDuplicateIfNeeded()
     {
         if (_attribution.LastMicFinal is not { CouldBeBleed: true, IsBleedResidual: false } last) return;
+        // A line the user spoke in is never taken back whole.
+        if (_attribution.MicHadOwnVoice(last.At.AddSeconds(-15))) return;
         var speakerTexts = _attribution.ProvenSpeakerTexts(_speakerTurn.ConfirmedText);
         if (!_systemAudioEnabled || !SpeakerAttributionPolicy.CandidateTextMatchesSpeaker(
             last.Text, speakerTexts, WhisperService.GetCurrentLanguageCode() == "en")) return;
@@ -253,5 +263,6 @@ internal sealed partial class WindowsSpeechPipeline
         _lastMicFinalAudioEnd = null;
         _micSegmentAudioEnd = null;
         _systemSegmentAudioEnd = null;
+        ResetEchoEvidence();
     }
 }

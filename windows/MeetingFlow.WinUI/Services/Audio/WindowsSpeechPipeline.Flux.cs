@@ -184,6 +184,11 @@ internal sealed partial class WindowsSpeechPipeline
 
             case DeepgramFluxEventType.TurnEnded:
                 NoteProviderPause(source, fluxEvent);
+                if (source == SpeakerLabel.Candidate)
+                {
+                    if (CandidateTurnEndIsAlreadyCommitted(fluxEvent.Text)) break;
+                    NoteStreamedCandidateTurnEnd(fluxEvent);
+                }
                 CommitFluxTurn(source, fluxEvent.Text, fluxEvent.Confidence, fluxEvent.SpeakerIdentityId);
                 break;
         }
@@ -230,6 +235,9 @@ internal sealed partial class WindowsSpeechPipeline
     {
         _lastTurnSpeechEnd.TryRemove(source, out _);
         _turnPauses.TryRemove(source, out _);
+        // A new socket restarts its audio clock at zero.
+        _streamClocks.TryRemove(source, out _);
+        if (source == SpeakerLabel.Candidate) _candidateWordsEndAt = null;
         if (!_fluxLanes.MarkConnected(source)) return;
 
         // Audio captured during this lane's relay handshake belongs to the batch
@@ -270,6 +278,8 @@ internal sealed partial class WindowsSpeechPipeline
         {
             _candidateTurnPeakRms = 0;
             _candidateTurnStartedAt ??= StreamedTurnOnset(source);
+            _candidateEvidenceStartedAt ??= _candidateTurnStartedAt;
+            _candidatePreviousTurnEndedAt = _candidateLastTurnEndAt;
             _candidateStartedDuringSystemAudio = _systemAudioEnabled &&
                 DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450);
         }
@@ -290,6 +300,13 @@ internal sealed partial class WindowsSpeechPipeline
     private void PublishFluxDraft(SpeakerLabel source, string text)
     {
         string normalized = text.Trim();
+        if (source == SpeakerLabel.Candidate)
+        {
+            // A hypothesis in another script than the meeting's is never shown: its
+            // final is dropped the same way, so the row would only flash it.
+            if (normalized.Length > 0 && IsOffScriptMicrophoneText(normalized)) return;
+            NoteCandidateDraft(normalized);
+        }
         // Flux/Nova emits revised full hypotheses. Consensus would hide every
         // changing frame; macOS renders this provider's words immediately.
         string stableDraft = normalized;
@@ -317,6 +334,16 @@ internal sealed partial class WindowsSpeechPipeline
         string normalized = ProcessFinalText(new(text));
         if (normalized.Length == 0)
         {
+            return;
+        }
+        // The batch path gates every result on the meeting's language; a live lane's
+        // final did not. The user's own voice is in the language they picked, so text
+        // in another script is the recognizer's mistake (English in Bengali script).
+        if (source == SpeakerLabel.Candidate && IsOffScriptMicrophoneText(normalized))
+        {
+            AppLogger.STT.Info("Dropped a live microphone line written in another script than the meeting language");
+            TurnFor(source).SetSpeechActive(false);
+            EventBus.Shared.PublishPartialTranscription(new PartialTranscriptionEvent(string.Empty, source, true));
             return;
         }
 

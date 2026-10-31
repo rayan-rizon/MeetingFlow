@@ -23,6 +23,9 @@ internal sealed partial class WindowsSpeechPipeline
         EventBus.Shared.PublishSpeechDetection(new SpeechDetectionEvent(vad.IsSpeech, SpeakerLabel.Candidate, vad.Energy));
         NoteSpeechBurst(SpeakerLabel.Candidate, vad.IsSpeech);
         NoteMicSpeakerOverlap(vad.IsSpeech);
+        // Echo is told from the user by the audio: how far the mic rode above the
+        // speaker's share of it (AttributionArbiter.HearMicChunk).
+        _attribution.HearMicChunk(chunk.RMSEnergy, vad.IsSpeech, DateTime.UtcNow);
         UpdateSpeechState(SpeakerLabel.Candidate, vad);
 
         // Drop only fresh bleed-through chunks. Never flush an in-progress mic turn:
@@ -57,7 +60,7 @@ internal sealed partial class WindowsSpeechPipeline
         if (chunk.RMSEnergy > AppConfig.SystemAudioEnergyThreshold)
         {
             _lastSystemEnergyAt = DateTime.UtcNow;
-            _attribution.HearSpeakerSound(_lastSystemEnergyAt);
+            _attribution.HearSpeakerSound(_lastSystemEnergyAt, chunk.RMSEnergy);
             SpeakerLaneActivity.NoteSound();
         }
         EventBus.Shared.PublishSpeechDetection(new SpeechDetectionEvent(vad.IsSpeech, SpeakerLabel.Interviewer, vad.Energy));
@@ -317,6 +320,10 @@ internal sealed partial class WindowsSpeechPipeline
         var burst = source == SpeakerLabel.Interviewer ? _systemSpeechBurstStartedAt : _micSpeechBurstStartedAt;
         if (burst == DateTime.MinValue) return now;
         var lastCommit = source == SpeakerLabel.Interviewer ? _speakerLastCommitAt : _candidateLastCommitAt;
+        // The microphone is clamped by when its previous turn's words ended, by the
+        // lane's own clock, when known: a lane that reports a turn late must not push
+        // the next one past audio that was already playing.
+        if (source == SpeakerLabel.Candidate && _candidateWordsEndAt is { } wordsEnd) lastCommit = wordsEnd;
         var onset = burst > lastCommit ? burst : lastCommit;
         return onset < now ? onset : now;
     }

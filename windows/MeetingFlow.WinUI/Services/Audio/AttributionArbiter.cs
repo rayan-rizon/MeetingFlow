@@ -33,6 +33,18 @@ internal sealed class AttributionArbiter
     public const int SpeakerSoundSpanLimit = 64;
     public const int RecentSpeakerFinalLimit = 12;
     public const int UnclaimedSpeakerBurstLimit = 16;
+    /// <summary>How long after its last word a provider may report a turn's end: its
+    /// endpointing wait plus a relay that is slow to answer.</summary>
+    public const double StreamedOnsetLagAllowance = 6.0;
+    /// <summary>Echo reaches the mic this long after the speaker's last sound.</summary>
+    public const double EchoTail = 0.8;
+    /// <summary>The mic is the user's when it rides this far above the echo's usual share.</summary>
+    public const double OwnVoiceMargin = 2.5;
+    public const int EchoRatioSamplesNeeded = 5;
+    public const int EchoRatioLimit = 60;
+    public const int OwnVoiceLimit = 400;
+    /// <summary>The voice detector hears speech this long after it began.</summary>
+    public const double VoiceOnsetLead = 0.5;
 
     internal enum MicFinalVerdict
     {
@@ -52,6 +64,11 @@ internal sealed class AttributionArbiter
     private readonly List<(string Text, DateTime At)> _recentSpeakerFinals = [];
     private (string Text, DateTime At)? _lastSpeakerFinal;
     private MicFinal? _lastMicFinal;
+    // The energy of the speaker's lane at its last sound, and the mic's share of it
+    // in recent chunks that were their echo.
+    private float _lastSpeakerRms;
+    private readonly List<double> _echoRatios = [];
+    private readonly List<DateTime> _ownVoiceTimes = [];
 
     public MicFinal? LastMicFinal
     {
@@ -59,10 +76,14 @@ internal sealed class AttributionArbiter
     }
 
     /// <summary>A chunk of sound on the speaker's lane.</summary>
-    public void HearSpeakerSound(DateTime now)
+    public void HearSpeakerSound(DateTime now) => HearSpeakerSound(now, _lastSpeakerRms);
+
+    /// <summary>A chunk of sound on the speaker's lane, at this energy.</summary>
+    public void HearSpeakerSound(DateTime now, float rms)
     {
         lock (_gate)
         {
+            _lastSpeakerRms = rms;
             if (_speakerSoundSpans.Count > 0 &&
                 (now - _speakerSoundSpans[^1].End).TotalSeconds <= SpeakerSoundGap)
             {
@@ -100,6 +121,94 @@ internal sealed class AttributionArbiter
         }
         double length = (end - start).TotalSeconds;
         return overlap > 0 && overlap >= Math.Min(MicEchoOverlap, length / 2);
+    }
+
+    /// <summary>
+    /// A mic chunk. Echo carries a steady share of the speaker's own energy: the
+    /// room, the speakers and the mic fix it. The user's voice is right at the mic
+    /// and rides well above it. The share is learned from the meeting itself, as the
+    /// middle of the chunks heard while the speaker played, because most of those
+    /// are echo alone. This is evidence about the audio, not the words: text cannot
+    /// tell echo from the user when the speaker's lane has not delivered a sentence
+    /// the mic already transcribed.
+    /// </summary>
+    public void HearMicChunk(float rms, bool isSpeech, DateTime now)
+    {
+        if (!isSpeech) return;
+        lock (_gate)
+        {
+            if (_speakerSoundSpans.Count == 0 || (now - _speakerSoundSpans[^1].End).TotalSeconds >= EchoTail)
+            {
+                NoteOwnVoice(now);
+                return;
+            }
+            double ratio = rms / Math.Max(_lastSpeakerRms, 0.0001f);
+            if (_echoRatios.Count >= EchoRatioSamplesNeeded)
+            {
+                var sorted = _echoRatios.OrderBy(value => value).ToList();
+                if (ratio > sorted[sorted.Count / 2] * OwnVoiceMargin)
+                {
+                    NoteOwnVoice(now);
+                    return;
+                }
+            }
+            _echoRatios.Add(ratio);
+            TrimFront(_echoRatios, EchoRatioLimit);
+        }
+    }
+
+    /// <summary>Whether the mic heard something other than the speaker's echo since <paramref name="since"/>.</summary>
+    public bool MicHadOwnVoice(DateTime since)
+    {
+        lock (_gate) return _ownVoiceTimes.Any(time => time >= since);
+    }
+
+    /// <summary>Whether the mic heard something other than the speaker's echo inside the range.</summary>
+    public bool MicHadOwnVoice(DateTime from, DateTime to)
+    {
+        lock (_gate) return _ownVoiceTimes.Any(time => time >= from && time <= to);
+    }
+
+    /// <summary>When the user's voice first appears at or after <paramref name="since"/>.</summary>
+    public DateTime? FirstOwnVoice(DateTime since)
+    {
+        lock (_gate) return _ownVoiceTimes.Where(time => time >= since).Select(time => (DateTime?)time).Min();
+    }
+
+    /// <summary>When the user's voice first appears inside the range.</summary>
+    public DateTime? FirstOwnVoice(DateTime from, DateTime to)
+    {
+        lock (_gate) return _ownVoiceTimes.Where(time => time >= from && time <= to).Select(time => (DateTime?)time).Min();
+    }
+
+    private void NoteOwnVoice(DateTime now)
+    {
+        _ownVoiceTimes.Add(now);
+        TrimFront(_ownVoiceTimes, OwnVoiceLimit);
+    }
+
+    /// <summary>
+    /// The earliest a streamed turn can have begun, given when the provider ended it
+    /// and how long its words ran. A microphone whose voice detector never goes quiet
+    /// has one burst stretching back to the start of the meeting, and a turn stamped
+    /// with it was filed above the speaker line it answered.
+    /// </summary>
+    public static DateTime EarliestStreamedOnset(DateTime endedAt, double speechSeconds) =>
+        endedAt.AddSeconds(-(Math.Max(0, speechSeconds) + StreamedOnsetLagAllowance));
+
+    /// <summary>
+    /// Where a microphone turn's own words begin once the speaker's echo has been cut
+    /// from the front of it: when the speaker stopped, not when their sound first
+    /// reached the mic.
+    /// </summary>
+    public DateTime OnsetAfterEcho(DateTime turnStartedAt)
+    {
+        lock (_gate)
+        {
+            return _speakerSoundSpans.Count > 0 && turnStartedAt < _speakerSoundSpans[^1].End
+                ? _speakerSoundSpans[^1].End
+                : turnStartedAt;
+        }
     }
 
     /// <summary>
@@ -177,6 +286,12 @@ internal sealed class AttributionArbiter
         lock (_gate) _lastMicFinal = null;
     }
 
+    /// <summary>Every speaker final still retained (macOS recentSpeakerFinals).</summary>
+    public List<string> RecentSpeakerFinalTexts()
+    {
+        lock (_gate) return _recentSpeakerFinals.Select(final => final.Text).ToList();
+    }
+
     /// <summary>The speaker's finals of the few seconds around this moment.</summary>
     public List<string> SpeakerFinalsAround(DateTime time)
     {
@@ -219,6 +334,9 @@ internal sealed class AttributionArbiter
             _recentSpeakerFinals.Clear();
             _lastSpeakerFinal = null;
             _lastMicFinal = null;
+            _lastSpeakerRms = 0;
+            _echoRatios.Clear();
+            _ownVoiceTimes.Clear();
         }
     }
 

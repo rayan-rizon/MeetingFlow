@@ -774,7 +774,9 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
             bool micClearlyDominant = IsMicClearlyDominantForAttribution(micLevel, systemLevel);
             // Speech that began after the speaker went quiet cannot be their echo,
             // so its words are the candidate's without comparing them.
+            // The user's own voice in the turn settles it too: only the echo may be cut.
             bool textDistinct = !CandidateCouldBeBleed(recentSystemActivity) ||
+                CandidateTurnHasOwnVoice() ||
                 CandidateTextIsDistinctFromSpeaker(attempt.Text);
             bool shouldHold = SpeakerAttributionPolicy.ShouldHoldCandidateAttribution(new(
                 _systemAudioEnabled,
@@ -838,12 +840,20 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     {
         var speaker = resolvedSpeaker ?? sourceSpeaker;
         CancelCommitTimer(sourceSpeaker);
-        var audioStartedAt = sourceSpeaker == SpeakerLabel.Candidate
-            ? _candidateTurnStartedAt
-            : _speakerTurnStartedAt;
         // Read before the turn's timing is reset below.
         bool couldBeBleed = sourceSpeaker == SpeakerLabel.Candidate &&
             CandidateCouldBeBleed(DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450));
+        // Whether the user spoke in this line, and whether the mic heard the speaker
+        // during it: both end with the turn's timing.
+        bool userSpokeInIt = sourceSpeaker == SpeakerLabel.Candidate && _systemAudioEnabled && CandidateTurnHasOwnVoice();
+        bool echoEvidence = sourceSpeaker == SpeakerLabel.Candidate && _systemAudioEnabled &&
+            (couldBeBleed || _candidateHoldsPossibleEcho);
+        // A line the mic heard echo in began where the user's own voice did: it was
+        // stamped with the echo's start, or a burst held open since long before.
+        if (echoEvidence && _candidateLastSegmentAudioEnd is null) AlignCandidateStartWithOwnVoice();
+        var audioStartedAt = sourceSpeaker == SpeakerLabel.Candidate
+            ? _candidateTurnStartedAt
+            : _speakerTurnStartedAt;
         // The speaker's words can land only now, after the hold, on a lane that was
         // slow to open. Their sentences go and the candidate's stay: suppressing the
         // line whole lost the reply said over them.
@@ -851,6 +861,14 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
             (couldBeBleed || _candidateHoldsPossibleEcho) &&
             SpeakerAttributionPolicy.TextWithoutSpeakerBleed(attempt.Text, SpeakerTexts(DateTime.UtcNow)) is { } ownWords)
         {
+            // Cut only now, after the hold, so the turn still starts where the echo
+            // did. Live lanes carry no segment times to correct it with.
+            if (_candidateLastSegmentAudioEnd is null &&
+                SpeakerAttributionPolicy.SpeakerBleedOpensLine(attempt.Text, SpeakerTexts(DateTime.UtcNow)) &&
+                audioStartedAt is { } cutStart)
+            {
+                audioStartedAt = _attribution.OnsetAfterEcho(cutStart);
+            }
             attempt = attempt with { Text = ownWords };
             speaker = SpeakerLabel.Candidate;
         }
@@ -875,7 +893,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         // A final already in flight when the user turned their voice off.
         if (sourceSpeaker == SpeakerLabel.Candidate && !IsMicrophoneTranscriptionEnabled) return;
 
-        if (IsDuplicateOfRecent(attempt.Text, sourceSpeaker, couldBeBleed))
+        if (IsDuplicateOfRecent(attempt.Text, sourceSpeaker, couldBeBleed, userSpokeInIt))
         {
             AppLogger.STT.Info($"Dropped duplicate {speaker} turn ({attempt.Text.Length} chars)");
             return;
@@ -896,6 +914,9 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
             _voiceIdentities.GetValueOrDefault(sourceSpeaker), Guid.NewGuid(),
             _turnPauses.TryRemove(sourceSpeaker, out double pause) ? pause : null);
         _voiceIdentities.TryRemove(sourceSpeaker, out _);
+        // The speaker's lane may deliver its words after this line is on screen.
+        if (echoEvidence && speaker == SpeakerLabel.Candidate && evt.TurnId is { } suspectId)
+            _echoSuspects[suspectId] = (userSpokeInIt, DateTime.UtcNow);
         if (sourceSpeaker == SpeakerLabel.Interviewer)
         {
             _lastSpeakerTextAt = DateTime.UtcNow;
@@ -929,6 +950,8 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
             _candidateAttributionDeferralStartedAt = null;
             _candidateHoldsSpeechClearOfSpeaker = false;
             _candidateHoldsPossibleEcho = false;
+            _candidateEvidenceStartedAt = null;
+            _candidateProviderSpan = null;
         }
         else
         {
@@ -1124,10 +1147,11 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     /// <param name="couldBeBleed">For a microphone turn: whether it could be echo at
     /// all (<see cref="SpeakerAttributionPolicy.CandidateTurnCouldBeSpeakerBleed"/>).
     /// Word overlap alone deleted real answers that reuse the question's words.</param>
-    private bool IsDuplicateOfRecent(string text, SpeakerLabel sourceSpeaker, bool couldBeBleed)
+    private bool IsDuplicateOfRecent(string text, SpeakerLabel sourceSpeaker, bool couldBeBleed, bool userSpokeInIt = false)
     {
         if (sourceSpeaker == SpeakerLabel.Candidate && !couldBeBleed) return false;
-        if (sourceSpeaker == SpeakerLabel.Candidate)
+        // A line the user spoke in is never removed whole as the speaker's echo.
+        if (sourceSpeaker == SpeakerLabel.Candidate && !userSpokeInIt)
         {
             var now = DateTime.UtcNow;
             if (TranscriptSegmentReconciliation.MatchesCombined(text, _attribution.SpeakerFinalsAround(now))) return true;
@@ -1140,7 +1164,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         if (!TryGetRecentOppositeSourceTurn(sourceSpeaker, out var previous)) return false;
         // A speaker turn duplicates a microphone turn only if that one was echo.
         if (sourceSpeaker == SpeakerLabel.Interviewer && !previous.CouldBeBleed) return false;
-        if (sourceSpeaker == SpeakerLabel.Candidate && SpeakerAttributionPolicy.IsDistinctReply(text, previous.Text)) return false;
+        if (sourceSpeaker == SpeakerLabel.Candidate && (userSpokeInIt || SpeakerAttributionPolicy.IsDistinctReply(text, previous.Text))) return false;
 
         bool isEnglish = WhisperService.GetCurrentLanguageCode() == "en";
         double threshold = isEnglish ? 0.65 : 0.92;

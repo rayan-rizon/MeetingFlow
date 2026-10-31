@@ -219,6 +219,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnPartialTranscription += HandlePartialTranscription;
         ConversationContextManager.Shared.TurnContinued += HandleTurnContinued;
         ConversationContextManager.Shared.TurnDropped += HandleTurnDropped;
+        ConversationContextManager.Shared.TurnTextReplaced += HandleTurnTextReplaced;
         EventBus.Shared.OnTranscriptionState += HandleTranscriptionState;
         EventBus.Shared.OnResponseStreamText += HandleResponseStreamText;
         EventBus.Shared.OnResponseComplete += HandleResponseComplete;
@@ -2280,6 +2281,12 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     /// event and the transcription arrives first, no bubble stays for them.</summary>
     private readonly HashSet<Guid> _droppedTurns = new();
 
+    /// <summary>The speaker's echo was cut from the user's committed line: show what is left.</summary>
+    private void HandleTurnTextReplaced(Guid turnId, string text)
+    {
+        if (TranscriptItems.FirstOrDefault(x => x.TurnId == turnId) is { } item) item.Text = text;
+    }
+
     private void HandleTurnDropped(Guid turnId)
     {
         _droppedTurns.Add(turnId);
@@ -2878,6 +2885,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnPartialTranscription -= HandlePartialTranscription;
         ConversationContextManager.Shared.TurnContinued -= HandleTurnContinued;
         ConversationContextManager.Shared.TurnDropped -= HandleTurnDropped;
+        ConversationContextManager.Shared.TurnTextReplaced -= HandleTurnTextReplaced;
         EventBus.Shared.OnTranscriptionState -= HandleTranscriptionState;
         EventBus.Shared.OnResponseStreamText -= HandleResponseStreamText;
         EventBus.Shared.OnResponseComplete -= HandleResponseComplete;
