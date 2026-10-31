@@ -38,7 +38,7 @@ final class OverlayComposerTests: XCTestCase {
     }
 
     func testScreenshotQuestionsAskForASayableAnswer() {
-        XCTAssertTrue(ResponseManager.screenshotInstruction.contains("Use only what the image shows"))
+        XCTAssertTrue(ResponsePrompts.screenshotInstruction.contains("Use only what the image shows"))
     }
 
     func testMeetingShortcutsDoNotCollide() {
