@@ -101,10 +101,20 @@ final class LanguageHandlingTests: XCTestCase {
 
     // MARK: - Answer language rule
 
+    @MainActor
     func testSystemRuleDefaultsToTheOutputLanguageAndDefersToTheTurnsLanguageLine() {
-        let rule = ConversationContextManager.languageRule(outputLanguage: "de")
-        XCTAssertTrue(rule.hasPrefix("Respond in German"), rule)
-        XCTAssertTrue(rule.contains("LANGUAGE line"), rule)
+        let profiles = ProfileManager.shared
+        let original = profiles.activeProfile
+        defer {
+            profiles.saveProfile(original)
+            ConversationContextManager.shared.invalidateSystemPromptCache()
+        }
+        var german = original
+        german.interviewLanguage = "de"
+        profiles.saveProfile(german)
+
+        let system = ConversationContextManager.shared.buildSystemInstruction()
+        XCTAssertTrue(system.contains("Respond in German. A LANGUAGE line on the latest question"), system)
     }
 
     func testEachQuestionNamesItsOwnLanguage() {

@@ -214,8 +214,7 @@ public static class ResponseQualityValidator
     /// The pure heuristics are delegated to the shared Rust core
     /// (<c>ValidateResponseQuality</c>, byte-exact). Language detection stays
     /// shared offline detection and its result is handed to the
-    /// core. Mirrors macOS e04d11f7. The native checks are retained as
-    /// <see cref="ValidateNative"/> for WinUIParityTests / fallback.
+    /// core. Mirrors macOS e04d11f7.
     /// </summary>
     public static ResponseQualityScore Validate(
         string responseText,
@@ -250,47 +249,6 @@ public static class ResponseQualityValidator
             LanguageMismatchPenalty = score.languageMismatchPenalty,
             CoherencePenalty        = score.coherencePenalty,
             TruncationPenalty       = score.truncationPenalty,
-        };
-    }
-
-    /// <summary>
-    /// Native (pre-Rust) validation. Retained for WinUIParityTests comparison and
-    /// as a fallback if the core is unavailable.
-    /// </summary>
-    private static ResponseQualityScore ValidateNative(
-        string responseText,
-        string question,
-        AdaptiveResponsePolicy policy,
-        string? expectedLanguage = null,
-        float baseConfidence = 0.85f)
-    {
-        var trimmed = responseText.Trim();
-        var words = trimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        int wordCount = words.Length;
-
-        bool isRolePlay = AdaptiveResponsePolicy.IsRolePlay(question);
-
-        float lengthPenalty      = CheckLengthAdherence(wordCount, policy);
-        float fillerPenalty      = CheckFillerOpening(trimmed);
-        float blocklistPenalty   = CheckVerbatimBlocklist(trimmed);
-        float dupSentPenalty     = CheckDuplicateSentences(trimmed);
-        float placeholderPenalty = CheckPlaceholders(trimmed);
-        float echoPenalty        = CheckQuestionEcho(trimmed, question);
-        float substancePenalty   = CheckMinimumSubstance(wordCount, policy.Band, trimmed, isRolePlay);
-        float langPenalty        = CheckLanguageMismatch(trimmed, expectedLanguage);
-        float truncationPenalty  = CheckTruncationArtifact(trimmed, policy, isRolePlay);
-
-        return new ResponseQualityScore
-        {
-            BaseConfidence          = baseConfidence,
-            LengthAdherencePenalty  = lengthPenalty,
-            FillerPenalty           = fillerPenalty + blocklistPenalty + dupSentPenalty,
-            PlaceholderPenalty      = placeholderPenalty,
-            QuestionEchoPenalty     = echoPenalty,
-            SubstancePenalty        = substancePenalty,
-            LanguageMismatchPenalty = langPenalty,
-            CoherencePenalty        = 0f,
-            TruncationPenalty       = truncationPenalty,
         };
     }
 
@@ -331,129 +289,12 @@ public static class ResponseQualityValidator
         return text;
     }
 
-    // ── Individual checks ─────────────────────────────────────────────────
-
-    private static float CheckLengthAdherence(int wordCount, AdaptiveResponsePolicy policy)
-    {
-        if (wordCount < policy.MinWords)
-        {
-            double ratio = (double)wordCount / Math.Max(1, policy.MinWords);
-            if (ratio < 0.35) return 0.45f;
-            if (ratio < 0.60) return 0.30f;
-            return 0.15f;
-        }
-        if (wordCount > policy.MaxWords)
-        {
-            double ratio = (double)wordCount / Math.Max(1, policy.MaxWords);
-            if (ratio > 1.6) return 0.20f;
-            return 0.08f;
-        }
-        return 0f;
-    }
-
-    private static float CheckVerbatimBlocklist(string text)
-    {
-        foreach (var verbatim in VerbatimBlocklist)
-        {
-            if (text.Contains(verbatim, StringComparison.OrdinalIgnoreCase))
-                return 0.25f; // High enough to trigger RequiresReplacement
-        }
-        return 0f;
-    }
-
-    private static float CheckDuplicateSentences(string text)
-    {
-        var sentences = text.Split(new[] { '.', '?', '!' }, StringSplitOptions.RemoveEmptyEntries);
-        var seen = new HashSet<string>();
-        foreach (var raw in sentences)
-        {
-            string normalized = new string(raw.ToLowerInvariant()
-                .Where(char.IsLetterOrDigit).ToArray());
-            if (normalized.Length < 25) continue; // ~5 words minimum
-            if (!seen.Add(normalized))
-                return 0.30f; // Major penalty for duplicated sentence
-        }
-        return 0f;
-    }
-
-    private static float CheckFillerOpening(string text)
-    {
-        var lowered = text.ToLowerInvariant();
-        foreach (var filler in FillerPhrases)
-        {
-            if (lowered.StartsWith(filler.ToLowerInvariant()))
-                return 0.15f;
-        }
-        return 0f;
-    }
-
-    private static float CheckPlaceholders(string text)
-    {
-        const string pattern = @"\[(?:Company|Insert|Your|X|Role|Position|Team|Project|Name|Placeholder|Previous|Specific|mention).*?\]";
-        return Regex.IsMatch(text, pattern, RegexOptions.IgnoreCase) ? 0.25f : 0f;
-    }
-
-    private static float CheckQuestionEcho(string responseText, string question)
-    {
-        if (string.IsNullOrEmpty(question)) return 0f;
-
-        int dotIdx = responseText.IndexOf('.');
-        int qIdx   = responseText.IndexOf('?');
-        int endIdx = dotIdx >= 0 ? dotIdx : qIdx;
-        string firstSentence = endIdx >= 0
-            ? responseText[..(endIdx + 1)].ToLowerInvariant()
-            : responseText[..Math.Min(100, responseText.Length)].ToLowerInvariant();
-
-        var questionWords = question.ToLowerInvariant()
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var responseWords = firstSentence
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        if (questionWords.Count == 0) return 0f;
-        double overlap = (double)questionWords.Intersect(responseWords).Count() / questionWords.Count;
-        return overlap > 0.70 ? 0.10f : 0f;
-    }
-
-    private static float CheckMinimumSubstance(int wordCount, AdaptiveResponseBand band, string text, bool isRolePlay = false)
-    {
-        var trimmed = text.Trim();
-        bool isComplete = trimmed.EndsWith('.') || trimmed.EndsWith('!') || trimmed.EndsWith('?');
-
-        if (isRolePlay && wordCount >= 3 && isComplete)
-            return 0f;
-
-        return band switch
-        {
-            AdaptiveResponseBand.Standard or AdaptiveResponseBand.Expanded =>
-                wordCount < 5  ? 0.40f :
-                wordCount < 10 && !isComplete ? 0.30f : 0f,
-            AdaptiveResponseBand.Short => wordCount < 3 ? 0.20f : 0f,
-            _ => 0f // Micro: can be very short
-        };
-    }
-
-    private static float CheckLanguageMismatch(string responseText, string? expectedLanguage)
-    {
-        var detected = DetectDominantLanguageForMismatch(responseText, expectedLanguage);
-        return detected is not null && !string.Equals(detected, expectedLanguage, StringComparison.OrdinalIgnoreCase)
-            ? 0.20f : 0f;
-    }
-
-    private static float CheckTruncationArtifact(string text, AdaptiveResponsePolicy policy, bool isRolePlay = false)
-    {
-        int minWordsForSignal = Math.Max(4, Math.Min(24, policy.MinWords / 3));
-        return IsLikelyCutOffNative(text, minWordsForSignal, policy, isRolePlay) ? 0.45f : 0f;
-    }
 
     // ── Cut-off detection ─────────────────────────────────────────────────
 
     /// <summary>
     /// Public helper to reject incomplete outputs. Delegated to the shared Rust
     /// core (<c>QualityIsLikelyCutOff</c>, byte-exact). Mirrors macOS e04d11f7.
-    /// The native heuristic is retained as <see cref="IsLikelyCutOffNative"/> for
-    /// WinUIParityTests / fallback.
     /// </summary>
     public static bool IsLikelyCutOff(
         string responseText,
@@ -468,77 +309,6 @@ public static class ResponseQualityValidator
             isRolePlay,
             policy is not null);
     }
-
-    /// <summary>
-    /// Native (pre-Rust) cut-off heuristic. Retained for WinUIParityTests
-    /// comparison and as a fallback if the core is unavailable.
-    /// </summary>
-    private static bool IsLikelyCutOffNative(
-        string responseText,
-        int minimumWordsForSignal = 6,
-        AdaptiveResponsePolicy? policy = null,
-        bool isRolePlay = false)
-    {
-        var trimmed = responseText.Trim();
-        if (string.IsNullOrEmpty(trimmed)) return false;
-        if (trimmed.StartsWith("ERROR:")) return true;
-
-        var words = trimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (words.Length < minimumWordsForSignal) return false;
-
-        if (HasUnbalancedDelimiters(trimmed)) return true;
-
-        char lastChar = trimmed[^1];
-        var hardStop   = new HashSet<char> { '.', '!', '?', ')', ']', '}', '"', '\'' };
-        var suspicious = new HashSet<char> { ',', ':', ';', '-', '(', '[', '{', '`', '/', '\\' };
-
-        if (suspicious.Contains(lastChar)) return true;
-
-        // List detection — ≥2 list items → treat as complete
-        var lines = trimmed.Split('\n').Select(l => l.Trim()).ToList();
-        int listLineCount = lines.Count(l =>
-            l.StartsWith("- ") || l.StartsWith("* ") || Regex.IsMatch(l, @"^\d+\.\s"));
-
-        // Trailing connector word check
-        string trailingWord = words[^1].ToLowerInvariant().Trim('.', ',', '!', '?', ';', ':');
-        if (TrailingConnectorWords.Contains(trailingWord)) return true;
-
-        if (hardStop.Contains(lastChar)) return false;
-
-        bool hasSentenceEnding = trimmed.Contains('.') || trimmed.Contains('!') || trimmed.Contains('?');
-        if (listLineCount >= 2) return false;
-
-        // Trailing fragment after last sentence ender
-        int lastEnderIdx = trimmed.LastIndexOfAny(new[] { '.', '!', '?' });
-        if (lastEnderIdx >= 0)
-        {
-            var trailing = trimmed[(lastEnderIdx + 1)..].Trim();
-            int trailingCount = trailing.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
-            if (trailingCount >= 2) return true;
-        }
-
-        if (!hasSentenceEnding && words.Length >= minimumWordsForSignal + 8)
-            return true;
-
-        // Micro/short bands or role-play: allow missing punctuation for ≤12 words
-        if (policy is not null && (policy.IsBrief || isRolePlay) && words.Length <= 12)
-            return false;
-
-        return char.IsLetter(lastChar) && !hasSentenceEnding;
-    }
-
-    private static bool HasUnbalancedDelimiters(string text)
-    {
-        if (CountOccurrences("**", text) % 2 != 0) return true;
-        if (CountOccurrences("`", text) % 2 != 0) return true;
-        if (text.Count(c => c == '[') > text.Count(c => c == ']')) return true;
-        if (text.Count(c => c == '(') > text.Count(c => c == ')')) return true;
-        if (text.Count(c => c == '{') > text.Count(c => c == '}')) return true;
-        return false;
-    }
-
-    private static int CountOccurrences(string token, string text)
-        => string.IsNullOrEmpty(token) ? 0 : text.Split(token).Length - 1;
 
     // ── Mid-stream health check ───────────────────────────────────────────
 
@@ -555,9 +325,7 @@ public static class ResponseQualityValidator
     /// Lightweight checkpoint called during streaming to detect degenerate output
     /// early. Delegated to the shared Rust core (<c>QualityStreamCheckpoint</c>,
     /// byte-exact). The language pass uses the shared detector and its
-    /// result is handed to the core. Mirrors macOS e04d11f7. The native heuristic
-    /// is retained as <see cref="StreamCheckpointNative"/> for WinUIParityTests /
-    /// fallback.
+    /// result is handed to the core. Mirrors macOS e04d11f7.
     /// </summary>
     public static StreamHealth StreamCheckpoint(string partialText, string question, string? expectedLanguage = null)
     {
@@ -571,123 +339,16 @@ public static class ResponseQualityValidator
             detectedPartialLanguage));
     }
 
-    /// <summary>
-    /// Native (pre-Rust) mid-stream health checkpoint. Retained for
-    /// WinUIParityTests comparison and as a fallback if the core is unavailable.
-    /// </summary>
-    private static StreamHealth StreamCheckpointNative(string partialText, string question, string? expectedLanguage = null)
-    {
-        int length = partialText.Length;
-        if (length < 100) return StreamHealth.Healthy;
-
-        // Repetition detection: compare trailing character windows
-        const int windowSize = 50;
-        if (length >= 100)
-        {
-            string lastWindow = partialText[^Math.Min(windowSize, length)..];
-            string prevWindow = length >= windowSize * 2
-                ? partialText[(length - windowSize * 2)..(length - windowSize)]
-                : string.Empty;
-
-            if (prevWindow.Length > 0)
-            {
-                double similarity = JaccardCharSimilarity(prevWindow, lastWindow);
-                if (similarity > AppConfig.StreamRepetitionThreshold)
-                {
-                    if (length >= 150)
-                    {
-                        string thirdWindow = length >= windowSize * 3
-                            ? partialText[(length - windowSize * 3)..(length - windowSize * 2)]
-                            : string.Empty;
-                        if (thirdWindow.Length > 0 &&
-                            JaccardCharSimilarity(thirdWindow, lastWindow) > AppConfig.StreamRepetitionThreshold)
-                            return StreamHealth.Degenerate;
-                    }
-                    return StreamHealth.Warning;
-                }
-            }
-        }
-
-        // A response in any other supported language must not bypass the gate.
-        if (CheckLanguageMismatch(partialText[..Math.Min(300, partialText.Length)], expectedLanguage) > 0)
-            return StreamHealth.Degenerate;
-
-        // Off-topic detection (after 150+ chars)
-        if (length >= 150)
-        {
-            var questionWords = question.ToLowerInvariant()
-                .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                .Where(w => w.Length > 3)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-            if (questionWords.Count >= 3)
-            {
-                var responseLower = partialText.ToLowerInvariant();
-                int matchCount = questionWords.Count(w => responseLower.Contains(w));
-                if (matchCount == 0)
-                    return StreamHealth.Warning;
-            }
-        }
-
-        return StreamHealth.Healthy;
-    }
-
     // ── Session coherence ─────────────────────────────────────────────────
 
     /// <summary>
     /// Check if a new response is too similar to recent previous responses in the
     /// session. Delegated to the shared Rust core (<c>QualityCheckSessionCoherence</c>,
-    /// byte-exact). Mirrors macOS e04d11f7. The native heuristic is retained as
-    /// <see cref="CheckSessionCoherenceNative"/> for WinUIParityTests / fallback.
+    /// byte-exact). Mirrors macOS e04d11f7.
     /// </summary>
     public static float CheckSessionCoherence(string newResponse, IReadOnlyList<string> previousResponses)
     {
         return CoreMethods.QualityCheckSessionCoherence(newResponse, previousResponses.ToList());
-    }
-
-    /// <summary>
-    /// Native (pre-Rust) session-coherence heuristic. Retained for
-    /// WinUIParityTests comparison and as a fallback if the core is unavailable.
-    /// </summary>
-    private static float CheckSessionCoherenceNative(string newResponse, IReadOnlyList<string> previousResponses)
-    {
-        if (previousResponses.Count == 0) return 0f;
-
-        // Filter stop words — macOS parity
-        var stopWords = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            "the", "a", "an", "and", "or", "but", "in", "on", "at", "to", "for",
-            "of", "with", "it", "is", "i", "my", "was", "are", "be", "have",
-            "had", "do", "did", "that", "this", "we", "you", "they", "me",
-            "he", "she", "from", "by", "as", "not", "so", "if", "can"
-        };
-
-        var newWords = newResponse.ToLowerInvariant()
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Where(w => w.Length >= 4 && !stopWords.Contains(w))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        if (newWords.Count < 8) return 0f; // Too short to compare meaningfully
-
-        foreach (var previous in previousResponses)
-        {
-            var prevWords = previous.ToLowerInvariant()
-                .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                .Where(w => w.Length >= 4 && !stopWords.Contains(w))
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-            if (prevWords.Count < 8) continue;
-
-            int intersection = newWords.Intersect(prevWords).Count();
-            int union = newWords.Union(prevWords).Count();
-            if (union == 0) continue;
-
-            double similarity = (double)intersection / union;
-            // Only flag near-identical responses (82%+ overlap) — macOS parity
-            if (similarity > 0.82)
-                return 0.05f; // Soft signal only — model will naturally diversify
-        }
-        return 0f;
     }
 
     // ── Format compliance checks (for test evaluation) ────────────────────
@@ -734,18 +395,6 @@ public static class ResponseQualityValidator
         return MathF.Min(1f, (float)matchCount / keywords.Length);
     }
 
-    // ── Helpers ───────────────────────────────────────────────────────────
-
-    /// <summary>Jaccard character n-gram similarity for repetition detection.</summary>
-    private static double JaccardCharSimilarity(string a, string b)
-    {
-        var aChars = new HashSet<char>(a.ToLowerInvariant());
-        var bChars = new HashSet<char>(b.ToLowerInvariant());
-        if (aChars.Count == 0 && bChars.Count == 0) return 0;
-        int intersection = aChars.Intersect(bChars).Count();
-        int union = aChars.Union(bChars).Count();
-        return union == 0 ? 0 : (double)intersection / union;
-    }
 
     // ── Constants ─────────────────────────────────────────────────────────
 
@@ -773,22 +422,4 @@ public static class ResponseQualityValidator
         "So, great question",
     ];
 
-    private static readonly HashSet<string> TrailingConnectorWords = new(StringComparer.OrdinalIgnoreCase)
-    {
-        // Articles & conjunctions
-        "a", "an", "the", "and", "or", "but", "so", "because", "if", "when", "while",
-        // Prepositions
-        "with", "for", "from", "to", "of", "in", "on", "at", "by", "into", "onto",
-        "about", "through", "using", "via", "as", "that", "which", "who", "where", "than",
-        // Auxiliary verbs (cut-off mid-clause)
-        "had", "was", "were", "have", "has", "is", "are", "been", "being",
-        // Pronouns (cut-off mid-sentence start)
-        "i", "we", "my", "our", "they", "their", "its", "he", "she", "it",
-        // Adverbs commonly preceding cut content
-        "also", "then", "especially", "particularly", "specifically",
-        "just", "really", "very", "not", "even", "still", "already",
-        // Determiners
-        "this", "these", "those", "such", "each", "every", "both",
-        "either", "neither", "another", "other"
-    };
 }

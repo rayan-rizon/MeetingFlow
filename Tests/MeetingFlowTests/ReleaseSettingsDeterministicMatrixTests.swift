@@ -37,7 +37,12 @@ final class ReleaseSettingsDeterministicMatrixTests: XCTestCase {
                     XCTAssertTrue(system.contains(meetingType.displayName), "Missing meeting type: \(meetingType)")
                     XCTAssertTrue(system.contains(toneMarker(for: tone)), "Missing tone guidance: \(tone)")
                     XCTAssertTrue(system.contains(lengthMarker(for: length)), "Missing length guidance: \(length)")
-                    XCTAssertTrue(system.contains("Matrix Labs"))
+                    // The target company is interview material (the shared core and Windows
+                    // agree): a company left on the profile never reaches another mode.
+                    XCTAssertEqual(
+                        system.contains("Matrix Labs"), meetingType == .interview,
+                        "Company reached the wrong prompt: \(meetingType)"
+                    )
                     XCTAssertTrue(system.contains("exact launch metric is 35%"))
 
                     let turn = ConversationTurn(
