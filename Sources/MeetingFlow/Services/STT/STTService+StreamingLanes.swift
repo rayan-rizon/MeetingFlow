@@ -90,8 +90,6 @@ extension STTService {
     }
 
     func handleStreamingEvent(_ event: StreamingLaneEngine.Event, source: AudioSource, now: Date = Date()) {
-        let turn = turnAssembly(for: source)
-
         switch event {
         case .connected(let readiness):
             lastStreamedTurnAudioEnd[source] = nil
@@ -103,77 +101,97 @@ extension STTService {
             handleStreamingDisconnection(reason, source: source)
 
         case .turnStarted:
-            if source == .microphone { forcedStreamEnds[.microphone] = nil }
-            turn.previousTurnEndedAt = lastStreamedTurnEndAt[source]
-            // The local onset may precede the provider's StartOfTurn by several
-            // words. Preserve it so the opening words and duration match.
-            if source == .microphone, streamingPaceStartedAt == nil {
-                beginStreamingVoiceDelivery(now: now)
-            }
-            // Fresh turn, fresh loudness measurement — otherwise the peak from a
-            // previous turn decides this turn's speaker attribution.
-            turn.lastSegmentRMS = 0
-            if turn.startedAt == nil {
-                turn.startedAt = attribution.streamedTurnOnset(
-                    for: source,
-                    lastCommitAt: source == .microphone
-                        ? (lastStreamedWordsEndAt[source] ?? lastStreamedCommitAt[source])
-                        : lastStreamedCommitAt[source],
-                    at: Date()
-                )
-                if source == .microphone {
-                    markMicTurnEvidenceStart()
-                    turn.startedDuringSystemAudioActivity = isSystemAudioRecentlyActiveForAttribution
-                } else if let onset = turn.startedAt {
-                    attribution.claimSpeakerBursts(through: onset)
-                }
-            }
-            turn.finalState = .streaming
+            handleStreamingTurnStarted(source: source, now: now)
 
         case .draft(let text), .eagerEnd(let text):
-            if !text.isEmpty, !liveWordsLoggedSources.contains(source) {
-                liveWordsLoggedSources.insert(source)
-                AppLogger.stt.info("⏱ first live words (\(source == .microphone ? "mic" : "system", privacy: .public))")
-            }
-            // Flux revises freely inside a turn, so this is the same kind of
-            // hypothesis the local draft lane produces — show it, do not commit it.
-            applyStreamingPartial(fullPartial: text, processedText: text, source: source, now: now)
-            if source == .microphone {
-                draftWatchdogs[.microphone, default: StreamedDraftWatchdog()].hear(text, at: now)
-                armStaleDraftCheck()
-            }
+            handleStreamingDraft(text, source: source, now: now)
 
         case .turnResumed:
             // The speaker was not finished. Nothing was committed on the eager
             // signal, so there is nothing to undo — just keep the row live.
-            turn.finalState = .streaming
+            turnAssembly(for: source).finalState = .streaming
 
         case .turnEnded(let text, let confidence, let speakerID, let audioWindow):
-            if source == .microphone {
-                draftWatchdogs[.microphone]?.clear()
-                staleDraftTask?.cancel()
-                if let forced = forcedStreamEnds.removeValue(forKey: .microphone),
-                   now.timeIntervalSince(forced.at) < Self.forcedEndDuplicateWindow,
-                   Self.textSimilarity(.init(lhs: forced.text, rhs: text)) >= 0.8 {
-                    AppLogger.stt.info("⏱ Provider ended a turn already committed from its last hypothesis — ignored")
-                    break
-                }
-            }
-            let end = StreamingTurnEnd(text: text, confidence: confidence, speakerID: speakerID, audioWindow: audioWindow)
-            // After a lane outage the start of this sentence may still be on
-            // the batch engine. Ending the turn first put the sentence's end
-            // ahead of its middle, so wait for those to land.
-            let earlier = batchTranscriptionsInFlight(for: source)
-            guard !earlier.isEmpty else {
-                finishStreamingTurn(end, source: source, now: now)
-                break
-            }
-            AppLogger.stt.info("⏳ provider end-of-turn waits for \(earlier.count, privacy: .public) batch transcription(s) on this lane")
-            Task { @MainActor [weak self] in
-                for task in earlier { await task.value }
-                self?.finishStreamingTurn(end, source: source, now: now)
-            }
+            handleStreamingTurnEnded(
+                StreamingTurnEnd(text: text, confidence: confidence, speakerID: speakerID, audioWindow: audioWindow),
+                source: source, now: now)
         }
+    }
+
+    private func handleStreamingTurnStarted(source: AudioSource, now: Date) {
+        let turn = turnAssembly(for: source)
+        if source == .microphone { forcedStreamEnds[.microphone] = nil }
+        turn.previousTurnEndedAt = lastStreamedTurnEndAt[source]
+        // The local onset may precede the provider's StartOfTurn by several
+        // words. Preserve it so the opening words and duration match.
+        if source == .microphone, streamingPaceStartedAt == nil {
+            beginStreamingVoiceDelivery(now: now)
+        }
+        // Fresh turn, fresh loudness measurement — otherwise the peak from a
+        // previous turn decides this turn's speaker attribution.
+        turn.lastSegmentRMS = 0
+        if turn.startedAt == nil { markStreamedTurnOnset(turn, source: source) }
+        turn.finalState = .streaming
+    }
+
+    private func markStreamedTurnOnset(_ turn: TurnAssembly, source: AudioSource) {
+        turn.startedAt = attribution.streamedTurnOnset(
+            for: source,
+            lastCommitAt: source == .microphone
+                ? (lastStreamedWordsEndAt[source] ?? lastStreamedCommitAt[source])
+                : lastStreamedCommitAt[source],
+            at: Date()
+        )
+        if source == .microphone {
+            markMicTurnEvidenceStart()
+            turn.startedDuringSystemAudioActivity = isSystemAudioRecentlyActiveForAttribution
+        } else if let onset = turn.startedAt {
+            attribution.claimSpeakerBursts(through: onset)
+        }
+    }
+
+    private func handleStreamingDraft(_ text: String, source: AudioSource, now: Date) {
+        if !text.isEmpty, !liveWordsLoggedSources.contains(source) {
+            liveWordsLoggedSources.insert(source)
+            AppLogger.stt.info("⏱ first live words (\(source == .microphone ? "mic" : "system", privacy: .public))")
+        }
+        // Flux revises freely inside a turn, so this is the same kind of
+        // hypothesis the local draft lane produces — show it, do not commit it.
+        applyStreamingPartial(fullPartial: text, processedText: text, source: source, now: now)
+        if source == .microphone {
+            draftWatchdogs[.microphone, default: StreamedDraftWatchdog()].hear(text, at: now)
+            armStaleDraftCheck()
+        }
+    }
+
+    private func handleStreamingTurnEnded(_ end: StreamingTurnEnd, source: AudioSource, now: Date) {
+        if source == .microphone {
+            draftWatchdogs[.microphone]?.clear()
+            staleDraftTask?.cancel()
+            if endsATurnAlreadyCommittedFromItsDraft(end, now: now) { return }
+        }
+        // After a lane outage the start of this sentence may still be on
+        // the batch engine. Ending the turn first put the sentence's end
+        // ahead of its middle, so wait for those to land.
+        let earlier = batchTranscriptionsInFlight(for: source)
+        guard !earlier.isEmpty else {
+            finishStreamingTurn(end, source: source, now: now)
+            return
+        }
+        AppLogger.stt.info("⏳ provider end-of-turn waits for \(earlier.count, privacy: .public) batch transcription(s) on this lane")
+        Task { @MainActor [weak self] in
+            for task in earlier { await task.value }
+            self?.finishStreamingTurn(end, source: source, now: now)
+        }
+    }
+
+    /// The provider is ending a turn the microphone already committed from its last hypothesis.
+    private func endsATurnAlreadyCommittedFromItsDraft(_ end: StreamingTurnEnd, now: Date) -> Bool {
+        guard let forced = forcedStreamEnds.removeValue(forKey: .microphone),
+              now.timeIntervalSince(forced.at) < Self.forcedEndDuplicateWindow,
+              Self.textSimilarity(.init(lhs: forced.text, rhs: end.text)) >= 0.8 else { return false }
+        AppLogger.stt.info("⏱ Provider ended a turn already committed from its last hypothesis — ignored")
+        return true
     }
 
     func handleStreamingConnection(_ readiness: StreamingLaneEngine.Event.ConnectionReadiness, source: AudioSource) {
@@ -185,23 +203,33 @@ extension STTService {
         handleStreamingFallbackNotice()
         laneSuspension.startAudit()
         Task { await SubscriptionService.shared.refresh() }
-        if activeStreamingKind == .nova3 {
-            // Nova owns the live row once the relay is ready. An Apple
-            // fallback session may have been opened during admission, so
-            // close it before its callback can overwrite Nova's interim.
-            for connectedSource in lanes.required {
-                endLocalDraftSession(source: connectedSource)
-                setPartialTranscript("", for: connectedSource)
-            }
-            refreshLocalDraftLaneAvailability()
+        if activeStreamingKind == .nova3 { closeLocalDraftsForNova() }
+        finishBatchSegmentsOnConnectedLanes()
+        if lanes.required.contains(.microphone) { resetVoiceAnalysis() }
+        let readySource = readiness == .relay ? "relay" : "provider"
+        AppLogger.stt.info("⚡ \(self.activeStreamingKind.logName, privacy: .public) socket live via \(readySource, privacy: .public) — streaming turns")
+        streamingReconnectAttempts = 0
+        if warningMessage == Self.streamingUnavailableWarning
+            || warningMessage == Self.offlineWarning { warningMessage = nil }
+    }
+
+    /// Nova owns the live row once the relay is ready. An Apple fallback session may have been
+    /// opened during admission, so close it before its callback can overwrite Nova's interim.
+    private func closeLocalDraftsForNova() {
+        for connectedSource in lanes.required {
+            endLocalDraftSession(source: connectedSource)
+            setPartialTranscript("", for: connectedSource)
         }
-        // Chunks captured on the batch engine before this lane set started
-        // connecting (a reconnect after a drop) never reached a socket. They
-        // used to be discarded here, along with the batch final already
-        // transcribing them — after a dropped lane that was everything said
-        // during the reconnect, measured at 4.7s. Finish the segment on the
-        // batch engine instead and let finals in flight land. Only the lanes
-        // that now stream: in Smart Saver the microphone stays on Whisper.
+        refreshLocalDraftLaneAvailability()
+    }
+
+    /// Chunks captured on the batch engine before this lane set started connecting (a reconnect
+    /// after a drop) never reached a socket. They used to be discarded here, along with the
+    /// batch final already transcribing them — after a dropped lane that was everything said
+    /// during the reconnect, measured at 4.7s. Finish the segment on the batch engine instead
+    /// and let finals in flight land. Only the lanes that now stream: in Smart Saver the
+    /// microphone stays on Whisper.
+    private func finishBatchSegmentsOnConnectedLanes() {
         for streamingSource in lanes.required {
             let pipeline = streamingSource == .microphone ? micPipeline : systemPipeline
             if !pipeline.speechFrames.isEmpty {
@@ -209,12 +237,6 @@ extension STTService {
             }
             pipeline.flushSpeechKeepingFinals()
         }
-        if lanes.required.contains(.microphone) { resetVoiceAnalysis() }
-        let readySource = readiness == .relay ? "relay" : "provider"
-        AppLogger.stt.info("⚡ \(self.activeStreamingKind.logName, privacy: .public) socket live via \(readySource, privacy: .public) — streaming turns")
-        streamingReconnectAttempts = 0
-        if warningMessage == Self.streamingUnavailableWarning
-            || warningMessage == Self.offlineWarning { warningMessage = nil }
     }
 
     func handleStreamingDisconnection(_ reason: String, source: AudioSource) {
@@ -367,23 +389,7 @@ extension STTService {
 
     func finishStreamingTurn(_ result: StreamingTurnEnd, source: AudioSource, now: Date) {
         let turn = turnAssembly(for: source)
-        // Diarization labels other people. With the meeting's audio captured, the
-        // microphone lane is the candidate themself: a provider "speaker 1" there
-        // is their own voice, not a stranger, and must stay "You".
-        turn.speakerIdentityID = (source == .systemAudio || !isSystemAudioServiceRunning) ? result.speakerID : nil
-        if let window = result.audioWindow {
-            turn.providerPauseBefore = lastStreamedTurnAudioEnd[source].map { max(0, window.lowerBound - $0) }
-            lastStreamedTurnAudioEnd[source] = window.upperBound
-            restrainStreamedOnset(of: turn, source: source, window: window, endedAt: now)
-        }
-        // This lane's turn ended now, whatever becomes of it. A turn dropped as
-        // the speaker's echo never reached `finishCommittedTurn`, so the reply
-        // after it was stamped with the echo's burst, or with a burst that began
-        // when the meeting did, and filed above the question it answered.
-        // The microphone is clamped by when its words ended (above) when its
-        // lane reports them; arrival time is all there is otherwise.
-        if source == .systemAudio || lastStreamedWordsEndAt[source] == nil { lastStreamedCommitAt[source] = now }
-        lastStreamedTurnEndAt[source] = now
+        stampStreamedTurnEnd(result, source: source, turn: turn, now: now)
         let pipeline = source == .microphone ? micPipeline : systemPipeline
         defer {
             if source == .microphone { resetVoiceAnalysis() }
@@ -391,28 +397,7 @@ extension STTService {
         liveWordsLoggedSources.remove(source)
         let window = result.audioWindow.map { String(format: " words %.2f–%.2fs", $0.lowerBound, $0.upperBound) } ?? ""
         AppLogger.stt.info("⏱ provider end-of-turn (\(source == .microphone ? "mic" : "system", privacy: .public))\(window, privacy: .public)")
-        let streamingEngine: TranscriptionEngine
-        switch activeStreamingKind {
-        case .nova3: streamingEngine = .nova3
-        case .soniox: streamingEngine = .soniox
-        case .flux: streamingEngine = .deepgramFlux
-        }
-        let envelope = TranscriptionEnvelope(
-            result: TranscriptionResult(
-                text: result.text,
-                confidence: result.confidence,
-                // The live engines report no language. Stamping the
-                // configured one made a question asked in another language
-                // arrive at the AI (and its answer-language checks) as the
-                // wrong language, so identify it from the text itself.
-                detectedLanguage: SpokenLanguageDetector.detect(
-                    result.text,
-                    fallback: WhisperModelResolver.currentLanguageCode()
-                ),
-                isFinal: true
-            ),
-            engine: streamingEngine
-        )
+        let envelope = streamedFinalEnvelope(for: result)
         guard let processed = processedTranscriptionText(from: envelope) else { return }
         // The batch path gates every result on the meeting's language; a live
         // lane's final used to skip that. The user's own voice is in the language
@@ -432,6 +417,11 @@ extension STTService {
         pipeline.isSpeechDetected = false
         if source == .microphone { isSpeechDetected = false }
 
+        commitStreamedFinal(processed: processed, envelope: envelope, source: source, now: now)
+    }
+
+    private func commitStreamedFinal(processed: String, envelope: TranscriptionEnvelope, source: AudioSource, now: Date) {
+        let turn = turnAssembly(for: source)
         // Reuse the batch engines' final-transcription path rather than a
         // parallel copy of it. The first version of this handler inlined a
         // simplified version and, in doing so, skipped speaker relabelling
@@ -477,6 +467,52 @@ extension STTService {
         // `EndOfTurn` is definitive, so no heuristic is needed. This runs
         // before any later event, so it cannot erase the next turn's text.
         setPartialTranscript("", for: source)
+    }
+
+    /// Who spoke and when the lane's turn ended, recorded whatever becomes of the turn.
+    private func stampStreamedTurnEnd(_ result: StreamingTurnEnd, source: AudioSource, turn: TurnAssembly, now: Date) {
+        // Diarization labels other people. With the meeting's audio captured, the
+        // microphone lane is the candidate themself: a provider "speaker 1" there
+        // is their own voice, not a stranger, and must stay "You".
+        turn.speakerIdentityID = (source == .systemAudio || !isSystemAudioServiceRunning) ? result.speakerID : nil
+        if let window = result.audioWindow {
+            turn.providerPauseBefore = lastStreamedTurnAudioEnd[source].map { max(0, window.lowerBound - $0) }
+            lastStreamedTurnAudioEnd[source] = window.upperBound
+            restrainStreamedOnset(of: turn, source: source, window: window, endedAt: now)
+        }
+        // This lane's turn ended now, whatever becomes of it. A turn dropped as
+        // the speaker's echo never reached `finishCommittedTurn`, so the reply
+        // after it was stamped with the echo's burst, or with a burst that began
+        // when the meeting did, and filed above the question it answered.
+        // The microphone is clamped by when its words ended (above) when its
+        // lane reports them; arrival time is all there is otherwise.
+        if source == .systemAudio || lastStreamedWordsEndAt[source] == nil { lastStreamedCommitAt[source] = now }
+        lastStreamedTurnEndAt[source] = now
+    }
+
+    private func streamedFinalEnvelope(for result: StreamingTurnEnd) -> TranscriptionEnvelope {
+        let engine: TranscriptionEngine
+        switch activeStreamingKind {
+        case .nova3: engine = .nova3
+        case .soniox: engine = .soniox
+        case .flux: engine = .deepgramFlux
+        }
+        return TranscriptionEnvelope(
+            result: TranscriptionResult(
+                text: result.text,
+                confidence: result.confidence,
+                // The live engines report no language. Stamping the
+                // configured one made a question asked in another language
+                // arrive at the AI (and its answer-language checks) as the
+                // wrong language, so identify it from the text itself.
+                detectedLanguage: SpokenLanguageDetector.detect(
+                    result.text,
+                    fallback: WhisperModelResolver.currentLanguageCode()
+                ),
+                isFinal: true
+            ),
+            engine: engine
+        )
     }
 
     /// Close the microphone's streaming lane because the user muted themselves

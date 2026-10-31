@@ -43,83 +43,28 @@ extension STTService {
     ) {
         let pipeline = source == .microphone ? micPipeline : systemPipeline
         let turn = turnAssembly(for: source)
-        let decision = TurnCommitPolicy.decide(
-            TurnCommitFacts(
-                // Finals are chained, so what is still running or being said after
-                // an echo comes after it and belongs to the next turn.
-                isSpeechActive: pipeline.isSpeechEffectivelyActive && !closedEarly,
-                // Recovered speech counts: it is the start of this turn, and
-                // committing without it filed the sentence's end ahead of it.
-                pendingFinalCount: closedEarly ? 0 : batchTranscriptionsInFlight(for: source).count,
-                hasConfirmedText: turn.hasConfirmedText
-            ),
-            // Attribution is only a question for a microphone line, and gathering it stamps
-            // the start of the wait, so it is asked for only once the turn can be committed.
-            attribution: { [self] in
-                guard source == .microphone, allowAttributionDeferral else { return nil }
-                let startedAt = candidateAttributionDeferralStartedAt ?? Date()
-                candidateAttributionDeferralStartedAt = startedAt
-                return CandidateAttributionDeferralContext(
-                    systemAudioEnabled: isSystemAudioServiceRunning,
-                    hasSpeakerOverride: turn.speakerOverride != nil,
-                    micClearlyDominant: Self.isMicClearlyDominantForAttribution(.init(
-                        micLevel: turn.lastSegmentRMS,
-                        systemAudioLevel: max(systemTurn.lastSegmentRMS, liveSystemAudioLevel)
-                    )),
-                    systemSpeechActive: systemPipeline.isSpeechDetected || isSpeakerSpeechActive,
-                    systemFinalPending: !systemPipeline.finalProcessingTasks.isEmpty,
-                    systemTranscribing: isSystemTranscribing || isSystemCloudTranscribing,
-                    recentSystemActivity: isSystemAudioRecentlyActiveForAttribution,
-                    elapsed: Date().timeIntervalSince(startedAt),
-                    startedDuringSystemAudioActivity: turn.startedDuringSystemAudioActivity,
-                    textDistinctFromSpeaker: !micTurnCouldBeSpeakerBleed || micTextIsDistinctFromSpeaker(),
-                    systemSpeechOverlapsTurn: attribution.speakerBurstOverlapsMicSpeech(at: Date()),
-                    hasCurrentSpeakerText: !(speakerPartialTranscript + confirmedSpeakerTranscript)
-                        .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                    echoAwaitsSpeakerText: attribution.echoAwaitsSpeakerText(turnStartedAt: turn.startedAt)
-                )
-            }
+        let facts = TurnCommitFacts(
+            // Finals are chained, so what is still running or being said after
+            // an echo comes after it and belongs to the next turn.
+            isSpeechActive: pipeline.isSpeechEffectivelyActive && !closedEarly,
+            // Recovered speech counts: it is the start of this turn, and
+            // committing without it filed the sentence's end ahead of it.
+            pendingFinalCount: closedEarly ? 0 : batchTranscriptionsInFlight(for: source).count,
+            hasConfirmedText: turn.hasConfirmedText
         )
+        // Attribution is only a question for a microphone line, and gathering it stamps the
+        // start of the wait, so it is asked for only once the turn can be committed.
+        let decision = TurnCommitPolicy.decide(facts, attribution: { [self] in
+            attributionContextIfNeeded(source: source, allowed: allowAttributionDeferral, turn: turn)
+        })
 
         switch decision {
         case .waitForSpeechToSettle:
             markCommitDeferred(for: source)
-            return
-
         case .discardEmptySegment:
-            if source == .microphone {
-                candidateAttributionDeferralStartedAt = nil
-                isCandidateAttributionPending = false
-            }
-            turn.commitDeferredUntilFinalsComplete = false
-            resetTurnTiming(turn)
-            // The live row may still show a hypothesis whose final was rejected
-            // (a one-word "Friday." under Whisper's short-segment floor). Only
-            // the deferred-commit path cleared it, so when the final landed
-            // before this commit fired, the word stayed on screen under
-            // LISTENING until the next sentence (live test, 2026-10-29).
-            if Self.shouldClearStaleLiveText(
-                liveText: partialTranscript(for: source),
-                currentHypothesis: pipeline.lastPartialText,
-                isSpeechActive: pipeline.isSpeechEffectivelyActive,
-                transcriptionsInFlight: batchTranscriptionsInFlight(for: source).count
-            ) {
-                AppLogger.stt.info("🧹 \(source == .microphone ? "Mic" : "Speaker", privacy: .public): live line had no usable final — cleared")
-                setPartialTranscript("", for: source)
-                reconcileCandidateLiveTranscriptSuppression()
-            }
-            return
-
+            discardEmptySegment(source: source, turn: turn, pipeline: pipeline)
         case .holdForSpeakerWords:
-            isCandidateAttributionPending = true
-            reconcileCandidateLiveTranscriptSuppression()
-            AppLogger.stt.debug("⏳ Mic attribution held for system-audio reconciliation")
-            scheduleTurnCommit(
-                source: .microphone,
-                delayOverride: AppConfig.speakerAttributionPollInterval
-            )
-            return
-
+            holdForSpeakerWords()
         case .commit(let asSpeaker):
             // When the wait ends, mic words the speaker never said stay the
             // candidate's. Words that match the speaker fall back to the
@@ -129,47 +74,118 @@ extension STTService {
                 turn.speakerOverride = .interviewer
                 AppLogger.stt.info("🔄 Mic attribution timeout resolved as INTERVIEWER")
             }
+            commitTurn(source: source, turn: turn)
         }
-        if source == .microphone {
-            candidateAttributionDeferralStartedAt = nil
-            isCandidateAttributionPending = false
-        }
+    }
 
+    private func attributionContextIfNeeded(source: AudioSource, allowed: Bool, turn: TurnAssembly) -> CandidateAttributionDeferralContext? {
+        source == .microphone && allowed ? candidateAttributionContext(for: turn) : nil
+    }
+
+    /// Everything the attribution wait needs to know about the microphone line and the speaker
+    /// lane. Stamps the start of the wait the first time it is asked.
+    private func candidateAttributionContext(for turn: TurnAssembly) -> CandidateAttributionDeferralContext {
+        let startedAt = candidateAttributionDeferralStartedAt ?? Date()
+        candidateAttributionDeferralStartedAt = startedAt
+        return CandidateAttributionDeferralContext(
+            systemAudioEnabled: isSystemAudioServiceRunning,
+            hasSpeakerOverride: turn.speakerOverride != nil,
+            micClearlyDominant: Self.isMicClearlyDominantForAttribution(.init(
+                micLevel: turn.lastSegmentRMS,
+                systemAudioLevel: max(systemTurn.lastSegmentRMS, liveSystemAudioLevel)
+            )),
+            systemSpeechActive: systemPipeline.isSpeechDetected || isSpeakerSpeechActive,
+            systemFinalPending: !systemPipeline.finalProcessingTasks.isEmpty,
+            systemTranscribing: isSystemTranscribing || isSystemCloudTranscribing,
+            recentSystemActivity: isSystemAudioRecentlyActiveForAttribution,
+            elapsed: Date().timeIntervalSince(startedAt),
+            startedDuringSystemAudioActivity: turn.startedDuringSystemAudioActivity,
+            textDistinctFromSpeaker: !micTurnCouldBeSpeakerBleed || micTextIsDistinctFromSpeaker(),
+            systemSpeechOverlapsTurn: attribution.speakerBurstOverlapsMicSpeech(at: Date()),
+            hasCurrentSpeakerText: !(speakerPartialTranscript + confirmedSpeakerTranscript)
+                .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            echoAwaitsSpeakerText: attribution.echoAwaitsSpeakerText(turnStartedAt: turn.startedAt)
+        )
+    }
+
+    /// The recognizer heard nothing worth a turn: close the segment without a bubble.
+    private func discardEmptySegment(source: AudioSource, turn: TurnAssembly, pipeline: STTPipelineState) {
+        endAttributionWait(for: source)
         turn.commitDeferredUntilFinalsComplete = false
-        var text = drainConfirmedTranscript(for: source)
-        // The speaker's words can land only now, after the hold, on a lane that
-        // was slow to open. Their sentences go and the user's stay: suppressing
-        // the line whole lost the reply said over them.
-        if source == .microphone, isSystemAudioServiceRunning,
-           micTurnCouldBeSpeakerBleed || turn.holdsPossibleEcho,
-           case let speakerTexts = liveSystemTranscriptCandidates(),
-           let ownWords = Self.textWithoutSpeakerBleed(text, speakerTexts: speakerTexts) {
-            // Cut only now, after the hold, so the turn still starts where the
-            // echo did. Live lanes carry no segment times to correct it with.
-            if turn.lastSegmentAudioEnd == nil, Self.speakerBleedOpensLine(text, speakerTexts: speakerTexts) {
-                startMicTurnAfterEcho(turn)
-            }
-            text = ownWords
-            turn.speakerOverride = nil
-        }
+        resetTurnTiming(turn)
+        // The live row may still show a hypothesis whose final was rejected
+        // (a one-word "Friday." under Whisper's short-segment floor). Only
+        // the deferred-commit path cleared it, so when the final landed
+        // before this commit fired, the word stayed on screen under
+        // LISTENING until the next sentence (live test, 2026-10-29).
+        guard Self.shouldClearStaleLiveText(
+            liveText: partialTranscript(for: source),
+            currentHypothesis: pipeline.lastPartialText,
+            isSpeechActive: pipeline.isSpeechEffectivelyActive,
+            transcriptionsInFlight: batchTranscriptionsInFlight(for: source).count
+        ) else { return }
+        AppLogger.stt.info("🧹 \(source == .microphone ? "Mic" : "Speaker", privacy: .public): live line had no usable final — cleared")
+        setPartialTranscript("", for: source)
+        reconcileCandidateLiveTranscriptSuppression()
+    }
+
+    private func holdForSpeakerWords() {
+        isCandidateAttributionPending = true
+        reconcileCandidateLiveTranscriptSuppression()
+        AppLogger.stt.debug("⏳ Mic attribution held for system-audio reconciliation")
+        scheduleTurnCommit(source: .microphone, delayOverride: AppConfig.speakerAttributionPollInterval)
+    }
+
+    /// The wait for the speaker's words is over, one way or the other.
+    private func endAttributionWait(for source: AudioSource) {
+        guard source == .microphone else { return }
+        candidateAttributionDeferralStartedAt = nil
+        isCandidateAttributionPending = false
+    }
+
+    private func commitTurn(source: AudioSource, turn: TurnAssembly) {
+        endAttributionWait(for: source)
+        turn.commitDeferredUntilFinalsComplete = false
+        let text = textWithoutSpeakerBleedAfterHold(drainConfirmedTranscript(for: source), source: source, turn: turn)
         // A final already in flight when the user turned their voice off.
         guard !text.isEmpty, source == .systemAudio || isMicrophoneTranscriptionEnabled else {
             resetTurnTiming(turn)
             return
         }
-
         guard !suppressDuplicateMicTurnIfNeeded(text: text, source: source, turn: turn) else {
             resetTurnTiming(turn)
             return
         }
-
-        if source == .microphone, turn.lastSegmentAudioEnd == nil,
-           micTurnCouldBeSpeakerBleed || turn.holdsPossibleEcho || micTurnHeardSpeakerEcho {
+        if source == .microphone, turn.lastSegmentAudioEnd == nil, micTurnMayBeSpeakerEcho(turn) {
             alignMicTurnStartWithOwnVoice(turn)
         }
+        publishCommittedTurn(text: text, source: source, turn: turn)
+    }
+
+    /// The speaker's words can land only now, after the hold, on a lane that was slow to open.
+    /// Their sentences go and the user's stay: suppressing the line whole lost the reply said
+    /// over them.
+    private func textWithoutSpeakerBleedAfterHold(_ text: String, source: AudioSource, turn: TurnAssembly) -> String {
+        guard source == .microphone, isSystemAudioServiceRunning,
+              micTurnCouldBeSpeakerBleed || turn.holdsPossibleEcho else { return text }
+        let speakerTexts = liveSystemTranscriptCandidates()
+        guard let ownWords = Self.textWithoutSpeakerBleed(text, speakerTexts: speakerTexts) else { return text }
+        // Cut only now, after the hold, so the turn still starts where the echo did. Live
+        // lanes carry no segment times to correct it with.
+        if turn.lastSegmentAudioEnd == nil, Self.speakerBleedOpensLine(text, speakerTexts: speakerTexts) {
+            startMicTurnAfterEcho(turn)
+        }
+        turn.speakerOverride = nil
+        return ownWords
+    }
+
+    private func micTurnMayBeSpeakerEcho(_ turn: TurnAssembly) -> Bool {
+        micTurnCouldBeSpeakerBleed || turn.holdsPossibleEcho || micTurnHeardSpeakerEcho
+    }
+
+    private func publishCommittedTurn(text: String, source: AudioSource, turn: TurnAssembly) {
         let conversationTurn = buildConversationTurn(text: text, source: source, turn: turn)
-        if source == .microphone, isSystemAudioServiceRunning,
-           micTurnCouldBeSpeakerBleed || turn.holdsPossibleEcho || micTurnHeardSpeakerEcho {
+        if source == .microphone, isSystemAudioServiceRunning, micTurnMayBeSpeakerEcho(turn) {
             echoSuspectTurnIDs.insert(conversationTurn.id)
             if micTurnHasOwnVoice { echoSuspectsWithOwnVoice.insert(conversationTurn.id) }
         }

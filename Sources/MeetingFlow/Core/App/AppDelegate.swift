@@ -588,76 +588,39 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     #endif
 
     private func handleSubscriptionURL(_ url: URL) {
-        let path = url.path
-        if path.hasPrefix("/success") {
-            let isPack = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-                .queryItems?.contains { $0.name == "purchase" && $0.value == "pack" } == true
-            if isPack {
-                AppLogger.app.info("Credit pack purchased — refreshing credits...")
-                Task { await completeCreditPackPurchase() }
-            } else {
-                AppLogger.app.info("Subscription successful — syncing with Stripe...")
-                Task { await completeSubscriptionUpgrade() }
-            }
-            return
-        }
-
-        if path.hasPrefix("/cancel") {
+        switch CheckoutReturn.outcome(of: url) {
+        case .creditPackBought:
+            AppLogger.app.info("Credit pack purchased — refreshing credits...")
+            Task { await announceCreditPack() }
+        case .subscriptionStarted:
+            AppLogger.app.info("Subscription successful — syncing with Stripe...")
+            Task { await announceSubscriptionUpgrade() }
+        case .cancelled:
             AppLogger.app.info("Subscription checkout cancelled.")
             showSettings(tabIdentifier: SettingsView.SettingsTab.subscription.rawValue)
+        case .ignored:
+            break
         }
     }
 
-    private func completeSubscriptionUpgrade() async {
-        let previousPlan = SubscriptionService.shared.planId
-        try? await Task.sleep(for: .seconds(2))
-
-        let synced = await SubscriptionService.shared.syncSubscription()
-        if synced {
-            AppLogger.app.info("Subscription synced via edge function. New plan: \(SubscriptionService.shared.planId)")
-        } else {
-            await pollForSubscriptionUpgrade(previousPlan: previousPlan)
-        }
-
-        let newPlan = SubscriptionService.shared.planId
-        let planName = SubscriptionService.shared.currentPlan?.name ?? newPlan.capitalized
+    private func announceSubscriptionUpgrade() async {
+        let upgrade = await CheckoutCompletion(account: SubscriptionService.shared).completeSubscription()
         NotificationCenter.default.post(
             name: .subscriptionUpgraded,
             object: nil,
-            userInfo: ["planName": planName, "previousPlan": previousPlan]
+            userInfo: ["planName": upgrade.planName, "previousPlan": upgrade.previousPlan]
         )
         showSettings(tabIdentifier: SettingsView.SettingsTab.subscription.rawValue)
     }
 
-    /// A pack changes the balance, not the plan: poll until the webhook's grant
-    /// shows, then announce credits rather than an upgrade.
-    private func completeCreditPackPurchase() async {
-        let service = SubscriptionService.shared
-        let before = service.packCreditsAvailable
-        for delay in [1, 2, 3, 4, 5] {
-            try? await Task.sleep(for: .seconds(delay))
-            await service.refresh()
-            if service.packCreditsAvailable > before { break }
-        }
+    private func announceCreditPack() async {
+        let credits = await CheckoutCompletion(account: SubscriptionService.shared).completeCreditPack()
         NotificationCenter.default.post(
             name: .subscriptionUpgraded,
             object: nil,
-            userInfo: ["purchase": "pack", "credits": Int(max(0, service.packCreditsAvailable - before).rounded())]
+            userInfo: ["purchase": "pack", "credits": credits]
         )
         showSettings(tabIdentifier: SettingsView.SettingsTab.subscription.rawValue)
-    }
-
-    private func pollForSubscriptionUpgrade(previousPlan: String) async {
-        AppLogger.app.info("Sync-subscription returned false, polling DB...")
-        for (attempt, delay) in [2, 3, 4, 5].enumerated() {
-            try? await Task.sleep(for: .seconds(delay))
-            await SubscriptionService.shared.refresh()
-            let newPlan = SubscriptionService.shared.planId
-            guard newPlan == previousPlan || newPlan == "free" else {
-                AppLogger.app.info("Subscription updated to '\(newPlan)' on poll attempt \(attempt + 1)")
-                return
-            }
-        }
     }
 
     /// Picks speaker capture back up as soon as the user grants Screen Recording.
