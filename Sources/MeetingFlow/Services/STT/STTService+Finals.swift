@@ -1,0 +1,586 @@
+import Foundation
+
+/// Transcribing a segment and applying the result to its turn.
+extension STTService {
+    // MARK: - Transcription
+
+    /// - Parameter generation: The transcription generation counter at the time this task was created.
+    ///   For partials, if the current pipeline generation has advanced past this value by the time
+    ///   the result arrives, the result is discarded (stale). Finals are always applied.
+    func transcribe(
+        samples: [Float],
+        isFinal: Bool,
+        source: AudioSource,
+        generation: Int = 0,
+        fallbackText: String? = nil,
+        capturedAt: Date? = nil
+    ) async {
+        let durationSeconds = Double(samples.count) / AppConfig.audioSampleRate
+        guard Self.shouldAttemptTranscription(.init(seconds: durationSeconds)) else { return }
+
+        let srcName = source == .microphone ? "🎤" : "🔊"
+        let turn = turnAssembly(for: source)
+        let epoch = listeningEpoch
+        #if DEBUG
+        if isFinal, source == .microphone, StreamingLaneEngine.debugMicFinalDelay > 0 {
+            try? await Task.sleep(for: .seconds(StreamingLaneEngine.debugMicFinalDelay))
+        }
+        #endif
+
+        AppLogger.stt.info("\(srcName) Transcribing \(String(format: "%.2f", durationSeconds), privacy: .public)s…")
+
+        do {
+            let rawEnvelope: TranscriptionEnvelope
+            do {
+                if let envelope = try await segmentTranscriber.transcribe(
+                    samples: samples,
+                    isFinal: isFinal,
+                    source: source,
+                    durationSeconds: durationSeconds
+                ) {
+                    rawEnvelope = envelope
+                } else if let fallback = recoveredFinalEnvelope(text: fallbackText, source: source) {
+                    rawEnvelope = fallback
+                    AppLogger.stt.warning("⚠️ \(srcName) Final engine returned no envelope; using latest live hypothesis")
+                } else {
+                    return
+                }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                // A cloud final can fail after its live caption already made it
+                // to the screen. Do not leave that row in LISTENING forever:
+                // promote the same-segment hypothesis, if one exists, and let
+                // the normal commit/AI path decide whether it is usable.
+                guard let fallback = recoveredFinalEnvelope(text: fallbackText, source: source) else {
+                    throw error
+                }
+                rawEnvelope = fallback
+                AppLogger.stt.warning("⚠️ \(srcName) Final engine failed; recovered from latest live hypothesis: \(error.localizedDescription, privacy: .public)")
+            }
+
+            // Last gate before anything reaches the transcript. The local
+            // decoder is pinned to the meeting language, so text in another
+            // script coming back from it is a hallucination — the classic
+            // Whisper near-silence artifact — and must not be shown.
+            guard let envelope = await languageGate.reconcile(.init(
+                envelope: rawEnvelope,
+                samples: samples,
+                isFinal: isFinal,
+                source: source,
+                // Both local engines are pinned to the meeting's language — the
+                // Apple lane by locale, Whisper by decode language — so foreign
+                // script coming back from either is a hallucination, not speech.
+                origin: rawEnvelope.engine == .nova3 ? .autoDetecting : .pinnedLocal,
+                pinnedFallback: nil,
+                allowsLocalTranslation: rawEnvelope.engine != .nova3
+            )) else {
+                return
+            }
+            guard epoch == listeningEpoch else {
+                AppLogger.stt.info("\(srcName, privacy: .public) Dropped a transcription from a meeting that has ended")
+                return
+            }
+
+            // A final pass can legitimately return no words even though the
+            // live decoder already displayed a usable hypothesis. Resolve the
+            // final text before the empty-result gate; otherwise
+            // `commitPendingTurn` has nothing to drain and the AI pipeline is
+            // never triggered for that question.
+            //
+            // Not when the final judged the audio non-speech: the live caption
+            // came from the same recognizer on less of that audio, so it is the
+            // invented text the final just rejected. Recovering it committed
+            // loudspeaker noise as an extra "speaker" turn.
+            let resolvedEnvelope: TranscriptionEnvelope
+            let keepsRejectedHypothesis = isFinal && envelope.wasRejectedAsNonSpeech && source == .microphone
+                && Self.rejectedFinalMayKeepHypothesis(hypothesis: fallbackText, samples: samples)
+            if keepsRejectedHypothesis {
+                AppLogger.stt.info("🗣️ \(srcName, privacy: .public) final rejected as non-speech, but the audio holds a clear voice — keeping the live words")
+            }
+            let resolvedFinalText = Self.resolvedFinalTranscriptText(
+                finalText: envelope.normalizedText,
+                fallbackText: isFinal && (!envelope.wasRejectedAsNonSpeech || keepsRejectedHypothesis) ? fallbackText : nil
+            )
+            if isFinal,
+               !resolvedFinalText.isEmpty,
+               envelope.normalizedText.isEmpty {
+                resolvedEnvelope = TranscriptionEnvelope(
+                    text: resolvedFinalText,
+                    confidence: max(envelope.confidence, 0.60),
+                    detectedLanguage: envelope.detectedLanguage,
+                    engine: envelope.engine,
+                    isFinal: true,
+                    failureReason: envelope.failureReason ?? "empty_final_recovered_from_live_hypothesis"
+                )
+                AppLogger.stt.warning("⚠️ \(srcName) Empty final recovered from latest live hypothesis")
+            } else {
+                resolvedEnvelope = envelope
+            }
+
+            AppLogger.stt.info("📝 \(srcName) Transcribed \(resolvedEnvelope.text.count, privacy: .public) chars conf=\(resolvedEnvelope.confidence, privacy: .public)")
+
+            guard !Task.isCancelled else { return }
+            if !isFinal, let capturedAt, partialExecutionEngine(for: source) != .appleDictation {
+                let pipeline = source == .microphone ? micPipeline : systemPipeline
+                if pipeline.isSpeechDetected {
+                    let wasHeldByNoise = pipeline.speechIsHeldByNoise
+                    pipeline.recordWordEvidence(text: resolvedEnvelope.normalizedText, audioAt: capturedAt)
+                    if pipeline.speechIsHeldByNoise {
+                        handleSpeechHeldByNoise(pipeline: pipeline, source: source)
+                        return
+                    }
+                    if wasHeldByNoise {
+                        resumeSpeechAfterNoise(pipeline: pipeline, source: source)
+                    }
+                }
+            }
+            // Read before this result overwrites it: the last live line's.
+            let liveGuessConfidence = turn.confidence
+            let keepsStockPhrase = source == .microphone && Self.micStockPhraseIsSpoken(
+                samples: samples,
+                couldBeSpeakerBleed: micTurnCouldBeSpeakerBleed
+            )
+            guard shouldApplyTranscriptionResult(isFinal: isFinal, source: source, generation: generation),
+                  let processedText = processedTranscriptionText(from: resolvedEnvelope, keepsStockPhrase: keepsStockPhrase) else {
+                return
+            }
+
+            guard let appliedFinal = applyTranscriptionResult(TranscriptionApplication(
+                text: processedText,
+                envelope: resolvedEnvelope,
+                isFinal: isFinal,
+                source: source,
+                turn: turn,
+                audioDuration: durationSeconds,
+                generation: generation,
+                audioSpan: capturedAt.map { $0.addingTimeInterval(-durationSeconds)...$0 },
+                finalIsUnsureGuess: isFinal && envelope.normalizedText.isEmpty
+                    && liveGuessConfidence < AppConfig.unsureLiveGuessConfidence
+            )) else { return }
+            // The text the turn holds now, which bleed removal may have cut:
+            // rolling back the uncut text found nothing to remove.
+            guard recordFinalTranscriptionForDeduplication(
+                appliedFinal,
+                source: source,
+                capturedAt: capturedAt ?? Date()
+            ) else { return }
+
+            AppLogger.stt.info("📝 \(srcName) Segment appended to accumulated transcript (\(source == .microphone ? self.confirmedMicTranscript.count : self.confirmedSpeakerTranscript.count) chars total)")
+
+        } catch is CancellationError {
+            // A superseded partial must leave the visible transcript completely
+            // alone. Writing `confirmedText` back here blanked the live row
+            // whenever the first partial of a turn was cancelled — the words the
+            // user had just seen were replaced by an empty string, and the row
+            // stayed frozen until the final landed.
+            guard isFinal else { return }
+            guard !turn.confirmedText.isEmpty else { return }
+            setPartialTranscript(turn.confirmedText, for: source)
+        } catch {
+            AppLogger.stt.error("❌ STTService error: \(error.localizedDescription, privacy: .public)")
+            AppLogger.logError(error, context: "STTService.transcribe", logger: AppLogger.stt)
+            let appError = error as? AppError ?? .transcriptionFailed(reason: error.localizedDescription)
+            EventBus.shared.publish(.errorOccurred(appError))
+
+            // Only a failed *final* is worth interrupting the live row for. A
+            // failed partial is retried within ~0.3s, so flashing a warning and
+            // then blanking the bubble is pure flicker.
+            guard isFinal else { return }
+
+            let fallback = turn.confirmedText
+            setPartialTranscript(
+                fallback.isEmpty ? "⚠️ \(appError.localizedDescription)" : fallback + " ⚠️",
+                for: source
+            )
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            if !Task.isCancelled {
+                setPartialTranscript(turn.confirmedText, for: source)
+            }
+        }
+    }
+
+    func recoveredFinalEnvelope(
+        text: String?,
+        source: AudioSource
+    ) -> TranscriptionEnvelope? {
+        guard let text,
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return nil
+        }
+
+        return TranscriptionEnvelope(
+            text: text,
+            confidence: 0.60,
+            detectedLanguage: SpokenLanguageDetector.detect(
+                text,
+                fallback: WhisperModelResolver.currentLanguageCode()
+            ),
+            engine: partialExecutionEngine(for: source),
+            isFinal: true,
+            failureReason: "final_recovered_from_live_hypothesis"
+        )
+    }
+
+    /// A final as it was added to its turn.
+    struct AppliedFinal {
+        let text: String
+        /// The speaker's sentences were cut from the line and these are what
+        /// was left: words already judged not to be theirs.
+        let isBleedResidual: Bool
+        /// Whether this segment could be the speaker's sound at all.
+        let couldBeBleed: Bool
+        let audioSpan: ClosedRange<Date>?
+    }
+
+    struct TranscriptionApplication {
+        let text: String
+        let envelope: TranscriptionEnvelope
+        let isFinal: Bool
+        let source: AudioSource
+        let turn: TurnAssembly
+        var audioDuration: Double? = nil
+        var generation: Int = 0
+        /// When the segment's audio ran. Nil on the live lanes, whose turn ends
+        /// are not tied to local capture, and on recovered speech.
+        var audioSpan: ClosedRange<Date>? = nil
+        /// The final found no words in the audio and the text is a live
+        /// hypothesis the recognizer was itself unsure of.
+        var finalIsUnsureGuess = false
+    }
+
+    func shouldApplyTranscriptionResult(isFinal: Bool, source: AudioSource, generation: Int) -> Bool {
+        guard !isFinal else { return true }
+
+        let currentGen = source == .microphone
+            ? micPipeline.transcriptionGeneration
+            : systemPipeline.transcriptionGeneration
+        let currentPartial = partialTranscript(for: source)
+        if generation != currentGen && !currentPartial.isEmpty {
+            AppLogger.stt.debug("🗑 Discarding stale partial (gen \(generation) < current \(currentGen)) — transcript already visible")
+            return false
+        }
+
+        return true
+    }
+
+    /// The text a final appended to its turn, or nil for a partial or a final
+    /// that was all bleed.
+    func applyTranscriptionResult(_ application: TranscriptionApplication) -> AppliedFinal? {
+        application.turn.detectedLanguage = application.envelope.detectedLanguage
+        application.turn.confidence = application.envelope.confidence
+        currentLanguage = application.envelope.detectedLanguage
+
+        if application.isFinal {
+            return applyFinalTranscription(application)
+        }
+
+        applyPartialTranscription(application.text, source: application.source, turn: application.turn, audioDuration: application.audioDuration)
+        return nil
+    }
+
+    func applyPartialTranscription(_ windowText: String, source: AudioSource, turn: TurnAssembly, audioDuration: Double?) {
+        let pipeline = source == .microphone ? micPipeline : systemPipeline
+        let window = Self.streamingPartialPolicy(for: partialExecutionEngine(for: source)).windowSeconds
+        let wasWindowed = (audioDuration ?? 0) + 0.05 >= window
+        let processedText = wasWindowed
+            ? Self.stitchWindowedPartial(previous: pipeline.lastPartialText, window: windowText)
+            : windowText
+        pipeline.lastPartialText = processedText
+
+        // Live text = the turn's finalised segments, plus the recognizer's
+        // current hypothesis for the segment in progress.
+        let prefix = liveTextPrefix(source: source, turn: turn)
+        applyStreamingPartial(
+            fullPartial: prefix + processedText,
+            processedText: processedText,
+            source: source,
+            audioDuration: audioDuration
+        )
+        turn.finalState = .streaming
+    }
+
+    /// The text appended to the turn, or nil when the whole final was bleed.
+    func applyFinalTranscription(_ application: TranscriptionApplication) -> AppliedFinal? {
+        let pipeline = application.source == .microphone ? micPipeline : systemPipeline
+        pipeline.resetPartialPeak()
+        var text = application.text
+        var isBleedResidual = false
+        let audioSpan = application.audioSpan
+        let couldBeBleed = application.source == .microphone && micSegmentCouldBeSpeakerBleed(audioSpan)
+        if application.source == .microphone, isSystemAudioServiceRunning, couldBeBleed {
+            let speakerTexts = liveSystemTranscriptCandidates(around: audioSpan?.upperBound)
+            // The final heard no words in this audio, and the unsure live guess
+            // it was recovered from is a guess at the speaker's quiet echo
+            // ("You're being okay." for "Can you hear me okay?"). A confident
+            // live line is a real voice: "Okay, thank you." said over them.
+            let isGuessAtEcho = audioSpan != nil && application.finalIsUnsureGuess
+            if isGuessAtEcho
+                || Self.isWhollySpeakerBleed(text, speakerTexts: speakerTexts)
+                || Self.isSpeakerEchoFragment(text, speakerTexts: speakerTexts) {
+                AppLogger.stt.info("🔇 Dropped a microphone line that is entirely the speaker's words")
+                pipeline.pendingSplitHeadText[application.generation] = nil
+                if let audioSpan {
+                    closeMicTurnAtEcho(endedAt: audioSpan.upperBound)
+                } else {
+                    releaseEmptiedMicTurnStart(application.turn)
+                }
+                setPartialTranscript(
+                    liveTextPrefix(source: .microphone, turn: application.turn).trimmingCharacters(in: .whitespaces),
+                    for: .microphone
+                )
+                scheduleTurnCommit(source: .microphone)
+                return nil
+            }
+            if let residual = Self.textWithoutSpeakerBleed(text, speakerTexts: speakerTexts) {
+                AppLogger.stt.info("🔇 Removed speaker bleed from the microphone line, kept the candidate's own words")
+                text = residual
+                isBleedResidual = true
+                // Live lanes give no segment times. The turn's start was the
+                // echo's; the words left follow it.
+                if audioSpan == nil, let speakerEnd = attribution.lastSpeakerSoundAt,
+                   application.turn.startedAt.map({ $0 < speakerEnd }) ?? false {
+                    application.turn.startedAt = speakerEnd
+                }
+            }
+        }
+        if application.source == .microphone, let audioSpan {
+            closeMicTurnAcrossPause(before: audioSpan)
+            application.turn.lastSegmentAudioEnd = audioSpan.upperBound
+        }
+        if application.source == .microphone, let audioSpan, !couldBeBleed {
+            // Echo may have held this turn open past when these words began.
+            if !application.turn.hasConfirmedText,
+               application.turn.startedAt.map({ $0 > audioSpan.lowerBound }) ?? true {
+                application.turn.startedAt = audioSpan.lowerBound
+            }
+            application.turn.holdsSpeechClearOfSpeaker = true
+        }
+        if couldBeBleed { application.turn.holdsPossibleEcho = true }
+        application.turn.appendConfirmedText(text)
+        pipeline.pendingSplitHeadText[application.generation] = nil
+        // A cut segment's head lands while the person is still talking: keep
+        // showing the hypothesis for what they have said since.
+        let liveTail = pipeline.isSpeechDetected ? pipeline.lastPartialText : ""
+        setPartialTranscript(
+            (liveTextPrefix(source: application.source, turn: application.turn) + liveTail)
+                .trimmingCharacters(in: .whitespaces),
+            for: application.source
+        )
+
+        if application.source == .microphone {
+            updateMicSpeakerOverride(
+                text: text,
+                confidence: application.envelope.confidence,
+                turn: application.turn,
+                couldBeBleed: couldBeBleed
+            )
+        } else {
+            application.turn.speakerOverride = .interviewer
+        }
+
+        let commitDelay = Self.postFinalCommitDelay(.init(
+            isInterviewerTurn: Self.inferredSpeaker(
+                source: application.source,
+                speakerOverride: application.turn.speakerOverride
+            ) == .interviewer,
+            text: application.turn.confirmedText,
+            intent: QuestionClassifier.shared.analyze(application.turn.confirmedText).intent
+        ))
+        // Speech judged over by the recognizer, not by a detector that noise keeps
+        // open: the silence was already observed, so do not wait it out again.
+        let delay = pipeline.speechIsHeldByNoise ? min(commitDelay, AppConfig.noiseEndCommitDelay) : commitDelay
+        scheduleTurnCommit(source: application.source, delayOverride: delay)
+        application.turn.finalState = .finalReady
+        return AppliedFinal(
+            text: text,
+            isBleedResidual: isBleedResidual,
+            couldBeBleed: couldBeBleed,
+            audioSpan: audioSpan
+        )
+    }
+
+    func updateMicSpeakerOverride(text: String, confidence: Float, turn: TurnAssembly, couldBeBleed: Bool) {
+        guard couldBeBleed else {
+            turn.speakerOverride = nil
+            return
+        }
+        // A reply that says something of its own is never the speaker's line,
+        // however many of its words it reuses.
+        let similarityToSystem = attribution.lastSpeakerFinal.map {
+            Self.isDistinctReply(text, to: $0.text) ? 0 : Self.textSimilarity(.init(lhs: $0.text, rhs: text))
+        } ?? 0
+        let context = RelabelContext(
+            systemAudioEnabled: isSystemAudioServiceRunning,
+            recentSystemActivity: isSystemAudioRecentlyActiveForAttribution || isSystemAudioFlowing,
+            textSimilarity: similarityToSystem,
+            micRMS: turn.lastSegmentRMS,
+            systemAudioLevel: max(liveSystemAudioLevel, AppConfig.systemAudioEnergyThreshold),
+            confidence: confidence
+        )
+
+        if Self.shouldRelabelMicAsInterviewer(context: context) {
+            turn.speakerOverride = .interviewer
+            AppLogger.stt.info("🔄 Mic transcription re-labeled as INTERVIEWER (system audio overlap)")
+        } else {
+            turn.speakerOverride = nil
+        }
+    }
+
+    /// - Parameter capturedAt: when the audio behind `text` finished, not when its
+    ///   transcript arrived. The large local Whisper model takes 6-10s for a 3s
+    ///   segment on an M1, so measuring the window at arrival let real bleed of
+    ///   the other person's question fall outside it and be committed twice.
+    func recordFinalTranscriptionForDeduplication(_ applied: AppliedFinal, source: AudioSource, capturedAt: Date) -> Bool {
+        let text = applied.text
+        if source == .microphone {
+            guard recordMicFinalTranscription(applied, capturedAt: capturedAt) else { return false }
+        }
+
+        if source == .systemAudio {
+            recordSystemFinalTranscription(text, capturedAt: capturedAt)
+        }
+
+        return true
+    }
+
+    func recordMicFinalTranscription(_ applied: AppliedFinal, capturedAt: Date) -> Bool {
+        // What is left after the speaker's sentences were cut is the
+        // candidate's. A whole-line comparison then deleted the reply itself:
+        // "Yes, I can hear you." after the echo of "Can you hear me okay?".
+        let text = applied.text
+        lastMicFinalAudioEnd = applied.audioSpan?.upperBound
+        switch attribution.recordMicFinal(
+            text,
+            capturedAt: capturedAt,
+            couldBeBleed: applied.couldBeBleed,
+            isBleedResidual: applied.isBleedResidual
+        ) {
+        case .kept:
+            return true
+        case .spansSpeakerFinals:
+            AppLogger.stt.info("Suppressing mic bleed spanning multiple system transcript segments")
+        case .repeatsSpeakerFinal:
+            AppLogger.stt.info("🔇 Suppressing duplicate mic transcription (matches recent system audio)")
+        }
+        rollbackDuplicate(for: .microphone, text: text)
+        if let audioSpan = applied.audioSpan {
+            closeMicTurnAtEcho(endedAt: audioSpan.upperBound)
+            scheduleTurnCommit(source: .microphone)
+        }
+        return false
+    }
+
+    func recordSystemFinalTranscription(_ text: String, capturedAt: Date) {
+        if let micCopy = attribution.recordSpeakerFinal(text, capturedAt: capturedAt, at: Date()) {
+            AppLogger.stt.info("🔇 Replacing duplicate mic transcription with system audio")
+            rollBackMicLine(micCopy, comparedWith: [text])
+        }
+    }
+
+    func appleTranscriptionEnvelope(
+        samples: [Float],
+        source: AudioSource,
+        isFinal: Bool
+    ) async throws -> TranscriptionEnvelope {
+        let engine = Self.appleSpeechEngine(for: source)
+        try await ensureAppleSpeechModelLoaded(engine: engine, source: source)
+        await engine.configure(languageCode: WhisperModelResolver.currentLanguageCode())
+        await installApplePartialCallback(on: engine, source: source)
+
+        do {
+            let result = try await engine.transcribe(samples, supersedeActive: !isFinal)
+            await engine.setOnPartial(nil)
+            return TranscriptionEnvelope(result: result, engine: .appleDictation)
+        } catch {
+            await engine.setOnPartial(nil)
+            throw error
+        }
+    }
+
+    func ensureAppleSpeechModelLoaded(
+        engine: AppleSpeechEngine,
+        source: AudioSource
+    ) async throws {
+        let loaded = await engine.isLoaded
+        guard !loaded else { return }
+
+        AppLogger.stt.info("⏳ Preparing Apple Dictation lane for \(source.rawValue, privacy: .public)…")
+        isModelLoading = true
+        defer { isModelLoading = false }
+        try await engine.loadModel()
+    }
+
+    func installApplePartialCallback(
+        on engine: AppleSpeechEngine,
+        source: AudioSource
+    ) async {
+        let capturedSource = source
+        await engine.setOnPartial { @Sendable [weak self] partialText in
+            Task { @MainActor in
+                self?.handleApplePartial(partialText, source: capturedSource)
+            }
+        }
+    }
+
+    func handleApplePartial(_ partialText: String, source: AudioSource) {
+        if let last = lastApplePartialUpdateTime[source],
+           Date().timeIntervalSince(last) < applePartialThrottleInterval {
+            return
+        }
+        lastApplePartialUpdateTime[source] = Date()
+
+        let turn = turnAssembly(for: source)
+        let prefix = liveTextPrefix(source: source, turn: turn)
+        let fullPartial = prefix + partialText
+
+        if !partialText.isEmpty {
+            applyStreamingPartial(
+                fullPartial: fullPartial,
+                processedText: partialText,
+                source: source
+            )
+        }
+    }
+
+    /// Re-runs the local recognizer in translate mode.
+    var languageGate: TranscriptLanguageGate {
+        TranscriptLanguageGate(translate: { [weak self] samples, isFinal, source in
+            try await self?.ensureWhisperModelLoaded()
+            return try await WhisperEngine.shared.transcribe(
+                samples,
+                isFinal: isFinal,
+                lane: Self.whisperLane(for: source),
+                translateToEnglish: true
+            )
+        })
+    }
+
+    var segmentTranscriber: SegmentTranscriber {
+        SegmentTranscriber(host: self, recognizers: SegmentRecognizers(
+            batch: { samples, isFinal in
+                try await BatchTranscriptionEngine.shared.transcribe(samples, isFinal: isFinal)
+            },
+            whisper: { samples, isFinal, source in
+                try await WhisperEngine.shared.transcribe(samples, isFinal: isFinal, lane: Self.whisperLane(for: source))
+            },
+            apple: { [weak self] samples, source, isFinal in
+                guard let self else { throw CancellationError() }
+                return try await self.appleTranscriptionEnvelope(samples: samples, source: source, isFinal: isFinal)
+            },
+            loadWhisper: { [weak self] in try await self?.ensureWhisperModelLoaded() }
+        ))
+    }
+
+    func ensureWhisperModelLoaded() async throws {
+        let model = WhisperModelResolver.resolvedModel()
+        guard !(await WhisperEngine.shared.isLoaded(model)) else { return }
+
+        AppLogger.stt.info("⏳ Loading Whisper model…")
+        isModelLoading = true
+        defer { isModelLoading = false }
+
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        try await WhisperEngine.shared.loadModel(model)
+    }
+}

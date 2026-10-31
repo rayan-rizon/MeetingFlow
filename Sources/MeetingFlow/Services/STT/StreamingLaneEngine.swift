@@ -285,7 +285,19 @@ public actor StreamingLaneEngine {
         socketBox.sendOrHold(held, ring: preRoll)
         // Not "connected" yet — only the `Connected` frame proves that.
         isConnected = true
+        #if DEBUG
+        if Self.debugConnectStall > 0 {
+            let stall = Self.debugConnectStall
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(stall))
+                await self?.listen(on: task)
+            }
+        } else {
+            listen(on: task)
+        }
+        #else
         listen(on: task)
+        #endif
         task.resume()
         startSilencePump()
 
@@ -580,6 +592,12 @@ public actor StreamingLaneEngine {
     /// refused (sent without a token, so the relay answers 401 before any lease).
     nonisolated(unsafe) static var debugResumeStall: TimeInterval = 0
     nonisolated(unsafe) static var debugRefuseResumes = 0
+    /// `connect=N`: a meeting's first sockets answer N ms late, as they do while
+    /// the relay's database stalls. Audio still reaches the relay, which holds it.
+    nonisolated(unsafe) static var debugConnectStall: TimeInterval = 0
+    /// `final=N`: every microphone final takes N ms longer, as a large Whisper
+    /// model does on a slow Mac.
+    nonisolated(unsafe) static var debugMicFinalDelay: TimeInterval = 0
 
     /// `meetingflow://debug/lane-fault`: kill this lane's socket now (`drop`),
     /// or keep it open but stop reading what the relay sends (`stall`), which

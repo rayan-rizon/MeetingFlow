@@ -492,6 +492,8 @@ public enum AppConfig {
     /// final needs before loudness may relabel it as bleed. Without it, any short
     /// reply said while the speaker was talking ("Okay, thank you.") qualified.
     public static let micBleedPartialOverlapThreshold: Double = 0.35
+    /// Live hypotheses below this are not trusted over a final that found no words.
+    public static let unsureLiveGuessConfidence: Float = 0.5
 
     // MARK: Cloud STT Pre-screening (cost + quality gate)
     /// Minimum audio duration before sending a segment to the cloud STT API.

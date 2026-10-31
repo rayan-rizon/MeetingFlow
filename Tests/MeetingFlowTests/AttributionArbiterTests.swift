@@ -126,6 +126,30 @@ final class AttributionArbiterTests: XCTestCase {
         XCTAssertEqual(arbiter.streamedTurnOnset(for: .microphone, lastCommitAt: nil, at: at(9)), at(9))
     }
 
+    /// A relay that opens 7s late delivers the first question after the reply
+    /// to it was spoken. It keeps its own burst, not the newest one.
+    func testALaneThatIsBehindStampsItsTurnsInOrder() {
+        var arbiter = capturing()
+        speakerTalks(&arbiter, from: 0.5, for: 2)
+        speakerTalks(&arbiter, from: 6, for: 4)
+
+        let first = arbiter.streamedTurnOnset(for: .systemAudio, lastCommitAt: nil, at: at(8))
+        XCTAssertEqual(first.timeIntervalSince(at(0.5)), 0, accuracy: 0.5)
+        arbiter.claimSpeakerBursts(through: first)
+
+        let second = arbiter.streamedTurnOnset(for: .systemAudio, lastCommitAt: at(9), at: at(10))
+        XCTAssertLessThan(second.timeIntervalSince(first), 10)
+        XCTAssertLessThanOrEqual(second, at(10))
+    }
+
+    func testABurstNoTurnCameFromIsForgotten() {
+        var arbiter = capturing()
+        speakerTalks(&arbiter, from: 0, for: 1)
+        speakerTalks(&arbiter, from: 30, for: 2)
+        let onset = arbiter.streamedTurnOnset(for: .systemAudio, lastCommitAt: nil, at: at(31))
+        XCTAssertEqual(onset.timeIntervalSince(at(30)), 0, accuracy: 0.5)
+    }
+
     // MARK: Duplicates across lanes
 
     func testMicCopyOfTheSpeakersLineIsADuplicateOnlyIfItCouldBeBleed() {
@@ -169,16 +193,60 @@ final class AttributionArbiterTests: XCTestCase {
         XCTAssertEqual(arbiter.recordMicFinal("Can you walk me through the design", capturedAt: at(9), couldBeBleed: true), .kept)
     }
 
-    func testSpeakerTextsKeepTheLastSixFinalsOfTheLastEightSeconds() {
+    func testSpeakerTextsKeepTheFinalsOfTheEightSecondsAroundTheAudio() {
         var arbiter = capturing()
-        for i in 0..<8 {
+        for i in 0..<14 {
             _ = arbiter.recordSpeakerFinal("line \(i)", capturedAt: at(Double(i) * 0.5), at: at(Double(i) * 0.5))
         }
         let texts = arbiter.speakerTexts(livePartial: "still talking", openTurn: " ", at: at(4))
         XCTAssertEqual(texts.first, "still talking")
-        XCTAssertEqual(texts.filter { $0.hasPrefix("line") }, ["line 7", "line 2", "line 3", "line 4", "line 5", "line 6", "line 7"])
-        XCTAssertEqual(arbiter.speakerTexts(livePartial: "", openTurn: "", at: at(20)), ["line 7"])
-        XCTAssertEqual(arbiter.provenSpeakerTexts(openTurn: "open turn"), ["open turn", "line 7"])
+        XCTAssertEqual(texts.filter { $0.hasPrefix("line") }, ["line 13"] + (2...13).map { "line \($0)" })
+        XCTAssertEqual(arbiter.speakerTexts(livePartial: "", openTurn: "", at: at(20)), ["line 13"])
+        XCTAssertEqual(arbiter.provenSpeakerTexts(openTurn: "open turn"), ["open turn", "line 13"])
+    }
+
+    /// Whisper can deliver a mic segment 15s after its audio ran. The speaker's
+    /// sentence from that moment must still be there to compare it with.
+    func testLateMicFinalStillFindsTheSpeakerLineOfItsOwnTime() {
+        var arbiter = capturing()
+        _ = arbiter.recordSpeakerFinal("Can you hear me okay?", capturedAt: at(2.7), at: at(2.7))
+        _ = arbiter.recordSpeakerFinal("I think we should delay the launch by a week.", capturedAt: at(9.4), at: at(9.4))
+        _ = arbiter.recordSpeakerFinal("What do you think?", capturedAt: at(11), at: at(11))
+        XCTAssertTrue(arbiter.speakerTexts(livePartial: "", openTurn: "", at: at(2.5)).contains("Can you hear me okay?"))
+        XCTAssertEqual(
+            arbiter.recordMicFinal("Can you hear me okay?", capturedAt: at(2.5), couldBeBleed: true),
+            .repeatsSpeakerFinal
+        )
+    }
+
+    /// The mic's line was split on the speaker's first sentence while their
+    /// second was still on its way; the tail is theirs once it lands.
+    func testResidualIsRolledBackOnlyByACloseSpeakerFinal() {
+        var arbiter = capturing()
+        XCTAssertEqual(
+            arbiter.recordMicFinal("What do you think?", capturedAt: at(10), couldBeBleed: true, isBleedResidual: true),
+            .kept
+        )
+        XCTAssertNil(arbiter.recordSpeakerFinal("Do you think about it much?", capturedAt: at(10.5), at: at(10.5)))
+        XCTAssertEqual(arbiter.recordSpeakerFinal("What do you think?", capturedAt: at(11), at: at(11)), "What do you think?")
+    }
+
+    func testMicAudioInTheSpeakersPauseIsNotTheirEcho() {
+        var arbiter = capturing()
+        for t in stride(from: 0.8, through: 2.3, by: 0.3) { arbiter.hearSpeakerChunk(rms: 0.05, at: at(t)) }
+        for t in stride(from: 6.2, through: 10.1, by: 0.3) { arbiter.hearSpeakerChunk(rms: 0.05, at: at(t)) }
+
+        XCTAssertTrue(arbiter.micAudioOverlapsSpeaker(at(0.6)...at(2.4)), "the echo of the first line")
+        XCTAssertFalse(arbiter.micAudioOverlapsSpeaker(at(2.0)...at(5.2)), "a reply that clips the last word")
+        XCTAssertTrue(arbiter.micAudioOverlapsSpeaker(at(8)...at(8.5)), "a short echo fragment")
+        XCTAssertFalse(arbiter.micAudioOverlapsSpeaker(at(11)...at(13.5)), "a reply after they stopped")
+    }
+
+    func testForgettingTheSpeakerForgetsTheirSound() {
+        var arbiter = capturing()
+        arbiter.hearSpeakerChunk(rms: 0.05, at: at(1))
+        arbiter.forgetSpeaker()
+        XCTAssertFalse(arbiter.micAudioOverlapsSpeaker(at(0)...at(2)))
     }
 
     // MARK: Replies that reuse the speaker's words

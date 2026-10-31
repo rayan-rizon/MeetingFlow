@@ -119,6 +119,12 @@ const CONCURRENCE_MARKERS: [&str; 8] = [
     "too", "also", "likewise", "agreed", "same", "seconded", "ditto", "similarly",
 ];
 
+/// Words that open an answer. Echo repeats what was said, so a line opening
+/// with one the other person never used is someone replying to them.
+const REPLY_OPENERS: [&str; 10] = [
+    "yes", "yeah", "yep", "yup", "no", "nope", "sure", "correct", "absolutely", "definitely",
+];
+
 // ─────────────────────────────────────────────
 // MARK: - Admission
 // ─────────────────────────────────────────────
@@ -371,6 +377,7 @@ pub fn is_mic_bleed(existing_text: &str, existing_time_s: f64, incoming_text: &s
         || polarity_differs(existing_text, incoming_text)
         || adds_new_figure(existing_text, incoming_text)
         || adds_concurrence_marker(existing_text, incoming_text)
+        || opens_with_reply(existing_text, incoming_text)
         || sequence_similarity(existing_text, incoming_text) < SEQUENCE_SIMILARITY_THRESHOLD
     {
         return false;
@@ -394,6 +401,7 @@ pub fn adds_own_meaning(existing: &str, incoming: &str) -> bool {
     !negations(incoming).is_subset(&negations(existing))
         || adds_new_figure(existing, incoming)
         || adds_concurrence_marker(existing, incoming)
+        || opens_with_reply(existing, incoming)
 }
 
 fn text_similarity(lhs: &str, rhs: &str) -> f64 {
@@ -437,6 +445,14 @@ fn adds_concurrence_marker(existing: &str, incoming: &str) -> bool {
     normalized_tokens(incoming)
         .iter()
         .any(|token| CONCURRENCE_MARKERS.contains(&token.as_str()) && !known.contains(token))
+}
+
+fn opens_with_reply(existing: &str, incoming: &str) -> bool {
+    let Some(first) = incoming.split_whitespace().next() else {
+        return false;
+    };
+    let opener = first.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+    REPLY_OPENERS.contains(&opener.as_str()) && !normalized_tokens(existing).contains(&opener)
 }
 
 fn adds_new_figure(existing: &str, incoming: &str) -> bool {

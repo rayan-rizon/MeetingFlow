@@ -25,6 +25,14 @@ final class TurnAssembly {
     var commitDeferredUntilFinalsComplete = false
     var startedAt: Date?
     var startedDuringSystemAudioActivity = false
+    /// A segment of this turn was heard while the speaker's lane was quiet, so
+    /// the turn is the user's whatever words it shares with the speaker.
+    var holdsSpeechClearOfSpeaker = false
+    /// A segment of this turn ran over the speaker's sound, so its words may
+    /// still prove to be theirs when their lane catches up.
+    var holdsPossibleEcho = false
+    /// When the audio of this turn's last batch segment ended.
+    var lastSegmentAudioEnd: Date?
     var finalState: TurnFinalState = .idle
     var cloudInFlightCount: Int = 0
     var lastSegmentRMS: Float = 0
@@ -59,6 +67,9 @@ final class TurnAssembly {
         commitDeferredUntilFinalsComplete = false
         startedAt = nil
         startedDuringSystemAudioActivity = false
+        holdsSpeechClearOfSpeaker = false
+        holdsPossibleEcho = false
+        lastSegmentAudioEnd = nil
         finalState = .idle
         cloudInFlightCount = 0
         lastSegmentRMS = 0

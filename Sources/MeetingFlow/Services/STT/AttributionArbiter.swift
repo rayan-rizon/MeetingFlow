@@ -28,6 +28,9 @@ struct AttributionArbiter {
     /// When the speaker's current burst of speech began, and when the mic last
     /// heard the user. Together they say whether the two overlapped.
     private(set) var speakerBurstStartedAt: Date?
+    /// Bursts of the speaker's speech no streamed turn has been stamped with
+    /// yet, oldest first. A lane running behind delivers them one by one.
+    private var unclaimedSpeakerBursts: [Date] = []
     private(set) var lastMicSpeechAt: Date?
     private(set) var micBurstStartedAt: Date?
     /// Mic speech heard while the speaker lane was speaking, in consecutive
@@ -35,15 +38,20 @@ struct AttributionArbiter {
     /// coming back through the room.
     private var micOverlapRun = 0
     private(set) var micSpeakerOverlapAt: Date?
+    /// The stretches of sound on the speaker's lane, oldest first. Whether a
+    /// mic segment can be their echo depends on when that segment's audio ran,
+    /// and a slow local transcriber delivers it long after.
+    private var speakerSoundSpans: [(start: Date, end: Date)] = []
     /// When the speaker's lane last produced words, live or final.
     private(set) var lastSpeakerTextAt: Date?
 
     // MARK: - Recent finals
 
     private(set) var lastSpeakerFinal: (text: String, time: Date)?
-    private(set) var lastMicFinal: (text: String, time: Date, couldBeBleed: Bool)?
-    /// The speaker's finals of the last few seconds, at most six. Live lanes end
-    /// a turn at each sentence while the mic's copy arrives as one.
+    private(set) var lastMicFinal: (text: String, time: Date, couldBeBleed: Bool, isBleedResidual: Bool)?
+    /// The speaker's recent finals. Live lanes end a turn at each sentence while
+    /// the mic's copy arrives as one, and a slow local transcriber can deliver
+    /// that copy several sentences later.
     private(set) var recentSpeakerFinals: [(text: String, time: Date)] = []
 
     // MARK: - Policy
@@ -62,7 +70,21 @@ struct AttributionArbiter {
     /// Chunks of mic speech, in a row, that must coincide with the speaker's
     /// before the mic counts as hearing them.
     static let micSpeakerOverlapChunks = 2
-    static let recentSpeakerFinalLimit = 6
+    static let recentSpeakerFinalLimit = 12
+    /// How long a speaker final stays available to be compared with mic audio
+    /// from around its time. Whisper queues finals for 10s or more.
+    static let speakerFinalRetention: TimeInterval = 30.0
+    /// Sound on the speaker's lane this far apart is one stretch: a word pause.
+    static let speakerSoundGap: TimeInterval = 0.6
+    /// Mic audio must run alongside the speaker's sound this long, or for half
+    /// its length if shorter, to be their echo. A reply's first chunk can catch
+    /// the end of the speaker's last word.
+    static let micEchoOverlap: TimeInterval = 0.6
+    static let speakerSoundSpanLimit = 64
+    /// A lane behind by more than this has lost its place; a burst this old
+    /// was noise no turn came from.
+    static let speakerBurstClaimWindow: TimeInterval = 25.0
+    static let unclaimedSpeakerBurstLimit = 16
 
     // MARK: - Events
 
@@ -71,6 +93,12 @@ struct AttributionArbiter {
     mutating func hearSpeakerChunk(rms: Float, at now: Date) -> Bool {
         guard rms > AppConfig.systemAudioEnergyThreshold else { return false }
         lastSpeakerSoundAt = now
+        if let last = speakerSoundSpans.last, now.timeIntervalSince(last.end) <= Self.speakerSoundGap {
+            speakerSoundSpans[speakerSoundSpans.count - 1].end = now
+        } else {
+            speakerSoundSpans.append((now.addingTimeInterval(-AppConfig.audioChunkDuration), now))
+            speakerSoundSpans = Array(speakerSoundSpans.suffix(Self.speakerSoundSpanLimit))
+        }
         return true
     }
 
@@ -92,6 +120,8 @@ struct AttributionArbiter {
         if source == .systemAudio {
             if now.timeIntervalSince(lastSpeakerSpeechAt ?? .distantPast) > AppConfig.speakerBurstGapSeconds {
                 speakerBurstStartedAt = now
+                unclaimedSpeakerBursts.append(now)
+                unclaimedSpeakerBursts = Array(unclaimedSpeakerBursts.suffix(Self.unclaimedSpeakerBurstLimit))
             }
             lastSpeakerSpeechAt = now
         } else {
@@ -111,7 +141,7 @@ struct AttributionArbiter {
     /// A final from the speaker's lane. Returns the mic final it repeats, if
     /// the mic heard this line first and it is still open to roll back.
     mutating func recordSpeakerFinal(_ text: String, capturedAt: Date, at now: Date) -> String? {
-        recentSpeakerFinals.removeAll { Self.gap($0.time, capturedAt) > Self.deduplicationWindow }
+        recentSpeakerFinals.removeAll { Self.gap($0.time, capturedAt) > Self.speakerFinalRetention }
         recentSpeakerFinals.append((text, capturedAt))
         lastSpeakerTextAt = now
         recentSpeakerFinals = Array(recentSpeakerFinals.suffix(Self.recentSpeakerFinalLimit))
@@ -137,17 +167,24 @@ struct AttributionArbiter {
 
     /// A final from the mic lane. `couldBeBleed` is whether this turn could be
     /// the speaker's sound at all (see ``micTurnCouldBeBleed(startedAt:startedDuringSpeakerSound:at:)``).
-    mutating func recordMicFinal(_ text: String, capturedAt: Date, couldBeBleed: Bool) -> MicFinalVerdict {
-        recentSpeakerFinals.removeAll { Self.gap($0.time, capturedAt) > Self.deduplicationWindow }
-        if couldBeBleed, STTService.matchesCombinedSystemSegments(text, segments: recentSpeakerFinals.map(\.text)) {
+    /// `isBleedResidual` is what remains after the speaker's sentences were cut
+    /// from the line: those known so far, so it is judged again only against
+    /// their next final, and only on a close match.
+    mutating func recordMicFinal(
+        _ text: String,
+        capturedAt: Date,
+        couldBeBleed: Bool,
+        isBleedResidual: Bool = false
+    ) -> MicFinalVerdict {
+        let nearbyFinals = speakerFinals(around: capturedAt)
+        let judgedWhole = couldBeBleed && !isBleedResidual
+        if judgedWhole, STTService.matchesCombinedSystemSegments(text, segments: nearbyFinals) {
             return .spansSpeakerFinals
         }
-        if couldBeBleed, let lastSpeaker = lastSpeakerFinal,
-           Self.gap(lastSpeaker.time, capturedAt) < Self.deduplicationWindow,
-           Self.isCopy(text, of: lastSpeaker.text) {
+        if judgedWhole, nearbyFinals.contains(where: { Self.isCopy(text, of: $0) }) {
             return .repeatsSpeakerFinal
         }
-        lastMicFinal = (text: text, time: capturedAt, couldBeBleed: couldBeBleed)
+        lastMicFinal = (text, capturedAt, couldBeBleed, isBleedResidual)
         return .kept
     }
 
@@ -195,6 +232,18 @@ struct AttributionArbiter {
             || Self.micTurnOverlappedSpeaker(turnStartedAt: startedAt, overlapAt: micSpeakerOverlapAt)
     }
 
+    /// Whether this stretch of mic audio ran alongside the speaker's sound.
+    /// Echo keeps the mic's voice detector open across the speaker's pauses, so
+    /// one mic turn can hold their echo and then a reply said in silence. Only
+    /// the audio itself tells those apart.
+    func micAudioOverlapsSpeaker(_ audio: ClosedRange<Date>) -> Bool {
+        let overlap = speakerSoundSpans.reduce(0) { total, span in
+            total + max(0, min(audio.upperBound, span.end).timeIntervalSince(max(audio.lowerBound, span.start)))
+        }
+        let length = audio.upperBound.timeIntervalSince(audio.lowerBound)
+        return overlap > 0 && overlap >= min(Self.micEchoOverlap, length / 2)
+    }
+
     /// The mic heard the speaker during this turn, and the speaker's lane has
     /// not produced the words yet: wait for them before deciding.
     func echoAwaitsSpeakerText(turnStartedAt: Date?) -> Bool {
@@ -216,22 +265,38 @@ struct AttributionArbiter {
 
     /// When a streamed turn actually began. The provider's StartOfTurn lags the
     /// audio (by up to 9s after an idle lane resumes); the local burst onset is
-    /// used when it falls after the lane's previous commit.
+    /// used when it falls after the lane's previous commit. A speaker lane that
+    /// is a whole sentence behind is on its oldest unclaimed burst: stamped with
+    /// the newest, the first question was filed after the reply to it.
     func streamedTurnOnset(for source: AudioSource, lastCommitAt: Date?, at now: Date) -> Date {
+        if source == .systemAudio,
+           let pending = unclaimedSpeakerBursts.first(where: { now.timeIntervalSince($0) < Self.speakerBurstClaimWindow }),
+           pending < (speakerBurstStartedAt ?? pending) {
+            return pending
+        }
         let burst = source == .systemAudio ? speakerBurstStartedAt : micBurstStartedAt
         guard let burst else { return now }
         return min(now, max(burst, lastCommitAt ?? .distantPast))
     }
 
+    /// A streamed speaker turn was stamped with `onset`: that burst, and any
+    /// before it, are spoken for.
+    mutating func claimSpeakerBursts(through onset: Date) {
+        unclaimedSpeakerBursts.removeAll { $0 <= onset }
+    }
+
     /// Everything the speaker has said that mic text could be a copy of: the
-    /// live line, the open turn, and their finals of the last few seconds.
+    /// live line, the open turn, and their finals of the few seconds around
+    /// `now`, which for a final is when its audio ran, not when it arrived.
     func speakerTexts(livePartial: String, openTurn: String, at now: Date) -> [String] {
         var texts = [livePartial, openTurn]
         if let lastSpeakerFinal { texts.append(lastSpeakerFinal.text) }
-        texts += recentSpeakerFinals
-            .filter { Self.gap($0.time, now) < Self.deduplicationWindow }
-            .map(\.text)
+        texts += speakerFinals(around: now)
         return texts.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
+    private func speakerFinals(around time: Date) -> [String] {
+        recentSpeakerFinals.filter { Self.gap($0.time, time) < Self.deduplicationWindow }.map(\.text)
     }
 
     /// What the speaker has certainly said: no live hypothesis.
@@ -248,6 +313,7 @@ struct AttributionArbiter {
     mutating func beginMeeting() {
         lastMicSpeechAt = nil
         speakerBurstStartedAt = nil
+        unclaimedSpeakerBursts.removeAll()
         micBurstStartedAt = nil
         micOverlapRun = 0
         micSpeakerOverlapAt = nil
@@ -258,6 +324,7 @@ struct AttributionArbiter {
     mutating func forgetSpeaker() {
         lastSpeakerSpeechAt = nil
         lastSpeakerSoundAt = nil
+        speakerSoundSpans.removeAll()
         lastSpeakerFinal = nil
         lastMicFinal = nil
     }

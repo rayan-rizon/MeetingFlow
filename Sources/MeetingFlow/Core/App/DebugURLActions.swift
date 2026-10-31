@@ -548,6 +548,8 @@ struct DebugURLActions {
         let items = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         StreamingLaneEngine.debugResumeStall = (items.first { $0.name == "ms" }?.value).flatMap(Double.init).map { $0 / 1000 } ?? 0
         StreamingLaneEngine.debugRefuseResumes = (items.first { $0.name == "refuse" }?.value).flatMap(Int.init) ?? 0
+        StreamingLaneEngine.debugConnectStall = ((items.first { $0.name == "connect" }?.value).flatMap(Double.init) ?? 0) / 1000
+        StreamingLaneEngine.debugMicFinalDelay = ((items.first { $0.name == "final" }?.value).flatMap(Double.init) ?? 0) / 1000
         AppLogger.app.info("🧪 relay-stall \(StreamingLaneEngine.debugResumeStall, privacy: .public)s refuse=\(StreamingLaneEngine.debugRefuseResumes, privacy: .public)")
     }
 

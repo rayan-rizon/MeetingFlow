@@ -305,6 +305,10 @@ fn mic_copy_of_a_joined_part_is_dropped_outside_the_whole_turns_window() {
 fn a_reply_that_adds_its_own_meaning_is_not_a_copy() {
     let said = "I think we should delay the launch by a week.";
     assert!(adds_own_meaning(said, "I think we should delay the launch too."));
+    assert!(adds_own_meaning("Can you hear me okay?", "Yes, I can hear you."));
+    assert!(adds_own_meaning("Can you hear me okay?", "Yes. I can hear you."));
+    assert!(!adds_own_meaning("Yes, can you hear me okay?", "Yes, can you hear me?"));
+    assert!(!adds_own_meaning("Can you hear me okay?", "Can you hear me yes?"));
     assert!(adds_own_meaning(said, "I don't think we should delay the launch by a week."));
     assert!(adds_own_meaning(said, "We should delay the launch by 2 weeks."));
     // The echo and a misheard echo say nothing new.
