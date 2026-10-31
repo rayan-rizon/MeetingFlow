@@ -1,5 +1,16 @@
 import Foundation
 
+/// A stretch of audio waiting for its final transcript.
+struct FinalSegment {
+    let samples: [Float]
+    /// Its place in line (see `STTPipelineState.beginFinalGeneration`).
+    let generation: Int
+    /// What the live hypothesis said, kept in case the final comes back empty.
+    let fallbackText: String
+    /// When the audio was captured, so a slow decoder is judged by what it heard.
+    let capturedAt: Date
+}
+
 /// The audio chunk path: voice decisions, segment cutting, finishing a segment.
 extension STTService {
     // MARK: - Audio Chunk Processing
@@ -13,79 +24,84 @@ extension STTService {
         decision: VADDecision,
         source: AudioSource
     ) {
-        // Paused: no engine, no batch upload, no VAD-driven lane reopen.
-        guard !isPaused else { return }
-        // Speaker-only transcript: the microphone never reaches an engine.
-        guard source == .systemAudio || isMicrophoneTranscriptionEnabled else { return }
-        // Muted in the call: nothing said reaches the meeting, so nothing is billed.
-        guard source == .systemAudio || !isMicrophoneMutedInCall() else { return }
-        recordPipelineLag(for: chunk, source: source)
+        guard ChunkRoute.admits(
+            source: source,
+            isPaused: isPaused,
+            microphoneTranscribed: isMicrophoneTranscriptionEnabled,
+            microphoneMutedInCall: isMicrophoneMutedInCall()
+        ) else { return }
+        observe(chunk, precomputedRMS: precomputedRMS, decision: decision, source: source)
 
+        let pipeline = pipeline(for: source)
+        let turn = turnAssembly(for: source)
+        switch ChunkRoute.of(
+            droppedAsBleed: shouldDropMicrophoneChunk(chunk, precomputedRMS: precomputedRMS, source: source),
+            streams: usesStreamingTurnDetection(for: source),
+            isSpeech: decision.isSpeech
+        ) {
+        case .dropAsBleed:
+            // The stream still has to stay continuous for Flux — a gap is a
+            // stalled turn, not a quiet one — and the silence pump covers
+            // exactly this.
+            pipeline.preRoll = []
+            finalizeChunkState(pipeline: pipeline, source: source)
+        case .streamToSocket:
+            handleStreamingAudioChunk(chunk, precomputedRMS: precomputedRMS, decision: decision, source: source)
+        case .speech:
+            handleSpeechChunk(chunk, pipeline: pipeline, turn: turn, source: source)
+            finalizeChunkState(pipeline: pipeline, source: source)
+        case .silence:
+            handleSilence(chunk, pipeline: pipeline, turn: turn, source: source)
+            finalizeChunkState(pipeline: pipeline, source: source)
+        }
+    }
+
+    /// The VAD observes EVERY frame, before any suppression decision.
+    ///
+    /// Bleed suppression used to `return` ahead of this, which starved the
+    /// detector of the very frames it needed: `isSpeechDetected` could never
+    /// become true, so the "candidate is mid-sentence, keep collecting" guard
+    /// inside the suppression rule could never engage, so the next chunk was
+    /// dropped too. Once the other person had made any sound, the microphone
+    /// was locked out until the candidate happened to out-shout them — which is
+    /// why the candidate's line lagged far behind the speaker's.
+    ///
+    /// That property is preserved now that detection runs on the capture queue:
+    /// it is driven by *arrival*, upstream of every rule in `handleAudioChunk`,
+    /// so no suppression path can skip a frame.
+    private func observe(_ chunk: AudioChunk, precomputedRMS: Float, decision: VADDecision, source: AudioSource) {
+        recordPipelineLag(for: chunk, source: source)
         if source == .systemAudio {
             processSystemAudioEnergy(from: chunk, precomputedRMS: precomputedRMS)
         }
 
-        let pipeline = source == .microphone ? micPipeline : systemPipeline
-        let turn = turnAssembly(for: source)
-
-        // The VAD observes EVERY frame, before any suppression decision.
-        //
-        // Bleed suppression used to `return` ahead of this, which starved the
-        // detector of the very frames it needed: `isSpeechDetected` could never
-        // become true, so the "candidate is mid-sentence, keep collecting" guard
-        // inside the suppression rule could never engage, so the next chunk was
-        // dropped too. Once the other person had made any sound, the microphone
-        // was locked out until the candidate happened to out-shout them — which
-        // is why the candidate's line lagged far behind the speaker's.
-        //
-        // That property is preserved now that detection runs on the capture
-        // queue: it is driven by *arrival*, upstream of every rule in this
-        // method, so no suppression path can skip a frame.
-        pipeline.chunkCount += 1
+        pipeline(for: source).chunkCount += 1
         handleVADDecision(decision, source: source)
         if source == .microphone {
-            let level = precomputedRMS >= 0 ? precomputedRMS : Self.computeRMS(.init(samples: chunk.samples))
+            let level = Self.level(of: chunk.samples, precomputed: precomputedRMS)
             attribution.hearMicChunk(rms: level, isSpeech: decision.isSpeech, at: Date())
         }
+    }
 
-        if shouldDropMicrophoneChunk(chunk, precomputedRMS: precomputedRMS, source: source) {
-            // Suppressed as speaker bleed. The stream still has to stay
-            // continuous for Flux — a gap is a stalled turn, not a quiet one —
-            // and the silence pump covers exactly this.
-            pipeline.preRoll = []
-            finalizeChunkState(pipeline: pipeline, source: source)
-            return
+    /// A quiet chunk on the batch path: it may end the segment in progress, and
+    /// it waits as the pre-roll that opens the next one.
+    private func handleSilence(_ chunk: AudioChunk, pipeline: STTPipelineState, turn: TurnAssembly, source: AudioSource) {
+        switch Self.speechEndAction(
+            isSpeechDetected: pipeline.isSpeechDetected,
+            hasBufferedSpeech: !pipeline.speechFrames.isEmpty
+        ) {
+        case .finishSegment:
+            finishSpeechSegment(pipeline: pipeline, turn: turn, source: source)
+        case .finishFullyCutSegment:
+            finishFullyCutSpeechSegment(pipeline: pipeline, turn: turn, source: source)
+        case .stayIdle:
+            markSpeechInactive(pipeline: pipeline, source: source)
         }
-
-        if usesStreamingTurnDetection(for: source) {
-            handleStreamingAudioChunk(chunk, precomputedRMS: precomputedRMS, decision: decision, source: source)
-            return
-        }
-
-        if decision.isSpeech {
-            handleSpeechChunk(chunk, pipeline: pipeline, turn: turn, source: source)
-        } else {
-            switch Self.speechEndAction(
-                isSpeechDetected: pipeline.isSpeechDetected,
-                hasBufferedSpeech: !pipeline.speechFrames.isEmpty
-            ) {
-            case .finishSegment:
-                finishSpeechSegment(pipeline: pipeline, turn: turn, source: source)
-            case .finishFullyCutSegment:
-                finishFullyCutSpeechSegment(pipeline: pipeline, turn: turn, source: source)
-            case .stayIdle:
-                markSpeechInactive(pipeline: pipeline, source: source)
-            }
-            pipeline.preRoll = Array(
-                (pipeline.preRoll + chunk.samples).suffix(Int(AppConfig.speechPreRollSeconds * AppConfig.audioSampleRate))
-            )
-        }
-
-        finalizeChunkState(pipeline: pipeline, source: source)
+        pipeline.keepPreRoll(adding: chunk)
     }
 
     func handleStreamingAudioChunk(_ chunk: AudioChunk, precomputedRMS: Float, decision: VADDecision, source: AudioSource) {
-        let pipeline = source == .microphone ? micPipeline : systemPipeline
+        let pipeline = pipeline(for: source)
         let turn = turnAssembly(for: source)
         // Drive idle-lane suspension from the local VAD, which observes
         // every chunk whether or not the socket is open. Speech onset on a
@@ -108,26 +124,38 @@ extension STTService {
         ).send(chunk.samples)
 
         if decision.isSpeech {
-            // Speaker attribution compares how loud this lane was against the
-            // other one. That figure is normally captured in
-            // `finishSpeechSegment`, which Flux bypasses entirely — so it sat
-            // at zero, every microphone turn looked silent next to the
-            // speaker, and the candidate's own speech was relabelled as the
-            // other person. Track the loudest speech frame of the turn here.
-            let level = precomputedRMS >= 0
-                ? precomputedRMS
-                : Self.computeRMS(.init(samples: chunk.samples))
-            turn.lastSegmentRMS = max(turn.lastSegmentRMS, level)
-
-            if !pipeline.isSpeechDetected {
-                if source == .microphone { beginStreamingVoiceDelivery() }
-                pipeline.isSpeechDetected = true
-                if source == .microphone { isSpeechDetected = true }
-            }
+            noteStreamingSpeech(
+                level: Self.level(of: chunk.samples, precomputed: precomputedRMS),
+                pipeline: pipeline,
+                turn: turn,
+                source: source
+            )
         } else {
             markSpeechInactive(pipeline: pipeline, source: source)
         }
         finalizeChunkState(pipeline: pipeline, source: source)
+    }
+
+    /// A speech frame on a streamed lane.
+    ///
+    /// Speaker attribution compares how loud this lane was against the other
+    /// one. That figure is normally captured in `finishSpeechSegment`, which
+    /// Flux bypasses entirely — so it sat at zero, every microphone turn looked
+    /// silent next to the speaker, and the candidate's own speech was relabelled
+    /// as the other person. Track the loudest speech frame of the turn here.
+    func noteStreamingSpeech(level: Float, pipeline: STTPipelineState, turn: TurnAssembly, source: AudioSource) {
+        turn.lastSegmentRMS = max(turn.lastSegmentRMS, level)
+
+        guard !pipeline.isSpeechDetected else { return }
+        if source == .microphone { beginStreamingVoiceDelivery() }
+        pipeline.isSpeechDetected = true
+        if source == .microphone { isSpeechDetected = true }
+    }
+
+    /// The loudness of a chunk: the figure the capture queue already measured,
+    /// else measured here. A negative figure means it was not measured.
+    nonisolated static func level(of samples: [Float], precomputed: Float) -> Float {
+        precomputed >= 0 ? precomputed : computeRMS(.init(samples: samples))
     }
 
     /// How far behind real time this chunk is by the time it reaches the main
@@ -201,57 +229,42 @@ extension STTService {
     ) {
         if !pipeline.isSpeechDetected {
             handleVADSpeechStart(pipeline: pipeline, turn: turn, source: source)
-            if pipeline.speechFrames.isEmpty {
-                pipeline.speechFrames.append(contentsOf: pipeline.preRoll)
-            }
+            pipeline.adoptPreRollIfSegmentIsEmpty()
         }
-        pipeline.preRoll = []
-
-        pipeline.isSpeechDetected = true
-        pipeline.speechFrames.append(contentsOf: chunk.samples)
-        pipeline.segmentChunkLevels.append((
-            end: pipeline.speechFrames.count,
-            rms: Self.computeRMS(.init(samples: chunk.samples))
-        ))
-
+        pipeline.appendSpeech(chunk, rms: Self.computeRMS(.init(samples: chunk.samples)))
         if source == .microphone {
             isSpeechDetected = true
         }
 
-        if usesLocalDraftLane(for: source) {
-            // Feed just the newest slice into the open continuous session —
-            // never the whole growing window. That is the entire fix: the
-            // recognizer decodes incrementally instead of re-decoding an
-            // ever-larger batch on every tick.
-            // Ordered for the same reason as the Flux path: a recognizer fed
-            // shuffled audio produces late or wrong text.
-            Self.appleSpeechEngine(for: source).appendStreamingAudio(chunk.samples)
-        } else {
-            scheduleStreamingPartialIfNeeded(for: source)
-        }
+        feedLiveCaption(chunk, source: source)
+        cutLongSpeechSegmentIfDue(pipeline: pipeline, source: source)
+        pipeline.boundSpeechBuffer(.standard)
+    }
 
+    private func feedLiveCaption(_ chunk: AudioChunk, source: AudioSource) {
+        guard usesLocalDraftLane(for: source) else {
+            scheduleStreamingPartialIfNeeded(for: source)
+            return
+        }
+        // Feed just the newest slice into the open continuous session —
+        // never the whole growing window. That is the entire fix: the
+        // recognizer decodes incrementally instead of re-decoding an
+        // ever-larger batch on every tick.
+        // Ordered for the same reason as the Flux path: a recognizer fed
+        // shuffled audio produces late or wrong text.
+        Self.appleSpeechEngine(for: source).appendStreamingAudio(chunk.samples)
+    }
+
+    private func cutLongSpeechSegmentIfDue(pipeline: STTPipelineState, source: AudioSource) {
         let segmentSeconds = Double(pipeline.speechFrames.count) / AppConfig.audioSampleRate
         let levels = pipeline.segmentChunkLevels
-        if let cut = Self.longSegmentCutIndex(levels: levels.map(\.rms), segmentSeconds: segmentSeconds) {
-            cutLongSpeechSegment(
-                pipeline: pipeline,
-                source: source,
-                at: levels[cut].end,
-                atSegmentEnd: cut == levels.count - 1
-            )
-        }
-
-        // Backstop only: a segment is cut long before it reaches this.
-        let maxSamples = Int(AppConfig.maxWhisperContextSeconds * AppConfig.audioSampleRate)
-        pipeline.trimSpeechFrames(maxSamples: maxSamples)
-
-        // Held open by noise, and already handed on: keep only the newest audio,
-        // enough to open the next utterance, instead of piling up noise.
-        if pipeline.heldByNoiseHandled {
-            pipeline.trimSpeechFrames(
-                maxSamples: Int(AppConfig.noiseHeldBufferSeconds * AppConfig.audioSampleRate)
-            )
-        }
+        guard let cut = Self.longSegmentCutIndex(levels: levels.map(\.rms), segmentSeconds: segmentSeconds) else { return }
+        cutLongSpeechSegment(
+            pipeline: pipeline,
+            source: source,
+            at: levels[cut].end,
+            atSegmentEnd: cut == levels.count - 1
+        )
     }
 
     /// The detector still hears "speech" but the recognizer has heard no new
@@ -337,21 +350,22 @@ extension STTService {
             beginLocalDraftSession(source: source)
         }
 
-        pipeline.transcriptionGeneration += 1
-        let generation = pipeline.transcriptionGeneration
+        let generation = pipeline.beginFinalGeneration()
         if !hypothesis.isEmpty { pipeline.pendingSplitHeadText[generation] = hypothesis }
         let srcName = source == .microphone ? "🎤" : "🔊"
         AppLogger.stt.info(
             "✂️ \(srcName, privacy: .public) long segment cut at \(String(format: "%.1f", Double(head.count) / AppConfig.audioSampleRate), privacy: .public)s — transcribing it while speech continues"
         )
         startFinalTranscriptionTask(
-            samples: head,
+            FinalSegment(
+                samples: head,
+                generation: generation,
+                fallbackText: hypothesis,
+                // The head ended where the audio left in the buffer begins.
+                capturedAt: Date().addingTimeInterval(-Double(pipeline.speechFrames.count) / AppConfig.audioSampleRate)
+            ),
             pipeline: pipeline,
-            source: source,
-            generation: generation,
-            fallbackText: hypothesis,
-            // The head ended where the audio left in the buffer begins.
-            capturedAt: Date().addingTimeInterval(-Double(pipeline.speechFrames.count) / AppConfig.audioSampleRate)
+            source: source
         )
     }
 
@@ -373,8 +387,7 @@ extension STTService {
     /// Confirmed text plus the hypotheses of segment heads still being
     /// transcribed, ready to prefix the live hypothesis of the newest audio.
     func liveTextPrefix(source: AudioSource, turn: TurnAssembly) -> String {
-        let pipeline = source == .microphone ? micPipeline : systemPipeline
-        let pending = pipeline.pendingSplitHeadText.sorted { $0.key < $1.key }.map(\.value)
+        let pending = pipeline(for: source).pendingSplitHeadText.sorted { $0.key < $1.key }.map(\.value)
         let parts = ([turn.confirmedText] + pending).filter { !$0.isEmpty }
         return parts.isEmpty ? "" : parts.joined(separator: " ") + " "
     }
@@ -426,17 +439,15 @@ extension STTService {
         pipeline.partialProcessingTask = nil
         pipeline.partialRefreshQueued = false
 
-        pipeline.transcriptionGeneration += 1
-        let generation = pipeline.transcriptionGeneration
-        let capturedSource = source
-
         startFinalTranscriptionTask(
-            samples: finalSamples,
+            FinalSegment(
+                samples: finalSamples,
+                generation: pipeline.beginFinalGeneration(),
+                fallbackText: finalFallbackText,
+                capturedAt: Date()
+            ),
             pipeline: pipeline,
-            source: capturedSource,
-            generation: generation,
-            fallbackText: finalFallbackText,
-            capturedAt: Date()
+            source: source
         )
         scheduleTurnCommit(source: source)
     }
@@ -486,14 +497,9 @@ extension STTService {
         }
     }
 
-    func startFinalTranscriptionTask(
-        samples: [Float],
-        pipeline: STTPipelineState,
-        source: AudioSource,
-        generation: Int,
-        fallbackText: String,
-        capturedAt: Date
-    ) {
+    /// Queue a final behind the one before it, so the pieces of a long answer
+    /// land in order.
+    func startFinalTranscriptionTask(_ segment: FinalSegment, pipeline: STTPipelineState, source: AudioSource) {
         let previousTask = pipeline.latestFinalProcessingTask
         let task = Task { @MainActor [weak self] in
             await previousTask?.value
@@ -501,19 +507,19 @@ extension STTService {
 
             if !Task.isCancelled {
                 await self.transcribe(
-                    samples: samples,
+                    samples: segment.samples,
                     isFinal: true,
                     source: source,
-                    generation: generation,
-                    fallbackText: fallbackText,
-                    capturedAt: capturedAt
+                    generation: segment.generation,
+                    fallbackText: segment.fallbackText,
+                    capturedAt: segment.capturedAt
                 )
             }
-            self.finalizeTranscriptionTask(source: source, generation: generation)
+            self.finalizeTranscriptionTask(source: source, generation: segment.generation)
         }
-        pipeline.finalProcessingTasks[generation] = task
+        pipeline.finalProcessingTasks[segment.generation] = task
         pipeline.latestFinalProcessingTask = task
-        pipeline.latestFinalGeneration = generation
+        pipeline.latestFinalGeneration = segment.generation
         setTranscribingFlag(true, for: source)
     }
 
@@ -580,7 +586,7 @@ extension STTService {
     }
 
     func finishDeferredCommitIfReady(source: AudioSource) {
-        let pipeline = source == .microphone ? micPipeline : systemPipeline
+        let pipeline = pipeline(for: source)
         let turn = turnAssembly(for: source)
         let context = TurnCommitContext(
             isSpeechActive: pipeline.isSpeechEffectivelyActive,

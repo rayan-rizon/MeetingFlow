@@ -1,5 +1,21 @@
 import Foundation
 
+/// How much audio a speech segment may hold.
+struct SpeechBufferLimits {
+    /// A backstop only: a segment is cut long before it reaches it.
+    let maxSamples: Int
+    /// A segment held open by noise and already handed on keeps just enough
+    /// audio to open the next utterance, instead of piling up noise.
+    let heldByNoiseMaxSamples: Int
+
+    static var standard: SpeechBufferLimits {
+        SpeechBufferLimits(
+            maxSamples: Int(AppConfig.maxWhisperContextSeconds * AppConfig.audioSampleRate),
+            heldByNoiseMaxSamples: Int(AppConfig.noiseHeldBufferSeconds * AppConfig.audioSampleRate)
+        )
+    }
+}
+
 @MainActor
 final class STTPipelineState {
     /// The detector for this source.
@@ -216,6 +232,45 @@ final class STTPipelineState {
         partialPeakLastUpdateTime = nil
         pendingSplitHeadText.removeAll()
         beginSegment()
+    }
+
+    // MARK: - The segment buffer
+
+    /// A segment that is just opening starts with the quiet chunk before it.
+    func adoptPreRollIfSegmentIsEmpty() {
+        if speechFrames.isEmpty {
+            speechFrames.append(contentsOf: preRoll)
+        }
+    }
+
+    /// Take a chunk the detector called speech into the segment. `rms` is
+    /// recorded where the chunk ends, so a pause can be found later.
+    func appendSpeech(_ chunk: AudioChunk, rms: Float) {
+        preRoll = []
+        isSpeechDetected = true
+        speechFrames.append(contentsOf: chunk.samples)
+        segmentChunkLevels.append((end: speechFrames.count, rms: rms))
+    }
+
+    /// Quiet audio waiting to open the next segment: the newest few hundred
+    /// milliseconds, `AppConfig.speechPreRollSeconds` of them.
+    func keepPreRoll(adding chunk: AudioChunk) {
+        let limit = Int(AppConfig.speechPreRollSeconds * AppConfig.audioSampleRate)
+        preRoll = Array((preRoll + chunk.samples).suffix(limit))
+    }
+
+    func boundSpeechBuffer(_ limits: SpeechBufferLimits) {
+        trimSpeechFrames(maxSamples: limits.maxSamples)
+        if heldByNoiseHandled {
+            trimSpeechFrames(maxSamples: limits.heldByNoiseMaxSamples)
+        }
+    }
+
+    /// The next final's place in line. Generations only increase, so a result
+    /// that arrives late cannot be mistaken for a newer one.
+    func beginFinalGeneration() -> Int {
+        transcriptionGeneration += 1
+        return transcriptionGeneration
     }
 
     /// Cut the first `count` samples off the segment in progress. The rest

@@ -5,6 +5,10 @@ extension STTService {
         source == .microphone ? micTurn : systemTurn
     }
 
+    func pipeline(for source: AudioSource) -> STTPipelineState {
+        source == .microphone ? micPipeline : systemPipeline
+    }
+
     func partialTranscript(for source: AudioSource) -> String {
         source == .microphone ? partialTranscript : speakerPartialTranscript
     }
