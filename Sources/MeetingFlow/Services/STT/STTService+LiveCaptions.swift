@@ -111,6 +111,9 @@ extension STTService {
     func rollBackMicLine(_ text: String, comparedWith speakerTexts: [String]) {
         guard rollbackDuplicate(for: .microphone, text: text) else { return }
         if let residual = Self.textWithoutSpeakerBleed(text, speakerTexts: speakerTexts) {
+            if lastMicFinalAudioEnd == nil, Self.speakerBleedOpensLine(text, speakerTexts: speakerTexts) {
+                startMicTurnAfterEcho(micTurn)
+            }
             micTurn.appendConfirmedText(residual)
             setPartialTranscript(micTurn.confirmedText, for: .microphone)
             return
@@ -137,6 +140,14 @@ extension STTService {
         guard turn.confirmedText.isEmpty else { return }
         turn.startedAt = micPipeline.isSpeechDetected ? Date() : nil
         turn.startedDuringSystemAudioActivity = false
+    }
+
+    /// The words left of a live-lane mic line once the speaker's echo was cut
+    /// from it begin when the echo ended. The turn kept the echo's start, so a
+    /// reply the speaker's line had run into was filed above that line.
+    func startMicTurnAfterEcho(_ turn: TurnAssembly) {
+        guard let start = turn.startedAt else { return }
+        turn.startedAt = attribution.onsetAfterEcho(turnStartedAt: start)
     }
 
     /// A mic segment that held only the speaker's echo ended whatever the user
@@ -193,6 +204,11 @@ extension STTService {
         if shouldSuppressLiveTranscript && !partialTranscript.isEmpty {
             partialTranscript = ""
             AppLogger.stt.debug("🔇 Candidate live transcript hidden while speaker owns the turn")
+        } else if !partialTranscript.isEmpty {
+            // The speaker's words can reach their own lane after the mic's copy
+            // is already on screen: take the copy back out of the line.
+            let ownWords = micPartialWithoutSpeakerEcho(partialTranscript)
+            if ownWords != partialTranscript { partialTranscript = ownWords }
         }
     }
 
@@ -207,7 +223,8 @@ extension STTService {
                 speakerTexts: liveSystemTranscriptCandidates()
             ),
             systemAudioEnabled: isSystemAudioServiceRunning,
-            speakerActivityConfirmed: speakerIsActiveForLiveSuppression() && micTurnCouldBeSpeakerBleed
+            speakerActivityConfirmed: (speakerIsActiveForLiveSuppression() || micTurnHeardSpeakerEcho)
+                && micTurnCouldBeSpeakerBleed && !micTurnHasOwnVoice
         ))
     }
 
@@ -223,7 +240,8 @@ extension STTService {
 
     func rollbackConfirmedMicDuplicateIfNeeded() {
         guard let lastMicTranscription = attribution.lastMicFinal, lastMicTranscription.couldBeBleed,
-              !lastMicTranscription.isBleedResidual else { return }
+              !lastMicTranscription.isBleedResidual,
+              !attribution.micHadOwnVoice(since: lastMicTranscription.time.addingTimeInterval(-15)) else { return }
         guard Self.shouldRollbackCandidateConfirmedTranscript(context: .init(
             match: .init(
                 candidateText: lastMicTranscription.text,
@@ -269,6 +287,13 @@ extension STTService {
                 confidence: systemTurn.confidence,
                 speaker: .interviewer
             ))
+            return
+        }
+
+        // A hypothesis in another script than the meeting's is never shown: its
+        // final is dropped the same way, so the row would only flash it.
+        if isOffScriptMicrophoneText(processedText) {
+            if !partialTranscript.isEmpty { setPartialTranscript("", for: .microphone) }
             return
         }
 

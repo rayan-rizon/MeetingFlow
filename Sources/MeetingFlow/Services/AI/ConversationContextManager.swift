@@ -438,6 +438,17 @@ public final class ConversationContextManager: ObservableObject {
         return last
     }
 
+    /// Take a turn out of the conversation: the mic's copy of the speaker's
+    /// words, recognised only once their own lane caught up.
+    public func removeTurn(id: UUID) {
+        guard let index = history.firstIndex(where: { $0.id == id && $0.speaker != .ai }) else { return }
+        let removed = history.remove(at: index)
+        if lastHumanTurn[removed.speaker]?.id == id { lastHumanTurn[removed.speaker] = nil }
+        pinnedTurnIDs.remove(id)
+        recalculateTokenEstimate()
+        invalidatePromptCache()
+    }
+
     /// Remove an answer the AI gave to half a question, once the whole
     /// question has been answered.
     public func removeAnswer(id: UUID) {

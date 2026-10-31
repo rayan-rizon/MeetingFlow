@@ -38,6 +38,16 @@ final class TurnAssembly {
     var lastSegmentRMS: Float = 0
     /// Silence before this turn on the provider's audio clock, when known.
     var providerPauseBefore: TimeInterval?
+    /// When this lane's previous turn ended: nothing of this one came before.
+    var previousTurnEndedAt: Date?
+    /// Where this turn's audio evidence begins. `startedAt` moves when the
+    /// speaker's echo is cut from the front of the line; what the mic heard
+    /// during that echo (the user, over it) still belongs to this turn.
+    var evidenceStartedAt: Date?
+    /// Where the provider says this turn's words lay, on the wall clock, once it
+    /// has ended. A live lane can report a turn seconds after it was spoken, so
+    /// the audio the turn is about is not the audio playing when it arrives.
+    var providerAudioSpan: ClosedRange<Date>?
 
     init(source: AudioSource) {
         self.source = source
@@ -74,6 +84,9 @@ final class TurnAssembly {
         cloudInFlightCount = 0
         lastSegmentRMS = 0
         providerPauseBefore = nil
+        previousTurnEndedAt = nil
+        evidenceStartedAt = nil
+        providerAudioSpan = nil
     }
 
     func appendConfirmedText(_ text: String) {

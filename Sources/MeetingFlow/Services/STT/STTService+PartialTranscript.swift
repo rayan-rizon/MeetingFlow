@@ -15,13 +15,30 @@ extension STTService {
     }
 
     private func setMicrophonePartialTranscript(_ text: String) {
-        guard !shouldSuppressMicrophonePartialTranscript(text) else {
+        let ownWords = micPartialWithoutSpeakerEcho(text)
+        guard !shouldSuppressMicrophonePartialTranscript(ownWords) else {
             if !partialTranscript.isEmpty { partialTranscript = "" }
             reconcileCandidateLiveTranscriptSuppression()
             return
         }
 
-        if partialTranscript != text { partialTranscript = text }
+        if partialTranscript != ownWords { partialTranscript = ownWords }
+    }
+
+    /// What a live mic line holds besides the speaker's echo: the user's own
+    /// words, or nothing when the line is all echo. The echo of a long question
+    /// stayed on the user's row, under LISTENING, after the speaker had
+    /// finished and their own bubble was already in the transcript.
+    func micPartialWithoutSpeakerEcho(_ text: String) -> String {
+        guard !text.isEmpty, isSystemAudioServiceRunning else { return text }
+        // Nothing but their echo, whether or not their lane has delivered these
+        // words: the audio says so.
+        if micTurnLooksLikeEchoOnly { return "" }
+        guard micTurnHeardSpeakerEcho else { return text }
+        let speakerTexts = liveSystemTranscriptCandidates()
+        guard !speakerTexts.isEmpty else { return text }
+        if Self.isWhollySpeakerBleed(text, speakerTexts: speakerTexts) { return "" }
+        return Self.textWithoutSpeakerBleed(text, speakerTexts: speakerTexts) ?? text
     }
 
     private func shouldSuppressMicrophonePartialTranscript(_ text: String) -> Bool {
@@ -50,7 +67,8 @@ extension STTService {
                 speakerTexts: liveSystemTranscriptCandidates()
             ),
             systemAudioEnabled: isSystemAudioServiceRunning,
-            speakerActivityConfirmed: recentSpeakerActivityForMicSuppression() && micTurnCouldBeSpeakerBleed
+            speakerActivityConfirmed: (recentSpeakerActivityForMicSuppression() || micTurnHeardSpeakerEcho)
+                && micTurnCouldBeSpeakerBleed
         ))
     }
 

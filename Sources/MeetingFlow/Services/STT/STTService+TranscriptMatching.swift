@@ -338,11 +338,17 @@ extension STTService {
         }
     }
 
+    /// The speaker's echo is the first thing in the line, so whatever is left
+    /// of it was said after the echo.
+    nonisolated static func speakerBleedOpensLine(_ text: String, speakerTexts: [String]) -> Bool {
+        speakerBleedSplit(text, speakerTexts: speakerTexts)?.opensWithBleed ?? false
+    }
+
     private nonisolated static func speakerBleedSplit(
         _ text: String,
         speakerTexts: [String]
-    ) -> (residual: String, droppedAny: Bool)? {
-        let speakers = speakerTexts.map { (text: $0, tokens: Set(ComparisonTokens.tokens($0))) }
+    ) -> (residual: String, droppedAny: Bool, opensWithBleed: Bool)? {
+        let speakers = speakerTexts.map { (text: $0, tokens: Set(ComparisonTokens.tokens($0)), sequence: ComparisonTokens.tokens($0)) }
             .filter { !$0.tokens.isEmpty }
         guard !speakers.isEmpty,
               let splitter = try? NSRegularExpression(pattern: "[^.?!。？！]+[.?!。？！]?") else { return nil }
@@ -352,18 +358,44 @@ extension STTService {
 
         var kept: [String] = []
         var droppedAny = false
-        for sentence in sentences {
+        var opensWithBleed = false
+        for (index, sentence) in sentences.enumerated() {
             let tokens = ComparisonTokens.tokens(sentence)
             let isBleed = tokens.count >= 3 && speakers.contains { speaker in
-                Double(tokens.filter { speaker.tokens.contains($0) }.count) / Double(tokens.count) >= sentenceBleedContainment
+                (Double(tokens.filter { speaker.tokens.contains($0) }.count) / Double(tokens.count) >= sentenceBleedContainment
+                    || isGarbledEcho(tokens, of: speaker.sequence))
                     && !isDistinctReply(sentence, to: speaker.text)
             }
-            if isBleed { droppedAny = true } else { kept.append(sentence.trimmingCharacters(in: .whitespaces)) }
+            if isBleed {
+                droppedAny = true
+                if index == 0 { opensWithBleed = true }
+            } else {
+                kept.append(sentence.trimmingCharacters(in: .whitespaces))
+            }
         }
-        return (kept.joined(separator: " "), droppedAny)
+        return (kept.joined(separator: " "), droppedAny, opensWithBleed)
     }
 
     nonisolated static let sentenceBleedContainment = 0.8
+
+    /// A short sentence that is, word for word and in order, most of a stretch
+    /// of the speaker's line: a recognizer's mishearing of the echo ("Do you
+    /// need to." for "You need to think before you answer.") shares too few
+    /// distinct words to pass the containment test above.
+    nonisolated private static func isGarbledEcho(_ tokens: [String], of speaker: [String]) -> Bool {
+        guard (3...12).contains(tokens.count), !speaker.isEmpty else { return false }
+        var previous = [Int](repeating: 0, count: speaker.count + 1)
+        var current = previous
+        for token in tokens {
+            for column in 1...speaker.count {
+                current[column] = token == speaker[column - 1]
+                    ? previous[column - 1] + 1
+                    : max(previous[column], current[column - 1])
+            }
+            swap(&previous, &current)
+        }
+        return Double(previous[speaker.count]) / Double(tokens.count) >= 0.75
+    }
 
     nonisolated private static func isShortContainedEnglishFragment(_ context: ShortContainedEnglishFragmentContext) -> Bool {
         !context.isNonEnglish &&

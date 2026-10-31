@@ -150,6 +150,32 @@ final class AttributionArbiterTests: XCTestCase {
         XCTAssertEqual(onset.timeIntervalSince(at(30)), 0, accuracy: 0.5)
     }
 
+    /// A mic whose voice detector never went quiet stamped the user's reply
+    /// with a burst that began when the meeting did: two minutes before the
+    /// speaker line it answered.
+    func testAStreamedTurnCannotHaveBegunBeforeItsOwnWordsDid() {
+        let ended = at(120)
+        let earliest = AttributionArbiter.earliestStreamedOnset(endedAt: ended, speechSeconds: 3)
+        XCTAssertEqual(earliest, ended.addingTimeInterval(-(3 + AttributionArbiter.streamedOnsetLagAllowance)))
+        XCTAssertGreaterThan(earliest, at(0), "a burst from the start of the meeting is not this turn's")
+        // The turn the provider reports as long as the burst is left alone.
+        XCTAssertLessThan(AttributionArbiter.earliestStreamedOnset(endedAt: ended, speechSeconds: 40), at(80))
+    }
+
+    func testRepliesAfterAnEchoStartWhenTheEchoEnded() {
+        var arbiter = capturing()
+        speakerTalks(&arbiter, from: 10, for: 6)
+        // The mic's turn began with the echo, 1s into the speaker's line.
+        XCTAssertEqual(
+            arbiter.onsetAfterEcho(turnStartedAt: at(11)).timeIntervalSince(at(16)),
+            0, accuracy: chunk
+        )
+        // A turn that began after the speaker went quiet keeps its own start.
+        XCTAssertEqual(arbiter.onsetAfterEcho(turnStartedAt: at(20)), at(20))
+        // With no speaker sound known there is nothing to move it to.
+        XCTAssertEqual(capturing().onsetAfterEcho(turnStartedAt: at(5)), at(5))
+    }
+
     // MARK: Duplicates across lanes
 
     func testMicCopyOfTheSpeakersLineIsADuplicateOnlyIfItCouldBeBleed() {
@@ -311,5 +337,69 @@ final class AttributionArbiterTests: XCTestCase {
         XCTAssertNil(arbiter.lastSpeakerSpeechAt)
         XCTAssertNil(arbiter.lastMicFinal)
         XCTAssertNotNil(arbiter.speakerBurstStartedAt)
+    }
+
+    // MARK: Own voice versus echo
+
+    /// The speaker talks for `duration` and the mic hears only their echo at
+    /// `echo` of their energy, speech to the voice detector all the while.
+    private func echoOnly(_ arbiter: inout AttributionArbiter, from start: TimeInterval, for duration: TimeInterval, speaker: Float = 0.1, echo: Float = 0.02) {
+        var t = start
+        while t < start + duration {
+            arbiter.hearSpeakerChunk(rms: speaker, at: at(t))
+            arbiter.hearVoiceDecision(on: .systemAudio, isSpeech: true, at: at(t))
+            arbiter.hearMicChunk(rms: echo, isSpeech: true, at: at(t + 0.05))
+            arbiter.hearVoiceDecision(on: .microphone, isSpeech: true, at: at(t + 0.05))
+            t += chunk
+        }
+    }
+
+    func testAMicThatOnlyHeardTheSpeakersEchoHadNoVoiceOfItsOwn() {
+        var arbiter = capturing()
+        echoOnly(&arbiter, from: 0, for: 9)
+        XCTAssertFalse(arbiter.micHadOwnVoice(since: at(0)))
+    }
+
+    func testSpeechOnTheMicAfterTheSpeakerStoppedIsTheUsers() {
+        var arbiter = capturing()
+        echoOnly(&arbiter, from: 0, for: 9)
+        arbiter.hearMicChunk(rms: 0.08, isSpeech: true, at: at(11))
+        XCTAssertTrue(arbiter.micHadOwnVoice(since: at(0)))
+        XCTAssertFalse(arbiter.micHadOwnVoice(since: at(12)), "only since the date asked")
+    }
+
+    func testAVoiceLouderThanTheEchoOverTheSpeakerIsTheUsersToo() {
+        var arbiter = capturing()
+        echoOnly(&arbiter, from: 0, for: 4)
+        // Talking over them: the mic jumps to several times the echo level.
+        arbiter.hearSpeakerChunk(rms: 0.1, at: at(4))
+        arbiter.hearMicChunk(rms: 0.09, isSpeech: true, at: at(4.05))
+        XCTAssertTrue(arbiter.micHadOwnVoice(since: at(3)))
+        XCTAssertFalse(arbiter.micHadOwnVoice(since: at(5)))
+    }
+
+    func testAnEchoThatSwellsALittleIsStillEcho() {
+        var arbiter = capturing()
+        echoOnly(&arbiter, from: 0, for: 4, echo: 0.02)
+        arbiter.hearSpeakerChunk(rms: 0.1, at: at(4))
+        arbiter.hearMicChunk(rms: 0.035, isSpeech: true, at: at(4.05))
+        XCTAssertFalse(arbiter.micHadOwnVoice(since: at(0)))
+    }
+
+    func testRoomNoiseTheVoiceDetectorIgnoredIsNotAVoice() {
+        var arbiter = capturing()
+        arbiter.hearMicChunk(rms: 0.05, isSpeech: false, at: at(20))
+        XCTAssertFalse(arbiter.micHadOwnVoice(since: at(0)))
+    }
+
+    func testTheUsersVoiceBeginsWhereTheMicFirstRodeAboveTheEcho() {
+        var arbiter = capturing()
+        echoOnly(&arbiter, from: 0, for: 4)
+        arbiter.hearSpeakerChunk(rms: 0.1, at: at(4))
+        arbiter.hearMicChunk(rms: 0.09, isSpeech: true, at: at(4.05))
+        arbiter.hearSpeakerChunk(rms: 0.1, at: at(4.3))
+        arbiter.hearMicChunk(rms: 0.09, isSpeech: true, at: at(4.35))
+        XCTAssertEqual(arbiter.firstOwnVoice(since: at(0)), at(4.05))
+        XCTAssertNil(arbiter.firstOwnVoice(since: at(5)))
     }
 }

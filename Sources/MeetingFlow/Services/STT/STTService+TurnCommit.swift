@@ -142,7 +142,13 @@ extension STTService {
         // the line whole lost the reply said over them.
         if source == .microphone, isSystemAudioServiceRunning,
            micTurnCouldBeSpeakerBleed || turn.holdsPossibleEcho,
-           let ownWords = Self.textWithoutSpeakerBleed(text, speakerTexts: liveSystemTranscriptCandidates()) {
+           case let speakerTexts = liveSystemTranscriptCandidates(),
+           let ownWords = Self.textWithoutSpeakerBleed(text, speakerTexts: speakerTexts) {
+            // Cut only now, after the hold, so the turn still starts where the
+            // echo did. Live lanes carry no segment times to correct it with.
+            if turn.lastSegmentAudioEnd == nil, Self.speakerBleedOpensLine(text, speakerTexts: speakerTexts) {
+                startMicTurnAfterEcho(turn)
+            }
             text = ownWords
             turn.speakerOverride = nil
         }
@@ -157,7 +163,16 @@ extension STTService {
             return
         }
 
+        if source == .microphone, turn.lastSegmentAudioEnd == nil,
+           micTurnCouldBeSpeakerBleed || turn.holdsPossibleEcho || micTurnHeardSpeakerEcho {
+            alignMicTurnStartWithOwnVoice(turn)
+        }
         let conversationTurn = buildConversationTurn(text: text, source: source, turn: turn)
+        if source == .microphone, isSystemAudioServiceRunning,
+           micTurnCouldBeSpeakerBleed || turn.holdsPossibleEcho || micTurnHeardSpeakerEcho {
+            echoSuspectTurnIDs.insert(conversationTurn.id)
+            if micTurnHasOwnVoice { echoSuspectsWithOwnVoice.insert(conversationTurn.id) }
+        }
         logCommittedTurn(conversationTurn, source: source)
         analyzeCandidateDeliveryIfNeeded(conversationTurn, source: source)
         markLiveTranscriptCommit(source: source)
@@ -220,7 +235,7 @@ extension STTService {
                 speakerTexts: liveSystemTranscriptCandidates()
             ),
             systemAudioEnabled: isSystemAudioServiceRunning,
-            speakerActivityConfirmed: recentSpeakerActivity && micTurnCouldBeSpeakerBleed
+            speakerActivityConfirmed: recentSpeakerActivity && micTurnCouldBeSpeakerBleed && !micTurnHasOwnVoice
         )) else {
             return false
         }
@@ -305,6 +320,8 @@ extension STTService {
 
     func resetTurnTiming(_ turn: TurnAssembly) {
         turn.startedAt = nil
+        turn.evidenceStartedAt = nil
+        turn.providerAudioSpan = nil
         turn.startedDuringSystemAudioActivity = false
         turn.holdsSpeechClearOfSpeaker = false
         turn.holdsPossibleEcho = false

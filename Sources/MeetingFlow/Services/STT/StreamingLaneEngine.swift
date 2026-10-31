@@ -362,11 +362,21 @@ public actor StreamingLaneEngine {
     /// `flux-relay/nova-language.ts`, which is what production streams use.
     nonisolated static let novaMultiLanguages: Set<String> = ["en", "es", "fr", "de", "hi", "ru", "pt", "ja", "it", "nl"]
 
-    nonisolated static func streamingLanguage(for kind: StreamKind, languageHint: String) -> String {
+    ///
+    /// The user's own voice is in the language they picked, so the microphone
+    /// lane is pinned to it even where `multi` covers it. Left on `multi`,
+    /// Bangla-accented English came back in Bengali script in an English
+    /// meeting. The speaker lane keeps `multi`, since the other side may
+    /// switch languages mid-sentence.
+    nonisolated static func streamingLanguage(
+        for kind: StreamKind,
+        languageHint: String,
+        isMicrophone: Bool = false
+    ) -> String {
         let language = TranscriptLanguagePolicy.normalize(languageHint)
         guard kind == .nova3 else { return language }
-        let pinned = SupportedLanguage.all.contains { $0.code == language } && !novaMultiLanguages.contains(language)
-        return pinned ? language : "multi"
+        guard SupportedLanguage.all.contains(where: { $0.code == language }) else { return "multi" }
+        return isMicrophone || !novaMultiLanguages.contains(language) ? language : "multi"
     }
 
     nonisolated static func novaEngine(for source: AudioSource) -> StreamingLaneEngine {

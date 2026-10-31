@@ -43,6 +43,10 @@ extension STTService {
         // method, so no suppression path can skip a frame.
         pipeline.chunkCount += 1
         handleVADDecision(decision, source: source)
+        if source == .microphone {
+            let level = precomputedRMS >= 0 ? precomputedRMS : Self.computeRMS(.init(samples: chunk.samples))
+            attribution.hearMicChunk(rms: level, isSpeech: decision.isSpeech, at: Date())
+        }
 
         if shouldDropMicrophoneChunk(chunk, precomputedRMS: precomputedRMS, source: source) {
             // Suppressed as speaker bleed. The stream still has to stay

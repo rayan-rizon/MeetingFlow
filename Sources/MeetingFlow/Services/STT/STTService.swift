@@ -209,6 +209,43 @@ public final class STTService: ObservableObject {
         !micTurn.holdsSpeechClearOfSpeaker && micTurnOverlappedSpeaker
     }
 
+    /// The mic heard the speaker's voice during this turn: speech on both
+    /// lanes at once, for more than a chunk. Unlike "the speaker is sounding
+    /// now" it does not lapse when they stop, so the echo a live mic line
+    /// still holds seconds later is recognised as theirs.
+    var micTurnHeardSpeakerEcho: Bool {
+        !micTurn.holdsSpeechClearOfSpeaker && AttributionArbiter.micTurnOverlappedSpeaker(
+            turnStartedAt: micTurn.startedAt,
+            overlapAt: attribution.micSpeakerOverlapAt
+        )
+    }
+
+    /// The mic turn is the speaker's echo and nothing else: it ran over their
+    /// sound and no chunk of it carries a voice of the user's.
+    var micTurnLooksLikeEchoOnly: Bool {
+        guard isSystemAudioServiceRunning, !micTurnHasOwnVoice else { return false }
+        // A lane reports a turn seconds after it was spoken: where its words
+        // lay says more than when it arrived.
+        if let span = micTurn.providerAudioSpan { return attribution.micAudioOverlapsSpeaker(span) }
+        guard let start = micTurn.startedAt else { return false }
+        return micTurnHeardSpeakerEcho || attribution.micAudioOverlapsSpeaker(start...Date())
+    }
+
+    /// A chunk of this mic turn carried a voice that was not the speaker's echo.
+    /// A turn with no start has not been seen to be echo, so it counts as theirs.
+    func markMicTurnEvidenceStart() {
+        micTurn.evidenceStartedAt = micTurn.startedAt
+    }
+
+    var micTurnHasOwnVoice: Bool {
+        if let span = micTurn.providerAudioSpan {
+            let slack = AttributionArbiter.voiceOnsetLead
+            return attribution.micHadOwnVoice(in: span.lowerBound.addingTimeInterval(-slack)...span.upperBound.addingTimeInterval(slack))
+        }
+        guard let start = micTurn.evidenceStartedAt ?? micTurn.startedAt else { return true }
+        return attribution.micHadOwnVoice(since: max(start, micTurn.previousTurnEndedAt ?? start))
+    }
+
     var micTurnOverlappedSpeaker: Bool {
         attribution.micTurnCouldBeBleed(
             startedAt: micTurn.startedAt,
@@ -244,9 +281,29 @@ public final class STTService: ObservableObject {
     var isSystemAudioRecentlyActiveForAttribution: Bool { attribution.isSpeakerRecentlyActive(at: Date()) }
 
     var lastStreamedCommitAt: [AudioSource: Date] = [:]
+    /// When each live lane's provider last ended a turn, whatever became of it.
+    var lastStreamedTurnEndAt: [AudioSource: Date] = [:]
+    /// When the last words of each lane's previous turn were spoken, by the
+    /// lane's own clock. A lane that reports a turn's end late says nothing about
+    /// when the next one may begin.
+    var lastStreamedWordsEndAt: [AudioSource: Date] = [:]
+    /// Echo suspects the user also spoke in: only their echo may be cut from them.
+    var echoSuspectsWithOwnVoice: Set<UUID> = []
+    /// Mic turns committed as the user's that the mic heard the speaker during,
+    /// so their words may be the speaker's echo. A lagging speaker lane
+    /// delivers its text after them (`reclaimCommittedMicEcho`).
+    var echoSuspectTurnIDs: Set<UUID> = []
+    /// Each live lane's last hypothesis, for the turn the provider never ends.
+    var draftWatchdogs: [AudioSource: StreamedDraftWatchdog] = [:]
+    var staleDraftTask: Task<Void, Never>?
+    /// A turn committed from a stale hypothesis; the provider's own end of the
+    /// same turn, if it comes, must not commit it a second time.
+    var forcedStreamEnds: [AudioSource: (text: String, at: Date)] = [:]
     /// End of the last committed turn on each live socket's audio clock. A new
     /// socket starts its clock at zero, so a connection clears its lane.
     var lastStreamedTurnAudioEnd: [AudioSource: Double] = [:]
+    /// Each live lane's audio clock against the wall (`StreamClock`).
+    var streamClocks: [AudioSource: StreamClock] = [:]
 
     /// Whether system audio is actually flowing (chunks with speech arrived recently).
     var isSystemAudioFlowing: Bool { attribution.isSpeakerFlowing(at: Date()) }
@@ -488,6 +545,13 @@ public final class STTService: ObservableObject {
         lastMicSpeechEndTime = nil
         attribution.beginMeeting()
         lastStreamedCommitAt.removeAll()
+        echoSuspectTurnIDs.removeAll()
+        echoSuspectsWithOwnVoice.removeAll()
+        lastStreamedTurnEndAt.removeAll()
+        lastStreamedWordsEndAt.removeAll()
+        draftWatchdogs.removeAll()
+        forcedStreamEnds.removeAll()
+        staleDraftTask?.cancel()
         lastSpeakerSpeechEndTime = nil
         lastApplePartialUpdateTime.removeAll()
 
@@ -644,6 +708,13 @@ public final class STTService: ObservableObject {
         liveSystemAudioLevel = 0.0
         lastMicSpeechEndTime = nil
         lastStreamedCommitAt.removeAll()
+        echoSuspectTurnIDs.removeAll()
+        echoSuspectsWithOwnVoice.removeAll()
+        lastStreamedTurnEndAt.removeAll()
+        lastStreamedWordsEndAt.removeAll()
+        draftWatchdogs.removeAll()
+        forcedStreamEnds.removeAll()
+        staleDraftTask?.cancel()
         lastSpeakerSpeechEndTime = nil
         candidateAttributionDeferralStartedAt = nil
         isCandidateAttributionPending = false

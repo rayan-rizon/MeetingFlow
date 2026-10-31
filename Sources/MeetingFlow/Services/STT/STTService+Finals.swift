@@ -308,7 +308,10 @@ extension STTService {
         var isBleedResidual = false
         let audioSpan = application.audioSpan
         let couldBeBleed = application.source == .microphone && micSegmentCouldBeSpeakerBleed(audioSpan)
-        if application.source == .microphone, isSystemAudioServiceRunning, couldBeBleed {
+        // Live lanes: a turn the mic only heard the speaker during is their echo
+        // whatever it says; their lane may never deliver the sentence.
+        let isEchoOnly = application.source == .microphone && audioSpan == nil && micTurnLooksLikeEchoOnly
+        if application.source == .microphone, isSystemAudioServiceRunning, couldBeBleed || isEchoOnly {
             let speakerTexts = liveSystemTranscriptCandidates(around: audioSpan?.upperBound)
             // The final heard no words in this audio, and the unsure live guess
             // it was recovered from is a guess at the speaker's quiet echo
@@ -316,6 +319,7 @@ extension STTService {
             // live line is a real voice: "Okay, thank you." said over them.
             let isGuessAtEcho = audioSpan != nil && application.finalIsUnsureGuess
             if isGuessAtEcho
+                || isEchoOnly
                 || Self.isWhollySpeakerBleed(text, speakerTexts: speakerTexts)
                 || Self.isSpeakerEchoFragment(text, speakerTexts: speakerTexts) {
                 AppLogger.stt.info("🔇 Dropped a microphone line that is entirely the speaker's words")
@@ -338,9 +342,8 @@ extension STTService {
                 isBleedResidual = true
                 // Live lanes give no segment times. The turn's start was the
                 // echo's; the words left follow it.
-                if audioSpan == nil, let speakerEnd = attribution.lastSpeakerSoundAt,
-                   application.turn.startedAt.map({ $0 < speakerEnd }) ?? false {
-                    application.turn.startedAt = speakerEnd
+                if audioSpan == nil, Self.speakerBleedOpensLine(application.text, speakerTexts: speakerTexts) {
+                    startMicTurnAfterEcho(application.turn)
                 }
             }
         }
@@ -407,8 +410,12 @@ extension STTService {
         }
         // A reply that says something of its own is never the speaker's line,
         // however many of its words it reuses.
+        // Judged on everything the turn holds: an echo segment appended to the
+        // user's reply is not the whole turn, and relabelling on it filed the
+        // reply under "Speaker".
+        let judged = turn.confirmedText.isEmpty ? text : turn.confirmedText
         let similarityToSystem = attribution.lastSpeakerFinal.map {
-            Self.isDistinctReply(text, to: $0.text) ? 0 : Self.textSimilarity(.init(lhs: $0.text, rhs: text))
+            Self.isDistinctReply(judged, to: $0.text) ? 0 : Self.textSimilarity(.init(lhs: $0.text, rhs: judged))
         } ?? 0
         let context = RelabelContext(
             systemAudioEnabled: isSystemAudioServiceRunning,
@@ -476,6 +483,7 @@ extension STTService {
             AppLogger.stt.info("🔇 Replacing duplicate mic transcription with system audio")
             rollBackMicLine(micCopy, comparedWith: [text])
         }
+        reclaimCommittedMicEcho()
     }
 
     func appleTranscriptionEnvelope(

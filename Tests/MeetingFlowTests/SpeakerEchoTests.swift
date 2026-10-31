@@ -163,4 +163,180 @@ final class SpeakerEchoTests: XCTestCase {
         XCTAssertTrue(turn.removeTrailingSegment("Second line."))
         XCTAssertEqual(turn.confirmedText, "First line.")
     }
+
+    // MARK: - Order and the live row on lanes that stream
+
+    private final class CommittedTurns: @unchecked Sendable {
+        private let lock = NSLock()
+        private var turns: [ConversationTurn] = []
+        func add(_ turn: ConversationTurn) { lock.lock(); turns.append(turn); lock.unlock() }
+        var all: [ConversationTurn] { lock.lock(); defer { lock.unlock() }; return turns }
+    }
+
+    @MainActor
+    private func resetEchoState(_ service: STTService) {
+        service.cancelTurnCommitTimers()
+        service.micTurn.reset()
+        service.systemTurn.reset()
+        service.attribution.reset()
+        service.lastStreamedWordsEndAt.removeAll()
+        service.partialTranscript = ""
+        service.speakerPartialTranscript = ""
+    }
+
+    /// The mic's turn began with the speaker's echo and held it until their
+    /// words arrived. What was left was the user's reply, and it kept the
+    /// echo's start: filed above the question it answered.
+    @MainActor
+    func testReplyThatFollowedAnEchoIsFiledAfterTheSpeakersLine() async throws {
+        let service = STTService.shared
+        let wasRunning = service.isSystemAudioServiceRunning
+        defer {
+            resetEchoState(service)
+            service.isSystemAudioServiceRunning = wasRunning
+        }
+        resetEchoState(service)
+        service.isSystemAudioServiceRunning = true
+        service.attribution.isCapturingSpeaker = true
+
+        let question = "What's your name? What are you doing right now?"
+        let began = Date().addingTimeInterval(-20)
+        var t: TimeInterval = 1
+        while t < 7 {
+            service.attribution.hearSpeakerChunk(rms: 0.05, at: began.addingTimeInterval(t))
+            t += AppConfig.audioChunkDuration
+        }
+        _ = service.attribution.recordSpeakerFinal(question, capturedAt: began.addingTimeInterval(7), at: Date())
+
+        let committed = CommittedTurns()
+        let subscription = EventBus.shared.subscribe(
+            on: .main,
+            filter: { if case .transcriptionFinal = $0 { return true } else { return false } }
+        ) { event in
+            if case .transcriptionFinal(let turn) = event { committed.add(turn) }
+        }
+        defer { subscription.cancel() }
+
+        service.micTurn.startedAt = began.addingTimeInterval(1)
+        service.micTurn.holdsPossibleEcho = true
+        service.micTurn.appendConfirmedText("\(question) Okay, I will do that.")
+        service.commitPendingTurn(source: .microphone, allowAttributionDeferral: false)
+        try await Task.sleep(for: .milliseconds(100))
+
+        let turn = try XCTUnwrap(committed.all.last)
+        XCTAssertEqual(turn.text, "Okay, I will do that.")
+        XCTAssertGreaterThanOrEqual(turn.timestamp, began.addingTimeInterval(6.5), "after the speaker stopped, not when the echo began")
+    }
+
+    @MainActor
+    func testAMicTurnStampedLongBeforeItsWordsIsMovedUpToThem() {
+        let service = STTService.shared
+        defer { resetEchoState(service) }
+        resetEchoState(service)
+        let now = Date()
+        service.micTurn.startedAt = now.addingTimeInterval(-120)
+        service.restrainStreamedOnset(of: service.micTurn, source: .microphone, window: 10...13, endedAt: now)
+        XCTAssertEqual(try XCTUnwrap(service.micTurn.startedAt).timeIntervalSince(now), -(3 + StreamClock.typicalLag), accuracy: 0.001)
+
+        // A start that fits its words stays, and so does the speaker's.
+        service.micTurn.startedAt = now.addingTimeInterval(-4)
+        service.restrainStreamedOnset(of: service.micTurn, source: .microphone, window: 10...13, endedAt: now)
+        XCTAssertEqual(try XCTUnwrap(service.micTurn.startedAt).timeIntervalSince(now), -4, accuracy: 0.001)
+        service.systemTurn.startedAt = now.addingTimeInterval(-120)
+        service.restrainStreamedOnset(of: service.systemTurn, source: .systemAudio, window: 10...13, endedAt: now)
+        XCTAssertEqual(try XCTUnwrap(service.systemTurn.startedAt).timeIntervalSince(now), -120, accuracy: 0.001)
+    }
+
+    /// After a few turns the lane's clock is known, and a start stamped from a
+    /// burst held open since long before is put where the words really began.
+    @MainActor
+    func testAMicTurnStartIsTakenFromTheLanesClockOnceItIsKnown() throws {
+        let service = STTService.shared
+        defer { resetEchoState(service); service.streamClocks.removeAll() }
+        resetEchoState(service)
+        service.streamClocks.removeAll()
+        let laneBegan = Date().addingTimeInterval(-300)
+        for turn in 0..<3 {
+            let ends = 13.0 + 12 * Double(turn)
+            service.micTurn.startedAt = nil
+            service.restrainStreamedOnset(
+                of: service.micTurn, source: .microphone,
+                window: (ends - 3)...ends, endedAt: laneBegan.addingTimeInterval(ends + 0.8)
+            )
+        }
+        service.micTurn.startedAt = laneBegan.addingTimeInterval(-3_000)
+        service.restrainStreamedOnset(
+            of: service.micTurn, source: .microphone,
+            window: 49...52, endedAt: laneBegan.addingTimeInterval(52.8)
+        )
+        let moved = try XCTUnwrap(service.micTurn.startedAt)
+        XCTAssertEqual(moved.timeIntervalSince(laneBegan), 49, accuracy: 1.5, "where the words began, not 6s earlier")
+    }
+
+    /// A lane that reports a turn's end late must not push the next turn's start
+    /// past audio that was already playing: the echo then looked as if it began
+    /// after the speaker stopped, and was cut from nothing.
+    @MainActor
+    func testTheNextTurnCannotStartBeforeThePreviousOnesWordsButMayStartBeforeItsLateEnd() throws {
+        let service = STTService.shared
+        defer { resetEchoState(service); service.streamClocks.removeAll(); service.lastStreamedTurnEndAt.removeAll(); service.lastStreamedCommitAt.removeAll() }
+        resetEchoState(service)
+        service.streamClocks.removeAll()
+        service.lastStreamedCommitAt.removeAll()
+        let laneBegan = Date().addingTimeInterval(-300)
+        for turn in 0..<3 {
+            let ends = 13.0 + 12 * Double(turn)
+            service.handleStreamingEvent(
+                .turnEnded(text: "", confidence: 1, audioWindow: (ends - 3)...ends),
+                source: .microphone, now: laneBegan.addingTimeInterval(ends + 0.8)
+            )
+        }
+        // The next turn's words end at 40s but the provider says so at 46s.
+        service.handleStreamingEvent(
+            .turnEnded(text: "", confidence: 1, audioWindow: 37...40),
+            source: .microphone, now: laneBegan.addingTimeInterval(46)
+        )
+        // The mic's burst for the following turn began at 41s.
+        service.attribution.hearVoiceDecision(on: .microphone, isSpeech: true, at: laneBegan.addingTimeInterval(41))
+        service.micTurn.startedAt = nil
+        service.handleStreamingEvent(.turnStarted, source: .microphone, now: laneBegan.addingTimeInterval(47))
+        let started = try XCTUnwrap(service.micTurn.startedAt)
+        XCTAssertEqual(started.timeIntervalSince(laneBegan), 41, accuracy: 1.5)
+    }
+
+    /// The echo of the speaker's question stayed on the user's row, under
+    /// LISTENING, long after the speaker had finished.
+    @MainActor
+    func testLiveMicLineGivesBackTheSpeakersEchoOnceTheMicHeardThem() {
+        let service = STTService.shared
+        let wasRunning = service.isSystemAudioServiceRunning
+        defer {
+            resetEchoState(service)
+            service.isSystemAudioServiceRunning = wasRunning
+        }
+        resetEchoState(service)
+        service.isSystemAudioServiceRunning = true
+        service.attribution.isCapturingSpeaker = true
+
+        let question = "What's your name? What are you doing right now?"
+        let line = "\(question) Okay, I will do that."
+        _ = service.attribution.recordSpeakerFinal(question, capturedAt: Date(), at: Date())
+
+        // The mic has not heard them yet: nothing is known to be echo.
+        service.micTurn.startedAt = Date().addingTimeInterval(-2)
+        XCTAssertEqual(service.micPartialWithoutSpeakerEcho(line), line)
+
+        let began = Date().addingTimeInterval(-2)
+        for (source, offset) in [(AudioSource.systemAudio, 0.0), (.microphone, 0.1), (.systemAudio, 0.3), (.microphone, 0.4)] {
+            service.attribution.hearVoiceDecision(on: source, isSpeech: true, at: began.addingTimeInterval(offset))
+        }
+        XCTAssertTrue(service.micTurnHeardSpeakerEcho)
+        // Nothing but the speaker's echo was heard on the mic: the row stays empty.
+        XCTAssertEqual(service.micPartialWithoutSpeakerEcho(line), "")
+        // The user spoke after the speaker stopped: their words stay, the echo goes.
+        service.attribution.hearMicChunk(rms: 0.08, isSpeech: true, at: Date())
+        XCTAssertEqual(service.micPartialWithoutSpeakerEcho(line), "Okay, I will do that.")
+        XCTAssertEqual(service.micPartialWithoutSpeakerEcho(question), "")
+        XCTAssertEqual(service.micPartialWithoutSpeakerEcho("Okay, I will"), "Okay, I will")
+    }
 }

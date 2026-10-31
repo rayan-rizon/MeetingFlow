@@ -306,11 +306,24 @@ final class StreamingLaneEngineTests: XCTestCase {
             "multi"
         )
         XCTAssertEqual(StreamingLaneEngine.streamingLanguage(for: .nova3, languageHint: "auto"), "multi")
+        XCTAssertEqual(StreamingLaneEngine.streamingLanguage(for: .nova3, languageHint: "auto", isMicrophone: true), "multi")
         XCTAssertEqual(
             StreamingLaneEngine.streamingLanguage(for: .nova3, languageHint: "bn"),
             "bn",
             "multi does not cover Bangla; it came back as Spanish and French guesses"
         )
+    }
+
+    /// A Bangla-accented English speaker in an English meeting came back in
+    /// Bengali script on `multi`.
+    func testNovaPinsTheMicrophoneLaneToTheMeetingLanguage() {
+        for language in ["en", "es", "fr", "de", "hi", "ru", "pt", "ja", "it", "nl", "bn"] {
+            XCTAssertEqual(
+                StreamingLaneEngine.streamingLanguage(for: .nova3, languageHint: language, isMicrophone: true),
+                language
+            )
+        }
+        XCTAssertEqual(StreamingLaneEngine.streamingLanguage(for: .nova3, languageHint: "en", isMicrophone: false), "multi")
     }
 
     func testAutoDetectFluxUsesMultilingualModelWithoutABiasedHint() {

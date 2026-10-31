@@ -44,6 +44,11 @@ struct AttributionArbiter {
     private var speakerSoundSpans: [(start: Date, end: Date)] = []
     /// When the speaker's lane last produced words, live or final.
     private(set) var lastSpeakerTextAt: Date?
+    /// The energy of the speaker's lane at its last sound, and the mic's share
+    /// of it in recent chunks that were their echo.
+    private var lastSpeakerRMS: Float = 0
+    private var echoRatios: [Float] = []
+    private var ownVoiceTimes: [Date] = []
 
     // MARK: - Recent finals
 
@@ -84,7 +89,20 @@ struct AttributionArbiter {
     /// A lane behind by more than this has lost its place; a burst this old
     /// was noise no turn came from.
     static let speakerBurstClaimWindow: TimeInterval = 25.0
+    /// How long after its last word a provider may report a turn's end: its
+    /// endpointing wait plus a relay that is slow to answer.
+    static let streamedOnsetLagAllowance: TimeInterval = 6.0
     static let unclaimedSpeakerBurstLimit = 16
+    /// Echo reaches the mic this long after the speaker's last sound (reverb,
+    /// capture latency).
+    static let echoTail: TimeInterval = 0.8
+    /// The mic is the user's when it rides this far above the echo's usual share.
+    static let ownVoiceMargin: Float = 2.5
+    static let echoRatioSamplesNeeded = 5
+    /// The voice detector hears speech this long after it began.
+    static let voiceOnsetLead: TimeInterval = 0.5
+    static let echoRatioLimit = 60
+    static let ownVoiceLimit = 400
 
     // MARK: - Events
 
@@ -93,6 +111,7 @@ struct AttributionArbiter {
     mutating func hearSpeakerChunk(rms: Float, at now: Date) -> Bool {
         guard rms > AppConfig.systemAudioEnergyThreshold else { return false }
         lastSpeakerSoundAt = now
+        lastSpeakerRMS = rms
         if let last = speakerSoundSpans.last, now.timeIntervalSince(last.end) <= Self.speakerSoundGap {
             speakerSoundSpans[speakerSoundSpans.count - 1].end = now
         } else {
@@ -193,6 +212,59 @@ struct AttributionArbiter {
         lastMicFinal = nil
     }
 
+    // MARK: - Own voice
+
+    /// Mic chunks that are the speaker's echo carry a steady share of the
+    /// speaker's own energy: the room, the speakers and the mic fix it. The
+    /// user's voice is right at the mic and rides well above it. The share is
+    /// learned from the meeting itself, as the middle of the chunks heard while
+    /// the speaker played, because most of those are echo alone.
+    ///
+    /// This is evidence about the audio, not the words. Text matching cannot
+    /// tell echo from the user when the speaker's lane has not delivered a
+    /// sentence the mic already transcribed, and was deleting the user's own
+    /// words when theirs were spliced into the echo.
+    mutating func hearMicChunk(rms: Float, isSpeech: Bool, at now: Date) {
+        guard isSpeech else { return }
+        guard isCapturingSpeaker, soundWithin(Self.echoTail, at: now) else {
+            noteOwnVoice(at: now)
+            return
+        }
+        let ratio = rms / max(lastSpeakerRMS, 0.0001)
+        if echoRatios.count >= Self.echoRatioSamplesNeeded,
+           ratio > echoRatios.sorted()[echoRatios.count / 2] * Self.ownVoiceMargin {
+            noteOwnVoice(at: now)
+            return
+        }
+        echoRatios.append(ratio)
+        echoRatios = Array(echoRatios.suffix(Self.echoRatioLimit))
+    }
+
+    /// Whether the mic heard something other than the speaker's echo since `date`.
+    func micHadOwnVoice(since date: Date) -> Bool {
+        ownVoiceTimes.contains { $0 >= date }
+    }
+
+    /// Whether the mic heard something other than the speaker's echo inside `range`.
+    func micHadOwnVoice(in range: ClosedRange<Date>) -> Bool {
+        ownVoiceTimes.contains { range.contains($0) }
+    }
+
+    /// When the user's voice first appears inside `range`.
+    func firstOwnVoice(in range: ClosedRange<Date>) -> Date? {
+        ownVoiceTimes.filter { range.contains($0) }.min()
+    }
+
+    /// When the user's voice first appears on the mic at or after `date`.
+    func firstOwnVoice(since date: Date) -> Date? {
+        ownVoiceTimes.filter { $0 >= date }.min()
+    }
+
+    private mutating func noteOwnVoice(at now: Date) {
+        ownVoiceTimes.append(now)
+        ownVoiceTimes = Array(ownVoiceTimes.suffix(Self.ownVoiceLimit))
+    }
+
     // MARK: - Questions
 
     /// The speaker is talking, or paused mid-sentence.
@@ -279,6 +351,23 @@ struct AttributionArbiter {
         return min(now, max(burst, lastCommitAt ?? .distantPast))
     }
 
+    /// The earliest a streamed turn can have begun, given when the provider
+    /// ended it and how long its words ran. A microphone whose voice detector
+    /// never goes quiet (room noise, a speaker's echo running into the reply)
+    /// has one burst stretching back to the start of the meeting, and a turn
+    /// stamped with it was filed above the speaker line it answered.
+    static func earliestStreamedOnset(endedAt: Date, speechSeconds: TimeInterval) -> Date {
+        endedAt.addingTimeInterval(-(max(0, speechSeconds) + streamedOnsetLagAllowance))
+    }
+
+    /// Where a microphone turn's own words begin once the speaker's echo has
+    /// been cut from the front of it: when the speaker stopped, not when their
+    /// sound first reached the mic.
+    func onsetAfterEcho(turnStartedAt: Date) -> Date {
+        guard let lastSpeakerSoundAt, turnStartedAt < lastSpeakerSoundAt else { return turnStartedAt }
+        return lastSpeakerSoundAt
+    }
+
     /// A streamed speaker turn was stamped with `onset`: that burst, and any
     /// before it, are spoken for.
     mutating func claimSpeakerBursts(through onset: Date) {
@@ -318,6 +407,8 @@ struct AttributionArbiter {
         micOverlapRun = 0
         micSpeakerOverlapAt = nil
         lastSpeakerTextAt = nil
+        echoRatios.removeAll()
+        ownVoiceTimes.removeAll()
     }
 
     /// Speaker capture stopped mid-meeting.

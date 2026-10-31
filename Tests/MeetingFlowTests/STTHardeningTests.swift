@@ -216,6 +216,9 @@ final class STTHardeningTests: XCTestCase {
         XCTAssertNil(STTService.textWithoutSpeakerBleed("What are you doing right now? Tell me more.", speakerTexts: speaker))
         XCTAssertNil(STTService.textWithoutSpeakerBleed("If you're still not seeing it, pull down to refresh. You'll see it.", speakerTexts: speaker))
         XCTAssertNil(STTService.textWithoutSpeakerBleed(line, speakerTexts: []))
+        // The echo comes first, so what is left was said after it.
+        XCTAssertTrue(STTService.speakerBleedOpensLine("\(speaker[0]) Okay, I will do that.", speakerTexts: speaker))
+        XCTAssertFalse(STTService.speakerBleedOpensLine("Okay, I will do that. \(speaker[0])", speakerTexts: speaker))
     }
 
     func testWhisperDropsShortPhrasesInventedFromTheQuietTail() {

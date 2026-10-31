@@ -56,9 +56,9 @@ function deepgramURL(
   url.searchParams.set("encoding", "linear16");
   url.searchParams.set("sample_rate", "16000");
   if (engine === "nova3") {
-    // `multi` (code-switching) where it covers the meeting language, else the
-    // language itself — see nova-language.ts.
-    url.searchParams.set("language", novaStreamingLanguage(language));
+    // Already resolved by the caller (`multi` or the language itself): see
+    // nova-language.ts.
+    url.searchParams.set("language", language);
     url.searchParams.set("interim_results", "true");
     url.searchParams.set("endpointing", "500");
     url.searchParams.set("utterance_end_ms", "1000");
@@ -148,7 +148,9 @@ Deno.serve(async (request) => {
     ? "flux-general-en"
     : "flux-general-multi";
   // Same as `model` except Nova-3, whose price depends on the language mode.
-  const leaseModel = engine === "nova3" ? novaLeaseModel(language) : model;
+  const leaseModel = engine === "nova3" ? novaLeaseModel(language, lane) : model;
+  // What the provider is asked to transcribe. Only Nova-3 has a choice to make.
+  const providerLanguage = engine === "nova3" ? novaStreamingLanguage(language, lane) : language;
 
   // Vocabulary hints go to Soniox only. Deepgram bills Keyterm Prompting as a
   // separate add-on ($0.0013/min, ~20% on Flux), so Deepgram lanes rely on the
@@ -170,7 +172,7 @@ Deno.serve(async (request) => {
   let earlyOpened = false;
   const earlyMessages: MessageEvent[] = [];
   try {
-    earlySocket = openProviderSocket(engine, model, language, diarization, keyterms);
+    earlySocket = openProviderSocket(engine, model, providerLanguage, diarization, keyterms);
     earlySocket.onopen = () => {
       earlyOpened = true;
     };
@@ -369,7 +371,7 @@ Deno.serve(async (request) => {
 
   const startProvider = async () => {
     try {
-      upstream = earlySocket ?? openProviderSocket(engine, model, language, diarization, keyterms);
+      upstream = earlySocket ?? openProviderSocket(engine, model, providerLanguage, diarization, keyterms);
     } catch (error) {
       console.error("Flux provider startup failed:", error);
       closeRelay(1011, "Transcription provider could not be initialized");
