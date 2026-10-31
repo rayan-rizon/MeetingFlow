@@ -8,11 +8,25 @@ struct ResponseQualityRetryRequest {
     let primaryModel: AIModel
     let policy: AdaptiveResponsePolicy
     let temperature: Double
-    let forceRelevance: Bool
-    let forcePlainLanguage: Bool
-    let forceTextCleanup: Bool
-    let forceContinuation: Bool
-    let forceFactAccuracy: Bool
+    let flags: QualityRetryFlags
+}
+
+extension QualityRetryFlags {
+    static var none: QualityRetryFlags {
+        QualityRetryFlags(
+            forceRelevance: false,
+            forcePlainLanguage: false,
+            forceTextCleanup: false,
+            forceContinuation: false,
+            forceFactAccuracy: false
+        )
+    }
+
+    static var relevance: QualityRetryFlags {
+        var flags = none
+        flags.forceRelevance = true
+        return flags
+    }
 }
 
 @MainActor
@@ -23,7 +37,7 @@ struct ResponseQualityRetryCoordinator {
     func retry(_ request: ResponseQualityRetryRequest) async -> String? {
         do {
             AppLogger.ai.info(
-                "Issuing quality retry request relevance=\(request.forceRelevance, privacy: .public) plainLanguage=\(request.forcePlainLanguage, privacy: .public) textCleanup=\(request.forceTextCleanup, privacy: .public) factAccuracy=\(request.forceFactAccuracy, privacy: .public)"
+                "Issuing quality retry request relevance=\(request.flags.forceRelevance, privacy: .public) plainLanguage=\(request.flags.forcePlainLanguage, privacy: .public) textCleanup=\(request.flags.forceTextCleanup, privacy: .public) factAccuracy=\(request.flags.forceFactAccuracy, privacy: .public)"
             )
             onRequestStarted()
 
@@ -75,13 +89,7 @@ struct ResponseQualityRetryCoordinator {
         MeetingFlowCore.buildQualityRetryPrompt(
             prompt: request.prompt,
             turn: request.turn.toRust(),
-            flags: MeetingFlowCore.QualityRetryFlags(
-                forceRelevance: request.forceRelevance,
-                forcePlainLanguage: request.forcePlainLanguage,
-                forceTextCleanup: request.forceTextCleanup,
-                forceContinuation: request.forceContinuation,
-                forceFactAccuracy: request.forceFactAccuracy
-            )
+            flags: request.flags
         )
     }
 
@@ -104,12 +112,12 @@ struct ResponseQualityRetryCoordinator {
             return false
         }
 
-        if request.forcePlainLanguage && violatesClientCallRules(trimmed, question: request.turn.text) {
+        if request.flags.forcePlainLanguage && violatesClientCallRules(trimmed, question: request.turn.text) {
             AppLogger.ai.warning("Quality retry still violates client-call plain-language/opening rules")
             return false
         }
 
-        if request.forceTextCleanup && ResponseQualityValidator.hasTextIntegrityIssues(trimmed) {
+        if request.flags.forceTextCleanup && ResponseQualityValidator.hasTextIntegrityIssues(trimmed) {
             AppLogger.ai.warning("Quality retry still contains text-integrity artifacts")
             return false
         }

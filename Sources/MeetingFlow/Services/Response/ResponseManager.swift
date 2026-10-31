@@ -92,7 +92,7 @@ public final class ResponseManager: ObservableObject {
     private var activeGenerationId: UUID?
 
     /// Quality retries already spent on `activeGenerationId`. See
-    /// `qualityRetry(prompt:…)` for why this is a single shared budget.
+    /// `qualityRetry(request:flags:)` for why this is a single shared budget.
     private var qualityRetriesUsed = 0
 
     private var alternativesTask: Task<Void, Never>?
@@ -1589,16 +1589,7 @@ public final class ResponseManager: ObservableObject {
             return recovered
         }
 
-        if let retried = await qualityRetry(
-            prompt: request.prompt,
-            systemInstruction: request.systemInstruction,
-            turn: request.turn,
-            primaryModel: request.model,
-            policy: request.policy,
-            temperature: request.temperature,
-            start: request.start,
-            responseId: request.responseId
-        ), !ResponseQualityValidator.isLikelyCutOff(retried, minimumWordsForSignal: 8) {
+        if let retried = await qualityRetry(request: request), !ResponseQualityValidator.isLikelyCutOff(retried, minimumWordsForSignal: 8) {
             return retried
         }
 
@@ -1621,16 +1612,7 @@ public final class ResponseManager: ObservableObject {
         }
 
         AppLogger.ai.info("Degenerate stream: insufficient content (\(wordCount) words), attempting quality retry")
-        guard let retried = await qualityRetry(
-            prompt: request.prompt,
-            systemInstruction: request.systemInstruction,
-            turn: request.turn,
-            primaryModel: request.model,
-            policy: request.policy,
-            temperature: request.temperature,
-            start: request.start,
-            responseId: request.responseId
-        ) else {
+        guard let retried = await qualityRetry(request: request) else {
             return .needsTemplateFallback
         }
 
@@ -1687,27 +1669,6 @@ public final class ResponseManager: ObservableObject {
 
         let cleaned = ResponseQualityValidator.autoFix(text)
         return cleaned.isEmpty ? text : cleaned
-    }
-
-    private func qualityRetry(
-        request: AnswerGenerationRequest,
-        flags: QualityRetryFlags
-    ) async -> String? {
-        await qualityRetry(
-            prompt: request.prompt,
-            systemInstruction: request.systemInstruction,
-            turn: request.turn,
-            primaryModel: request.model,
-            policy: request.policy,
-            temperature: request.temperature,
-            start: request.start,
-            responseId: request.responseId,
-            forceRelevance: flags.forceRelevance,
-            forcePlainLanguage: flags.forcePlainLanguage,
-            forceTextCleanup: flags.forceTextCleanup,
-            forceContinuation: flags.forceContinuation,
-            forceFactAccuracy: flags.forceFactAccuracy
-        )
     }
 
     /// Charge an answer for quoting figures nobody in the meeting said.
@@ -1810,21 +1771,10 @@ public final class ResponseManager: ObservableObject {
     /// Every retry path funnels through here, so the per-turn budget is enforced
     /// in one place. `qualityRetriesUsed` resets when a generation starts.
     private func qualityRetry(
-        prompt: String,
-        systemInstruction: String,
-        turn: ConversationTurn,
-        primaryModel: AIModel,
-        policy: AdaptiveResponsePolicy,
-        temperature: Double,
-        start: Date,
-        responseId: UUID,
-        forceRelevance: Bool = false,
-        forcePlainLanguage: Bool = false,
-        forceTextCleanup: Bool = false,
-        forceContinuation: Bool = false,
-        forceFactAccuracy: Bool = false
+        request: AnswerGenerationRequest,
+        flags: QualityRetryFlags = .none
     ) async -> String? {
-        guard isActiveGeneration(responseId) else {
+        guard isActiveGeneration(request.responseId) else {
             AppLogger.ai.debug("Skipping quality retry for a superseded generation.")
             return nil
         }
@@ -1839,17 +1789,13 @@ public final class ResponseManager: ObservableObject {
             onRequestStarted: { [weak self] in self?.primaryRequestsThisSession += 1 }
         ).retry(
             ResponseQualityRetryRequest(
-                prompt: prompt,
-                systemInstruction: systemInstruction,
-                turn: turn,
-                primaryModel: primaryModel,
-                policy: policy,
-                temperature: temperature,
-                forceRelevance: forceRelevance,
-                forcePlainLanguage: forcePlainLanguage,
-                forceTextCleanup: forceTextCleanup,
-                forceContinuation: forceContinuation,
-                forceFactAccuracy: forceFactAccuracy
+                prompt: request.prompt,
+                systemInstruction: request.systemInstruction,
+                turn: request.turn,
+                primaryModel: request.model,
+                policy: request.policy,
+                temperature: request.temperature,
+                flags: flags
             )
         )
     }
@@ -2149,11 +2095,14 @@ public final class ResponseManager: ObservableObject {
             if !Self.isUsableFinalResponse(response.text, turn: turn, profile: profile,
                                           policy: policy, allowsBriefAnswer: allowsBriefAnswer),
                let repaired = await qualityRetry(
-                    prompt: context.buildPrompt(for: turn, policy: policy),
-                    systemInstruction: context.buildSystemInstruction(),
-                    turn: turn, primaryModel: response.model, policy: policy,
-                    temperature: Self.temperatureForMeetingType(profile.meetingType),
-                    start: Date(), responseId: response.id, forceRelevance: true) {
+                    request: AnswerGenerationRequest(
+                        turn: turn, responseId: response.id, start: Date(), profile: profile, policy: policy,
+                        prompt: context.buildPrompt(for: turn, policy: policy),
+                        systemInstruction: context.buildSystemInstruction(),
+                        model: response.model,
+                        temperature: Self.temperatureForMeetingType(profile.meetingType),
+                        liveTokenBudget: policy.maxOutputTokens),
+                    flags: .relevance) {
                 response = normalizedResponseForDelivery(response.replacingText(repaired,
                     minimumConfidence: 0.75, model: AppConfig.primaryAIModel), turn: turn)
             }

@@ -159,26 +159,31 @@ public sealed class ConversationContextManager
     /// prompt scaffolding, whose own numbers are instructions, not meeting facts.
     /// Mirrors macOS <c>ConversationContextManager.groundingContext</c>.
     /// </summary>
-    public string GroundingContext
+    public string GroundingContext => GroundingText(includeAnswers: true);
+
+    /// <summary>
+    /// What people said and showed, without our own answers: a figure an answer
+    /// got wrong must not vouch for itself in the next one.
+    /// </summary>
+    public string HumanGroundingContext => GroundingText(includeAnswers: false);
+
+    private string GroundingText(bool includeAnswers)
     {
-        get
+        lock (_lock)
         {
-            lock (_lock)
+            var parts = new List<string>();
+            if (!string.IsNullOrEmpty(_historicalSummary))
             {
-                var parts = new List<string>();
-                if (!string.IsNullOrEmpty(_historicalSummary))
-                {
-                    parts.Add(_historicalSummary);
-                }
-                parts.AddRange(_history.Select(turn => turn.Text));
-                if (!string.IsNullOrWhiteSpace(_screenContext))
-                {
-                    parts.Add(_screenContext);
-                }
-                // Figures quoted from the user's reference documents are grounded too.
-                parts.AddRange(ReferenceDocumentStore.Shared.Documents.Select(d => d.Text));
-                return string.Join("\n", parts);
+                parts.Add(_historicalSummary);
             }
+            parts.AddRange(_history.Where(turn => includeAnswers || turn.Speaker != "ai").Select(turn => turn.Text));
+            if (!string.IsNullOrWhiteSpace(_screenContext))
+            {
+                parts.Add(_screenContext);
+            }
+            // Figures quoted from the user's reference documents are grounded too.
+            parts.AddRange(ReferenceDocumentStore.Shared.Documents.Select(d => d.Text));
+            return string.Join("\n", parts);
         }
     }
 

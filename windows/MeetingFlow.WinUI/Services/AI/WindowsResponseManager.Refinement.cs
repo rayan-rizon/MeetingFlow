@@ -425,8 +425,9 @@ internal sealed partial class WindowsResponseManager
     }
 
     private static bool HasProfileFactConflict(string text, PrimaryResponseContext context) =>
-        MeetingFlowCoreMethods.HasProfileFactConflict(text, context.Question,
-            context.Profile.ResumeText, context.Profile.ExtraContext);
+        MeetingFlowCoreMethods.HasProfileFactConflictInMeeting(text, context.Question,
+            context.Profile.ResumeText, context.Profile.ExtraContext,
+            ConversationContextManager.Shared.HumanGroundingContext);
 
     private ResponseQualityScore ValidateWithSessionCoherence(
         string text,
