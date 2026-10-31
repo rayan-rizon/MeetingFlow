@@ -308,13 +308,6 @@ final class LanguageHandlingTests: XCTestCase {
             "English"
         )
     }
-
-    func testReturningUserSkipsOnboardingOnlyWhenNothingIsLeftToSetUp() {
-        XCTAssertTrue(AppDelegate.isReturningUser(signedIn: true, microphoneGranted: true, screenCaptureGranted: true))
-        XCTAssertFalse(AppDelegate.isReturningUser(signedIn: false, microphoneGranted: true, screenCaptureGranted: true))
-        XCTAssertFalse(AppDelegate.isReturningUser(signedIn: true, microphoneGranted: false, screenCaptureGranted: true))
-        XCTAssertFalse(AppDelegate.isReturningUser(signedIn: true, microphoneGranted: true, screenCaptureGranted: false))
-    }
 }
 
 /// The overlay's low-credit strip turns a bare balance into minutes of meeting.

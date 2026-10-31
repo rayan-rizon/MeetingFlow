@@ -241,42 +241,20 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     /// gate belongs only on a restore that has finished and failed.
     /// `observeSessionRestoreCompletion()` re-checks once it clears.
     func showAuthGate(initiatedByUser: Bool = true) {
-        if !initiatedByUser && UserDefaults.standard.bool(forKey: "onboardingAuthSkipped") {
-            AppLogger.app.debug("Auth gate deferred — user skipped sign-in during onboarding")
+        switch LaunchRouting.signInGate(launchState(), initiatedByUser: initiatedByUser) {
+        case .stayClosed:
+            AppLogger.app.debug("Auth gate not opened (initiatedByUser=\(initiatedByUser, privacy: .public))")
             return
-        }
-        if let onboardingWindow {
-            // Onboarding is on screen and has its own sign-in step; surface it
-            // instead of stacking a second sign-in window on top.
-            if initiatedByUser {
-                onboardingWindow.makeKeyAndOrderFront(nil)
-                NSApp.activate(ignoringOtherApps: true)
-            }
-            AppLogger.app.debug("Auth gate suppressed — onboarding owns sign-in")
+        case .focusOnboarding:
+            onboardingWindow?.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
             return
-        }
-        // Onboarding dismissed before finishing: don't pop the gate on our own,
-        // but an explicit Sign In click must still open it. Gating this on
-        // `onboardingComplete` alone made every Sign In button a silent no-op.
-        if !initiatedByUser && !UserDefaults.standard.bool(forKey: "onboardingComplete") {
-            AppLogger.app.debug("Auth gate deferred — onboarding not finished")
-            return
-        }
-
-        guard !SupabaseService.shared.isLoading else {
-            AppLogger.app.debug("Auth gate deferred — session restore still in flight")
-            return
-        }
-
-        guard !SupabaseService.shared.isAuthenticated else {
-            AppLogger.app.debug("Auth gate suppressed — already signed in")
-            return
-        }
-
-        guard authWindow == nil else {
+        case .focusSignIn:
             authWindow?.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
+        case .present:
+            break
         }
 
         // Temporarily become a regular app so SwiftUI text fields get full keyboard focus
@@ -313,41 +291,44 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         AppLogger.app.info("Auth gate presented — waiting for sign-in")
     }
 
-    /// Whether first-run setup can be skipped because there is nothing left to do.
-    nonisolated static func isReturningUser(
-        signedIn: Bool,
-        microphoneGranted: Bool,
-        screenCaptureGranted: Bool
-    ) -> Bool {
-        signedIn && microphoneGranted && screenCaptureGranted
+    private func launchState() -> LaunchState {
+        LaunchState(
+            signedIn: SupabaseService.shared.isAuthenticated,
+            sessionRestoreInFlight: SupabaseService.shared.isLoading,
+            onboardingComplete: UserDefaults.standard.bool(forKey: "onboardingComplete"),
+            onboardingAuthSkipped: UserDefaults.standard.bool(forKey: "onboardingAuthSkipped"),
+            onboardingWindowOpen: onboardingWindow != nil,
+            signInWindowOpen: authWindow != nil,
+            microphoneGranted: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
+            screenCaptureGranted: CGPreflightScreenCaptureAccess()
+        )
     }
 
-    /// `isLoading` is true for everyone until the stored session has been read,
-    /// so it cannot say who is returning. Decide once the restore has resolved.
-    ///
-    /// A returning user — signed in, with both permissions already granted — has
-    /// nothing left to set up. The wizard only flagged itself done from its last
-    /// step, so anyone who dismissed it was walked through it on every launch.
-    private func routeFirstRunAfterSessionRestore() {
-        SupabaseService.shared.$isLoading
-            .filter { !$0 }
-            .first()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                guard let self else { return }
-                if Self.isReturningUser(
-                    signedIn: SupabaseService.shared.isAuthenticated,
-                    microphoneGranted: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
-                    screenCaptureGranted: CGPreflightScreenCaptureAccess()
-                ) {
-                    UserDefaults.standard.set(true, forKey: "onboardingComplete")
-                    AppLogger.app.info("Onboarding skipped: signed in with permissions already granted")
-                    UnifiedWindowController.shared.show()
-                } else {
-                    self.showOnboarding()
-                }
-            }
-            .store(in: &cancellables)
+    /// Show the first screen. Who is returning cannot be known until the stored session
+    /// has been read, so an undecided launch asks again when the restore resolves.
+    private func presentFirstScreen() {
+        let state = launchState()
+        let route = LaunchRouting.route(state)
+        AppLogger.app.info("First-run route: \(String(describing: route), privacy: .public)")
+        switch route {
+        case .showMainApp:
+            UnifiedWindowController.shared.show()
+        case .showMainAppAndRecordSetupDone:
+            UserDefaults.standard.set(true, forKey: "onboardingComplete")
+            AppLogger.app.info("Onboarding skipped: signed in with permissions already granted")
+            UnifiedWindowController.shared.show()
+        case .showOnboarding:
+            showOnboarding()
+        case .waitForSessionRestore:
+            // Keep the floating panel out of the first-run setup flow. The onboarding
+            // window close handler reveals it after setup ends.
+            SupabaseService.shared.$isLoading
+                .filter { !$0 }
+                .first()
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in self?.presentFirstScreen() }
+                .store(in: &cancellables)
+        }
     }
 
     private func launchMainApp() {
@@ -359,15 +340,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         meetingPipeline.warmUpAtLaunch()
         ResponseManager.shared.setupOnce()
 
-        let onboardingComplete = UserDefaults.standard.bool(forKey: "onboardingComplete")
-        AppLogger.app.info("First-run route: onboardingComplete=\(onboardingComplete, privacy: .public)")
-        if onboardingComplete {
-            UnifiedWindowController.shared.show()
-        } else {
-            // Keep the floating panel out of the first-run setup flow. The
-            // onboarding window close handler reveals it after setup ends.
-            routeFirstRunAfterSessionRestore()
-        }
+        presentFirstScreen()
         AppLogger.app.info("Meeting Flow main app launched ✓")
     }
 
@@ -413,10 +386,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                         // is restored. Resetting here erased overlay/model preferences
                         // on every launch. Only a real authenticated -> signed-out
                         // transition should clear persistent settings.
-                        if Self.shouldResetSettings(
-                            previousAuthenticationState: previousAuthState,
-                            currentAuthenticationState: isAuth
-                        ) {
+                        if LaunchRouting.shouldResetSettings(previousSignedIn: previousAuthState, signedIn: isAuth) {
                             SettingsResetUtility.resetAllSettings()
                             self.settingsWindow?.close()
                             self.onboardingWindow?.close()
@@ -488,13 +458,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             self.authWindow = nil
             self.refreshDockPresence()
         }
-    }
-
-    nonisolated static func shouldResetSettings(
-        previousAuthenticationState: Bool?,
-        currentAuthenticationState: Bool
-    ) -> Bool {
-        previousAuthenticationState == true && !currentAuthenticationState
     }
 
     private func subscribeToGlobalEvents() {
