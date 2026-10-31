@@ -99,6 +99,24 @@ public sealed class TurnContinuationPolicyTests
         Assert.False(TurnContinuationPolicy.IsRepeatedCapture(Words("Why?"), Words("Why?")));
     }
 
+    [Theory]
+    [InlineData("What tools did you use for the backend?", "What tools did you use for the frontend?")]
+    [InlineData("How would you scale it to ten thousand users?", "How would you scale it to ten million users?")]
+    [InlineData("Why did you leave your last job?", "Why did you join your last job?")]
+    [InlineData("Which database did you pick for the orders service?", "Which database did you pick for the billing service?")]
+    public void AQuestionWithOneWordSwappedIsNotARepeat(string earlier, string incoming) =>
+        Assert.False(TurnContinuationPolicy.IsRepeatedCapture(Words(earlier), Words(incoming)));
+
+    [Theory]
+    [InlineData("What is your plan for the thread pool today?", "What is your plan for the threat pool today?")]
+    [InlineData("How do you keep the cache warm between requests?", "How do you keep the cash warm between requests?")]
+    [InlineData("How do you deploy Kubernetes workloads across several regions at once without any downtime for users?", "How do you deploy kuber netes workloads across several regions at once without any downtime for users?")]
+    [InlineData("Tell me about a time you led a project", "Tell me about the time you led a project")]
+    [InlineData("Okay, so what tools did you use for the backend?", "What tools did you use for the backend?")]
+    [InlineData("What tools did you use for the backend?", "What tools did you use for the backend please?")]
+    public void ARecognitionVariantOfTheSameWordsIsStillARepeat(string earlier, string incoming) =>
+        Assert.True(TurnContinuationPolicy.IsRepeatedCapture(Words(earlier), Words(incoming)));
+
     [Fact]
     public void AnswerWaitsOnlyWhileTheSpeakerIsStillTalking()
     {

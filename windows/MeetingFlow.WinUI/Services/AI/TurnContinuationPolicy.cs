@@ -49,10 +49,92 @@ internal static class TurnContinuationPolicy
     /// macOS <c>isRepeatedCapture</c>: a new line that is, in order, almost wholly
     /// inside an earlier one is the same audio transcribed twice (a lane replaying
     /// audio, the room's echo filed as the speaker), not a new sentence. A line
-    /// that repeats an earlier one and goes on stands. Token sequences, lowercased.
+    /// that repeats an earlier one and goes on stands. A word swapped for a
+    /// different one is a different question, however much of the rest matches.
+    /// Token sequences, lowercased.
     /// </summary>
     internal static bool IsRepeatedCapture(IReadOnlyList<string> earlier, IReadOnlyList<string> repeated)
-        => repeated.Count >= 4 && (double)LongestCommonSubsequence(earlier, repeated) / repeated.Count >= 0.85;
+        => repeated.Count >= 4
+            && (double)LongestCommonSubsequence(earlier, repeated) / repeated.Count >= 0.85
+            && !SwapsAWord(earlier, repeated);
+
+    // A word replaced by another still counts as the same audio recognised twice
+    // when the two share at least this much of their letters ("thread"/"threat").
+    // Below it the speaker asked something else ("backend"/"frontend").
+    internal const double RepeatedWordVariantSimilarity = 0.5;
+
+    // Words that only decorate a question: recognition adds or drops them freely,
+    // so replacing one of them never makes a different question.
+    private static readonly HashSet<string> RepeatGapFillers = new(StringComparer.Ordinal)
+    {
+        "a", "an", "the", "um", "uh", "er", "hmm", "so", "okay", "ok", "well", "and", "but", "now",
+        "then", "yeah", "right", "like", "just", "please",
+    };
+
+    /// <summary>
+    /// Walks the best alignment of the two lines and reports whether any stretch
+    /// between matching words was replaced by different words on both sides. Words
+    /// only added or only dropped (a trailing "please", a leading "okay, so") are
+    /// recognition noise and do not count.
+    /// </summary>
+    private static bool SwapsAWord(IReadOnlyList<string> earlier, IReadOnlyList<string> repeated)
+    {
+        int n = earlier.Count, m = repeated.Count;
+        var suffix = new int[n + 1, m + 1];
+        for (int i = n - 1; i >= 0; i--)
+            for (int j = m - 1; j >= 0; j--)
+                suffix[i, j] = earlier[i] == repeated[j]
+                    ? suffix[i + 1, j + 1] + 1
+                    : Math.Max(suffix[i + 1, j], suffix[i, j + 1]);
+
+        int a = 0, b = 0;
+        var dropped = new List<string>();
+        var added = new List<string>();
+        while (a < n && b < m)
+        {
+            if (earlier[a] == repeated[b])
+            {
+                if (ReplacesAWord(dropped, added)) return true;
+                dropped.Clear();
+                added.Clear();
+                a++;
+                b++;
+            }
+            else if (suffix[a + 1, b] >= suffix[a, b + 1]) dropped.Add(earlier[a++]);
+            else added.Add(repeated[b++]);
+        }
+        for (; a < n; a++) dropped.Add(earlier[a]);
+        for (; b < m; b++) added.Add(repeated[b]);
+        return ReplacesAWord(dropped, added);
+    }
+
+    // The words between two matches differ on both sides, and not merely in
+    // spelling: "thread"/"threat" and "kubernetes"/"kuber netes" are one word
+    // recognised two ways, "backend"/"frontend" are two.
+    private static bool ReplacesAWord(List<string> dropped, List<string> added)
+    {
+        string droppedWords = string.Concat(dropped.Where(word => !RepeatGapFillers.Contains(word)));
+        string addedWords = string.Concat(added.Where(word => !RepeatGapFillers.Contains(word)));
+        return droppedWords.Length > 0 && addedWords.Length > 0
+            && LetterSimilarity(droppedWords, addedWords) < RepeatedWordVariantSimilarity;
+    }
+
+    // One minus the edit distance over the longer length: 1 for equal text.
+    private static double LetterSimilarity(string left, string right)
+    {
+        int longest = Math.Max(left.Length, right.Length);
+        if (longest == 0) return 1;
+        var previous = Enumerable.Range(0, right.Length + 1).ToArray();
+        for (int i = 0; i < left.Length; i++)
+        {
+            var current = new int[right.Length + 1];
+            current[0] = i + 1;
+            for (int j = 0; j < right.Length; j++)
+                current[j + 1] = Math.Min(Math.Min(previous[j] + (left[i] == right[j] ? 0 : 1), previous[j + 1] + 1), current[j] + 1);
+            previous = current;
+        }
+        return 1.0 - (double)previous[right.Length] / longest;
+    }
 
     internal static int LongestCommonSubsequence(IReadOnlyList<string> left, IReadOnlyList<string> right)
     {

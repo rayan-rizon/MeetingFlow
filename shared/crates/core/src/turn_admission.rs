@@ -105,6 +105,17 @@ const CROSS_SPEAKER_CONTAINMENT_THRESHOLD: f64 = 0.60;
 const SEQUENCE_SIMILARITY_THRESHOLD: f64 = 0.60;
 const REPEATED_CAPTURE_THRESHOLD: f64 = 0.85;
 const REPEATED_CAPTURE_MIN_TOKENS: usize = 4;
+/// A word replaced by another still counts as the same audio recognised twice
+/// when the two share at least this much of their letters ("thread" and
+/// "threat"). Below it the speaker asked something else ("backend" and
+/// "frontend").
+const REPEATED_CAPTURE_WORD_VARIANT_SIMILARITY: f64 = 0.5;
+/// Words that only decorate a question. Recognition adds or drops them freely,
+/// so replacing one of them never makes a different question.
+const REPEATED_CAPTURE_GAP_FILLERS: [&str; 20] = [
+    "a", "an", "the", "um", "uh", "er", "hmm", "so", "okay", "ok", "well", "and", "but", "now",
+    "then", "yeah", "right", "like", "just", "please",
+];
 const SHORT_TURN_TOKEN_COUNT: usize = 4;
 const SHORT_TURN_DEDUP_WINDOW_S: f64 = 1.5;
 
@@ -353,6 +364,9 @@ pub fn joined_continuation(earlier: &str, addition: &str) -> String {
 /// same audio transcribed twice, not a new sentence.
 #[uniffi::export]
 pub fn is_repeated_capture(existing: &str, incoming: &str) -> bool {
+    // This doc comment is part of the UniFFI checksum the C# bindings pin, so
+    // it stays as it was: a word swapped for a different one is a different
+    // question, however much of the rest matches (`swaps_a_word`).
     let earlier = token_sequence(existing);
     let repeated = token_sequence(incoming);
     if repeated.len() < REPEATED_CAPTURE_MIN_TOKENS
@@ -363,6 +377,79 @@ pub fn is_repeated_capture(existing: &str, incoming: &str) -> bool {
     }
     longest_common_subsequence(&earlier, &repeated) as f64 / repeated.len() as f64
         >= REPEATED_CAPTURE_THRESHOLD
+        && !swaps_a_word(&earlier, &repeated)
+}
+
+/// Walks the best alignment of the two lines and reports whether any stretch
+/// between matching words was replaced by different words on both sides. Words
+/// only added or only dropped (a trailing "please", a leading "okay, so") are
+/// recognition noise and do not count.
+fn swaps_a_word(earlier: &[String], repeated: &[String]) -> bool {
+    let (n, m) = (earlier.len(), repeated.len());
+    let mut suffix = vec![vec![0usize; m + 1]; n + 1];
+    for i in (0..n).rev() {
+        for j in (0..m).rev() {
+            suffix[i][j] = if earlier[i] == repeated[j] {
+                suffix[i + 1][j + 1] + 1
+            } else {
+                suffix[i + 1][j].max(suffix[i][j + 1])
+            };
+        }
+    }
+    let (mut i, mut j) = (0, 0);
+    let (mut dropped, mut added): (Vec<&str>, Vec<&str>) = (Vec::new(), Vec::new());
+    while i < n && j < m {
+        if earlier[i] == repeated[j] {
+            if replaces_a_word(&dropped, &added) {
+                return true;
+            }
+            dropped.clear();
+            added.clear();
+            i += 1;
+            j += 1;
+        } else if suffix[i + 1][j] >= suffix[i][j + 1] {
+            dropped.push(earlier[i].as_str());
+            i += 1;
+        } else {
+            added.push(repeated[j].as_str());
+            j += 1;
+        }
+    }
+    dropped.extend(earlier[i..].iter().map(String::as_str));
+    added.extend(repeated[j..].iter().map(String::as_str));
+    replaces_a_word(&dropped, &added)
+}
+
+/// The words between two matches differ on both sides, and not merely in
+/// spelling: "thread"/"threat" and "kubernetes"/"kuber netes" are one word
+/// recognised two ways, "backend"/"frontend" are two.
+fn replaces_a_word(dropped: &[&str], added: &[&str]) -> bool {
+    let content = |words: &[&str]| -> String {
+        words.iter().filter(|word| !REPEATED_CAPTURE_GAP_FILLERS.contains(*word)).copied().collect()
+    };
+    let (dropped, added) = (content(dropped), content(added));
+    !dropped.is_empty()
+        && !added.is_empty()
+        && letter_similarity(&dropped, &added) < REPEATED_CAPTURE_WORD_VARIANT_SIMILARITY
+}
+
+/// One minus the edit distance over the longer length: 1 for equal text.
+fn letter_similarity(lhs: &str, rhs: &str) -> f64 {
+    let (lhs, rhs): (Vec<char>, Vec<char>) = (lhs.chars().collect(), rhs.chars().collect());
+    let longest = lhs.len().max(rhs.len());
+    if longest == 0 {
+        return 1.0;
+    }
+    let mut previous: Vec<usize> = (0..=rhs.len()).collect();
+    for (i, left) in lhs.iter().enumerate() {
+        let mut current = vec![i + 1];
+        for (j, right) in rhs.iter().enumerate() {
+            let substitute = previous[j] + usize::from(left != right);
+            current.push(substitute.min(previous[j + 1] + 1).min(current[j] + 1));
+        }
+        previous = current;
+    }
+    1.0 - previous[rhs.len()] as f64 / longest as f64
 }
 
 /// Is this pair one utterance captured twice (mic + system audio), rather

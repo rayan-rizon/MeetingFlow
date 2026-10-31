@@ -907,8 +907,10 @@ fn should_use_bullets(text: &str, band: ResponseBand, category: QuestionCategory
     LIST_SIGNALS.iter().any(|s| text.contains(s))
 }
 
+/// Counted per script: a whole Japanese, Chinese or Thai sentence has no
+/// spaces, and counting them would size every such question as one word.
 fn word_count(text: &str) -> u32 {
-    text.split_whitespace().count() as u32
+    crate::turn_admission::spoken_word_count(text) as u32
 }
 
 #[cfg(test)]

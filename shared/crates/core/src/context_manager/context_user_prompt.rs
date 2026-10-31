@@ -290,7 +290,7 @@ fn policy_style_instructions(policy: &AdaptiveResponsePolicy) -> PolicyStyleInst
 
 fn adaptive_intent_instruction(state: &ContextState, turn: &ConversationTurn) -> String {
     let lowered = turn.text.to_lowercase();
-    let turn_word_count = turn.text.split(' ').filter(|s| !s.is_empty()).count();
+    let turn_word_count = crate::turn_admission::spoken_word_count(&turn.text);
 
     if is_brief_question(turn, turn_word_count) {
         return brief_continuation_instruction(state, turn);

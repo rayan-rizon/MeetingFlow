@@ -837,3 +837,22 @@ fn reference_passages_reach_the_prompt_only_when_relevant() {
     assert_eq!(prompt, ContextManager::new().build_prompt_for_turn(chat, &profile, vec![], String::new()),
         "no relevant passage leaves the prompt exactly as before");
 }
+
+#[test]
+fn a_full_question_in_an_unspaced_script_is_not_called_a_brief_prompt() {
+    for text in ["あなたの一番の強みは何ですか？", "你最大的优点是什么？"] {
+        let mut turn = ConversationTurn::new(SpeakerLabel::Interviewer, text.to_string(), 0.95);
+        turn.utterance_intent = UtteranceIntent::Question;
+        let prompt = ContextManager::new().build_prompt_for_turn(turn, &UserProfile::default(), vec![], String::new());
+        assert!(!prompt.contains("very brief prompt"), "{text}\n{prompt}");
+        assert!(!prompt.contains("brief continuation prompt"), "{text}\n{prompt}");
+    }
+}
+
+#[test]
+fn a_one_word_question_is_still_a_brief_prompt() {
+    let mut turn = ConversationTurn::new(SpeakerLabel::Interviewer, "Why?".to_string(), 0.95);
+    turn.utterance_intent = UtteranceIntent::Question;
+    let prompt = ContextManager::new().build_prompt_for_turn(turn, &UserProfile::default(), vec![], String::new());
+    assert!(prompt.contains("very brief prompt"), "{prompt}");
+}

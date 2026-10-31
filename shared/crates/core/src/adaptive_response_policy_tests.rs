@@ -678,3 +678,27 @@ fn probes_that_quote_the_earlier_answer_keep_interview_depth() {
         assert_eq!(policy.band, ResponseBand::Standard, "{q}");
     }
 }
+
+/// A whole Japanese, Chinese or Thai sentence has no spaces. Counting by
+/// spaces made it one word, so a real question in a business meeting got the
+/// one-sentence micro budget an English "Thanks." gets.
+#[test]
+fn a_question_in_an_unspaced_script_is_sized_by_its_words_not_its_spaces() {
+    let mut p = profile();
+    p.meeting_type = MeetingType::BusinessMeeting;
+    let english = resolve(
+        "What is your view on next quarter's sales outlook and the main risks?",
+        UtteranceIntent::Question,
+        QuestionCategory::Unknown,
+        p.clone(),
+    );
+    for text in [
+        "今四半期の売上の見通しについて、どのようにお考えですか？",
+        "你怎么看下个季度的销售前景和主要风险？",
+        "คุณคิดอย่างไรกับแผนการขายไตรมาสหน้าและความเสี่ยงหลัก",
+    ] {
+        let policy = resolve(text, UtteranceIntent::Question, QuestionCategory::Unknown, p.clone());
+        assert_ne!(policy.band, ResponseBand::Micro, "{text}");
+        assert_eq!(policy.band, english.band, "{text}");
+    }
+}

@@ -318,3 +318,36 @@ fn a_reply_that_adds_its_own_meaning_is_not_a_copy() {
     let line = "If you're still not seeing it, pull down to refresh; you'll see it.";
     assert!(!adds_own_meaning(line, "You'll see it."));
 }
+
+#[test]
+fn a_question_with_one_word_swapped_is_not_a_repeat() {
+    for (earlier, incoming) in [
+        ("What tools did you use for the backend?", "What tools did you use for the frontend?"),
+        ("How would you scale it to ten thousand users?", "How would you scale it to ten million users?"),
+        ("Why did you leave your last job?", "Why did you join your last job?"),
+        ("Which database did you pick for the orders service?", "Which database did you pick for the billing service?"),
+    ] {
+        assert!(!is_repeated_capture(earlier, incoming), "{earlier} -> {incoming}");
+    }
+}
+
+#[test]
+fn a_recognition_variant_of_the_same_words_is_still_a_repeat() {
+    for (earlier, incoming) in [
+        ("What is your plan for the thread pool today?", "What is your plan for the threat pool today?"),
+        ("How do you keep the cache warm between requests?", "How do you keep the cash warm between requests?"),
+        ("How do you deploy Kubernetes workloads across several regions at once without any downtime for users?", "How do you deploy kuber netes workloads across several regions at once without any downtime for users?"),
+        ("Tell me about a time you led a project", "Tell me about the time you led a project"),
+        ("Okay, so what tools did you use for the backend?", "What tools did you use for the backend?"),
+        ("What tools did you use for the backend?", "What tools did you use for the backend please?"),
+    ] {
+        assert!(is_repeated_capture(earlier, incoming), "{earlier} -> {incoming}");
+    }
+}
+
+#[test]
+fn two_different_questions_in_a_row_are_both_kept() {
+    let first = turn("What tools did you use for the backend?", -4.0);
+    let second = turn("What tools did you use for the frontend?", 0.0);
+    assert_eq!(admit_turn(vec![first], second, None, COMMITTED), TurnAdmission::Append);
+}
