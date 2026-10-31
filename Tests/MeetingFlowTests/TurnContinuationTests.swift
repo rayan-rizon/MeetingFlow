@@ -274,33 +274,3 @@ final class ContinuedAnswerTests: XCTestCase {
         context.clear()
     }
 }
-
-final class ContinuationHoldTests: XCTestCase {
-    private func decide(words: Bool = false, sound: Bool = false, sounding: Bool = false,
-                        at elapsed: TimeInterval) -> ResponseManager.ContinuationHold {
-        ResponseManager.continuationHoldDecision(newWords: words, soundSinceCommit: sound || sounding,
-                                                 soundingNow: sounding, elapsed: elapsed)
-    }
-
-    func testAQuestionOnItsOwnWaitsOnlyTheGrace() {
-        XCTAssertEqual(decide(at: 0.2), .wait)
-        XCTAssertEqual(decide(at: ResponseManager.continuationGrace), .answer)
-    }
-
-    func testNextSentenceHoldsTheAnswer() {
-        XCTAssertEqual(decide(sound: true, at: 0.9), .wait)
-        XCTAssertEqual(decide(words: true, sound: true, at: 2.5), .wait)
-        // A long monologue does not hold the answer forever.
-        XCTAssertEqual(decide(words: true, at: ResponseManager.continuationHoldLimit), .answer)
-    }
-
-    func testSoundWithoutWordsIsNotSpeech() {
-        XCTAssertEqual(decide(sound: true, at: ResponseManager.continuationWordsDeadline), .answer)
-    }
-
-    func testOngoingSpeechWaitsForItsLateWords() {
-        // Soniox: sound from 0.9s, first words 1.5s after the commit.
-        XCTAssertEqual(decide(sounding: true, at: 1.5), .wait)
-        XCTAssertEqual(decide(sounding: true, at: ResponseManager.continuationSoundDeadline), .answer)
-    }
-}

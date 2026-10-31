@@ -117,8 +117,18 @@ public final class ResponseManager: ObservableObject {
     private var clearStreamingTask: Task<Void, Never>?
     /// Latency trace only: when the last interviewer turn reached this manager.
     private var lastTurnCommittedAt: Date?
-    /// A committed question whose answer is waiting for the speaker to finish.
-    private var heldTurnID: UUID?
+    /// Waits before answering, in case the speaker is still finishing the question.
+    /// Not private so its wiring to the conversation and the speaker's lane can be tested.
+    lazy var continuationHold = ContinuationHold(
+        environment: .init(
+            speakerActivity: { committedAt in
+                let stt = STTService.shared
+                let sound = stt.speakerSoundedAfter(committedAt)
+                return .init(newWords: stt.speakerHasNewWords, sound: sound, soundingNow: sound && stt.speakerSounding())
+            },
+            storedText: { [weak self] turnID in self?.context.history.first(where: { $0.id == turnID })?.text }
+        )
+    )
     public private(set) var inputTokensThisSession  = 0
     public private(set) var outputTokensThisSession = 0
     private var latestInterviewerTurn: ConversationTurn?
@@ -135,21 +145,6 @@ public final class ResponseManager: ObservableObject {
         let model: AIModel
         let temperature: Double
         let liveTokenBudget: Int
-    }
-
-    private struct StreamTextState {
-        var fullText: String
-        var finishedCleanly: Bool
-        var streamTimedOut: Bool
-        var streamDegenerate: Bool
-        /// Metrics reported by this stream's own terminal event.
-        var usage: AITokenUsage?
-        var ttftMs: Int?
-    }
-
-    private enum StreamRecoveryOutcome {
-        case ready(StreamTextState)
-        case needsTemplateFallback
     }
 
     private struct ResponsePostProcessingResult {
@@ -736,7 +731,7 @@ public final class ResponseManager: ObservableObject {
         // A continuation holds too: "…plan for tomorrow?" joined the first
         // question while "I think you should quit…" was already being spoken.
         if !explicitlyRequested, turn.transcriptSource == .systemAudio,
-           await holdWhileSpeakerContinues(turn, committedAt: committedAt) {
+           await continuationHold.hold(turn, committedAt: committedAt) {
             return
         }
         startGeneration(for: LiveTurnRoutingPolicy.routedTurn(turn, decision: decision))
@@ -757,7 +752,7 @@ public final class ResponseManager: ObservableObject {
         explicitlyRequested: Bool
     ) async -> (LiveTurnDecision, TurnIntentAnalysis)? {
         let continuesAnsweredTurn = !explicitlyRequested && continuesTurnBeingAnswered(turn)
-        if continuesAnsweredTurn, heldTurnID == turn.id { heldTurnID = nil }
+        if continuesAnsweredTurn { continuationHold.release(turn) }
         if continuesAnsweredTurn || explicitlyRequested {
             let analysis = QuestionClassifier.shared.analyze(turn.text)
             let decision = LiveTurnDecision(route: .answer, confidence: 1, category: analysis.category,
@@ -772,7 +767,7 @@ public final class ResponseManager: ObservableObject {
     /// the first half kept streaming, and it judged the longer text against that half-answer.
     private func continuesTurnBeingAnswered(_ turn: ConversationTurn) -> Bool {
         let grewSinceAnswering = latestInterviewerTurn?.id == turn.id && latestInterviewerTurn?.text != turn.text
-        return grewSinceAnswering || heldTurnID == turn.id
+        return grewSinceAnswering || continuationHold.isHolding(turn)
     }
 
     /// The router's verdict, unless the turn grew while it decided: the call for the longer
@@ -1213,7 +1208,12 @@ public final class ResponseManager: ObservableObject {
         _ streamState: StreamTextState,
         request: AnswerGenerationRequest
     ) async throws -> StreamTextState? {
-        switch try await recoverStreamTextIfNeeded(streamState, request: request) {
+        let recovery = StreamRecovery(
+            policy: request.policy,
+            regenerate: { try await self.recoverIncompleteStream(request: request) },
+            qualityRetry: { await self.qualityRetry(request: request) }
+        )
+        switch try await recovery.recover(streamState) {
         case .ready(let state):
             return state
         case .needsTemplateFallback:
@@ -1310,170 +1310,6 @@ public final class ResponseManager: ObservableObject {
     /// A complete, confident answer to a question that may be asked again.
     private func shouldCache(confidence: Float, timedOut: Bool, turn: ConversationTurn) -> Bool {
         !timedOut && confidence >= 0.60 && canReuseCachedAnswer(for: turn)
-    }
-
-    private func recoverStreamTextIfNeeded(
-        _ initialState: StreamTextState,
-        request: AnswerGenerationRequest
-    ) async throws -> StreamRecoveryOutcome {
-        guard let timedOutState = try await recoverTimedOutStreamState(initialState, request: request),
-              let degenerateState = await recoverDegenerateStreamState(timedOutState, request: request),
-              let completedState = try await recoverUncleanCompletedStreamState(degenerateState, request: request),
-              let cutOffState = try await recoverCutOffStreamState(completedState, request: request) else {
-            return .needsTemplateFallback
-        }
-
-        return .ready(cutOffState)
-    }
-
-    private func recoverTimedOutStreamState(
-        _ initialState: StreamTextState,
-        request: AnswerGenerationRequest
-    ) async throws -> StreamTextState? {
-        guard initialState.streamTimedOut else { return initialState }
-
-        var state = initialState
-        state.fullText = ResponseTextProcessor.truncateToLastCompleteSentence(ResponseText(state.fullText))
-
-        if isStreamTextCutOffAfterTimeout(state.fullText, policy: request.policy) {
-            AppLogger.ai.warning("Timed-out stream appears cut off. Attempting non-stream recovery.")
-            guard let recovered = try await recoverCutOffStream(request: request) else {
-                return nil
-            }
-            state.fullText = recovered
-            state.streamTimedOut = false
-        }
-
-        state.finishedCleanly = true
-        return state
-    }
-
-    private func recoverDegenerateStreamState(
-        _ initialState: StreamTextState,
-        request: AnswerGenerationRequest
-    ) async -> StreamTextState? {
-        guard initialState.streamDegenerate else { return initialState }
-
-        switch await recoverDegenerateStream(initialState, request: request) {
-        case .ready(let recoveredState):
-            return recoveredState
-        case .needsTemplateFallback:
-            return nil
-        }
-    }
-
-    private func recoverUncleanCompletedStreamState(
-        _ initialState: StreamTextState,
-        request: AnswerGenerationRequest
-    ) async throws -> StreamTextState? {
-        guard shouldRecoverUncleanCompletedStream(initialState) else { return initialState }
-
-        AppLogger.ai.warning("Answer stream ended without terminal marker. Retrying once with non-streaming generation.")
-        guard let recovered = try await recoverIncompleteStream(
-            prompt: request.prompt,
-            systemInstruction: request.systemInstruction,
-            model: request.model,
-            temperature: request.temperature,
-            maxOutputTokens: ResponseStreamingBudget.recoveryTokenBudget(
-                model: request.model,
-                liveTokenBudget: request.liveTokenBudget,
-                policy: request.policy
-            )
-        ), !recovered.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return nil
-        }
-
-        var state = initialState
-        state.fullText = recovered
-        return state
-    }
-
-    private func recoverCutOffStreamState(
-        _ initialState: StreamTextState,
-        request: AnswerGenerationRequest
-    ) async throws -> StreamTextState? {
-        guard ResponseQualityValidator.isLikelyCutOff(
-            initialState.fullText,
-            minimumWordsForSignal: ResponseStreamingBudget.cutOffSignalThreshold(for: request.policy)
-        ) else { return initialState }
-
-        AppLogger.ai.warning("Response appears cut off after stream processing. Retrying once before fallback.")
-        guard let recovered = try await recoverCutOffStream(request: request) else {
-            return nil
-        }
-
-        var state = initialState
-        state.fullText = recovered
-        state.streamTimedOut = false
-        return state
-    }
-
-    private func isStreamTextCutOffAfterTimeout(
-        _ text: String,
-        policy: AdaptiveResponsePolicy
-    ) -> Bool {
-            !ResponseStreamingPreviewPolicy.hasTerminalEnding(ResponsePreviewText(rawValue: text)) ||
-            ResponseQualityValidator.isLikelyCutOff(
-                text,
-            minimumWordsForSignal: ResponseStreamingBudget.cutOffSignalThreshold(for: policy)
-            )
-    }
-
-    private func shouldRecoverUncleanCompletedStream(_ state: StreamTextState) -> Bool {
-        !state.streamTimedOut &&
-            !state.streamDegenerate &&
-        !ResponseStreamingPreviewPolicy.shouldAcceptCompletedStream(
-            ResponseCompletedStream(fullText: state.fullText, finishedCleanly: state.finishedCleanly)
-        )
-    }
-
-    private func recoverCutOffStream(request: AnswerGenerationRequest) async throws -> String? {
-        let recoveryTokens = ResponseStreamingBudget.recoveryTokenBudget(
-            model: request.model,
-            liveTokenBudget: request.liveTokenBudget,
-            policy: request.policy
-        )
-
-        if let recovered = try await recoverIncompleteStream(
-            prompt: request.prompt,
-            systemInstruction: request.systemInstruction,
-            model: request.model,
-            temperature: request.temperature,
-            maxOutputTokens: recoveryTokens
-        ), !ResponseQualityValidator.isLikelyCutOff(recovered, minimumWordsForSignal: 8) {
-            return recovered
-        }
-
-        if let retried = await qualityRetry(request: request), !ResponseQualityValidator.isLikelyCutOff(retried, minimumWordsForSignal: 8) {
-            return retried
-        }
-
-        return nil
-    }
-
-    private func recoverDegenerateStream(
-        _ initialState: StreamTextState,
-        request: AnswerGenerationRequest
-    ) async -> StreamRecoveryOutcome {
-        var state = initialState
-        state.fullText = ResponseTextProcessor.truncateToLastCompleteSentence(ResponseText(state.fullText))
-        let wordCount = SpokenWordCount.count(state.fullText)
-
-        guard wordCount < 40 else {
-            state.finishedCleanly = true
-            state.streamTimedOut = true
-            AppLogger.ai.info("Degenerate stream: delivering partial (\(wordCount) words)")
-            return .ready(state)
-        }
-
-        AppLogger.ai.info("Degenerate stream: insufficient content (\(wordCount) words), attempting quality retry")
-        guard let retried = await qualityRetry(request: request) else {
-            return .needsTemplateFallback
-        }
-
-        state.fullText = retried
-        state.finishedCleanly = true
-        return .ready(state)
     }
 
     private func validateAndRefineAnswer(
@@ -1588,21 +1424,20 @@ public final class ResponseManager: ObservableObject {
         )
     }
 
-    private func recoverIncompleteStream(
-        prompt: String,
-        systemInstruction: String,
-        model: AIModel,
-        temperature: Double,
-        maxOutputTokens: Int
-    ) async throws -> String? {
+    /// One ordinary request for the answer a stream failed to finish.
+    private func recoverIncompleteStream(request: AnswerGenerationRequest) async throws -> String? {
         AppLogger.ai.info("Issuing recovery request for incomplete streamed response")
         primaryRequestsThisSession += 1
         let recovered = try await transport.generate(
-            prompt: prompt,
-            systemInstruction: systemInstruction,
-            model: model,
-            temperature: temperature,
-            maxOutputTokens: maxOutputTokens
+            prompt: request.prompt,
+            systemInstruction: request.systemInstruction,
+            model: request.model,
+            temperature: request.temperature,
+            maxOutputTokens: ResponseStreamingBudget.recoveryTokenBudget(
+                model: request.model,
+                liveTokenBudget: request.liveTokenBudget,
+                policy: request.policy
+            )
         ).text
 
         return recovered.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : recovered
@@ -2516,92 +2351,6 @@ public final class ResponseManager: ObservableObject {
     /// Bounds the SwiftUI-published display history. ConversationContext remains
     /// the canonical meeting transcript used for saved reports.
     private static let responseHistoryLimit = 200
-
-    /// The speaker's live lane ends a turn at a question mark after a 0.6s
-    /// pause, so "What's your name? And where are you from?" commits as two
-    /// turns. Answering the first at once paid for an answer that the second
-    /// replaced a second later. If they are already talking again, wait for the
-    /// rest: the continuation joins this turn and is answered once.
-    ///
-    /// A question asked on its own waits only `continuationGrace` for the next
-    /// sentence to start. Returns true when the turn was continued (its answer
-    /// now belongs to the longer turn) or the generation was superseded.
-    nonisolated static let continuationGrace: TimeInterval = 0.6
-    /// Sound that stopped without words by then is not speech (a cough).
-    nonisolated static let continuationWordsDeadline: TimeInterval = 1.2
-    /// Sound still going: Soniox returned the next sentence's first words
-    /// 1.5s after the commit, and the half question was answered meanwhile.
-    nonisolated static let continuationSoundDeadline: TimeInterval = 2.5
-    nonisolated static let continuationHoldLimit: TimeInterval = 4
-
-    private func holdWhileSpeakerContinues(_ turn: ConversationTurn, committedAt: Date) async -> Bool {
-        heldTurnID = turn.id
-        var loggedHold = false
-        while !Task.isCancelled {
-            switch holdStep(for: turn, committedAt: committedAt, loggedHold: &loggedHold) {
-            case .answerWhole: return true
-            case .release:
-                if heldTurnID == turn.id { heldTurnID = nil }
-                return false
-            case .keepWaiting: try? await Task.sleep(for: .milliseconds(50))
-            }
-        }
-        return true
-    }
-
-    private enum HoldStep { case answerWhole, release, keepWaiting }
-
-    private func holdStep(for turn: ConversationTurn, committedAt: Date, loggedHold: inout Bool) -> HoldStep {
-        // Left set: the continuation's own call reads it to answer at once.
-        if turnWasContinued(turn) {
-            AppLogger.ai.info("Answer held: the question continued and is answered whole")
-            return .answerWhole
-        }
-        let activity = speakerActivity(since: committedAt)
-        if activity.isTalking, !loggedHold {
-            loggedHold = true
-            AppLogger.ai.info("Answer held: the speaker is still talking")
-        }
-        let decision = Self.continuationHoldDecision(
-            newWords: activity.newWords, soundSinceCommit: activity.sound, soundingNow: activity.soundingNow,
-            elapsed: Date().timeIntervalSince(committedAt))
-        return decision == .answer ? .release : .keepWaiting
-    }
-
-    /// The conversation now holds a longer text for this turn than the one being held.
-    private func turnWasContinued(_ turn: ConversationTurn) -> Bool {
-        context.history.first(where: { $0.id == turn.id })?.text != turn.text
-    }
-
-    private struct SpeakerActivity {
-        let newWords: Bool
-        let sound: Bool
-        let soundingNow: Bool
-        var isTalking: Bool { newWords || sound }
-    }
-
-    private func speakerActivity(since committedAt: Date) -> SpeakerActivity {
-        let stt = STTService.shared
-        let sound = stt.speakerSoundedAfter(committedAt)
-        return SpeakerActivity(newWords: stt.speakerHasNewWords, sound: sound, soundingNow: sound && stt.speakerSounding())
-    }
-
-    enum ContinuationHold: Equatable { case wait, answer }
-
-    nonisolated static func continuationHoldDecision(
-        newWords: Bool,
-        soundSinceCommit: Bool,
-        soundingNow: Bool = false,
-        elapsed: TimeInterval
-    ) -> ContinuationHold {
-        if elapsed >= continuationHoldLimit { return .answer }
-        // Words on the lane: the next sentence is coming. It joins this turn,
-        // or commits as one of its own (and the words clear).
-        if newWords { return .wait }
-        if soundingNow, elapsed < continuationSoundDeadline { return .wait }
-        if soundSinceCommit { return elapsed < continuationWordsDeadline ? .wait : .answer }
-        return elapsed < continuationGrace ? .wait : .answer
-    }
 
     /// The last answer delivered and the line it answered, as it read then.
     private var lastDelivered: (turnID: UUID, turnText: String, responseID: UUID)?
