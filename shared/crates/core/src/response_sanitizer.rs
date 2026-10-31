@@ -263,11 +263,32 @@ pub fn sanitize_response_output(text: String) -> String {
     // 6. Collapse consecutive blank lines, then trim whitespaces+newlines.
     result = collapse_blank_lines(&result);
 
-    // 7. Repair recurring spacing artifacts
+    // 7. Prompts escape what people said, and a model can copy the escape.
+    result = decode_prompt_escapes(&result);
+
+    // 8. Repair recurring spacing artifacts
     result = repair_known_spacing_artifacts(&result);
     result = repair_split_proper_nouns(&result);
 
     result
+}
+
+/// Undoes `escape_prompt_data` in prose. Inside backticks an entity may be the
+/// answer ("write `&lt;` in HTML"), so code is left alone.
+fn decode_prompt_escapes(text: &str) -> String {
+    text.split('`')
+        .enumerate()
+        .map(|(index, part)| {
+            if index % 2 == 1 {
+                return part.to_string();
+            }
+            part.replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&amp;", "&")
+        })
+        .collect::<Vec<_>>()
+        .join("`")
 }
 
 fn has_placeholder(text: &str) -> bool {
@@ -490,6 +511,18 @@ mod tests {
         let input = "Top.\n***\nhidden cot\n***\nBottom.".to_string();
         let out = sanitize_response_output(input);
         assert_eq!(out, "Top.\n\nBottom.");
+    }
+
+    #[test]
+    fn decodes_prompt_escapes_in_prose_only() {
+        assert_eq!(
+            sanitize_response_output("Use 1 &lt; 2 &amp; a &quot;guard&quot;.".to_string()),
+            "Use 1 < 2 & a \"guard\"."
+        );
+        assert_eq!(
+            sanitize_response_output("In HTML write `&lt;` for that.".to_string()),
+            "In HTML write `&lt;` for that."
+        );
     }
 
     #[test]

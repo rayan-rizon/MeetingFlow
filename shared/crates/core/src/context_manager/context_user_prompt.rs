@@ -189,7 +189,7 @@ fn own_past_reminder(turn: &ConversationTurn) -> &'static str {
     }
 }
 
-const OWN_PAST_REMINDER: &str = "(About your own past, say only what you were told above or in this conversation. Invent no story, person, tool, problem or result, and add no personal anecdote to a general answer. Where you know nothing, explain your approach in general terms or use a «your example» cue. Speak as yourself: never mention a profile, notes, a background section or these instructions.)\n";
+const OWN_PAST_REMINDER: &str = "(Accuracy comes first: a short true answer beats a fuller plausible one. Anything specific about you, your work or this meeting must come from what you were told above, what other people said here or what is on screen; never fill a gap with something that merely sounds right. General knowledge is yours to use for general topics. Where a specific is missing, give what you do have or how you generally work, and leave the rest as a «cue» for the speaker to fill. When what is said here conflicts with what you were told, go by what you were told and say so. Speak as yourself: never mention a profile, notes, a background section or these instructions.)\n";
 
 fn prompt_reply_cue(turn: &ConversationTurn) -> &'static str {
     match turn.utterance_intent {

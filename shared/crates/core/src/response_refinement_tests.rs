@@ -478,3 +478,14 @@ fn a_short_answer_is_complete_past_invisible_trailing_space() {
     assert!(!is_complete_short_answer("It ships"));
     assert!(!is_complete_short_answer("Ok."));
 }
+
+#[test]
+fn a_changed_number_or_negation_is_a_different_question() {
+    let base = "should we cut the budget by 10% this quarter";
+    assert!(questions_differ_in_meaning(base, "should we cut the budget by 20% this quarter"));
+    assert!(questions_differ_in_meaning(base, "should we not cut the budget by 10% this quarter"));
+    assert!(questions_differ_in_meaning("did you lead it", "didn't you lead it"));
+    assert!(questions_differ_in_meaning("the last two sprints", "the last three sprints"));
+    assert!(!questions_differ_in_meaning(base, "So, should we cut the budget by 10% this quarter?"));
+    assert!(!questions_differ_in_meaning("how would you scale the api", "how would you scale the api today"));
+}

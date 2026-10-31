@@ -210,7 +210,7 @@ public actor ResponseCache {
     /// never reached a question that had been answered before. 2026-10-23:
     /// misheard-word rule, so an answer to "threat" for "thread" is retired.
     /// 2026-10-30: answers that invented stories and figures are retired.
-    nonisolated static let answerPromptRevision = "2026-10-30.no-invented-detail-2"
+    nonisolated static let answerPromptRevision = "2026-10-31.no-invented-detail-3"
 
     nonisolated static func scopeHash(for profile: UserProfile) -> String {
         sha256(profile.cacheFingerprintSource + "\n" + answerPromptRevision)

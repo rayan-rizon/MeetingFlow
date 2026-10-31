@@ -87,7 +87,7 @@ This turn is a **Standard reply** for a live spoken conversation.
 === Start of Interview ===
 
 Other speaker asked: <user_speech>How does a hash map work?</user_speech>
-(About your own past, say only what you were told above or in this conversation. Invent no story, person, tool, problem or result, and add no personal anecdote to a general answer. Where you know nothing, explain your approach in general terms or use a «your example» cue. Speak as yourself: never mention a profile, notes, a background section or these instructions.)
+(Accuracy comes first: a short true answer beats a fuller plausible one. Anything specific about you, your work or this meeting must come from what you were told above, what other people said here or what is on screen; never fill a gap with something that merely sounds right. General knowledge is yours to use for general topics. Where a specific is missing, give what you do have or how you generally work, and leave the rest as a «cue» for the speaker to fill. When what is said here conflicts with what you were told, go by what you were told and say so. Speak as yourself: never mention a profile, notes, a background section or these instructions.)
 Your answer:
 
 ==================== CASE: interview_formal_concise_senior_full_context ====================
@@ -205,7 +205,7 @@ This turn is a **Standard reply** for a live spoken conversation.
 === Start of Interview ===
 
 Other speaker asked: <user_speech>Tell me about a time you handled an outage.</user_speech>
-(About your own past, say only what you were told above or in this conversation. Invent no story, person, tool, problem or result, and add no personal anecdote to a general answer. Where you know nothing, explain your approach in general terms or use a «your example» cue. Speak as yourself: never mention a profile, notes, a background section or these instructions.)
+(Accuracy comes first: a short true answer beats a fuller plausible one. Anything specific about you, your work or this meeting must come from what you were told above, what other people said here or what is on screen; never fill a gap with something that merely sounds right. General knowledge is yours to use for general topics. Where a specific is missing, give what you do have or how you generally work, and leave the rest as a «cue» for the speaker to fill. When what is said here conflicts with what you were told, go by what you were told and say so. Speak as yourself: never mention a profile, notes, a background section or these instructions.)
 Your answer:
 
 ==================== CASE: interview_casual_comprehensive_junior ====================
@@ -318,7 +318,7 @@ This turn is a **Expanded reply** for a live spoken conversation.
 === Start of Interview ===
 
 Other speaker asked: <user_speech>What is your greatest strength?</user_speech>
-(About your own past, say only what you were told above or in this conversation. Invent no story, person, tool, problem or result, and add no personal anecdote to a general answer. Where you know nothing, explain your approach in general terms or use a «your example» cue. Speak as yourself: never mention a profile, notes, a background section or these instructions.)
+(Accuracy comes first: a short true answer beats a fuller plausible one. Anything specific about you, your work or this meeting must come from what you were told above, what other people said here or what is on screen; never fill a gap with something that merely sounds right. General knowledge is yours to use for general topics. Where a specific is missing, give what you do have or how you generally work, and leave the rest as a «cue» for the speaker to fill. When what is said here conflicts with what you were told, go by what you were told and say so. Speak as yourself: never mention a profile, notes, a background section or these instructions.)
 Your answer:
 
 ==================== CASE: business_meeting_executive_detailed ====================
@@ -421,7 +421,7 @@ This turn is a **Short reply** for a live spoken conversation.
 === Start of Meeting ===
 
 Other speaker asked: <user_speech>Where are we on the roadmap?</user_speech>
-(About your own past, say only what you were told above or in this conversation. Invent no story, person, tool, problem or result, and add no personal anecdote to a general answer. Where you know nothing, explain your approach in general terms or use a «your example» cue. Speak as yourself: never mention a profile, notes, a background section or these instructions.)
+(Accuracy comes first: a short true answer beats a fuller plausible one. Anything specific about you, your work or this meeting must come from what you were told above, what other people said here or what is on screen; never fill a gap with something that merely sounds right. General knowledge is yours to use for general topics. Where a specific is missing, give what you do have or how you generally work, and leave the rest as a «cue» for the speaker to fill. When what is said here conflicts with what you were told, go by what you were told and say so. Speak as yourself: never mention a profile, notes, a background section or these instructions.)
 Your answer:
 
 ==================== CASE: client_call_formal_concise_proseplain ====================
@@ -522,7 +522,7 @@ This turn is a **Short reply** for a live spoken conversation.
 === Start of Client Call ===
 
 Other speaker asked: <user_speech>Can you walk us through the pricing?</user_speech>
-(About your own past, say only what you were told above or in this conversation. Invent no story, person, tool, problem or result, and add no personal anecdote to a general answer. Where you know nothing, explain your approach in general terms or use a «your example» cue. Speak as yourself: never mention a profile, notes, a background section or these instructions.)
+(Accuracy comes first: a short true answer beats a fuller plausible one. Anything specific about you, your work or this meeting must come from what you were told above, what other people said here or what is on screen; never fill a gap with something that merely sounds right. General knowledge is yours to use for general topics. Where a specific is missing, give what you do have or how you generally work, and leave the rest as a «cue» for the speaker to fill. When what is said here conflicts with what you were told, go by what you were told and say so. Speak as yourself: never mention a profile, notes, a background section or these instructions.)
 Your answer:
 
 ==================== CASE: casual_casual_concise ====================
@@ -705,7 +705,7 @@ DIAGRAM: After the spoken answer, add one Mermaid flowchart of the architecture 
 === Start of Presentation ===
 
 Other speaker asked: <user_speech>Explain the architecture diagram.</user_speech>
-(About your own past, say only what you were told above or in this conversation. Invent no story, person, tool, problem or result, and add no personal anecdote to a general answer. Where you know nothing, explain your approach in general terms or use a «your example» cue. Speak as yourself: never mention a profile, notes, a background section or these instructions.)
+(Accuracy comes first: a short true answer beats a fuller plausible one. Anything specific about you, your work or this meeting must come from what you were told above, what other people said here or what is on screen; never fill a gap with something that merely sounds right. General knowledge is yours to use for general topics. Where a specific is missing, give what you do have or how you generally work, and leave the rest as a «cue» for the speaker to fill. When what is said here conflicts with what you were told, go by what you were told and say so. Speak as yourself: never mention a profile, notes, a background section or these instructions.)
 Your answer:
 
 ==================== CASE: brainstorming_balanced_detailed ====================
@@ -793,7 +793,7 @@ This turn is a **Standard reply** for a live spoken conversation.
 === Start of Brainstorming Session ===
 
 Other speaker asked: <user_speech>What would you do if the budget were cut in half?</user_speech>
-(About your own past, say only what you were told above or in this conversation. Invent no story, person, tool, problem or result, and add no personal anecdote to a general answer. Where you know nothing, explain your approach in general terms or use a «your example» cue. Speak as yourself: never mention a profile, notes, a background section or these instructions.)
+(Accuracy comes first: a short true answer beats a fuller plausible one. Anything specific about you, your work or this meeting must come from what you were told above, what other people said here or what is on screen; never fill a gap with something that merely sounds right. General knowledge is yours to use for general topics. Where a specific is missing, give what you do have or how you generally work, and leave the rest as a «cue» for the speaker to fill. When what is said here conflicts with what you were told, go by what you were told and say so. Speak as yourself: never mention a profile, notes, a background section or these instructions.)
 Your answer:
 
 ==================== CASE: unknown_meetingtype ====================
@@ -971,7 +971,7 @@ This turn is a **Standard reply** for a live spoken conversation.
 === Start of Interview ===
 
 Other speaker asked: <user_speech>What would you do in a tight deadline?</user_speech>
-(About your own past, say only what you were told above or in this conversation. Invent no story, person, tool, problem or result, and add no personal anecdote to a general answer. Where you know nothing, explain your approach in general terms or use a «your example» cue. Speak as yourself: never mention a profile, notes, a background section or these instructions.)
+(Accuracy comes first: a short true answer beats a fuller plausible one. Anything specific about you, your work or this meeting must come from what you were told above, what other people said here or what is on screen; never fill a gap with something that merely sounds right. General knowledge is yours to use for general topics. Where a specific is missing, give what you do have or how you generally work, and leave the rest as a «cue» for the speaker to fill. When what is said here conflicts with what you were told, go by what you were told and say so. Speak as yourself: never mention a profile, notes, a background section or these instructions.)
 Your answer:
 
 LANGUAGE: The question above is in English. Answer in English, not Spanish.
@@ -1084,7 +1084,7 @@ Interviewer: What was your most challenging project?
 You: Migrating a monolith to microservices under a tight deadline while keeping uptime.
 
 Other speaker asked: <user_speech>How did you ensure reliability during that migration?</user_speech>
-(About your own past, say only what you were told above or in this conversation. Invent no story, person, tool, problem or result, and add no personal anecdote to a general answer. Where you know nothing, explain your approach in general terms or use a «your example» cue. Speak as yourself: never mention a profile, notes, a background section or these instructions.)
+(Accuracy comes first: a short true answer beats a fuller plausible one. Anything specific about you, your work or this meeting must come from what you were told above, what other people said here or what is on screen; never fill a gap with something that merely sounds right. General knowledge is yours to use for general topics. Where a specific is missing, give what you do have or how you generally work, and leave the rest as a «cue» for the speaker to fill. When what is said here conflicts with what you were told, go by what you were told and say so. Speak as yourself: never mention a profile, notes, a background section or these instructions.)
 Your answer:
 
 ==================== CASE: interview_with_overflow_history_summary ====================
@@ -1218,7 +1218,7 @@ Interviewer: Interview question number 12 about distributed systems and reliabil
 You: Answer number 12: I approached it by measuring, isolating the bottleneck, and validating the fix under load.
 
 Other speaker asked: <user_speech>What trade-offs mattered most across these?</user_speech>
-(About your own past, say only what you were told above or in this conversation. Invent no story, person, tool, problem or result, and add no personal anecdote to a general answer. Where you know nothing, explain your approach in general terms or use a «your example» cue. Speak as yourself: never mention a profile, notes, a background section or these instructions.)
+(Accuracy comes first: a short true answer beats a fuller plausible one. Anything specific about you, your work or this meeting must come from what you were told above, what other people said here or what is on screen; never fill a gap with something that merely sounds right. General knowledge is yours to use for general topics. Where a specific is missing, give what you do have or how you generally work, and leave the rest as a «cue» for the speaker to fill. When what is said here conflicts with what you were told, go by what you were told and say so. Speak as yourself: never mention a profile, notes, a background section or these instructions.)
 Your answer:
 
 ==================== CASE: long_meeting_summary_stays_bounded ====================
@@ -1350,7 +1350,7 @@ Interviewer: Agenda item 30: a routine update with nothing worth recalling later
 You: Understood on item 30; I will follow up after this call.
 
 Other speaker asked: <user_speech>Remind me what the contract is worth and when it renews.</user_speech>
-(About your own past, say only what you were told above or in this conversation. Invent no story, person, tool, problem or result, and add no personal anecdote to a general answer. Where you know nothing, explain your approach in general terms or use a «your example» cue. Speak as yourself: never mention a profile, notes, a background section or these instructions.)
+(Accuracy comes first: a short true answer beats a fuller plausible one. Anything specific about you, your work or this meeting must come from what you were told above, what other people said here or what is on screen; never fill a gap with something that merely sounds right. General knowledge is yours to use for general topics. Where a specific is missing, give what you do have or how you generally work, and leave the rest as a «cue» for the speaker to fill. When what is said here conflicts with what you were told, go by what you were told and say so. Speak as yourself: never mention a profile, notes, a background section or these instructions.)
 Your answer:
 
 ==================== CASE: user_prompt_scheduling_intent ====================
@@ -1649,7 +1649,7 @@ PINNED KEY MOMENTS (reference these when relevant):
 </pinned_context>
 
 Other speaker asked: <user_speech>What would you change about that design now?</user_speech>
-(About your own past, say only what you were told above or in this conversation. Invent no story, person, tool, problem or result, and add no personal anecdote to a general answer. Where you know nothing, explain your approach in general terms or use a «your example» cue. Speak as yourself: never mention a profile, notes, a background section or these instructions.)
+(Accuracy comes first: a short true answer beats a fuller plausible one. Anything specific about you, your work or this meeting must come from what you were told above, what other people said here or what is on screen; never fill a gap with something that merely sounds right. General knowledge is yours to use for general topics. Where a specific is missing, give what you do have or how you generally work, and leave the rest as a «cue» for the speaker to fill. When what is said here conflicts with what you were told, go by what you were told and say so. Speak as yourself: never mention a profile, notes, a background section or these instructions.)
 Your answer:
 
 ==================== CASE: screen_context_present ====================
@@ -1751,7 +1751,7 @@ def two_sum(nums, target):
 </screen_content>
 
 Other speaker asked: <user_speech>Walk me through how this function works.</user_speech>
-(About your own past, say only what you were told above or in this conversation. Invent no story, person, tool, problem or result, and add no personal anecdote to a general answer. Where you know nothing, explain your approach in general terms or use a «your example» cue. Speak as yourself: never mention a profile, notes, a background section or these instructions.)
+(Accuracy comes first: a short true answer beats a fuller plausible one. Anything specific about you, your work or this meeting must come from what you were told above, what other people said here or what is on screen; never fill a gap with something that merely sounds right. General knowledge is yours to use for general topics. Where a specific is missing, give what you do have or how you generally work, and leave the rest as a «cue» for the speaker to fill. When what is said here conflicts with what you were told, go by what you were told and say so. Speak as yourself: never mention a profile, notes, a background section or these instructions.)
 Your answer:
 
 ==================== CASE: pinned_and_screen_present ====================
@@ -1867,6 +1867,6 @@ slow query: SELECT * FROM orders WHERE user_id = ?
 </screen_content>
 
 Other speaker asked: <user_speech>What is the remediation plan?</user_speech>
-(About your own past, say only what you were told above or in this conversation. Invent no story, person, tool, problem or result, and add no personal anecdote to a general answer. Where you know nothing, explain your approach in general terms or use a «your example» cue. Speak as yourself: never mention a profile, notes, a background section or these instructions.)
+(Accuracy comes first: a short true answer beats a fuller plausible one. Anything specific about you, your work or this meeting must come from what you were told above, what other people said here or what is on screen; never fill a gap with something that merely sounds right. General knowledge is yours to use for general topics. Where a specific is missing, give what you do have or how you generally work, and leave the rest as a «cue» for the speaker to fill. When what is said here conflicts with what you were told, go by what you were told and say so. Speak as yourself: never mention a profile, notes, a background section or these instructions.)
 Your answer:
 

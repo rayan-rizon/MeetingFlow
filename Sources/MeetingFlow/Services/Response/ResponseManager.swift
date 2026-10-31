@@ -376,6 +376,7 @@ public final class ResponseManager: ObservableObject {
 
         let similarity = MeetingFlowCore.jaccardWordSimilarity(a: partialText, b: finalText)
         let isHit = similarity >= AppConfig.speculativeSimilarityThreshold &&
+            !MeetingFlowCore.questionsDifferInMeaning(a: partialText, b: finalText) &&
             Self.canReuseSpeculativeResponse(response, generatedPolicyKey: speculativePolicyKey, finalPolicy: policy)
 
         // Track speculative ROI

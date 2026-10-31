@@ -15887,6 +15887,19 @@ public func qualityTotalPenalty(score: ResponseQualityScore) -> Float {
 })
 }
 /**
+ * True when the two versions of a question differ in a number or a negation.
+ * Word overlap cannot see this: "cut costs by 10%" and "cut costs by 20%" are
+ * almost the same words, and an answer to one is wrong for the other.
+ */
+public func questionsDifferInMeaning(a: String, b: String) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_questions_differ_in_meaning(
+        FfiConverterString.lower(a),
+        FfiConverterString.lower(b),$0
+    )
+})
+}
+/**
  * Token budget for the local recovery/retry call.
  */
 public func recoveryTokenBudget(model: GeminiModel, liveTokenBudget: UInt32, policy: AdaptiveResponsePolicy) -> UInt32 {
@@ -16735,6 +16748,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_quality_total_penalty() != 17545) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_questions_differ_in_meaning() != 7941) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_recovery_token_budget() != 2537) {

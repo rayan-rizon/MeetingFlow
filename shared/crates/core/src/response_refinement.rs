@@ -369,6 +369,40 @@ fn is_below_required_meeting_depth(text: &str, turn: &RefinementTurn) -> bool {
     false
 }
 
+/// Words that turn a question into a different one however alike the rest is.
+const MEANING_WORDS: &[&str] = &[
+    "not", "no", "never", "none", "without", "except", "unless", "neither", "nor", "more",
+    "less", "fewer", "before", "after", "above", "below", "under", "over", "first", "last",
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    "hundred", "thousand", "million", "billion",
+];
+
+/// True when the two versions of a question differ in a number or a negation.
+/// Word overlap cannot see this: "cut costs by 10%" and "cut costs by 20%" are
+/// almost the same words, and an answer to one is wrong for the other.
+#[uniffi::export]
+pub fn questions_differ_in_meaning(a: &str, b: &str) -> bool {
+    let words = |text: &str| -> HashSet<String> {
+        text.chars()
+            .flat_map(char::to_lowercase)
+            .collect::<String>()
+            .split_whitespace()
+            .map(|word| {
+                word.trim_matches(|c: char| !c.is_alphanumeric() && c != '%')
+                    .to_string()
+            })
+            .filter(|word| !word.is_empty())
+            .collect()
+    };
+    let (words_a, words_b) = (words(a), words(b));
+    words_a.symmetric_difference(&words_b).any(|word| {
+        word.chars().any(char::is_numeric)
+            || word.ends_with("n't")
+            || word.ends_with("n’t")
+            || MEANING_WORDS.contains(&word.as_str())
+    })
+}
+
 /// Jaccard similarity between the word sets of two strings. Letters lowercase
 /// one at a time, as Swift's do, so a Greek final sigma stays a sigma.
 #[uniffi::export]

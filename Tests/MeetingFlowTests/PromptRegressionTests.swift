@@ -240,7 +240,7 @@ final class ConversationContextSummaryRegressionTests: XCTestCase {
             XCTAssertFalse(prompt.contains(invitation), invitation)
         }
         XCTAssertTrue(prompt.contains("outranks every style, depth and length instruction"))
-        XCTAssertTrue(prompt.contains("Invent no story, person, tool, problem or result"))
+        XCTAssertTrue(prompt.contains("Accuracy comes first:"))
     }
 
     @MainActor
