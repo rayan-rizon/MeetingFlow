@@ -1,6 +1,6 @@
 # macOS → Windows functional parity audit, 15 October 2026
 
-Scope: behavior, services and data flow only. Layout and visual treatment were deliberately left out; they are covered by `docs/windows-ui-parity-2026-10-14/`. The macOS source under `Sources/MeetingFlow` is the authority.
+Scope: behavior, services and data flow only. Layout and visual treatment were deliberately left out; they were covered by a separate UI-parity pass (screenshots since removed; see git history, `docs/windows-ui-parity-2026-10-14/`). The macOS source under `Sources/MeetingFlow` is the authority.
 
 Method: every macOS service was matched to its Windows counterpart, and the shared Rust core's exported functions were compared with what each platform actually calls. Wherever macOS used a function, rule or service that Windows did not, the Swift and C# implementations were read side by side. This found features that were *declared* on Windows (a setting, an XAML element, an event) but never wired to anything.
 

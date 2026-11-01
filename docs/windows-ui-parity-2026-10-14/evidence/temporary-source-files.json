@@ -1,6 +1,0 @@
-[
-  "Core/App/AppDelegate.swift",
-  "UI/Onboarding.swift",
-  "Services/Response/ResponseManager.swift",
-  "Services/STT/STTService.swift"
-]
