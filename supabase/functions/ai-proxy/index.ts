@@ -15,10 +15,12 @@ import {
 import {
   buildEmbeddingRequest,
   EMBEDDING_MODEL,
+  embeddingFailure,
+  embeddingOutcome,
   type EmbeddingRequest,
+  type EmbeddingResult,
   QueryRateLimit,
   validateEmbeddingPayload,
-  vectorsAsBase64,
 } from "./embeddings.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -55,6 +57,10 @@ import {
   OutboundRequestTimeoutError,
 } from "../_shared/outbound-fetch.ts";
 import { jsonResponder, RFC_UUID } from "../_shared/http.ts";
+import { type PayloadProblem, validateGenerationPayload, validateVisionPayload } from "./payload-validation.ts";
+import { openRouterResponseText, toGeminiCompatibleOpenRouterPayload } from "./openrouter-payload.ts";
+import { fallbackServedTheRequest, shouldFallBackToSecondaryModel, sttLanguageCode } from "./stt-routing.ts";
+import { moderationChunks, moderationVerdictFromBody } from "./moderation.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -80,10 +86,6 @@ const MAX_STT_AUDIO_BYTES = 8 * 1024 * 1024;
 // ceiling bounds what a single request can ever cost the provider, whatever the
 // header claims, and is the backstop behind the recomputed duration itself.
 const MAX_STT_AUDIO_SECONDS = 60;
-const MAX_VISION_IMAGE_BYTES = 8 * 1024 * 1024;
-const MAX_PROMPT_CHARACTERS = 120_000;
-const MAX_SYSTEM_INSTRUCTION_CHARACTERS = 60_000;
-const MAX_MODERATION_CHUNK_CHARACTERS = 12_000;
 const MODERATION_DEADLINE_MS = 15_000;
 const GENERATION_DEADLINE_MS = 90_000;
 const STREAM_DEADLINE_MS = 120_000;
@@ -103,21 +105,6 @@ const ALLOWED_REQUEST_TYPES = new Set([
   "openrouter_warmup",
   "openrouter_embed",
 ]);
-const ALLOWED_VISION_IMAGE_MIME_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/gif",
-]);
-// This mirrors the languages selectable in both native clients.  Omit an
-// absent or automatic preference so the provider can auto-detect; never turn
-// an arbitrary three-letter value such as `auto` into an invalid two-letter
-// provider code.
-const OPENROUTER_STT_LANGUAGE_CODES = new Set([
-  "ar", "bn", "da", "de", "en", "es", "fi", "fr", "hi", "it",
-  "ja", "ko", "nl", "no", "pl", "pt", "ru", "sv", "tr", "zh",
-]);
-
 /** A provider failure that a successful fallback hid from the response. */
 type MaskedSTTFailure = { model: string; code: string };
 
@@ -161,107 +148,12 @@ const OPENROUTER_SAFETY_INSTRUCTION =
 
 const jsonResponse = jsonResponder({ ...corsHeaders, "Content-Type": "application/json" });
 
+function problemResponse(problem: PayloadProblem): Response {
+  return jsonResponse({ error: problem.error }, problem.status);
+}
+
 
 const LEGACY_PROFILE_ID = "00000000-0000-0000-0000-000000000000";
-
-function openRouterContentText(value: unknown): string {
-  if (typeof value === "string") return value;
-  if (!Array.isArray(value)) return "";
-  return value
-    .map((part) => {
-      if (typeof part === "string") return part;
-      if (part && typeof part === "object" && typeof (part as any).text === "string") {
-        return (part as any).text;
-      }
-      return "";
-    })
-    .join("");
-}
-
-function openRouterResponseText(data: any): string {
-  return openRouterContentText(
-    data?.choices?.[0]?.delta?.content ?? data?.choices?.[0]?.message?.content,
-  );
-}
-
-function toGeminiCompatibleOpenRouterPayload(data: any): Record<string, unknown> {
-  const text = openRouterResponseText(data);
-  const usage = data?.usage;
-  const result: Record<string, unknown> = {
-    candidates: text ? [{ content: { parts: [{ text }] } }] : [],
-  };
-  if (usage) {
-    result.usageMetadata = {
-      promptTokenCount: usage.prompt_tokens ?? 0,
-      candidatesTokenCount: usage.completion_tokens ?? 0,
-      totalTokenCount: usage.total_tokens ?? 0,
-    };
-  }
-  if (data?.error) result.error = data.error;
-  return result;
-}
-
-function estimateBase64DecodedBytes(value: string): number {
-  const normalized = value.replace(/\s/g, "");
-  if (normalized.length === 0) return 0;
-  const padding = normalized.endsWith("==") ? 2 : normalized.endsWith("=") ? 1 : 0;
-  return Math.floor((normalized.length * 3) / 4) - padding;
-}
-
-function validatePrompt(body: any): Response | null {
-  if (typeof body?.prompt !== "string" || body.prompt.trim().length === 0) {
-    return jsonResponse({ error: "Prompt is required" }, 400);
-  }
-  if (body.prompt.length > MAX_PROMPT_CHARACTERS) {
-    return jsonResponse({ error: "Prompt payload too large" }, 413);
-  }
-  return null;
-}
-
-function validateGenerationPayload(body: any): Response | null {
-  const promptError = validatePrompt(body);
-  if (promptError) return promptError;
-
-  const systemInstruction = body?.system_instruction ?? body?.systemInstruction;
-  if (systemInstruction != null && typeof systemInstruction !== "string") {
-    return jsonResponse({ error: "System instruction must be text" }, 400);
-  }
-  if (typeof systemInstruction === "string" &&
-      systemInstruction.length > MAX_SYSTEM_INSTRUCTION_CHARACTERS) {
-    return jsonResponse({ error: "System instruction payload too large" }, 413);
-  }
-
-  const maxOutputTokens = body?.maxOutputTokens ?? body?.max_output_tokens;
-  if (maxOutputTokens != null &&
-      (!Number.isInteger(maxOutputTokens) || maxOutputTokens < 1 || maxOutputTokens > MAX_OUTPUT_TOKENS)) {
-    return jsonResponse({
-      error: `maxOutputTokens must be an integer between 1 and ${MAX_OUTPUT_TOKENS}`,
-    }, 400);
-  }
-
-  return null;
-}
-
-function validatedVisionImageMimeType(body: any): string | Response {
-  if (typeof body?.image_mime_type !== "string") {
-    return jsonResponse({ error: "Image MIME type is required" }, 400);
-  }
-  const mimeType = body.image_mime_type.trim().toLowerCase();
-  if (!ALLOWED_VISION_IMAGE_MIME_TYPES.has(mimeType)) {
-    return jsonResponse({ error: "Unsupported image MIME type" }, 400);
-  }
-  return mimeType;
-}
-
-function moderationChunks(text: string): string[] {
-  const chunks: string[] = [];
-  const overlap = 256;
-  const step = MAX_MODERATION_CHUNK_CHARACTERS - overlap;
-  for (let start = 0; start < text.length; start += step) {
-    chunks.push(text.slice(start, start + MAX_MODERATION_CHUNK_CHARACTERS));
-  }
-  return chunks;
-}
 
 /**
  * OpenAI moderation, used as a screen on top of the model's own safety rules.
@@ -306,11 +198,9 @@ async function moderationVerdict(text: string): Promise<ModerationVerdict> {
     return "unavailable";
   }
 
-  if (!Array.isArray(data?.results)) {
-    console.warn("MODERATION_UNAVAILABLE malformed response");
-    return "unavailable";
-  }
-  return data.results.some((result: any) => result?.flagged === true) ? "flagged" : "clear";
+  const verdict = moderationVerdictFromBody(data);
+  if (verdict === "unavailable") console.warn("MODERATION_UNAVAILABLE malformed response");
+  return verdict;
 }
 
 function safetyBlocked(status: number): Response {
@@ -635,35 +525,24 @@ async function proxyOpenRouterSTT(
   }
 
   const audioBase64 = bytesToBase64(audioData);
-  // An unrecognised or automatic preference is omitted so the provider can
-  // detect the language itself. That path is exactly why the primary model was
-  // chosen: on auto-detect Nova-3 transcribes Spanish and Japanese as English
-  // nonsense, while MAI-Transcribe 2 identifies both correctly.
-  const raw = language?.trim().toLowerCase();
-  const languageCode = raw && OPENROUTER_STT_LANGUAGE_CODES.has(raw) ? raw : null;
+  const languageCode = sttLanguageCode(language);
 
   let servedModel = model;
   let result = await requestOpenRouterSTT(audioBase64, model, languageCode);
 
-  // Retry once on a capacity refusal, never on a 4xx that would repeat.
-  //
-  // The fallback is gated on having an explicit language code, and that gate is
-  // the whole point rather than a detail. Measured on the same Spanish clip:
-  // with `language=es` Nova-3 returns "Esta es una grabación de LibriBox...";
-  // with no code it returns "Delivery box". Falling back on the auto-detect
-  // path would convert a visible 429 into an invisible mistranscription, and
-  // the assistant would answer a question nobody asked. A failed final is
-  // recoverable; a confident wrong one is not.
-  const capacityRefusal = result.status === 429 || result.status >= 500;
+  // Retry once on the other model after a capacity refusal, and only with an
+  // explicit language (see stt-routing.ts for why that gate matters).
   let maskedFailure: MaskedSTTFailure | undefined;
-  if (capacityRefusal && languageCode !== null && model !== OPENROUTER_STT_FALLBACK_MODEL) {
+  if (shouldFallBackToSecondaryModel({
+    status: result.status, languageCode, model, fallbackModel: OPENROUTER_STT_FALLBACK_MODEL,
+  })) {
     console.warn(`STT ${model} returned ${result.status}; falling back to ${OPENROUTER_STT_FALLBACK_MODEL}`);
     const primaryStatus = result.status;
     const primaryBody = result.body;
     const fallback = await requestOpenRouterSTT(audioBase64, OPENROUTER_STT_FALLBACK_MODEL, languageCode);
     // Only adopt the fallback if it actually did better — otherwise report the
     // primary's failure, which is the more accurate diagnosis.
-    if (fallback.status < 400) {
+    if (fallbackServedTheRequest(fallback.status)) {
       result = fallback;
       servedModel = OPENROUTER_STT_FALLBACK_MODEL;
       // The user is served, so this request logs as a success — but the primary
@@ -694,9 +573,7 @@ const EMBED_QUERY_DEADLINE_MS = 4_000;
 const EMBED_DOCUMENT_DEADLINE_MS = 30_000;
 const embedQueryLimit = new QueryRateLimit();
 
-async function fetchEmbeddings(request: EmbeddingRequest): Promise<
-  { ok: true; vectors: string[]; tokens: number; costUSD?: number } | { ok: false; status: number; error: string }
-> {
+async function fetchEmbeddings(request: EmbeddingRequest): Promise<EmbeddingResult> {
   try {
     const upstream = await fetchWithDeadline("https://openrouter.ai/api/v1/embeddings", {
       method: "POST",
@@ -704,21 +581,11 @@ async function fetchEmbeddings(request: EmbeddingRequest): Promise<
       body: JSON.stringify(buildEmbeddingRequest(request)),
     }, request.inputType === "query" ? EMBED_QUERY_DEADLINE_MS : EMBED_DOCUMENT_DEADLINE_MS);
     const body = await upstream.json().catch(() => null);
-    const vectors = upstream.ok ? vectorsAsBase64(body?.data, request.inputs.length) : null;
-    if (!vectors) {
-      console.error("embedding provider failed", upstream.status, JSON.stringify(body)?.slice(0, 300));
-      return { ok: false, status: upstream.ok ? 502 : upstream.status, error: "Embedding provider failed" };
-    }
-    const usage = body?.usage ?? {};
-    return {
-      ok: true,
-      vectors,
-      tokens: usage.prompt_tokens ?? usage.total_tokens ?? 0,
-      costUSD: reportedCostUSD(usage),
-    };
+    const outcome = embeddingOutcome(upstream, body, request.inputs.length);
+    if (!outcome.ok) console.error("embedding provider failed", upstream.status, JSON.stringify(body)?.slice(0, 300));
+    return outcome;
   } catch (error) {
-    const timedOut = isOutboundRequestTimeout(error);
-    return { ok: false, status: timedOut ? 504 : 502, error: timedOut ? "Embedding timed out" : "Embedding provider failed" };
+    return embeddingFailure(error);
   }
 }
 
@@ -735,18 +602,36 @@ async function handleEmbedding(req: Request, userId: string, model: string, star
   const request = validateEmbeddingPayload(await req.json().catch(() => null));
   if (typeof request === "string") return jsonResponse({ error: request }, 400);
 
-  if (request.inputType === "query") {
-    if (!embedQueryLimit.allow(userId)) {
-      return new Response(JSON.stringify({ error: "Too many embedding requests" }), {
-        status: 429, headers: { ...corsHeaders, "Content-Type": "application/json", "Retry-After": "5" },
-      });
-    }
-    const result = await fetchEmbeddings(request);
-    console.log(`timing openrouter_embed query upstream;dur=${Math.round(performance.now() - startedAt)} ok=${result.ok}`);
-    if (!result.ok) return jsonResponse({ error: result.error }, result.status);
-    return jsonResponse({ model, vectors: result.vectors }, 200);
-  }
+  return request.inputType === "query"
+    ? await handleQueryEmbedding(request, userId, model, startedAt)
+    : await handleDocumentEmbedding(request, userId, model, startedAt);
+}
 
+/** One short question: no database, only a per-user limit held in memory. */
+async function handleQueryEmbedding(
+  request: EmbeddingRequest,
+  userId: string,
+  model: string,
+  startedAt: number,
+): Promise<Response> {
+  if (!embedQueryLimit.allow(userId)) {
+    return new Response(JSON.stringify({ error: "Too many embedding requests" }), {
+      status: 429, headers: { ...corsHeaders, "Content-Type": "application/json", "Retry-After": "5" },
+    });
+  }
+  const result = await fetchEmbeddings(request);
+  console.log(`timing openrouter_embed query upstream;dur=${Math.round(performance.now() - startedAt)} ok=${result.ok}`);
+  if (!result.ok) return jsonResponse({ error: result.error }, result.status);
+  return jsonResponse({ model, vectors: result.vectors }, 200);
+}
+
+/** A batch of reference-document passages: credit hold, dispatch, then settle on the billed cost. */
+async function handleDocumentEmbedding(
+  request: EmbeddingRequest,
+  userId: string,
+  model: string,
+  startedAt: number,
+): Promise<Response> {
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
   const call = new MeteredCall(new UsageAccounting(supabase, userId, "openrouter_embed", model), jsonResponse);
   const inputTokens = estimateTokensForText(request.inputs.join("\n"));
@@ -824,8 +709,8 @@ Deno.serve(async (req: Request) => {
   let liveAnswer: { body: any; options: AnswerRequestOptions; screening: Promise<Response | null> } | null = null;
   if (requestType === "openrouter_stream") {
     const body = await req.json().catch(() => null);
-    const payloadError = validateGenerationPayload(body);
-    if (payloadError) return payloadError;
+    const payloadProblem = validateGenerationPayload(body);
+    if (payloadProblem) return problemResponse(payloadProblem);
     const options = {
       prompt: body.prompt,
       systemInstruction: body.system_instruction || body.systemInstruction || null,
@@ -1059,16 +944,9 @@ Deno.serve(async (req: Request) => {
     } else if (VISION_REQUEST_TYPES.has(requestType)) {
       // Vision (multimodal) — screen capture analysis
       const body = await req.json();
-      const payloadError = validateGenerationPayload(body);
-      if (payloadError) return payloadError;
-      if (typeof body.image_base64 !== "string" || body.image_base64.length === 0) {
-        return jsonResponse({ error: "Image payload is required" }, 400);
-      }
-      if (estimateBase64DecodedBytes(body.image_base64) > MAX_VISION_IMAGE_BYTES) {
-        return jsonResponse({ error: "Image payload too large" }, 413);
-      }
-      const imageMimeType = validatedVisionImageMimeType(body);
-      if (imageMimeType instanceof Response) return imageMimeType;
+      const vision = validateVisionPayload(body);
+      if ("error" in vision) return problemResponse(vision);
+      const imageMimeType = vision.mimeType;
       const systemInstruction = body.system_instruction || body.systemInstruction || null;
       const safetyError = await moderateOpenRouterInput({
         prompt: body.prompt, systemInstruction, temperature: 0, topP: 1, topK: 1, maxOutputTokens: null,
@@ -1096,8 +974,8 @@ Deno.serve(async (req: Request) => {
       providerAccepted = result.providerAccepted === true;
     } else if (requestType === "openrouter_generate") {
       const body = await req.json();
-      const payloadError = validateGenerationPayload(body);
-      if (payloadError) return payloadError;
+      const payloadProblem = validateGenerationPayload(body);
+      if (payloadProblem) return problemResponse(payloadProblem);
       const systemInstruction = body.system_instruction || body.systemInstruction || null;
       const topP = body.topP ?? 0.95;
       const topK = body.topK ?? 40;
@@ -1150,8 +1028,9 @@ Deno.serve(async (req: Request) => {
       let textBuffered = false;
       let screenPassed = false;
       let releaseLogged = false;
+      const writtenAndScreened = () => textBuffered && screenPassed;
       const logFirstRelease = () => {
-        if (releaseLogged || !textBuffered || !screenPassed) return;
+        if (releaseLogged || !writtenAndScreened()) return;
         releaseLogged = true;
         mark("first_release");
         console.log(`timing ${requestType} ${requestedModel} ${timingMarks.join(",")}`);

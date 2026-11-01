@@ -1,3 +1,6 @@
+import { reportedCostUSD } from "./openrouter-cost.ts";
+import { isOutboundRequestTimeout } from "../_shared/outbound-fetch.ts";
+
 // Reference-document embeddings (`openrouter_embed`).
 //
 // Model chosen 2026-10-29 on 48 multilingual meeting questions
@@ -33,19 +36,27 @@ export function validateEmbeddingPayload(body: unknown): EmbeddingRequest | stri
   const value = body as { input_type?: unknown; inputs?: unknown } | null;
   const inputType = value?.input_type;
   if (inputType !== "query" && inputType !== "document") return "input_type must be query or document";
-  const inputs = value?.inputs;
-  if (!Array.isArray(inputs) || inputs.length === 0 || !inputs.every((i) => typeof i === "string" && i.trim().length > 0)) {
-    return "inputs must be non-empty strings";
-  }
-  if (inputType === "query") {
-    if (inputs.length !== 1) return "a query embeds one input";
-    if (inputs[0].length > MAX_QUERY_CHARS) return "query too long";
-  } else {
-    if (inputs.length > MAX_DOCUMENT_INPUTS) return "too many inputs";
-    if (inputs.some((i) => i.length > MAX_DOCUMENT_INPUT_CHARS)) return "input too long";
-    if (inputs.reduce((sum, i) => sum + i.length, 0) > MAX_DOCUMENT_BATCH_CHARS) return "batch too large";
-  }
-  return { inputType, inputs };
+  const inputs = nonBlankStrings(value?.inputs);
+  if (!inputs) return "inputs must be non-empty strings";
+  const problem = inputType === "query" ? queryProblem(inputs) : documentProblem(inputs);
+  return problem ?? { inputType, inputs };
+}
+
+function nonBlankStrings(value: unknown): string[] | null {
+  if (!Array.isArray(value) || value.length === 0) return null;
+  return value.every((i) => typeof i === "string" && i.trim().length > 0) ? value : null;
+}
+
+function queryProblem(inputs: string[]): string | null {
+  if (inputs.length !== 1) return "a query embeds one input";
+  return inputs[0].length > MAX_QUERY_CHARS ? "query too long" : null;
+}
+
+function documentProblem(inputs: string[]): string | null {
+  if (inputs.length > MAX_DOCUMENT_INPUTS) return "too many inputs";
+  if (inputs.some((i) => i.length > MAX_DOCUMENT_INPUT_CHARS)) return "input too long";
+  const totalChars = inputs.reduce((sum, i) => sum + i.length, 0);
+  return totalChars > MAX_DOCUMENT_BATCH_CHARS ? "batch too large" : null;
 }
 
 export function buildEmbeddingRequest(request: EmbeddingRequest): Record<string, unknown> {
@@ -69,20 +80,25 @@ export function vectorsAsBase64(data: unknown, expected: number): string[] | nul
   const ordered = [...data].sort((a, b) => (a?.index ?? 0) - (b?.index ?? 0));
   const out: string[] = [];
   for (const item of ordered) {
-    const embedding = item?.embedding;
-    if (typeof embedding === "string" && embedding.length > 0) {
-      out.push(embedding);
-    } else if (Array.isArray(embedding) && embedding.length > 0 && embedding.every((x) => typeof x === "number")) {
-      const floats = new Float32Array(embedding);
-      const bytes = new Uint8Array(floats.buffer);
-      let binary = "";
-      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-      out.push(btoa(binary));
-    } else {
-      return null;
-    }
+    const vector = vectorAsBase64(item?.embedding);
+    if (vector === null) return null;
+    out.push(vector);
   }
   return out;
+}
+
+/** One vector as base64, or `null` when it is empty or not made of numbers. */
+function vectorAsBase64(embedding: unknown): string | null {
+  if (typeof embedding === "string") return embedding.length > 0 ? embedding : null;
+  if (!Array.isArray(embedding) || embedding.length === 0) return null;
+  return embedding.every((x) => typeof x === "number") ? float32Base64(embedding) : null;
+}
+
+function float32Base64(numbers: number[]): string {
+  const bytes = new Uint8Array(new Float32Array(numbers).buffer);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
 }
 
 /** Sliding one-minute window per user, local to this isolate. */
@@ -92,18 +108,58 @@ export class QueryRateLimit {
 
   allow(userId: string): boolean {
     const now = this.now();
-    const recent = (this.hits.get(userId) ?? []).filter((t) => now - t < 60_000);
-    if (recent.length >= this.perMinute) {
-      this.hits.set(userId, recent);
-      return false;
-    }
-    recent.push(now);
+    const recent = this.recentHits(userId, now);
+    const allowed = recent.length < this.perMinute;
+    if (allowed) recent.push(now);
     this.hits.set(userId, recent);
-    if (this.hits.size > 5_000) {
-      for (const [key, times] of this.hits) {
-        if (times.every((t) => now - t >= 60_000)) this.hits.delete(key);
-      }
-    }
-    return true;
+    if (allowed) this.forgetIdleUsers(now);
+    return allowed;
   }
+
+  private recentHits(userId: string, now: number): number[] {
+    return (this.hits.get(userId) ?? []).filter((t) => now - t < 60_000);
+  }
+
+  /** Keeps the map from growing without bound: users with no hit in the last minute are dropped. */
+  private forgetIdleUsers(now: number): void {
+    if (this.hits.size <= 5_000) return;
+    for (const [key, times] of this.hits) {
+      if (times.every((t) => now - t >= 60_000)) this.hits.delete(key);
+    }
+  }
+}
+
+export type EmbeddingResult =
+  | { ok: true; vectors: string[]; tokens: number; costUSD?: number }
+  | { ok: false; status: number; error: string };
+
+const EMBEDDING_PROVIDER_FAILED = "Embedding provider failed";
+
+/**
+ * What the provider's reply amounts to: the vectors with the tokens and billed
+ * cost, or a failure. A refusal keeps the provider's status; a reply that
+ * carries no usable vectors is a bad gateway.
+ */
+export function embeddingOutcome(
+  upstream: { ok: boolean; status: number },
+  body: any,
+  inputCount: number,
+): EmbeddingResult {
+  const vectors = upstream.ok ? vectorsAsBase64(body?.data, inputCount) : null;
+  if (!vectors) return { ok: false, status: failureStatus(upstream), error: EMBEDDING_PROVIDER_FAILED };
+  const usage = body?.usage ?? {};
+  return { ok: true, vectors, tokens: tokensUsed(usage), costUSD: reportedCostUSD(usage) };
+}
+
+/** A refusal keeps its status; an accepted reply without usable vectors is a bad gateway. */
+const failureStatus = (upstream: { ok: boolean; status: number }) => upstream.ok ? 502 : upstream.status;
+
+const tokensUsed = (usage: { prompt_tokens?: number; total_tokens?: number }) =>
+  usage.prompt_tokens ?? usage.total_tokens ?? 0;
+
+/** A request that never got a reply: a gateway timeout if it ran out of time, else a bad gateway. */
+export function embeddingFailure(error: unknown): EmbeddingResult {
+  return isOutboundRequestTimeout(error)
+    ? { ok: false, status: 504, error: "Embedding timed out" }
+    : { ok: false, status: 502, error: EMBEDDING_PROVIDER_FAILED };
 }
