@@ -148,12 +148,12 @@ final class UnifiedCaptureTests: XCTestCase {
 
     func testTheLexerColoursWithoutLosingAnyText() {
         let lines = ["def f(x):  # comment", "    return \"a\" + 'b' * 3", "/* not python */"]
-        let highlighted = CodeLexer(language: "Python").highlight(lines)
+        let highlighted = CodeLexer(language: CodeLanguage(name: "Python")).highlight(CodeLines(lines: lines))
         XCTAssertEqual(highlighted.map { String($0.characters) }, lines)
-        let sql = CodeLexer(language: "SQL").highlight(["SELECT name FROM users -- all"])
+        let sql = CodeLexer(language: CodeLanguage(name: "SQL")).highlight(CodeLines(lines: ["SELECT name FROM users -- all"]))
         XCTAssertEqual(String(sql[0].characters), "SELECT name FROM users -- all")
         // Blank lines still render a row.
-        XCTAssertEqual(String(CodeLexer(language: "go").highlight([""])[0].characters), " ")
+        XCTAssertEqual(String(CodeLexer(language: CodeLanguage(name: "go")).highlight(CodeLines(lines: [""]))[0].characters), " ")
     }
 
     // MARK: - Helpers

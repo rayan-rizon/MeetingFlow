@@ -25,13 +25,6 @@ enum CodePanelResizeBehavior {
     }
 }
 
-/// Keys the panel answers to once it has the keyboard (⌥⌘T, or a click).
-///
-/// Kept as data so the hint row and the key handler cannot disagree.
-enum CapturePanelKeys {
-    static let hint = "1–6 follow-ups · J/K scroll · T tab · L typing · C copy · ←/→ history · Esc"
-}
-
 // MARK: - CodePanelView
 
 /// The capture panel: what was read off the screen, and — for a problem — the
@@ -170,38 +163,29 @@ struct CodePanelView: View {
     }
 
     private func handleKey(_ press: KeyPress) -> KeyPress.Result {
-        guard keyboardArmed, hasKeyboard else { return .ignored }
-        switch press.key {
-        case .downArrow: viewModel.scroll(by: 1); return .handled
-        case .upArrow: viewModel.scroll(by: -1); return .handled
-        case .leftArrow: viewModel.showPreviousCapture(); return .handled
-        case .rightArrow: viewModel.showNextCapture(); return .handled
-        case .tab: viewModel.cycleTab(); return .handled
-        case .escape:
-            if viewModel.isBusyOnCurrent {
-                viewModel.cancelWork()
-            } else {
-                hasKeyboard = false
-                withAnimation(.easeInOut(duration: 0.2)) { viewModel.dismiss() }
-            }
-            return .handled
-        default: break
-        }
-        guard press.modifiers.isEmpty || press.modifiers == .shift else { return .ignored }
-        switch press.characters.lowercased() {
-        case "1", "2", "3", "4", "5", "6":
-            viewModel.runFollowUp(at: Int(press.characters) ?? 0)
-        case "j": viewModel.scroll(by: 1)
-        case "k": viewModel.scroll(by: -1)
-        case "t": viewModel.cycleTab()
-        case "l": viewModel.toggleTypingMode()
-        case "r": viewModel.regenerateSolution()
-        case "[": viewModel.showPreviousCapture()
-        case "]": viewModel.showNextCapture()
-        case "c": copyFocusedText()
-        default: return .ignored
-        }
+        guard keyboardArmed, hasKeyboard,
+              let action = CapturePanelKeys.action(for: press.key, characters: press.characters, modifiers: press.modifiers)
+        else { return .ignored }
+        perform(action)
         return .handled
+    }
+
+    private func perform(_ action: CapturePanelAction) {
+        switch action {
+        case .escape: cancelWorkOrDismiss()
+        case .copyFocusedText: copyFocusedText()
+        case .scroll, .showHistory, .cycleTab, .followUp, .toggleTypingMode, .regenerateSolution:
+            viewModel.perform(action)
+        }
+    }
+
+    private func cancelWorkOrDismiss() {
+        if viewModel.isBusyOnCurrent {
+            viewModel.cancelWork()
+        } else {
+            hasKeyboard = false
+            withAnimation(.easeInOut(duration: 0.2)) { viewModel.dismiss() }
+        }
     }
 
     private func copyFocusedText() {
@@ -1143,92 +1127,122 @@ struct CodePanelView: View {
         }
     }
 
+    private var solutionAccent: Color { ScreenKind.code.accent }
+
     private func solutionDetailsView(sol: CodeSolution) -> some View {
-        let accent = ScreenKind.code.accent
-        let isStreaming = viewModel.isSolving && viewModel.isBusyOnCurrent
+        let sections = SolutionSections(sol, isStreaming: viewModel.isSolving && viewModel.isBusyOnCurrent)
 
         return VStack(alignment: .leading, spacing: 16) {
-            // The approach is what the user says out loud, so it leads and gets
-            // the largest type on the tab — the code is for typing.
-            if !sol.approach.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    sectionLabel("SAY THIS", accent: accent)
-                    Text(sol.approach)
-                        .font(.system(size: 13.5))
-                        .foregroundStyle(.primary.opacity(0.92))
-                        .lineSpacing(4.5)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
+            approachSection(sections)
+            badgesRow(sections)
+            changesSection(sections)
+            solutionCodeSection(sections)
+            checksSection(sections)
+            explanationSection(sections)
+            nothingToSolveSection(sections)
+        }
+    }
 
-            HStack(spacing: 8) {
-                if !sol.timeComplexity.isEmpty {
-                    complexityBadge(label: "TIME", value: sol.timeComplexity, color: Color(red: 0.24, green: 0.80, blue: 0.55))
-                }
-                if !sol.spaceComplexity.isEmpty {
-                    complexityBadge(label: "SPACE", value: sol.spaceComplexity, color: Color(red: 0.36, green: 0.68, blue: 0.92))
-                }
-                if !sol.checks.isEmpty {
-                    let passing = sol.passingCheckCount
-                    complexityBadge(label: "EXAMPLES", value: "\(passing)/\(sol.checks.count) pass",
-                                    color: passing == sol.checks.count ? .statusSuccess : .statusWarning)
-                }
+    /// The approach is what the user says out loud, so it leads and gets the
+    /// largest type on the tab — the code is for typing.
+    @ViewBuilder
+    private func approachSection(_ sections: SolutionSections) -> some View {
+        if let approach = sections.approach {
+            VStack(alignment: .leading, spacing: 6) {
+                sectionLabel("SAY THIS", accent: solutionAccent)
+                Text(approach)
+                    .font(.system(size: 13.5))
+                    .foregroundStyle(.primary.opacity(0.92))
+                    .lineSpacing(4.5)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+        }
+    }
 
-            if !sol.changes.isEmpty {
-                insightCallout(icon: "wrench.and.screwdriver.fill", label: "What changed", text: sol.changes,
-                               tint: .statusSuccess, copy: nil)
+    private func badgesRow(_ sections: SolutionSections) -> some View {
+        HStack(spacing: 8) {
+            ForEach(sections.badges, id: \.label) { badge in
+                complexityBadge(label: badge.label, value: badge.value, color: badgeColor(badge.tone))
             }
+        }
+    }
 
-            if !sol.code.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    sectionLabel(viewModel.isDebugging ? "FIXED CODE" : "SOLUTION", accent: accent)
-                    SyntaxHighlightedCodeView(
-                        code: sol.code,
-                        language: sol.language,
-                        changedLines: viewModel.changedSolutionLines,
-                        currentLine: viewModel.isTypingMode ? viewModel.typingLine + 1 : nil,
-                        fontSize: viewModel.isTypingMode ? 15 : 12,
-                        isStreaming: isStreaming
-                    )
-                    .padding(.vertical, 2)
-                }
-                .id("solution-code")
-            }
+    private func badgeColor(_ tone: SolutionSections.Badge.Tone) -> Color {
+        switch tone {
+        case .time: Color(red: 0.24, green: 0.80, blue: 0.55)
+        case .space: Color(red: 0.36, green: 0.68, blue: 0.92)
+        case .allPass: .statusSuccess
+        case .someFail: .statusWarning
+        }
+    }
 
-            if !sol.checks.isEmpty || !sol.edgeCases.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    if !sol.checks.isEmpty {
-                        bulletSection("CHECKED ON THE EXAMPLES", items: sol.checks, accent: accent)
-                    }
-                    if !sol.edgeCases.isEmpty {
-                        bulletSection("EDGE CASES", items: sol.edgeCases, accent: accent)
-                    }
-                }
-                .id("solution-checks")
-            }
+    @ViewBuilder
+    private func changesSection(_ sections: SolutionSections) -> some View {
+        if let changes = sections.changes {
+            insightCallout(icon: "wrench.and.screwdriver.fill", label: "What changed", text: changes,
+                           tint: .statusSuccess, copy: nil)
+        }
+    }
 
-            if !sol.explanation.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    sectionLabel("HOW IT WORKS", accent: accent)
-                    Text(sol.explanation)
-                        .font(.system(size: 12, weight: .regular))
-                        .foregroundStyle(.primary.opacity(0.85))
-                        .lineSpacing(3)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .id("solution-explanation")
-            }
-
-            if sol.approach.isEmpty && sol.code.isEmpty && !isStreaming {
-                emptyStateView(
-                    icon: "doc.text.magnifyingglass",
-                    title: "Nothing to solve",
-                    message: "There's code on screen, but no problem posed with it."
+    @ViewBuilder
+    private func solutionCodeSection(_ sections: SolutionSections) -> some View {
+        if let code = sections.code {
+            VStack(alignment: .leading, spacing: 8) {
+                sectionLabel(viewModel.isDebugging ? "FIXED CODE" : "SOLUTION", accent: solutionAccent)
+                SyntaxHighlightedCodeView(
+                    code: code,
+                    language: sections.language,
+                    changedLines: viewModel.changedSolutionLines,
+                    currentLine: viewModel.isTypingMode ? viewModel.typingLine + 1 : nil,
+                    fontSize: viewModel.isTypingMode ? 15 : 12,
+                    isStreaming: sections.isStreaming
                 )
+                .padding(.vertical, 2)
             }
+            .id("solution-code")
+        }
+    }
+
+    @ViewBuilder
+    private func checksSection(_ sections: SolutionSections) -> some View {
+        if sections.showsChecks {
+            VStack(alignment: .leading, spacing: 10) {
+                if !sections.checks.isEmpty {
+                    bulletSection("CHECKED ON THE EXAMPLES", items: sections.checks, accent: solutionAccent)
+                }
+                if !sections.edgeCases.isEmpty {
+                    bulletSection("EDGE CASES", items: sections.edgeCases, accent: solutionAccent)
+                }
+            }
+            .id("solution-checks")
+        }
+    }
+
+    @ViewBuilder
+    private func explanationSection(_ sections: SolutionSections) -> some View {
+        if let explanation = sections.explanation {
+            VStack(alignment: .leading, spacing: 6) {
+                sectionLabel("HOW IT WORKS", accent: solutionAccent)
+                Text(explanation)
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(.primary.opacity(0.85))
+                    .lineSpacing(3)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .id("solution-explanation")
+        }
+    }
+
+    @ViewBuilder
+    private func nothingToSolveSection(_ sections: SolutionSections) -> some View {
+        if sections.isEmpty {
+            emptyStateView(
+                icon: "doc.text.magnifyingglass",
+                title: "Nothing to solve",
+                message: "There's code on screen, but no problem posed with it."
+            )
         }
     }
 
@@ -1370,15 +1384,10 @@ struct SyntaxHighlightedCodeView: View {
     var fontSize: CGFloat = 12
     var isStreaming: Bool = false
 
-    private var lines: [String] {
-        code.components(separatedBy: "\n").map { $0.replacingOccurrences(of: "\t", with: "    ") }
-    }
-
     var body: some View {
-        let lines = self.lines
+        let lines = CodeLines(code)
         let numberWidth = CGFloat(String(lines.count).count) * fontSize * 0.62 + 4
-        let lexer = CodeLexer(language: language)
-        let highlighted = lexer.highlight(lines)
+        let highlighted = CodeLexer(language: CodeLanguage(name: language)).highlight(lines)
 
         ScrollView(.horizontal, showsIndicators: true) {
             VStack(alignment: .leading, spacing: 0) {
@@ -1445,194 +1454,6 @@ struct SyntaxHighlightedCodeView: View {
         let trimmed = language.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.lowercased() != "unknown", trimmed.lowercased() != "text" else { return "" }
         return trimmed.uppercased()
-    }
-}
-
-// MARK: - Code lexer
-
-/// A small single-pass highlighter: comments, strings, numbers, keywords,
-/// types and function calls. Not a parser — good enough to read code at a
-/// glance mid-meeting, and linear in the length of the code.
-struct CodeLexer {
-    let language: String
-
-    private static let base = Color(white: 0.86)
-    private static let keywordColor = Color(red: 0.72, green: 0.56, blue: 1.0)
-    private static let stringColor = Color(red: 0.88, green: 0.68, blue: 0.45)
-    private static let numberColor = Color(red: 0.72, green: 0.86, blue: 0.52)
-    private static let commentColor = Color(white: 0.5)
-    private static let typeColor = Color(red: 0.42, green: 0.80, blue: 0.86)
-    private static let callColor = Color(red: 0.52, green: 0.72, blue: 1.0)
-
-    private var family: String {
-        let lang = language.lowercased()
-        switch lang {
-        case "py", "python", "python3": return "python"
-        case "js", "javascript", "ts", "typescript", "jsx", "tsx": return "js"
-        case "c++", "cpp", "c", "objective-c": return "c"
-        case "c#", "csharp", "cs": return "csharp"
-        case "golang": return "go"
-        case "rb": return "ruby"
-        case "kt": return "kotlin"
-        case "rs": return "rust"
-        case "postgresql", "mysql", "sqlite", "tsql": return "sql"
-        default: return lang
-        }
-    }
-
-    private var keywords: Set<String> {
-        switch family {
-        case "python":
-            return ["def", "class", "return", "if", "elif", "else", "for", "while", "import", "from", "as", "in", "not",
-                    "and", "or", "is", "None", "True", "False", "try", "except", "finally", "with", "lambda", "yield",
-                    "pass", "break", "continue", "raise", "self", "global", "nonlocal", "async", "await"]
-        case "js":
-            return ["function", "const", "let", "var", "return", "if", "else", "for", "while", "switch", "case", "break",
-                    "class", "new", "this", "async", "await", "import", "export", "default", "null", "undefined", "true",
-                    "false", "try", "catch", "finally", "throw", "typeof", "instanceof", "of", "in", "interface", "type",
-                    "extends", "implements", "continue", "do"]
-        case "java", "kotlin", "csharp", "c":
-            return ["public", "private", "protected", "static", "class", "void", "int", "long", "double", "float", "char",
-                    "bool", "boolean", "string", "return", "if", "else", "for", "while", "new", "this", "null", "true",
-                    "false", "try", "catch", "throw", "final", "abstract", "interface", "extends", "implements", "import",
-                    "package", "using", "namespace", "const", "auto", "struct", "fun", "val", "var", "override", "break",
-                    "continue", "switch", "case", "default", "nullptr", "template", "typename", "vector", "foreach", "in",
-                    "do", "sizeof", "unsigned", "include"]
-        case "swift":
-            return ["func", "class", "struct", "enum", "var", "let", "return", "if", "else", "for", "while", "switch",
-                    "case", "guard", "self", "nil", "true", "false", "import", "public", "private", "async", "await",
-                    "throw", "throws", "try", "catch", "protocol", "extension", "where", "in", "inout", "break", "continue"]
-        case "go":
-            return ["func", "package", "import", "return", "if", "else", "for", "range", "var", "const", "type", "struct",
-                    "interface", "map", "chan", "go", "defer", "nil", "true", "false", "break", "continue", "switch",
-                    "case", "default", "make", "len", "append"]
-        case "rust":
-            return ["fn", "let", "mut", "return", "if", "else", "for", "while", "loop", "match", "struct", "enum", "impl",
-                    "trait", "pub", "use", "mod", "self", "Self", "None", "Some", "Ok", "Err", "true", "false", "in",
-                    "as", "ref", "move", "break", "continue", "const", "where"]
-        case "ruby":
-            return ["def", "end", "class", "module", "return", "if", "elsif", "else", "unless", "while", "until", "do",
-                    "nil", "true", "false", "self", "yield", "begin", "rescue", "ensure", "each", "in"]
-        case "sql":
-            return ["select", "from", "where", "insert", "update", "delete", "create", "table", "alter", "drop", "join",
-                    "left", "right", "inner", "outer", "on", "and", "or", "not", "null", "order", "by", "group", "having",
-                    "limit", "as", "in", "between", "like", "set", "values", "into", "distinct", "count", "sum", "avg",
-                    "min", "max", "case", "when", "then", "else", "end", "with", "over", "partition", "union", "all",
-                    "is", "asc", "desc", "rank", "row_number", "dense_rank", "coalesce"]
-        default:
-            return ["function", "def", "class", "return", "if", "else", "for", "while", "import", "var", "let", "const",
-                    "true", "false", "null", "nil", "None"]
-        }
-    }
-
-    private var lineComment: [String] {
-        switch family {
-        case "python", "ruby": return ["#"]
-        case "sql": return ["--"]
-        default: return ["//"]
-        }
-    }
-
-    private var caseInsensitive: Bool { family == "sql" }
-
-    func highlight(_ lines: [String]) -> [AttributedString] {
-        let keywords = caseInsensitive ? Set(self.keywords.map { $0.lowercased() }) : self.keywords
-        var inBlockComment = false
-        return lines.map { line in
-            highlight(line, keywords: keywords, inBlockComment: &inBlockComment)
-        }
-    }
-
-    private func highlight(_ line: String, keywords: Set<String>, inBlockComment: inout Bool) -> AttributedString {
-        var result = AttributedString()
-        let chars = Array(line)
-        var index = 0
-
-        func emit(_ text: String, _ color: Color) {
-            var piece = AttributedString(text)
-            piece.foregroundColor = color
-            result += piece
-        }
-
-        while index < chars.count {
-            if inBlockComment {
-                let start = index
-                while index < chars.count {
-                    if chars[index] == "*", index + 1 < chars.count, chars[index + 1] == "/" {
-                        index += 2
-                        inBlockComment = false
-                        break
-                    }
-                    index += 1
-                }
-                emit(String(chars[start..<index]), Self.commentColor)
-                continue
-            }
-            let rest = String(chars[index...])
-            if lineComment.contains(where: { rest.hasPrefix($0) }) {
-                emit(rest, Self.commentColor)
-                break
-            }
-            if family != "python", family != "ruby", family != "sql", rest.hasPrefix("/*") {
-                inBlockComment = true
-                emit("/*", Self.commentColor)
-                index += 2
-                continue
-            }
-            let char = chars[index]
-            if char == "\"" || char == "'" || char == "`" {
-                let start = index
-                index += 1
-                while index < chars.count, chars[index] != char {
-                    index += chars[index] == "\\" ? 2 : 1
-                }
-                index = min(index + 1, chars.count)
-                emit(String(chars[start..<index]), Self.stringColor)
-                continue
-            }
-            if char.isNumber {
-                let start = index
-                while index < chars.count, chars[index].isNumber || chars[index] == "." || chars[index] == "_" || chars[index].isHexDigit && chars[start] == "0" {
-                    index += 1
-                }
-                emit(String(chars[start..<index]), Self.numberColor)
-                continue
-            }
-            if char.isLetter || char == "_" {
-                let start = index
-                while index < chars.count, chars[index].isLetter || chars[index].isNumber || chars[index] == "_" {
-                    index += 1
-                }
-                let word = String(chars[start..<index])
-                let key = caseInsensitive ? word.lowercased() : word
-                let color: Color
-                if keywords.contains(key) {
-                    color = Self.keywordColor
-                } else if index < chars.count, chars[index] == "(" {
-                    color = Self.callColor
-                } else if word.first?.isUppercase == true, !caseInsensitive {
-                    color = Self.typeColor
-                } else {
-                    color = Self.base
-                }
-                emit(word, color)
-                continue
-            }
-            let start = index
-            while index < chars.count {
-                let next = chars[index]
-                if next.isLetter || next.isNumber || next == "_" || next == "\"" || next == "'" || next == "`" { break }
-                if lineComment.contains(where: { String(chars[index...]).hasPrefix($0) }) { break }
-                if next == "/", index + 1 < chars.count, chars[index + 1] == "*" { break }
-                index += 1
-            }
-            if index == start { index += 1 }
-            emit(String(chars[start..<index]), Self.base)
-        }
-        if result.characters.isEmpty {
-            result = AttributedString(" ")
-        }
-        return result
     }
 }
 
