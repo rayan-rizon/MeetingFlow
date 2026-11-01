@@ -97,7 +97,7 @@ const COMPONENT_LABEL: Record<string, string> = {
   database: "Database",
   "ai-proxy": "AI answers",
   "nova-stt": "Batch STT",
-  "flux-relay": "Flux STT",
+  "flux-relay": "Live STT",
   vision: "Vision",
   "stripe-webhook": "Billing",
   "lifecycle-email-worker": "Emails",

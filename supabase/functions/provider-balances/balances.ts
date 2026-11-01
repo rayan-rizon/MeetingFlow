@@ -342,14 +342,75 @@ async function soniox(
   };
 }
 
+export type ProviderIncident = { code: string | null; at: string } | null;
+
+/**
+ * AssemblyAI publishes no balance endpoint, so the card cannot say how much is
+ * left. It can still say the two things an operator acts on: whether our key is
+ * accepted (a temporary-token request is free and the same call the relay makes
+ * for every session) and whether the relay recently saw the account refuse us
+ * for credit, a rejected key or the free tier's new-sessions-per-minute cap.
+ */
+async function assemblyAI(
+  key: string,
+  fetchImpl: typeof fetch,
+  incident: ProviderIncident,
+): Promise<ProviderAccount> {
+  const base: ProviderAccount = {
+    provider: "AssemblyAI",
+    covers: "Live streaming transcription (Universal-3.6 Pro and Streaming English)",
+    state: "unavailable",
+    remaining: null,
+    currency: "USD",
+    detail: "AssemblyAI does not publish a balance. Check the AssemblyAI dashboard.",
+  };
+  if (!key) {
+    return {
+      ...base,
+      state: "setup_required",
+      detail: "No ASSEMBLYAI_API_KEY is set, so the relay falls back to Soniox for every language.",
+    };
+  }
+  const recent = incident?.code === "PROVIDER_OUT_OF_CREDIT"
+    ? `AssemblyAI refused a stream for credit at ${incident.at}. Add funds in the AssemblyAI dashboard.`
+    : incident?.code === "PROVIDER_RATE_LIMITED"
+    ? `AssemblyAI hit its new-sessions-per-minute limit at ${incident.at}; streams fall back to Soniox for a minute. Upgrade past the free tier to lift it.`
+    : incident?.code === "PROVIDER_AUTH_FAILED"
+    ? `AssemblyAI rejected our key at ${incident.at}.`
+    : "";
+  try {
+    const url = new URL("https://streaming.assemblyai.com/v3/token");
+    url.searchParams.set("expires_in_seconds", "1");
+    const response = await fetchImpl(url, { headers: { Authorization: key } });
+    await response.body?.cancel();
+    if (response.status === 401 || response.status === 403) {
+      return { ...base, state: "empty", detail: "AssemblyAI rejected our API key. Replace it." };
+    }
+    if (!response.ok && response.status !== 429) {
+      return { ...base, state: recent ? "empty" : "error", detail: recent || `AssemblyAI returned HTTP ${response.status}.` };
+    }
+  } catch {
+    return { ...base, state: recent ? "empty" : "error", detail: recent || "Could not reach AssemblyAI." };
+  }
+  if (incident?.code === "PROVIDER_OUT_OF_CREDIT" || incident?.code === "PROVIDER_AUTH_FAILED") {
+    return { ...base, state: "empty", detail: recent };
+  }
+  return { ...base, detail: [recent, base.detail].filter(Boolean).join(" ") };
+}
+
 export function readProviderBalances(
   keys: {
     openRouterKey: string;
     deepgramKey: string;
     sonioxKey?: string;
     sonioxOrgKey?: string;
+    assemblyAIKey?: string;
   },
-  deps: Deps & { sonioxOutOfCreditAt?: string | null; now?: Date } = {},
+  deps: Deps & {
+    sonioxOutOfCreditAt?: string | null;
+    assemblyAIIncident?: ProviderIncident;
+    now?: Date;
+  } = {},
 ): Promise<ProviderAccount[]> {
   const fetchImpl = deps.fetchImpl ??
     ((input, init) => fetchWithDeadline(input, init, 8_000));
@@ -365,5 +426,6 @@ export function readProviderBalances(
       deps.sonioxOutOfCreditAt ?? null,
       deps.now ?? new Date(),
     ),
+    assemblyAI(keys.assemblyAIKey ?? "", fetchImpl, deps.assemblyAIIncident ?? null),
   ]);
 }

@@ -36,12 +36,27 @@ Deno.serve(async (req) => {
     .limit(1)
     .maybeSingle();
 
+  // AssemblyAI has no balance endpoint; the relay's own refusals are the signal.
+  // Only the newest event counts, so a later successful stream clears it.
+  const { data: lastAssemblyAI } = await admin
+    .from("provider_health_events")
+    .select("status,error_code,created_at")
+    .eq("provider", "AssemblyAI")
+    .gte("created_at", new Date(Date.now() - 6 * 3600_000).toISOString())
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
   const accounts = await readProviderBalances({
     openRouterKey: Deno.env.get("OPENROUTER_API_KEY") || "",
     deepgramKey: Deno.env.get("DEEPGRAM_API_KEY") || "",
     sonioxKey: Deno.env.get("SONIOX_API_KEY") || "",
     sonioxOrgKey: Deno.env.get("SONIOX_ORG_API_KEY") || "",
+    assemblyAIKey: Deno.env.get("ASSEMBLYAI_API_KEY") || "",
   }, {
+    assemblyAIIncident: lastAssemblyAI?.status === "error"
+      ? { code: lastAssemblyAI.error_code, at: lastAssemblyAI.created_at }
+      : null,
     sonioxOutOfCreditAt: lastSoniox?.error_code === "PROVIDER_OUT_OF_CREDIT"
       ? lastSoniox.created_at
       : null,

@@ -118,7 +118,8 @@ Deno.test("a provider with no key configured is an error, not silently absent", 
     { openRouterKey: "", deepgramKey: "" },
     { fetchImpl: stub({}) },
   );
-  assertEquals(accounts.length, 3);
+  assertEquals(accounts.length, 4);
+  assertEquals(by(accounts, "AssemblyAI").state, "setup_required");
   assertEquals(by(accounts, "OpenRouter").state, "error");
   assertEquals(by(accounts, "Deepgram").state, "error");
   assertEquals(by(accounts, "Soniox").state, "setup_required");
@@ -323,4 +324,38 @@ Deno.test("organization and transcription credentials are isolated; usage failur
     calls.filter((url) => url.includes("/organization/balance")).length,
     1,
   );
+});
+
+Deno.test("AssemblyAI has no balance: an accepted key is unavailable, never a false zero", async () => {
+  const accounts = await readProviderBalances({ ...KEYS, assemblyAIKey: "aa" }, {
+    fetchImpl: stub({ "streaming.assemblyai.com": { status: 200, body: { token: "t" } } }),
+  });
+  const account = by(accounts, "AssemblyAI");
+  assertEquals(account.state, "unavailable");
+  assertEquals(account.remaining, null);
+});
+
+Deno.test("a rejected AssemblyAI key is blocking", async () => {
+  const accounts = await readProviderBalances({ ...KEYS, assemblyAIKey: "aa" }, {
+    fetchImpl: stub({ "streaming.assemblyai.com": { status: 401 } }),
+  });
+  assertEquals(by(accounts, "AssemblyAI").state, "empty");
+});
+
+Deno.test("an AssemblyAI refusal for credit turns the card empty even when the key works", async () => {
+  const accounts = await readProviderBalances({ ...KEYS, assemblyAIKey: "aa" }, {
+    fetchImpl: stub({ "streaming.assemblyai.com": { status: 200, body: { token: "t" } } }),
+    assemblyAIIncident: { code: "PROVIDER_OUT_OF_CREDIT", at: "2026-11-01T10:00:00Z" },
+  });
+  assertEquals(by(accounts, "AssemblyAI").state, "empty");
+});
+
+Deno.test("AssemblyAI rate limiting is explained but is not an outage", async () => {
+  const accounts = await readProviderBalances({ ...KEYS, assemblyAIKey: "aa" }, {
+    fetchImpl: stub({ "streaming.assemblyai.com": { status: 200, body: { token: "t" } } }),
+    assemblyAIIncident: { code: "PROVIDER_RATE_LIMITED", at: "2026-11-01T10:00:00Z" },
+  });
+  const account = by(accounts, "AssemblyAI");
+  assertEquals(account.state, "unavailable");
+  assertEquals(account.detail.includes("new-sessions-per-minute"), true);
 });
