@@ -276,17 +276,7 @@ public final class SupabaseService: ObservableObject {
                     url: url,
                     callbackURLScheme: "meetingflow"
                 ) { callbackURL, error in
-                    if let error = error {
-                        if (error as NSError).code == ASWebAuthenticationSessionError.canceledLogin.rawValue {
-                            continuation.resume(throwing: SupabaseError.authFailed("Sign-in cancelled"))
-                        } else {
-                            continuation.resume(throwing: error)
-                        }
-                    } else if let callbackURL = callbackURL {
-                        continuation.resume(returning: callbackURL)
-                    } else {
-                        continuation.resume(throwing: SupabaseError.authFailed("No callback URL"))
-                    }
+                    continuation.resume(with: OAuthSessionOutcome.result(callbackURL: callbackURL, error: error))
                 }
                 session.prefersEphemeralWebBrowserSession = false
 
@@ -311,7 +301,7 @@ public final class SupabaseService: ObservableObject {
     }
 
     private func handleOAuthCallback(_ url: URL, verifier: String) async throws {
-        let code = try Self.authorizationCode(fromCallback: url)
+        let code = try OAuthCallback.authorizationCode(from: url)
         let result: AuthResponse = try await post(
             path: "/auth/v1/token?grant_type=pkce",
             body: ["auth_code": code, "code_verifier": verifier],
@@ -356,35 +346,6 @@ public final class SupabaseService: ObservableObject {
             URLQueryItem(name: "code_challenge_method", value: "s256"),
         ]
         return components?.url
-    }
-
-    /// The one-use authorization code from a sign-in callback. Callbacks that
-    /// carry tokens directly (the old implicit flow) are refused: only a code
-    /// redeemed with this attempt's verifier may install a session.
-    nonisolated static func authorizationCode(fromCallback url: URL) throws -> String {
-        guard url.scheme == "meetingflow", url.host == "auth", url.path == "/callback" else {
-            throw SupabaseError.authFailed("Unexpected sign-in callback")
-        }
-        var params: [String: String] = [:]
-        for part in [url.query, url.fragment].compactMap({ $0 }) {
-            for item in URLComponents(string: "?" + part)?.queryItems ?? [] {
-                guard params[item.name] == nil else {
-                    throw SupabaseError.authFailed("Ambiguous sign-in callback")
-                }
-                params[item.name] = item.value ?? ""
-            }
-        }
-        if let error = params["error"] {
-            let description = params["error_description"] ?? ""
-            throw SupabaseError.authFailed(description.isEmpty ? error : description)
-        }
-        guard params["access_token"] == nil, params["refresh_token"] == nil else {
-            throw SupabaseError.authFailed("Sign-in callback carried tokens instead of a code")
-        }
-        guard let code = params["code"], !code.isEmpty else {
-            throw SupabaseError.authFailed("Sign-in callback is missing an authorization code")
-        }
-        return code
     }
 
     nonisolated private static func base64URL(_ data: Data) -> String {
@@ -687,31 +648,15 @@ public final class SupabaseService: ObservableObject {
         // 1. Get a fresh, valid token (refreshes proactively if near expiry)
         let token = try await getAccessToken()
 
-        // 2. Build request directly — no ambiguity about which token wins
-        let url = URL(string: "\(Self.projectURL)/functions/v1/\(name)")!
-        var request = URLRequest(url: url)
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue(Self.anonKey, forHTTPHeaderField: "apikey")
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        for (key, value) in headers {
-            request.setValue(value, forHTTPHeaderField: key)
-        }
-
-        if let body = body {
-            request.httpMethod = "POST"
-            request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        } else {
-            request.httpMethod = "GET"
-        }
+        // 2. Build the request directly — no ambiguity about which token wins
+        let request = try EdgeFunctionCall(name: name, body: body, headers: headers).request(token: token)
 
         // 3. Execute
         let (data, response) = try await session.data(for: request)
-        let httpResponse = response as? HTTPURLResponse
-        let statusCode = httpResponse?.statusCode ?? 0
 
         // 4. On auth failure, refresh once and retry
-        if (statusCode == 401 || statusCode == 403) && refreshIfNeeded {
-            AppLogger.network.warning("Edge function '\(name)' returned \(statusCode) — refreshing token and retrying...")
+        if refreshIfNeeded, (response as? HTTPURLResponse)?.isAuthRejection == true {
+            AppLogger.network.warning("Edge function '\(name)' was refused (\((response as? HTTPURLResponse)?.statusCode ?? 0)) — refreshing token and retrying...")
             try await refreshSession()
             return try await callEdgeFunctionOnce(name: name, body: body, headers: headers, refreshIfNeeded: false)
         }
@@ -1481,48 +1426,8 @@ public enum SupabaseError: Error, LocalizedError {
         case .networkError:
             return "Couldn't reach the server. Check your internet connection and try again."
         case .authFailed(let raw), .apiError(_, let raw):
-            return Self.friendlyAuthMessage(raw)
+            return AuthErrorMessages.message(for: raw)
         }
-    }
-
-    /// Map the auth service's own wording onto copy that tells the user what to do.
-    /// Matching is on substrings because the upstream strings are not a stable,
-    /// documented enum; anything unrecognised falls back to a neutral message
-    /// rather than being shown verbatim.
-    static func friendlyAuthMessage(_ raw: String) -> String {
-        let text = raw.lowercased()
-
-        if text.contains("invalid login credentials") || text.contains("invalid_grant") {
-            return "That email and password don't match an account. Check both and try again."
-        }
-        if text.contains("user_banned") { return "This account is restricted. Contact support to review your access." }
-        if text.contains("email not confirmed") || text.contains("email_not_confirmed") {
-            return "Confirm your email address first — check your inbox for the link we sent."
-        }
-        if text.contains("already registered") || text.contains("already been registered")
-            || text.contains("user_already_exists") {
-            return "An account with this email already exists. Try signing in instead."
-        }
-        if text.contains("password should be") || text.contains("weak_password") {
-            return "Choose a longer password — at least 8 characters."
-        }
-        if text.contains("for security purposes") || text.contains("rate limit")
-            || text.contains("too many requests") || text.contains("over_email_send_rate_limit") {
-            return "Too many attempts. Wait a minute, then try again."
-        }
-        if text.contains("captcha") {
-            return "The security check didn't pass. Reload the window and try again."
-        }
-        if text.contains("network") || text.contains("timed out") || text.contains("offline")
-            || text.contains("connection") {
-            return "Couldn't reach the server. Check your internet connection and try again."
-        }
-        if text.contains("email address") && text.contains("invalid") {
-            return "That email address doesn't look valid. Check it and try again."
-        }
-        // Unrecognised: never echo the raw payload, which may be JSON or an
-        // internal identifier.
-        return "Something went wrong signing you in. Try again, or request a password reset link."
     }
 }
 

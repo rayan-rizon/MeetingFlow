@@ -59,7 +59,7 @@ final class ErrorPresentationTests: XCTestCase {
             ("For security purposes, you can only request this after 47 seconds", "too many attempts"),
         ]
         for (raw, expected) in cases {
-            let message = SupabaseError.friendlyAuthMessage(raw)
+            let message = AuthErrorMessages.message(for: raw)
             XCTAssertTrue(
                 message.lowercased().contains(expected),
                 "'\(raw)' should map to copy containing '\(expected)', got: \(message)"
@@ -70,7 +70,7 @@ final class ErrorPresentationTests: XCTestCase {
 
     func testUnrecognisedAuthTextIsNotEchoedVerbatim() {
         let raw = "pgrst_internal_500 {\"hint\":null,\"details\":\"stack trace here\"}"
-        let message = SupabaseError.friendlyAuthMessage(raw)
+        let message = AuthErrorMessages.message(for: raw)
         assertClean(message, "unrecognised auth error")
         XCTAssertFalse(message.contains("stack trace"))
         XCTAssertFalse(message.contains("pgrst"))

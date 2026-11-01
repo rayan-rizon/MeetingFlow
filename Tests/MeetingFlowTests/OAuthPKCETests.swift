@@ -3,7 +3,7 @@ import XCTest
 
 /// Social sign-in must be bound to the attempt that started it: only a one-use
 /// code redeemed with that attempt's PKCE verifier may create a session.
-/// Mirrors windows/MeetingFlow.Tests/OAuthRegressionTests.cs.
+/// Mirrors windows/MeetingFlow.Tests/OAuthRegressionTests.cs. The callback side is in `OAuthCallbackTests`.
 final class OAuthPKCETests: XCTestCase {
 
     func testChallengeIsTheRFC7636S256OfTheVerifier() {
@@ -46,40 +46,6 @@ final class OAuthPKCETests: XCTestCase {
             XCTAssertFalse(url.absoluteString.contains(verifier))
             XCTAssertNil(query["state"])
             XCTAssertNil(SupabaseService.oauthAuthorizeURL(provider: provider, codeChallenge: ""))
-        }
-    }
-
-    func testCodeIsReadFromTheCallback() throws {
-        let url = try XCTUnwrap(URL(string: "meetingflow://auth/callback?code=abc123"))
-        XCTAssertEqual(try SupabaseService.authorizationCode(fromCallback: url), "abc123")
-    }
-
-    func testTokenCallbacksFromTheOldImplicitFlowAreRefused() throws {
-        let url = try XCTUnwrap(URL(string: "meetingflow://auth/callback#access_token=a&refresh_token=b"))
-        XCTAssertThrowsError(try SupabaseService.authorizationCode(fromCallback: url))
-    }
-
-    func testACallbackWithBothACodeAndTokensIsRefused() throws {
-        let url = try XCTUnwrap(URL(string: "meetingflow://auth/callback?code=abc#access_token=a"))
-        XCTAssertThrowsError(try SupabaseService.authorizationCode(fromCallback: url))
-    }
-
-    func testDuplicatedParametersAreRefused() throws {
-        let url = try XCTUnwrap(URL(string: "meetingflow://auth/callback?code=one#code=two"))
-        XCTAssertThrowsError(try SupabaseService.authorizationCode(fromCallback: url))
-    }
-
-    func testProviderErrorsAreSurfaced() throws {
-        let url = try XCTUnwrap(URL(string: "meetingflow://auth/callback?error=access_denied&error_description=User%20cancelled"))
-        XCTAssertThrowsError(try SupabaseService.authorizationCode(fromCallback: url)) { error in
-            XCTAssertTrue("\(error)".contains("User cancelled"))
-        }
-    }
-
-    func testCallbacksForAnotherPathOrSchemeAreRefused() throws {
-        for raw in ["meetingflow://subscription/success?code=abc", "https://evil.example/auth/callback?code=abc"] {
-            let url = try XCTUnwrap(URL(string: raw))
-            XCTAssertThrowsError(try SupabaseService.authorizationCode(fromCallback: url), raw)
         }
     }
 }
