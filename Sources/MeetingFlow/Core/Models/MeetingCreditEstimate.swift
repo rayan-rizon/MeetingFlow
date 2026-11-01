@@ -26,7 +26,7 @@ enum MeetingCreditEstimate {
             return nil
         case .soniox:
             return AppConfig.estimatedMixedCreditsPerMinute
-        case .nova3, .deepgramFlux:
+        case .nova3, .deepgramFlux, .assemblyAI:
             let perMinute = engine.creditsPerLaneMinute * Double(max(1, lanes)) / transcriptionShareOfCost
             return perMinute > 0 ? perMinute : nil
         }

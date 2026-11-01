@@ -833,13 +833,13 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         ? ["whisper"]
         : AppPreferences.Shared.TranscriptionRoutingMode == "local_privacy"
             ? ["whisper"]
-            : ["soniox", "nova_3", "deepgram_flux"];
+            : ["soniox", "assemblyai", "nova_3", "deepgram_flux"];
 
     public List<string> AvailableSTTEngineDisplayOptions => IsSmartSaverRouting
         ? ["Local Whisper Model"]
         : AppPreferences.Shared.TranscriptionRoutingMode == "local_privacy"
             ? ["Local Whisper Model"]
-            : ["Soniox (Live)", "Deepgram Nova-3", "Deepgram Flux (Live)"];
+            : ["Soniox (Live)", "AssemblyAI Universal-3 (Live)", "Deepgram Nova-3", "Deepgram Flux (Live)"];
 
     public void SetTranscriptionRoutingMode(string? value)
     {
@@ -850,7 +850,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         if (value == "smart_saver")
             AppPreferences.Shared.TranscriptionEngine = "whisper";
         else if (value == "cloud_quality" &&
-                 AppPreferences.Shared.TranscriptionEngine is not ("nova_3" or "deepgram_flux" or "soniox"))
+                 AppPreferences.Shared.TranscriptionEngine is not ("nova_3" or "deepgram_flux" or "soniox" or "assemblyai"))
             AppPreferences.Shared.TranscriptionEngine = "soniox";
         else if (value == "local_privacy")
             AppPreferences.Shared.TranscriptionEngine = "whisper";
@@ -881,12 +881,12 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     public List<string> STTEngineOptions { get; } =
     [
-        "whisper", "nova_3", "deepgram_flux", "soniox"
+        "whisper", "nova_3", "deepgram_flux", "soniox", "assemblyai"
     ];
 
     public List<string> STTEngineDisplayOptions { get; } =
     [
-        "Local Whisper Model", "Deepgram Nova-3", "Deepgram Flux (Live)", "Soniox (Live)"
+        "Local Whisper Model", "Deepgram Nova-3", "Deepgram Flux (Live)", "Soniox (Live)", "AssemblyAI Universal-3 (Live)"
     ];
 
     /// <summary>

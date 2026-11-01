@@ -63,6 +63,7 @@ const CAPABILITY: Record<string, { label: string; tone: SignalTone }> = {
   deepgram_flux: { label: "Live transcription", tone: "idle" },
   deepgram_nova: { label: "Live transcription", tone: "idle" },
   soniox_stream: { label: "Live transcription", tone: "idle" },
+  assemblyai_stream: { label: "Live transcription", tone: "idle" },
   openrouter_stt: { label: "Transcription", tone: "idle" },
   // gemini_* / openai_vision are retired routes kept for historical rows.
   openrouter_vision: { label: "Screen understanding", tone: "idle" },

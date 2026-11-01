@@ -22,6 +22,34 @@ public static class TranscriptionLanguageSupport
         "en", "es", "fr", "de", "hi", "ru", "pt", "ja", "it", "nl",
     };
 
+    /// <summary>AssemblyAI Universal-3.6 Pro Realtime, restricted to the picker's languages
+    /// (assemblyai.com/docs/streaming, checked 2026-11-01). Bengali, Polish and Simplified Chinese
+    /// are not on its list; the relay moves such a lane to Soniox.</summary>
+    public static readonly IReadOnlySet<string> AssemblyAILiveLanguages = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "en", "es", "fr", "de", "ja", "zh", "hi", "pt", "ar", "ko", "it", "nl", "ru", "tr", "sv", "da", "no", "fi",
+    };
+
+    /// <summary>Whether AssemblyAI's Pro model takes the language. <c>auto</c> sends no hint.</summary>
+    public static bool AssemblyAISupports(string? language)
+    {
+        if (string.IsNullOrWhiteSpace(language)) return true;
+        string code = language.Trim();
+        if (string.Equals(code, "auto", StringComparison.OrdinalIgnoreCase)) return true;
+        int dash = code.IndexOfAny(['-', '_']);
+        return AssemblyAILiveLanguages.Contains(dash < 0 ? code : code[..dash]);
+    }
+
+    /// <summary>Whether <c>flux-general-multi</c> accepts the language as a hint. <c>auto</c> sends no hint.</summary>
+    public static bool FluxSupports(string? language)
+    {
+        if (string.IsNullOrWhiteSpace(language)) return true;
+        string code = language.Trim();
+        if (string.Equals(code, "auto", StringComparison.OrdinalIgnoreCase)) return true;
+        int dash = code.IndexOfAny(['-', '_']);
+        return DeepgramLiveLanguages.Contains(dash < 0 ? code : code[..dash]);
+    }
+
     private static readonly HashSet<string> NonLatin = new(StringComparer.OrdinalIgnoreCase)
     {
         "bn", "hi", "ar", "zh", "ja", "ko", "ru",
@@ -98,6 +126,11 @@ public static class TranscriptionLanguageSupport
                 return new LanguageSupportNote(true, auto
                     ? "Auto-detect follows every language on this list."
                     : $"Live captions work in {name}, and in every other language on this list.");
+            case "assemblyai":
+                if (auto) return new LanguageSupportNote(true, "Auto-detect follows the languages this setting supports.");
+                return AssemblyAILiveLanguages.Contains(code)
+                    ? new LanguageSupportNote(true, $"Live captions work in {name}. Grayed-out languages need {SuggestedEngineName}.")
+                    : new LanguageSupportNote(false, $"{name} isn't available with this setting. Choose {SuggestedEngineName} as the speech engine to use it.");
             case "nova_3":
             case "deepgram_flux":
             {

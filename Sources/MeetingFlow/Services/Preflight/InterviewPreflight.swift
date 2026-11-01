@@ -148,7 +148,7 @@ public enum InterviewPreflightEngine {
                 detail = "Allow Speech Recognition in System Settings"
             }
             checks.append(check("transcription", "Transcription", detail, "waveform.and.mic", state))
-        case .nova3, .deepgramFlux, .soniox:
+        case .nova3, .deepgramFlux, .soniox, .assemblyAI:
             let detail = inputs.networkOnline
                 ? "Live cloud captions · uses credits"
                 : "Waiting for an internet connection"

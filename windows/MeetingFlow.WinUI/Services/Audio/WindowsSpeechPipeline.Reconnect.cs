@@ -97,7 +97,7 @@ internal sealed partial class WindowsSpeechPipeline
             lane,
             accessToken,
             language,
-            SpeechLaneRouting.Engine(mode, selected, lane == SpeakerLabel.Interviewer)))).ConfigureAwait(false);
+            SpeechLaneRouting.LiveEngine(mode, selected, lane == SpeakerLabel.Interviewer, language)))).ConfigureAwait(false);
     }
 
     /// <summary>A lane went live: the next drop starts a fresh burst, and with no

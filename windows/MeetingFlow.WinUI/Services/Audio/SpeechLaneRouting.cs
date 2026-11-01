@@ -8,10 +8,28 @@ public static class SpeechLaneRouting
     public static string Engine(string mode, string selected, bool interviewer) => mode switch
     {
         "smart_saver" => interviewer ? "soniox" : "whisper",
-        "cloud_quality" => selected is "soniox" or "deepgram_flux" or "nova_3" ? selected : "soniox",
+        "cloud_quality" => selected is "soniox" or "deepgram_flux" or "nova_3" or "assemblyai" ? selected : "soniox",
         _ => "whisper",
     };
-    public static bool IsStreaming(string mode, string selected, bool interviewer) => Engine(mode, selected, interviewer) is "soniox" or "deepgram_flux" or "nova_3";
+
+    /// <summary>
+    /// The engine a streaming lane connects with for a language. Flux accepts only its ten
+    /// multilingual languages and Deepgram answers anything else with HTTP 400, so such a lane
+    /// rides on Soniox (the relay applies the same rule). Settings still judges the picked
+    /// engine through <see cref="Engine"/>, so a grayed-out language keeps saying why.
+    /// </summary>
+    public static string LiveEngine(string mode, string selected, bool interviewer, string language)
+    {
+        string engine = Engine(mode, selected, interviewer);
+        return engine switch
+        {
+            "deepgram_flux" when !TranscriptionLanguageSupport.FluxSupports(language) => "soniox",
+            "assemblyai" when !TranscriptionLanguageSupport.AssemblyAISupports(language) => "soniox",
+            _ => engine,
+        };
+    }
+
+    public static bool IsStreaming(string mode, string selected, bool interviewer) => Engine(mode, selected, interviewer) is "soniox" or "deepgram_flux" or "nova_3" or "assemblyai";
 
     /// <summary>
     /// The lanes a meeting should open live sockets for. The speaker lane needs system

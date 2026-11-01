@@ -65,10 +65,10 @@ const COMPONENT: Record<string, { label: string; blurb: string }> = {
     label: "Batch fallback STT",
     blurb: "Batch transcription when a live lane is unavailable",
   },
-  // One component, one row per provider behind it (Deepgram, Soniox).
+  // One component, one row per provider behind it (Deepgram, Soniox, AssemblyAI).
   "flux-relay": {
     label: "Live STT relay",
-    blurb: "Metered streaming transcription — Deepgram Flux/Nova-3 and Soniox",
+    blurb: "Metered streaming transcription — Deepgram Flux/Nova-3, Soniox and AssemblyAI",
   },
   vision: { label: "Screenshot vision", blurb: "Screen understanding calls" },
   "stripe-webhook": {

@@ -60,8 +60,11 @@ public sealed class TranscriptionAccuracyParityTests
     {
         // Must match start_deepgram_stream_usage_lease: `multi` at Deepgram's
         // Multilingual rate, a pinned language at monolingual Nova-3.
-        Assert.Equal(0.0058 * 1.20 / 0.001, AppConfig.CreditCostNovaMultilingualStreamingPerLaneMinute, 6);
-        Assert.Equal(0.0048 * 1.20 / 0.001, AppConfig.CreditCostNovaStreamingPerLaneMinute, 6);
+        Assert.Equal(0.0092 * 1.20 / 0.001, AppConfig.CreditCostNovaMultilingualStreamingPerLaneMinute, 6);
+        Assert.Equal(0.0077 * 1.20 / 0.001, AppConfig.CreditCostNovaStreamingPerLaneMinute, 6);
+        // AssemblyAI Universal-3.6 Pro Realtime: $0.45 per session HOUR. Must match the 9.0 lease rate.
+        Assert.Equal(9.0, AppConfig.CreditCostAssemblyAIPerLaneMinute, 6);
+        Assert.Equal(AppConfig.CreditCostAssemblyAIPerLaneMinute, SttEngineCatalog.CreditsPerLaneMinute("assemblyai", "en"));
         Assert.Equal(AppConfig.CreditCostNovaMultilingualStreamingPerLaneMinute, SttEngineCatalog.CreditsPerLaneMinute("nova_3", "en"));
         Assert.Equal(AppConfig.CreditCostNovaStreamingPerLaneMinute, SttEngineCatalog.CreditsPerLaneMinute("nova_3", "bn"));
     }

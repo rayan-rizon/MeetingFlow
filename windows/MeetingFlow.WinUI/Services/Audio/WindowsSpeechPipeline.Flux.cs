@@ -59,7 +59,7 @@ internal sealed partial class WindowsSpeechPipeline
             lane,
             accessToken,
             language,
-            SpeechLaneRouting.Engine(mode, selected, lane == SpeakerLabel.Interviewer)))).ConfigureAwait(false);
+            SpeechLaneRouting.LiveEngine(mode, selected, lane == SpeakerLabel.Interviewer, language)))).ConfigureAwait(false);
         AppLogger.STT.Info($"Flux lanes connecting ({string.Join(", ", lanes)})");
     }
 

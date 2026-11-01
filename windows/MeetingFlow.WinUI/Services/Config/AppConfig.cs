@@ -11,7 +11,7 @@ public static class AppConfig
     /// <summary>
     /// Credits per assisted meeting minute on the default Smart Saver setup
     /// (one live interviewer lane, microphone on-device, plus AI work). Must match
-    /// plan_minutes_estimate() in SQL and AppConfig.swift. Two Flux lanes cost ~17.
+    /// plan_minutes_estimate() in SQL and AppConfig.swift. Two Flux lanes cost ~21.
     /// </summary>
     public const double EstimatedMixedCreditsPerMinute = 4.5;
     public const double CreditCostSttPerMinute = 2.11;
@@ -21,9 +21,9 @@ public static class AppConfig
     // one on what OpenRouter billed. The server is always authoritative.
 
     /// <summary>Buffered credits per 60 s of one Nova-3 lane pinned to a single language.</summary>
-    public const double CreditCostNovaStreamingPerLaneMinute = 5.76;
+    public const double CreditCostNovaStreamingPerLaneMinute = 9.24;
     /// <summary>Nova-3 in <c>multi</c> mode, billed by Deepgram at its Multilingual rate.</summary>
-    public const double CreditCostNovaMultilingualStreamingPerLaneMinute = 6.96;
+    public const double CreditCostNovaMultilingualStreamingPerLaneMinute = 11.04;
     /// <summary>Languages the relay pins Nova-3 to instead of <c>multi</c>
     /// (<c>NOVA_PINNED_LANGUAGES</c> in flux-relay/nova-language.ts).</summary>
     public static readonly IReadOnlySet<string> NovaMonolingualLanguages = new HashSet<string>
@@ -31,14 +31,19 @@ public static class AppConfig
         "zh", "ar", "ko", "tr", "pl", "sv", "da", "no", "fi", "bn",
     };
     /// <summary>Buffered credits per 60 s of one live Flux lane (English model).</summary>
-    public const double CreditCostFluxPerLaneMinute = 7.8;
-    /// <summary>The multilingual Flux model is 1.2x the English rate.</summary>
+    public const double CreditCostFluxPerLaneMinute = 9.24;
+    /// <summary>The multilingual Flux model ($0.0078/min) is about 1.01x the English rate.</summary>
     public const double CreditCostFluxMultilingualPerLaneMinute = 9.36;
     /// <summary>
     /// One live Soniox stt-rt-v5 lane: $0.12 per audio HOUR through the 1.20
     /// buffer at $0.001 per credit. Must match start_deepgram_stream_usage_lease.
     /// </summary>
     public const double CreditCostSonioxPerLaneMinute = 0.12 / 60 * 1.20 / 0.001;
+    /// <summary>
+    /// One live AssemblyAI Universal-3.6 Pro Realtime lane: $0.45 per session HOUR through the
+    /// 1.20 buffer at $0.001 per credit (9.0). Must match start_deepgram_stream_usage_lease.
+    /// </summary>
+    public const double CreditCostAssemblyAIPerLaneMinute = 0.45 / 60 * 1.20 / 0.001;
 
     // Idle lane suspension.
     //

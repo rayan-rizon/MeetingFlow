@@ -368,6 +368,19 @@ final class StreamingLaneEngineTests: XCTestCase {
         XCTAssertFalse(url.query?.contains("key") == true)
     }
 
+    func testAssemblyAIConnectsOnlyToTheRelayAndSharesTheFluxParser() throws {
+        let url = try XCTUnwrap(
+            StreamingLaneEngine.relayURL(kind: .assemblyAI, lane: "microphone", languageHint: "hi")
+        )
+        XCTAssertEqual(url.path, "/functions/v1/flux-relay")
+        XCTAssertTrue(url.query?.contains("engine=assemblyai") == true)
+        XCTAssertFalse(url.absoluteString.contains("assemblyai.com"))
+        let mic = StreamingLaneEngine.engine(for: .assemblyAI, source: .microphone)
+        XCTAssertTrue(mic === StreamingLaneEngine.assemblyAIMicrophone)
+        XCTAssertTrue(StreamingLaneEngine.engine(for: .assemblyAI, source: .systemAudio) === StreamingLaneEngine.assemblyAISystemAudio)
+        XCTAssertFalse(mic === StreamingLaneEngine.sonioxMicrophone, "switching engines must not reuse a Soniox socket")
+    }
+
     func testSonioxLanesHaveTheirOwnSockets() {
         let mic = StreamingLaneEngine.engine(for: .soniox, source: .microphone)
         let system = StreamingLaneEngine.engine(for: .soniox, source: .systemAudio)

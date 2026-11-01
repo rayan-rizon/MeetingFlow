@@ -48,6 +48,7 @@ const MEETING_REQUEST_TYPES = [
   "deepgram_flux",
   "deepgram_nova",
   "soniox_stream",
+  "assemblyai_stream",
   "openrouter_stt",
   "openrouter_stream",
   "openrouter_generate",

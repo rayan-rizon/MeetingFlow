@@ -46,6 +46,15 @@ enum TranscriptionLanguageSupport {
         "en", "es", "fr", "de", "hi", "ru", "pt", "ja", "it", "nl"
     ]
 
+    /// AssemblyAI Universal-3.6 Pro Realtime, restricted to the picker's
+    /// languages (assemblyai.com/docs/streaming, checked 2026-11-01). Bengali,
+    /// Polish and Simplified Chinese are not on its list; the relay moves such
+    /// a lane to Soniox, and Settings says so.
+    static let assemblyAILiveLanguages: Set<String> = [
+        "en", "es", "fr", "de", "ja", "zh", "hi", "pt", "ar", "ko",
+        "it", "nl", "ru", "tr", "sv", "da", "no", "fi"
+    ]
+
     enum Level: Equatable {
         /// The engine transcribes this language as intended.
         case supported
@@ -87,6 +96,12 @@ enum TranscriptionLanguageSupport {
         switch engine {
         case .soniox:
             return .supported
+
+        case .assemblyAI:
+            if isAuto { return .supported }
+            return assemblyAILiveLanguages.contains(code)
+                ? .supported
+                : .unsupported("\(name) isn't available with this setting. Choose \(better) as the speech engine to use it.")
 
         case .nova3, .deepgramFlux:
             if isAuto {
@@ -293,6 +308,10 @@ enum TranscriptionLanguageSupport {
             return isAuto
                 ? "Auto-detect follows every language on this list."
                 : "Live captions work in \(name), and in every other language on this list."
+        case .assemblyAI:
+            return isAuto
+                ? "Auto-detect follows the languages this setting supports."
+                : "Live captions work in \(name). Grayed-out languages need \(suggestedEngine(replacing: engine).shortName)."
         case .nova3, .deepgramFlux:
             return "Live captions work in \(name). Grayed-out languages need \(suggestedEngine(replacing: engine).shortName)."
         case .whisper:
@@ -314,6 +333,7 @@ extension TranscriptionEngine {
         case .nova3: return "Nova-3"
         case .deepgramFlux: return "Flux"
         case .soniox: return "Soniox"
+        case .assemblyAI: return "AssemblyAI"
         }
     }
 }

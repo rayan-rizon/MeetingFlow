@@ -48,6 +48,7 @@ async function fixture(engine = "nova3", preopened = false, slowAuth = false) {
     },
   };
   runtime.__relayTest = {
+    fetch: () => Promise.resolve(new Response(JSON.stringify({ token: "temp" }))),
     WebSocket: class extends Socket {
       constructor(..._args: unknown[]) {
         super();
@@ -110,7 +111,7 @@ async function fixture(engine = "nova3", preopened = false, slowAuth = false) {
   const file = await Deno.makeTempFile({ suffix: ".ts" });
   await Deno.writeTextFile(
     file,
-    `const { Deno, WebSocket, createClient, Date } = (globalThis as any).__relayTest;\n${source}`,
+    `const { Deno, WebSocket, createClient, Date, fetch } = (globalThis as any).__relayTest;\n${source}`,
   );
   await import(`file://${file}`);
   await Deno.remove(file);
@@ -201,6 +202,33 @@ Deno.test("slow authentication does not reject valid buffered startup audio", as
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(f.provider.sent.length, 120);
     assert.equal(f.client.readyState, Socket.OPEN);
+  } finally {
+    await f.cleanup();
+  }
+});
+
+Deno.test("AssemblyAI Begin is the readiness proof and reaches the client as Connected", async () => {
+  const f = await fixture("assemblyai");
+  try {
+    f.provider.open();
+    f.provider.message(JSON.stringify({ type: "Begin", id: "session" }));
+    assert.deepEqual(f.events.map((e) => e.status), ["ok"]);
+    assert.ok(f.client.sent.some((frame) => String(frame).includes('"Connected"')));
+    f.provider.message(JSON.stringify({
+      type: "Turn", turn_order: 0, turn_is_formatted: true, end_of_turn: false, transcript: "Hello",
+    }));
+    assert.ok(f.client.sent.some((frame) => String(frame).includes('"event":"Update"')));
+  } finally {
+    await f.cleanup();
+  }
+});
+
+Deno.test("AssemblyAI over its session limit records one rate-limit failure", async () => {
+  const f = await fixture("assemblyai");
+  try {
+    f.provider.open();
+    f.provider.message(JSON.stringify({ error: "Unauthorized Connection: Too many concurrent sessions." }));
+    assert.deepEqual(f.events.map((e) => [e.status, e.error_code]), [["error", "PROVIDER_RATE_LIMITED"]]);
   } finally {
     await f.cleanup();
   }

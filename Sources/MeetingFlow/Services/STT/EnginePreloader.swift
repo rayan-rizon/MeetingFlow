@@ -68,7 +68,7 @@ struct EnginePreloader {
             // the slow batch path. Open it while Whisper loads.
             async let whisperReady: Void = warmWhisperQuietly()
             if host.isCapturingSpeaker {
-                // Soniox: 2.4 credits per lane-minute against Nova-3's 5.76,
+                // Soniox: 2.4 credits per lane-minute against Nova-3's 9.24,
                 // and it keeps foreign speech intact on an English meeting.
                 await host.connectLanes(kind: .soniox)
             }
@@ -124,6 +124,11 @@ struct EnginePreloader {
 
         case .soniox:
             await host.connectLanes(kind: .soniox)
+            guard shouldContinue else { return }
+            host.engineIsReady()
+
+        case .assemblyAI:
+            await host.connectLanes(kind: .assemblyAI)
             guard shouldContinue else { return }
             host.engineIsReady()
         }

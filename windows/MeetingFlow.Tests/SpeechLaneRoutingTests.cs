@@ -18,6 +18,39 @@ public sealed class SpeechLaneRoutingTests
         Assert.Equal(expected is "soniox" or "deepgram_flux" or "nova_3", SpeechLaneRouting.IsStreaming(mode, selected, interviewer));
     }
 
+    [Theory]
+    [InlineData("en", "deepgram_flux")]
+    [InlineData("pt-BR", "deepgram_flux")]
+    [InlineData("auto", "deepgram_flux")]
+    [InlineData("bn", "soniox")]
+    [InlineData("zh", "soniox")]
+    [InlineData("fi", "soniox")]
+    public void FluxLane_MovesToSoniox_ForLanguagesFluxRejects(string language, string expected)
+    {
+        Assert.Equal(expected, SpeechLaneRouting.LiveEngine("cloud_quality", "deepgram_flux", true, language));
+    }
+
+    [Theory]
+    [InlineData("en", "assemblyai")]
+    [InlineData("hi", "assemblyai")]
+    [InlineData("auto", "assemblyai")]
+    [InlineData("bn", "soniox")]
+    [InlineData("pl", "soniox")]
+    public void AssemblyAILane_MovesToSoniox_ForLanguagesItDoesNotDocument(string language, string expected)
+    {
+        Assert.Equal("assemblyai", SpeechLaneRouting.Engine("cloud_quality", "assemblyai", true));
+        Assert.True(SpeechLaneRouting.IsStreaming("cloud_quality", "assemblyai", true));
+        Assert.Equal(expected, SpeechLaneRouting.LiveEngine("cloud_quality", "assemblyai", true, language));
+    }
+
+    [Fact]
+    public void LiveEngine_LeavesOtherEnginesAndSettingsJudgementAlone()
+    {
+        Assert.Equal("nova_3", SpeechLaneRouting.LiveEngine("cloud_quality", "nova_3", true, "bn"));
+        Assert.Equal("soniox", SpeechLaneRouting.LiveEngine("cloud_quality", "soniox", true, "bn"));
+        Assert.Equal("deepgram_flux", SpeechLaneRouting.Engine("cloud_quality", "deepgram_flux", true));
+    }
+
     [Fact]
     public void SmartSaver_StreamsOnlyTheSpeakerLane_AndNeedsSystemAudioForIt()
     {

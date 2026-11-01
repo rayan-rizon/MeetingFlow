@@ -163,6 +163,20 @@ final class LanguageHandlingTests: XCTestCase {
 
     // MARK: - Language support by model
 
+    func testAssemblyAICoversWhatItDocumentsAndNamesTheFallbackForTheRest() {
+        for code in ["en", "hi", "ja", "zh", "tr", "fi", "ar"] {
+            XCTAssertEqual(TranscriptionLanguageSupport.level(for: .assemblyAI, languageCode: code), .supported, code)
+        }
+        for code in ["bn", "pl"] {
+            XCTAssertFalse(TranscriptionLanguageSupport.level(for: .assemblyAI, languageCode: code).isSupported, code)
+        }
+        XCTAssertTrue(TranscriptionLanguageSupport.level(for: .assemblyAI, languageCode: "auto").isSupported)
+        // Every language it lists is a picker language, and 18 of the 20 are listed.
+        let picker = Set(SupportedLanguage.all.map(\.code))
+        XCTAssertTrue(TranscriptionLanguageSupport.assemblyAILiveLanguages.isSubset(of: picker))
+        XCTAssertEqual(TranscriptionLanguageSupport.assemblyAILiveLanguages.count, 18)
+    }
+
     func testSonioxSupportsEveryListedLanguage() {
         for language in SupportedLanguage.all {
             XCTAssertEqual(
@@ -324,9 +338,9 @@ final class MeetingCreditEstimateTests: XCTestCase {
         XCTAssertEqual(MeetingCreditEstimate.describe(minutes: minutes ?? 0), "about 13 min")
     }
 
-    func testTwoFluxLanesCostAboutSeventeenCreditsAMinute() {
+    func testTwoFluxLanesCostAboutTwentyOneCreditsAMinute() {
         let perMinute = MeetingCreditEstimate.creditsPerMinute(engine: .deepgramFlux, lanes: 2) ?? 0
-        XCTAssertEqual(perMinute, 17, accuracy: 1.5)
+        XCTAssertEqual(perMinute, 21, accuracy: 1.5)
     }
 
     func testOnDeviceEnginesHaveNoMinuteEstimate() {

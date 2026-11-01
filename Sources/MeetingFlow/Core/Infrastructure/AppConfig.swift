@@ -258,32 +258,36 @@ public enum AppConfig {
     /// refresh, so it must track `calculateReservationCredits` in ai-proxy.
     public static let creditCostSTTPerMinute: Double = 2.11
     /// Buffered credits per 60 seconds of one Nova-3 lane pinned to a single
-    /// language ($0.0048/min). Must match `start_deepgram_stream_usage_lease`.
-    public static let creditCostNovaStreamingPerLaneMinute: Double = 5.76
+    /// language ($0.0077/min). Must match `start_deepgram_stream_usage_lease`.
+    public static let creditCostNovaStreamingPerLaneMinute: Double = 9.24
     /// Nova-3 in `multi` (code-switching) mode, which Deepgram bills at its
-    /// Multilingual rate ($0.0058/min).
-    public static let creditCostNovaMultilingualStreamingPerLaneMinute: Double = 6.96
+    /// Multilingual rate ($0.0092/min).
+    public static let creditCostNovaMultilingualStreamingPerLaneMinute: Double = 11.04
     /// Languages the relay pins Nova-3 to instead of `multi`. Must match
     /// `NOVA_PINNED_LANGUAGES` in flux-relay/nova-language.ts.
     public static let novaMonolingualLanguages: Set<String> = [
         "zh", "ar", "ko", "tr", "pl", "sv", "da", "no", "fi", "bn",
     ]
     /// Buffered credits per 60 seconds of ONE live Flux lane, English model.
-    /// The multilingual model is 1.2× this.
-    public static let creditCostFluxPerLaneMinute: Double = 7.8
+    /// The multilingual model ($0.0078/min) is about 1.01× this.
+    public static let creditCostFluxPerLaneMinute: Double = 9.24
     public static let creditCostFluxMultilingualPerLaneMinute: Double = 9.36
     /// Buffered credits per 60 seconds of ONE live Soniox stt-rt-v5 lane:
     /// $0.12 per audio *hour* (one rate for every language) through the 1.20
     /// cost buffer at $0.001 per credit. Must match
     /// `start_deepgram_stream_usage_lease`.
     public static let creditCostSonioxPerLaneMinute: Double = 0.12 / 60 * 1.20 / 0.001
+    /// Buffered credits per 60 seconds of ONE live AssemblyAI Universal-3.6 Pro
+    /// Realtime lane: $0.45 per session *hour* through the 1.20 cost buffer at
+    /// $0.001 per credit (9.0). Must match `start_deepgram_stream_usage_lease`.
+    public static let creditCostAssemblyAIPerLaneMinute: Double = 0.45 / 60 * 1.20 / 0.001
     /// Product estimate for one assisted meeting minute on the default setup:
     /// Smart Saver, so one Soniox lane (2.4/min, suspended when idle) with the
     /// microphone on-device, plus ~1.7 credits of answers, vision and reports,
     /// rounded up for retries. Must match `plan_minutes_estimate()` in SQL and
     /// `EstimatedMixedCreditsPerMinute` on Windows.
     ///
-    /// Cloud Quality on two Flux lanes costs ~17 a minute; the Terms state that
+    /// Cloud Quality on two Flux lanes costs ~21 a minute; the Terms state that
     /// estimates assume the default.
     public static let estimatedMixedCreditsPerMinute: Double = 4.5
 

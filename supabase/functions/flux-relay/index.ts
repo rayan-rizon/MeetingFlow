@@ -2,6 +2,14 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { AudioBudget } from "./audio-budget.ts";
 import { closeQuietly } from "./ws-close.ts";
+import { type Engine, engineForLanguage, isAssemblyAI } from "./flux-language.ts";
+import {
+  ASSEMBLYAI_ENGLISH_LEASE_MODEL,
+  ASSEMBLYAI_PRO_LEASE_MODEL,
+  AssemblyAITurnTranslator,
+  assemblyAIURL,
+  fetchAssemblyAIToken,
+} from "./assemblyai.ts";
 import { novaLeaseModel, novaStreamingLanguage } from "./nova-language.ts";
 import { BoundedAudioFrameBuffer } from "./frame-buffer.ts";
 import { keytermsFromQuery } from "./keyterms.ts";
@@ -19,21 +27,33 @@ import { jsonResponder } from "../_shared/http.ts";
 import { CREDITS_EXHAUSTED, MeteredLease } from "../_shared/metered-call.ts";
 
 // Authenticated, metered WebSocket relay for streaming STT: Deepgram Flux,
-// Deepgram Nova-3, and Soniox. All stay behind this relay so the permanent
-// provider key and usage lease never reach the desktop client. Soniox frames
-// are translated into Flux `TurnInfo` frames (see soniox.ts), so clients
-// handle a Soniox lane with their Flux parser.
+// Deepgram Nova-3, Soniox and AssemblyAI. All stay behind this relay so the
+// permanent provider key and usage lease never reach the desktop client.
+// Soniox and AssemblyAI frames are translated into Flux `TurnInfo` frames (see
+// soniox.ts, assemblyai.ts), so clients handle those lanes with their Flux
+// parser.
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const deepgramApiKey = Deno.env.get("DEEPGRAM_API_KEY") || "";
 const sonioxApiKey = Deno.env.get("SONIOX_API_KEY") || "";
-
-type Engine = "flux" | "nova3" | "soniox";
+const assemblyAIApiKey = Deno.env.get("ASSEMBLYAI_API_KEY") || "";
 
 function parseEngine(value: string | null): Engine {
-  return value === "nova3" || value === "soniox" ? value : "flux";
+  return value === "nova3" || value === "soniox" || value === "assemblyai" ||
+      value === "assemblyai-english"
+    ? value
+    : "flux";
 }
+
+// AssemblyAI limits NEW sessions per minute for the whole account (5 on the
+// free tier, 100+ on paid), and a refused lane only learns that after it has
+// asked. Once one is refused, this worker sends AssemblyAI lanes to Soniox for
+// a minute, decided before the lease so the user is billed for the engine that
+// really ran. Per worker, so another worker may still try and be refused once.
+const ASSEMBLYAI_BACKOFF_MS = 60_000;
+let assemblyAIBlockedUntil = 0;
+const assemblyAIAvailable = () => assemblyAIApiKey !== "" && Date.now() >= assemblyAIBlockedUntil;
 // This project is currently on Supabase Free (150s worker wall-clock limit).
 // End the socket well before that ceiling so lease finalization can run.
 const MAX_SESSION_MS = 110 * 1000;
@@ -82,7 +102,11 @@ function openProviderSocket(
   language: string,
   diarization = false,
   keyterms: readonly string[] = [],
+  assemblyAIToken = "",
 ): WebSocket {
+  if (isAssemblyAI(engine)) {
+    return new WebSocket(assemblyAIURL(model, language, diarization, keyterms, assemblyAIToken));
+  }
   if (engine === "soniox") {
     // Soniox authenticates in the first message, sent on open.
     const socket = new WebSocket(SONIOX_URL);
@@ -105,8 +129,11 @@ Deno.serve(async (request) => {
     return json({ error: "WebSocket upgrade required" }, 426);
   }
   const input = new URL(request.url);
-  const engine = parseEngine(input.searchParams.get("engine"));
-  if (engine === "soniox" ? !sonioxApiKey : !deepgramApiKey) {
+  const language = (input.searchParams.get("language") || "en").toLowerCase()
+    .slice(0, 8);
+  // A Flux lane asked for a language Flux rejects (HTTP 400) rides on Soniox.
+  const engine = engineForLanguage(parseEngine(input.searchParams.get("engine")), language, assemblyAIAvailable());
+  if (engine === "soniox" ? !sonioxApiKey : isAssemblyAI(engine) ? !assemblyAIApiKey : !deepgramApiKey) {
     return json({ error: `${engine} is not configured` }, 503);
   }
 
@@ -138,9 +165,11 @@ Deno.serve(async (request) => {
   const lane = input.searchParams.get("lane") === "system-audio"
     ? "system-audio"
     : "microphone";
-  const language = (input.searchParams.get("language") || "en").toLowerCase()
-    .slice(0, 8);
-  const model = engine === "soniox"
+  const model = engine === "assemblyai"
+    ? ASSEMBLYAI_PRO_LEASE_MODEL
+    : engine === "assemblyai-english"
+    ? ASSEMBLYAI_ENGLISH_LEASE_MODEL
+    : engine === "soniox"
     ? SONIOX_LEASE_MODEL
     : engine === "nova3"
     ? "nova-3"
@@ -157,11 +186,30 @@ Deno.serve(async (request) => {
   // clients' free on-device correction instead (stt_vocabulary.rs). Soniox's
   // context costs about $0.0001 per stream for ten terms, inside the lease's
   // 1.20 cost buffer, so it is not charged to the user.
-  const keyterms = engine === "soniox" ? keytermsFromQuery(input.searchParams) : [];
+  // AssemblyAI's Pro model takes them free; its English model charges an
+  // add-on, so only Pro gets them.
+  const keyterms = engine === "soniox" || engine === "assemblyai"
+    ? keytermsFromQuery(input.searchParams)
+    : [];
   const diarization = input.searchParams.get("diarization") === "1";
 
   let healthRecorded = false;
 
+  // AssemblyAI is reached with a short-lived token, minted here once the caller
+  // is authenticated. If it cannot be minted the lane is refused before any
+  // lease exists and the next attempt, with the provider backed off, rides on
+  // Soniox.
+  let assemblyAIToken = "";
+  if (isAssemblyAI(engine)) {
+    try {
+      assemblyAIToken = await fetchAssemblyAIToken(assemblyAIApiKey, fetch);
+    } catch (error) {
+      console.error("PROVIDER INCIDENT PROVIDER_UNAVAILABLE — AssemblyAI token:", error);
+      assemblyAIBlockedUntil = Date.now() + ASSEMBLYAI_BACKOFF_MS;
+      return json({ error: "AssemblyAI is unavailable" }, 503);
+    }
+    mark("aai_token");
+  }
   // Open the provider socket while the lease is admitted. The Deepgram
   // handshake (~0.8-1s) used to start only after auth + lease, on every
   // connect and every idle-lane resume, and the transcript waited for all
@@ -172,7 +220,7 @@ Deno.serve(async (request) => {
   let earlyOpened = false;
   const earlyMessages: MessageEvent[] = [];
   try {
-    earlySocket = openProviderSocket(engine, model, providerLanguage, diarization, keyterms);
+    earlySocket = openProviderSocket(engine, model, providerLanguage, diarization, keyterms, assemblyAIToken);
     earlySocket.onopen = () => {
       earlyOpened = true;
     };
@@ -260,6 +308,7 @@ Deno.serve(async (request) => {
   const sonioxTranslator = engine === "soniox"
     ? new SonioxTurnTranslator()
     : null;
+  const assemblyAITranslator = isAssemblyAI(engine) ? new AssemblyAITurnTranslator() : null;
   const closeRelay = (code: number, reason: string) => {
     relayClosed = true;
     closeQuietly(client, code, reason);
@@ -273,7 +322,7 @@ Deno.serve(async (request) => {
     if (status === "ok") healthRecorded = true;
     const { error } = await supabase.from("provider_health_events").insert({
       component: "flux-relay",
-      provider: engine === "soniox" ? "Soniox" : "Deepgram",
+      provider: engine === "soniox" ? "Soniox" : isAssemblyAI(engine) ? "AssemblyAI" : "Deepgram",
       model,
       status,
       latency_ms: Date.now() - startedAt,
@@ -371,7 +420,8 @@ Deno.serve(async (request) => {
 
   const startProvider = async () => {
     try {
-      upstream = earlySocket ?? openProviderSocket(engine, model, providerLanguage, diarization, keyterms);
+      upstream = earlySocket ??
+        openProviderSocket(engine, model, providerLanguage, diarization, keyterms, assemblyAIToken);
     } catch (error) {
       console.error("Flux provider startup failed:", error);
       closeRelay(1011, "Transcription provider could not be initialized");
@@ -447,6 +497,27 @@ Deno.serve(async (request) => {
         }
         return;
       }
+      if (assemblyAITranslator) {
+        const translated = assemblyAITranslator.translate(event.data);
+        if (translated.kind === "error") {
+          console.error(
+            `PROVIDER INCIDENT ${translated.code} — AssemblyAI / ${model} (${translated.providerCode}): ${translated.message}`,
+          );
+          if (translated.code === "PROVIDER_RATE_LIMITED") {
+            assemblyAIBlockedUntil = Date.now() + ASSEMBLYAI_BACKOFF_MS;
+          }
+          void recordUpstreamFailure(translated.code);
+          closeRelay(1011, "Transcription provider unavailable");
+          return;
+        }
+        if (translated.ready && !healthRecorded) {
+          // `Begin` is the proof the key, balance and model were accepted.
+          void recordHealth("ok");
+          client.send(JSON.stringify({ type: "Connected", source: "provider" }));
+        }
+        for (const frame of translated.frames) forward(frame);
+        return;
+      }
       try {
         const frame = JSON.parse(event.data);
         if (frame?.type === "Connected" || (engine === "nova3" &&
@@ -470,7 +541,7 @@ Deno.serve(async (request) => {
     async function recordUpstreamFailure(fallback: string) {
       if (failureRecorded || healthRecorded || relayClosed) return;
       failureRecorded = true;
-      if (engine === "soniox") {
+      if (engine === "soniox" || isAssemblyAI(engine)) {
         await recordHealth("error", fallback);
         return;
       }
@@ -491,7 +562,12 @@ Deno.serve(async (request) => {
       void recordUpstreamFailure("UPSTREAM_SOCKET_ERROR");
       closeRelay(1011, "Transcription provider unavailable");
     };
-    upstream.onclose = () => {
+    upstream.onclose = (event) => {
+      // AssemblyAI closes 1008 when the account is over its new-sessions limit
+      // (or the key or balance is refused): stop sending lanes there for now.
+      if (isAssemblyAI(engine) && !healthRecorded && event.code === 1008) {
+        assemblyAIBlockedUntil = Date.now() + ASSEMBLYAI_BACKOFF_MS;
+      }
       if (!healthRecorded && !relayClosed) {
         void recordUpstreamFailure("UPSTREAM_CLOSED_BEFORE_READY");
       }

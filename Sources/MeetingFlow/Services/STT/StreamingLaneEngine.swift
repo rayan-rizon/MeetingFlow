@@ -21,12 +21,16 @@ public actor StreamingLaneEngine {
         /// Soniox stt-rt-v5. The relay translates its tokens into Flux
         /// `TurnInfo` frames, so the lane is parsed exactly like Flux.
         case soniox
+        /// AssemblyAI Universal-3.6 Pro Realtime, translated by the relay into
+        /// Flux `TurnInfo` frames like Soniox.
+        case assemblyAI
 
         var logName: String {
             switch self {
             case .flux: return "Flux"
             case .nova3: return "Nova-3"
             case .soniox: return "Soniox"
+            case .assemblyAI: return "AssemblyAI"
             }
         }
     }
@@ -79,6 +83,8 @@ public actor StreamingLaneEngine {
     public static let novaSystemAudio = StreamingLaneEngine(lane: "system-audio", kind: .nova3)
     public static let sonioxMicrophone = StreamingLaneEngine(lane: "microphone", kind: .soniox)
     public static let sonioxSystemAudio = StreamingLaneEngine(lane: "system-audio", kind: .soniox)
+    public static let assemblyAIMicrophone = StreamingLaneEngine(lane: "microphone", kind: .assemblyAI)
+    public static let assemblyAISystemAudio = StreamingLaneEngine(lane: "system-audio", kind: .assemblyAI)
 
     private let lane: String
     private let kind: StreamKind
@@ -328,11 +334,13 @@ public actor StreamingLaneEngine {
         case .soniox:
             components?.queryItems?.append(URLQueryItem(name: "engine", value: "soniox"))
             components?.queryItems?.append(URLQueryItem(name: "diarization", value: "1"))
+        case .assemblyAI: components?.queryItems?.append(URLQueryItem(name: "engine", value: "assemblyai"))
         }
-        // Vocabulary hints (STTVocabulary), Soniox lanes only: Deepgram bills
-        // them as a paid add-on, so its lanes use the free on-device correction
-        // instead. The relay re-validates them and keeps the same cap.
-        if kind == .soniox {
+        // Vocabulary hints (STTVocabulary), Soniox and AssemblyAI Pro lanes
+        // only: Deepgram bills them as a paid add-on, so its lanes use the free
+        // on-device correction instead. The relay re-validates them and keeps
+        // the same cap.
+        if kind == .soniox || kind == .assemblyAI {
             components?.queryItems?.append(contentsOf: keyterms.prefix(STTVocabulary.maxProviderTerms)
                 .map { URLQueryItem(name: "keyterm", value: $0) })
         }
@@ -387,6 +395,7 @@ public actor StreamingLaneEngine {
         switch kind {
         case .nova3: return novaEngine(for: source)
         case .soniox: return source == .microphone ? .sonioxMicrophone : .sonioxSystemAudio
+        case .assemblyAI: return source == .microphone ? .assemblyAIMicrophone : .assemblyAISystemAudio
         case .flux: return source == .microphone ? .microphone : .systemAudio
         }
     }

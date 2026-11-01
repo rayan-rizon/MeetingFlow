@@ -796,7 +796,7 @@ public struct AudioModelSettingsView: View {
     private var availableTranscriptionEngines: [TranscriptionEngine] {
         switch activeRoutingMode {
         case .smartSaver: return []
-        case .cloudQuality: return [.soniox, .nova3, .deepgramFlux]
+        case .cloudQuality: return [.soniox, .assemblyAI, .nova3, .deepgramFlux]
         case .localPrivacy: return [.whisper, .appleDictation]
         }
     }

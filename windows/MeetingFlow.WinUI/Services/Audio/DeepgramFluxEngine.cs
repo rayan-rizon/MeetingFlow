@@ -109,11 +109,11 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
         string engine = "deepgram_flux",
         IReadOnlyList<string>? keyterms = null)
     {
-        // Vocabulary hints (SttVocabulary), Soniox lanes only: Deepgram bills them
+        // Vocabulary hints (SttVocabulary), Soniox and AssemblyAI Pro lanes only: Deepgram bills them
         // as a paid add-on, so its lanes use the free on-device correction
         // instead. EscapeDataString encodes '+', which the relay's
         // URLSearchParams would otherwise read as a space ("C++").
-        string terms = engine != "soniox" ? string.Empty : string.Concat((keyterms ?? SttVocabulary.Current)
+        string terms = engine is not ("soniox" or "assemblyai") ? string.Empty : string.Concat((keyterms ?? SttVocabulary.Current)
             .Take(SttVocabulary.MaxProviderTerms)
             .Select(term => $"&keyterm={Uri.EscapeDataString(term)}"));
         var builder = new UriBuilder(SupabaseService.FluxRelayUrl)

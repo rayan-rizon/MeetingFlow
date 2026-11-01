@@ -33,8 +33,8 @@ final class UsageCostModelTests: XCTestCase {
     func testNovaStreamingRatesMatchTheDeepgramLease() {
         // `multi` (English and most languages) is billed at Deepgram's
         // Multilingual rate; only pinned languages are monolingual.
-        XCTAssertEqual(AppConfig.creditCostNovaStreamingPerLaneMinute, 0.0048 * 1.20 / 0.001, accuracy: 0.001)
-        XCTAssertEqual(AppConfig.creditCostNovaMultilingualStreamingPerLaneMinute, 0.0058 * 1.20 / 0.001, accuracy: 0.001)
+        XCTAssertEqual(AppConfig.creditCostNovaStreamingPerLaneMinute, 0.0077 * 1.20 / 0.001, accuracy: 0.001)
+        XCTAssertEqual(AppConfig.creditCostNovaMultilingualStreamingPerLaneMinute, 0.0092 * 1.20 / 0.001, accuracy: 0.001)
         let expected = AppConfig.novaMonolingualLanguages.contains(WhisperModelResolver.currentLanguageCode())
             ? AppConfig.creditCostNovaStreamingPerLaneMinute
             : AppConfig.creditCostNovaMultilingualStreamingPerLaneMinute
@@ -44,8 +44,19 @@ final class UsageCostModelTests: XCTestCase {
     func testFluxLaneRatesMatchTheServerLeaseTable() {
         // These must track `start_flux_usage_lease`, which is what actually
         // bills. A drift here shows the user a number they are not charged.
-        XCTAssertEqual(AppConfig.creditCostFluxPerLaneMinute, 0.0065 * 1.20 / 0.001, accuracy: 0.001)
+        XCTAssertEqual(AppConfig.creditCostFluxPerLaneMinute, 0.0077 * 1.20 / 0.001, accuracy: 0.001)
         XCTAssertEqual(AppConfig.creditCostFluxMultilingualPerLaneMinute, 0.0078 * 1.20 / 0.001, accuracy: 0.001)
+    }
+
+    func testAssemblyAILaneRateMatchesTheServerLeaseTable() {
+        // Universal-3.6 Pro Realtime: $0.45 per session HOUR through the 1.20
+        // buffer. Must track the 9.0 in `start_deepgram_stream_usage_lease`.
+        XCTAssertEqual(AppConfig.creditCostAssemblyAIPerLaneMinute, 9.0, accuracy: 0.001)
+        XCTAssertEqual(
+            TranscriptionEngine.assemblyAI.creditsPerLaneMinute,
+            AppConfig.creditCostAssemblyAIPerLaneMinute,
+            accuracy: 0.001
+        )
     }
 
     func testSonioxLaneRateMatchesTheServerLeaseTable() {
