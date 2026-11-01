@@ -15,6 +15,7 @@ internal static class SttEngineCatalog
     {
         "soniox" => "Lowest cloud cost",
         "assemblyai" => "Cleanest punctuation",
+        "assemblyai_english" => "English, low cost",
         "nova_3" => "Highest accuracy",
         "deepgram_flux" => "Fastest captions",
         _ => "Most private",
@@ -24,6 +25,7 @@ internal static class SttEngineCatalog
     {
         "nova_3" or "deepgram_flux" => "98%",
         "soniox" or "assemblyai" => "97%",
+        "assemblyai_english" => "95%",
         _ => "94%",
     };
 
@@ -33,6 +35,7 @@ internal static class SttEngineCatalog
         "deepgram_flux" => "260 ms",
         "soniox" => "750 ms",
         "assemblyai" => "700 ms",
+        "assemblyai_english" => "700 ms",
         _ => "120 ms (local)",
     };
 
@@ -42,7 +45,8 @@ internal static class SttEngineCatalog
     {
         "nova_3" => "Fast cloud transcription through OpenRouter using Deepgram Nova-3.",
         "deepgram_flux" => "Streaming transcription with built-in end-of-turn detection for the fastest question-to-answer handoff.",
-        "assemblyai" => "Live cloud transcription with punctuation and technical terms right in 30+ languages. Uses credits and sends audio for processing.",
+        "assemblyai" => "Live cloud transcription with punctuation and technical terms right in 18 languages. Uses credits and sends audio for processing.",
+        "assemblyai_english" => "Live cloud transcription for English only, at a third of the Pro model's credit cost. Sends audio for processing.",
         "soniox" => "Live cloud transcription in 60+ languages at the lowest cloud credit cost, with estimated voice labels. Labels can split or merge people; use Name speaker to correct them during or after a meeting.",
         _ => "Local high-accuracy AI transcription. Runs entirely on your device.",
     };
@@ -53,6 +57,7 @@ internal static class SttEngineCatalog
     {
         "soniox" => AppConfig.CreditCostSonioxPerLaneMinute,
         "assemblyai" => AppConfig.CreditCostAssemblyAIPerLaneMinute,
+        "assemblyai_english" => AppConfig.CreditCostAssemblyAIEnglishPerLaneMinute,
         "nova_3" => AppConfig.NovaMonolingualLanguages.Contains(languageCode)
             ? AppConfig.CreditCostNovaStreamingPerLaneMinute
             : AppConfig.CreditCostNovaMultilingualStreamingPerLaneMinute,

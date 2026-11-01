@@ -512,6 +512,7 @@ extension STTService {
                 isFinal: true
             ),
         case .assemblyAI: engine = .assemblyAI
+        case .assemblyAIEnglish: engine = .assemblyAIEnglish
             engine: engine
         )
     }

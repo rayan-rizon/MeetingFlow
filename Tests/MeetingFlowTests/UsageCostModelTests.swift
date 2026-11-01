@@ -59,6 +59,22 @@ final class UsageCostModelTests: XCTestCase {
         )
     }
 
+    func testAssemblyAIEnglishLaneRateMatchesTheServerLeaseTable() {
+        // Universal-Streaming English: $0.15 per session HOUR, 1.20 buffer.
+        // Must track the 3.0 in `start_deepgram_stream_usage_lease`.
+        XCTAssertEqual(AppConfig.creditCostAssemblyAIEnglishPerLaneMinute, 3.0, accuracy: 0.001)
+        XCTAssertEqual(
+            TranscriptionEngine.assemblyAIEnglish.creditsPerLaneMinute,
+            AppConfig.creditCostAssemblyAIEnglishPerLaneMinute,
+            accuracy: 0.001
+        )
+    }
+
+    func testAssemblyAIModelsAreNamedAfterWhatTheRelayRuns() {
+        XCTAssertEqual(TranscriptionEngine.assemblyAI.displayName, "AssemblyAI Universal-3.6 Pro (Live)")
+        XCTAssertEqual(TranscriptionEngine.assemblyAIEnglish.displayName, "AssemblyAI Universal-Streaming English (Live)")
+    }
+
     func testSonioxLaneRateMatchesTheServerLeaseTable() {
         // $0.12 per audio HOUR, the only live rate quoted hourly. Must track
         // the 2.4 in `start_deepgram_stream_usage_lease`.

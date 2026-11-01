@@ -131,6 +131,11 @@ struct EnginePreloader {
             await host.connectLanes(kind: .assemblyAI)
             guard shouldContinue else { return }
             host.engineIsReady()
+
+        case .assemblyAIEnglish:
+            await host.connectLanes(kind: .assemblyAIEnglish)
+            guard shouldContinue else { return }
+            host.engineIsReady()
         }
     }
 

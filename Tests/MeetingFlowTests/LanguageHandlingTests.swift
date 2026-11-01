@@ -177,6 +177,13 @@ final class LanguageHandlingTests: XCTestCase {
         XCTAssertEqual(TranscriptionLanguageSupport.assemblyAILiveLanguages.count, 18)
     }
 
+    func testAssemblyAIEnglishIsEnglishOnlyAndNamesTheFallback() {
+        XCTAssertEqual(TranscriptionLanguageSupport.level(for: .assemblyAIEnglish, languageCode: "en"), .supported)
+        for code in ["es", "hi", "bn", "auto"] {
+            XCTAssertFalse(TranscriptionLanguageSupport.level(for: .assemblyAIEnglish, languageCode: code).isSupported, code)
+        }
+    }
+
     func testSonioxSupportsEveryListedLanguage() {
         for language in SupportedLanguage.all {
             XCTAssertEqual(

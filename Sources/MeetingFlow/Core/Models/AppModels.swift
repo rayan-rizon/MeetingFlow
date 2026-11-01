@@ -199,6 +199,7 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
     case deepgramFlux = "deepgram_flux"
     case soniox = "soniox"
     case assemblyAI = "assemblyai"
+    case assemblyAIEnglish = "assemblyai_english"
 
     public var displayName: String {
         switch self {
@@ -207,7 +208,8 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
         case .nova3: return "Deepgram Nova-3"
         case .deepgramFlux: return "Deepgram Flux (Live)"
         case .soniox: return "Soniox (Live)"
-        case .assemblyAI: return "AssemblyAI Universal-3 (Live)"
+        case .assemblyAI: return "AssemblyAI Universal-3.6 Pro (Live)"
+        case .assemblyAIEnglish: return "AssemblyAI Universal-Streaming English (Live)"
         }
     }
 
@@ -224,7 +226,9 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
         case .soniox:
             return "Live cloud transcription in 60+ languages at the lowest cloud credit cost. Sends audio for processing."
         case .assemblyAI:
-            return "Live cloud transcription with punctuation and technical terms right in 30+ languages. Uses credits and sends audio for processing."
+            return "Live cloud transcription with punctuation and technical terms right in 18 languages. Uses credits and sends audio for processing."
+        case .assemblyAIEnglish:
+            return "Live cloud transcription for English only, at a third of the Pro model's credit cost. Sends audio for processing."
         }
     }
 
@@ -234,7 +238,7 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
     /// Deepgram engines report the boundary directly, so the app can commit as
     /// soon as the provider finalizes the utterance.
     public var detectsEndOfTurn: Bool {
-        self == .deepgramFlux || self == .nova3 || self == .soniox || self == .assemblyAI
+        self == .deepgramFlux || self == .nova3 || self == .soniox || self == .assemblyAI || self == .assemblyAIEnglish
     }
 
     // MARK: - Cost and quality disclosure
@@ -269,6 +273,8 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
             return AppConfig.creditCostSonioxPerLaneMinute
         case .assemblyAI:
             return AppConfig.creditCostAssemblyAIPerLaneMinute
+        case .assemblyAIEnglish:
+            return AppConfig.creditCostAssemblyAIEnglishPerLaneMinute
         }
     }
 
@@ -303,6 +309,7 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
         case .nova3:          return "Fast — live interim words"
         case .soniox:         return "Fast — live"
         case .assemblyAI:     return "Fast — live"
+        case .assemblyAIEnglish: return "Fast — live"
         case .whisper:        return "Slower — depends on your Mac"
         case .appleDictation: return "Fast — live"
         }
@@ -313,6 +320,7 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
         switch self {
         case .soniox:         return "Lowest cloud cost"
         case .assemblyAI:     return "Cleanest punctuation"
+        case .assemblyAIEnglish: return "English, low cost"
         case .nova3:          return "Highest accuracy"
         case .deepgramFlux:   return "Fastest captions"
         case .whisper:        return "Most private"
@@ -347,6 +355,9 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
         // Measured 2026-11-01 on 12 clips: first words ~0.4s after speech
         // onset, turn end ~0.7-0.9s after speech stops.
         case .assemblyAI: return 700
+        // Measured 2026-11-01 on 12 clips: first words ~0.95s after speech
+        // onset (slower than Pro), turn end ~0.7s after speech stops.
+        case .assemblyAIEnglish: return 700
         }
     }
 
@@ -365,6 +376,9 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
         // easier than a real meeting, so it sits with Soniox until it has
         // real-meeting mileage.
         case .assemblyAI: return 0.97
+        // 4.3% word error rate on the same 12 clips, almost all of it
+        // formatting ("12" for "12%", "limit" for "limiter"); below Pro.
+        case .assemblyAIEnglish: return 0.95
         }
     }
 }

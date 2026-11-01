@@ -281,6 +281,10 @@ public enum AppConfig {
     /// Realtime lane: $0.45 per session *hour* through the 1.20 cost buffer at
     /// $0.001 per credit (9.0). Must match `start_deepgram_stream_usage_lease`.
     public static let creditCostAssemblyAIPerLaneMinute: Double = 0.45 / 60 * 1.20 / 0.001
+
+    /// One live AssemblyAI Universal-Streaming English lane: $0.15 per session
+    /// HOUR through the same lease, 1.20 buffer, $0.001 per credit.
+    public static let creditCostAssemblyAIEnglishPerLaneMinute: Double = 0.15 / 60 * 1.20 / 0.001
     /// Product estimate for one assisted meeting minute on the default setup:
     /// Smart Saver, so one Soniox lane (2.4/min, suspended when idle) with the
     /// microphone on-device, plus ~1.7 credits of answers, vision and reports,

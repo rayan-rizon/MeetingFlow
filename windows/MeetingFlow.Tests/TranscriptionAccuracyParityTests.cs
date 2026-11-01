@@ -65,6 +65,9 @@ public sealed class TranscriptionAccuracyParityTests
         // AssemblyAI Universal-3.6 Pro Realtime: $0.45 per session HOUR. Must match the 9.0 lease rate.
         Assert.Equal(9.0, AppConfig.CreditCostAssemblyAIPerLaneMinute, 6);
         Assert.Equal(AppConfig.CreditCostAssemblyAIPerLaneMinute, SttEngineCatalog.CreditsPerLaneMinute("assemblyai", "en"));
+        // Universal-Streaming English: $0.15 per session HOUR, the 3.0 lease rate.
+        Assert.Equal(3.0, AppConfig.CreditCostAssemblyAIEnglishPerLaneMinute, 6);
+        Assert.Equal(AppConfig.CreditCostAssemblyAIEnglishPerLaneMinute, SttEngineCatalog.CreditsPerLaneMinute("assemblyai_english", "en"));
         Assert.Equal(AppConfig.CreditCostNovaMultilingualStreamingPerLaneMinute, SttEngineCatalog.CreditsPerLaneMinute("nova_3", "en"));
         Assert.Equal(AppConfig.CreditCostNovaStreamingPerLaneMinute, SttEngineCatalog.CreditsPerLaneMinute("nova_3", "bn"));
     }

@@ -8,7 +8,7 @@ public static class SpeechLaneRouting
     public static string Engine(string mode, string selected, bool interviewer) => mode switch
     {
         "smart_saver" => interviewer ? "soniox" : "whisper",
-        "cloud_quality" => selected is "soniox" or "deepgram_flux" or "nova_3" or "assemblyai" ? selected : "soniox",
+        "cloud_quality" => selected is "soniox" or "deepgram_flux" or "nova_3" or "assemblyai" or "assemblyai_english" ? selected : "soniox",
         _ => "whisper",
     };
 
@@ -25,11 +25,19 @@ public static class SpeechLaneRouting
         {
             "deepgram_flux" when !TranscriptionLanguageSupport.FluxSupports(language) => "soniox",
             "assemblyai" when !TranscriptionLanguageSupport.AssemblyAISupports(language) => "soniox",
+            "assemblyai_english" when !string.Equals(BaseLanguage(language), "en", StringComparison.OrdinalIgnoreCase) => "soniox",
             _ => engine,
         };
     }
 
-    public static bool IsStreaming(string mode, string selected, bool interviewer) => Engine(mode, selected, interviewer) is "soniox" or "deepgram_flux" or "nova_3" or "assemblyai";
+    public static bool IsStreaming(string mode, string selected, bool interviewer) => Engine(mode, selected, interviewer) is "soniox" or "deepgram_flux" or "nova_3" or "assemblyai" or "assemblyai_english";
+
+    private static string BaseLanguage(string? language)
+    {
+        string code = language?.Trim() ?? "";
+        int dash = code.IndexOfAny(['-', '_']);
+        return dash < 0 ? code : code[..dash];
+    }
 
     /// <summary>
     /// The lanes a meeting should open live sockets for. The speaker lane needs system

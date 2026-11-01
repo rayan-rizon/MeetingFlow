@@ -43,6 +43,18 @@ public sealed class SpeechLaneRoutingTests
         Assert.Equal(expected, SpeechLaneRouting.LiveEngine("cloud_quality", "assemblyai", true, language));
     }
 
+    [Theory]
+    [InlineData("en", "assemblyai_english")]
+    [InlineData("en-US", "assemblyai_english")]
+    [InlineData("hi", "soniox")]
+    [InlineData("auto", "soniox")]
+    public void AssemblyAIEnglishLane_MovesToSoniox_ForEveryOtherLanguage(string language, string expected)
+    {
+        Assert.Equal("assemblyai_english", SpeechLaneRouting.Engine("cloud_quality", "assemblyai_english", true));
+        Assert.True(SpeechLaneRouting.IsStreaming("cloud_quality", "assemblyai_english", true));
+        Assert.Equal(expected, SpeechLaneRouting.LiveEngine("cloud_quality", "assemblyai_english", true, language));
+    }
+
     [Fact]
     public void LiveEngine_LeavesOtherEnginesAndSettingsJudgementAlone()
     {

@@ -24,6 +24,9 @@ public actor StreamingLaneEngine {
         /// AssemblyAI Universal-3.6 Pro Realtime, translated by the relay into
         /// Flux `TurnInfo` frames like Soniox.
         case assemblyAI
+        /// AssemblyAI Universal-Streaming English: English only, a third of the
+        /// Pro model's price, no vocabulary hints.
+        case assemblyAIEnglish
 
         var logName: String {
             switch self {
@@ -31,6 +34,7 @@ public actor StreamingLaneEngine {
             case .nova3: return "Nova-3"
             case .soniox: return "Soniox"
             case .assemblyAI: return "AssemblyAI"
+            case .assemblyAIEnglish: return "AssemblyAI English"
             }
         }
     }
@@ -85,6 +89,8 @@ public actor StreamingLaneEngine {
     public static let sonioxSystemAudio = StreamingLaneEngine(lane: "system-audio", kind: .soniox)
     public static let assemblyAIMicrophone = StreamingLaneEngine(lane: "microphone", kind: .assemblyAI)
     public static let assemblyAISystemAudio = StreamingLaneEngine(lane: "system-audio", kind: .assemblyAI)
+    public static let assemblyAIEnglishMicrophone = StreamingLaneEngine(lane: "microphone", kind: .assemblyAIEnglish)
+    public static let assemblyAIEnglishSystemAudio = StreamingLaneEngine(lane: "system-audio", kind: .assemblyAIEnglish)
 
     private let lane: String
     private let kind: StreamKind
@@ -335,6 +341,7 @@ public actor StreamingLaneEngine {
             components?.queryItems?.append(URLQueryItem(name: "engine", value: "soniox"))
             components?.queryItems?.append(URLQueryItem(name: "diarization", value: "1"))
         case .assemblyAI: components?.queryItems?.append(URLQueryItem(name: "engine", value: "assemblyai"))
+        case .assemblyAIEnglish: components?.queryItems?.append(URLQueryItem(name: "engine", value: "assemblyai-english"))
         }
         // Vocabulary hints (STTVocabulary), Soniox and AssemblyAI Pro lanes
         // only: Deepgram bills them as a paid add-on, so its lanes use the free
@@ -396,6 +403,7 @@ public actor StreamingLaneEngine {
         case .nova3: return novaEngine(for: source)
         case .soniox: return source == .microphone ? .sonioxMicrophone : .sonioxSystemAudio
         case .assemblyAI: return source == .microphone ? .assemblyAIMicrophone : .assemblyAISystemAudio
+        case .assemblyAIEnglish: return source == .microphone ? .assemblyAIEnglishMicrophone : .assemblyAIEnglishSystemAudio
         case .flux: return source == .microphone ? .microphone : .systemAudio
         }
     }

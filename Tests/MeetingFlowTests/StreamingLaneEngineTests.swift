@@ -381,6 +381,17 @@ final class StreamingLaneEngineTests: XCTestCase {
         XCTAssertFalse(mic === StreamingLaneEngine.sonioxMicrophone, "switching engines must not reuse a Soniox socket")
     }
 
+    func testAssemblyAIEnglishAsksTheRelayForItsOwnModelAndSendsNoVocabulary() throws {
+        let url = try XCTUnwrap(
+            StreamingLaneEngine.relayURL(kind: .assemblyAIEnglish, lane: "microphone", languageHint: "en", keyterms: ["Kubernetes"])
+        )
+        XCTAssertTrue(url.query?.contains("engine=assemblyai-english") == true)
+        XCTAssertFalse(url.query?.contains("keyterm") == true, "vocabulary hints are a paid add-on on this model")
+        let mic = StreamingLaneEngine.engine(for: .assemblyAIEnglish, source: .microphone)
+        XCTAssertTrue(mic === StreamingLaneEngine.assemblyAIEnglishMicrophone)
+        XCTAssertFalse(mic === StreamingLaneEngine.assemblyAIMicrophone, "Pro and English must not share a socket")
+    }
+
     func testSonioxLanesHaveTheirOwnSockets() {
         let mic = StreamingLaneEngine.engine(for: .soniox, source: .microphone)
         let system = StreamingLaneEngine.engine(for: .soniox, source: .systemAudio)

@@ -131,6 +131,10 @@ public static class TranscriptionLanguageSupport
                 return AssemblyAILiveLanguages.Contains(code)
                     ? new LanguageSupportNote(true, $"Live captions work in {name}. Grayed-out languages need {SuggestedEngineName}.")
                     : new LanguageSupportNote(false, $"{name} isn't available with this setting. Choose {SuggestedEngineName} as the speech engine to use it.");
+            case "assemblyai_english":
+                return code == "en"
+                    ? new LanguageSupportNote(true, "Live captions work in English. Every other language needs " + SuggestedEngineName + ".")
+                    : new LanguageSupportNote(false, $"{(auto ? "Auto-detect" : name)} isn't available with this setting. Choose {SuggestedEngineName} as the speech engine to use it.");
             case "nova_3":
             case "deepgram_flux":
             {

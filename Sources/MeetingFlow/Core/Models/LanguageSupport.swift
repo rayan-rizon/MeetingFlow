@@ -97,6 +97,11 @@ enum TranscriptionLanguageSupport {
         case .soniox:
             return .supported
 
+        case .assemblyAIEnglish:
+            // English only: the model has no language setting and mishears others.
+            if code == "en" { return .supported }
+            return .unsupported("\(isAuto ? "Auto-detect" : name) isn't available with this setting. Choose \(better) as the speech engine to use it.")
+
         case .assemblyAI:
             if isAuto { return .supported }
             return assemblyAILiveLanguages.contains(code)
@@ -308,6 +313,8 @@ enum TranscriptionLanguageSupport {
             return isAuto
                 ? "Auto-detect follows every language on this list."
                 : "Live captions work in \(name), and in every other language on this list."
+        case .assemblyAIEnglish:
+            return "Live captions work in English. Every other language needs \(suggestedEngine(replacing: engine).shortName)."
         case .assemblyAI:
             return isAuto
                 ? "Auto-detect follows the languages this setting supports."
@@ -333,7 +340,8 @@ extension TranscriptionEngine {
         case .nova3: return "Nova-3"
         case .deepgramFlux: return "Flux"
         case .soniox: return "Soniox"
-        case .assemblyAI: return "AssemblyAI"
+        case .assemblyAI: return "AssemblyAI Pro"
+        case .assemblyAIEnglish: return "AssemblyAI English"
         }
     }
 }

@@ -44,6 +44,11 @@ public static class AppConfig
     /// 1.20 buffer at $0.001 per credit (9.0). Must match start_deepgram_stream_usage_lease.
     /// </summary>
     public const double CreditCostAssemblyAIPerLaneMinute = 0.45 / 60 * 1.20 / 0.001;
+    /// <summary>
+    /// One live AssemblyAI Universal-Streaming English lane: $0.15 per session HOUR through the
+    /// same lease (3.0). Must match start_deepgram_stream_usage_lease.
+    /// </summary>
+    public const double CreditCostAssemblyAIEnglishPerLaneMinute = 0.15 / 60 * 1.20 / 0.001;
 
     // Idle lane suspension.
     //

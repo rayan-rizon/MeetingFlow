@@ -80,7 +80,7 @@ struct SegmentTranscriber {
                 isFinal: isFinal
             )
 
-        case .deepgramFlux, .soniox, .assemblyAI:
+        case .deepgramFlux, .soniox, .assemblyAI, .assemblyAIEnglish:
             // Live engines never reach this path while their socket is up:
             // transcripts arrive as turn events, not as replies to a per-segment
             // request. Getting here means the socket dropped mid-meeting, so the

@@ -26,6 +26,7 @@ internal static class DeepgramFluxProtocol
         "soniox" => "&engine=soniox&diarization=1",
         "nova_3" => "&engine=nova3",
         "assemblyai" => "&engine=assemblyai",
+        "assemblyai_english" => "&engine=assemblyai-english",
         _ => ""
     };
 
