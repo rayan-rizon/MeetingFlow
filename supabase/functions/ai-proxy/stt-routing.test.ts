@@ -14,11 +14,11 @@ const wanted = (status: number, languageCode: string | null, model = primary) =>
   shouldFallBackToSecondaryModel({ status, languageCode, model, fallbackModel: secondary });
 
 Deno.test("a capacity refusal with an explicit language retries on the other model", () => {
-  for (const status of [429, 500, 502, 503, 504]) assert.equal(wanted(status, "es"), true, String(status));
+  for (const status of [402, 429, 500, 502, 503, 504]) assert.equal(wanted(status, "es"), true, String(status));
 });
 
 Deno.test("a request that would only repeat is never retried", () => {
-  for (const status of [200, 400, 401, 402, 403, 404, 413, 422]) assert.equal(wanted(status, "es"), false, String(status));
+  for (const status of [200, 400, 401, 403, 404, 413, 422]) assert.equal(wanted(status, "es"), false, String(status));
 });
 
 /** Without a language the fallback model mistranscribes: a visible 429 beats an invisible wrong answer. */

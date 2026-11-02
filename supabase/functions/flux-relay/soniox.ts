@@ -4,7 +4,9 @@
 // idle suspension, lane recycle) unchanged.
 //
 // Soniox protocol, as measured against stt-rt-v5 on 2026-09-27:
-// - The first client message is a JSON config carrying the API key.
+// - The key travels with the connection (the `soniox-api-key` subprotocol), not
+//   in the config: the config's `api_key` is refused from 2027-01-15.
+// - The first client message is a JSON config.
 // - Each response carries only the tokens finalized since the previous
 //   response, plus the full current non-final tail.
 // - With endpoint detection on, a final `<end>` token marks the end of an
@@ -66,19 +68,33 @@ export const VOICE_CHANGE_MIN_MS = 1_000;
 export const VOICE_CARRY_MS = 1_500;
 const SENTENCE_END = /[.?!。？！؟]["'”’)\]]*$/;
 
+// English words a finished sentence does not end on (the shared core's
+// DANGLING_LAST_WORDS). Soniox put a full stop on "Tell me about your
+// experience with." at a long pause, and the fragment was committed at once.
+const DANGLING_LAST_WORDS = new Set([
+  "a", "an", "the", "and", "or", "but", "because", "if", "than", "with", "about", "from",
+  "between", "into", "through", "my", "your", "our", "their", "his", "its",
+]);
+
 export function endsSentence(text: string): boolean {
   const trimmed = text.trim();
-  return SENTENCE_END.test(trimmed) && !/(\.\.\.|…)$/.test(trimmed);
+  if (!SENTENCE_END.test(trimmed) || /(\.\.\.|…)$/.test(trimmed)) return false;
+  if (!/\.["'”’)\]]*$/.test(trimmed)) return true;
+  const last = trimmed.replace(/[.\s"'”’)\]]+$/, "").split(/\s+/).pop()?.toLowerCase() ?? "";
+  return !DANGLING_LAST_WORDS.has(last);
+}
+
+/** Soniox reads the key from the WebSocket protocols list: this name, then the key. */
+export function sonioxProtocols(apiKey: string): string[] {
+  return ["soniox-api-key", apiKey];
 }
 
 export function sonioxConfig(
-  apiKey: string,
   language: string,
   diarization = false,
   keyterms: readonly string[] = [],
 ): string {
   const config: Record<string, unknown> = {
-    api_key: apiKey,
     model: SONIOX_MODEL,
     audio_format: "pcm_s16le",
     sample_rate: 16_000,
@@ -108,7 +124,7 @@ interface SonioxToken {
 }
 
 export type SonioxTranslation =
-  | { kind: "frames"; frames: string[] }
+  | { kind: "frames"; frames: string[]; finished?: boolean }
   | { kind: "error"; code: string; providerCode: string; message: string };
 
 // Soniox error types, folded into the incident codes the admin panel already
@@ -282,6 +298,12 @@ export class SonioxTurnTranslator {
       this.now() - this.heldSince >= UNFINISHED_HOLD_MS
     ) {
       this.endTurn(frames);
+    }
+    // The stream is over (the relay sent the empty end-of-stream frame): what
+    // Soniox finalized for the open turn is all there will be, so commit it.
+    if (response.finished === true) {
+      this.endTurn(frames);
+      return { kind: "frames", frames, finished: true };
     }
     return { kind: "frames", frames };
   }

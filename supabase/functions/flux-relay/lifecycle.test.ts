@@ -14,6 +14,7 @@ class Socket extends EventTarget {
   onclose: (() => void) | null = null;
   onerror: (() => void) | null = null;
   sent: unknown[] = [];
+  args: unknown[] = [];
   send(data: unknown) {
     this.sent.push(data);
   }
@@ -52,6 +53,7 @@ async function fixture(engine = "nova3", preopened = false, slowAuth = false) {
     WebSocket: class extends Socket {
       constructor(..._args: unknown[]) {
         super();
+        this.args = _args;
         provider = this;
         if (preopened) queueMicrotask(() => this.open());
       }
@@ -85,10 +87,10 @@ async function fixture(engine = "nova3", preopened = false, slowAuth = false) {
         },
       },
       rpc: (name: string) => {
-        if (slowAuth && name === "admit_free_usage") clock += 3_500;
+        if (slowAuth && name === "start_admitted_stream_usage_lease") clock += 3_500;
         return Promise.resolve({
-          data: name === "start_deepgram_stream_usage_lease"
-            ? [{ allowed: true, lease_id: "lease" }]
+          data: name === "start_admitted_stream_usage_lease"
+            ? [{ refusal: null, allowed: true, lease_id: "lease" }]
             : null,
         });
       },
@@ -229,6 +231,19 @@ Deno.test("AssemblyAI over its session limit records one rate-limit failure", as
     f.provider.open();
     f.provider.message(JSON.stringify({ error: "Unauthorized Connection: Too many concurrent sessions." }));
     assert.deepEqual(f.events.map((e) => [e.status, e.error_code]), [["error", "PROVIDER_RATE_LIMITED"]]);
+  } finally {
+    await f.cleanup();
+  }
+});
+
+Deno.test("Soniox authenticates on the connection and its config carries no key", async () => {
+  const f = await fixture("soniox");
+  try {
+    f.provider.open();
+    assert.deepEqual(f.provider.args[1], ["soniox-api-key", "test"]);
+    const config = JSON.parse(String(f.provider.sent[0]));
+    assert.equal(config.api_key, undefined);
+    assert.equal(config.model, "stt-rt-v5");
   } finally {
     await f.cleanup();
   }

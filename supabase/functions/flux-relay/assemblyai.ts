@@ -10,6 +10,10 @@
 // - `Turn` carries the whole transcript of the turn so far, again in full on
 //   every update; `end_of_turn: true` closes it. Pro turns are always formatted.
 //   The English model also sends an empty closing turn, which is ignored.
+// - With `format_turns` (English model) a turn closes twice for one
+//   `turn_order`: unformatted first, then formatted (assemblyai.com/docs
+//   /streaming/universal-streaming/message-sequence). Only the formatted one
+//   ends the turn.
 // - Word `start`/`end` are milliseconds on the stream clock on a closed turn.
 // - Silence produces nothing, so `session_heartbeat` is on and any provider
 //   frame can drive the keepalive the clients' receive watchdog needs.
@@ -78,6 +82,11 @@ export function assemblyAIURL(
   url.searchParams.set("encoding", "pcm_s16le");
   url.searchParams.set("sample_rate", "16000");
   url.searchParams.set("session_heartbeat", "true");
+  // Pro turns are always formatted; the English model's are not unless asked
+  // (`format_turns` defaults to false). Unformatted, every turn came back
+  // without a full stop or question mark, which question detection and the
+  // unfinished-sentence join read.
+  if (model === ASSEMBLYAI_ENGLISH_MODEL) url.searchParams.set("format_turns", "true");
   // Speaker labels cost latency on Pro (partials slipped from ~1.2s to ~3s in
   // the 2026-11-01 test), so they are asked for only when the client wants
   // diarization.
@@ -125,6 +134,9 @@ export class AssemblyAITurnTranslator {
   private lastEmittedAt: number;
   private readonly speakerNamespace = crypto.randomUUID();
   private speaker: string | null = null;
+  // An unformatted close waiting for its formatted copy: committed as it is
+  // if the next turn begins first, so a missing copy never loses the words.
+  private unformattedClose: { order: unknown; transcript: string; message: Record<string, unknown> } | null = null;
 
   constructor(private readonly now: () => number = Date.now) {
     this.lastEmittedAt = now();
@@ -168,29 +180,51 @@ export class AssemblyAITurnTranslator {
 
     const transcript = typeof message.transcript === "string" ? message.transcript.trim() : "";
     const frames: string[] = [];
+    const pending = this.unformattedClose;
+    if (pending && pending.order !== message.turn_order) {
+      this.unformattedClose = null;
+      this.endTurn(frames, pending.transcript, pending.message);
+    }
     if (typeof message.speaker_label === "string" && /^[A-Za-z0-9]{1,8}$/.test(message.speaker_label)) {
       this.speaker = message.speaker_label;
     }
-    if (message.end_of_turn === true) {
-      if (transcript) {
-        if (!this.turnOpen) frames.push(this.frame("StartOfTurn", ""));
-        frames.push(this.endOfTurnFrame(transcript, message));
-        this.turnIndex += 1;
-      }
-      this.turnOpen = false;
-      this.lastDraft = "";
-      this.speaker = null;
+    if (message.end_of_turn === true && message.turn_is_formatted === false && transcript) {
+      // Its formatted copy follows: show the words, end the turn on that.
+      this.unformattedClose = { order: message.turn_order, transcript, message };
+      this.pushDraft(frames, transcript);
       return { kind: "frames", frames };
     }
-    if (transcript && transcript !== this.lastDraft) {
-      if (!this.turnOpen) {
-        this.turnOpen = true;
-        frames.push(this.frame("StartOfTurn", ""));
-      }
-      this.lastDraft = transcript;
-      frames.push(this.frame("Update", transcript));
+    if (message.end_of_turn === true) {
+      // A formatted copy that came back empty keeps the words it formats.
+      const copied = pending !== null && pending.order === message.turn_order ? pending : null;
+      if (copied) this.unformattedClose = null;
+      if (transcript || !copied) this.endTurn(frames, transcript, message);
+      else this.endTurn(frames, copied.transcript, copied.message);
+      return { kind: "frames", frames };
     }
+    this.pushDraft(frames, transcript);
     return { kind: "frames", frames };
+  }
+
+  private pushDraft(frames: string[], transcript: string): void {
+    if (!transcript || transcript === this.lastDraft) return;
+    if (!this.turnOpen) {
+      this.turnOpen = true;
+      frames.push(this.frame("StartOfTurn", ""));
+    }
+    this.lastDraft = transcript;
+    frames.push(this.frame("Update", transcript));
+  }
+
+  private endTurn(frames: string[], transcript: string, message: Record<string, unknown>): void {
+    if (transcript) {
+      if (!this.turnOpen) frames.push(this.frame("StartOfTurn", ""));
+      frames.push(this.endOfTurnFrame(transcript, message));
+      this.turnIndex += 1;
+    }
+    this.turnOpen = false;
+    this.lastDraft = "";
+    this.speaker = null;
   }
 
   private endOfTurnFrame(transcript: string, message: Record<string, unknown>): string {

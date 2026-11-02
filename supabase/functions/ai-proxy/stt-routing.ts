@@ -22,7 +22,11 @@ export function sttLanguageCode(language: string | null | undefined): string | n
 
 /**
  * Retry once on the other model after a capacity refusal (429 or a server
- * error), never after a 4xx that would only repeat.
+ * error) or a 402, never after a 4xx that would only repeat. OpenRouter
+ * answers 402 when a request's worst-case cost does not fit the balance left,
+ * so on a low balance some requests passed and others failed in the same hour
+ * (about one in six over a week, 2026-11-02); the other model's request is a
+ * different size and may fit.
  *
  * Only with an explicit language, and that gate is the point rather than a
  * detail: on the same Spanish clip, `language=es` gives the right text and no
@@ -34,7 +38,7 @@ export function sttLanguageCode(language: string | null | undefined): string | n
 export function shouldFallBackToSecondaryModel(
   attempt: { status: number; languageCode: string | null; model: string; fallbackModel: string },
 ): boolean {
-  const capacityRefusal = attempt.status === 429 || attempt.status >= 500;
+  const capacityRefusal = attempt.status === 402 || attempt.status === 429 || attempt.status >= 500;
   return capacityRefusal && attempt.languageCode !== null && attempt.model !== attempt.fallbackModel;
 }
 

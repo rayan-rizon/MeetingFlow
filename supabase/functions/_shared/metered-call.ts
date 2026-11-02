@@ -205,11 +205,18 @@ export interface LeaseRequest {
   userId: string;
   model: string;
   lane: string;
+  /**
+   * Set (even to "") to run the Free-tier eligibility check and the lease in
+   * one database call. A refusal then comes back as `free_refused`, before any
+   * lease exists.
+   */
+  deviceId?: string;
 }
 
 export type LeaseStart =
   | { kind: "granted"; lease: MeteredLease }
   | { kind: "error"; error: { code?: string; message?: string } }
+  | { kind: "free_refused"; reason: string }
   // deno-lint-ignore no-explicit-any
   | { kind: "refused"; row: any };
 
@@ -235,14 +242,26 @@ export class MeteredLease {
     label: string,
     sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
   ): Promise<LeaseStart> {
-    const { data, error } = await db.rpc("start_deepgram_stream_usage_lease", {
-      p_user_id: request.userId,
-      p_model: request.model,
-      p_lane_count: 1,
-      p_lane: request.lane,
-    });
+    const combined = request.deviceId !== undefined;
+    const { data, error } = combined
+      ? await db.rpc("start_admitted_stream_usage_lease", {
+        p_user_id: request.userId,
+        p_device_id: request.deviceId!.slice(0, 200),
+        p_model: request.model,
+        p_lane_count: 1,
+        p_lane: request.lane,
+      })
+      : await db.rpc("start_deepgram_stream_usage_lease", {
+        p_user_id: request.userId,
+        p_model: request.model,
+        p_lane_count: 1,
+        p_lane: request.lane,
+      });
     if (error) return { kind: "error", error };
     const row = data?.[0];
+    if (combined && typeof row?.refusal === "string" && row.refusal) {
+      return { kind: "free_refused", reason: row.refusal };
+    }
     if (!row?.allowed || !row?.lease_id) return { kind: "refused", row };
     return { kind: "granted", lease: new MeteredLease(db, request.userId, row.lease_id, label, sleep) };
   }

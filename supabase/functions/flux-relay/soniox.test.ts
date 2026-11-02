@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { endsSentence, sonioxConfig, sonioxIncidentCode, SonioxTurnTranslator, UNFINISHED_HOLD_MS } from "./soniox.ts";
+import { endsSentence, sonioxConfig, sonioxIncidentCode, sonioxProtocols, SonioxTurnTranslator, UNFINISHED_HOLD_MS } from "./soniox.ts";
 
 type Frame = { type: string; event: string; transcript: string; confidence?: number };
 
@@ -97,6 +97,13 @@ function sentenceEndings() {
   for (const text of ["What would you do if—", "and then,", "So...", "Well…", "the migration"]) {
     assert.ok(!endsSentence(text), text);
   }
+  // A full stop after a word no sentence ends on is Soniox punctuating a fragment.
+  for (const text of ["Tell me about your experience with.", "Walk me through the."]) {
+    assert.ok(!endsSentence(text), text);
+  }
+  for (const text of ["I'd love to.", "I like that.", "What are you talking about?"]) {
+    assert.ok(endsSentence(text), text);
+  }
 }
 
 function silenceOnlyEndIsIgnored() {
@@ -148,7 +155,7 @@ function refusalsSurfaceAsErrors() {
 }
 
 function configHintsOnlyRealLanguages() {
-  const en = JSON.parse(sonioxConfig("k", "en-US"));
+  const en = JSON.parse(sonioxConfig("en-US"));
   assert.deepEqual(en.language_hints, ["en"]);
   assert.equal(en.audio_format, "pcm_s16le");
   assert.equal(en.sample_rate, 16000);
@@ -156,16 +163,16 @@ function configHintsOnlyRealLanguages() {
   const supported = ["en", "es", "fr", "de", "ja", "zh", "hi", "pt", "ar", "ko",
     "it", "nl", "ru", "tr", "pl", "sv", "da", "no", "fi", "bn"];
   for (const language of ["auto", "multi", "", "not-a-language"]) {
-    const config = JSON.parse(sonioxConfig("k", language));
+    const config = JSON.parse(sonioxConfig(language));
     assert.deepEqual(config.language_hints, supported);
     assert.equal(config.language_hints_strict, undefined, "Language switching must remain enabled");
   }
   for (const language of supported) {
-    const config = JSON.parse(sonioxConfig("k", language));
+    const config = JSON.parse(sonioxConfig(language));
     assert.deepEqual(config.language_hints, [language]);
     assert.equal(config.language_hints_strict, true, "A picked language must not drift into another script");
   }
-  assert.deepEqual(JSON.parse(sonioxConfig("k", " HI_in ")).language_hints, ["hi"]);
+  assert.deepEqual(JSON.parse(sonioxConfig(" HI_in ")).language_hints, ["hi"]);
 }
 
 recordedPauseSession();
@@ -198,8 +205,8 @@ console.log("soniox translator tests passed");
     const second = new SonioxTurnTranslator(() => 0).translate(JSON.stringify({ tokens: [{ text: "Hello.", is_final: true, speaker: "1" }, { text: "<end>" }] }));
     if (second.kind === "frames") assert.notEqual(JSON.parse(second.frames.find(f => JSON.parse(f).event === "EndOfTurn")!).speaker_id, ends[0].speaker_id, "reconnect cannot silently reuse a person's identity");
   }
-  assert.equal(JSON.parse(sonioxConfig("test", "en", true)).enable_speaker_diarization, true);
-  assert.equal(JSON.parse(sonioxConfig("test", "en")).enable_speaker_diarization, false, "old clients keep their previous stream behavior");
+  assert.equal(JSON.parse(sonioxConfig("en", true)).enable_speaker_diarization, true);
+  assert.equal(JSON.parse(sonioxConfig("en")).enable_speaker_diarization, false, "old clients keep their previous stream behavior");
 }
 
 // Leading punctuation carries no speaker. Spanish "¿Puedes…" arrived as an
@@ -218,8 +225,8 @@ console.log("soniox translator tests passed");
 }
 
 Deno.test("Soniox carries keyterms as context terms, and nothing when there are none", () => {
-  assert.deepEqual(JSON.parse(sonioxConfig("k", "en", false, ["Rayan", "Stripe"])).context, { terms: ["Rayan", "Stripe"] });
-  assert.equal(JSON.parse(sonioxConfig("k", "en")).context, undefined);
+  assert.deepEqual(JSON.parse(sonioxConfig("en", false, ["Rayan", "Stripe"])).context, { terms: ["Rayan", "Stripe"] });
+  assert.equal(JSON.parse(sonioxConfig("en")).context, undefined);
 });
 
 Deno.test("Soniox EndOfTurn carries its words' start and end in seconds", () => {
@@ -323,4 +330,34 @@ Deno.test("after a long pause a new voice starts at once", () => {
   ]) as (Frame & { speaker_id?: string })[];
   const ends = frames.filter((f) => f.event === "EndOfTurn");
   assert.match(ends[1].speaker_id ?? "", /:2$/);
+});
+
+Deno.test("Soniox authenticates the connection, never the start message", () => {
+  assert.deepEqual(sonioxProtocols("secret"), ["soniox-api-key", "secret"]);
+  const config = JSON.parse(sonioxConfig("en"));
+  assert.equal(config.api_key, undefined, "api_key in the config is refused from 2027-01-15");
+  assert.ok(!sonioxConfig("en").includes("secret"));
+});
+
+Deno.test("Soniox finished commits the open turn once, even without a sentence end", () => {
+  const translator = new SonioxTurnTranslator(() => 0);
+  const result = translator.translate(JSON.stringify({ tokens: [
+    { text: "and then we moved the", is_final: true },
+    { text: " database", is_final: false },
+  ] }));
+  assert.equal(result.kind, "frames");
+  const finished = translator.translate(JSON.stringify({
+    tokens: [{ text: " database", is_final: true }],
+    finished: true,
+  }));
+  assert.equal(finished.kind, "frames");
+  if (finished.kind === "frames") {
+    assert.equal(finished.finished, true);
+    const ends = finished.frames.map((f) => JSON.parse(f)).filter((f) => f.event === "EndOfTurn");
+    assert.deepEqual(ends.map((f) => f.transcript), ["and then we moved the database"]);
+  }
+  const again = translator.translate(JSON.stringify({ tokens: [], finished: true }));
+  if (again.kind === "frames") {
+    assert.equal(again.frames.filter((f) => JSON.parse(f).event === "EndOfTurn").length, 0);
+  }
 });

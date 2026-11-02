@@ -212,3 +212,32 @@ Deno.test("finalize gives up after three tries and does not throw", async () => 
   await started.lease.finalize(() => 1);
   assert.equal(finals.length, 3);
 });
+
+Deno.test("a lease with a device id is admitted and started in one database call", async () => {
+  const calls: string[] = [];
+  const db = {
+    rpc: (name: string) => {
+      calls.push(name);
+      return Promise.resolve({ data: [{ refusal: null, allowed: true, lease_id: "lease" }], error: null });
+    },
+  };
+  const started = await MeteredLease.start(db, { userId: "u", model: "nova-3", lane: "mic", deviceId: "dev" }, "nova3");
+  assert.equal(started.kind, "granted");
+  assert.deepEqual(calls, ["start_admitted_stream_usage_lease"]);
+});
+
+Deno.test("a Free-tier refusal arrives before any lease exists", async () => {
+  const db = {
+    rpc: () => Promise.resolve({ data: [{ refusal: "free_device_limit", allowed: false, lease_id: null }], error: null }),
+  };
+  const started = await MeteredLease.start(db, { userId: "u", model: "nova-3", lane: "mic", deviceId: "dev" }, "nova3");
+  assert.deepEqual(started, { kind: "free_refused", reason: "free_device_limit" });
+});
+
+Deno.test("an exhausted balance is still a refused lease, not a Free-tier refusal", async () => {
+  const db = {
+    rpc: () => Promise.resolve({ data: [{ refusal: null, allowed: false, lease_id: null, credits_used: 5 }], error: null }),
+  };
+  const started = await MeteredLease.start(db, { userId: "u", model: "nova-3", lane: "mic", deviceId: "" }, "nova3");
+  assert.equal(started.kind, "refused");
+});

@@ -128,3 +128,46 @@ Deno.test("a refused token request throws instead of returning a blank token", a
   try { await fetchAssemblyAIToken("bad", fetcher); } catch { failed = true; }
   assertEquals(failed, true);
 });
+
+Deno.test("the English model is asked for formatted turns; Pro needs no flag", () => {
+  const english = new URL(assemblyAIURL(ASSEMBLYAI_ENGLISH_LEASE_MODEL, "en"));
+  assertEquals(english.searchParams.get("format_turns"), "true");
+  const pro = new URL(assemblyAIURL(ASSEMBLYAI_PRO_LEASE_MODEL, "en"));
+  assertEquals(pro.searchParams.get("format_turns"), null);
+});
+
+Deno.test("with format_turns only the formatted close ends the turn, once", () => {
+  const t = new AssemblyAITurnTranslator();
+  frames(t, turn({ turn_order: 3, end_of_turn: false, turn_is_formatted: false, transcript: "can you walk me" }));
+  const unformatted = frames(t, turn({
+    turn_order: 3, end_of_turn: true, turn_is_formatted: false, transcript: "can you walk me through it",
+  }));
+  assertEquals(unformatted.map((f) => f.event), ["Update"]);
+  const formatted = frames(t, turn({
+    turn_order: 3, end_of_turn: true, turn_is_formatted: true, transcript: "Can you walk me through it?",
+    words: [{ text: "Can", start: 100, end: 200 }, { text: "it?", start: 900, end: 1000 }],
+  }));
+  assertEquals(formatted.map((f) => f.event), ["EndOfTurn"]);
+  assertEquals(formatted[0].transcript, "Can you walk me through it?");
+  assertEquals(formatted[0].speech_end, 1);
+  // The next turn starts cleanly at the next index.
+  const [start, next] = frames(t, turn({ turn_order: 4, end_of_turn: true, turn_is_formatted: true, transcript: "Next." }));
+  assertEquals(start.event, "StartOfTurn");
+  assertEquals(next.turn_index, 1);
+});
+
+Deno.test("an unformatted close whose formatted copy never comes is kept when the next turn begins", () => {
+  const t = new AssemblyAITurnTranslator();
+  frames(t, turn({ turn_order: 0, end_of_turn: true, turn_is_formatted: false, transcript: "so tell me about it" }));
+  const next = frames(t, turn({ turn_order: 1, end_of_turn: false, turn_is_formatted: false, transcript: "and" }));
+  assertEquals(next.map((f) => f.event), ["EndOfTurn", "StartOfTurn", "Update"]);
+  assertEquals(next[0].transcript, "so tell me about it");
+});
+
+Deno.test("a formatted close that comes back empty keeps the unformatted words", () => {
+  const t = new AssemblyAITurnTranslator();
+  frames(t, turn({ turn_order: 2, end_of_turn: true, turn_is_formatted: false, transcript: "okay sure" }));
+  const end = frames(t, turn({ turn_order: 2, end_of_turn: true, turn_is_formatted: true, transcript: "" }));
+  assertEquals(end.map((f) => f.event), ["EndOfTurn"]);
+  assertEquals(end[0].transcript, "okay sure");
+});

@@ -16,11 +16,12 @@ import { keytermsFromQuery } from "./keyterms.ts";
 import { classifyLeaseAdmissionFailure } from "./lease-admission.ts";
 import { classifyDeepgramOutage } from "./provider-status.ts";
 import { verifiedSessionUserId } from "./session-auth.ts";
-import { DEVICE_ID_HEADER, freeTierRefusal } from "../_shared/free-tier.ts";
+import { DEVICE_ID_HEADER, freeTierRefusalForReason } from "../_shared/free-tier.ts";
 import {
   SONIOX_LEASE_MODEL,
   SONIOX_URL,
   sonioxConfig,
+  sonioxProtocols,
   SonioxTurnTranslator,
 } from "./soniox.ts";
 import { jsonResponder } from "../_shared/http.ts";
@@ -108,10 +109,11 @@ function openProviderSocket(
     return new WebSocket(assemblyAIURL(model, language, diarization, keyterms, assemblyAIToken));
   }
   if (engine === "soniox") {
-    // Soniox authenticates in the first message, sent on open.
-    const socket = new WebSocket(SONIOX_URL);
+    // Soniox authenticates the connection itself (protocols list); the first
+    // message is only the stream config.
+    const socket = new WebSocket(SONIOX_URL, sonioxProtocols(sonioxApiKey));
     socket.addEventListener("open", () => {
-      socket.send(sonioxConfig(sonioxApiKey, language, diarization, keyterms));
+      socket.send(sonioxConfig(language, diarization, keyterms));
     }, { once: true });
     return socket;
   }
@@ -237,24 +239,22 @@ Deno.serve(async (request) => {
     }
   };
 
-  // Before the lease: refusing after it would bill the lease's minimum.
-  const freeRefusal = await freeTierRefusal(
-    supabase,
-    userId,
-    request.headers.get(DEVICE_ID_HEADER),
-  );
-  mark("free-tier");
-  if (freeRefusal) {
-    discardEarlySocket();
-    return json(freeRefusal.body, freeRefusal.status);
-  }
-
+  // One database call checks Free-tier eligibility and starts the lease, in
+  // that order and in one transaction: refusing after the lease would bill its
+  // minimum. They were two calls in a row, and a stalled database host made
+  // each one wait seconds.
   const started = await MeteredLease.start(
     supabase,
-    { userId, model: leaseModel, lane },
+    { userId, model: leaseModel, lane, deviceId: request.headers.get(DEVICE_ID_HEADER) ?? "" },
     engine,
   );
   mark("lease");
+  if (started.kind === "free_refused") {
+    discardEarlySocket();
+    console.warn(`REFUSED free tier user=${userId} reason=${started.reason}`);
+    const refusal = freeTierRefusalForReason(started.reason);
+    return json(refusal.body, refusal.status);
+  }
   if (started.kind === "error") {
     discardEarlySocket();
     const leaseError = started.error;
@@ -331,7 +331,22 @@ Deno.serve(async (request) => {
     if (error) console.error("Flux health telemetry failed:", error.message);
   };
 
+  // Soniox ends a stream with an empty text frame, then answers with what it
+  // had not finalized and `finished`. Closing the socket instead dropped the
+  // last words of every renewed session. Audio stops while it drains.
+  let endingStream = false;
+  const SONIOX_DRAIN_MS = 1_500;
   const lifetime = setTimeout(() => {
+    if (engine === "soniox" && upstream?.readyState === WebSocket.OPEN) {
+      endingStream = true;
+      try {
+        upstream.send("");
+        setTimeout(() => closeRelay(1000, "Session renewal required"), SONIOX_DRAIN_MS);
+        return;
+      } catch {
+        // Fall through to the plain close.
+      }
+    }
     closeRelay(1000, "Session renewal required");
   }, MAX_SESSION_MS);
 
@@ -359,7 +374,7 @@ Deno.serve(async (request) => {
       : event.data instanceof Blob
       ? await event.data.arrayBuffer()
       : null;
-    if (relayClosed || client.readyState !== WebSocket.OPEN) return;
+    if (relayClosed || endingStream || client.readyState !== WebSocket.OPEN) return;
     const bytes = frame?.byteLength ?? -1;
     if (!frame || bytes > MAX_AUDIO_FRAME_BYTES || !audioBudget.accept(bytes, Date.now())) {
       // Say why. A socket that dies a second after opening was silent in the
@@ -495,6 +510,7 @@ Deno.serve(async (request) => {
           logSonioxTurnEvent(frame);
           forward(frame);
         }
+        if (translated.finished) closeRelay(1000, "Session renewal required");
         return;
       }
       if (assemblyAITranslator) {
