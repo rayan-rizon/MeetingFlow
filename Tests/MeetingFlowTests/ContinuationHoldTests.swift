@@ -41,6 +41,42 @@ final class ContinuationHoldDecisionTests: XCTestCase {
         XCTAssertEqual(decide(sounding: true, at: 1.5), .wait)
         XCTAssertEqual(decide(sounding: true, at: ContinuationHold.soundDeadline), .answer)
     }
+
+    // MARK: A question left mid-sentence
+
+    private func decideUnfinished(words: Bool = false, sound: Bool = false, quietFor: TimeInterval,
+                                  at elapsed: TimeInterval) -> ContinuationHold.Decision {
+        ContinuationHold.decision(newWords: words, soundSinceCommit: sound, elapsed: elapsed,
+                                  unfinished: true, quietFor: quietFor)
+    }
+
+    func testAnUnfinishedQuestionWaitsForAThinkingPauseToEnd() {
+        // Flux ends a turn at 1.8s of silence: 0.2s into the hold the speaker
+        // has been quiet for 2s, which a finished question would not wait for.
+        XCTAssertEqual(decide(at: 1.0), .answer)
+        XCTAssertEqual(decideUnfinished(quietFor: 2.0, at: 0.2), .wait)
+        // Live Flux replay: 2.5s of quiet came 0.1s before the speaker went on.
+        XCTAssertEqual(decideUnfinished(quietFor: 2.6, at: 0.8), .wait)
+        XCTAssertEqual(decideUnfinished(quietFor: ContinuationHold.unfinishedPause, at: 1.2), .answer)
+    }
+
+    func testAnUnfinishedQuestionAlreadyHeldByItsLaneWaitsOnlyTheRest() {
+        // The Soniox relay held the fragment for its own 2.5s from 0.3s into
+        // the pause: about 0.2s of the quiet is left to wait.
+        XCTAssertEqual(decideUnfinished(quietFor: 2.8, at: 0), .wait)
+        XCTAssertEqual(decideUnfinished(quietFor: 3.0, at: 0.2), .answer)
+    }
+
+    func testTheRestOfAnUnfinishedQuestionIsWaitedForPastTheUsualLimit() {
+        // The rest is a long sentence that commits 4.4s after the fragment.
+        XCTAssertEqual(decideUnfinished(words: true, sound: true, quietFor: 0, at: 4.4), .wait)
+        XCTAssertEqual(decideUnfinished(words: true, sound: true, quietFor: 0, at: ContinuationHold.unfinishedLimit), .answer)
+    }
+
+    func testNoiseWithoutWordsReleasesAnUnfinishedQuestionAtTheUsualLimit() {
+        XCTAssertEqual(decideUnfinished(sound: true, quietFor: 0, at: 3.9), .wait)
+        XCTAssertEqual(decideUnfinished(sound: true, quietFor: 0, at: ContinuationHold.limit), .answer)
+    }
 }
 
 /// The wait itself: a question that committed while the speaker may still be
@@ -158,6 +194,27 @@ final class ContinuationHoldTests: XCTestCase {
         XCTAssertTrue(superseded, "the answer now belongs to the longer turn")
         XCTAssertEqual(scene.elapsed, 0.3, accuracy: 0.11)
         XCTAssertTrue(hold.isHolding(turn), "left set: the continuation's own call reads it to answer at once")
+    }
+
+    func testAnUnfinishedQuestionIsAnsweredWholeWhenItsRestJoinsAfterAThinkingPause() async {
+        let fragment = ConversationTurn(speaker: .interviewer, text: "Tell me about your experience with",
+                                        confidence: 0.9, transcriptSource: .systemAudio)
+        // Live replay on Flux: a 2.2s pause, which Flux ends the turn 1.8s into.
+        // The rest starts 0.4s after the commit, its words show from 1s and it
+        // joins when it commits, 4.4s after the fragment.
+        let scene = scene(storedText: { $0 >= 4.4 ? "Tell me about your experience with distributed systems and Kafka."
+                                                   : "Tell me about your experience with" })
+        scene.activity = { elapsed in
+            elapsed < 0.4
+                ? .init(newWords: false, sound: false, soundingNow: false, quietFor: 1.8 + elapsed)
+                : .init(newWords: elapsed >= 1.0, sound: true, soundingNow: true, quietFor: 0)
+        }
+        let hold = scene.makeHold()
+
+        let superseded = await hold.hold(fragment, committedAt: scene.committedAt)
+
+        XCTAssertTrue(superseded, "the fragment was not answered on its own")
+        XCTAssertEqual(scene.elapsed, 4.4, accuracy: 0.11)
     }
 
     func testATurnThatIsNoLongerInTheConversationIsNotAnswered() async {

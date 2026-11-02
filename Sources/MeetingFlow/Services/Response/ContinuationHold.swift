@@ -1,4 +1,5 @@
 import Foundation
+import MeetingFlowCore
 
 /// The wait before a committed question is answered, in case the speaker is
 /// still finishing it.
@@ -22,6 +23,8 @@ final class ContinuationHold {
         let newWords: Bool
         let sound: Bool
         let soundingNow: Bool
+        /// Seconds since the speaker's lane last made a sound.
+        var quietFor: TimeInterval = .infinity
 
         var isTalking: Bool { newWords || sound }
 
@@ -47,6 +50,18 @@ final class ContinuationHold {
     nonisolated static let soundDeadline: TimeInterval = 2.5
     /// A long monologue does not hold the answer forever.
     nonisolated static let limit: TimeInterval = 4
+    /// A question left mid-sentence ("Tell me about your experience with")
+    /// waits for this much quiet before it is answered as it stands. The
+    /// engines end a turn at 0.5–1.8s of silence, so a thinking pause used to
+    /// get the fragment answered. Finished questions never wait for it.
+    /// Quiet runs from the last loud chunk, which a fading last word reaches
+    /// early and a soft next word leaves late: at 2.5s a 2.2s pause released
+    /// the fragment 0.1s before the speaker went on (live Flux replay,
+    /// 2026-11-02). It matches the 3s the turn join allows.
+    nonisolated static let unfinishedPause: TimeInterval = 3.0
+    /// While the rest of an unfinished question is still arriving, it is waited
+    /// for this long at most: it joins this turn when it commits.
+    nonisolated static let unfinishedLimit: TimeInterval = 10
 
     private let environment: Environment
     /// A committed question whose answer is waiting for the speaker to finish.
@@ -96,7 +111,8 @@ final class ContinuationHold {
         }
         let decision = Self.decision(
             newWords: activity.newWords, soundSinceCommit: activity.sound, soundingNow: activity.soundingNow,
-            elapsed: environment.now().timeIntervalSince(committedAt))
+            elapsed: environment.now().timeIntervalSince(committedAt),
+            unfinished: MeetingFlowCore.turnTextIsUnfinished(text: turn.text), quietFor: activity.quietFor)
         return decision == .answer ? .release : .keepWaiting
     }
 
@@ -109,8 +125,17 @@ final class ContinuationHold {
         newWords: Bool,
         soundSinceCommit: Bool,
         soundingNow: Bool = false,
-        elapsed: TimeInterval
+        elapsed: TimeInterval,
+        unfinished: Bool = false,
+        quietFor: TimeInterval = .infinity
     ) -> Decision {
+        if unfinished {
+            if elapsed >= unfinishedLimit { return .answer }
+            if newWords { return .wait }
+            // Sound that never turns into words (a noisy line) still releases
+            // the answer at `limit`.
+            return elapsed < limit && quietFor < unfinishedPause ? .wait : .answer
+        }
         if elapsed >= limit { return .answer }
         // Words on the lane: the next sentence is coming. It joins this turn,
         // or commits as one of its own (and the words clear).

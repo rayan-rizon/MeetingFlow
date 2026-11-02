@@ -124,7 +124,8 @@ public final class ResponseManager: ObservableObject {
             speakerActivity: { committedAt in
                 let stt = STTService.shared
                 let sound = stt.speakerSoundedAfter(committedAt)
-                return .init(newWords: stt.speakerHasNewWords, sound: sound, soundingNow: sound && stt.speakerSounding())
+                return .init(newWords: stt.speakerHasNewWords, sound: sound, soundingNow: sound && stt.speakerSounding(),
+                             quietFor: stt.speakerQuietFor())
             },
             storedText: { [weak self] turnID in self?.context.history.first(where: { $0.id == turnID })?.text }
         )
