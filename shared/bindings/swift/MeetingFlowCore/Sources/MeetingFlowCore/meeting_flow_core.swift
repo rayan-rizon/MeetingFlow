@@ -809,6 +809,17 @@ public protocol ContextManagerProtocol : AnyObject {
      */
     func clearHistory() 
     
+    func completeRequest(turn: ConversationTurn) 
+    
+    func conversationSnapshot(turn: ConversationTurn, budget: UInt32)  -> ConversationSnapshot
+    
+    func evidenceKey(excludingId: String)  -> String
+    
+    /**
+     * Record admitted human evidence before the platform prunes display history.
+     */
+    func observeTurn(turn: ConversationTurn) 
+    
     /**
      * Get the last N turns as a snapshot (for platform UI display).
      */
@@ -820,6 +831,8 @@ public protocol ContextManagerProtocol : AnyObject {
      */
     func referenceQueryForTurn(turn: ConversationTurn)  -> String
     
+    func removeEvidence(id: String) 
+    
     /**
      * Replace the prompt-history snapshot directly from the platform's already
      * deduped + pruned history and its computed summary. No dedup/prune/
@@ -827,6 +840,8 @@ public protocol ContextManagerProtocol : AnyObject {
      * history management, so prompt output exactly matches the platform inputs.
      */
     func setHistorySnapshot(history: [ConversationTurn], summary: String?) 
+    
+    func snapshotIsCurrent(turn: ConversationTurn, snapshot: ConversationSnapshot)  -> Bool
     
     /**
      * Get the current number of turns in history.
@@ -974,6 +989,40 @@ open func clearHistory() {try! rustCall() {
 }
 }
     
+open func completeRequest(turn: ConversationTurn) {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_contextmanager_complete_request(self.uniffiClonePointer(),
+        FfiConverterTypeConversationTurn.lower(turn),$0
+    )
+}
+}
+    
+open func conversationSnapshot(turn: ConversationTurn, budget: UInt32) -> ConversationSnapshot {
+    return try!  FfiConverterTypeConversationSnapshot.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_contextmanager_conversation_snapshot(self.uniffiClonePointer(),
+        FfiConverterTypeConversationTurn.lower(turn),
+        FfiConverterUInt32.lower(budget),$0
+    )
+})
+}
+    
+open func evidenceKey(excludingId: String) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_contextmanager_evidence_key(self.uniffiClonePointer(),
+        FfiConverterString.lower(excludingId),$0
+    )
+})
+}
+    
+    /**
+     * Record admitted human evidence before the platform prunes display history.
+     */
+open func observeTurn(turn: ConversationTurn) {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_contextmanager_observe_turn(self.uniffiClonePointer(),
+        FfiConverterTypeConversationTurn.lower(turn),$0
+    )
+}
+}
+    
     /**
      * Get the last N turns as a snapshot (for platform UI display).
      */
@@ -997,6 +1046,13 @@ open func referenceQueryForTurn(turn: ConversationTurn) -> String {
 })
 }
     
+open func removeEvidence(id: String) {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_contextmanager_remove_evidence(self.uniffiClonePointer(),
+        FfiConverterString.lower(id),$0
+    )
+}
+}
+    
     /**
      * Replace the prompt-history snapshot directly from the platform's already
      * deduped + pruned history and its computed summary. No dedup/prune/
@@ -1009,6 +1065,15 @@ open func setHistorySnapshot(history: [ConversationTurn], summary: String?) {try
         FfiConverterOptionString.lower(summary),$0
     )
 }
+}
+    
+open func snapshotIsCurrent(turn: ConversationTurn, snapshot: ConversationSnapshot) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_contextmanager_snapshot_is_current(self.uniffiClonePointer(),
+        FfiConverterTypeConversationTurn.lower(turn),
+        FfiConverterTypeConversationSnapshot.lower(snapshot),$0
+    )
+})
 }
     
     /**
@@ -5260,6 +5325,112 @@ public func FfiConverterTypeConfidenceSnapshot_lift(_ buf: RustBuffer) throws ->
 #endif
 public func FfiConverterTypeConfidenceSnapshot_lower(_ value: ConfidenceSnapshot) -> RustBuffer {
     return FfiConverterTypeConfidenceSnapshot.lower(value)
+}
+
+
+public struct ConversationSnapshot {
+    public var requestId: String
+    public var fingerprint: String
+    public var contextKey: String
+    public var evidenceIds: [String]
+    public var pendingRequestId: String?
+    public var turns: [ConversationTurn]
+    public var incomplete: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(requestId: String, fingerprint: String, contextKey: String, evidenceIds: [String], pendingRequestId: String?, turns: [ConversationTurn], incomplete: Bool) {
+        self.requestId = requestId
+        self.fingerprint = fingerprint
+        self.contextKey = contextKey
+        self.evidenceIds = evidenceIds
+        self.pendingRequestId = pendingRequestId
+        self.turns = turns
+        self.incomplete = incomplete
+    }
+}
+
+
+
+extension ConversationSnapshot: Equatable, Hashable {
+    public static func ==(lhs: ConversationSnapshot, rhs: ConversationSnapshot) -> Bool {
+        if lhs.requestId != rhs.requestId {
+            return false
+        }
+        if lhs.fingerprint != rhs.fingerprint {
+            return false
+        }
+        if lhs.contextKey != rhs.contextKey {
+            return false
+        }
+        if lhs.evidenceIds != rhs.evidenceIds {
+            return false
+        }
+        if lhs.pendingRequestId != rhs.pendingRequestId {
+            return false
+        }
+        if lhs.turns != rhs.turns {
+            return false
+        }
+        if lhs.incomplete != rhs.incomplete {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(requestId)
+        hasher.combine(fingerprint)
+        hasher.combine(contextKey)
+        hasher.combine(evidenceIds)
+        hasher.combine(pendingRequestId)
+        hasher.combine(turns)
+        hasher.combine(incomplete)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeConversationSnapshot: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ConversationSnapshot {
+        return
+            try ConversationSnapshot(
+                requestId: FfiConverterString.read(from: &buf), 
+                fingerprint: FfiConverterString.read(from: &buf), 
+                contextKey: FfiConverterString.read(from: &buf), 
+                evidenceIds: FfiConverterSequenceString.read(from: &buf), 
+                pendingRequestId: FfiConverterOptionString.read(from: &buf), 
+                turns: FfiConverterSequenceTypeConversationTurn.read(from: &buf), 
+                incomplete: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ConversationSnapshot, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.requestId, into: &buf)
+        FfiConverterString.write(value.fingerprint, into: &buf)
+        FfiConverterString.write(value.contextKey, into: &buf)
+        FfiConverterSequenceString.write(value.evidenceIds, into: &buf)
+        FfiConverterOptionString.write(value.pendingRequestId, into: &buf)
+        FfiConverterSequenceTypeConversationTurn.write(value.turns, into: &buf)
+        FfiConverterBool.write(value.incomplete, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeConversationSnapshot_lift(_ buf: RustBuffer) throws -> ConversationSnapshot {
+    return try FfiConverterTypeConversationSnapshot.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeConversationSnapshot_lower(_ value: ConversationSnapshot) -> RustBuffer {
+    return FfiConverterTypeConversationSnapshot.lower(value)
 }
 
 
@@ -16929,13 +17100,31 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_method_contextmanager_clear_history() != 48238) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_method_contextmanager_complete_request() != 64470) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_contextmanager_conversation_snapshot() != 11445) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_contextmanager_evidence_key() != 49849) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_contextmanager_observe_turn() != 30335) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_method_contextmanager_recent_turns() != 33390) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_method_contextmanager_reference_query_for_turn() != 59999) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_method_contextmanager_remove_evidence() != 20482) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_method_contextmanager_set_history_snapshot() != 61266) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_contextmanager_snapshot_is_current() != 8288) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_method_contextmanager_turn_count() != 20890) {

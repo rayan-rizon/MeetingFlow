@@ -86,6 +86,7 @@ public final class ConversationContextManager: ObservableObject {
         if case .continue(let index, let text, let confidence) = decision {
             let continued = Self.continuation(of: history[Int(index)], by: turn, text: text, confidence: confidence)
             history[Int(index)] = continued
+            rustContext.observeTurn(turn: continued.toRust())
             lastHumanTurn[turn.speaker] = (continued.id, now)
             recalculateTokenEstimate()
             invalidatePromptCache()
@@ -126,9 +127,7 @@ public final class ConversationContextManager: ObservableObject {
             insertChronologically(turn)
             stored = turn
         }
-        if stored.speaker == .candidate || stored.speaker == .interviewer {
-            lastHumanTurn[stored.speaker] = (stored.id, now)
-        }
+        recordHumanTurn(stored, now: now)
 
         // Update detected language if a new one is seen with confidence
         if turn.confidence > 0.7 {
@@ -149,6 +148,12 @@ public final class ConversationContextManager: ObservableObject {
             if voiceNumbers[voice] == nil { voiceNumbers[voice] = (voiceNumbers.values.max() ?? 0) + 1 }
             turn.voiceNumber = voiceNumbers[voice]
         }
+    }
+
+    private func recordHumanTurn(_ turn: ConversationTurn, now: Date) {
+        guard turn.speaker == .candidate || turn.speaker == .interviewer else { return }
+        rustContext.observeTurn(turn: turn.toRust())
+        lastHumanTurn[turn.speaker] = (turn.id, now)
     }
 
     private func inheritSpeakerName(for turn: ConversationTurn) {
@@ -185,6 +190,7 @@ public final class ConversationContextManager: ObservableObject {
         guard !clean.isEmpty, let index = history.firstIndex(where: { $0.id == turnID }),
               history[index].speaker != .ai, history[index].text != clean else { return }
         history[index] = history[index].replacingText(clean)
+        rustContext.observeTurn(turn: history[index].toRust())
         recalculateTokenEstimate()
         invalidatePromptCache()
     }
@@ -197,6 +203,7 @@ public final class ConversationContextManager: ObservableObject {
         history.removeAll()
         pinnedTurnIDs.removeAll()
         historicalSummary = nil
+        rustContext.clearHistory()
         estimatedTokensUsed = 0
         invalidatePromptCache()
         invalidateSystemPromptCache()
@@ -206,6 +213,8 @@ public final class ConversationContextManager: ObservableObject {
 
     /// Restore conversation history from a snapshot (undo support).
     public func restoreHistory(_ turns: [ConversationTurn]) {
+        rustContext.clearHistory()
+        for turn in turns { rustContext.observeTurn(turn: turn.toRust()) }
         history = turns
         lastHumanTurn.removeAll()
         voiceNumbers.removeAll()
@@ -257,6 +266,35 @@ public final class ConversationContextManager: ObservableObject {
 
 
     // MARK: - Prompt Building
+
+    func answerSnapshot(for turn: ConversationTurn) -> MeetingFlowCore.ConversationSnapshot {
+        rustContext.conversationSnapshot(turn: turn.toRust(), budget: 4_000)
+    }
+
+    func isCurrent(_ snapshot: MeetingFlowCore.ConversationSnapshot, for turn: ConversationTurn) -> Bool {
+        rustContext.snapshotIsCurrent(turn: turn.toRust(), snapshot: snapshot)
+    }
+
+    func evidenceKey(excludingQuestion text: String) -> String {
+        let current = history.last(where: { $0.speaker == .interviewer })
+        return rustContext.evidenceKey(excludingId: current?.text == text ? current?.id.uuidString ?? "" : "")
+    }
+
+    func completeRequest(_ turn: ConversationTurn) {
+        rustContext.completeRequest(turn: turn.toRust())
+    }
+
+    func routingEvidence(before turnID: UUID?) -> (text: String, hasPendingRequest: Bool) {
+        let request = history.first(where: { $0.id == turnID }) ?? ConversationTurn(
+            speaker: .interviewer, text: "", timestamp: Date(), confidence: 1)
+        let snapshot = rustContext.conversationSnapshot(turn: request.toRust(), budget: 1_200)
+        let lines = snapshot.turns.map {
+            let role = $0.id == snapshot.pendingRequestId ? "Earlier request (use only if current speech continues it)" : ($0.speaker == .candidate ? "Listener" : "Other speaker")
+            return "\(role): \($0.text)"
+        }
+        let warning = snapshot.incomplete ? "Earlier context is incomplete.\n" : ""
+        return (String((warning + lines.joined(separator: "\n")).prefix(6_000)), snapshot.pendingRequestId != nil)
+    }
 
     /// P0: Build the system instruction separately from the user prompt.
     /// Cached until the active profile changes — avoids resending identical system prompt.
@@ -377,6 +415,7 @@ public final class ConversationContextManager: ObservableObject {
     public func removeTurn(id: UUID) {
         guard let index = history.firstIndex(where: { $0.id == id && $0.speaker != .ai }) else { return }
         let removed = history.remove(at: index)
+        rustContext.removeEvidence(id: id.uuidString)
         if lastHumanTurn[removed.speaker]?.id == id { lastHumanTurn[removed.speaker] = nil }
         pinnedTurnIDs.remove(id)
         recalculateTokenEstimate()
@@ -745,6 +784,7 @@ public final class ConversationContextManager: ObservableObject {
     /// history budget, eventually pushed the live conversation out of the prompt
     /// altogether. Splitting it back into lines here is what makes the cap real.
     private func mergeHistorySummary(existing: String?, droppedTurns: [ConversationTurn]) -> String? {
+        let droppedTurns = droppedTurns.filter { $0.speaker != .ai }
         let (existingFacts, existingStatements, existingLines) = Self.splitSummary(existing)
 
         let facts = Self.capFacts(

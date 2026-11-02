@@ -55,6 +55,8 @@ public sealed record LiveTurnDecisionContext(
     string UserName = "",
     string LastAnswered = "")
 {
+    public string SupportingContext { get; init; } = "";
+    public bool HasPendingRequest { get; init; }
     /// <summary>"other", "user", or "assistant" (the suggestion shown on screen).</summary>
     public sealed record Turn(
         [property: JsonPropertyName("speaker")] string Speaker,
@@ -168,6 +170,7 @@ public static class LiveTurnRoutingPolicy
     {
         string trimmed = (text ?? string.Empty).Trim();
         if (trimmed.Length == 0) return Local(LiveTurnRoute.Ignore, analysis.Category);
+        if (phase == LiveTurnPhase.Final && context?.HasPendingRequest == true) return null;
 
         switch (analysis.Intent)
         {
@@ -184,11 +187,7 @@ public static class LiveTurnRoutingPolicy
                 // A question put to someone else by name, or a restatement of the
                 // one just answered, is the decision model's call: it is told the
                 // user's name and the last answered request.
-                if (NeedsAddressingReview(trimmed, context ?? LiveTurnDecisionContext.Empty)) return null;
-                if (phase == LiveTurnPhase.Final || EndsWithQuestionMark(trimmed))
-                    return Local(LiveTurnRoute.Answer, analysis.Category);
-                // A question-shaped partial can be cut off in the middle of speech.
-                return null;
+                return QuestionDecision(trimmed, phase, analysis, context);
 
             case UtteranceIntent.Statement:
                 if (phase == LiveTurnPhase.Partial) return Local(LiveTurnRoute.Ignore, analysis.Category);
@@ -202,6 +201,15 @@ public static class LiveTurnRoutingPolicy
             default:
                 return null;
         }
+    }
+
+    private static LiveTurnDecision? QuestionDecision(string text, LiveTurnPhase phase,
+        TurnIntentAnalysis analysis, LiveTurnDecisionContext? context)
+    {
+        if (NeedsAddressingReview(text, context ?? LiveTurnDecisionContext.Empty)) return null;
+        if (phase == LiveTurnPhase.Final || EndsWithQuestionMark(text))
+            return Local(LiveTurnRoute.Answer, analysis.Category);
+        return null;
     }
 
     /// <summary>Shared core <c>turn_addressing.rs</c>; mirrors macOS needsAddressingReview.</summary>
@@ -320,6 +328,7 @@ public static class LiveTurnRoutingPolicy
 /// </summary>
 public sealed class LiveTurnDecisionClient
 {
+    private static string? OptionalText(string value) => string.IsNullOrEmpty(value) ? null : value;
     public static readonly LiveTurnDecisionClient Shared = new();
 
     private static readonly JsonSerializerOptions OmitNulls = new()
@@ -379,8 +388,9 @@ public sealed class LiveTurnDecisionClient
             recent_turns = context.RecentTurns,
             meeting_type = context.MeetingType,
             // Omitted when empty: the server validates what is sent.
-            user_name = context.UserName.Length > 0 ? context.UserName : null,
-            last_answered = context.LastAnswered.Length > 0 ? context.LastAnswered : null,
+            user_name = OptionalText(context.UserName),
+            last_answered = OptionalText(context.LastAnswered),
+            supporting_context = OptionalText(context.SupportingContext),
         }, OmitNulls);
         request.Content = new StringContent(body, Encoding.UTF8, "application/json");
 

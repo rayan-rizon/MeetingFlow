@@ -98,6 +98,10 @@ public final class ResponseManager: ObservableObject {
     /// is actually waiting on. Terminal paths now go through
     /// `isActiveGeneration(_:)` and stale ones are dropped silently.
     private var activeGenerationId: UUID?
+    private var answerEvidence: (turn: ConversationTurn, snapshot: MeetingFlowCore.ConversationSnapshot)?
+    private var pendingRoutes: [String: UInt64] = [:]
+    private var speakerActivityRevision: UInt64 = 0
+    private var lastAutomaticFingerprint: String?
 
     /// Quality retries already spent on `activeGenerationId`. See
     /// `qualityRetry(request:flags:)` for why this is a single shared budget.
@@ -111,7 +115,8 @@ public final class ResponseManager: ObservableObject {
         environment: .init(
             decisionContext: { [weak self] in self?.decisionContext(before: nil) ?? .empty },
             systemInstruction: { [weak self] in self?.context.buildSystemInstruction() ?? "" },
-            prompt: { [weak self] turn in self?.context.buildPrompt(for: turn) ?? turn.text }
+            prompt: { [weak self] turn in self?.context.buildPrompt(for: turn) ?? turn.text },
+            evidenceKey: { [weak self] text in self?.context.evidenceKey(excludingQuestion: text) ?? "" }
         )
     )
     private var clearStreamingTask: Task<Void, Never>?
@@ -181,6 +186,7 @@ public final class ResponseManager: ObservableObject {
                 // A fragment that continues the previous turn is answered as
                 // the whole utterance, replacing the answer to its first half.
                 let stored = self.context.addTurn(turn)
+                if !self.answerEvidenceIsCurrent { self.invalidateAnswerForNewSpeech() }
                 // A repeat of the speaker's last line was dropped: its answer
                 // is already on screen.
                 guard self.context.history.contains(where: { $0.id == stored.id }) else { return }
@@ -227,6 +233,10 @@ public final class ResponseManager: ObservableObject {
     }
 
     private func handlePartialTranscription(_ text: String) {
+        if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { speakerActivityRevision &+= 1 }
+        if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, isGenerating {
+            invalidateAnswerForNewSpeech()
+        }
         // The other person is talking again: a pause has not happened yet.
         if pauseAnswerTask != nil, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             pauseAnswerTask?.cancel()
@@ -322,6 +332,7 @@ public final class ResponseManager: ObservableObject {
         let profile = ProfileManager.shared.activeProfile
         let policy = Self.responsePolicy(for: lastTurn, profile: profile)
         latestInterviewerTurn = lastTurn
+        answerEvidence = (lastTurn, context.answerSnapshot(for: lastTurn))
         carousel.reset()
         if let latestPrimaryResponse {
             currentResponse = latestPrimaryResponse
@@ -442,12 +453,18 @@ public final class ResponseManager: ObservableObject {
 
     /// The conversation a routed turn replies to, for the decision model.
     private func decisionContext(before turnID: UUID?, history: [ConversationTurn]? = nil) -> LiveTurnDecisionContext {
-        LiveTurnDecisionContext.from(
+        var result = LiveTurnDecisionContext.from(
             history: history ?? context.history,
             before: turnID,
             meetingType: ProfileManager.shared.activeProfile.meetingType,
             userName: STTVocabulary.userFullName
         )
+        if history == nil {
+            let evidence = context.routingEvidence(before: turnID)
+            result.supportingContext = evidence.text
+            result.hasPendingRequest = evidence.hasPendingRequest
+        }
+        return result
     }
 
     /// Decide whether a committed interviewer turn gets an answer, a brief
@@ -499,19 +516,7 @@ public final class ResponseManager: ObservableObject {
         return (decision, analysis)
     }
 
-    nonisolated static func admittedAnswerTurn(_ turn: ConversationTurn, explicitlyRequested: Bool) -> ConversationTurn? {
-        guard turn.speaker != .ai, turn.isUsable else { return nil }
-        guard explicitlyRequested || (turn.speaker == .interviewer && turn.transcriptSource != .microphoneOnly) else { return nil }
-        guard explicitlyRequested else { return turn }
-        // This is a request copy. Never relabel the captured evidence in history.
-        var request = ConversationTurn(id: turn.id, speaker: .interviewer, text: turn.text,
-            timestamp: turn.timestamp, confidence: turn.confidence, detectedLanguage: turn.detectedLanguage,
-            questionCategory: turn.questionCategory, utteranceIntent: .question,
-            transcriptSource: turn.transcriptSource, speakerIdentityID: turn.speakerIdentityID, speakerName: turn.speakerName)
-        request.voiceNumber = turn.voiceNumber
-        request.speakerNameAppliesToVoice = turn.speakerNameAppliesToVoice
-        return request
-    }
+
 
     /// "Answer after a pause": seconds of quiet before a skipped turn is answered.
     static var answerPauseSeconds: Double {
@@ -584,6 +589,7 @@ public final class ResponseManager: ObservableObject {
 
         activeGenerationId = responseId
         latestInterviewerTurn = turn
+        answerEvidence = (turn, context.answerSnapshot(for: turn))
         lastFailedTurn = nil
         canRetryLastResponse = false
         lastErrorMessage = nil
@@ -656,9 +662,7 @@ public final class ResponseManager: ObservableObject {
     /// ("Sure, let me think…"), or there was no question at all, and the
     /// answer to yourself failed the answer checks and vanished with
     /// "No answer was generated".
-    nonisolated static func latestTurnToAnswer(in history: [ConversationTurn]) -> ConversationTurn? {
-        history.last(where: { $0.speaker == .interviewer })
-    }
+
 
     public var canAnswerLatestSpeech: Bool {
         guard let turn = Self.latestTurnToAnswer(in: context.history) else { return false }
@@ -716,15 +720,18 @@ public final class ResponseManager: ObservableObject {
 
         // Only respond to usable interviewer turns.
         guard let turn = Self.admittedAnswerTurn(turn, explicitlyRequested: explicitlyRequested) else { return }
+        guard let snapshot = beginRouting(turn, requested: requested) else { return }
+        defer { pendingRoutes.removeValue(forKey: snapshot.fingerprint) }
 
         // Final speech supersedes any still-running partial classification, but
         // an already-generated speculative answer remains eligible for reuse.
         speculation.stopEligibilityCheck()
 
         guard let (decision, analysis) = await routeDecision(for: turn, explicitlyRequested: explicitlyRequested) else { return }
+        guard routeIsCurrent(turn, snapshot: snapshot) else { return }
 
         AppLogger.ai.info("Turn routed \(String(describing: decision.route), privacy: .public) by=\(decision.model, privacy: .public) conf=\(decision.confidence, privacy: .public) intent=\(String(describing: analysis.intent), privacy: .public) words=\(SpokenWordCount.count(turn.text), privacy: .public)")
-        guard decision.route == .answer || decision.route == .brief else {
+        guard decision.route.producesReply else {
             skipAnswer(for: turn, decision: decision, mode: mode, words: words)
             return
         }
@@ -735,6 +742,8 @@ public final class ResponseManager: ObservableObject {
            await continuationHold.hold(turn, committedAt: committedAt) {
             return
         }
+        guard routeIsCurrent(turn, snapshot: snapshot) else { return }
+        if !requested { lastAutomaticFingerprint = snapshot.fingerprint }
         startGeneration(for: LiveTurnRoutingPolicy.routedTurn(turn, decision: decision))
     }
 
@@ -744,6 +753,20 @@ public final class ResponseManager: ObservableObject {
         if requested || ReplyModePolicy.answersAutomatically(mode) { return true }
         skippedReplyNotice = nil
         return false
+    }
+
+    private func beginRouting(_ turn: ConversationTurn, requested: Bool) -> MeetingFlowCore.ConversationSnapshot? {
+        let snapshot = context.answerSnapshot(for: turn)
+        if !requested && Self.isSupersededTurn(turn, in: context.history) { return nil }
+        if !requested && snapshot.fingerprint == lastAutomaticFingerprint { return nil }
+        guard pendingRoutes[snapshot.fingerprint] == nil else { return nil }
+        pendingRoutes[snapshot.fingerprint] = speakerActivityRevision
+        return snapshot
+    }
+
+    private func routeIsCurrent(_ turn: ConversationTurn, snapshot: MeetingFlowCore.ConversationSnapshot) -> Bool {
+        !Task.isCancelled && pendingRoutes[snapshot.fingerprint] == speakerActivityRevision
+            && context.isCurrent(snapshot, for: turn)
     }
 
     /// Whether this turn is answered, and what it is. `nil` when it should not be answered now:
@@ -802,6 +825,7 @@ public final class ResponseManager: ObservableObject {
         clearStreamingTask = nil
         // Do NOT discard the speculation here! Let consume(for:policy:) check it.
         latestInterviewerTurn = routedTurn
+        answerEvidence = (routedTurn, context.answerSnapshot(for: routedTurn))
         lastFailedTurn = nil
         canRetryLastResponse = false
         lastErrorMessage = nil
@@ -823,6 +847,7 @@ public final class ResponseManager: ObservableObject {
     }
 
     private func performGeneration(for turn: ConversationTurn, responseId: UUID) async {
+        defer { settleAnswerEvidence(responseId) }
         let start = Date()
         let profile = ProfileManager.shared.activeProfile
         let policy = Self.responsePolicy(for: turn, profile: profile)
@@ -918,15 +943,7 @@ public final class ResponseManager: ObservableObject {
 
     /// A cached answer carries no conversation, screen or attached document, so
     /// it is reused only for a question that depends on none of them.
-    nonisolated static func isReusableAnswer(
-        question: String,
-        language: String,
-        hasSharedScreen: Bool,
-        hasReferenceDocuments: Bool
-    ) -> Bool {
-        !hasSharedScreen && !hasReferenceDocuments
-            && MeetingFlowCore.isSelfContainedQuestion(text: question, language: language)
-    }
+
 
     private func deliverCachedResponseIfAvailable(
         for turn: ConversationTurn,
@@ -936,12 +953,7 @@ public final class ResponseManager: ObservableObject {
         policy: AdaptiveResponsePolicy
     ) async -> Bool {
         guard canReuseCachedAnswer(for: turn) else { return false }
-        guard let cached = await cache.get(
-            question: turn.text,
-            profile: profile,
-            category: turn.questionCategory,
-            policy: policy
-        ) else {
+        guard let cached = await cache.get(key: answerCacheKey(for: turn, profile: profile, policy: policy)) else {
             return false
         }
 
@@ -1019,6 +1031,8 @@ public final class ResponseManager: ObservableObject {
     ) async {
         let systemInstruction = context.buildSystemInstruction()
         await context.awaitReferenceVector(for: turn)
+        guard isActiveGeneration(responseId) else { return }
+        answerEvidence = (turn, context.answerSnapshot(for: turn))
         let prompt = context.buildPrompt(for: turn)
         let temperature = Self.temperatureForMeetingType(profile.meetingType)
 
@@ -1100,6 +1114,8 @@ public final class ResponseManager: ObservableObject {
         // stream quietly. Without this check that read as a provider cut-off
         // and paid for a recovery request nobody would see.
         try Task.checkCancellation()
+
+        guard isActiveGeneration(responseId) else { throw CancellationError() }
 
         guard let streamState = try await recoverStreamStateOrFallback(consumedState, request: request) else {
             return false
@@ -1183,10 +1199,10 @@ public final class ResponseManager: ObservableObject {
             turn: request.turn,
             policy: request.policy,
             model: request.model,
-            isGenerating: { [weak self] in self?.isGenerating == true },
+            isGenerating: { [weak self] in self?.isGenerating == true && self?.answerEvidenceIsCurrent == true },
             currentStreamingText: { [weak self] in self?.streamingText ?? "" },
             setStreamingText: { [weak self] text in
-                guard let self else { return }
+                guard let self, self.answerEvidenceIsCurrent else { return }
                 if self.streamingText.isEmpty, !text.isEmpty, let committed = self.lastTurnCommittedAt {
                     let ms = Int(Date().timeIntervalSince(committed) * 1000)
                     AppLogger.ai.info("⏱ first words visible \(ms, privacy: .public)ms after turn commit")
@@ -1290,14 +1306,11 @@ public final class ResponseManager: ObservableObject {
 
         if shouldCache(confidence: processed.confidence, timedOut: streamState.streamTimedOut, turn: request.turn) {
             await cache.set(
-                question: request.turn.text,
-                profile: request.profile,
-                category: request.turn.questionCategory,
-                policy: request.policy,
+                key: answerCacheKey(for: request.turn, profile: request.profile, policy: request.policy),
                 answer: normalizedResponseText,
                 model: request.model,
                 confidence: processed.confidence,
-                storedCategory: request.turn.questionCategory
+                category: request.turn.questionCategory
             )
         }
 
@@ -1513,11 +1526,7 @@ public final class ResponseManager: ObservableObject {
     }
 
     /// The failure says the device could not reach the service, rather than the service refusing.
-    nonisolated static func lostConnection(because error: AppError) -> Bool {
-        if error.requiresOfflineFallback { return true }
-        if case .planUpgradeRequired(let message) = error { return message == SubscriptionService.accountUnreachableMessage }
-        return false
-    }
+
 
     /// Streaming has already tried the selected model and its streaming backup.
     /// A proxy/provider stream failure can still leave the ordinary generation
@@ -1631,7 +1640,34 @@ public final class ResponseManager: ObservableObject {
     /// that starts a generation claims the id, which is what makes the previous
     /// one stale.
     private func isActiveGeneration(_ responseId: UUID) -> Bool {
-        activeGenerationId == responseId
+        activeGenerationId == responseId && answerEvidenceIsCurrent
+    }
+
+    private var answerEvidenceIsCurrent: Bool {
+        guard let evidence = answerEvidence else { return true }
+        return context.isCurrent(evidence.snapshot, for: evidence.turn)
+    }
+
+    private func answerCacheKey(for turn: ConversationTurn, profile: UserProfile, policy: AdaptiveResponsePolicy) -> String {
+        let snapshot = answerEvidence?.snapshot ?? context.answerSnapshot(for: turn)
+        let question = turn.text + "\ncontext:" + snapshot.contextKey
+        return ResponseCache.scopedKey(for: question, profile: profile, category: turn.questionCategory, policy: policy)
+    }
+
+    private func invalidateAnswerForNewSpeech() {
+        generationTask?.cancel()
+        activeGenerationId = nil
+        answerEvidence = nil
+        isGenerating = false
+        streamingText = ""
+        streamingQuestionText = nil
+        lastAutomaticFingerprint = nil
+    }
+
+    private func settleAnswerEvidence(_ responseId: UUID) {
+        guard activeGenerationId == responseId else { return }
+        guard !answerEvidenceIsCurrent else { return }
+        invalidateAnswerForNewSpeech()
     }
 
     private func presentGenerationFailure(for turn: ConversationTurn, message: String) {
@@ -1729,6 +1765,7 @@ public final class ResponseManager: ObservableObject {
         }
         guard let response = await validatedResponseForDelivery(response, turn: turn,
             allowsBriefAnswer: allowsBriefAnswer, focusedTask: focusedTask) else { return false }
+        guard isActiveGeneration(response.id) else { return false }
         #if DEBUG
         AppLogger.ai.info("DEBUG answer for [\(response.questionText ?? "", privacy: .public)] => \(response.text, privacy: .public)")
         #endif
@@ -1773,6 +1810,7 @@ public final class ResponseManager: ObservableObject {
             utteranceIntent: turn.utteranceIntent
         )
         context.addTurn(aiTurn)
+        if !focusedTask { context.completeRequest(turn) }
 
         if !focusedTask { scheduleUsageRefresh() }
 
@@ -1924,12 +1962,7 @@ public final class ResponseManager: ObservableObject {
         }
     }
 
-    nonisolated static func steeringInstruction(for note: String) -> String {
-        """
-        The user typed this note (their own words, not something said in the meeting): "\(note)"
-        Rewrite your previous response so it follows the note, keeping it natural to say aloud. If the note is a new question rather than an instruction, answer that question instead. Use only facts from the profile, the meeting context, the previous response or the note itself.
-        """
-    }
+
 
     private func runFocusedTask(
         instruction: String,
@@ -1953,6 +1986,7 @@ public final class ResponseManager: ObservableObject {
         activeGenerationId = responseId
         qualityRetriesUsed = 0
         let profile = ProfileManager.shared.activeProfile
+        answerEvidence = nil
         let policy = Self.responsePolicy(for: lastTurn, profile: profile)
         let task = FocusedTask(
             responseId: responseId,
@@ -2051,15 +2085,7 @@ public final class ResponseManager: ObservableObject {
 
     // MARK: - Alternative Generation (P2: Carousel)
 
-    public nonisolated static func shouldAutoGenerateAlternatives(for category: QuestionCategory) -> Bool {
-        guard AppConfig.autoGenerateAlternativesByDefault else { return false }
-        switch category {
-        case .behavioral, .technical, .caseStudy, .systemDesign:
-            return true
-        default:
-            return false
-        }
-    }
+
 
     public var canLoadAlternativesOnDemand: Bool {
         guard isOnline,
@@ -2320,6 +2346,9 @@ public final class ResponseManager: ObservableObject {
         // cannot append its response to this freshly-cleared session.
         activeGenerationId = nil
         generationTask?.cancel()
+        answerEvidence = nil
+        pendingRoutes.removeAll()
+        lastAutomaticFingerprint = nil
         speculation.discard()
         clearStreamingTask?.cancel()
         clearStreamingTask = nil
@@ -2360,15 +2389,7 @@ public final class ResponseManager: ObservableObject {
     /// of a turn that was since continued ("What's your name?" answered, then
     /// "And where are you from?" joined it). Kept, it stood beside the full
     /// answer as a second response in the pager and the earlier-answers list.
-    nonisolated static func supersededAnswer(
-        lastDelivered: (turnID: UUID, turnText: String, responseID: UUID)?,
-        turnID: UUID,
-        turnText: String
-    ) -> UUID? {
-        guard let lastDelivered, lastDelivered.turnID == turnID,
-              lastDelivered.turnText != turnText else { return nil }
-        return lastDelivered.responseID
-    }
+
 
     private func appendResponseToHistory(_ response: AIResponse) {
         responseHistory.append(response)

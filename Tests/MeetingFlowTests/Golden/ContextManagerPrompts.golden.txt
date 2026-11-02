@@ -1188,6 +1188,12 @@ This turn is a **Standard reply** for a live spoken conversation.
 - For substantive questions, answer fully instead of returning a fragment or placeholder.
 - Stay focused on helping the user reply to the actual speech in this meeting.
 
+=== Earlier Human Evidence (same conversation; preserve attribution and corrections) ===
+Interviewer: Interview question number 1 about distributed systems and reliability.
+You: Answer number 1: I approached it by measuring, isolating the bottleneck, and validating the fix under load.
+Interviewer: Interview question number 2 about distributed systems and reliability.
+You: Answer number 2: I approached it by measuring, isolating the bottleneck, and validating the fix under load.
+
 === Earlier Conversation Summary ===
 Earlier topics: technical.
 Q: Interview question number 1 about distributed systems and reliability.
@@ -1315,6 +1321,50 @@ This turn is a **Short reply** for a live spoken conversation.
 - Keep truly small talk, acknowledgements, and scheduling replies brief.
 - For substantive questions, answer fully instead of returning a fragment or placeholder.
 - Stay focused on helping the user reply to the actual speech in this meeting.
+
+=== Earlier Human Evidence (same conversation; preserve attribution and corrections) ===
+Interviewer: Before anything else: the Vantage contract is worth $2.4 million and it renews on November 30.
+You: Noted — Priya owns that renewal and the SOC2 evidence is due before it.
+Interviewer: Agenda item 1: a routine update with nothing worth recalling later.
+You: Understood on item 1; I will follow up after this call.
+Interviewer: Agenda item 2: a routine update with nothing worth recalling later.
+You: Understood on item 2; I will follow up after this call.
+Interviewer: Agenda item 3: a routine update with nothing worth recalling later.
+You: Understood on item 3; I will follow up after this call.
+Interviewer: Agenda item 4: a routine update with nothing worth recalling later.
+You: Understood on item 4; I will follow up after this call.
+Interviewer: Agenda item 5: a routine update with nothing worth recalling later.
+You: Understood on item 5; I will follow up after this call.
+Interviewer: Agenda item 6: a routine update with nothing worth recalling later.
+You: Understood on item 6; I will follow up after this call.
+Interviewer: Agenda item 7: a routine update with nothing worth recalling later.
+You: Understood on item 7; I will follow up after this call.
+Interviewer: Agenda item 8: a routine update with nothing worth recalling later.
+You: Understood on item 8; I will follow up after this call.
+Interviewer: Agenda item 9: a routine update with nothing worth recalling later.
+You: Understood on item 9; I will follow up after this call.
+Interviewer: Agenda item 10: a routine update with nothing worth recalling later.
+You: Understood on item 10; I will follow up after this call.
+Interviewer: Agenda item 11: a routine update with nothing worth recalling later.
+You: Understood on item 11; I will follow up after this call.
+Interviewer: Agenda item 12: a routine update with nothing worth recalling later.
+You: Understood on item 12; I will follow up after this call.
+Interviewer: Agenda item 13: a routine update with nothing worth recalling later.
+You: Understood on item 13; I will follow up after this call.
+Interviewer: Agenda item 14: a routine update with nothing worth recalling later.
+You: Understood on item 14; I will follow up after this call.
+Interviewer: Agenda item 15: a routine update with nothing worth recalling later.
+You: Understood on item 15; I will follow up after this call.
+Interviewer: Agenda item 16: a routine update with nothing worth recalling later.
+You: Understood on item 16; I will follow up after this call.
+Interviewer: Agenda item 17: a routine update with nothing worth recalling later.
+You: Understood on item 17; I will follow up after this call.
+Interviewer: Agenda item 18: a routine update with nothing worth recalling later.
+You: Understood on item 18; I will follow up after this call.
+Interviewer: Agenda item 19: a routine update with nothing worth recalling later.
+You: Understood on item 19; I will follow up after this call.
+Interviewer: Agenda item 20: a routine update with nothing worth recalling later.
+You: Understood on item 20; I will follow up after this call.
 
 === Earlier Conversation Summary ===
 Key facts mentioned earlier: Vantage, $2.4 million, November 30, Priya, SOC2

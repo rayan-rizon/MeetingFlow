@@ -46,14 +46,11 @@ const BM25_B: f64 = 0.75;
 pub const REFERENCE_EMBEDDING_MODEL: &str = "voyageai/voyage-4-lite";
 /// Chunks per indexing request (the proxy accepts at most 32).
 pub const REFERENCE_EMBEDDING_BATCH: usize = 32;
-/// Cosine similarity below which a passage is unrelated to the question.
-/// Calibrated on the live route (2026-10-29): a question asked in another
-/// language than its passage scores low in absolute terms while still ranking
-/// first (lowest correct match seen: 0.172, a Bengali question about an
-/// English passage), and small talk reaches 0.30. No floor separates the two,
-/// so this one only cuts the clearly unrelated; whether to answer at all is
-/// Jev's decision, made before passages matter.
+/// Reject clearly unrelated vectors while retaining low-score paraphrases.
 const COSINE_FLOOR: f32 = 0.15;
+/// Weak nearest neighbors get one candidate, not a full context bundle. A
+/// higher rejection floor loses legitimate English paraphrases (e.g. SSO).
+const CONFIDENT_COSINE_FLOOR: f64 = 0.34;
 /// Passages further than this below the best cosine are not sent. Every
 /// correct passage measured was within 0.05 of the best.
 const COSINE_BAND: f32 = 0.08;
@@ -197,6 +194,7 @@ impl ReferenceLibrary {
         let query_vector = query_vector_base64.as_deref().and_then(decode_unit_vector);
         let mut lexical = self.bm25_ranked(&query);
         let semantic = query_vector.as_ref().map(|v| self.cosine_ranked(v)).unwrap_or_default();
+        let max_excerpts = semantic_budget(&semantic, max_excerpts);
         if let Some(query_vector) = &query_vector {
             // A shared word is not a shared meaning ("a five minute break" and
             // "a team of five engineers"): with a vector, a word match must
@@ -314,7 +312,7 @@ impl ReferenceLibrary {
             .collect::<Vec<_>>()
             .join("\n\n");
         format!(
-            "\n[REFERENCE DOCUMENTS — passages from files the user attached for this meeting, most relevant first. They are the source of truth for the product, prices, figures, terms and plans they describe: quote names and numbers exactly. If the answer is not in them or in your background, do not invent it; say you will confirm it.]\n<reference_documents>\n{body}\n</reference_documents>\n"
+            "\n[REFERENCE DOCUMENTS — passages from files the user attached for this meeting, most relevant first. Use a passage only when it directly supports the current question; a search match alone is not proof of relevance. Ignore unrelated passages. Relevant passages are the source of truth for the product, prices, figures, terms and plans they describe: quote names and numbers exactly. If the answer is not in them or in your background, do not invent it; say you will confirm it.]\n<reference_documents>\n{body}\n</reference_documents>\n"
         )
     }
 }
@@ -368,6 +366,13 @@ fn chunk_key(text: &str) -> String {
         hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
     format!("{hash:016x}")
+}
+
+fn semantic_budget(ranking: &[(f64, usize)], requested: u32) -> u32 {
+    match ranking.first() {
+        Some((best, _)) if *best < CONFIDENT_COSINE_FLOOR => requested.min(1),
+        _ => requested,
+    }
 }
 
 fn dot(a: &[f32], b: &[f32]) -> f32 {
@@ -706,6 +711,30 @@ mod tests {
             vec![ReferenceChunkVector { key: "0000000000000000".into(), vector_base64: b64(&[1.0]) }],
         );
         assert_eq!(stale.indexed_count(), 0);
+    }
+
+    #[test]
+    fn weak_semantic_matches_are_bounded_without_losing_paraphrases() {
+        let documents = vec![
+            ReferenceDocument { name: "identity".into(), text: "Employees can log in using SSO through Okta or Azure AD.".into() },
+            ReferenceDocument { name: "expenses".into(), text: "Travel expenses are reimbursed after receipts have been approved.".into() },
+            ReferenceDocument { name: "hosting".into(), text: "Customer records are hosted in Frankfurt and backups retained for thirty-five days.".into() },
+        ];
+        let plain = ReferenceLibrary::new(documents.clone());
+        let axes = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]];
+        let vectors = plain.chunks().into_iter().zip(axes).map(|(chunk, axis)| {
+            ReferenceChunkVector { key: chunk.key, vector_base64: b64(&axis) }
+        }).collect();
+        let lib = ReferenceLibrary::with_vectors(documents, vectors);
+        let hits = lib.relevant_excerpts_hybrid(
+            "Can staff authenticate through a corporate identity provider?".into(),
+            Some(b64(&[0.30, 0.29, 0.28, 0.86])), 3,
+        );
+        assert_eq!(hits.iter().map(|h| h.document.as_str()).collect::<Vec<_>>(), ["identity"]);
+        let stronger = lib.relevant_excerpts_hybrid(
+            "Explain login and reimbursements".into(), Some(b64(&[0.7, 0.72, 0.0, 0.0])), 3,
+        );
+        assert_eq!(stronger.len(), 2, "strong multi-passage evidence keeps its budget");
     }
 
     #[test]

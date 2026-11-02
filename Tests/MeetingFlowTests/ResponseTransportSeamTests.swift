@@ -27,6 +27,7 @@ final class ScriptedAnswerTransport: AnswerTransport, @unchecked Sendable {
     private let imageReply: String
     private let streamError: Error?
     private let generateError: Error?
+    private let beforeStream: (@Sendable () async -> Void)?
 
     /// Each `stream` call plays the next script (the last one repeats); likewise `generate`.
     /// A `streamError` makes every stream fail and a `generateError` every completion; an
@@ -36,13 +37,15 @@ final class ScriptedAnswerTransport: AnswerTransport, @unchecked Sendable {
         generated: [String] = [],
         imageReply: String = "A diagram of two services behind a queue.",
         streamError: Error? = nil,
-        generateError: Error? = nil
+        generateError: Error? = nil,
+        beforeStream: (@Sendable () async -> Void)? = nil
     ) {
         streamScripts = streams
         generateScripts = generated
         self.imageReply = imageReply
         self.streamError = streamError
         self.generateError = generateError
+        self.beforeStream = beforeStream
     }
 
     var requests: [Request] { lock.withLock { recorded } }
@@ -71,6 +74,7 @@ final class ScriptedAnswerTransport: AnswerTransport, @unchecked Sendable {
             return streamScripts.count > 1 ? streamScripts.removeFirst() : (streamScripts.first ?? [])
         }
         let failure = streamError
+        await beforeStream?()
         return AsyncThrowingStream { continuation in
             for event in events { continuation.yield(event) }
             continuation.finish(throwing: failure)
@@ -217,6 +221,45 @@ final class ResponseTransportSeamTests: XCTestCase {
         let request = try XCTUnwrap(transport.requests.first)
         XCTAssertTrue(request.prompt.contains(question), "the model must be asked the question that was heard")
         XCTAssertFalse((request.systemInstruction ?? "").isEmpty, "the system instruction comes from the shared core")
+    }
+
+    func testNewSpeakerConstraintWhileStreamingWithholdsTheOldAnswerWithoutPaidRecovery() async {
+        let transport = ScriptedAnswerTransport(streams: [
+            [.token(Self.cacheAnswer.joined()), .completed(cleanly: true, usage: nil, ttftMs: 120)],
+        ], beforeStream: {
+            await MainActor.run {
+                _ = ConversationContextManager.shared.addTurn(ConversationTurn(speaker: .interviewer,
+                    text: "The deployment must work without any external connection.",
+                    timestamp: Date().addingTimeInterval(1), confidence: 1))
+            }
+        })
+        let manager = ResponseManager(transport: transport)
+        await ask(manager, "How would you invalidate a distributed cache across regions?")
+        let deadline = Date().addingTimeInterval(3)
+        while transport.count(.stream) == 0, Date() < deadline { await Task.yield() }
+        try? await Task.sleep(for: .milliseconds(100))
+        XCTAssertNil(manager.currentResponse)
+        XCTAssertFalse(manager.isGenerating)
+        XCTAssertTrue(manager.streamingText.isEmpty)
+        XCTAssertEqual(transport.count(.stream), 1)
+        XCTAssertEqual(transport.interactiveGenerations, 0)
+    }
+
+    func testCandidateSpeakingWhileStreamingKeepsTheAnswer() async throws {
+        let transport = ScriptedAnswerTransport(streams: [
+            [.token(Self.cacheAnswer.joined()), .completed(cleanly: true, usage: nil, ttftMs: 120)],
+        ], beforeStream: {
+            await MainActor.run {
+                _ = ConversationContextManager.shared.addTurn(ConversationTurn(speaker: .candidate,
+                    text: "I would begin by considering invalidation events.",
+                    timestamp: Date().addingTimeInterval(1), confidence: 1))
+            }
+        })
+        let manager = ResponseManager(transport: transport)
+        await ask(manager, "How would you invalidate a distributed cache across regions?")
+        await settle(manager)
+        XCTAssertNotNil(manager.currentResponse)
+        XCTAssertEqual(transport.count(.stream), 1)
     }
 
     func testACutOffStreamIsRecoveredWithOneOrdinaryRequest() async throws {

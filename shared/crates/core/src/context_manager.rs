@@ -13,7 +13,6 @@ mod context_meeting;
 mod context_system;
 mod context_user_prompt;
 
-
 // ─────────────────────────────────────────────
 // MARK: - Prompt Meeting Type
 // ─────────────────────────────────────────────
@@ -104,6 +103,7 @@ struct ContextState {
     history: Vec<ConversationTurn>,
     detected_language: String,
     historical_summary: Option<String>,
+    evidence: crate::conversation_evidence::ConversationEvidence,
 }
 
 #[uniffi::export]
@@ -116,6 +116,7 @@ impl ContextManager {
                 history: Vec::new(),
                 detected_language: "en".to_string(),
                 historical_summary: None,
+                evidence: Default::default(),
             }),
             max_turns: AppConfig::MAX_HISTORY_TURNS,
         }
@@ -125,16 +126,24 @@ impl ContextManager {
     pub fn add_turn(&self, turn: ConversationTurn) {
         let mut state = self.lock();
 
-        match resolve_incoming_turn(&state.history, &turn) {
-            TurnIngestDecision::Append => state.history.push(turn.clone()),
-            TurnIngestDecision::Replace(index, replacement) => state.history[index] = replacement,
+        let stored = match resolve_incoming_turn(&state.history, &turn) {
+            TurnIngestDecision::Append => {
+                state.history.push(turn.clone());
+                turn.clone()
+            }
+            TurnIngestDecision::Replace(index, replacement) => {
+                let replaced_id = state.history[index].id.clone();
+                state.evidence.remove(&replaced_id);
+                state.history[index] = replacement.clone();
+                replacement
+            }
             TurnIngestDecision::Drop => return,
-        }
+        };
 
         if turn.confidence > 0.7 {
             state.detected_language = turn.detected_language.clone();
         }
-
+        state.evidence.observe(&stored);
         self.prune_history_if_needed(&mut state);
     }
 
@@ -143,6 +152,40 @@ impl ContextManager {
         let mut state = self.lock();
         state.history.clear();
         state.historical_summary = None;
+        state.evidence.clear();
+    }
+
+    /// Record admitted human evidence before the platform prunes display history.
+    pub fn observe_turn(&self, turn: ConversationTurn) {
+        self.lock().evidence.observe(&turn);
+    }
+
+    pub fn remove_evidence(&self, id: String) {
+        self.lock().evidence.remove(&id);
+    }
+
+    pub fn conversation_snapshot(
+        &self,
+        turn: ConversationTurn,
+        budget: u32,
+    ) -> crate::conversation_evidence::ConversationSnapshot {
+        self.lock().evidence.snapshot(&turn, budget.min(8_000))
+    }
+
+    pub fn snapshot_is_current(
+        &self,
+        turn: ConversationTurn,
+        snapshot: crate::conversation_evidence::ConversationSnapshot,
+    ) -> bool {
+        self.lock().evidence.is_current(&turn, &snapshot)
+    }
+
+    pub fn evidence_key(&self, excluding_id: String) -> String {
+        self.lock().evidence.context_key(&excluding_id)
+    }
+
+    pub fn complete_request(&self, turn: ConversationTurn) {
+        self.lock().evidence.complete(&turn);
     }
 
     /// Build the system instruction for Gemini's `system_instruction` field.
@@ -158,7 +201,14 @@ impl ContextManager {
         pinned_turns: Vec<ConversationTurn>,
         screen_context: String,
     ) -> String {
-        self.build_prompt_for_turn_with_references(turn, profile, pinned_turns, screen_context, None, None)
+        self.build_prompt_for_turn_with_references(
+            turn,
+            profile,
+            pinned_turns,
+            screen_context,
+            None,
+            None,
+        )
     }
 
     /// The text this turn searches the reference documents with — what the
@@ -182,7 +232,10 @@ impl ContextManager {
         reference_query_vector: Option<String>,
     ) -> String {
         let policy = crate::adaptive_response_policy::resolve_adaptive_policy(
-            turn.clone(), profile.clone(), "en".to_string());
+            turn.clone(),
+            profile.clone(),
+            "en".to_string(),
+        );
         let mut state = self.lock();
         context_user_prompt::build_user_prompt(context_user_prompt::UserPromptRequest {
             state: &mut state,
@@ -200,7 +253,15 @@ impl ContextManager {
     /// deduped + pruned history and its computed summary. No dedup/prune/
     /// summarize is re-run here — the platform stays the source of truth for
     /// history management, so prompt output exactly matches the platform inputs.
-    pub fn set_history_snapshot(&self, mut history: Vec<ConversationTurn>, summary: Option<String>) {
+    pub fn set_history_snapshot(
+        &self,
+        mut history: Vec<ConversationTurn>,
+        summary: Option<String>,
+    ) {
+        let mut state = self.lock();
+        for turn in &history {
+            state.evidence.observe(turn);
+        }
         // The platform normally supplies an already-pruned history, but this
         // public FFI boundary must enforce the same hard cap as `add_turn`.
         // Keep the newest turns because they carry the active conversation.
@@ -208,7 +269,6 @@ impl ContextManager {
             let start = history.len() - self.max_turns;
             history.drain(..start);
         }
-        let mut state = self.lock();
         state.history = history;
         state.historical_summary = summary;
     }
@@ -248,7 +308,8 @@ impl ContextManager {
     fn prune_history_if_needed(&self, state: &mut ContextState) {
         if state.history.len() > self.max_turns {
             let dropped_count = state.history.len() - self.max_turns;
-            let dropped_turns: Vec<ConversationTurn> = state.history.drain(..dropped_count).collect();
+            let dropped_turns: Vec<ConversationTurn> =
+                state.history.drain(..dropped_count).collect();
             state.historical_summary = context_history::merge_history_summary(
                 state.historical_summary.clone(),
                 &dropped_turns,

@@ -24,6 +24,7 @@ pub mod circuit_breaker;
 pub mod code_analysis;
 pub mod config;
 pub mod context_manager;
+pub mod conversation_evidence;
 pub mod dead_letter_queue;
 pub mod event_bus;
 pub mod follow_up_context;
@@ -96,3 +97,6 @@ uniffi::setup_scaffolding!();
 
 #[cfg(test)]
 mod live_interview_guidance_tests;
+
+#[cfg(test)]
+mod conversation_evidence_tests;

@@ -277,6 +277,10 @@ internal sealed partial class WindowsResponseManager : IDisposable
     private CancellationTokenSource? _speculativeCts;
     private CancellationTokenSource? _silenceSuggestionsCts;
     private string? _speculativePartialText;
+    private string? _speculativeEvidenceKey;
+    private (ConversationTurn Turn, uniffi.meeting_flow_core.ConversationSnapshot Snapshot)? _answerEvidence;
+    private Guid _evidenceResponseId;
+    private string? _lastAutomaticFingerprint;
     private ProxyGenerationResult? _speculativeResult;
     private PrimaryGenerationRequest? _lastFailedRequest;
     // The line the answer on screen was generated for. Answer now will not answer it a second time
@@ -445,6 +449,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
         // A repeat of the speaker's last line was dropped: its answer is already on screen.
         if (!ConversationContextManager.Shared.History.Any(t => t.Id == stored.Id)) return;
         bool continued = stored.Id != turnId;
+        InvalidateAnswerForChangedEvidence();
         string text = continued ? stored.Text : evt.Text;
         if (continued)
         {
@@ -515,17 +520,12 @@ internal sealed partial class WindowsResponseManager : IDisposable
 
         // macOS decideRoute: acknowledgements, filler, narration and unfinished
         // fragments neither start an answer nor clear the one already on screen.
-        RoutedTurn? routed = await DecideRouteAsync(text);
-        if (routed is not { } route) return;
+        var routed = await DecideCurrentRouteAsync(stored, text);
+        if (routed is not { } currentRoute) return;
+        var route = currentRoute.Route;
         // The turn was continued while the router ran. Its call for the longer
         // text decides; this verdict on half a sentence must not replace that
         // answer or skip it.
-        if (ConversationContextManager.Shared.History.FirstOrDefault(t => t.Id == stored.Id) is { } current
-            && current.Text != text)
-        {
-            AppLogger.AI.Info("Turn route dropped: turn continued while routing");
-            return;
-        }
 
         AppLogger.AI.Info(
             $"Turn routed {route.Decision.Route} by={route.Decision.Model} conf={route.Decision.Confidence:F2} intent={route.Analysis.Intent}");
@@ -543,6 +543,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
 
         if (evt.Source == TranscriptSource.SystemAudio && await HoldWhileSpeakerContinuesAsync(stored.Id, text, committedAt))
             return;
+        if (!TryClaimAutomaticAnswer(stored, currentRoute)) return;
 
         TurnAnalysis routedAnalysis = AnalysisForRoute(route, category);
         await GenerateResponseAsync(
@@ -877,6 +878,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
     private async Task GenerateResponseAsync(string question, string category, string detectedLanguage, TurnAnalysis analysis, Guid? turnId = null)
     {
         var generation = BeginPrimaryGeneration();
+        CaptureAnswerEvidence(generation.ResponseId, question, turnId);
         if (turnId is { } answering) lock (_generationTurns) _generationTurns[generation.ResponseId] = (answering, question);
         var request = new PrimaryGenerationRequest(question, category, detectedLanguage, analysis);
         EventBus.Shared.PublishResponseStarted(generation.ResponseId);
@@ -982,6 +984,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
 
             await ConversationContextManager.Shared.AwaitReferenceVectorAsync(ReferenceTurn(setup.Context.Question));
             liveGeneration = BuildLiveGenerationPlan(setup.Context);
+            setup = setup with { Context = setup.Context with { CacheScope = CacheScopeForEvidence(setup.Context) } };
             if (await TryPublishSpeculativeResponseAsync(setup.Context, liveGeneration.Policy))
             {
                 return;
@@ -1004,7 +1007,8 @@ internal sealed partial class WindowsResponseManager : IDisposable
     {
         var stopwatch = Stopwatch.StartNew();
         var profile = ProfileManager.Shared.ActiveProfile;
-        var cacheScope = BuildCacheScope(profile, request.Analysis, request.DetectedLanguage);
+        var cacheScope = BuildCacheScope(profile, request.Analysis, request.DetectedLanguage)
+            + "|context:" + _answerEvidence?.Snapshot.contextKey;
         var allowFollowUps = ShouldGenerateFollowUps(request.Analysis.Intent);
         var followUpHistory = allowFollowUps ? GetRelevantFollowUpHistory() : [];
         IReadOnlyList<string> fallbackFollowUps = [];
@@ -1065,7 +1069,10 @@ internal sealed partial class WindowsResponseManager : IDisposable
             _activeGenerationCts = new CancellationTokenSource();
             _generationSequence += 1;
 
-            return new ActiveGeneration(Guid.NewGuid(), _generationSequence, _activeGenerationCts.Token);
+            var responseId = Guid.NewGuid();
+            _evidenceResponseId = responseId;
+            _answerEvidence = null;
+            return new ActiveGeneration(responseId, _generationSequence, _activeGenerationCts.Token);
         }
     }
 
@@ -1478,80 +1485,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
         return SubscriptionService.Shared.CanStartBillableRequest;
     }
 
-    private async Task PublishCompletedResponseAsync(
-        Guid responseId,
-        string responseText,
-        string category,
-        long latencyMs,
-        int inputTokens,
-        int outputTokens,
-        IReadOnlyList<string>? alternativeTexts = null,
-        IReadOnlyList<string>? followUpSuggestions = null,
-        bool isTemplate = false,
-        bool billable = true,
-        string? billingModel = null,
-        bool isRefinement = false)
-    {
-        // macOS supersededAnswer: the answer to a continued turn replaces the
-        // answer its first half got, in the pager and in history, instead of
-        // standing beside it as a second answer.
-        Guid? superseded = null;
-        (Guid TurnId, string Text) answered = default;
-        bool answersTurn = false;
-        lock (_generationTurns) answersTurn = _generationTurns.Remove(responseId, out answered);
-        if (!isRefinement && answersTurn)
-            superseded = TurnContinuationPolicy.SupersededAnswer(_lastDelivered, answered.TurnId, answered.Text);
-        if (superseded is { } replaced)
-        {
-            ConversationContextManager.Shared.RemoveAnswer(replaced);
-            AppLogger.AI.Info("Answer to the continued turn replaced its half-answer");
-        }
-        if (!isRefinement && superseded is null) QuestionsAnswered += 1;
-        if (billable)
-        {
-            SessionCost += EstimateCost(inputTokens, outputTokens, ResolveBillingModel(billingModel ?? _preferences.SelectedModel));
-        }
 
-        // Accumulate for end-of-session report
-        _totalInputTokens  += inputTokens;
-        _totalOutputTokens += outputTokens;
-        if (latencyMs > 0)
-        {
-            _totalLatencyMs += latencyMs;
-            _latencyCount++;
-        }
-
-        AttachResponseToLatestSpeakerTurn(responseText, category);
-
-        var answerTurnId = Guid.NewGuid();
-        if (!isRefinement && answersTurn) _lastDelivered = (answered.TurnId, answered.Text, answerTurnId);
-        ConversationContextManager.Shared.AddTurn(new ConversationTurn
-        {
-            Id = answerTurnId,
-            Speaker = "ai",
-            Text = responseText,
-            Confidence = 1.0f,
-            DetectedLanguage = WhisperService.GetCurrentLanguageCode(),
-            Category = category,
-            UtteranceIntent = "statement",
-            Timestamp = DateTime.UtcNow
-        });
-
-        _latestCompletedResponseId = responseId;
-        if (billable && !isRefinement) ScheduleUsageRefresh();
-        EventBus.Shared.PublishResponseComplete(new ResponseCompleteEvent(
-            responseId,
-            responseText,
-            category,
-            latencyMs,
-            inputTokens,
-            outputTokens,
-            alternativeTexts ?? [],
-            followUpSuggestions ?? [], IsRefinement: isRefinement, ReplacesPrevious: superseded is not null));
-
-        await Task.CompletedTask;
-        AppLogger.AI.Info($"{(isTemplate ? "Template" : "Live")} response ready in {latencyMs}ms");
-    }
 
     private void ScheduleFollowUpSuggestionRefresh(
         Guid responseId,
@@ -2550,5 +2484,28 @@ Recent Conversation:
         CancelPendingWork();
         _contextManager.Dispose();
         _httpClient.Dispose();
+    }
+    private async Task PublishCompletedResponseAsync(
+        Guid responseId,
+        string responseText,
+        string category,
+        long latencyMs,
+        int inputTokens,
+        int outputTokens,
+        IReadOnlyList<string>? alternativeTexts = null,
+        IReadOnlyList<string>? followUpSuggestions = null,
+        bool isTemplate = false,
+        bool billable = true,
+        string? billingModel = null,
+        bool isRefinement = false)
+    {
+        if (!AnswerEvidenceIsCurrent(responseId)) return;
+        PublishCurrentResponse(new CompletedResponse(responseId, responseText, category)
+        {
+            LatencyMs = latencyMs, InputTokens = inputTokens, OutputTokens = outputTokens,
+            Alternatives = alternativeTexts, FollowUps = followUpSuggestions,
+            IsTemplate = isTemplate, Billable = billable, BillingModel = billingModel, IsRefinement = isRefinement,
+        });
+        await Task.CompletedTask;
     }
 }

@@ -1302,6 +1302,22 @@ static class _UniFFILib {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
         _UniFFILib.uniffiCheckApiChecksums();
@@ -1377,6 +1393,22 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_meeting_flow_core_fn_method_contextmanager_complete_request(IntPtr @ptr,RustBuffer @turn,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_method_contextmanager_conversation_snapshot(IntPtr @ptr,RustBuffer @turn,uint @budget,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_method_contextmanager_evidence_key(IntPtr @ptr,RustBuffer @excludingId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_meeting_flow_core_fn_method_contextmanager_observe_turn(IntPtr @ptr,RustBuffer @turn,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_method_contextmanager_recent_turns(IntPtr @ptr,int @n,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1385,7 +1417,15 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_meeting_flow_core_fn_method_contextmanager_remove_evidence(IntPtr @ptr,RustBuffer @id,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_meeting_flow_core_fn_method_contextmanager_set_history_snapshot(IntPtr @ptr,RustBuffer @history,RustBuffer @summary,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern sbyte uniffi_meeting_flow_core_fn_method_contextmanager_snapshot_is_current(IntPtr @ptr,RustBuffer @turn,RustBuffer @snapshot,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2329,6 +2369,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern sbyte uniffi_meeting_flow_core_fn_func_questions_differ_in_meaning(RustBuffer @a,RustBuffer @b,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern uint uniffi_meeting_flow_core_fn_func_recovery_token_budget(RustBuffer @model,uint @liveTokenBudget,RustBuffer @policy,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -2474,6 +2518,10 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern sbyte uniffi_meeting_flow_core_fn_func_turn_needs_addressing_review(RustBuffer @text,RustBuffer @userFullName,RustBuffer @lastAnswered,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern sbyte uniffi_meeting_flow_core_fn_func_turn_text_is_unfinished(RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -3205,6 +3253,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_questions_differ_in_meaning(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_recovery_token_budget(
     );
 
@@ -3353,6 +3405,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_turn_text_is_unfinished(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_turn_wants_diagram(
     );
 
@@ -3413,6 +3469,22 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_method_contextmanager_complete_request(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_method_contextmanager_conversation_snapshot(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_method_contextmanager_evidence_key(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_method_contextmanager_observe_turn(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_method_contextmanager_recent_turns(
     );
 
@@ -3421,7 +3493,15 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_method_contextmanager_remove_evidence(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_method_contextmanager_set_history_snapshot(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_method_contextmanager_snapshot_is_current(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -4527,6 +4607,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_questions_differ_in_meaning();
+            if (checksum != 7941) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_questions_differ_in_meaning` checksum `7941`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_recovery_token_budget();
             if (checksum != 2537) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_recovery_token_budget` checksum `2537`, library returned `{checksum}`");
@@ -4749,6 +4835,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_turn_text_is_unfinished();
+            if (checksum != 14574) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_turn_text_is_unfinished` checksum `14574`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_turn_wants_diagram();
             if (checksum != 21488) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_turn_wants_diagram` checksum `21488`, library returned `{checksum}`");
@@ -4839,6 +4931,30 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_contextmanager_complete_request();
+            if (checksum != 64470) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_contextmanager_complete_request` checksum `64470`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_contextmanager_conversation_snapshot();
+            if (checksum != 11445) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_contextmanager_conversation_snapshot` checksum `11445`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_contextmanager_evidence_key();
+            if (checksum != 49849) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_contextmanager_evidence_key` checksum `49849`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_contextmanager_observe_turn();
+            if (checksum != 30335) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_contextmanager_observe_turn` checksum `30335`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_contextmanager_recent_turns();
             if (checksum != 33390) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_contextmanager_recent_turns` checksum `33390`, library returned `{checksum}`");
@@ -4851,9 +4967,21 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_contextmanager_remove_evidence();
+            if (checksum != 20482) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_contextmanager_remove_evidence` checksum `20482`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_contextmanager_set_history_snapshot();
             if (checksum != 61266) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_contextmanager_set_history_snapshot` checksum `61266`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_contextmanager_snapshot_is_current();
+            if (checksum != 8288) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_contextmanager_snapshot_is_current` checksum `8288`, library returned `{checksum}`");
             }
         }
         {
@@ -5881,6 +6009,13 @@ internal interface IContextManager {
     /// Clear all conversation history (new session).
     /// </summary>
     void ClearHistory();
+    void CompleteRequest(ConversationTurn @turn);
+    ConversationSnapshot ConversationSnapshot(ConversationTurn @turn, uint @budget);
+    string EvidenceKey(string @excludingId);
+    /// <summary>
+    /// Record admitted human evidence before the platform prunes display history.
+    /// </summary>
+    void ObserveTurn(ConversationTurn @turn);
     /// <summary>
     /// Get the last N turns as a snapshot (for platform UI display).
     /// </summary>
@@ -5890,6 +6025,7 @@ internal interface IContextManager {
     /// platform embeds for `reference_query_vector`.
     /// </summary>
     string ReferenceQueryForTurn(ConversationTurn @turn);
+    void RemoveEvidence(string @id);
     /// <summary>
     /// Replace the prompt-history snapshot directly from the platform's already
     /// deduped + pruned history and its computed summary. No dedup/prune/
@@ -5897,6 +6033,7 @@ internal interface IContextManager {
     /// history management, so prompt output exactly matches the platform inputs.
     /// </summary>
     void SetHistorySnapshot(List<ConversationTurn> @history, string? @summary);
+    bool SnapshotIsCurrent(ConversationTurn @turn, ConversationSnapshot @snapshot);
     /// <summary>
     /// Get the current number of turns in history.
     /// </summary>
@@ -6075,6 +6212,43 @@ internal class ContextManager : IContextManager, IDisposable {
 
 
 
+    public void CompleteRequest(ConversationTurn @turn) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_method_contextmanager_complete_request(thisPtr, FfiConverterTypeConversationTurn.INSTANCE.Lower(@turn), ref _status)
+));
+    }
+
+
+
+    public ConversationSnapshot ConversationSnapshot(ConversationTurn @turn, uint @budget) {
+        return CallWithPointer(thisPtr => FfiConverterTypeConversationSnapshot.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_method_contextmanager_conversation_snapshot(thisPtr, FfiConverterTypeConversationTurn.INSTANCE.Lower(@turn), FfiConverterUInt32.INSTANCE.Lower(@budget), ref _status)
+)));
+    }
+
+
+    public string EvidenceKey(string @excludingId) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_method_contextmanager_evidence_key(thisPtr, FfiConverterString.INSTANCE.Lower(@excludingId), ref _status)
+)));
+    }
+
+
+    /// <summary>
+    /// Record admitted human evidence before the platform prunes display history.
+    /// </summary>
+    public void ObserveTurn(ConversationTurn @turn) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_method_contextmanager_observe_turn(thisPtr, FfiConverterTypeConversationTurn.INSTANCE.Lower(@turn), ref _status)
+));
+    }
+
+
+
     /// <summary>
     /// Get the last N turns as a snapshot (for platform UI display).
     /// </summary>
@@ -6098,6 +6272,15 @@ internal class ContextManager : IContextManager, IDisposable {
     }
 
 
+    public void RemoveEvidence(string @id) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_method_contextmanager_remove_evidence(thisPtr, FfiConverterString.INSTANCE.Lower(@id), ref _status)
+));
+    }
+
+
+
     /// <summary>
     /// Replace the prompt-history snapshot directly from the platform's already
     /// deduped + pruned history and its computed summary. No dedup/prune/
@@ -6111,6 +6294,14 @@ internal class ContextManager : IContextManager, IDisposable {
 ));
     }
 
+
+
+    public bool SnapshotIsCurrent(ConversationTurn @turn, ConversationSnapshot @snapshot) {
+        return CallWithPointer(thisPtr => FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_method_contextmanager_snapshot_is_current(thisPtr, FfiConverterTypeConversationTurn.INSTANCE.Lower(@turn), FfiConverterTypeConversationSnapshot.INSTANCE.Lower(@snapshot), ref _status)
+)));
+    }
 
 
     /// <summary>
@@ -9758,6 +9949,56 @@ class FfiConverterTypeConfidenceSnapshot: FfiConverterRustBuffer<ConfidenceSnaps
             FfiConverterBoolean.INSTANCE.Write(value.@hasEnoughData, stream);
             FfiConverterTypeConfidenceScore.INSTANCE.Write(value.@score, stream);
             FfiConverterOptionalTypeCoachTip.INSTANCE.Write(value.@actionableTip, stream);
+    }
+}
+
+
+
+internal record ConversationSnapshot (
+    string @requestId,
+    string @fingerprint,
+    string @contextKey,
+    List<string> @evidenceIds,
+    string? @pendingRequestId,
+    List<ConversationTurn> @turns,
+    bool @incomplete
+) {
+}
+
+class FfiConverterTypeConversationSnapshot: FfiConverterRustBuffer<ConversationSnapshot> {
+    public static FfiConverterTypeConversationSnapshot INSTANCE = new FfiConverterTypeConversationSnapshot();
+
+    public override ConversationSnapshot Read(BigEndianStream stream) {
+        return new ConversationSnapshot(
+            @requestId: FfiConverterString.INSTANCE.Read(stream),
+            @fingerprint: FfiConverterString.INSTANCE.Read(stream),
+            @contextKey: FfiConverterString.INSTANCE.Read(stream),
+            @evidenceIds: FfiConverterSequenceString.INSTANCE.Read(stream),
+            @pendingRequestId: FfiConverterOptionalString.INSTANCE.Read(stream),
+            @turns: FfiConverterSequenceTypeConversationTurn.INSTANCE.Read(stream),
+            @incomplete: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(ConversationSnapshot value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@requestId)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@fingerprint)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@contextKey)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@evidenceIds)
+            + FfiConverterOptionalString.INSTANCE.AllocationSize(value.@pendingRequestId)
+            + FfiConverterSequenceTypeConversationTurn.INSTANCE.AllocationSize(value.@turns)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@incomplete);
+    }
+
+    public override void Write(ConversationSnapshot value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@requestId, stream);
+            FfiConverterString.INSTANCE.Write(value.@fingerprint, stream);
+            FfiConverterString.INSTANCE.Write(value.@contextKey, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.@evidenceIds, stream);
+            FfiConverterOptionalString.INSTANCE.Write(value.@pendingRequestId, stream);
+            FfiConverterSequenceTypeConversationTurn.INSTANCE.Write(value.@turns, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@incomplete, stream);
     }
 }
 
@@ -17400,6 +17641,19 @@ internal static class MeetingFlowCoreMethods {
 
 
     /// <summary>
+    /// True when the two versions of a question differ in a number or a negation.
+    /// Word overlap cannot see this: "cut costs by 10%" and "cut costs by 20%" are
+    /// almost the same words, and an answer to one is wrong for the other.
+    /// </summary>
+    public static bool QuestionsDifferInMeaning(string @a, string @b) {
+        return FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_questions_differ_in_meaning(FfiConverterString.INSTANCE.Lower(@a), FfiConverterString.INSTANCE.Lower(@b), ref _status)
+));
+    }
+
+
+    /// <summary>
     /// Token budget for the local recovery/retry call.
     /// </summary>
     public static uint RecoveryTokenBudget(GeminiModel @model, uint @liveTokenBudget, AdaptiveResponsePolicy @policy) {
@@ -17826,6 +18080,24 @@ internal static class MeetingFlowCoreMethods {
         return FfiConverterBoolean.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_func_turn_needs_addressing_review(FfiConverterString.INSTANCE.Lower(@text), FfiConverterString.INSTANCE.Lower(@userFullName), FfiConverterString.INSTANCE.Lower(@lastAnswered), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// Whether a turn stops mid-sentence: its last words end without a full
+    /// stop, question mark or exclamation, or trail off ("…", ",", "—"). Such a
+    /// turn is waited on and joined across a thinking pause; a finished sentence
+    /// is not. Text with no words is not unfinished.
+    ///
+    /// A full stop after a word a sentence cannot end on ("Tell me about your
+    /// experience with.") is unfinished too: Soniox punctuates a fragment it ended
+    /// at a long pause (2026-11-02 live replay). A question mark is trusted.
+    /// </summary>
+    public static bool TurnTextIsUnfinished(string @text) {
+        return FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_turn_text_is_unfinished(FfiConverterString.INSTANCE.Lower(@text), ref _status)
 ));
     }
 

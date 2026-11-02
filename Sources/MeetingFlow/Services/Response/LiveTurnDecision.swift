@@ -11,6 +11,8 @@ enum LiveTurnRoute: String, Codable, Sendable {
     case ignore
     case brief
     case answer
+
+    var producesReply: Bool { self == .answer || self == .brief }
 }
 
 struct LiveTurnDecision: Sendable, Equatable {
@@ -47,6 +49,8 @@ struct LiveTurnDecisionContext: Sendable, Equatable {
     /// The other speaker's request the last on-screen answer replied to, so a
     /// restatement of it is not answered twice. Empty when nothing was.
     var lastAnswered: String = ""
+    var supportingContext: String = ""
+    var hasPendingRequest = false
 
     /// The turns before `turn` (or the latest ones when it is not in history
     /// yet, as for a partial), oldest first.
@@ -120,6 +124,7 @@ enum LiveTurnRoutingPolicy {
     ) -> LiveTurnDecision? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return local(.ignore, category: analysis.category) }
+        if phase == .final && context.hasPendingRequest { return nil }
 
         switch analysis.intent {
         case .acknowledgement, .filler:
@@ -134,12 +139,7 @@ enum LiveTurnRoutingPolicy {
             // A question put to someone else by name, or a restatement of the
             // one just answered, is Jev's call: it is told the user's name and
             // the last answered request.
-            if needsAddressingReview(trimmed, context: context) { return nil }
-            if phase == .final || Self.endsWithQuestionMark(trimmed) {
-                return local(.answer, category: analysis.category)
-            }
-            // A question-shaped partial can be cut off in the middle of speech.
-            return nil
+            return questionDecision(trimmed, phase: phase, category: analysis.category, context: context)
 
         case .statement:
             if phase == .partial {
@@ -159,6 +159,13 @@ enum LiveTurnRoutingPolicy {
         case .unknown:
             return nil
         }
+    }
+
+    private static func questionDecision(_ text: String, phase: LiveTurnDecisionPhase,
+                                         category: QuestionCategory, context: LiveTurnDecisionContext) -> LiveTurnDecision? {
+        if needsAddressingReview(text, context: context) { return nil }
+        guard phase == .final || endsWithQuestionMark(text) else { return nil }
+        return local(.answer, category: category)
     }
 
     static func needsAddressingReview(_ text: String, context: LiveTurnDecisionContext) -> Bool {

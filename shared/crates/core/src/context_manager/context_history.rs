@@ -4,19 +4,33 @@ use crate::live_facts::{extract_fact_statements, extract_live_facts};
 use crate::models::{ConversationTurn, QuestionCategory, SpeakerLabel, UserProfile};
 use std::collections::HashSet;
 
-pub(super) fn build_history_section(state: &ContextState, profile: &UserProfile) -> String {
+pub(super) fn build_history_section(
+    state: &ContextState,
+    profile: &UserProfile,
+    turn: &ConversationTurn,
+    reserved_tokens: i32,
+) -> String {
+    let evidence_budget = (AppConfig::MAX_CONTEXT_TOKENS
+        - system_prompt_token_reserve(profile)
+        - reserved_tokens
+        - 512)
+        .clamp(0, 4_000) as u32;
+    let (evidence_section, archived_tokens) = archived_evidence(state, turn, evidence_budget);
     let summary_section = build_summary_section(state);
     let summary_tokens = summary_section
         .as_ref()
         .map(|s| estimate_tokens_in(s, &state.detected_language))
         .unwrap_or(0);
-    let recent_turns = recent_history_within_budget(state, profile, summary_tokens);
-
-    if recent_turns.is_empty() && summary_section.is_none() {
-        return session_start_label(prompt_meeting_type(profile)).to_string();
-    }
+    let recent_turns = recent_history_within_budget(
+        state,
+        profile,
+        summary_tokens + archived_tokens + reserved_tokens + 128,
+    );
 
     let mut sections: Vec<String> = Vec::new();
+    if !evidence_section.is_empty() {
+        sections.push(evidence_section);
+    }
     if let Some(summary) = summary_section {
         sections.push(format!("=== Earlier Conversation Summary ===\n{}", summary));
     }
@@ -26,7 +40,54 @@ pub(super) fn build_history_section(state: &ContextState, profile: &UserProfile)
             history_lines(&recent_turns, prompt_meeting_type(profile)).join("\n")
         ));
     }
+    if sections.is_empty() {
+        return session_start_label(prompt_meeting_type(profile)).to_string();
+    }
     sections.join("\n\n")
+}
+
+fn archived_evidence(
+    state: &ContextState,
+    request: &ConversationTurn,
+    budget: u32,
+) -> (String, i32) {
+    let snapshot = state.evidence.snapshot(request, budget);
+    let archived: Vec<_> = snapshot
+        .turns
+        .iter()
+        .filter(|turn| !state.history.iter().any(|recent| recent.id == turn.id))
+        .collect();
+    let tokens = archived
+        .iter()
+        .map(|turn| turn.estimated_tokens() as i32 + 8)
+        .sum::<i32>();
+    let mut sections = Vec::new();
+    if let Some(pending) = pending_request_section(&snapshot) {
+        sections.push(pending);
+    }
+    if !archived.is_empty() {
+        let text = archived
+            .iter()
+            .map(|turn| {
+                super::context_user_prompt::escape_prompt_data(&prompt_representation(turn))
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        sections.push(format!("=== Earlier Human Evidence (same conversation; preserve attribution and corrections) ===\n{text}"));
+    }
+    if snapshot.incomplete {
+        sections.push("CONTEXT INCOMPLETE: Some earlier evidence exceeded the local context budget. Do not invent missing constraints; qualify any answer that depends on them.".to_string());
+    }
+    (sections.join("\n\n"), tokens)
+}
+
+fn pending_request_section(
+    snapshot: &crate::conversation_evidence::ConversationSnapshot,
+) -> Option<String> {
+    let id = snapshot.pending_request_id.as_ref()?;
+    let turn = snapshot.turns.iter().find(|turn| &turn.id == id)?;
+    let text = super::context_user_prompt::escape_prompt_data(&turn.text);
+    Some(format!("EARLIER REQUEST TO CONSIDER: <earlier_request>{text}</earlier_request>\nIf the latest speech completes or qualifies this request's scenario, answer the complete request using those constraints. Do not answer it again if the dialogue already resolved it; do not attach an unrelated topic to it."))
 }
 
 /// Prefix of the summary's first line, which carries the recall-worthy items
@@ -57,6 +118,12 @@ pub(super) fn merge_history_summary(
     existing: Option<String>,
     dropped_turns: &[ConversationTurn],
 ) -> Option<String> {
+    let human_turns: Vec<_> = dropped_turns
+        .iter()
+        .filter(|turn| turn.speaker != SpeakerLabel::Ai)
+        .cloned()
+        .collect();
+    let dropped_turns = human_turns.as_slice();
     let (existing_facts, existing_statements, existing_lines) = split_summary(existing.as_deref());
 
     let facts = cap_facts(
@@ -125,7 +192,11 @@ fn render_summary(facts: &[String], statements: &[String], lines: &[String]) -> 
     if !facts.is_empty() {
         out.push(format!("{}{}", SUMMARY_FACTS_PREFIX, facts.join(", ")));
     }
-    out.extend(statements.iter().map(|s| format!("{}{}", SUMMARY_STATEMENT_PREFIX, s)));
+    out.extend(
+        statements
+            .iter()
+            .map(|s| format!("{}{}", SUMMARY_STATEMENT_PREFIX, s)),
+    );
     out.extend(lines.iter().cloned());
     if out.is_empty() {
         None
@@ -140,7 +211,10 @@ fn facts_from_turns(turns: &[ConversationTurn]) -> Vec<String> {
     turns
         .iter()
         .flat_map(|turn| {
-            extract_live_facts(turn.text.clone(), AppConfig::HISTORY_SUMMARY_MAX_FACTS as u32)
+            extract_live_facts(
+                turn.text.clone(),
+                AppConfig::HISTORY_SUMMARY_MAX_FACTS as u32,
+            )
         })
         .map(|fact| fact.text)
         .collect()
@@ -252,7 +326,11 @@ fn prompt_representation(turn: &ConversationTurn) -> String {
         SpeakerLabel::Ai => "AI Assistant",
         SpeakerLabel::Unknown => "Unknown",
     };
-    format!("{}: {}", role, crate::answer_diagram::without_diagram(&turn.text))
+    format!(
+        "{}: {}",
+        role,
+        crate::answer_diagram::without_diagram(&turn.text)
+    )
 }
 
 fn compress_turn_for_prompt(turn: &ConversationTurn, meeting_type: PromptMeetingType) -> String {

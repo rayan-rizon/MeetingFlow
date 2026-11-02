@@ -12,7 +12,18 @@ import Foundation
 @MainActor
 final class ReferenceQueryEmbedder {
     static let shared = ReferenceQueryEmbedder()
-    private init() {}
+    private let isIndexed: @MainActor () -> Bool
+    private let embed: @MainActor (String) async -> String?
+
+    init(
+        isIndexed: @escaping @MainActor () -> Bool = { ReferenceDocumentStore.shared.isSemanticallyIndexed },
+        embed: @escaping @MainActor (String) async -> String? = {
+            try? await AIProxyClient.shared.generateEmbeddings([$0], as: .query).first
+        }
+    ) {
+        self.isIndexed = isIndexed
+        self.embed = embed
+    }
 
     /// The longest an answer waits for its question's vector.
     static let answerDeadline: Duration = .milliseconds(300)
@@ -20,6 +31,7 @@ final class ReferenceQueryEmbedder {
     private static let maxQueryCharacters = 1_000
     private static let capacity = 64
 
+    private var session = UUID()
     private var vectors: [String: String] = [:]
     private var recency: [String] = []
     private var inFlight: [String: Task<String?, Never>] = [:]
@@ -38,20 +50,30 @@ final class ReferenceQueryEmbedder {
     func vector(for query: String, waitingUpTo deadline: Duration = answerDeadline) async -> String? {
         if let cached = cachedVector(for: query) { return cached }
         guard let task = task(for: query) else { return nil }
-        return await withTaskGroup(of: String?.self) { group in
-            group.addTask { await task.value }
-            group.addTask {
-                try? await Task.sleep(for: deadline)
-                return nil
-            }
-            let first = await group.next() ?? nil
-            group.cancelAll()
-            return first
+        // An AsyncStream finishes without joining its producer tasks. A task
+        // group would wait for task.value even after cancelling that child.
+        let (stream, continuation) = AsyncStream<String?>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let observer = Task {
+            continuation.yield(await task.value)
+            continuation.finish()
         }
+        let timer = Task {
+            do { try await Task.sleep(for: deadline) } catch { return }
+            continuation.yield(nil)
+            continuation.finish()
+        }
+        defer {
+            observer.cancel()
+            timer.cancel()
+            continuation.finish()
+        }
+        var iterator = stream.makeAsyncIterator()
+        return await iterator.next() ?? nil
     }
 
     /// Clears vectors for a new meeting or account.
     func reset() {
+        session = UUID()
         inFlight.values.forEach { $0.cancel() }
         inFlight.removeAll()
         vectors.removeAll()
@@ -60,15 +82,18 @@ final class ReferenceQueryEmbedder {
 
     private func task(for query: String) -> Task<String?, Never>? {
         let key = Self.key(query)
-        guard !key.isEmpty, ReferenceDocumentStore.shared.isSemanticallyIndexed else { return nil }
+        guard !key.isEmpty, vectors[key] == nil, isIndexed() else { return nil }
         if let running = inFlight[key] { return running }
         let text = String(query.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxQueryCharacters))
+        let session = self.session
+        let embed = self.embed
         let task = Task<String?, Never> { [weak self] in
             let started = ContinuousClock.now
-            let vector = try? await AIProxyClient.shared.generateEmbeddings([text], as: .query).first
+            let vector = await embed(text)
             let milliseconds = Int((ContinuousClock.now - started) / .milliseconds(1))
             AppLogger.ai.info("RETRIEVAL query-vector ok=\(vector != nil, privacy: .public) ms=\(milliseconds, privacy: .public)")
-            await MainActor.run { self?.store(vector, for: key) }
+            guard !Task.isCancelled, self?.session == session else { return nil }
+            self?.store(vector, for: key)
             return vector
         }
         inFlight[key] = task

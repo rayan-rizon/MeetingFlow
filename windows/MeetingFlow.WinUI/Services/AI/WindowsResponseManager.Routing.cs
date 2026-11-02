@@ -22,12 +22,16 @@ internal sealed partial class WindowsResponseManager
     private void ScheduleUsageRefresh() => SubscriptionService.Shared.ReconcileAIUsage();
 
     /// <summary>The conversation a routed turn replies to, for the decision model.</summary>
-    private static LiveTurnDecisionContext DecisionContext(string text) =>
-        LiveTurnDecisionContext.From(
+    private static LiveTurnDecisionContext DecisionContext(string text)
+    {
+        var evidence = ConversationContextManager.Shared.RoutingEvidence(text);
+        return LiveTurnDecisionContext.From(
             ConversationContextManager.Shared.History,
             text,
             ProfileManager.Shared.ActiveProfile.MeetingType,
-            SupabaseService.Shared.CurrentUser?.FullName);
+            SupabaseService.Shared.CurrentUser?.FullName) with
+        { SupportingContext = evidence.Text, HasPendingRequest = evidence.HasPendingRequest };
+    }
 
     private readonly record struct RoutedTurn(LiveTurnDecision Decision, TurnIntentAnalysis Analysis);
 

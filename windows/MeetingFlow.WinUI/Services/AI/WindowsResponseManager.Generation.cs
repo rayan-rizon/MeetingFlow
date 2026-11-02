@@ -188,8 +188,9 @@ internal sealed partial class WindowsResponseManager
             return null;
         }
 
-        bool hit = JaccardWordSimilarity(partial, finalText) >=
-            AppConfig.SpeculativeSimilarityThreshold;
+        bool hit = _speculativeEvidenceKey == ConversationContextManager.Shared.EvidenceKey(finalText)
+            && !MeetingFlowCoreMethods.QuestionsDifferInMeaning(partial, finalText)
+            && JaccardWordSimilarity(partial, finalText) >= AppConfig.SpeculativeSimilarityThreshold;
         PerformanceProfiler.Shared.RecordSpeculativeResult(hit);
         AppLogger.AI.Info(hit
             ? "Speculative response matched the final transcript"
@@ -259,6 +260,7 @@ internal sealed partial class WindowsResponseManager
 
     private LiveGenerationPlan BuildLiveGenerationPlan(PrimaryResponseContext context)
     {
+        RefreshAnswerEvidence(context.ResponseId);
         var policy = AdaptiveResponsePolicy.Resolve(
             context.Question,
             context.Analysis.Intent.ToString(),

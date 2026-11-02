@@ -1,0 +1,267 @@
+{
+  "passages": [
+    {
+      "id": 1,
+      "doc": "acme-pricing.pdf",
+      "text": "Starter plan: $49 per user per month, billed monthly. Includes 10 projects and email support with a 2 business-day response time."
+    },
+    {
+      "id": 2,
+      "doc": "acme-pricing.pdf",
+      "text": "Growth plan: $199 per month for up to 25 users. Adds single sign-on (SSO via Okta or Azure AD), audit logs and priority chat support."
+    },
+    {
+      "id": 3,
+      "doc": "acme-pricing.pdf",
+      "text": "Enterprise contracts are signed for 12 months and renew automatically. Either side may terminate with 30 days' written notice before the renewal date; there is no early-exit refund."
+    },
+    {
+      "id": 4,
+      "doc": "acme-pricing.pdf",
+      "text": "Annual prepayment earns a 15% discount on any plan. Non-profits and schools receive an additional 20% off after verification."
+    },
+    {
+      "id": 5,
+      "doc": "acme-pricing.pdf",
+      "text": "Uptime commitment: 99.9% monthly availability. If we miss it, customers receive service credits of 10% of the monthly fee for each 0.1% below target."
+    },
+    {
+      "id": 6,
+      "doc": "acme-pricing.pdf",
+      "text": "Data is stored in AWS Frankfurt (eu-central-1) by default; US and Singapore regions are available on Enterprise. Backups are encrypted with AES-256 and kept for 35 days."
+    },
+    {
+      "id": 7,
+      "doc": "acme-pricing.pdf",
+      "text": "Onboarding: a named customer success manager runs a kickoff call in week one and migrates data from Salesforce, HubSpot or CSV within 14 days."
+    },
+    {
+      "id": 8,
+      "doc": "acme-pricing.pdf",
+      "text": "API rate limits: 600 requests per minute per workspace on Growth, 3,000 on Enterprise. Webhooks retry failed deliveries five times with exponential backoff."
+    },
+    {
+      "id": 9,
+      "doc": "cv-rafi.pdf",
+      "text": "Senior Software Engineer, Pathao (Dhaka), 2021-2024. Led a team of five engineers that rebuilt the payments service in Go, cutting checkout latency from 1.8s to 400ms."
+    },
+    {
+      "id": 10,
+      "doc": "cv-rafi.pdf",
+      "text": "Designed a fraud-scoring model that reduced card chargebacks by 38% in six months, using gradient-boosted trees on transaction features."
+    },
+    {
+      "id": 11,
+      "doc": "cv-rafi.pdf",
+      "text": "Software Engineer, Brain Station 23, 2018-2021. Built React Native apps for two banks; owned the release pipeline and cut the crash rate below 0.2%."
+    },
+    {
+      "id": 12,
+      "doc": "cv-rafi.pdf",
+      "text": "Education: BSc in Computer Science and Engineering, BUET, 2018. Thesis on Bengali speech recognition with CTC models."
+    },
+    {
+      "id": 13,
+      "doc": "cv-rafi.pdf",
+      "text": "Hiring and mentoring: interviewed over 60 candidates and mentored three junior developers who were promoted within a year."
+    },
+    {
+      "id": 14,
+      "doc": "cv-rafi.pdf",
+      "text": "Biggest failure: a 2022 database migration ran without a rollback plan and caused a 47-minute outage; afterwards I introduced staged rollouts and runbooks."
+    },
+    {
+      "id": 23,
+      "doc": "acme-pricing.pdf",
+      "text": "Our blog covers product updates, customer stories and release notes every two weeks."
+    },
+    {
+      "id": 24,
+      "doc": "acme-pricing.pdf",
+      "text": "The mobile app supports dark mode, offline drafts and push notifications on iOS and Android."
+    },
+    {
+      "id": 25,
+      "doc": "acme-pricing.pdf",
+      "text": "Security questionnaires (SIG Lite, CAIQ) are answered within five business days by our compliance team; the SOC 2 Type II report is available under NDA."
+    },
+    {
+      "id": 26,
+      "doc": "cv-rafi.pdf",
+      "text": "Hobbies: competitive chess (rated 1850), long-distance cycling, volunteering as a coding instructor."
+    }
+  ],
+  "queries": [
+    {
+      "id": "english-cancel",
+      "kind": "held-out-english",
+      "q": "What notice is required to stop the contract renewing?",
+      "gold": [
+        3
+      ]
+    },
+    {
+      "id": "english-annual",
+      "kind": "held-out-english",
+      "q": "Would paying twelve months ahead reduce the bill?",
+      "gold": [
+        4
+      ]
+    },
+    {
+      "id": "english-sla",
+      "kind": "held-out-english",
+      "q": "What compensation do customers get for an availability outage?",
+      "gold": [
+        5
+      ]
+    },
+    {
+      "id": "english-region",
+      "kind": "held-out-english",
+      "q": "Which country hosts customer records by default?",
+      "gold": [
+        6
+      ]
+    },
+    {
+      "id": "english-retention",
+      "kind": "held-out-english",
+      "q": "How many days do you retain backup copies?",
+      "gold": [
+        6
+      ]
+    },
+    {
+      "id": "english-onboarding",
+      "kind": "held-out-english",
+      "q": "How quickly can you move our existing CRM records?",
+      "gold": [
+        7
+      ]
+    },
+    {
+      "id": "english-rate",
+      "kind": "held-out-english",
+      "q": "What is the request allowance on the Growth subscription?",
+      "gold": [
+        8
+      ]
+    },
+    {
+      "id": "english-retry",
+      "kind": "held-out-english",
+      "q": "What happens when a webhook delivery fails?",
+      "gold": [
+        8
+      ]
+    },
+    {
+      "id": "english-lead",
+      "kind": "held-out-english",
+      "q": "Tell me about the engineering team you led.",
+      "gold": [
+        9
+      ]
+    },
+    {
+      "id": "english-latency",
+      "kind": "held-out-english",
+      "q": "What improvement did you make to checkout response time?",
+      "gold": [
+        9
+      ]
+    },
+    {
+      "id": "english-fraud",
+      "kind": "held-out-english",
+      "q": "What result did your fraud detection work achieve?",
+      "gold": [
+        10
+      ]
+    },
+    {
+      "id": "english-mobile",
+      "kind": "held-out-english",
+      "q": "Which mobile application framework have you used professionally?",
+      "gold": [
+        11
+      ]
+    },
+    {
+      "id": "english-education",
+      "kind": "held-out-english",
+      "q": "What degree did you complete and at which university?",
+      "gold": [
+        12
+      ]
+    },
+    {
+      "id": "english-mentoring",
+      "kind": "held-out-english",
+      "q": "How have you helped junior developers progress?",
+      "gold": [
+        13
+      ]
+    },
+    {
+      "id": "english-failure",
+      "kind": "held-out-english",
+      "q": "Describe an incident caused by a database change.",
+      "gold": [
+        14
+      ]
+    },
+    {
+      "id": "english-sso",
+      "kind": "held-out-english",
+      "q": "Can employees authenticate through our corporate identity provider?",
+      "gold": [
+        2
+      ]
+    },
+    {
+      "id": "english-support",
+      "kind": "held-out-english",
+      "q": "Which subscription includes priority chat help?",
+      "gold": [
+        2
+      ]
+    },
+    {
+      "id": "english-compliance",
+      "kind": "held-out-english",
+      "q": "Can we review your independent security audit report?",
+      "gold": [
+        25
+      ]
+    },
+    {
+      "id": "english-starter",
+      "kind": "held-out-english",
+      "q": "What is the monthly charge for each Starter user?",
+      "gold": [
+        1
+      ]
+    },
+    {
+      "id": "english-schools",
+      "kind": "held-out-english",
+      "q": "Are educational institutions eligible for a reduced price?",
+      "gold": [
+        4
+      ]
+    }
+  ],
+  "negativeQueries": [
+    "What ingredients go into a lemon cake?",
+    "Who won the football championship last season?",
+    "Explain how a solar eclipse happens.",
+    "Can you recommend a hiking trail?",
+    "What is the water temperature in the ocean?",
+    "How do I care for a sick houseplant?",
+    "What is the capital city of Iceland?",
+    "How can I tune an acoustic guitar?"
+  ],
+  "deadlineProbe": true
+}

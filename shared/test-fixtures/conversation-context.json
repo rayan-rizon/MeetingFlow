@@ -1,0 +1,44 @@
+[
+  {
+    "name": "offline_product",
+    "language": "en",
+    "constraint": "The prototype must work without internet access.",
+    "detail": "Consider its impact on the people using the device.",
+    "question": "What approach would you recommend?"
+  },
+  {
+    "name": "workshop",
+    "language": "en",
+    "constraint": "The venue closes at 17:30; attendees cannot use stairs.",
+    "detail": "Describe the available rooms and activities.",
+    "question": "How would you arrange the programme?"
+  },
+  {
+    "name": "garden",
+    "language": "en",
+    "constraint": "Irrigation is prohibited; preserve the mature trees.",
+    "detail": "Review the layout and maintenance requirements.",
+    "question": "Which design would you propose?"
+  },
+  {
+    "name": "bengali",
+    "language": "bn",
+    "constraint": "কোনো তথ্য বাইরের সার্ভারে পাঠানো যাবে না।",
+    "detail": "প্রকল্পের প্রয়োজনীয় বিষয়গুলো বিবেচনা করুন।",
+    "question": "এই পরিস্থিতিতে কীভাবে কাজ করবেন?"
+  },
+  {
+    "name": "japanese",
+    "language": "ja",
+    "constraint": "顧客のデータを外部に送信してはいけません。",
+    "detail": "利用者の要件と制約を確認します。",
+    "question": "どのように進めますか？"
+  },
+  {
+    "name": "spanish",
+    "language": "es",
+    "constraint": "El equipo no puede contratar personal adicional.",
+    "detail": "Considera las necesidades de las personas usuarias.",
+    "question": "¿Cómo organizarías el trabajo?"
+  }
+]

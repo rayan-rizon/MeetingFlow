@@ -149,8 +149,9 @@ internal sealed partial class WindowsResponseManager
     /// 16 ms, and held back while it is an empty-quote artifact, a fragment of a
     /// micro/short reply, or a generic acknowledgement of a long question.
     /// </summary>
-    private static void PublishStreamPreviewIfDisplayable(StreamAccumulator state, StreamConsumptionContext context)
+    private void PublishStreamPreviewIfDisplayable(StreamAccumulator state, StreamConsumptionContext context)
     {
+        if (!AnswerEvidenceIsCurrent(context.Response.ResponseId)) return;
         if (state.Text.Length <= state.PublishedLength) return;
 
         long now = Stopwatch.GetTimestamp();
@@ -175,8 +176,9 @@ internal sealed partial class WindowsResponseManager
     }
 
     /// <summary>Delivers whatever tokens are still held back when the stream ends.</summary>
-    private static void FlushRemainingStreamText(StreamAccumulator state, StreamConsumptionContext context)
+    private void FlushRemainingStreamText(StreamAccumulator state, StreamConsumptionContext context)
     {
+        if (!AnswerEvidenceIsCurrent(context.Response.ResponseId)) return;
         if (state.Text.Length <= state.PublishedLength) return;
 
         string full = state.Text.ToString();

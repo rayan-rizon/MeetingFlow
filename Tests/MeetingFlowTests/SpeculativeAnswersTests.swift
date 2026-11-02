@@ -7,6 +7,11 @@ import XCTest
 /// are plain assertions.
 @MainActor
 final class SpeculativeAnswersTests: XCTestCase {
+    @MainActor
+    private final class ScenarioState {
+        var context = LiveTurnDecisionContext.empty
+        var decisions = 0
+    }
     private let question = "Can you walk me through how you would design a rate limiter for a public API that serves millions of users?"
 
     private var billing: BillableSubscription!
@@ -47,6 +52,29 @@ final class SpeculativeAnswersTests: XCTestCase {
     }
 
     // MARK: - Placing the bet
+
+    func testUnfinishedQuestionSpendsOnlyOneSemanticEligibilityCheck() async {
+        let state = ScenarioState()
+        let transport = ScriptedAnswerTransport()
+        let speculation = SpeculativeAnswers(transport: transport, environment: .init(
+            decisionContext: { .empty }, systemInstruction: { "SYSTEM" }, prompt: { $0.text },
+            decidePartial: { _, _, _ in
+                state.decisions += 1
+                return LiveTurnDecision(route: .wait, confidence: 1, category: nil, categoryConfidence: nil, model: "scripted")
+            }, allowsSpeculation: { true }))
+        let fragment = "Can you explain how you would approach the design of a new system with"
+        speculation.consider(partial: fragment, isGenerating: false, isOnline: true)
+        for _ in 0..<50 { await Task.yield() }
+        XCTAssertEqual(state.decisions, 1)
+        speculation.consider(partial: fragment + " additional constraints for every user", isGenerating: false, isOnline: true)
+        for _ in 0..<50 { await Task.yield() }
+        XCTAssertEqual(state.decisions, 1, "Growing partials must not repeatedly pay for semantic routing")
+        XCTAssertTrue(transport.requests.isEmpty)
+        speculation.stopEligibilityCheck()
+        speculation.consider(partial: fragment, isGenerating: false, isOnline: true)
+        for _ in 0..<50 { await Task.yield() }
+        XCTAssertEqual(state.decisions, 2, "A subsequent provider turn gets its own bounded allowance")
+    }
 
     func testAQuestionInProgressIsAnsweredEarlyOnTheCheaperModelWithoutBlockingTheLiveAnswer() async throws {
         let (speculation, transport) = make()
@@ -104,6 +132,19 @@ final class SpeculativeAnswersTests: XCTestCase {
     }
 
     // MARK: - Cashing it in
+
+    func testChangedScenarioDoesNotReuseAnAnswerToTheSameQuestion() async {
+        let state = ScenarioState()
+        let transport = ScriptedAnswerTransport(generated: [ResponseTransportSeamTests.rollbackAnswer])
+        let speculation = SpeculativeAnswers(transport: transport, environment: .init(
+            decisionContext: { state.context }, systemInstruction: { "SYSTEM" }, prompt: { $0.text }))
+        speculation.consider(partial: question, isGenerating: false, isOnline: true)
+        await waitForAnswer(speculation)
+        XCTAssertTrue(speculation.hasReadyAnswer)
+        state.context = LiveTurnDecisionContext(recentTurns: [.init(speaker: "other", text: "The design must operate offline.")], meetingType: "general")
+        XCTAssertNil(speculation.consume(for: question, policy: finalPolicy(for: question)))
+        XCTAssertEqual(transport.count(.generate), 1, "Invalidating evidence must not launch another background request")
+    }
 
     func testTheFinishedQuestionReusesTheEarlyAnswerAndTheBetIsSpent() async {
         let (speculation, _) = make()

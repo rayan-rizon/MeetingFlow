@@ -17,12 +17,23 @@ pub(super) struct UserPromptRequest<'a> {
 }
 
 pub(super) fn build_user_prompt(request: UserPromptRequest<'_>) -> String {
-    let history_section = context_history::build_history_section(request.state, request.profile);
     let adaptive_section = build_adaptive_section(&request);
     let pinned_section = build_pinned_section(request.pinned_turns);
     let screen_section = build_screen_section(request.screen_context);
     let reference_section = build_reference_section(&request);
     let punctuated_text = punctuated_user_text(request.turn);
+    let other_bytes = adaptive_section.len()
+        + pinned_section.len()
+        + screen_section.len()
+        + reference_section.len()
+        + punctuated_text.len();
+    let reserved_tokens = (other_bytes / 3) as i32 + crate::config::AppConfig::MAX_OUTPUT_TOKENS;
+    let history_section = context_history::build_history_section(
+        request.state,
+        request.profile,
+        request.turn,
+        reserved_tokens,
+    );
 
     format!(
         "{adaptive}{history}\n{pinned}{screen}{references}\n{lead}: <user_speech>{text}</user_speech>\n{reminder}{cue}{language}",
@@ -67,7 +78,12 @@ fn build_adaptive_section(request: &UserPromptRequest<'_>) -> String {
             );
             format!(
                 "CURRENT RESPONSE MODE:\n{}{}\n\n",
-                build_adaptive_response_guidance(request.state, request.turn, request.profile, policy),
+                build_adaptive_response_guidance(
+                    request.state,
+                    request.turn,
+                    request.profile,
+                    policy
+                ),
                 if wants_diagram {
                     format!("\n{}", crate::answer_diagram::DIAGRAM_INSTRUCTION)
                 } else {
@@ -121,7 +137,12 @@ pub(super) fn reference_query(state: &ContextState, turn: &ConversationTurn) -> 
     if query.split_whitespace().count() >= 6 {
         return query;
     }
-    match state.history.iter().rev().find(|t| t.id != turn.id && t.speaker != SpeakerLabel::Ai) {
+    match state
+        .history
+        .iter()
+        .rev()
+        .find(|t| t.id != turn.id && t.speaker != SpeakerLabel::Ai)
+    {
         Some(previous) => format!("{} {}", previous.text, query),
         None => query,
     }
@@ -301,7 +322,10 @@ fn adaptive_intent_instruction(state: &ContextState, turn: &ConversationTurn) ->
         return follow_up_instruction(state);
     }
     if turn.utterance_intent == UtteranceIntent::Instruction
-        && !matches!(turn.question_category, QuestionCategory::Unknown | QuestionCategory::SmallTalk)
+        && !matches!(
+            turn.question_category,
+            QuestionCategory::Unknown | QuestionCategory::SmallTalk
+        )
     {
         return "Fulfil the requested explanation or task directly, with one concrete supporting detail. Do not merely signal readiness.".to_string();
     }

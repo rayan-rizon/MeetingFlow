@@ -7,6 +7,7 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../MeetingFlow.WinUI/Services/AI/ReferenceEmbeddings.cs" Link="ReferenceEmbeddings.cs" />
     <Compile Include="../MeetingFlow.WinUI/ViewModels/TranscriptItem.cs" Link="TranscriptItem.cs" />
     <Compile Include="../MeetingFlow.WinUI/ViewModels/TranscriptLedger.cs" Link="TranscriptLedger.cs" />
     <Compile Include="../MeetingFlow.WinUI/ViewModels/ResponseHistoryItem.cs" Link="ResponseHistoryItem.cs" />
@@ -36,6 +37,7 @@
     <Compile Include="../MeetingFlow.WinUI/Services/Config/MeetingModePolicy.cs" Link="MeetingModePolicy.cs" />
     <Compile Include="../MeetingFlow.Tests/MeetingContextCompanyTests.cs" Link="MeetingContextCompanyTests.cs" />
     <Content Include="../../shared/test-fixtures/meeting-recap.json" Link="meeting-recap.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../shared/test-fixtures/conversation-context.json" Link="conversation-context.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../MeetingFlow.WinUI/Services/Infrastructure/ErrorPresentation.cs" Link="ErrorPresentation.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Infrastructure/OfflineModelResources.cs" Link="OfflineModelResources.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Infrastructure/AutoUpdateService.cs" Link="AutoUpdateService.cs" />

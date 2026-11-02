@@ -22,6 +22,10 @@ assert.match(validateLiveTurnDecisionPayload({ ...partial, local_intent: "invent
 const request = buildJevDecisionRequest(partial) as any;
 assert.equal(request.model, JEV_DECISION_MODEL);
 assert.equal(request.state.transcript, partial.text);
+const scenarioPayload = { ...partial, supporting_context: "Other speaker: The device has no internet access." };
+const scenarioRequest = buildJevDecisionRequest(scenarioPayload) as any;
+assert.equal(scenarioRequest.state.supporting_context, scenarioPayload.supporting_context);
+assert.match(validateLiveTurnDecisionPayload({ ...partial, supporting_context: "x".repeat(6_001) }) ?? "", /supporting context/);
 assert.equal(request.questions.route.type, "choice");
 assert.deepEqual(Object.keys(request.questions.route.criteria), ["wait", "ignore", "brief", "answer"]);
 // The alpha Decisions endpoint currently accepts only its documented

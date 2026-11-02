@@ -18,6 +18,7 @@ internal sealed partial class WindowsResponseManager
     public void HandlePartialTranscription(PartialTranscriptionEvent evt)
     {
         string text = evt.Text.Trim();
+        ObserveInterviewerActivity(evt, text);
         // Someone is speaking: the pause a skipped turn was waiting for has not come.
         if (text.Length > 0) CancelPauseAnswer();
         if (!ReplyModePolicy.AllowsSpeculation(ReplyModePolicy.Parse(AppPreferences.Shared.ReplyMode))) return;
@@ -35,7 +36,7 @@ internal sealed partial class WindowsResponseManager
         lock (_requestLock)
         {
             if (_activeGenerationCts is not null ||
-                string.Equals(_speculativePartialText, text, StringComparison.Ordinal))
+                _speculativePartialText is not null)
             {
                 return;
             }
@@ -54,6 +55,7 @@ internal sealed partial class WindowsResponseManager
             _speculativeCts?.Dispose();
             _speculativeCts = new CancellationTokenSource();
             _speculativePartialText = text;
+            _speculativeEvidenceKey = ConversationContextManager.Shared.EvidenceKey(text);
             _speculativeResult = null;
             cts = _speculativeCts;
         }

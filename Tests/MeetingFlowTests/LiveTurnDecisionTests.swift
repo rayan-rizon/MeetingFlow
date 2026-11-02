@@ -3,6 +3,14 @@ import XCTest
 @testable import MeetingFlow
 
 final class LiveTurnDecisionTests: XCTestCase {
+    func testScenarioClosingAcknowledgementWithAnEarlierRequestNeedsSemanticRouting() {
+        var context = LiveTurnDecisionContext.empty
+        context.hasPendingRequest = true
+        let result = LiveTurnRoutingPolicy.localDecision(text: "That is everything.", phase: .final,
+            analysis: TurnIntentAnalysis(category: .unknown, intent: .acknowledgement), context: context)
+        XCTAssertNil(result, "A local acknowledgement rule cannot close an earlier unanswered request")
+    }
+
     func testProfileIdentifiersUseProxyCompatibleUUIDVersions() {
         XCTAssertTrue(LiveTurnDecisionClient.isCompatibleProfileIdentifier("550e8400-e29b-41d4-a716-446655440000"))
         XCTAssertFalse(LiveTurnDecisionClient.isCompatibleProfileIdentifier("10000000-0000-0000-0000-000000000002"))

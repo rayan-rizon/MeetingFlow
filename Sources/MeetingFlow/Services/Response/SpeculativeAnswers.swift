@@ -16,6 +16,11 @@ final class SpeculativeAnswers {
         var decisionContext: @MainActor () -> LiveTurnDecisionContext
         var systemInstruction: @MainActor () -> String
         var prompt: @MainActor (ConversationTurn) -> String
+        var evidenceKey: @MainActor (String) -> String = { _ in "" }
+        var decidePartial: @MainActor (String, TurnIntentAnalysis, LiveTurnDecisionContext) async throws -> LiveTurnDecision = {
+            try await LiveTurnDecisionClient.shared.decide(text: $0, phase: .partial, analysis: $1, context: $2)
+        }
+        var allowsSpeculation: @MainActor () async -> Bool = { await PerformanceProfiler.shared.shouldAllowSpeculation }
     }
 
     private let transport: any AnswerTransport
@@ -27,9 +32,13 @@ final class SpeculativeAnswers {
     private var partialText: String?
     private var answer: String?
     private var policyKey: String?
+    private var preparedContext: LiveTurnDecisionContext?
+    private var preparedEvidenceKey: String?
+    private var preparedSystemInstruction: String?
     /// A new ambiguous partial must add meaningful speech before it is classified again, so
     /// every interim recognition revision does not become a paid router request.
     private var lastDecisionWordCount = 0
+    private var semanticEligibilitySpent = false
 
     init(transport: any AnswerTransport, environment: Environment) {
         self.transport = transport
@@ -44,6 +53,7 @@ final class SpeculativeAnswers {
     /// Looks at a partial transcript of the other person and, if it is a question worth
     /// answering early, places the bet.
     func consider(partial text: String, isGenerating: Bool, isOnline: Bool) {
+        guard generationID == nil else { return }
         guard ReplyModePolicy.allowsSpeculation(ReplyMode.current), !isGenerating, isOnline else { return }
         let wordCount = SpokenWordCount.count(text)
         guard wordCount >= AppConfig.speculativeMinWords else { return }
@@ -69,13 +79,15 @@ final class SpeculativeAnswers {
     /// four new words is enough context to justify another semantic decision.
     private func shouldDecide(local: LiveTurnDecision?, wordCount: Int) -> Bool {
         if let local { return local.route == .answer }
+        guard !semanticEligibilitySpent else { return false }
         guard wordCount >= lastDecisionWordCount + 4 else { return false }
         lastDecisionWordCount = wordCount
+        semanticEligibilitySpent = true
         return true
     }
 
     private func isSpeculationWorthIt() async -> Bool {
-        let allowed = await PerformanceProfiler.shared.shouldAllowSpeculation
+        let allowed = await environment.allowsSpeculation()
         if !Task.isCancelled, !allowed { AppLogger.ai.debug("Speculative generation skipped: hit rate below threshold") }
         return !Task.isCancelled && allowed
     }
@@ -84,8 +96,7 @@ final class SpeculativeAnswers {
     private func decision(for text: String, analysis: TurnIntentAnalysis, local: LiveTurnDecision?) async -> LiveTurnDecision? {
         if let local { return local }
         do {
-            let remote = try await LiveTurnDecisionClient.shared.decide(
-                text: text, phase: .partial, analysis: analysis, context: environment.decisionContext())
+            let remote = try await environment.decidePartial(text, analysis, environment.decisionContext())
             return LiveTurnRoutingPolicy.accepted(remote, phase: .partial, originalAnalysis: analysis)
         } catch is CancellationError {
             return nil
@@ -103,6 +114,9 @@ final class SpeculativeAnswers {
         partialText = text
         answer = nil
         policyKey = nil
+        preparedContext = environment.decisionContext()
+        preparedEvidenceKey = environment.evidenceKey(text)
+        preparedSystemInstruction = environment.systemInstruction()
         let id = UUID()
         generationID = id
 
@@ -128,6 +142,7 @@ final class SpeculativeAnswers {
         policyKey = policy.cacheVariantKey
 
         do {
+            guard contextStillMatches(text) else { return }
             guard SubscriptionService.shared.canStartBillableRequest else { return }
             let response = try await transport.generate(
                 prompt: environment.prompt(turn),
@@ -155,7 +170,8 @@ final class SpeculativeAnswers {
         guard let partialText, let answer else { return nil }
 
         let similarity = MeetingFlowCore.jaccardWordSimilarity(a: partialText, b: finalText)
-        let isHit = similarity >= AppConfig.speculativeSimilarityThreshold
+        let isHit = contextStillMatches(finalText)
+            && similarity >= AppConfig.speculativeSimilarityThreshold
             && !MeetingFlowCore.questionsDifferInMeaning(a: partialText, b: finalText)
             && ResponseManager.canReuseSpeculativeResponse(answer, generatedPolicyKey: policyKey, finalPolicy: policy)
 
@@ -164,6 +180,22 @@ final class SpeculativeAnswers {
         let similarityText = String(format: "%.2f", similarity)
         AppLogger.ai.info("Speculative response \(isHit ? "reused" : "discarded") (similarity=\(similarityText))")
         return isHit ? answer : nil
+    }
+
+    private func contextStillMatches(_ finalText: String) -> Bool {
+        let key = environment.evidenceKey(finalText)
+        guard preparedEvidenceKey == key,
+              preparedSystemInstruction == environment.systemInstruction() else { return false }
+        if !key.isEmpty { return true }
+        var current = environment.decisionContext()
+        // The newly committed version of the question is not new supporting
+        // evidence. Compare the context used before it, including older evidence.
+        if current.recentTurns.last?.speaker == "other", current.recentTurns.last?.text == finalText {
+            current = LiveTurnDecisionContext(recentTurns: Array(current.recentTurns.dropLast()),
+                meetingType: current.meetingType, userName: current.userName, lastAnswered: current.lastAnswered,
+                supportingContext: current.supportingContext)
+        }
+        return current == preparedContext && preparedEvidenceKey == environment.evidenceKey(finalText)
     }
 
     /// Forget the bet and stop anything out for it.
@@ -175,6 +207,8 @@ final class SpeculativeAnswers {
         partialText = nil
         answer = nil
         policyKey = nil
+        preparedContext = nil
+        preparedEvidenceKey = nil
     }
 
     /// Final speech supersedes a partial still being classified; a finished answer stays
@@ -183,5 +217,6 @@ final class SpeculativeAnswers {
         eligibilityTask?.cancel()
         eligibilityTask = nil
         lastDecisionWordCount = 0
+        semanticEligibilitySpent = false
     }
 }

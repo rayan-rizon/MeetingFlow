@@ -228,6 +228,7 @@ public sealed class ConversationContextManager
                 && ContinuedTurn(_history[index], turn, last.AddedAt, addedAt) is { } continued)
             {
                 _history[index] = continued;
+                _core.ObserveTurn(ToCoreTurn(continued));
                 _lastHumanTurn[turn.Speaker] = (continued.Id, addedAt);
                 InvalidatePromptCache();
                 AppLogger.Core.Info($"Context: continued previous turn (+{SpokenText.WordCount(turn.Text)} words)");
@@ -266,7 +267,10 @@ public sealed class ConversationContextManager
                 break;
         }
         if (stored.Speaker is "interviewer" or "candidate")
+        {
+            _core.ObserveTurn(ToCoreTurn(stored));
             _lastHumanTurn[stored.Speaker] = (stored.Id, addedAt);
+        }
 
         if (turn.Confidence > 0.7f)
             _detectedLanguage = turn.DetectedLanguage;
@@ -413,6 +417,7 @@ public sealed class ConversationContextManager
         lock (_lock)
         {
             _history.Clear();
+            _core.ClearHistory();
             _voiceNumbers.Clear();
             _lastHumanTurn.Clear();
             _pinnedTurnIds.Clear();
@@ -438,6 +443,7 @@ public sealed class ConversationContextManager
             var index = _history.FindLastIndex(t => t.Speaker != "ai" && t.Text == originalText);
             if (index < 0) return;
             _history[index] = _history[index].WithText(clean);
+            _core.ObserveTurn(ToCoreTurn(_history[index]));
             InvalidatePromptCache();
         }
         EventBus.DispatchUI(() => HistoryChanged?.Invoke());
@@ -456,6 +462,7 @@ public sealed class ConversationContextManager
             if (index < 0) return false;
             var removed = _history[index];
             _history.RemoveAt(index);
+            _core.RemoveEvidence(id.ToString());
             if (_lastHumanTurn.TryGetValue(removed.Speaker, out var last) && last.Id == id) _lastHumanTurn.Remove(removed.Speaker);
             _pinnedTurnIds.Remove(id);
             InvalidatePromptCache();
@@ -478,6 +485,7 @@ public sealed class ConversationContextManager
             var index = _history.FindIndex(t => t.Id == id && t.Speaker != "ai");
             if (index < 0 || _history[index].Text == clean) return false;
             _history[index] = _history[index].WithText(clean);
+            _core.ObserveTurn(ToCoreTurn(_history[index]));
             InvalidatePromptCache();
         }
         EventBus.DispatchUI(() => TurnTextReplaced?.Invoke(id, clean));
@@ -496,6 +504,8 @@ public sealed class ConversationContextManager
             _voiceNumbers.Clear();
             _lastHumanTurn.Clear();
             _history.AddRange(turns);
+            _core.ClearHistory();
+            foreach (var restored in _history) _core.ObserveTurn(ToCoreTurn(restored));
             foreach (var turn in _history.Where(t => t.SpeakerIdentityId != null))
                 _voiceNumbers[turn.SpeakerIdentityId!] = turn.VoiceNumber ?? (_voiceNumbers.Values.DefaultIfEmpty().Max() + 1);
             InvalidatePromptCache();
@@ -507,6 +517,43 @@ public sealed class ConversationContextManager
     public List<ConversationTurn> GetRecentTurns(int count = 5)
     {
         lock (_lock) { return _history.TakeLast(count).ToList(); }
+    }
+
+    internal uniffi.meeting_flow_core.ConversationSnapshot AnswerSnapshot(ConversationTurn turn)
+    {
+        lock (_lock) return _core.ConversationSnapshot(ToCoreTurn(turn), 4_000);
+    }
+
+    internal bool IsCurrent(ConversationTurn turn, uniffi.meeting_flow_core.ConversationSnapshot snapshot)
+    {
+        lock (_lock) return _core.SnapshotIsCurrent(ToCoreTurn(turn), snapshot);
+    }
+
+    internal void CompleteRequest(ConversationTurn turn)
+    {
+        lock (_lock) _core.CompleteRequest(ToCoreTurn(turn));
+    }
+
+    internal string EvidenceKey(string question)
+    {
+        lock (_lock)
+        {
+            var latest = _history.LastOrDefault(t => t.Speaker == "interviewer");
+            return _core.EvidenceKey(latest?.Text == question ? latest.Id.ToString() : "");
+        }
+    }
+
+    internal (string Text, bool HasPendingRequest) RoutingEvidence(string question)
+    {
+        lock (_lock)
+        {
+            var request = _history.LastOrDefault(t => t.Speaker == "interviewer" && t.Text == question)
+                ?? new ConversationTurn { Speaker = "interviewer", Text = question };
+            var snapshot = _core.ConversationSnapshot(ToCoreTurn(request), 1_200);
+            var lines = snapshot.turns.Select(t => $"{(t.id == snapshot.pendingRequestId ? "Earlier request (use only if current speech continues it)" : t.speaker == CoreSpeakerLabel.Candidate ? "Listener" : "Other speaker")}: {t.text}");
+            var text = (snapshot.incomplete ? "Earlier context is incomplete.\n" : "") + string.Join("\n", lines);
+            return (text.Length > 6_000 ? text[..6_000] : text, snapshot.pendingRequestId is not null);
+        }
     }
 
     // ── System Instruction ────────────────────────────────────────────────
@@ -771,7 +818,7 @@ public sealed class ConversationContextManager
         if (_history.Count == 0) return;
 
         var oldest = _history[0];
-        if (!string.IsNullOrWhiteSpace(oldest.Text))
+        if (!string.IsNullOrWhiteSpace(oldest.Text) && oldest.Speaker != "ai")
         {
             var (facts, statements, lines) = SplitSummary(_historicalSummary);
 
