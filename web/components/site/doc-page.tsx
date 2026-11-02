@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { DocTocBar, DocTocRail } from "./doc-toc";
 
 /**
  * Shared shell for the long-form pages (privacy, terms, security). Keeps one
@@ -28,7 +29,7 @@ export function DocPage({
         </div>
 
         <div className="mx-auto max-w-content">
-          <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_220px]">
+          <div>
             <div className="max-w-3xl">
               <p className="mf-eyebrow">{eyebrow}</p>
               <h1 className="mt-4 font-display text-[clamp(2rem,5vw,3rem)] leading-[1.08] font-extrabold tracking-tight text-ink">
@@ -46,7 +47,8 @@ export function DocPage({
       </header>
 
       <div className="mx-auto max-w-content px-6 pb-24 md:px-10">
-        <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_220px] lg:items-start">
+        {toc && toc.length > 0 ? <DocTocBar items={toc} /> : null}
+        <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_240px] lg:items-start">
           <article
             className={[
               "max-w-3xl",
@@ -66,26 +68,7 @@ export function DocPage({
             {children}
           </article>
 
-          {toc && toc.length > 0 ? (
-            <nav
-              aria-label="On this page"
-              className="hidden lg:sticky lg:top-28 lg:block"
-            >
-              <p className="mf-eyebrow mb-4">On this page</p>
-              <ul className="space-y-2.5 border-l border-hairline-subtle pl-4">
-                {toc.map((item) => (
-                  <li key={item.id}>
-                    <a
-                      href={`#${item.id}`}
-                      className="text-[13px] text-ink-tertiary transition-colors hover:text-brand-300"
-                    >
-                      {item.label}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          ) : null}
+          {toc && toc.length > 0 ? <DocTocRail items={toc} /> : null}
         </div>
       </div>
     </>

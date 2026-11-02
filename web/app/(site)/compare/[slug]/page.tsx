@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ComparePage } from "@/components/seo/compare-page";
 import { pageMetadata } from "@/lib/seo";
-import { COMPARE_SLUGS, comparePages } from "@/lib/seo-pages";
+import { COMPARE_SLUGS, comparePages } from "@/lib/compare-pages";
 import { getPageContext } from "@/lib/seo-context";
 
 type Params = { slug: string };
@@ -32,8 +32,9 @@ export async function generateMetadata({
 
 export default async function Page({ params }: { params: Promise<Params> }) {
   const { slug } = await params;
-  const pages = comparePages(await getPageContext());
+  const ctx = await getPageContext();
+  const pages = comparePages(ctx);
   const page = pages.find((p) => p.slug === slug);
   if (!page) notFound();
-  return <ComparePage page={page} others={pages.filter((p) => p.slug !== slug)} />;
+  return <ComparePage page={page} others={pages.filter((p) => p.slug !== slug)} ctx={ctx} />;
 }

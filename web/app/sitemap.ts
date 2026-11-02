@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { appConfig } from "@/lib/config";
-import { COMPARE_SLUGS } from "@/lib/seo-pages";
+import { COMPARE_SLUGS } from "@/lib/compare-pages";
+import { HELP_SLUGS } from "@/lib/help";
 
 /** Public routes only — anything behind auth is excluded here and in robots.ts. */
 const routes: {
@@ -22,6 +23,11 @@ const routes: {
   })),
   { path: "/changelog", priority: 0.6, changeFrequency: "weekly" },
   { path: "/help", priority: 0.7, changeFrequency: "monthly" },
+  ...HELP_SLUGS.map((slug) => ({
+    path: `/help/${slug}`,
+    priority: 0.5,
+    changeFrequency: "monthly" as const,
+  })),
   { path: "/security", priority: 0.5, changeFrequency: "monthly" },
   { path: "/contact", priority: 0.5, changeFrequency: "monthly" },
   { path: "/privacy", priority: 0.3, changeFrequency: "yearly" },

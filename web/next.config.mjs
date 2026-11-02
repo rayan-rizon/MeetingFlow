@@ -36,11 +36,19 @@ const nextConfig = {
   poweredByHeader: false,
 
   async redirects() {
-    return [{
-      source: "/opengraph-image",
-      destination: "/og/meeting-flow-next-call.jpg",
-      permanent: true,
-    }];
+    return [
+      {
+        source: "/opengraph-image",
+        destination: "/og/meeting-flow-next-call.jpg",
+        permanent: true,
+      },
+      // The Natively comparison was replaced by Parakeet AI; keep its old URL alive.
+      {
+        source: "/compare/natively-alternative",
+        destination: "/compare",
+        permanent: true,
+      },
+    ];
   },
 
   // HTTP security headers

@@ -43,10 +43,11 @@ const ICONS: Record<IconKey, LucideIcon> = {
 export const CARD =
   "group relative isolate min-w-0 overflow-hidden rounded-[22px] border border-white/[0.08] bg-gradient-to-b from-[#0b0b0f] to-[#060608] shadow-card transition-[border-color,transform] duration-300 hover:border-white/[0.16]";
 
-export function Breadcrumbs({ crumbs }: { crumbs: Crumb[] }) {
+export function Breadcrumbs({ crumbs, align = "center" }: { crumbs: Crumb[]; align?: "center" | "left" }) {
+  const justify = align === "left" ? "justify-start" : "justify-center";
   return (
-    <nav aria-label="Breadcrumb" className="mb-6 flex justify-center">
-      <ol className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[12.5px] text-ink-tertiary">
+    <nav aria-label="Breadcrumb" className={cn("mb-6 flex", justify)}>
+      <ol className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-ink-tertiary", justify)}>
         {crumbs.map((crumb, index) => {
           const last = index === crumbs.length - 1;
           return (

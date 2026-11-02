@@ -16,7 +16,18 @@ export async function getPageContext(): Promise<PageContext> {
     (release) => release.id === "windows" && release.status === "live",
   );
 
+  const plans = [...catalogue]
+    .sort((a, b) => a.price_usd_cents - b.price_usd_cents)
+    .map((plan) => ({
+      id: plan.id,
+      name: plan.name,
+      cents: plan.price_usd_cents,
+      dollars: formatMoney(plan.price_usd_cents),
+      credits: plan.credit_limit,
+    }));
+
   return {
+    plans,
     startingPrice: formatMoney(lowest),
     platforms: windowsLive
       ? "macOS 14+ (Apple silicon) and Windows 10/11"

@@ -53,7 +53,7 @@ const navigation: { title: string; links: FooterLink[] }[] = [
   {
     title: "Company",
     links: [
-      { label: "Help & troubleshooting", href: "/help" },
+      { label: "Help center", href: "/help" },
       { label: "Contact support", href: "/contact" },
       { label: "Security & Stealth", href: "/security" },
       { label: "Privacy policy", href: "/privacy" },

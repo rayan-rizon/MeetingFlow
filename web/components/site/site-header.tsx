@@ -17,9 +17,9 @@ type NavItem = { name: string; href: string };
 const navItems: NavItem[] = [
   { name: "How it works", href: "/#how-it-works" },
   { name: "Features", href: "/#features" },
-  // The comparison is the page's strongest argument, so it gets a nav slot of
-  // its own rather than living only behind a scroll.
-  { name: "Compare", href: "/#compare" },
+  // The comparison is the site's strongest argument, so it gets a nav slot of
+  // its own. It opens the full comparison hub; the homepage table is a preview.
+  { name: "Compare", href: "/compare" },
   { name: "Pricing", href: "/pricing" },
   { name: "Download", href: "/download" },
 ];

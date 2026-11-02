@@ -697,13 +697,21 @@ function ComparisonFooter() {
           Checked against official pages on 17 October 2026. Prices are in USD; billing periods and limits vary. “Not stated” means the source did not confirm it.
         </p>
       </div>
-      <Link
-        href="/pricing"
-        className="group inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg py-1.5 ps-2.5 pe-2 text-sm font-semibold text-brand-300 transition-[color,scale] duration-150 ease-out hover:text-brand-200 active:scale-[0.96]"
-      >
-        <span>Compare plans in detail</span>
-        <ArrowRight className="size-3.5 transition-transform duration-150 ease-out group-hover:translate-x-0.5" strokeWidth={2} aria-hidden="true" />
-      </Link>
+      <div className="flex shrink-0 flex-wrap items-center gap-x-2 sm:justify-end">
+        <Link
+          href="/compare"
+          className="group inline-flex min-h-11 items-center gap-1.5 rounded-lg py-1.5 ps-2.5 pe-2 text-sm font-semibold text-brand-300 transition-[color,scale] duration-150 ease-out hover:text-brand-200 active:scale-[0.96]"
+        >
+          <span>See every comparison</span>
+          <ArrowRight className="size-3.5 transition-transform duration-150 ease-out group-hover:translate-x-0.5" strokeWidth={2} aria-hidden="true" />
+        </Link>
+        <Link
+          href="/pricing"
+          className="group inline-flex min-h-11 items-center gap-1.5 rounded-lg py-1.5 ps-2.5 pe-2 text-sm font-semibold text-ink-secondary transition-[color,scale] duration-150 ease-out hover:text-white active:scale-[0.96]"
+        >
+          <span>Compare plans</span>
+        </Link>
+      </div>
     </div>
   );
 }

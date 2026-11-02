@@ -30,8 +30,8 @@ const routes = [
   {
     icon: LifeBuoy,
     title: "Something is broken",
-    body: "Most problems — permissions, a stalled transcript, credits vanishing faster than expected — have a fix you can apply right now. Check the help page first; it is quicker than we are.",
-    action: { label: "Troubleshooting", href: "/help" },
+    body: "Most problems — permissions, a stalled transcript, credits vanishing faster than expected — have a fix you can apply right now. Check the help center first; it is quicker than we are.",
+    action: { label: "Help center", href: "/help" },
     subject: "Support",
     sla: "One working day",
   },
@@ -95,7 +95,7 @@ export default function ContactPage() {
               your message lands with whoever can actually fix it — and if it is
               one of the common problems, the{" "}
               <Link href="/help" className="text-brand-300 underline-offset-4 hover:underline">
-                help page
+                help center
               </Link>{" "}
               will unblock you before we can.
             </p>
@@ -181,7 +181,7 @@ export default function ContactPage() {
           <p className="mt-4 max-w-2xl text-[14px] leading-relaxed text-ink-secondary">
             Each of these has a fix on the{" "}
             <Link href="/help" className="text-brand-300 underline-offset-4 hover:underline">
-              help page
+              help center
             </Link>
             . If yours is on this list, you will be unblocked faster there than
             by waiting for a reply.
@@ -199,7 +199,7 @@ export default function ContactPage() {
                   <dd className="text-[14px] leading-relaxed text-ink-secondary">
                     {item.cause}{" "}
                     <Link
-                      href={`/help#${topic.id}`}
+                      href={`/help/${item.slug}`}
                       className="text-brand-300 underline-offset-4 hover:underline"
                     >
                       How to fix it

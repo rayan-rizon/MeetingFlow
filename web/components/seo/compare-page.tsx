@@ -1,15 +1,54 @@
-import { Check } from "lucide-react";
+import Link from "next/link";
+import { Check, ShieldCheck } from "lucide-react";
 import { CTASection } from "@/components/landing-primary/CTASection";
 import {
-  COMPARE_REVIEWED_LABEL,
+  meetingFlowFacts,
+  meetingFlowPlans,
   type ComparePageContent,
-} from "@/lib/seo-pages";
+} from "@/lib/compare-pages";
 import { breadcrumbJsonLd, faqJsonLd, webPageJsonLd, type Crumb } from "@/lib/seo";
+import { COMPARE_REVIEWED_LABEL, type PageContext } from "@/lib/seo-pages";
 import { cn } from "@/lib/utils";
+import {
+  CompareTable,
+  ComparisonLink,
+  EdgeTally,
+  HeroActions,
+  HeroGlance,
+  HeroShell,
+  PriceLadders,
+  SourceList,
+} from "./compare-parts";
 import { JsonLd } from "./json-ld";
-import { CARD, FaqSection, Heading, PageHero, PillLinks, SeamSection } from "./sections";
+import { Breadcrumbs, FaqSection, SeamSection } from "./sections";
 
-function ChoiceCard({
+function SectionTitle({
+  id,
+  title,
+  children,
+}: {
+  id?: string;
+  title: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="max-w-2xl">
+      <h2
+        id={id}
+        className="font-display text-[clamp(1.75rem,4vw,2.5rem)] leading-[1.1] font-extrabold tracking-[-0.03em] text-balance text-white"
+      >
+        {title}
+      </h2>
+      {children ? (
+        <p className="mt-3 max-w-[60ch] text-[15px] leading-relaxed text-pretty text-ink-secondary sm:text-base">
+          {children}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function ChoiceList({
   title,
   items,
   featured,
@@ -21,15 +60,16 @@ function ChoiceCard({
   return (
     <div
       className={cn(
-        CARD,
-        "px-5 py-5 sm:px-6 sm:py-6",
-        featured && "border-brand-400/25 from-brand-500/[0.08] to-[#060608]",
+        "rounded-[22px] border px-5 py-6 shadow-card sm:px-7",
+        featured
+          ? "border-brand-400/30 bg-gradient-to-b from-brand-500/[0.09] to-[#060608]"
+          : "border-white/[0.08] bg-gradient-to-b from-[#0b0b0f] to-[#060608]",
       )}
     >
-      <h3 className="font-display text-[17px] font-bold tracking-[-0.015em] text-white">{title}</h3>
-      <ul className="mt-4 space-y-2.5">
+      <h3 className="font-display text-[18px] font-bold tracking-[-0.015em] text-white">{title}</h3>
+      <ul className="mt-5 space-y-3.5">
         {items.map((item) => (
-          <li key={item} className="flex gap-3 text-[14px] leading-snug text-ink-secondary">
+          <li key={item} className="flex gap-3 text-[14.5px] leading-snug text-ink-secondary">
             <Check
               className={cn("mt-0.5 size-4 shrink-0", featured ? "text-brand-300" : "text-ink-tertiary")}
               strokeWidth={2.5}
@@ -46,15 +86,19 @@ function ChoiceCard({
 export function ComparePage({
   page,
   others,
+  ctx,
 }: {
   page: ComparePageContent;
   others: ComparePageContent[];
+  ctx: PageContext;
 }) {
   const crumbs: Crumb[] = [
     { name: "Home", path: "/" },
     { name: "Compare", path: "/compare" },
     { name: `${page.name} alternative`, path: page.path },
   ];
+  const us = meetingFlowFacts(ctx);
+  const ourPlans = meetingFlowPlans(ctx);
 
   return (
     <>
@@ -71,108 +115,130 @@ export function ComparePage({
         ]}
       />
 
-      <PageHero
-        crumbs={crumbs}
-        eyebrow={`Meeting Flow vs ${page.name}`}
-        headline={page.headline}
-        accent={page.accent}
-        intro={page.intro}
-        primaryLabel="Try Meeting Flow free"
-      />
+      <HeroShell>
+        <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)] lg:gap-14">
+          <div>
+            <Breadcrumbs crumbs={crumbs} align="left" />
+            <h1 className="font-display text-[clamp(2.1rem,4.6vw,3.6rem)] leading-[1.06] font-extrabold tracking-[-0.04em] text-balance text-white">
+              Meeting Flow{" "}
+              <span className="font-semibold tracking-normal text-ink-tertiary">vs</span>{" "}
+              <span className="text-ink-secondary">{page.name}</span>
+            </h1>
+            <p className="mt-4 max-w-md font-display text-[clamp(1rem,1.7vw,1.2rem)] leading-snug font-semibold tracking-[-0.015em] text-pretty text-ink-secondary">
+              {page.headline}
+            </p>
+            <HeroActions />
+            <a
+              href="#sources"
+              className="mt-6 inline-flex items-center gap-2 text-[13px] text-ink-tertiary transition-colors duration-150 hover:text-white"
+            >
+              <ShieldCheck className="size-4 text-ink-secondary" aria-hidden="true" />
+              Checked {COMPARE_REVIEWED_LABEL}
+            </a>
+          </div>
+          <HeroGlance us={us} them={page.facts} name={page.name} />
+        </div>
+      </HeroShell>
+
+      <SeamSection glow="left">
+        <div className="grid gap-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:items-start lg:gap-16">
+          <div>
+            <SectionTitle title="The short answer" />
+            <p className="mt-5 max-w-[60ch] text-[16.5px] leading-[1.65] text-pretty text-ink-secondary sm:text-[17.5px]">
+              {page.verdict}
+            </p>
+          </div>
+          <div className="rounded-[22px] border border-white/[0.08] bg-[#07070a] px-5 py-6 shadow-card sm:px-7">
+            <h3 className="font-display text-[15px] font-bold tracking-[-0.01em] text-white">
+              Where each one leads
+            </h3>
+            <p className="mt-1 mb-5 text-[13px] text-ink-tertiary">
+              Across {page.groups.flatMap((g) => g.rows).length} rows below.
+            </p>
+            <EdgeTally groups={page.groups} name={page.name} />
+          </div>
+        </div>
+      </SeamSection>
 
       <SeamSection id="comparison">
-        <Heading
-          heading={{
-            badge: "Side by side",
-            title: "Meeting Flow vs",
-            accent: `${page.name}.`,
-            description: `Checked ${COMPARE_REVIEWED_LABEL}.`,
-          }}
-        />
-
-        <div
-          className={cn(
-            CARD,
-            "mt-10 lg:mt-14",
-          )}
-        >
-          {/* Stacked rows on phones, a real table from `sm` up. */}
-          <table className="block w-full border-collapse text-left text-[14px] sm:table">
-            <caption className="sr-only">
-              Feature and pricing comparison between Meeting Flow and {page.name}
-            </caption>
-            <thead className="hidden sm:table-header-group">
-              <tr className="border-b border-white/[0.08] font-mono text-[11.5px] uppercase tracking-[0.14em] text-ink-tertiary">
-                <th scope="col" className="w-[26%] px-6 py-4 font-semibold">
-                  Feature
-                </th>
-                <th scope="col" className="w-[37%] bg-brand-500/[0.05] px-6 py-4 font-semibold text-brand-300">
-                  Meeting Flow
-                </th>
-                <th scope="col" className="w-[37%] px-6 py-4 font-semibold">
-                  {page.name}
-                </th>
-              </tr>
-            </thead>
-            <tbody className="block divide-y divide-white/[0.06] sm:table-row-group">
-              {page.rows.map((row) => (
-                <tr key={row.feature} className="block px-5 py-4 sm:table-row sm:p-0">
-                  <th scope="row" className="block pb-2 font-display text-[15px] font-bold text-white sm:table-cell sm:px-6 sm:py-4 sm:text-[14px] sm:font-semibold">
-                    {row.feature}
-                  </th>
-                  <td className="block pb-1.5 font-medium text-white before:mb-0.5 before:block before:font-mono before:text-[10.5px] before:font-semibold before:uppercase before:tracking-[0.14em] before:text-brand-300 before:content-['Meeting_Flow'] sm:table-cell sm:bg-brand-500/[0.05] sm:px-6 sm:py-4 sm:before:hidden">
-                    {row.us}
-                  </td>
-                  <td
-                    className="block pt-1.5 text-ink-secondary before:mb-0.5 before:block before:font-mono before:text-[10.5px] before:font-semibold before:uppercase before:tracking-[0.14em] before:text-ink-tertiary before:content-[attr(data-label)] sm:table-cell sm:px-6 sm:py-4 sm:before:hidden"
-                    data-label={page.name}
-                  >
-                    {row.them}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <SectionTitle title="Row by row">
+          Orange marks rows Meeting Flow leads on. A pale rule marks rows {page.name} leads on.
+        </SectionTitle>
+        <div className="mt-9 lg:mt-12">
+          <CompareTable groups={page.groups} name={page.name} />
         </div>
+      </SeamSection>
 
-        <p className="mt-4 text-center text-[12.5px] leading-relaxed text-ink-tertiary">
-          Source:{" "}
-          <a
-            href={page.sourceUrl}
-            target="_blank"
-            rel="noopener noreferrer nofollow"
-            className="text-brand-300 underline decoration-brand-400/40 underline-offset-4 hover:decoration-brand-300"
-          >
-            {page.sourceLabel}
-          </a>
-          . Prices change; “Not stated” means we found nothing on their public pages.
+      <SeamSection id="pricing" glow="left">
+        <SectionTitle title="What each plan costs">
+          Both sides share one scale, so price gaps look as big as they are.
+        </SectionTitle>
+        <div className="mt-9 lg:mt-12">
+          <PriceLadders us={ourPlans} them={page.plans} name={page.name} />
+        </div>
+        <p className="mt-5 max-w-[70ch] text-[13px] leading-relaxed text-ink-tertiary">
+          US dollars per month. Prices that are yearly, one-time or unpublished have no bar.
         </p>
       </SeamSection>
 
-      <SeamSection glow="left">
-        <Heading
-          heading={{
-            badge: "Decide",
-            title: "Which one is",
-            accent: "right for you?",
-            description: "Pick the one that fits how you work.",
-          }}
-        />
-        <div className="mt-10 grid gap-4 md:grid-cols-2 lg:mt-14">
-          <ChoiceCard title={`Choose ${page.name} if`} items={page.chooseThem} />
-          <ChoiceCard title="Choose Meeting Flow if" items={page.chooseUs} featured />
+      <SeamSection>
+        <SectionTitle title="Which one fits you?" />
+        <div className="mt-9 grid gap-4 md:grid-cols-2 lg:mt-12">
+          <ChoiceList title={`Choose ${page.name} if`} items={page.chooseThem} />
+          <ChoiceList title="Choose Meeting Flow if" items={page.chooseUs} featured />
+        </div>
+      </SeamSection>
+
+      <SeamSection id="sources" glow="left">
+        <div className="grid gap-9 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-16">
+          <div>
+            <SectionTitle title="How we checked">
+              We make Meeting Flow. Every {page.name} fact comes from the pages below, read on {COMPARE_REVIEWED_LABEL}.
+            </SectionTitle>
+            <ul className="mt-6 max-w-[60ch] space-y-2.5 text-[14px] leading-snug text-ink-secondary">
+              <li className="flex gap-3">
+                <Check className="mt-0.5 size-4 shrink-0 text-ink-tertiary" strokeWidth={2.5} aria-hidden="true" />
+                <span>Figures that come from a review, not the vendor, are labelled as reported.</span>
+              </li>
+              <li className="flex gap-3">
+                <Check className="mt-0.5 size-4 shrink-0 text-ink-tertiary" strokeWidth={2.5} aria-hidden="true" />
+                <span>We only mark a row as ahead when both sides publish an answer.</span>
+              </li>
+              <li className="flex gap-3">
+                <Check className="mt-0.5 size-4 shrink-0 text-ink-tertiary" strokeWidth={2.5} aria-hidden="true" />
+                <span>Prices change often. Confirm on the vendor&rsquo;s page before you buy.</span>
+              </li>
+            </ul>
+          </div>
+          <SourceList sources={page.sources} />
         </div>
       </SeamSection>
 
       <FaqSection faqs={page.faqs} />
 
-      <PillLinks
-        label="More comparisons"
-        links={others.slice(0, 4).map((other) => ({
-          label: `${other.name} alternative`,
-          path: other.path,
-        }))}
-      />
+      <SeamSection>
+        <SectionTitle title="Other comparisons" />
+        <ul className="mt-9 grid gap-3 sm:grid-cols-2 lg:mt-12 lg:grid-cols-4">
+          {others.slice(0, 4).map((other) => (
+            <li key={other.slug}>
+              <ComparisonLink
+                href={other.path}
+                name={other.name}
+                blurb={other.blurb}
+                from={other.facts.from}
+              />
+            </li>
+          ))}
+        </ul>
+        <p className="mt-6 text-[14px]">
+          <Link
+            href="/compare"
+            className="font-semibold text-brand-300 underline decoration-brand-400/40 underline-offset-4 transition-colors duration-150 hover:decoration-brand-300"
+          >
+            See all five side by side
+          </Link>
+        </p>
+      </SeamSection>
 
       <CTASection
         badge="Try it first"

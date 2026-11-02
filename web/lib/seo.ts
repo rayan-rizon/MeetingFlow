@@ -54,7 +54,7 @@ export const robotsMeta: Metadata["robots"] = seoIndexable
 export const HOME_SEO = {
   title: "Personal AI Assistant for Live Calls | Meeting Flow",
   description:
-    "Get live AI answers for job interviews and freelance client calls, grounded in your documents and screen. Includes live transcription and post-call reports.",
+    "Real-time AI assistant for job interviews, sales calls and client calls. Live answers grounded in your documents and screen, live transcription and post-call reports.",
 } as const;
 
 export type KeywordTarget = {
@@ -75,6 +75,8 @@ export const KEYWORDS = {
     difficulty: 40,
     secondary: [
       "real time ai meeting assistant",
+      "job interview ai assistant real time",
+      "sales call ai assistant",
       "ai meeting copilot",
       "context aware ai assistant",
       "live ai answers",
@@ -190,12 +192,16 @@ export function pageMetadata({
 export const ORGANIZATION_ID = absoluteUrl("/#organization");
 export const WEBSITE_ID = absoluteUrl("/#website");
 
+/** How people type the brand into a search box; lets Google tie them to one entity. */
+const BRAND_ALTERNATE_NAMES = ["MeetingFlow", "Meeting Flow App"];
+
 export function organizationJsonLd() {
   return {
     "@context": "https://schema.org",
     "@type": "Organization",
     "@id": ORGANIZATION_ID,
     name: appConfig.name,
+    alternateName: BRAND_ALTERNATE_NAMES,
     url: appConfig.siteUrl,
     logo: {
       "@type": "ImageObject",
@@ -218,6 +224,7 @@ export function websiteJsonLd() {
     "@type": "WebSite",
     "@id": WEBSITE_ID,
     name: appConfig.name,
+    alternateName: BRAND_ALTERNATE_NAMES,
     url: appConfig.siteUrl,
     publisher: { "@id": ORGANIZATION_ID },
     inLanguage: "en-US",
