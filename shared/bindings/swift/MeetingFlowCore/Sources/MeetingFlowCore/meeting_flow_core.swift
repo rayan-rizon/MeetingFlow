@@ -16316,6 +16316,23 @@ public func turnNeedsAddressingReview(text: String, userFullName: String, lastAn
 })
 }
 /**
+ * Whether a turn stops mid-sentence: its last words end without a full
+ * stop, question mark or exclamation, or trail off ("…", ",", "—"). Such a
+ * turn is waited on and joined across a thinking pause; a finished sentence
+ * is not. Text with no words is not unfinished.
+ *
+ * A full stop after a word a sentence cannot end on ("Tell me about your
+ * experience with.") is unfinished too: Soniox punctuates a fragment it ended
+ * at a long pause (2026-11-02 live replay). A question mark is trusted.
+ */
+public func turnTextIsUnfinished(text: String) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_turn_text_is_unfinished(
+        FfiConverterString.lower(text),$0
+    )
+})
+}
+/**
  * Whether this turn's answer should end with a diagram.
  */
 public func turnWantsDiagram(text: String, category: QuestionCategory, intent: UtteranceIntent, band: ResponseBand) -> Bool {
@@ -16862,6 +16879,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_turn_needs_addressing_review() != 15200) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_turn_text_is_unfinished() != 14574) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_turn_wants_diagram() != 21488) {

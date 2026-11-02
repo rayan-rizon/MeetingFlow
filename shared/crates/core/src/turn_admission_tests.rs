@@ -351,3 +351,78 @@ fn two_different_questions_in_a_row_are_both_kept() {
     let second = turn("What tools did you use for the frontend?", 0.0);
     assert_eq!(admit_turn(vec![first], second, None, COMMITTED), TurnAdmission::Append);
 }
+
+#[test]
+fn direct_system_audio_replaces_a_partial_mic_echo_already_relabelled_as_speaker() {
+    let mic_text = "Hi, what's your name? What are you doing right now? You need to think before you answer.";
+    let full = "Hi, what's your name? What are you doing right now? I think you should quit now. You need to think before you answer. Oh my God, do you really think like that?";
+    let mut mic = turn(mic_text, 8.3);
+    mic.source = AdmissionSource::Microphone;
+    mic.speaker_identity_id = None;
+    let system = turn(full, 0.0);
+    assert_eq!(admit_turn(vec![mic], system, None, COMMITTED + 11.0), TurnAdmission::Replace {
+        index: 0, text: full.into(), time_s: COMMITTED, confidence: 0.9,
+    });
+}
+
+#[test]
+fn relabelled_microphone_disagreement_is_not_removed_by_system_capture() {
+    let mut mic = turn("I do not agree with this proposal.", 1.0);
+    mic.source = AdmissionSource::Microphone;
+    let system = turn("I agree with this proposal.", 0.0);
+    assert_eq!(admit_turn(vec![mic], system, None, COMMITTED + 3.0), TurnAdmission::Append);
+}
+
+#[test]
+fn unfinished_sentence_is_recognised() {
+    for text in ["Tell me about your experience with", "If you had to choose between speed and correctness,",
+                 "So the next thing I wanted to ask is—", "And then we…", "What would you do if...", "So, um,"] {
+        assert!(turn_text_is_unfinished(text), "{text:?} should be unfinished");
+    }
+    for text in ["What's your name?", "Go ahead.", "Wow!", "He said \"yes.\"", "你好。", "", "  ", "?",
+                 "I'd love to.", "Kind of.", "Come in.", "I like that.", "What are you talking about?"] {
+        assert!(!turn_text_is_unfinished(text), "{text:?} should not be unfinished");
+    }
+    // Soniox punctuated a fragment it ended at a long pause.
+    for text in ["Tell me about your experience with.", "Walk me through the.", "What would you pick between speed and."] {
+        assert!(turn_text_is_unfinished(text), "{text:?} should be unfinished");
+    }
+}
+
+#[test]
+fn unfinished_turn_joins_across_a_thinking_pause() {
+    let paused = |text, pause| AdmissionTurn { pause_before_s: Some(pause), ..turn(text, 0.0) };
+    let previous = turn("Tell me about your experience with", -1.0);
+    for pause in [2.0, 2.6, 3.0] {
+        assert_eq!(
+            joined(&previous, &paused("distributed systems and Kafka.", pause), 6.0).as_deref(),
+            Some("Tell me about your experience with distributed systems and Kafka."),
+            "pause {pause}"
+        );
+    }
+    assert_eq!(joined(&previous, &paused("distributed systems and Kafka.", 3.4), 6.0), None);
+}
+
+#[test]
+fn finished_turn_keeps_the_short_join_window() {
+    let paused = |text, pause| AdmissionTurn { pause_before_s: Some(pause), ..turn(text, 0.0) };
+    assert_eq!(joined(&turn("What's your name?", -1.0), &paused("Where did you work last?", 2.0), 6.0), None);
+}
+
+#[test]
+fn unfinished_turn_without_provider_clock_joins_a_late_commit() {
+    // The rest began 2.2s after the fragment committed and committed itself
+    // 4.4s after it: a finished sentence would stay apart (commit gap 4s).
+    let previous = turn("Tell me about your experience with", -1.0);
+    assert_eq!(
+        joined(&previous, &turn("distributed systems and Kafka.", 2.2), 4.4).as_deref(),
+        Some("Tell me about your experience with distributed systems and Kafka.")
+    );
+    assert_eq!(joined(&previous, &turn("distributed systems and Kafka.", 3.5), 5.0), None);
+}
+
+#[test]
+fn unfinished_turn_does_not_join_another_voice_after_a_long_pause() {
+    let previous = turn("Tell me about your experience with", -1.0);
+    assert_eq!(joined(&previous, &voice(turn("Sorry, go on.", 0.0), "soniox:2", Some(2.0)), 4.0), None);
+}

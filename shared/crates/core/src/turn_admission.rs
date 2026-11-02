@@ -87,6 +87,10 @@ pub enum TurnAdmission {
 pub const CROSS_SPEAKER_DEDUP_WINDOW_S: f64 = 8.0;
 /// A pause on the provider clock this short joins speech onto the last turn.
 pub const CONTINUATION_PAUSE_S: f64 = 1.5;
+/// A turn left mid-sentence ("Tell me about your experience with") is joined
+/// across a thinking pause this long. Engines end a turn at 0.5–1.8s of
+/// silence, so without it the AI read the fragment as a question of its own.
+pub const UNFINISHED_CONTINUATION_PAUSE_S: f64 = 3.0;
 /// Without a provider clock: onset this close to the previous commit…
 pub const CONTINUATION_WINDOW_S: f64 = 1.5;
 /// …and the commits themselves this close together.
@@ -149,6 +153,11 @@ pub fn admit_turn(
     last_same_speaker: Option<LastHumanTurn>,
     now_s: f64,
 ) -> TurnAdmission {
+    // Capture provenance survives speaker relabelling. A direct system final
+    // replaces its earlier mic echo even when both are labelled interviewer.
+    if let Some(decision) = resolve_relabelled_mic_copy(&history, &incoming) {
+        return decision;
+    }
     // Before the continuation check, which would join the repeat onto the
     // line it repeats. Asked again after someone answered, it is a new turn.
     if repeats_speakers_last_line(&history, &incoming) {
@@ -169,6 +178,35 @@ pub fn admit_turn(
     }
 
     resolve_cross_speaker(&history, &incoming)
+}
+
+fn resolve_relabelled_mic_copy(history: &[AdmissionTurn], incoming: &AdmissionTurn) -> Option<TurnAdmission> {
+    if incoming.speaker != SpeakerLabel::Interviewer {
+        return None;
+    }
+    let (index, earlier) = history.iter().enumerate().rev().find(|(_, earlier)| {
+        earlier.speaker == SpeakerLabel::Interviewer && is_relabelled_capture_copy(earlier, incoming)
+    })?;
+    Some(match incoming.source {
+        AdmissionSource::SystemAudio => TurnAdmission::Replace {
+            index: index as u32,
+            text: incoming.text.clone(),
+            time_s: incoming.time_s,
+            confidence: earlier.confidence.max(incoming.confidence),
+        },
+        _ => TurnAdmission::DropBleed,
+    })
+}
+
+fn is_relabelled_capture_copy(earlier: &AdmissionTurn, incoming: &AdmissionTurn) -> bool {
+    let (system, mic) = match (earlier.source, incoming.source) {
+        (AdmissionSource::Microphone, AdmissionSource::SystemAudio) => (incoming, earlier),
+        (AdmissionSource::SystemAudio, AdmissionSource::Microphone) => (earlier, incoming),
+        _ => return false,
+    };
+    (system.time_s - mic.time_s).abs() <= REPEATED_CAPTURE_WINDOW_S
+        && is_repeated_capture(&system.text, &mic.text)
+        && !adds_own_meaning(&system.text, &mic.text)
 }
 
 fn repeats_speakers_last_line(history: &[AdmissionTurn], incoming: &AdmissionTurn) -> bool {
@@ -301,9 +339,19 @@ pub fn continued_text(
             return None;
         }
     }
+    let unfinished = turn_text_is_unfinished(&previous.text);
     match incoming.pause_before_s {
         Some(pause) => {
-            if pause > CONTINUATION_PAUSE_S {
+            let limit = if unfinished { UNFINISHED_CONTINUATION_PAUSE_S } else { CONTINUATION_PAUSE_S };
+            if pause > limit {
+                return None;
+            }
+        }
+        // Without a provider clock the onset is measured from the commit,
+        // which a slow engine reports late. An unfinished sentence is not
+        // judged by when the rest commits: a long rest commits late.
+        None if unfinished => {
+            if incoming.time_s - previous_added_at_s > UNFINISHED_CONTINUATION_PAUSE_S {
                 return None;
             }
         }
@@ -326,6 +374,43 @@ pub fn continued_text(
         previous.confidence.min(incoming.confidence),
     ))
 }
+
+/// Whether a turn stops mid-sentence: its last words end without a full
+/// stop, question mark or exclamation, or trail off ("…", ",", "—"). Such a
+/// turn is waited on and joined across a thinking pause; a finished sentence
+/// is not. Text with no words is not unfinished.
+///
+/// A full stop after a word a sentence cannot end on ("Tell me about your
+/// experience with.") is unfinished too: Soniox punctuates a fragment it ended
+/// at a long pause (2026-11-02 live replay). A question mark is trusted.
+#[uniffi::export]
+pub fn turn_text_is_unfinished(text: &str) -> bool {
+    let trimmed = text.trim().trim_end_matches(['"', '\'', '”', '’', ')', ']']);
+    if !trimmed.chars().any(is_word_char) {
+        return false;
+    }
+    if trimmed.ends_with("...") || trimmed.ends_with('…') {
+        return true;
+    }
+    if trimmed.ends_with('.') {
+        let last = trimmed
+            .trim_end_matches('.')
+            .rsplit(|c: char| c.is_whitespace())
+            .next()
+            .unwrap_or("")
+            .to_lowercase();
+        return DANGLING_LAST_WORDS.contains(&last.as_str());
+    }
+    !trimmed.ends_with(['?', '!', '。', '？', '！', '؟'])
+}
+
+/// English words a finished sentence does not end on. Kept short: "to", "of",
+/// "in", "on" and "that" finish everyday sentences ("I'd love to.", "Kind of.",
+/// "Come in.", "I like that.").
+const DANGLING_LAST_WORDS: [&str; 21] = [
+    "a", "an", "the", "and", "or", "but", "because", "if", "than", "with", "about", "from",
+    "between", "into", "through", "my", "your", "our", "their", "his", "its",
+];
 
 /// "Yes, sure." from another voice answers the line before it; it does not
 /// continue it.
