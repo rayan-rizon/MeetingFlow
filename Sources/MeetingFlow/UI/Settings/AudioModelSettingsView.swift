@@ -46,6 +46,31 @@ public struct AudioModelSettingsView: View {
             // --- SECTION 1: AUDIO SOURCES ---
             ModernSettingsSection("Audio Sources", icon: "waveform.badge.mic") {
                 VStack(alignment: .leading, spacing: 4) {
+                    // Laptop speakers echo the other side into the mic, and no
+                    // transcriber can fully tell that echo from the user's voice.
+                    HStack(spacing: 12) {
+                        Image(systemName: "headphones")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Color.statusInfo)
+                            .frame(width: 28, height: 28)
+                            .background(Color.statusInfo.opacity(0.12), in: Circle())
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Use headphones")
+                                .font(.system(size: 13, weight: .semibold))
+                            Text("Speakers echo into your mic.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(Color.settingsSecondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(10)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.statusInfo.opacity(0.06))
+                    )
+                    .accessibilityElement(children: .combine)
+                    .padding(.bottom, 4)
+
                     // Microphone row
                     HStack(spacing: 12) {
                         Image(systemName: microphoneGranted ? "mic.fill" : "mic.slash.fill")
@@ -797,7 +822,8 @@ public struct AudioModelSettingsView: View {
         switch activeRoutingMode {
         case .smartSaver: return []
         case .cloudQuality: return [.soniox, .assemblyAI, .assemblyAIEnglish, .nova3, .deepgramFlux]
-        case .localPrivacy: return [.whisper, .appleDictation]
+        // Apple Dictation is not offered: see `TranscriptionRoutingMode.liveEngine`.
+        case .localPrivacy: return [.whisper]
         }
     }
 

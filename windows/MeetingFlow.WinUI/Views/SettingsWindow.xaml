@@ -897,6 +897,24 @@
                     <controls:ModernSettingsSection Title="Audio Sources" IconGlyph="waveform-mic">
                         <StackPanel Spacing="4">
 
+                            <!-- Laptop speakers echo the other side into the mic (macOS parity). -->
+                            <Grid Padding="10" ColumnSpacing="12" CornerRadius="10" Background="#0F7DD3FC" Margin="0,0,0,4"
+                                  AutomationProperties.Name="Use headphones. Speakers echo into your mic.">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Width="28" Height="28" CornerRadius="14"
+                                        Background="#1F7DD3FC" VerticalAlignment="Center">
+                                    <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7F6;" FontSize="14"
+                                              Foreground="{StaticResource AccentBlue}"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="Use headphones" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Speakers echo into your mic." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Grid>
+
                             <!-- Actual microphone capture state -->
                             <Grid Padding="10" ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>

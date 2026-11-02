@@ -296,9 +296,23 @@ final class LanguageHandlingTests: XCTestCase {
         XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: .cloudQuality, selected: .deepgramFlux), .deepgramFlux)
         XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: .cloudQuality, selected: .whisper), .soniox)
         XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: .localPrivacy, selected: .soniox), .whisper)
-        XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: .localPrivacy, selected: .appleDictation, languageCode: "en", hasOnDeviceApple: { _ in true }), .appleDictation)
-        // No on-device Apple model: stay on this Mac with Whisper, never Apple's servers.
-        XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: .localPrivacy, selected: .appleDictation, languageCode: "es", hasOnDeviceApple: { $0 == "en" }), .whisper)
+        // Apple Dictation is not offered: a setting saved with it runs Whisper on this Mac.
+        XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: .localPrivacy, selected: .appleDictation), .whisper)
+    }
+
+    @MainActor
+    func testASavedAppleDictationSettingMovesToWhisper() {
+        let defaults = UserDefaults.standard
+        let saved = defaults.string(forKey: "transcriptionEngine")
+        defer { defaults.set(saved, forKey: "transcriptionEngine") }
+
+        defaults.set(TranscriptionEngine.appleDictation.rawValue, forKey: "transcriptionEngine")
+        SettingsResetUtility.migrateLegacySettings()
+        XCTAssertEqual(defaults.string(forKey: "transcriptionEngine"), TranscriptionEngine.whisper.rawValue)
+
+        defaults.set(TranscriptionEngine.nova3.rawValue, forKey: "transcriptionEngine")
+        SettingsResetUtility.migrateLegacySettings()
+        XCTAssertEqual(defaults.string(forKey: "transcriptionEngine"), TranscriptionEngine.nova3.rawValue)
     }
 
     func testAnswerCaptionDoesNotNameModels() {

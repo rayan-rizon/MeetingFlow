@@ -50,6 +50,12 @@ public enum SettingsResetUtility {
             defaults.set(TranscriptionEngine.soniox.rawValue, forKey: "transcriptionEngine")
             AppLogger.app.info("Migrated cloud transcription preference to Soniox")
         }
+        // Apple Dictation is no longer offered (2026-11-02 replay: 34% word
+        // error on the speaker's side, no punctuation, invented words).
+        if defaults.string(forKey: "transcriptionEngine") == TranscriptionEngine.appleDictation.rawValue {
+            defaults.set(TranscriptionEngine.whisper.rawValue, forKey: "transcriptionEngine")
+            AppLogger.app.info("Migrated the Apple Dictation preference to Local Whisper")
+        }
     }
     
     /// Resets all @AppStorage keys to their documented default values.

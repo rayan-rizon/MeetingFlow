@@ -8,14 +8,13 @@ extension TranscriptionRoutingMode {
     /// Settings, so what Settings says about language support is about the
     /// engine that will really be used.
     ///
-    /// Local Privacy promises the audio stays on this Mac. Apple Dictation keeps
-    /// that promise only where an on-device model exists, so elsewhere the
-    /// meeting runs on Whisper rather than failing (or reaching Apple's servers).
+    /// Local Privacy runs Whisper. Apple Dictation is no longer offered: on the
+    /// 2026-11-02 live replay it got a third of the speaker's words wrong, added
+    /// no punctuation and invented words, and a setting saved with it (migrated
+    /// at launch) still runs on Whisper.
     static func liveEngine(
         routing: TranscriptionRoutingMode,
-        selected: TranscriptionEngine,
-        languageCode: @autoclosure () -> String = WhisperModelResolver.currentLanguageCode(),
-        hasOnDeviceApple: (String) -> Bool = { AppleSpeechEngine.hasOnDeviceRecognizer(for: $0) }
+        selected: TranscriptionEngine
     ) -> TranscriptionEngine {
         switch routing {
         case .smartSaver:
@@ -23,9 +22,7 @@ extension TranscriptionRoutingMode {
         case .cloudQuality:
             return selected.runsOnDevice ? .soniox : selected
         case .localPrivacy:
-            guard selected.runsOnDevice else { return .whisper }
-            if selected == .appleDictation, !hasOnDeviceApple(languageCode()) { return .whisper }
-            return selected
+            return .whisper
         }
     }
 }
@@ -164,16 +161,10 @@ enum TranscriptionLanguageSupport {
     static func lanes(
         routing: TranscriptionRoutingMode,
         selected: TranscriptionEngine,
-        languageCode: String,
-        hasAppleLocale: (String) -> Bool = { AppleSpeechEngine.hasOnDeviceRecognizer(for: $0) }
+        languageCode: String
     ) -> (microphone: TranscriptionEngine, speaker: TranscriptionEngine) {
         if routing == .smartSaver { return (.whisper, .soniox) }
-        let engine = TranscriptionRoutingMode.liveEngine(
-            routing: routing,
-            selected: selected,
-            languageCode: languageCode,
-            hasOnDeviceApple: hasAppleLocale
-        )
+        let engine = TranscriptionRoutingMode.liveEngine(routing: routing, selected: selected)
         return (engine, engine)
     }
 
@@ -185,7 +176,7 @@ enum TranscriptionLanguageSupport {
         languageCode: String,
         hasAppleLocale: (String) -> Bool
     ) -> [TranscriptionEngine] {
-        let pair = lanes(routing: routing, selected: selected, languageCode: languageCode, hasAppleLocale: hasAppleLocale)
+        let pair = lanes(routing: routing, selected: selected, languageCode: languageCode)
         return pair.microphone == pair.speaker ? [pair.speaker] : [pair.microphone, pair.speaker]
     }
 
