@@ -12,6 +12,9 @@ app uses) and reports, per fixture:
   fixture with a mid-sentence pause shows whether a question gets split.
 - wer against the reference text.
 
+SONIOX_ENDPOINT_SENSITIVITIES (comma list, empty entry = default) sweeps
+`endpoint_sensitivity`.
+
 Keys come from SONIOX_API_KEY / DEEPGRAM_API_KEY, or ~/.soniox_key and
 ~/.deepgram_key. They are never printed. Fixtures default to the scratch clips
 made with `say`; pass a directory as argv[1] to override.
@@ -164,17 +167,21 @@ def report(provider: str, fixture: Fixture, clock: Clock, text: str) -> dict[str
     }
 
 
-async def soniox(fixture: Fixture, api_key: str, endpoint_delay_ms: int) -> dict[str, object]:
+async def soniox(
+    fixture: Fixture, api_key: str, endpoint_delay_ms: int, sensitivity: float | None = None,
+) -> dict[str, object]:
     clock = Clock()
     final_text: list[str] = []
     stop = asyncio.Event()
     async with websockets.connect(
         SONIOX_URL, ssl=ssl.create_default_context(cafile=certifi.where()),
+        # The key travels with the connection; `api_key` in the config is
+        # refused from 2027-01-15 (same protocol list the relay sends).
+        subprotocols=["soniox-api-key", api_key],
         open_timeout=10, close_timeout=3, max_size=2**22,
     ) as socket:
         clock.connected = time.perf_counter()
-        await socket.send(json.dumps({
-            "api_key": api_key,
+        config = {
             "model": SONIOX_MODEL,
             "audio_format": "pcm_s16le",
             "sample_rate": 16_000,
@@ -182,7 +189,10 @@ async def soniox(fixture: Fixture, api_key: str, endpoint_delay_ms: int) -> dict
             "language_hints": [fixture.language],
             "enable_endpoint_detection": True,
             "max_endpoint_delay_ms": endpoint_delay_ms,
-        }))
+        }
+        if sensitivity is not None:
+            config["endpoint_sensitivity"] = sensitivity
+        await socket.send(json.dumps(config))
 
         async def receive() -> None:
             async for raw in socket:
@@ -216,7 +226,10 @@ async def soniox(fixture: Fixture, api_key: str, endpoint_delay_ms: int) -> dict
             await asyncio.wait_for(receiver, timeout=5)
         except asyncio.TimeoutError:
             receiver.cancel()
-    return report(f"soniox-{SONIOX_MODEL}-ep{endpoint_delay_ms}", fixture, clock, "".join(final_text).strip())
+    label = f"soniox-{SONIOX_MODEL}-ep{endpoint_delay_ms}"
+    if sensitivity is not None:
+        label += f"-s{sensitivity:+.1f}"
+    return report(label, fixture, clock, "".join(final_text).strip())
 
 
 async def flux(fixture: Fixture, api_key: str) -> dict[str, object]:
@@ -267,6 +280,17 @@ def summarize(rows: list[dict[str, object]]) -> None:
               f"{statistics.mean(r['wer'] for r in mine):>10.3f}")
 
 
+async def with_retry(run, attempts: int = 3):
+    """A slow WebSocket handshake is the network, not the provider: try again."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return await run()
+        except TimeoutError:
+            if attempt == attempts:
+                raise
+            print(f"handshake timed out (attempt {attempt}/{attempts}); retrying", file=sys.stderr)
+
+
 async def main() -> int:
     root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(os.environ.get("STT_FIXTURES", "."))
     soniox_key = key("SONIOX_API_KEY", "~/.soniox_key")
@@ -275,13 +299,19 @@ async def main() -> int:
         print("Missing SONIOX_API_KEY (or ~/.soniox_key)", file=sys.stderr)
         return 2
     delays = [int(d) for d in os.environ.get("SONIOX_ENDPOINT_DELAYS", "500,1000").split(",")]
+    # Empty entry = the provider default (no endpoint_sensitivity sent).
+    sensitivities = [
+        float(v) if v else None
+        for v in os.environ.get("SONIOX_ENDPOINT_SENSITIVITIES", "").split(",")
+    ]
     runs = int(os.environ.get("RUNS", "2"))
     rows: list[dict[str, object]] = []
     for _ in range(runs):
         for fixture in fixtures(root):
             for delay in delays:
-                rows.append(await soniox(fixture, soniox_key, delay))
-                print(json.dumps(rows[-1], ensure_ascii=False))
+                for sensitivity in sensitivities:
+                    rows.append(await with_retry(lambda: soniox(fixture, soniox_key, delay, sensitivity)))
+                    print(json.dumps(rows[-1], ensure_ascii=False))
             if deepgram_key:
                 rows.append(await flux(fixture, deepgram_key))
                 print(json.dumps(rows[-1], ensure_ascii=False))

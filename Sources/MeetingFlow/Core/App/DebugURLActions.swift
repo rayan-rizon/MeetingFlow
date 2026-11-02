@@ -65,6 +65,15 @@ struct DebugURLActions {
             "/references": debugReferences,
             "/reference-eval": debugReferenceEval,
             "/replay": debugReplay,
+            "/watch": { request in
+                let seconds = query(request, "seconds").flatMap(Double.init) ?? 60
+                // `record=NAME` saves the raw streams under Downloads, the one folder
+                // the sandbox lets the app write and a shell read.
+                DebugAudioReplay.shared.watch(seconds: seconds, recordTo: query(request, "record").map {
+                    FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+                        .appendingPathComponent("meetingflow-aec-debug/\($0)")
+                })
+            },
             "/seed-answers": debugSeedAnswers,
             "/answer-step": debugAnswerStep,
             "/note": debugNote,

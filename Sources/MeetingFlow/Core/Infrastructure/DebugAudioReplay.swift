@@ -123,6 +123,78 @@ final class DebugAudioReplay {
         }
     }
 
+    /// `meetingflow://debug/watch?seconds=N`: logs what the overlay shows during
+    /// a real meeting (real mic and speakers), ten times a second: the You live
+    /// row as displayed, the speaker's live row, and every bubble added to or
+    /// removed from the transcript, so a line that flashes and vanishes is seen.
+    func watch(seconds: Double, recordTo directory: URL? = nil) {
+        task?.cancel()
+        task = Task { [weak self] in
+            guard let self else { return }
+            self.observe()
+            if let directory { self.record(to: directory) }
+            let stt = STTService.shared
+            let started = Date()
+            var lastYou = "", lastSpeaker = "", lastHistory: [String] = []
+            AppLogger.stt.notice("🧪 watch START \(seconds, privacy: .public)s")
+            while Date().timeIntervalSince(started) < seconds, !Task.isCancelled {
+                let t = String(format: "%.2f", Date().timeIntervalSince(started))
+                let hidden = stt.isCandidateLiveTranscriptSuppressed || stt.isCandidateAttributionPending
+                let you = hidden ? "" : stt.partialTranscript
+                if you != lastYou {
+                    lastYou = you
+                    AppLogger.stt.notice("🧪 watch t=\(t, privacy: .public) YOU-LIVE \"\(you, privacy: .public)\" raw=\"\(stt.partialTranscript, privacy: .public)\"")
+                }
+                if stt.speakerPartialTranscript != lastSpeaker {
+                    lastSpeaker = stt.speakerPartialTranscript
+                    AppLogger.stt.notice("🧪 watch t=\(t, privacy: .public) SPK-LIVE \"\(lastSpeaker, privacy: .public)\"")
+                }
+                let history = ConversationContextManager.shared.history
+                    .filter { $0.speaker == .candidate || $0.speaker == .interviewer }
+                    .map { ($0.speaker == .candidate ? "YOU: " : "SPEAKER: ") + $0.text }
+                if history != lastHistory {
+                    for line in history where !lastHistory.contains(line) {
+                        AppLogger.stt.notice("🧪 watch t=\(t, privacy: .public) BUBBLE+ \(line, privacy: .public)")
+                    }
+                    for line in lastHistory where !history.contains(line) {
+                        AppLogger.stt.notice("🧪 watch t=\(t, privacy: .public) BUBBLE- \(line, privacy: .public)")
+                    }
+                    lastHistory = history
+                }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            for line in lastHistory.suffix(16) {
+                AppLogger.stt.notice("🧪 watch HISTORY \(line, privacy: .public)")
+            }
+            AppLogger.stt.notice("🧪 watch END")
+            self.cancellables.removeAll()
+        }
+    }
+
+    /// `record=NAME` on the watch route: the raw mic and speaker chunks as the
+    /// capture services publish them, as float32 files, with each chunk's
+    /// publish time in a CSV, so echo removal can be tried offline on real audio.
+    private func record(to directory: URL) {
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        AppLogger.stt.notice("🧪 watch recording to \(directory.path, privacy: .public)")
+        for (name, mic) in [("mic", true), ("sys", false)] {
+            let audio = directory.appendingPathComponent("\(name).f32")
+            let times = directory.appendingPathComponent("\(name).csv")
+            FileManager.default.createFile(atPath: audio.path, contents: nil)
+            FileManager.default.createFile(atPath: times.path, contents: nil)
+            guard let audioHandle = try? FileHandle(forWritingTo: audio),
+                  let timesHandle = try? FileHandle(forWritingTo: times) else { continue }
+            let write: @Sendable (AudioChunk) -> Void = { chunk in
+                chunk.samples.withUnsafeBufferPointer { audioHandle.write(Data(buffer: $0)) }
+                timesHandle.write(Data("\(chunk.timestamp.timeIntervalSince1970),\(chunk.samples.count)\n".utf8))
+            }
+            let subscription = mic
+                ? EventBus.shared.subscribeToAudioChunks(handler: write)
+                : EventBus.shared.subscribeToSystemAudioChunks(handler: write)
+            subscription.store(in: &cancellables)
+        }
+    }
+
     private func stream(mic: [Float], sys: [Float]) async {
         observe()
         Self.isActive = true
