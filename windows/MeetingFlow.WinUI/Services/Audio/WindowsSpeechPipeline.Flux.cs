@@ -73,7 +73,10 @@ internal sealed partial class WindowsSpeechPipeline
         int attempt = _fluxConnectAttempts.AddOrUpdate(lane, 1, (_, n) => n + 1);
         try
         {
-            await FluxFor(lane).ConnectAsync(accessToken, language, engine: engine)
+            // As the final's identity below: the microphone is the user unless
+            // it is the only lane.
+            await FluxFor(lane).ConnectAsync(accessToken, language, engine: engine,
+                    diarizeSpeakers: lane == SpeakerLabel.Interviewer || !_systemAudio.IsCapturing)
                 .ConfigureAwait(false);
             _ = FallBackIfNeverReadyAsync(lane, attempt);
         }

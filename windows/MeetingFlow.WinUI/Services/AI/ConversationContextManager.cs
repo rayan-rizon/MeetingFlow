@@ -309,7 +309,8 @@ public sealed class ConversationContextManager
                 incoming.PauseBefore,
                 (incoming.Timestamp - addedAt).TotalSeconds,
                 (now - addedAt).TotalSeconds,
-                SpokenText.WordCount(previous.Text) + SpokenText.WordCount(addition)))
+                SpokenText.WordCount(previous.Text) + SpokenText.WordCount(addition),
+                TurnContinuationPolicy.IsUnfinished(previous.Text)))
             return null;
 
         return new ConversationTurn

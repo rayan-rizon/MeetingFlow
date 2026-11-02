@@ -28,6 +28,13 @@ internal static class SpeakerLaneActivity
     public static bool Sounding(DateTime now)
         => (now - new DateTime(Interlocked.Read(ref _lastSoundTicks), DateTimeKind.Utc)).TotalSeconds <= 0.5;
 
+    /// <summary>Seconds since the speaker's lane last made a sound; infinite when it never has.</summary>
+    public static double QuietFor(DateTime now)
+    {
+        long ticks = Interlocked.Read(ref _lastSoundTicks);
+        return ticks == 0 ? double.PositiveInfinity : (now - new DateTime(ticks, DateTimeKind.Utc)).TotalSeconds;
+    }
+
     public static void Reset()
     {
         Interlocked.Exchange(ref _lastSoundTicks, 0);

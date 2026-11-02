@@ -151,7 +151,7 @@ internal static class SpeakerAttributionPolicy
             .Where(speaker => speaker.Sequence.Count > 0)
             .Select(speaker => (speaker.Text, speaker.Sequence, Tokens: speaker.Sequence.ToHashSet())).ToList();
         if (speakers.Count == 0) return null;
-        var sentences = System.Text.RegularExpressions.Regex.Matches(text, @"[^.?!。？！]+[.?!。？！]?")
+        var sentences = System.Text.RegularExpressions.Regex.Matches(text, @"[^.?!。？！—]+[.?!。？！—]?")
             .Select(m => m.Value).Where(s => s.Trim().Length > 0).ToList();
         if (sentences.Count < 2) return null;
         var kept = new List<string>();

@@ -55,6 +55,7 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
     /// </summary>
     private string _lastLanguageHint = "en";
     private string _engine = "deepgram_flux";
+    private bool? _diarizeSpeakers;
 
     /// <summary>
     /// Audio captured while suspended, replayed on resume so the first syllable
@@ -107,7 +108,8 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
         FluxAudioLane lane,
         string languageHint,
         string engine = "deepgram_flux",
-        IReadOnlyList<string>? keyterms = null)
+        IReadOnlyList<string>? keyterms = null,
+        bool? diarizeSpeakers = null)
     {
         // Vocabulary hints (SttVocabulary), Soniox and AssemblyAI Pro lanes only: Deepgram bills them
         // as a paid add-on, so its lanes use the free on-device correction
@@ -122,7 +124,7 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
             Port = -1,
             Query = $"lane={Uri.EscapeDataString(lane.ToWireValue())}" +
                     $"&language={Uri.EscapeDataString(DeepgramFluxProtocol.NormalizeLanguage(languageHint))}" +
-                    DeepgramFluxProtocol.EngineQuery(engine) +
+                    DeepgramFluxProtocol.EngineQuery(engine, diarizeSpeakers ?? lane == FluxAudioLane.SystemAudio) +
                     terms +
                     // Same region as the database (auth + lease run before accept).
                     $"&forceFunctionRegion={SupabaseService.DatabaseRegion}"
@@ -138,9 +140,10 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
     internal Task ConnectAsync(
         string accessToken,
         string languageHint,
-        CancellationToken cancellationToken = default, string? engine = null)
+        CancellationToken cancellationToken = default, string? engine = null, bool? diarizeSpeakers = null)
     {
         _engine = engine ?? AppPreferences.Shared.TranscriptionEngine;
+        _diarizeSpeakers = diarizeSpeakers;
         lock (_stateGate) _connectionGeneration++;
         return ConnectAsync(accessToken, languageHint, preservePreRoll: false, cancellationToken);
     }
@@ -197,7 +200,7 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
             using (var handshake = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token))
             {
                 handshake.CancelAfter(TimeSpan.FromSeconds(AppConfig.FluxResumeHandshakeTimeoutSeconds));
-                await socket.ConnectAsync(RelayUri(_lane, languageHint, _engine), handshake.Token)
+                await socket.ConnectAsync(RelayUri(_lane, languageHint, _engine, diarizeSpeakers: _diarizeSpeakers), handshake.Token)
                     .ConfigureAwait(false);
             }
             int flushed;

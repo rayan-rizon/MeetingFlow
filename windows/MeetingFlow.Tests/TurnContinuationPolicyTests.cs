@@ -180,4 +180,47 @@ public sealed class TurnContinuationPolicyTests
         lane.Commit("Yes, I can hear you.", now.AddSeconds(-40));
         Assert.True(lane.IsVisible);
     }
+
+    [Theory]
+    [InlineData("Tell me about your experience with", true)]
+    [InlineData("If you had to choose between speed and correctness,", true)]
+    [InlineData("And then we\u2026", true)]
+    [InlineData("What would you do if...", true)]
+    [InlineData("What's your name?", false)]
+    [InlineData("Go ahead.", false)]
+    [InlineData("He said \"yes.\"", false)]
+    [InlineData("\u4F60\u597D\u3002", false)]
+    [InlineData("  ", false)]
+    [InlineData("Tell me about your experience with.", true)]
+    [InlineData("I'd love to.", false)]
+    [InlineData("I like that.", false)]
+    [InlineData("What are you talking about?", false)]
+    public void UnfinishedSentenceMatchesTheRustRule(string text, bool unfinished)
+        => Assert.Equal(unfinished, TurnContinuationPolicy.IsUnfinished(text));
+
+    [Fact]
+    public void UnfinishedTurnJoinsAcrossAThinkingPause()
+    {
+        Assert.True(TurnContinuationPolicy.Continues(2.6, 0, 6, 10, previousUnfinished: true));
+        Assert.True(TurnContinuationPolicy.Continues(null, 2.2, 4.4, 10, previousUnfinished: true));
+        Assert.False(TurnContinuationPolicy.Continues(3.4, 0, 6, 10, previousUnfinished: true));
+        Assert.False(TurnContinuationPolicy.Continues(2.0, 0, 6, 10, previousUnfinished: false));
+        Assert.False(TurnContinuationPolicy.Continues(1.0, 0, 1, 130, previousUnfinished: true));
+    }
+
+    [Fact]
+    public void UnfinishedQuestionWaitsForQuietBeforeItIsAnswered()
+    {
+        var wait = TurnContinuationPolicy.Hold.Wait;
+        var answer = TurnContinuationPolicy.Hold.Answer;
+        // Past the 0.6s grace a finished question is answered; an unfinished one waits for 3s of quiet.
+        Assert.Equal(answer, TurnContinuationPolicy.HoldDecision(false, false, 1.0));
+        Assert.Equal(wait, TurnContinuationPolicy.HoldDecision(false, false, 1.0, unfinished: true, quietFor: 2.6));
+        Assert.Equal(answer, TurnContinuationPolicy.HoldDecision(false, false, 1.0, unfinished: true, quietFor: 3.0));
+        // Its rest arriving keeps it waiting past the usual limit, up to its own.
+        Assert.Equal(wait, TurnContinuationPolicy.HoldDecision(true, true, 6, unfinished: true, quietFor: 0));
+        Assert.Equal(answer, TurnContinuationPolicy.HoldDecision(true, true, 10, unfinished: true, quietFor: 0));
+        // Sound that never becomes words releases it at the usual limit.
+        Assert.Equal(answer, TurnContinuationPolicy.HoldDecision(false, true, 4, true, unfinished: true, quietFor: 0));
+    }
 }

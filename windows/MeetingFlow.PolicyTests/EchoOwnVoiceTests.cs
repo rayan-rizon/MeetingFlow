@@ -14,6 +14,8 @@ public sealed class EchoOwnVoiceTests
     private static readonly DateTime T0 = new(2026, 10, 31, 12, 0, 0, DateTimeKind.Utc);
     private static DateTime At(double seconds) => T0.AddSeconds(seconds);
     private const double Chunk = 0.3;
+    /// <summary>Speech rises and falls; the echo follows it, a mic behind headphones does not.</summary>
+    private static float Level(double t) => (float)(0.06 + 0.06 * Math.Abs(Math.Sin(t * 2.3)));
 
     private static AttributionArbiter EchoOnly(double from, double duration, float speaker = 0.1f, float echo = 0.02f)
     {
@@ -32,6 +34,47 @@ public sealed class EchoOwnVoiceTests
     public void AMicThatOnlyHeardTheSpeakersEchoHadNoVoiceOfItsOwn()
     {
         var arbiter = EchoOnly(0, 9);
+        Assert.False(arbiter.MicHadOwnVoice(At(0)));
+    }
+
+    /// macOS LocalSegmentEchoTests (2026-11-02 live replay): with headphones the
+    /// first reply talked over the speaker was learned as "the echo level", after
+    /// which the user's own voice no longer counted as theirs.
+    [Fact]
+    public void WithHeadphonesAReplyTalkedOverTheSpeakerIsTheUsers()
+    {
+        var arbiter = new AttributionArbiter();
+        for (double t = 0; t < 6; t += Chunk)
+        {
+            arbiter.HearSpeakerSound(At(t), Level(t));
+            bool talking = t >= 3.5;
+            arbiter.HearMicChunk(talking ? 0.12f : 0.003f, isSpeech: talking, At(t + 0.05));
+        }
+        Assert.True(arbiter.MicHadOwnVoice(At(3.4), At(6)));
+        Assert.False(arbiter.MicHadOwnVoice(At(0), At(3.4)));
+    }
+
+    [Fact]
+    public void ASoftEchoTheVoiceDetectorMissesStillMeansTheRoomEchoes()
+    {
+        var arbiter = new AttributionArbiter();
+        for (double t = 0; t < 7; t += Chunk)
+        {
+            arbiter.HearSpeakerSound(At(t), Level(t));
+            // Real laptop speakers: a fiftieth of the tap's level, too soft for the detector at first.
+            arbiter.HearMicChunk(Level(t) / 50, isSpeech: t >= 3.4, At(t + 0.05));
+        }
+        Assert.False(arbiter.MicHadOwnVoice(At(0)));
+    }
+
+    [Fact]
+    public void AnEchoHeardFromTheFirstWordStillCountsAsEcho()
+    {
+        // Laptop speakers: the mic hears the speaker from the start, so the room
+        // is learned as echoing and the echo is not mistaken for the user.
+        var arbiter = EchoOnly(0, 9);
+        arbiter.HearSpeakerSound(At(9), 0.1f);
+        arbiter.HearMicChunk(0.025f, true, At(9.05));
         Assert.False(arbiter.MicHadOwnVoice(At(0)));
     }
 
@@ -261,5 +304,14 @@ public sealed class EchoOwnVoiceTests
         string[] speaker = ["Got it, General, and then Software Update. If you're still not seeing it, pull down to refresh; you'll see it."];
         Assert.True(SpeakerAttributionPolicy.SpeakerBleedOpensLine($"{speaker[0]} Okay, I will do that.", speaker));
         Assert.False(SpeakerAttributionPolicy.SpeakerBleedOpensLine($"Okay, I will do that. {speaker[0]}", speaker));
+    }
+
+    [Fact]
+    public void TheEchoCutOffByTheUsersVoiceIsNotKeptInTheirLine()
+    {
+        var speaker = new[] { "I think you should quit now." };
+        Assert.Equal("Okay, thank you very much.",
+            SpeakerAttributionPolicy.TextWithoutSpeakerBleed("I think you should— Okay, thank you very much.", speaker));
+        Assert.Null(SpeakerAttributionPolicy.TextWithoutSpeakerBleed("Okay— thank you very much.", speaker));
     }
 }

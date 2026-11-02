@@ -580,7 +580,8 @@ internal sealed partial class WindowsResponseManager : IDisposable
                 logged = true;
                 AppLogger.AI.Info("Answer held: the speaker is still talking");
             }
-            if (TurnContinuationPolicy.HoldDecision(words, sound, (DateTime.UtcNow - committedAt).TotalSeconds, sounding)
+            if (TurnContinuationPolicy.HoldDecision(words, sound, (DateTime.UtcNow - committedAt).TotalSeconds, sounding,
+                    TurnContinuationPolicy.IsUnfinished(text), SpeakerLaneActivity.QuietFor(DateTime.UtcNow))
                 == TurnContinuationPolicy.Hold.Answer)
             {
                 if (_heldTurnId == turnId) _heldTurnId = null;

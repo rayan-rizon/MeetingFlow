@@ -21,9 +21,14 @@ internal static class FluxAudioLaneExtensions
 /// </summary>
 internal static class DeepgramFluxProtocol
 {
-    internal static string EngineQuery(string engine) => engine.ToLowerInvariant() switch
+    /// <summary>
+    /// Speaker labels only matter for other people, and diarization costs
+    /// endpointed accuracy (Soniox docs), so the user's own microphone lane skips
+    /// it unless it is the only lane.
+    /// </summary>
+    internal static string EngineQuery(string engine, bool diarizeSpeakers = true) => engine.ToLowerInvariant() switch
     {
-        "soniox" => "&engine=soniox&diarization=1",
+        "soniox" => diarizeSpeakers ? "&engine=soniox&diarization=1" : "&engine=soniox",
         "nova_3" => "&engine=nova3",
         "assemblyai" => "&engine=assemblyai",
         "assemblyai_english" => "&engine=assemblyai-english",
@@ -103,8 +108,22 @@ internal static class DeepgramFluxProtocol
                 Text: text,
                 Confidence: Confidence(root),
                 SpeakerIdentityId: root.TryGetProperty("speaker_id", out var identity) && identity.ValueKind == JsonValueKind.String ? identity.GetString() : null,
-                SpeechStart: Seconds(root, "speech_start"),
-                SpeechEnd: Seconds(root, "speech_end"));
+                SpeechStart: Seconds(root, "speech_start") ?? WordSeconds(root, first: true),
+                SpeechEnd: Seconds(root, "speech_end") ?? WordSeconds(root, first: false));
+    }
+
+    /// Flux times every word; the relay's translators send `speech_start`/`speech_end`
+    /// instead. Without either the pause before the next turn is unknown, and a
+    /// question split at a thinking pause was never rejoined.
+    private static double? WordSeconds(JsonElement root, bool first)
+    {
+        if (!root.TryGetProperty("words", out JsonElement words) ||
+            words.ValueKind != JsonValueKind.Array || words.GetArrayLength() == 0)
+        {
+            return null;
+        }
+        JsonElement word = first ? words[0] : words[words.GetArrayLength() - 1];
+        return Seconds(word, first ? "start" : "end");
     }
 
     private static double? Seconds(JsonElement root, string name)

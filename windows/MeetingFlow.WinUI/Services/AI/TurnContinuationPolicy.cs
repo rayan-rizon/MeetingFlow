@@ -18,6 +18,9 @@ internal static class TurnContinuationPolicy
     // seconds behind every turn looked like it resumed at once. Soniox word
     // times are coarse: a 0.6s gap measured 1.32s there and 0.51s on Nova.
     internal const double MaxProviderPause = 1.5;
+    // Rust UNFINISHED_CONTINUATION_PAUSE_S: a turn left mid-sentence ("Tell me
+    // about your experience with") is joined across a thinking pause this long.
+    internal const double MaxUnfinishedPause = 3.0;
     // Without a provider clock: the onset must fall this close to the previous
     // commit, and the commits themselves this close together.
     internal const double MaxOnsetAfterCommit = 1.5;
@@ -159,14 +162,26 @@ internal static class TurnContinuationPolicy
     // words 1.5s after the commit while the sound was still going.
     internal const double HoldSoundDeadline = 2.5;
     internal const double HoldLimit = 4;
+    // macOS ContinuationHold.unfinishedPause / unfinishedLimit: a question left
+    // mid-sentence waits for this much quiet, and for its rest while it arrives.
+    internal const double HoldUnfinishedPause = 3.0;
+    internal const double HoldUnfinishedLimit = 10;
 
     /// <summary>
     /// Whether an answer waits for the speaker to finish (macOS
     /// continuationHoldDecision). Answering the first half at once paid for an
     /// answer that the second half replaced a second later.
     /// </summary>
-    internal static Hold HoldDecision(bool newWords, bool soundSinceCommit, double elapsed, bool soundingNow = false)
+    internal static Hold HoldDecision(bool newWords, bool soundSinceCommit, double elapsed, bool soundingNow = false,
+        bool unfinished = false, double quietFor = double.PositiveInfinity)
     {
+        if (unfinished)
+        {
+            if (elapsed >= HoldUnfinishedLimit) return Hold.Answer;
+            if (newWords) return Hold.Wait;
+            // Sound that never turns into words (a noisy line) still releases it at the limit.
+            return elapsed < HoldLimit && quietFor < HoldUnfinishedPause ? Hold.Wait : Hold.Answer;
+        }
         if (elapsed >= HoldLimit) return Hold.Answer;
         if (newWords) return Hold.Wait;
         if (soundingNow && elapsed < HoldSoundDeadline) return Hold.Wait;
@@ -184,13 +199,45 @@ internal static class TurnContinuationPolicy
     /// <param name="providerPause">Silence before the turn on the provider's clock, when known.</param>
     /// <param name="onsetAfterPreviousCommit">Local onset minus the previous turn's commit time, in seconds.</param>
     /// <param name="commitGap">This commit minus the previous one, in seconds.</param>
-    internal static bool Continues(double? providerPause, double onsetAfterPreviousCommit, double commitGap, int totalWords)
+    /// <param name="previousUnfinished">The previous turn stops mid-sentence (<see cref="IsUnfinished"/>).</param>
+    internal static bool Continues(double? providerPause, double onsetAfterPreviousCommit, double commitGap, int totalWords,
+        bool previousUnfinished = false)
     {
         if (totalWords > MaxWords) return false;
+        if (previousUnfinished)
+            // An unfinished sentence is not judged by when the rest commits: a long rest commits late.
+            return (providerPause ?? onsetAfterPreviousCommit) <= MaxUnfinishedPause;
         return providerPause is { } pause
             ? pause <= MaxProviderPause
             : onsetAfterPreviousCommit <= MaxOnsetAfterCommit && commitGap <= MaxCommitGap;
     }
+
+    /// <summary>
+    /// Rust <c>turn_text_is_unfinished</c>: the text ends without a full stop,
+    /// question mark or exclamation, or trails off ("…", ",", "—"). Text with no
+    /// words is not unfinished.
+    /// </summary>
+    internal static bool IsUnfinished(string text)
+    {
+        string trimmed = text.Trim().TrimEnd('"', '\'', '\u201D', '\u2019', ')', ']');
+        if (!trimmed.Any(char.IsLetterOrDigit)) return false;
+        if (trimmed.EndsWith("...", StringComparison.Ordinal) || trimmed.EndsWith('\u2026')) return true;
+        // A full stop after a word a sentence cannot end on: Soniox punctuated
+        // "Tell me about your experience with." at a long pause.
+        if (trimmed.EndsWith('.'))
+        {
+            string last = trimmed.TrimEnd('.').Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? "";
+            return DanglingLastWords.Contains(last.ToLowerInvariant());
+        }
+        return !"?!\u3002\uFF1F\uFF01\u061F".Contains(trimmed[^1]);
+    }
+
+    /// <summary>Rust DANGLING_LAST_WORDS: English words a finished sentence does not end on.</summary>
+    private static readonly HashSet<string> DanglingLastWords =
+    [
+        "a", "an", "the", "and", "or", "but", "because", "if", "than", "with", "about", "from",
+        "between", "into", "through", "my", "your", "our", "their", "his", "its",
+    ];
 
     /// <summary>
     /// macOS <c>joinedContinuation</c>: <paramref name="earlier"/> + <paramref name="addition"/>

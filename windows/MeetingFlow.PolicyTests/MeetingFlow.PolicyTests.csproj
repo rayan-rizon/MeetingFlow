@@ -19,6 +19,8 @@
     <Compile Include="../MeetingFlow.WinUI/ViewModels/OverlayLanguageCodes.cs" Link="OverlayLanguageCodes.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/RecentSampleBuffer.cs" Link="RecentSampleBuffer.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/SpeechLaneRouting.cs" Link="SpeechLaneRouting.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/Config/TranscriptionLanguageSupport.cs" Link="TranscriptionLanguageSupport.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/Config/SpokenText.cs" Link="SpokenText.cs" />
     <Compile Include="../MeetingFlow.WinUI/Models/SpeakerLabel.cs" Link="SpeakerLabel.cs" />
     <Compile Include="../MeetingFlow.Tests/SpeechLaneRoutingTests.cs" Link="SpeechLaneRoutingTests.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/FluxLaneTracker.cs" Link="FluxLaneTracker.cs" />

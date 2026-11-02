@@ -106,6 +106,14 @@ public sealed class DeepgramFluxParityTests
     }
 
     [Fact]
+    public void RelayUri_OnlyLanesThatLabelOtherPeopleAskForDiarization()
+    {
+        Assert.Contains("diarization=1", DeepgramFluxEngine.RelayUri(FluxAudioLane.SystemAudio, "en", "soniox").Query);
+        Assert.DoesNotContain("diarization", DeepgramFluxEngine.RelayUri(FluxAudioLane.Microphone, "en", "soniox").Query);
+        Assert.Contains("diarization=1", DeepgramFluxEngine.RelayUri(FluxAudioLane.Microphone, "en", "soniox", diarizeSpeakers: true).Query);
+    }
+
+    [Fact]
     public void RelayUri_SelectsSonioxOnlyWhenChosen()
     {
         Uri soniox = DeepgramFluxEngine.RelayUri(FluxAudioLane.Microphone, "en", "soniox");

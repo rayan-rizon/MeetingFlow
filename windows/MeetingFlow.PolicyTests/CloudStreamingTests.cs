@@ -17,6 +17,11 @@ public class CloudStreamingTests {
  [InlineData("soniox", "&engine=soniox&diarization=1")]
  [InlineData("deepgram_flux", "")]
  public void RelaySelectsTheProviderThatParsesItsFrames(string engine, string query) => Assert.Equal(query, DeepgramFluxProtocol.EngineQuery(engine));
+ [Fact] public void DiarizationCanBeLeftOutOfASonioxLane()
+ {
+  Assert.Equal("&engine=soniox", DeepgramFluxProtocol.EngineQuery("soniox", diarizeSpeakers: false));
+  Assert.Equal("", DeepgramFluxProtocol.EngineQuery("deepgram_flux", diarizeSpeakers: false));
+ }
  [Fact] public void SplitRemoteSegmentsDoNotCreateAnotherMicrophoneTurn() {
   string[] parts = ["Can you explain a process and a thread?", "Please give one simple example."];
   Assert.True(TranscriptSegmentReconciliation.MatchesCombined(string.Join(" ", parts), parts));
@@ -39,5 +44,13 @@ public class CloudStreamingTests {
   var parser = new NovaTranscriptAssembler();
   parser.Parse("{\"type\":\"Results\",\"is_final\":true,\"channel\":{\"alternatives\":[{\"transcript\":\"Earlier meeting\"}]}}");
   parser.Reset(); Assert.Null(parser.Parse("{\"type\":\"UtteranceEnd\"}"));
+ }
+ [Fact] public void FluxTurnTimesComeFromWordsWhenTheRelaySendsNone() {
+  var flux = DeepgramFluxProtocol.Parse("{\"type\":\"TurnInfo\",\"event\":\"EndOfTurn\",\"transcript\":\"Tell me about your experience with\",\"words\":[{\"word\":\"tell\",\"start\":13.52,\"end\":13.7},{\"word\":\"with\",\"start\":15.1,\"end\":15.32}]}");
+  Assert.Equal(13.52, flux!.SpeechStart);
+  Assert.Equal(15.32, flux.SpeechEnd);
+  var relay = DeepgramFluxProtocol.Parse("{\"type\":\"TurnInfo\",\"event\":\"EndOfTurn\",\"transcript\":\"Hi.\",\"speech_start\":1.0,\"speech_end\":1.4,\"words\":[{\"word\":\"hi\",\"start\":0.2,\"end\":0.3}]}");
+  Assert.Equal(1.0, relay!.SpeechStart);
+  Assert.Equal(1.4, relay.SpeechEnd);
  }
 }

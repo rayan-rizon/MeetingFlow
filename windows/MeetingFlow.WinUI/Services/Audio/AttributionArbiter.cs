@@ -41,6 +41,13 @@ internal sealed class AttributionArbiter
     /// <summary>The mic is the user's when it rides this far above the echo's usual share.</summary>
     public const double OwnVoiceMargin = 2.5;
     public const int EchoRatioSamplesNeeded = 5;
+    /// <summary>
+    /// macOS roomEchoSamples / roomEchoCorrelation: over 3s of the speaker
+    /// sounding, a mic level that follows theirs is echo; one that does not
+    /// (headphones) never is.
+    /// </summary>
+    public const int RoomEchoSamples = 10;
+    public const double RoomEchoCorrelation = 0.3;
     public const int EchoRatioLimit = 60;
     public const int OwnVoiceLimit = 400;
     /// <summary>The voice detector hears speech this long after it began.</summary>
@@ -68,6 +75,8 @@ internal sealed class AttributionArbiter
     // in recent chunks that were their echo.
     private float _lastSpeakerRms;
     private readonly List<double> _echoRatios = [];
+    private bool? _roomEchoes;
+    private readonly List<(double Speaker, double Mic)> _echoJudgeSamples = [];
     private readonly List<DateTime> _ownVoiceTimes = [];
 
     public MicFinal? LastMicFinal
@@ -134,11 +143,15 @@ internal sealed class AttributionArbiter
     /// </summary>
     public void HearMicChunk(float rms, bool isSpeech, DateTime now)
     {
-        if (!isSpeech) return;
         lock (_gate)
         {
-            if (_speakerSoundSpans.Count == 0 || (now - _speakerSoundSpans[^1].End).TotalSeconds >= EchoTail)
+            bool underSpeaker = _speakerSoundSpans.Count > 0 && (now - _speakerSoundSpans[^1].End).TotalSeconds < EchoTail;
+            if (underSpeaker) JudgeRoomEcho(rms);
+            if (!isSpeech) return;
+            if (!underSpeaker || _roomEchoes == false)
             {
+                // macOS hearMicChunk: nothing of the speaker reaches this mic
+                // (headphones), so speech under them is the user talking over them.
                 NoteOwnVoice(now);
                 return;
             }
@@ -337,7 +350,42 @@ internal sealed class AttributionArbiter
             _lastSpeakerRms = 0;
             _echoRatios.Clear();
             _ownVoiceTimes.Clear();
+            _roomEchoes = null;
+            _echoJudgeSamples.Clear();
         }
+    }
+
+    /// <summary>macOS judgeRoomEcho: decide once whether the speaker's sound reaches the mic.</summary>
+    private void JudgeRoomEcho(float micRms)
+    {
+        if (_roomEchoes is not null) return;
+        _echoJudgeSamples.Add((_lastSpeakerRms, micRms));
+        if (_echoJudgeSamples.Count < RoomEchoSamples) return;
+        if (LevelCorrelation(_echoJudgeSamples) is not { } correlation)
+        {
+            // A speaker at one steady level says nothing either way: keep looking.
+            _echoJudgeSamples.RemoveAt(0);
+            return;
+        }
+        _roomEchoes = correlation >= RoomEchoCorrelation;
+        _echoJudgeSamples.Clear();
+        if (_roomEchoes == false) _echoRatios.Clear();
+    }
+
+    /// <summary>Pearson correlation of the two lanes' chunk levels: 0 for a flat mic, null for a flat speaker.</summary>
+    internal static double? LevelCorrelation(IReadOnlyList<(double Speaker, double Mic)> pairs)
+    {
+        if (pairs.Count < 2) return null;
+        double meanS = pairs.Average(p => p.Speaker), meanM = pairs.Average(p => p.Mic);
+        double cov = 0, varS = 0, varM = 0;
+        foreach (var (speaker, mic) in pairs)
+        {
+            double ds = speaker - meanS, dm = mic - meanM;
+            cov += ds * dm; varS += ds * ds; varM += dm * dm;
+        }
+        if (varS <= 1e-12) return null;
+        if (varM <= 1e-12) return 0;
+        return cov / Math.Sqrt(varS * varM);
     }
 
     private List<string> FinalsAround(DateTime time) =>
