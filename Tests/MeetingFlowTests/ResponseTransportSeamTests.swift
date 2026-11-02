@@ -147,6 +147,9 @@ final class ResponseTransportSeamTests: XCTestCase {
         savedSubscription = service.subscription
         savedPendingCredits = service.pendingLocalCredits
         makeBillable(service)
+        // The scripted answers are Expanded-band length: pin the profile they
+        // assume, in memory only, instead of reading whatever is saved on disk.
+        ProfileManager.shared.debugOverrideActiveProfile(UserProfile(meetingType: .interview, length: .comprehensive))
         await ResponseCache.shared.clearAll()
         ConversationContextManager.shared.clear()
     }
@@ -157,6 +160,7 @@ final class ResponseTransportSeamTests: XCTestCase {
         service.usageSummary = savedUsage
         service.subscription = savedSubscription
         service.pendingLocalCredits = savedPendingCredits
+        ProfileManager.shared.debugOverrideActiveProfile(nil)
         ConversationContextManager.shared.clear()
         await ResponseCache.shared.clearAll()
     }

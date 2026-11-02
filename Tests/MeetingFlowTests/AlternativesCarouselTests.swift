@@ -18,12 +18,16 @@ final class AlternativesCarouselTests: XCTestCase {
 
     override func setUp() async throws {
         billing = BillableSubscription()
+        // The scripted answers are Expanded-band length: pin the profile they
+        // assume, in memory only, instead of reading whatever is saved on disk.
+        ProfileManager.shared.debugOverrideActiveProfile(UserProfile(meetingType: .interview, length: .comprehensive))
         await ResponseCache.shared.clearAll()
         ConversationContextManager.shared.clear()
     }
 
     override func tearDown() async throws {
         billing.restore()
+        ProfileManager.shared.debugOverrideActiveProfile(nil)
         ConversationContextManager.shared.clear()
         await ResponseCache.shared.clearAll()
     }
