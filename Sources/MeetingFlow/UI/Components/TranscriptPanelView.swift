@@ -281,7 +281,11 @@ struct TranscriptPanelView: View {
     }
 
     private var candidateSuppressed: Bool {
+        // Words held back as possibly the speaker's echo are not on this row,
+        // and the mic still hearing that echo is not activity to keep a
+        // fragment of them on screen for.
         sttService.isCandidateLiveTranscriptSuppressed || sttService.isCandidateAttributionPending
+            || !sttService.micPipeline.heldLivePartial.isEmpty
     }
 
     private var candidateHasActivity: Bool {

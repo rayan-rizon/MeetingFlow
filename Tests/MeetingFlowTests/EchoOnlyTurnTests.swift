@@ -76,10 +76,10 @@ final class EchoOnlyTurnTests: XCTestCase {
     // MARK: Live row
 
     @MainActor
-    func testAnEchoOfASentenceTheSpeakersLaneNeverDeliveredStaysOffTheUsersRow() async throws {
+    func testUnmatchedMicWordsAreNotErasedByRelativeEnergyAlone() async throws {
         try await withEcho(userSpeaks: false) { service, _, _ in
             XCTAssertTrue(service.micTurnLooksLikeEchoOnly)
-            XCTAssertEqual(service.micPartialWithoutSpeakerEcho(micLine), "")
+            XCTAssertEqual(service.micPartialWithoutSpeakerEcho(micLine), "What is your plan for this week, I think you should quit now.")
         }
     }
 
@@ -96,12 +96,12 @@ final class EchoOnlyTurnTests: XCTestCase {
     // MARK: Final
 
     @MainActor
-    func testALiveFinalThatIsOnlyEchoIsNotCommittedAsTheUsersEvenWhenTheWordsAreNotTheSpeakers() async throws {
+    func testUnmatchedMicFinalIsKeptUntilSpeakerWordsActuallyProveItWasEcho() async throws {
         try await withEcho(userSpeaks: false) { service, committed, _ in
             service.handleStreamingEvent(.turnStarted, source: .microphone, now: Date())
             service.handleStreamingEvent(.turnEnded(text: self.micLine, confidence: 0.9), source: .microphone, now: Date())
             try await Task.sleep(for: .milliseconds(200))
-            XCTAssertTrue(committed.all.isEmpty, committed.all.map(\.text).joined())
+            XCTAssertEqual(committed.all.map(\.text), ["What is your plan for this week, I think you should quit now."])
             XCTAssertTrue(service.micTurn.confirmedText.isEmpty)
             XCTAssertEqual(service.partialTranscript, "")
         }
@@ -124,11 +124,18 @@ final class EchoOnlyTurnTests: XCTestCase {
     // MARK: Reclaim
 
     @MainActor
-    func testEchoIsNeverTakenOutOfALineTheUserSpokeIn() async throws {
+    func testALineOfOnlyTheSpeakersWordsGoesEvenWhenTheUserSpokeThen() async throws {
+        // 2026-11-02 laptop-speaker test: the user said their name during the
+        // question, and "You need to think before answer." stayed as "You".
+        // A word-for-word copy holds none of the user's words to protect.
         try await withEcho(userSpeaks: true) { service, _, began in
             XCTAssertEqual(
                 STTService.echoReclaim("Hi, what's your name?", speakerTexts: self.heardByTheSpeakersLane, userSpokeInIt: true),
-                .keep
+                .remove
+            )
+            XCTAssertEqual(
+                STTService.echoReclaim("Hi, what's your name? My name is Rayan.", speakerTexts: self.heardByTheSpeakersLane, userSpokeInIt: true),
+                .trim("My name is Rayan.")
             )
             XCTAssertEqual(
                 STTService.echoReclaim("Hi, what's your name?", speakerTexts: self.heardByTheSpeakersLane, userSpokeInIt: false),

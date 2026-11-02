@@ -79,6 +79,7 @@ extension STTService {
         handleVADDecision(decision, source: source)
         if source == .microphone {
             let level = Self.level(of: chunk.samples, precomputed: precomputedRMS)
+            publishMicLevel(level)
             attribution.hearMicChunk(rms: level, isSpeech: decision.isSpeech, at: Date())
         }
     }
@@ -500,6 +501,7 @@ extension STTService {
     /// Queue a final behind the one before it, so the pieces of a long answer
     /// land in order.
     func startFinalTranscriptionTask(_ segment: FinalSegment, pipeline: STTPipelineState, source: AudioSource) {
+        let segment = source == .microphone ? trimmingLeadingSpeakerEcho(segment) : segment
         let previousTask = pipeline.latestFinalProcessingTask
         let task = Task { @MainActor [weak self] in
             await previousTask?.value
@@ -522,6 +524,37 @@ extension STTService {
         pipeline.latestFinalGeneration = segment.generation
         setTranscribingFlag(true, for: source)
     }
+
+    /// A mic segment that opened over the speaker's sound and carried the
+    /// user's voice only later: what came before their voice is the speaker's
+    /// echo. Whisper heard both as one line ("What happened when the primary
+    /// database and third, can I add one thing first?"), and with no sentence
+    /// break between them the echo could not be cut from the text. The segment
+    /// is transcribed from just before their voice instead.
+    func trimmingLeadingSpeakerEcho(_ segment: FinalSegment) -> FinalSegment {
+        guard isSystemAudioServiceRunning, !segment.samples.isEmpty else { return segment }
+        let duration = Double(segment.samples.count) / AppConfig.audioSampleRate
+        let start = segment.capturedAt.addingTimeInterval(-duration)
+        let opening = start...start.addingTimeInterval(min(duration, 2 * AttributionArbiter.micEchoOverlap))
+        guard micSegmentIsEchoOnly(opening),
+              let ownVoice = attribution.firstOwnVoice(in: start...segment.capturedAt) else { return segment }
+        // Own voice is noted when its chunk is processed; keep that chunk and
+        // the voice detector's onset lead before it.
+        let keepFrom = ownVoice.addingTimeInterval(-(AppConfig.audioChunkDuration + AttributionArbiter.voiceOnsetLead))
+        let dropped = min(segment.samples.count, Int(keepFrom.timeIntervalSince(start) * AppConfig.audioSampleRate))
+        guard Double(dropped) / AppConfig.audioSampleRate >= Self.leadingEchoMinimumSeconds else { return segment }
+        AppLogger.stt.info("🔇 Cut \(String(format: "%.1f", Double(dropped) / AppConfig.audioSampleRate), privacy: .public)s of the speaker's echo from the start of a microphone segment")
+        return FinalSegment(
+            samples: Array(segment.samples.dropFirst(dropped)),
+            generation: segment.generation,
+            // The live guess covered the echo too; it must not come back as the final.
+            fallbackText: "",
+            capturedAt: segment.capturedAt
+        )
+    }
+
+    /// Less leading echo than this is left in: too little audio for Whisper to make words of.
+    nonisolated static let leadingEchoMinimumSeconds: TimeInterval = 0.5
 
     func markSpeechInactive(pipeline: STTPipelineState, source: AudioSource) {
         let wasSpeaking = pipeline.isSpeechDetected

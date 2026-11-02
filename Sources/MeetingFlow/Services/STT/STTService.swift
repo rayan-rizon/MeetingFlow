@@ -231,6 +231,31 @@ public final class STTService: ObservableObject {
         return micTurnHeardSpeakerEcho || attribution.micAudioOverlapsSpeaker(start...Date())
     }
 
+    /// Mic audio from `audio` ran over the speaker's sound and carried no voice
+    /// of the user's: it is the speaker coming back through the room, whatever a
+    /// transcriber makes of it. Judged per segment on the local path, where one
+    /// turn can hold the user's own words and then the echo of the next question.
+    ///
+    /// Only once the mic's echo level was known before the segment began: with
+    /// headphones there is no echo, and a reply talked over the speaker was
+    /// dropped as echo (2026-11-02 replay). One chunk of the user's voice at an
+    /// edge is the start of their next sentence caught by the segment's tail,
+    /// not words of theirs inside it.
+    func micSegmentIsEchoOnly(_ audio: ClosedRange<Date>) -> Bool {
+        guard isSystemAudioServiceRunning,
+              let echoKnown = attribution.echoLevelKnownAt, echoKnown < audio.lowerBound,
+              attribution.micAudioOverlapsSpeaker(audio) else { return false }
+        let lead = AttributionArbiter.voiceOnsetLead
+        return attribution.ownVoiceChunks(in: audio.lowerBound.addingTimeInterval(-lead)...audio.upperBound) <= 1
+    }
+
+    /// The mic audio still being transcribed on the local path, up to now.
+    func openMicSegmentAudio(now: Date = Date()) -> ClosedRange<Date>? {
+        let seconds = Double(micPipeline.speechFrames.count) / AppConfig.audioSampleRate
+        guard seconds > 0 else { return nil }
+        return now.addingTimeInterval(-seconds)...now
+    }
+
     /// A chunk of this mic turn carried a voice that was not the speaker's echo.
     /// A turn with no start has not been seen to be echo, so it counts as theirs.
     func markMicTurnEvidenceStart() {
@@ -278,6 +303,11 @@ public final class STTService: ObservableObject {
         attribution.speakerSounding(at: now)
     }
 
+    /// Seconds since the speaker's lane last made a sound; infinite when it never has.
+    public func speakerQuietFor(now: Date = Date()) -> TimeInterval {
+        attribution.lastSpeakerSoundAt.map { now.timeIntervalSince($0) } ?? .infinity
+    }
+
     var isSystemAudioRecentlyActiveForAttribution: Bool { attribution.isSpeakerRecentlyActive(at: Date()) }
 
     var lastStreamedCommitAt: [AudioSource: Date] = [:]
@@ -304,6 +334,7 @@ public final class STTService: ObservableObject {
     var lastStreamedTurnAudioEnd: [AudioSource: Double] = [:]
     /// Each live lane's audio clock against the wall (`StreamClock`).
     var streamClocks: [AudioSource: StreamClock] = [:]
+    var streamedFinalLedgers: [AudioSource: StreamedFinalLedger] = [:]
 
     /// Whether system audio is actually flowing (chunks with speech arrived recently).
     var isSystemAudioFlowing: Bool { attribution.isSpeakerFlowing(at: Date()) }

@@ -238,13 +238,13 @@ final class SpeakerEchoTests: XCTestCase {
         service.restrainStreamedOnset(of: service.micTurn, source: .microphone, window: 10...13, endedAt: now)
         XCTAssertEqual(try XCTUnwrap(service.micTurn.startedAt).timeIntervalSince(now), -(3 + StreamClock.typicalLag), accuracy: 0.001)
 
-        // A start that fits its words stays, and so does the speaker's.
+        // Keep a plausible microphone onset; correct a stale speaker onset from its words too.
         service.micTurn.startedAt = now.addingTimeInterval(-4)
         service.restrainStreamedOnset(of: service.micTurn, source: .microphone, window: 10...13, endedAt: now)
         XCTAssertEqual(try XCTUnwrap(service.micTurn.startedAt).timeIntervalSince(now), -4, accuracy: 0.001)
         service.systemTurn.startedAt = now.addingTimeInterval(-120)
         service.restrainStreamedOnset(of: service.systemTurn, source: .systemAudio, window: 10...13, endedAt: now)
-        XCTAssertEqual(try XCTUnwrap(service.systemTurn.startedAt).timeIntervalSince(now), -120, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(service.systemTurn.startedAt).timeIntervalSince(now), -4.2, accuracy: 0.001)
     }
 
     /// After a few turns the lane's clock is known, and a start stamped from a
@@ -331,8 +331,9 @@ final class SpeakerEchoTests: XCTestCase {
             service.attribution.hearVoiceDecision(on: source, isSpeech: true, at: began.addingTimeInterval(offset))
         }
         XCTAssertTrue(service.micTurnHeardSpeakerEcho)
-        // Nothing but the speaker's echo was heard on the mic: the row stays empty.
-        XCTAssertEqual(service.micPartialWithoutSpeakerEcho(line), "")
+        // Overlap alone cannot erase the independent reply, even before the
+        // energy heuristic recognizes a louder local voice.
+        XCTAssertEqual(service.micPartialWithoutSpeakerEcho(line), "Okay, I will do that.")
         // The user spoke after the speaker stopped: their words stay, the echo goes.
         service.attribution.hearMicChunk(rms: 0.08, isSpeech: true, at: Date())
         XCTAssertEqual(service.micPartialWithoutSpeakerEcho(line), "Okay, I will do that.")

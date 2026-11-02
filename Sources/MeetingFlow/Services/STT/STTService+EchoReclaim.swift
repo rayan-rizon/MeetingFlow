@@ -25,6 +25,14 @@ extension STTService {
         if let residual = textWithoutSpeakerBleed(text, speakerTexts: speakerTexts) {
             return .trim(residual)
         }
+        // A word-for-word stretch of what the speaker said holds no words of
+        // the user's, whatever the mic's level said about the line.
+        if isVerbatimSpeakerStretch(text, speakerTexts: speakerTexts) { return .remove }
+        // "Hi." and "Right now?" committed as You before the speaker's lane
+        // had said them. The user's voice under the speaker does not make the
+        // speaker's words theirs: they were saying their name at the time
+        // (2026-11-02 laptop-speaker test, AssemblyAI English).
+        if isSpeakerEchoFragment(text, speakerTexts: speakerTexts) { return .remove }
         let matches = candidateTextMatchesSpeakerText(.init(candidateText: text, speakerTexts: speakerTexts))
         return matches && !userSpokeInIt ? .remove : .keep
     }

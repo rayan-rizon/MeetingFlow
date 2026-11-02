@@ -130,6 +130,8 @@ public actor StreamingLaneEngine {
     /// Credentials captured at connect so a resume can reopen without another
     /// round trip through the caller.
     private var lastLanguageHint = "en"
+    /// Whether this Soniox lane asks for speaker labels; kept for resumes.
+    private var lastDiarization: Bool?
 
     /// Audio captured while suspended, replayed on resume so the first syllable
     /// of the utterance that woke the lane is not lost.
@@ -266,20 +268,24 @@ public actor StreamingLaneEngine {
 
     /// Open a streaming connection through the authenticated server relay.
     /// The provider credential is never delivered to the desktop client.
-    public func connect(accessToken: String, languageHint: String) throws {
+    ///
+    /// `diarizeSpeakers` is the caller's call for a Soniox lane; nil means the
+    /// default, `Self.diarizesByDefault(lane:)`.
+    public func connect(accessToken: String, languageHint: String, diarizeSpeakers: Bool? = nil) throws {
         // Audio sent while the lane was being set up waited in the ring. It is
         // the start of the meeting's first sentence, so it opens the stream.
         let held = RecentSampleBuffer.resumeAudio(preRoll.drain())
         disconnect()
         connectionGeneration += 1
         lastLanguageHint = languageHint
+        lastDiarization = diarizeSpeakers
         isSuspended = false
         socketBox.sent.clear()
         #if DEBUG
         debugIgnoringReplies = false
         #endif
 
-        guard let url = Self.relayURL(kind: kind, lane: lane, languageHint: languageHint) else {
+        guard let url = Self.relayURL(kind: kind, lane: lane, languageHint: languageHint, diarizeSpeakers: diarizeSpeakers) else {
             throw AppError.transcriptionFailed(reason: "Could not build Deepgram streaming URL")
         }
 
@@ -318,6 +324,11 @@ public actor StreamingLaneEngine {
 
     /// Only non-secret routing metadata belongs in the client URL. The model,
     /// thresholds, provider host, and provider key are fixed by the relay.
+    /// System audio carries the other people; the microphone is the user.
+    nonisolated static func diarizesByDefault(lane: String) -> Bool {
+        lane == "system-audio"
+    }
+
     nonisolated static func relayURL(lane: String, languageHint: String) -> URL? {
         relayURL(kind: .flux, lane: lane, languageHint: languageHint)
     }
@@ -326,7 +337,8 @@ public actor StreamingLaneEngine {
         kind: StreamKind,
         lane: String,
         languageHint: String,
-        keyterms: [String] = STTVocabulary.current
+        keyterms: [String] = STTVocabulary.current,
+        diarizeSpeakers: Bool? = nil
     ) -> URL? {
         var components = URLComponents(url: SupabaseService.fluxRelayURL, resolvingAgainstBaseURL: false)
         components?.scheme = "wss"
@@ -339,7 +351,12 @@ public actor StreamingLaneEngine {
         case .nova3: components?.queryItems?.append(URLQueryItem(name: "engine", value: "nova3"))
         case .soniox:
             components?.queryItems?.append(URLQueryItem(name: "engine", value: "soniox"))
-            components?.queryItems?.append(URLQueryItem(name: "diarization", value: "1"))
+            // Speaker labels only matter for other people. Diarization also
+            // costs endpointed accuracy (Soniox docs), so the user's own
+            // microphone lane skips it unless it is the only lane.
+            if diarizeSpeakers ?? Self.diarizesByDefault(lane: lane) {
+                components?.queryItems?.append(URLQueryItem(name: "diarization", value: "1"))
+            }
         case .assemblyAI: components?.queryItems?.append(URLQueryItem(name: "engine", value: "assemblyai"))
         case .assemblyAIEnglish: components?.queryItems?.append(URLQueryItem(name: "engine", value: "assemblyai-english"))
         }
@@ -535,7 +552,7 @@ public actor StreamingLaneEngine {
         var attempt = 0
         while true {
             attempt += 1
-            guard let url = Self.relayURL(kind: kind, lane: lane, languageHint: lastLanguageHint) else {
+            guard let url = Self.relayURL(kind: kind, lane: lane, languageHint: lastLanguageHint, diarizeSpeakers: lastDiarization) else {
                 socketBox.endHandshake()
                 throw AppError.transcriptionFailed(reason: "Could not build Deepgram streaming URL")
             }
@@ -868,6 +885,10 @@ public actor StreamingLaneEngine {
             }
             return assembled.isEmpty ? nil : .draft(assembled)
         case "UtteranceEnd":
+            // -1 denotes an already-finalized utterance. An older positive boundary
+            // also cannot finalize stable words belonging to the next utterance.
+            if let end = json["last_word_end"] as? Double,
+               end < 0 || end < (novaSpeechWindow?.upperBound ?? 0) { return nil }
             let text = novaFinalSegments.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
             novaFinalSegments.removeAll()
             defer { novaSpeechWindow = nil }
@@ -919,9 +940,17 @@ public actor StreamingLaneEngine {
         }
     }
 
+    /// The relay's translators send `speech_start`/`speech_end`; Flux itself
+    /// times every word. Without either the pause before the next turn is
+    /// unknown, and a question split at a thinking pause was never rejoined.
     private static func audioWindow(from json: [String: Any]) -> ClosedRange<Double>? {
-        guard let start = (json["speech_start"] as? NSNumber)?.doubleValue,
-              let end = (json["speech_end"] as? NSNumber)?.doubleValue,
+        if let start = (json["speech_start"] as? NSNumber)?.doubleValue,
+           let end = (json["speech_end"] as? NSNumber)?.doubleValue {
+            return start <= end ? start...end : nil
+        }
+        guard let words = json["words"] as? [[String: Any]],
+              let start = (words.first?["start"] as? NSNumber)?.doubleValue,
+              let end = (words.last?["end"] as? NSNumber)?.doubleValue,
               start <= end else { return nil }
         return start...end
     }

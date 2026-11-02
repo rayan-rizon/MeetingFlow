@@ -66,6 +66,8 @@ final class STTPipelineState {
 
     /// Most recent partial text produced for the current segment.
     var lastPartialText: String = ""
+    /// Own words awaiting speaker attribution. Cleared with the segment or its final.
+    var heldLivePartial = ""
 
     /// Per-chunk loudness of the segment in progress, with where each chunk
     /// ends in `speechFrames`. Finds the pause to cut a long segment at.
@@ -135,6 +137,7 @@ final class STTPipelineState {
 
     /// Begin a fresh speech segment.
     func beginSegment() {
+        heldLivePartial = ""
         lastPartialText = ""
         streamingPartialRequestCount = 0
         segmentChunkLevels = []

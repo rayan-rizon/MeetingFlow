@@ -90,6 +90,27 @@ final class StreamingLaneEngineTests: XCTestCase {
         XCTAssertEqual(Double(confidence), 0.5, accuracy: 0.0001)
     }
 
+    /// Flux words carry `start`/`end` on the stream clock (developers.deepgram.com
+    /// /docs/flux). The turn's speech window comes from them, so the pause before
+    /// the next turn is known and a question split at a thinking pause rejoins.
+    func testFluxTurnSpeechWindowComesFromWordTimes() {
+        let final = #"{"type":"TurnInfo","event":"EndOfTurn","transcript":"Tell me about your experience with","audio_window_start":0.0,"audio_window_end":17.6,"words":[{"word":"tell","start":13.52,"end":13.7,"confidence":0.99},{"word":"with","start":15.1,"end":15.32,"confidence":0.98}]}"#
+        guard case .turnEnded(_, _, _, let window)? = event(final) else {
+            return XCTFail("Expected a turn-end event")
+        }
+        XCTAssertEqual(window?.lowerBound ?? 0, 13.52, accuracy: 0.0001)
+        XCTAssertEqual(window?.upperBound ?? 0, 15.32, accuracy: 0.0001)
+    }
+
+    /// A relay translator's own window wins over word times.
+    func testRelaySpeechWindowIsPreferredOverWordTimes() {
+        let final = #"{"type":"TurnInfo","event":"EndOfTurn","transcript":"Hi.","speech_start":1.0,"speech_end":1.4,"words":[{"word":"hi","start":0.2,"end":0.3}]}"#
+        guard case .turnEnded(_, _, _, let window)? = event(final) else {
+            return XCTFail("Expected a turn-end event")
+        }
+        XCTAssertEqual(window, 1.0...1.4)
+    }
+
     func testTurnResumedIsSurfacedSoAnEagerEndCanBeWithdrawn() {
         XCTAssertEqual(event(#"{"type":"TurnInfo","event":"TurnResumed","turn_index":0}"#), .turnResumed)
     }
@@ -366,6 +387,17 @@ final class StreamingLaneEngineTests: XCTestCase {
         XCTAssertTrue(url.query?.contains("lane=system-audio") == true)
         XCTAssertFalse(url.absoluteString.contains("soniox.com"))
         XCTAssertFalse(url.query?.contains("key") == true)
+    }
+
+    func testOnlyLanesThatLabelOtherPeopleAskForDiarization() throws {
+        let system = try XCTUnwrap(StreamingLaneEngine.relayURL(kind: .soniox, lane: "system-audio", languageHint: "en"))
+        let mic = try XCTUnwrap(StreamingLaneEngine.relayURL(kind: .soniox, lane: "microphone", languageHint: "en"))
+        let soleMic = try XCTUnwrap(
+            StreamingLaneEngine.relayURL(kind: .soniox, lane: "microphone", languageHint: "en", diarizeSpeakers: true)
+        )
+        XCTAssertTrue(system.query?.contains("diarization=1") == true)
+        XCTAssertFalse(mic.query?.contains("diarization") == true, "the user's own mic is not diarized")
+        XCTAssertTrue(soleMic.query?.contains("diarization=1") == true, "an in-room mic is the only lane that hears others")
     }
 
     func testAssemblyAIConnectsOnlyToTheRelayAndSharesTheFluxParser() throws {

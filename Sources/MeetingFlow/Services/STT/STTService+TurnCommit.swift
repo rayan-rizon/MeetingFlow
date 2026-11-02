@@ -46,7 +46,7 @@ extension STTService {
         let facts = TurnCommitFacts(
             // Finals are chained, so what is still running or being said after
             // an echo comes after it and belongs to the next turn.
-            isSpeechActive: pipeline.isSpeechEffectivelyActive && !closedEarly,
+            isSpeechActive: pipeline.isSpeechEffectivelyActive && !closedEarly && !turn.providerFinalReady,
             // Recovered speech counts: it is the start of this turn, and
             // committing without it filed the sentence's end ahead of it.
             pendingFinalCount: closedEarly ? 0 : batchTranscriptionsInFlight(for: source).count,
@@ -231,12 +231,42 @@ extension STTService {
         AppLogger.stt.info("⏳ \(label): commit deferred while speech or final transcription is active")
     }
 
+    /// The live line was the speaker's echo: the copy held back while they
+    /// talked goes too. Left held, it came back on the user's row once the
+    /// speaker went quiet, six seconds after their own bubble had the words
+    /// (2026-11-02 laptop-speaker test, Soniox).
+    private func clearMicLiveLineAsEcho() {
+        micPipeline.heldLivePartial = ""
+        partialTranscript = ""
+    }
+
+    /// How long after the speaker's line the mic's verbatim copy of it is echo.
+    nonisolated static let verbatimEchoWindow: TimeInterval = 10
+
     func suppressDuplicateMicTurnIfNeeded(
         text: String,
         source: AudioSource,
         turn: TurnAssembly
     ) -> Bool {
         guard source == .microphone else { return false }
+
+        // The mic's word-for-word copy of what the speaker just said, arriving
+        // after their own lane delivered it. The gates below look at the mic
+        // turn's timing and level, and let "Do you really think like that?"
+        // through as "You" a second after the speaker's identical line
+        // (2026-11-02 laptop-speaker test, Soniox).
+        let justSaid = liveSystemTranscriptCandidates() + attribution.recentSpeakerFinals
+            .filter { Date().timeIntervalSince($0.time) <= Self.verbatimEchoWindow }
+            .map(\.text)
+        // A word or three of theirs, said over them: "Hi.", "Right now?".
+        let isEchoFragment = micTurnMayBeSpeakerEcho(turn) && Self.isSpeakerEchoFragment(text, speakerTexts: justSaid)
+        if isSystemAudioServiceRunning, isEchoFragment || Self.isVerbatimSpeakerStretch(text, speakerTexts: justSaid) {
+            clearMicLiveLineAsEcho()
+            attribution.confirmRoomEchoes()
+            turn.finalState = .committed
+            AppLogger.stt.info("🔇 Dropped a mic line that repeats the speaker's words verbatim")
+            return true
+        }
 
         let hasLiveSpeakerText = !speakerPartialTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let recentSpeakerActivity = isSystemAudioRecentlyActiveForAttribution ||
@@ -256,7 +286,7 @@ extension STTService {
             return false
         }
 
-        partialTranscript = ""
+        clearMicLiveLineAsEcho()
         turn.speakerOverride = .interviewer
         turn.finalState = .committed
         AppLogger.stt.info("🔇 Suppressed mic turn that overlaps live speaker/system transcript")
@@ -326,6 +356,7 @@ extension STTService {
     }
 
     func finishCommittedTurn(source: AudioSource, turn: TurnAssembly) {
+        if turn.providerFinalReady { setPartialTranscript("", for: source) }
         lastStreamedCommitAt[source] = Date()
         reconcileCandidateLiveTranscriptSuppression()
         turn.speakerOverride = nil
@@ -335,6 +366,7 @@ extension STTService {
     }
 
     func resetTurnTiming(_ turn: TurnAssembly) {
+        turn.providerFinalReady = false
         turn.startedAt = nil
         turn.evidenceStartedAt = nil
         turn.providerAudioSpan = nil

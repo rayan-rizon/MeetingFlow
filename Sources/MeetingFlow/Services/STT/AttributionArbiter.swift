@@ -49,6 +49,14 @@ struct AttributionArbiter {
     private var lastSpeakerRMS: Float = 0
     private var echoRatios: [Float] = []
     private var ownVoiceTimes: [Date] = []
+    /// When the mic had first heard enough of the speaker's sound to know its
+    /// echo level. Before then nothing on the mic can be called echo by level:
+    /// with headphones there is no echo, and the first time the user talked over
+    /// the speaker their own voice was learned as "the echo level".
+    private(set) var echoLevelKnownAt: Date?
+    /// Whether the speaker's sound reaches the mic, once judged: nil until then.
+    private(set) var roomEchoes: Bool?
+    private var echoJudgeSamples: [(speaker: Float, mic: Float)] = []
 
     // MARK: - Recent finals
 
@@ -96,6 +104,11 @@ struct AttributionArbiter {
     /// Echo reaches the mic this long after the speaker's last sound (reverb,
     /// capture latency).
     static let echoTail: TimeInterval = 0.8
+    /// Chunks (3s) of the speaker sounding over which the mic's level is
+    /// compared with theirs to decide whether the room echoes.
+    static let roomEchoSamples = 10
+    /// Correlation at or above which the mic is following the speaker: echo.
+    static let roomEchoCorrelation: Float = 0.3
     /// The mic is the user's when it rides this far above the echo's usual share.
     static let ownVoiceMargin: Float = 2.5
     static let echoRatioSamplesNeeded = 5
@@ -225,8 +238,17 @@ struct AttributionArbiter {
     /// sentence the mic already transcribed, and was deleting the user's own
     /// words when theirs were spliced into the echo.
     mutating func hearMicChunk(rms: Float, isSpeech: Bool, at now: Date) {
+        let underSpeaker = isCapturingSpeaker && soundWithin(Self.echoTail, at: now)
+        if underSpeaker { judgeRoomEcho(micRMS: rms) }
         guard isSpeech else { return }
-        guard isCapturingSpeaker, soundWithin(Self.echoTail, at: now) else {
+        guard underSpeaker else {
+            noteOwnVoice(at: now)
+            return
+        }
+        // Nothing of the speaker reaches this mic (headphones): speech under
+        // them is the user talking over them. It used to be learned as "the
+        // echo level", after which the user's voice no longer counted as theirs.
+        if roomEchoes == false {
             noteOwnVoice(at: now)
             return
         }
@@ -238,6 +260,63 @@ struct AttributionArbiter {
         }
         echoRatios.append(ratio)
         echoRatios = Array(echoRatios.suffix(Self.echoRatioLimit))
+        if echoLevelKnownAt == nil, echoRatios.count >= Self.echoRatioSamplesNeeded { echoLevelKnownAt = now }
+    }
+
+    /// Decide once whether the speaker's sound reaches the mic: echo rises and
+    /// falls with their voice, while a mic behind headphones hears only the room.
+    /// A level threshold could not tell them apart: real laptop-speaker echo
+    /// reached the built-in mic at under 5% of the tap's level and was taken
+    /// for headphones (2026-11-02 acoustic test).
+    ///
+    /// "No echo" stays open to revision: at a lower volume the first window
+    /// read as headphones, and for the rest of the meeting every echo counted
+    /// as the user's voice (2026-11-02 test, volume 44). A later window that
+    /// follows the speaker, or the mic transcribing their words, overturns it.
+    private mutating func judgeRoomEcho(micRMS: Float) {
+        guard roomEchoes != true else { return }
+        echoJudgeSamples.append((lastSpeakerRMS, micRMS))
+        guard echoJudgeSamples.count >= Self.roomEchoSamples else { return }
+        // A speaker at one steady level says nothing either way: keep looking.
+        guard let correlation = Self.levelCorrelation(echoJudgeSamples) else {
+            echoJudgeSamples.removeFirst()
+            return
+        }
+        let echoes = correlation >= Self.roomEchoCorrelation
+        let wasJudged = roomEchoes != nil
+        roomEchoes = echoes
+        echoJudgeSamples.removeAll()
+        if !echoes, !wasJudged {
+            // What was learned before this was the user's voice or the room.
+            echoRatios.removeAll()
+            echoLevelKnownAt = nil
+        }
+    }
+
+    /// The mic transcribed the speaker's own words: their sound reaches it,
+    /// whatever the levels said.
+    mutating func confirmRoomEchoes() {
+        guard roomEchoes != true else { return }
+        roomEchoes = true
+        echoJudgeSamples.removeAll()
+    }
+
+    /// Pearson correlation of the speaker's and the mic's chunk levels: 0 for a
+    /// flat mic (a silent mic is not following the speaker), nil for a flat
+    /// speaker (nothing to follow).
+    static func levelCorrelation(_ pairs: [(speaker: Float, mic: Float)]) -> Float? {
+        let n = Float(pairs.count)
+        guard n > 1 else { return nil }
+        let meanS = pairs.reduce(0) { $0 + $1.speaker } / n
+        let meanM = pairs.reduce(0) { $0 + $1.mic } / n
+        var cov: Float = 0, varS: Float = 0, varM: Float = 0
+        for pair in pairs {
+            let ds = pair.speaker - meanS, dm = pair.mic - meanM
+            cov += ds * dm; varS += ds * ds; varM += dm * dm
+        }
+        guard varS > 1e-12 else { return nil }
+        guard varM > 1e-12 else { return 0 }
+        return cov / (varS * varM).squareRoot()
     }
 
     /// Whether the mic heard something other than the speaker's echo since `date`.
@@ -248,6 +327,11 @@ struct AttributionArbiter {
     /// Whether the mic heard something other than the speaker's echo inside `range`.
     func micHadOwnVoice(in range: ClosedRange<Date>) -> Bool {
         ownVoiceTimes.contains { range.contains($0) }
+    }
+
+    /// Chunks inside `range` that carried the user's own voice.
+    func ownVoiceChunks(in range: ClosedRange<Date>) -> Int {
+        ownVoiceTimes.reduce(0) { $0 + (range.contains($1) ? 1 : 0) }
     }
 
     /// When the user's voice first appears inside `range`.
@@ -409,6 +493,9 @@ struct AttributionArbiter {
         lastSpeakerTextAt = nil
         echoRatios.removeAll()
         ownVoiceTimes.removeAll()
+        echoLevelKnownAt = nil
+        roomEchoes = nil
+        echoJudgeSamples.removeAll()
     }
 
     /// Speaker capture stopped mid-meeting.

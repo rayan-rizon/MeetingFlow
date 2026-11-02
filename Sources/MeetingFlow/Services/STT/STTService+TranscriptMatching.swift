@@ -309,6 +309,10 @@ extension STTService {
     /// that sit almost entirely inside a speaker transcript are bleed and are
     /// dropped. Returns nil when nothing is bleed, when everything is (the
     /// whole-line checks own that case), or when too little is left to be speech.
+    ///
+    /// A dash ends a sentence here too: a user who talks over the speaker cuts
+    /// the echo off mid-sentence, and the lane writes "I think you should—
+    /// Okay, thank you." as one line.
     nonisolated static func textWithoutSpeakerBleed(_ text: String, speakerTexts: [String]) -> String? {
         guard let split = speakerBleedSplit(text, speakerTexts: speakerTexts), split.droppedAny,
               ComparisonTokens.tokens(split.residual).count >= 2 else { return nil }
@@ -325,6 +329,53 @@ extension STTService {
         return split.droppedAny && ComparisonTokens.tokens(split.residual).count < 2
     }
 
+    /// The line without the speaker's words it opens with, when at least
+    /// `leadingSpeakerRunMinimumWords` of them run on unbroken in one speaker
+    /// line and at least two words of the user's are left. The user talked over
+    /// a question with no sentence break between the echo and their words:
+    /// "What happened when the primary database and third, can I add one thing
+    /// first?" (2026-11-02 replay), which the sentence split cannot cut.
+    nonisolated static func textWithoutLeadingSpeakerRun(_ text: String, speakerTexts: [String]) -> String? {
+        let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        let keys = words.map { normalizedComparisonText(.init(value: $0)) }
+        let speakers = speakerTexts.map { " " + normalizedComparisonText(.init(value: $0)) + " " }
+        var run = 0
+        while run < keys.count, !keys[run].isEmpty {
+            let prefix = " " + keys[...run].joined(separator: " ") + " "
+            guard speakers.contains(where: { $0.contains(prefix) }) else { break }
+            run += 1
+        }
+        guard run >= leadingSpeakerRunMinimumWords else { return nil }
+        let rest = words[run...].joined(separator: " ")
+        return ComparisonTokens.tokens(rest).count >= 2 ? rest : nil
+    }
+
+    nonisolated static let leadingSpeakerRunMinimumWords = 4
+
+    /// Most of the line's words are not in anything the speaker said around it.
+    /// A recognizer's mishearing of the echo keeps most of the speaker's words
+    /// ("Distribute it systems and Kafka"); the user's own sentence said over
+    /// them does not ("My name is Rayan" under "Hi, what's your name?").
+    nonisolated static func sharesFewSpeakerWords(_ text: String, speakerTexts: [String]) -> Bool {
+        let tokens = ComparisonTokens.tokens(text)
+        let spoken = Set(speakerTexts.flatMap(ComparisonTokens.tokens))
+        guard tokens.count >= 3, !spoken.isEmpty else { return false }
+        return Double(tokens.filter(spoken.contains).count) / Double(tokens.count) < 0.5
+    }
+
+    /// The whole line is a stretch of one speaker line, word for word: "You
+    /// need to think before answer." inside "You need to think before answer.
+    /// OMG, do you really think like that?". One sentence is not split, so the
+    /// sentence checks never saw it, and the whole-line match wants most of the
+    /// speaker's line (2026-11-02 laptop-speaker test, AssemblyAI and Soniox).
+    nonisolated static func isVerbatimSpeakerStretch(_ text: String, speakerTexts: [String]) -> Bool {
+        let line = normalizedComparisonText(.init(value: text))
+        guard line.split(separator: " ").count >= 3 else { return false }
+        return speakerTexts.contains { speaker in
+            (" " + normalizedComparisonText(.init(value: speaker)) + " ").contains(" " + line + " ")
+        }
+    }
+
     /// A word or three that the speaker just said, in the same order. A mic
     /// that hears room noise is cut into short segments, and the echo of "…And
     /// where are you from?" lost its tail to one: "from." was too short for the
@@ -335,6 +386,25 @@ extension STTService {
         guard (1...3).contains(count) else { return false }
         return speakerTexts.contains { speaker in
             (" " + normalizedComparisonText(.init(value: speaker)) + " ").contains(" " + fragment + " ")
+                || (count == 3 && isMisheardStretch(fragment.split(separator: " ").map(String.init),
+                                                    of: normalizedComparisonText(.init(value: speaker)).split(separator: " ").map(String.init)))
+        }
+    }
+
+    /// Three words in order of which one was misheard by a letter or two:
+    /// "thing like that." for the speaker's "think like that" was saved as
+    /// the user's (2026-11-02 laptop-speaker test, Smart Saver). The misheard
+    /// word keeps its first four letters.
+    private nonisolated static func isMisheardStretch(_ fragment: [String], of speaker: [String]) -> Bool {
+        guard speaker.count >= fragment.count else { return false }
+        return (0...(speaker.count - fragment.count)).contains { start in
+            var misheard = 0
+            for (offset, word) in fragment.enumerated() where word != speaker[start + offset] {
+                let said = speaker[start + offset]
+                guard word.count >= 4, said.count >= 4, word.prefix(4) == said.prefix(4) else { return false }
+                misheard += 1
+            }
+            return misheard <= 1
         }
     }
 
@@ -351,12 +421,12 @@ extension STTService {
         let speakers = speakerTexts.map { (text: $0, tokens: Set(ComparisonTokens.tokens($0)), sequence: ComparisonTokens.tokens($0)) }
             .filter { !$0.tokens.isEmpty }
         guard !speakers.isEmpty,
-              let splitter = try? NSRegularExpression(pattern: "[^.?!。？！]+[.?!。？！]?") else { return nil }
+              let splitter = try? NSRegularExpression(pattern: "[^.?!。？！—]+[.?!。？！—]?") else { return nil }
         let range = NSRange(text.startIndex..., in: text)
         let sentences = splitter.matches(in: text, range: range).compactMap { Range($0.range, in: text).map { String(text[$0]) } }
         guard sentences.count >= 2 else { return nil }
 
-        var kept: [String] = []
+        var kept: [(index: Int, text: String)] = []
         var droppedAny = false
         var opensWithBleed = false
         for (index, sentence) in sentences.enumerated() {
@@ -369,14 +439,62 @@ extension STTService {
             if isBleed {
                 droppedAny = true
                 if index == 0 { opensWithBleed = true }
+            } else if isSpeakerRunsAndLetters(sentence, tokens: tokens, speakerTexts: speakerTexts) {
+                droppedAny = true
+                if index == 0 { opensWithBleed = true }
             } else {
-                kept.append(sentence.trimmingCharacters(in: .whitespaces))
+                kept.append((index, sentence.trimmingCharacters(in: .whitespaces)))
             }
         }
-        return (kept.joined(separator: " "), droppedAny, opensWithBleed)
+        // In a line already shown to carry the speaker's echo, their one- to
+        // three-word sentences are echo too: "Hi." and "OMG." outlived the
+        // sentences around them and were saved as the user's "Hi. OMG."
+        // (2026-11-02 laptop-speaker test, Nova-3).
+        if droppedAny {
+            kept.removeAll { isSpeakerEchoFragment($0.text, speakerTexts: speakerTexts) }
+            if kept.first?.index != 0 { opensWithBleed = true }
+        }
+        return (kept.map(\.text).joined(separator: " "), droppedAny, opensWithBleed)
     }
 
     nonisolated static let sentenceBleedContainment = 0.8
+
+    /// A sentence mostly of the speaker's words that is nothing but unbroken
+    /// runs of at least `leadingSpeakerRunMinimumWords` of theirs and letters. Flux
+    /// wrote the speaker's "OMG" as "o m g", and "You need to think before
+    /// answer, o m g." was too little theirs for the sentence check
+    /// (2026-11-02 laptop-speaker test).
+    private nonisolated static func isSpeakerRunsAndLetters(
+        _ sentence: String, tokens: [String], speakerTexts: [String]
+    ) -> Bool {
+        guard tokens.count >= leadingSpeakerRunMinimumWords else { return false }
+        let spoken = Set(speakerTexts.flatMap(ComparisonTokens.tokens))
+        guard Double(tokens.filter(spoken.contains).count) / Double(tokens.count) >= 0.6 else { return false }
+        let words = sentence.split(whereSeparator: \.isWhitespace).map(String.init)
+        let keys = words.map { normalizedComparisonText(.init(value: $0)) }
+        let speakers = speakerTexts.map { " " + normalizedComparisonText(.init(value: $0)) + " " }
+        var keptWords: [String] = []
+        var cutAny = false
+        var start = 0
+        while start < words.count {
+            var end = start
+            while end < words.count, !keys[end].isEmpty,
+                  speakers.contains(where: { $0.contains(" " + keys[start...end].joined(separator: " ") + " ") }) {
+                end += 1
+            }
+            if end - start >= leadingSpeakerRunMinimumWords {
+                cutAny = true
+                start = end
+            } else {
+                keptWords.append(words[start])
+                start += 1
+            }
+        }
+        // Only a sentence with nothing of the user's left goes: an answer that
+        // repeats the question ("I designed the cache for the payments service
+        // using Redis") keeps every word.
+        return cutAny && !ComparisonTokens.tokens(keptWords.joined(separator: " ")).contains { $0.count > 1 }
+    }
 
     /// A short sentence that is, word for word and in order, most of a stretch
     /// of the speaker's line: a recognizer's mishearing of the echo ("Do you
@@ -510,6 +628,11 @@ extension STTService {
     ) -> Bool {
         guard context.systemAudioEnabled, !context.hasSpeakerOverride else { return false }
 
+        // Independent recognized words belong to the microphone, regardless
+        // of how much louder the remote playback is. Keep waiting only while
+        // the speaker lane has not supplied a reference to compare against.
+        if context.textDistinctFromSpeaker, context.hasCurrentSpeakerText,
+           !context.echoAwaitsSpeakerText { return false }
         let unresolvedSystemFinal = context.systemSpeechActive ||
             context.systemFinalPending ||
             context.systemTranscribing

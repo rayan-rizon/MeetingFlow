@@ -34,6 +34,8 @@ final class TurnAssembly {
     /// When the audio of this turn's last batch segment ended.
     var lastSegmentAudioEnd: Date?
     var finalState: TurnFinalState = .idle
+    /// A provider boundary is final even if local VAD still hears noise/remote echo.
+    var providerFinalReady = false
     var cloudInFlightCount: Int = 0
     var lastSegmentRMS: Float = 0
     /// Silence before this turn on the provider's audio clock, when known.
@@ -81,6 +83,7 @@ final class TurnAssembly {
         holdsPossibleEcho = false
         lastSegmentAudioEnd = nil
         finalState = .idle
+        providerFinalReady = false
         cloudInFlightCount = 0
         lastSegmentRMS = 0
         providerPauseBefore = nil

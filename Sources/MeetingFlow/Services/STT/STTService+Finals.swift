@@ -70,7 +70,8 @@ extension STTService {
             guard applyTranscribedSegment(
                 resolvedEnvelope, original: envelope, turn: turn,
                 request: .init(samples: samples, isFinal: isFinal, source: source, generation: generation,
-                               capturedAt: capturedAt, durationSeconds: durationSeconds)) else { return }
+                               capturedAt: capturedAt, durationSeconds: durationSeconds,
+                               liveHypothesis: fallbackText ?? "")) else { return }
             AppLogger.stt.info("📝 \(srcName) Segment appended to accumulated transcript (\(source == .microphone ? self.confirmedMicTranscript.count : self.confirmedSpeakerTranscript.count) chars total)")
         } catch is CancellationError {
             // A superseded partial must leave the visible transcript completely
@@ -169,6 +170,7 @@ extension STTService {
         let generation: Int
         let capturedAt: Date?
         let durationSeconds: Double
+        var liveHypothesis = ""
     }
 
     /// Whether the segment was added to the turn's transcript.
@@ -197,7 +199,8 @@ extension STTService {
             generation: request.generation,
             audioSpan: request.capturedAt.map { $0.addingTimeInterval(-request.durationSeconds)...$0 },
             finalIsUnsureGuess: request.isFinal && envelope.normalizedText.isEmpty
-                && liveGuessConfidence < AppConfig.unsureLiveGuessConfidence
+                && liveGuessConfidence < AppConfig.unsureLiveGuessConfidence,
+            liveHypothesis: request.isFinal ? request.liveHypothesis : ""
         )) else { return false }
         // The text the turn holds now, which bleed removal may have cut:
         // rolling back the uncut text found nothing to remove.
@@ -214,20 +217,11 @@ extension STTService {
         let appError = error as? AppError ?? .transcriptionFailed(reason: error.localizedDescription)
         EventBus.shared.publish(.errorOccurred(appError))
 
-        // Only a failed *final* is worth interrupting the live row for. A
-        // failed partial is retried within ~0.3s, so flashing a warning and
-        // then blanking the bubble is pure flicker.
+        // The error event above reaches the user. The live row is for words
+        // said: the provider's raw error there read as a line the user had
+        // spoken ("⚠️ Transcription failed: HTTP 402: {…}", 2026-11-02 test).
         guard isFinal else { return }
-
-        let fallback = turn.confirmedText
-        setPartialTranscript(
-            fallback.isEmpty ? "⚠️ \(appError.localizedDescription)" : fallback + " ⚠️",
-            for: source
-        )
-        try? await Task.sleep(nanoseconds: 1_000_000_000)
-        if !Task.isCancelled {
-            setPartialTranscript(turn.confirmedText, for: source)
-        }
+        setPartialTranscript(turn.confirmedText, for: source)
     }
 
     func recoveredFinalEnvelope(
@@ -277,6 +271,8 @@ extension STTService {
         /// The final found no words in the audio and the text is a live
         /// hypothesis the recognizer was itself unsure of.
         var finalIsUnsureGuess = false
+        /// The segment's last live line, when the final pass ran over it.
+        var liveHypothesis = ""
     }
 
     func shouldApplyTranscriptionResult(isFinal: Bool, source: AudioSource, generation: Int) -> Bool {
@@ -317,13 +313,18 @@ extension STTService {
             ? Self.stitchWindowedPartial(previous: pipeline.lastPartialText, window: windowText)
             : windowText
         pipeline.lastPartialText = processedText
+        // The segment in progress is the speaker's echo: show the turn's own
+        // words without it. The user's earlier answer, still open, used to show
+        // the next question's echo appended to it.
+        let shownText = source == .microphone && openMicSegmentAudio().map(micSegmentIsEchoOnly) == true
+            ? "" : processedText
 
         // Live text = the turn's finalised segments, plus the recognizer's
         // current hypothesis for the segment in progress.
         let prefix = liveTextPrefix(source: source, turn: turn)
         applyStreamingPartial(
-            fullPartial: prefix + processedText,
-            processedText: processedText,
+            fullPartial: prefix + shownText,
+            processedText: shownText,
             source: source,
             audioDuration: audioDuration
         )
@@ -339,11 +340,18 @@ extension STTService {
         // Live lanes: a turn the mic only heard the speaker during is their echo
         // whatever it says; their lane may never deliver the sentence.
         let isEchoOnly = application.source == .microphone && audioSpan == nil && micTurnLooksLikeEchoOnly
+        #if DEBUG
+        if application.source == .microphone {
+            let turn = application.turn
+            let span = turn.providerAudioSpan.map { "\(String(format: "%.2f", $0.lowerBound.timeIntervalSinceNow))…\(String(format: "%.2f", $0.upperBound.timeIntervalSinceNow))" } ?? "-"
+            AppLogger.stt.notice("🧪 micFinal \"\(application.text, privacy: .public)\" couldBeBleed=\(couldBeBleed, privacy: .public) echoOnly=\(isEchoOnly, privacy: .public) ownVoice=\(self.micTurnHasOwnVoice, privacy: .public) clear=\(turn.holdsSpeechClearOfSpeaker, privacy: .public) overlapped=\(self.micTurnOverlappedSpeaker, privacy: .public) span=\(span, privacy: .public) speakerOverlap=\(turn.providerAudioSpan.map { self.attribution.micAudioOverlapsSpeaker($0) } ?? false, privacy: .public) roomEchoes=\(String(describing: self.attribution.roomEchoes), privacy: .public)")
+        }
+        #endif
 
         var text = application.text
         var isBleedResidual = false
         if application.source == .microphone, isSystemAudioServiceRunning, couldBeBleed || isEchoOnly {
-            switch filterSpeakerBleed(application, pipeline: pipeline, isEchoOnly: isEchoOnly) {
+            switch filterSpeakerBleed(application, pipeline: pipeline) {
             case .droppedAsEcho: return nil
             case .keptWhole: break
             case .keptResidual(let residual): (text, isBleedResidual) = (residual, true)
@@ -380,17 +388,33 @@ extension STTService {
     /// A microphone line that may be the speaker's voice coming back: drop it when it is entirely
     /// theirs, or cut their words from it and keep the candidate's own.
     private func filterSpeakerBleed(
-        _ application: TranscriptionApplication, pipeline: STTPipelineState, isEchoOnly: Bool
+        _ application: TranscriptionApplication, pipeline: STTPipelineState
     ) -> SpeakerBleedFilter {
         let text = application.text
         let audioSpan = application.audioSpan
         let speakerTexts = liveSystemTranscriptCandidates(around: audioSpan?.upperBound)
+        if let ownWords = ownWordsTheFinalLost(application, speakerTexts: speakerTexts) {
+            AppLogger.stt.info("🔇 The final heard only the speaker's echo; kept the user's words the live pass heard")
+            return .keptResidual(ownWords)
+        }
         // The final heard no words in this audio, and the unsure live guess
         // it was recovered from is a guess at the speaker's quiet echo
         // ("You're being okay." for "Can you hear me okay?"). A confident
         // live line is a real voice: "Okay, thank you." said over them.
         let isGuessAtEcho = audioSpan != nil && application.finalIsUnsureGuess
-        if isGuessAtEcho || isEchoOnly || Self.isEntirelySpeakerEcho(text, speakerTexts: speakerTexts) {
+        // A local segment the mic only heard the speaker during is their echo
+        // whatever Whisper made of it: "Distribute it systems and Kafka" matched
+        // no speaker line by text and opened the user's next answer.
+        let isEchoSegment = audioSpan.map(micSegmentIsEchoOnly) ?? false
+        // The level check misses a voice said over a loud speaker: the user's
+        // "My name is…" was dropped as echo while the speaker's lane already
+        // held "Hi, what's your name?" (2026-11-02 laptop-speaker test). Words
+        // that are plainly not the speaker's outweigh the levels.
+        let audioSaysEcho = (isGuessAtEcho || isEchoSegment)
+            && !Self.sharesFewSpeakerWords(text, speakerTexts: speakerTexts)
+        let wordsSayEcho = Self.isEntirelySpeakerEcho(text, speakerTexts: speakerTexts)
+        if wordsSayEcho { attribution.confirmRoomEchoes() }
+        if audioSaysEcho || wordsSayEcho {
             AppLogger.stt.info("🔇 Dropped a microphone line that is entirely the speaker's words")
             pipeline.pendingSplitHeadText[application.generation] = nil
             if let audioSpan {
@@ -405,7 +429,16 @@ extension STTService {
             scheduleTurnCommit(source: .microphone)
             return .droppedAsEcho
         }
-        guard let residual = Self.textWithoutSpeakerBleed(text, speakerTexts: speakerTexts) else { return .keptWhole }
+        // A leading run of the speaker's words is cut only when the segment's
+        // own audio opened on their echo: a reply that repeats the question's
+        // words ("Experience with React in production, I…") is the user's.
+        let opensOnEcho = audioSpan.map { span in
+            micSegmentIsEchoOnly(span.lowerBound...min(span.upperBound,
+                                                       span.lowerBound.addingTimeInterval(2 * AttributionArbiter.micEchoOverlap)))
+        } ?? false
+        guard let residual = Self.textWithoutSpeakerBleed(text, speakerTexts: speakerTexts)
+            ?? (opensOnEcho ? Self.textWithoutLeadingSpeakerRun(text, speakerTexts: speakerTexts) : nil)
+        else { return .keptWhole }
         AppLogger.stt.info("🔇 Removed speaker bleed from the microphone line, kept the candidate's own words")
         // Live lanes give no segment times. The turn's start was the
         // echo's; the words left follow it.
@@ -413,6 +446,23 @@ extension STTService {
             startMicTurnAfterEcho(application.turn)
         }
         return .keptResidual(residual)
+    }
+
+    /// A local final over a segment the user spoke into while the speaker
+    /// played can come back as the louder echo alone. The live pass over the
+    /// same audio heard "My name is Raya." and the final "Hi, what's your
+    /// name? What are you doing right now?" (2026-11-02 laptop-speaker test,
+    /// Smart Saver). When the user's voice was in the segment, the final is
+    /// mostly the speaker's words and the live line plainly is not, the live
+    /// line is what the user said.
+    private func ownWordsTheFinalLost(_ application: TranscriptionApplication, speakerTexts: [String]) -> String? {
+        let live = application.liveHypothesis.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let audio = application.audioSpan, !live.isEmpty,
+              Self.sharesFewSpeakerWords(live, speakerTexts: speakerTexts),
+              !Self.sharesFewSpeakerWords(application.text, speakerTexts: speakerTexts) else { return nil }
+        let lead = AttributionArbiter.voiceOnsetLead
+        guard attribution.micHadOwnVoice(in: audio.lowerBound.addingTimeInterval(-lead)...audio.upperBound) else { return nil }
+        return Self.textWithoutSpeakerBleed(live, speakerTexts: speakerTexts) ?? live
     }
 
     /// Every word of the line is the speaker's, whole or as a fragment of what they said.
@@ -532,6 +582,7 @@ extension STTService {
         case .repeatsSpeakerFinal:
             AppLogger.stt.info("🔇 Suppressing duplicate mic transcription (matches recent system audio)")
         }
+        attribution.confirmRoomEchoes()
         rollbackDuplicate(for: .microphone, text: text)
         if let audioSpan = applied.audioSpan {
             closeMicTurnAtEcho(endedAt: audioSpan.upperBound)

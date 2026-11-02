@@ -45,8 +45,8 @@ final class CandidateTranscriptReliabilityTests: XCTestCase {
 
     /// Loudspeaker echo while the speaker's lane is still mid-sentence: the
     /// partial cannot prove the words differ, so wait for the final.
-    func testEchoOverAnOpenSpeakerTurnWaitsForTheSpeakerFinal() {
-        XCTAssertTrue(defers(distinct: true, overlaps: true, speakerText: true, speakerActive: false))
+    func testDistinctReplyUsesTheAvailableSpeakerReferenceWithoutWaitingForItsFinal() {
+        XCTAssertFalse(defers(distinct: true, overlaps: true, speakerText: true, speakerActive: false))
         XCTAssertTrue(defers(distinct: true, overlaps: true, speakerText: false, speakerActive: true))
         XCTAssertFalse(
             defers(distinct: true, overlaps: true, speakerText: true, speakerActive: true,

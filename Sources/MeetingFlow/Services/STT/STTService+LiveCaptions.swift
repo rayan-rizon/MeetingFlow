@@ -193,6 +193,7 @@ extension STTService {
 
         applyCandidateLiveSuppressionFlag()
         rollbackConfirmedMicDuplicateIfNeeded()
+        restoreHeldMicrophonePartialIfReady()
     }
 
     func applyCandidateLiveSuppressionFlag() {
@@ -202,6 +203,7 @@ extension STTService {
         }
 
         if shouldSuppressLiveTranscript && !partialTranscript.isEmpty {
+            micPipeline.heldLivePartial = partialTranscript
             partialTranscript = ""
             AppLogger.stt.debug("🔇 Candidate live transcript hidden while speaker owns the turn")
         } else if !partialTranscript.isEmpty {
@@ -214,7 +216,8 @@ extension STTService {
 
     func shouldSuppressCandidateLiveTranscriptNow() -> Bool {
         if isCandidateAttributionPending {
-            return true
+            let text = partialTranscript.isEmpty ? micTurn.confirmedText : partialTranscript
+            return !microphoneWordsAreDistinct(text)
         }
 
         return Self.shouldSuppressCandidateLiveTranscript(context: .init(

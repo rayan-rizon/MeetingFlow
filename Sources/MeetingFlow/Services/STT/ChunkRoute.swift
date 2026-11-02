@@ -35,16 +35,15 @@ enum ChunkRoute: Equatable {
 
     /// The destination of an admitted chunk.
     ///
-    /// Dropping comes first and is decided by the caller because deciding
-    /// publishes the microphone level; whether a stream is connected is only
-    /// worth asking once the chunk is kept.
+    /// A live socket needs every frame, including quiet double-talk and silence.
+    /// Energy-only bleed gating is reserved for the batch path.
     static func of(
         droppedAsBleed: @autoclosure () -> Bool,
         streams: @autoclosure () -> Bool,
         isSpeech: Bool
     ) -> ChunkRoute {
-        if droppedAsBleed() { return .dropAsBleed }
         if streams() { return .streamToSocket }
+        if droppedAsBleed() { return .dropAsBleed }
         return isSpeech ? .speech : .silence
     }
 }

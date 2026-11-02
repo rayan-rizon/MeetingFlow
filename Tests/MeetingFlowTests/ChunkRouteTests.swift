@@ -65,8 +65,8 @@ final class ChunkRouteTests: XCTestCase {
 
     // MARK: Route
 
-    func testSpeakerBleedIsDroppedBeforeAnythingElseIsConsidered() {
-        XCTAssertEqual(ChunkRoute.of(droppedAsBleed: true, streams: true, isSpeech: true), .dropAsBleed)
+    func testEnergyGateOnlyDropsBatchChunks() {
+        XCTAssertEqual(ChunkRoute.of(droppedAsBleed: true, streams: true, isSpeech: true), .streamToSocket)
         XCTAssertEqual(ChunkRoute.of(droppedAsBleed: true, streams: false, isSpeech: false), .dropAsBleed)
     }
 
@@ -80,14 +80,12 @@ final class ChunkRouteTests: XCTestCase {
         XCTAssertEqual(ChunkRoute.of(droppedAsBleed: false, streams: false, isSpeech: false), .silence)
     }
 
-    /// Dropping a chunk publishes the mic level as it decides; whether a stream
-    /// is connected is only worth asking once the chunk is kept.
-    func testTheStreamQuestionIsSkippedForADroppedChunk() {
+    /// Live microphone frames are never destroyed by a remote-energy estimate.
+    func testLiveStreamingDoesNotConsultTheEnergyOnlyDropGate() {
         var asked = false
-        _ = ChunkRoute.of(droppedAsBleed: true, streams: { asked = true; return true }(), isSpeech: true)
+        _ = ChunkRoute.of(droppedAsBleed: { asked = true; return true }(), streams: true, isSpeech: true)
         XCTAssertFalse(asked)
-
-        _ = ChunkRoute.of(droppedAsBleed: false, streams: { asked = true; return true }(), isSpeech: true)
+        _ = ChunkRoute.of(droppedAsBleed: { asked = true; return true }(), streams: false, isSpeech: true)
         XCTAssertTrue(asked)
     }
 
