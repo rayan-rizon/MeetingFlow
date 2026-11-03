@@ -15,7 +15,7 @@ import { CTASection } from "@/components/landing-primary/CTASection";
 import { HeroActions, HeroShell, HubPriceChart, StatusMark } from "@/components/seo/compare-parts";
 import { JsonLd } from "@/components/seo/json-ld";
 import { Breadcrumbs, FaqSection, SeamSection } from "@/components/seo/sections";
-import { comparePages, meetingFlowFacts, type CompareFacts } from "@/lib/compare-pages";
+import { comparePages, meetingFlowFacts, type CompareFacts, type ComparePageContent } from "@/lib/compare-pages";
 import {
   breadcrumbJsonLd,
   faqJsonLd,
@@ -256,28 +256,7 @@ export default async function ComparePage() {
         ]}
       />
 
-      <HeroShell>
-        <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-12">
-          <div>
-            <Breadcrumbs crumbs={crumbs} align="left" />
-            <h1 className="font-display text-[clamp(2.1rem,4.4vw,3.4rem)] leading-[1.08] font-extrabold tracking-[-0.04em] text-balance text-white">
-              AI interview assistant alternatives, compared
-            </h1>
-            <p className="mt-4 max-w-md font-display text-[clamp(1rem,1.7vw,1.2rem)] leading-snug font-semibold tracking-[-0.015em] text-pretty text-ink-secondary">
-              Price, free plan and hidden overlay, side by side.
-            </p>
-            <HeroActions />
-            <a
-              href="#method"
-              className="mt-6 inline-flex items-center gap-2 text-[13px] text-ink-tertiary transition-colors duration-150 hover:text-white"
-            >
-              <ShieldCheck className="size-4 text-ink-secondary" aria-hidden="true" />
-              Checked {COMPARE_REVIEWED_LABEL}
-            </a>
-          </div>
-          <HubPriceChart rows={rows.map((row, index) => ({ ...row, us: index === 0 }))} />
-        </div>
-      </HeroShell>
+      <ComparisonHero crumbs={crumbs} rows={rows} />
 
       <SeamSection id="matrix" className="py-12 sm:py-16 lg:py-20">
         <div className="max-w-2xl">
@@ -293,93 +272,9 @@ export default async function ComparePage() {
         </div>
       </SeamSection>
 
-      <SeamSection glow="left">
-        <div className="max-w-2xl">
-          <h2 className="font-display text-[clamp(1.75rem,4vw,2.5rem)] leading-[1.1] font-extrabold tracking-[-0.03em] text-balance text-white">
-            If you care most about
-          </h2>
-          <p className="mt-3 text-[15px] leading-relaxed text-ink-secondary sm:text-base">
-            Start from the one thing you won&rsquo;t compromise on.
-          </p>
-        </div>
-        <ul className="mt-9 grid gap-4 md:grid-cols-2 lg:mt-12 lg:grid-cols-3">
-          {PICKS.map((row) => {
-            const Icon = row.icon;
-            return (
-              <li
-                key={row.need}
-                className="flex flex-col rounded-[22px] border border-white/[0.08] bg-gradient-to-b from-[#0b0b0f] to-[#060608] p-5 shadow-card sm:p-6"
-              >
-                <span className="flex size-10 items-center justify-center rounded-xl border border-brand-400/25 bg-brand-400/10 text-brand-300">
-                  <Icon className="size-[18px]" aria-hidden="true" />
-                </span>
-                <h3 className="mt-4 font-display text-[17px] leading-snug font-bold tracking-[-0.015em] text-white">
-                  {row.need}
-                </h3>
-                <ul className="mt-4 -mx-2 flex flex-col">
-                  {row.picks.map((pick) => {
-                    const target = pick.slug ? bySlug.get(pick.slug)?.path : "/pricing";
-                    const first = pick.name === "Meeting Flow";
-                    return (
-                      <li key={`${row.need}-${pick.name}`}>
-                        <Link
-                          href={target ?? "/pricing"}
-                          className="group/row flex min-h-11 items-center justify-between gap-3 rounded-xl px-2 py-2 transition-[background-color,transform] duration-150 ease-out active:scale-[0.985] [@media(hover:hover)]:hover:bg-white/[0.04]"
-                        >
-                          <span className="flex items-center gap-2.5 text-[14.5px] font-semibold text-white">
-                            <span
-                              aria-hidden="true"
-                              className={cn(
-                                "size-1.5 shrink-0 rounded-full",
-                                first ? "bg-brand-400 shadow-[0_0_8px_#ff5500]" : "bg-white/25",
-                              )}
-                            />
-                            {pick.name}
-                          </span>
-                          <span className="flex items-center gap-2 text-[13px] text-ink-tertiary">
-                            {pick.note}
-                            <ArrowUpRight
-                              className="size-3.5 opacity-0 transition-[opacity,transform] duration-150 ease-out group-hover/row:translate-x-px group-hover/row:-translate-y-px group-hover/row:opacity-100 group-focus-visible/row:opacity-100"
-                              aria-hidden="true"
-                            />
-                          </span>
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </li>
-            );
-          })}
-        </ul>
-      </SeamSection>
+      <ComparisonPicks bySlug={bySlug} />
 
-      <SeamSection id="method">
-        <div className="max-w-2xl">
-          <h2 className="font-display text-[clamp(1.75rem,4vw,2.5rem)] leading-[1.1] font-extrabold tracking-[-0.03em] text-balance text-white">
-            How we compared
-          </h2>
-          <p className="mt-3 text-[15px] leading-relaxed text-ink-secondary sm:text-base">
-            We make Meeting Flow, so every rival fact is sourced.
-          </p>
-        </div>
-        <ul className="mt-9 grid gap-3 sm:grid-cols-2 lg:mt-12 lg:grid-cols-4">
-          {[
-            ["Public pages only", `Read on ${COMPARE_REVIEWED_LABEL}. Sources are linked.`],
-            ["Reports are labelled", "Review-site figures are marked as reported."],
-            ["Two answers to lead", "A row is marked ahead only when both sides publish."],
-            ["Their wins are listed", "Where a rival is ahead, the table says so."],
-          ].map(([title, body]) => (
-            <li
-              key={title}
-              className="rounded-2xl border border-white/[0.08] bg-gradient-to-b from-[#0b0b0f] to-[#060608] px-5 py-5"
-            >
-              <h3 className="font-display text-[15.5px] font-bold tracking-[-0.015em] text-white">{title}</h3>
-              <p className="mt-1.5 text-[14px] leading-snug text-ink-secondary">{body}</p>
-            </li>
-          ))}
-        </ul>
-      </SeamSection>
+      <ComparisonMethod />
 
       <FaqSection faqs={faqs} />
 
@@ -389,5 +284,128 @@ export default async function ComparePage() {
         description="Start on the free plan and run a real session before you decide."
       />
     </>
+  );
+}
+
+function ComparisonHero({ crumbs, rows }: { crumbs: Crumb[]; rows: { name: string; href?: string; facts: CompareFacts }[] }) {
+  return (
+    <HeroShell>
+      <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-12">
+        <div>
+          <Breadcrumbs crumbs={crumbs} align="left" />
+          <h1 className="font-display text-[clamp(2.1rem,4.4vw,3.4rem)] leading-[1.08] font-extrabold tracking-[-0.04em] text-balance text-white">
+            AI interview assistant alternatives, compared
+          </h1>
+          <p className="mt-4 max-w-md font-display text-[clamp(1rem,1.7vw,1.2rem)] leading-snug font-semibold tracking-[-0.015em] text-pretty text-ink-secondary">
+            Price, free plan and hidden overlay, side by side.
+          </p>
+          <HeroActions />
+          <a
+            href="#method"
+            className="mt-6 inline-flex items-center gap-2 text-[13px] text-ink-tertiary transition-colors duration-150 hover:text-white"
+          >
+            <ShieldCheck className="size-4 text-ink-secondary" aria-hidden="true" />
+            Checked {COMPARE_REVIEWED_LABEL}
+          </a>
+        </div>
+        <HubPriceChart rows={rows.map((row, index) => ({ ...row, us: index === 0 }))} />
+      </div>
+    </HeroShell>
+  );
+}
+
+function ComparisonPicks({ bySlug }: { bySlug: Map<string, ComparePageContent> }) {
+  return (
+    <SeamSection glow="left">
+      <div className="max-w-2xl">
+        <h2 className="font-display text-[clamp(1.75rem,4vw,2.5rem)] leading-[1.1] font-extrabold tracking-[-0.03em] text-balance text-white">
+          If you care most about
+        </h2>
+        <p className="mt-3 text-[15px] leading-relaxed text-ink-secondary sm:text-base">
+          Start from the one thing you won&rsquo;t compromise on.
+        </p>
+      </div>
+      <ul className="mt-9 grid gap-4 md:grid-cols-2 lg:mt-12 lg:grid-cols-3">
+        {PICKS.map((row) => {
+          const Icon = row.icon;
+          return (
+            <li
+              key={row.need}
+              className="flex flex-col rounded-[22px] border border-white/[0.08] bg-gradient-to-b from-[#0b0b0f] to-[#060608] p-5 shadow-card sm:p-6"
+            >
+              <span className="flex size-10 items-center justify-center rounded-xl border border-brand-400/25 bg-brand-400/10 text-brand-300">
+                <Icon className="size-[18px]" aria-hidden="true" />
+              </span>
+              <h3 className="mt-4 font-display text-[17px] leading-snug font-bold tracking-[-0.015em] text-white">
+                {row.need}
+              </h3>
+              <ul className="mt-4 -mx-2 flex flex-col">
+                {row.picks.map((pick) => {
+                  const target = pick.slug ? bySlug.get(pick.slug)?.path : "/pricing";
+                  const first = pick.name === "Meeting Flow";
+                  return (
+                    <li key={`${row.need}-${pick.name}`}>
+                      <Link
+                        href={target ?? "/pricing"}
+                        className="group/row flex min-h-11 items-center justify-between gap-3 rounded-xl px-2 py-2 transition-[background-color,transform] duration-150 ease-out active:scale-[0.985] [@media(hover:hover)]:hover:bg-white/[0.04]"
+                      >
+                        <span className="flex items-center gap-2.5 text-[14.5px] font-semibold text-white">
+                          <span
+                            aria-hidden="true"
+                            className={cn(
+                              "size-1.5 shrink-0 rounded-full",
+                              first ? "bg-brand-400 shadow-[0_0_8px_#ff5500]" : "bg-white/25",
+                            )}
+                          />
+                          {pick.name}
+                        </span>
+                        <span className="flex items-center gap-2 text-[13px] text-ink-tertiary">
+                          {pick.note}
+                          <ArrowUpRight
+                            className="size-3.5 opacity-0 transition-[opacity,transform] duration-150 ease-out group-hover/row:translate-x-px group-hover/row:-translate-y-px group-hover/row:opacity-100 group-focus-visible/row:opacity-100"
+                            aria-hidden="true"
+                          />
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </li>
+          );
+        })}
+      </ul>
+    </SeamSection>
+  );
+}
+
+function ComparisonMethod() {
+  return (
+    <SeamSection id="method">
+      <div className="max-w-2xl">
+        <h2 className="font-display text-[clamp(1.75rem,4vw,2.5rem)] leading-[1.1] font-extrabold tracking-[-0.03em] text-balance text-white">
+          How we compared
+        </h2>
+        <p className="mt-3 text-[15px] leading-relaxed text-ink-secondary sm:text-base">
+          We make Meeting Flow, so every rival fact is sourced.
+        </p>
+      </div>
+      <ul className="mt-9 grid gap-3 sm:grid-cols-2 lg:mt-12 lg:grid-cols-4">
+        {[
+          ["Public pages only", `Read on ${COMPARE_REVIEWED_LABEL}. Sources are linked.`],
+          ["Reports are labelled", "Review-site figures are marked as reported."],
+          ["Two answers to lead", "A row is marked ahead only when both sides publish."],
+          ["Their wins are listed", "Where a rival is ahead, the table says so."],
+        ].map(([title, body]) => (
+          <li
+            key={title}
+            className="rounded-2xl border border-white/[0.08] bg-gradient-to-b from-[#0b0b0f] to-[#060608] px-5 py-5"
+          >
+            <h3 className="font-display text-[15.5px] font-bold tracking-[-0.015em] text-white">{title}</h3>
+            <p className="mt-1.5 text-[14px] leading-snug text-ink-secondary">{body}</p>
+          </li>
+        ))}
+      </ul>
+    </SeamSection>
   );
 }

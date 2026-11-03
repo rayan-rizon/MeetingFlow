@@ -45,6 +45,28 @@ test("only anonymous full HTML on the public allowlist is eligible", () => {
   assert.equal(publicCacheTtl(new Request("https://www.meetingflowapp.com/help", { method: "HEAD", headers: { accept: "text/html" } })), 0);
 });
 
+test("all public allowlist routes retain their TTL and cache opt-outs", () => {
+  for (const path of ["/help", "/changelog", "/security", "/privacy", "/terms", "/refunds"]) {
+    assert.equal(publicCacheTtl(htmlRequest(path)), 300, path);
+    assert.equal(publicCacheTtl(htmlRequest(path, { "cache-control": "public, NO-STORE" })), 0, path);
+  }
+  assert.equal(publicCacheTtl(htmlRequest("/help", { Accept: "application/json" })), 0);
+});
+
+test("missing deployment metadata bypasses storage and preserves request headers", async () => {
+  const f = fixtures();
+  f.env.CF_VERSION_METADATA.id = "";
+  const request = htmlRequest("/help", { "x-forwarded-host": "original.example" });
+  const response = await handleEdgeRequest(request, f.env, f.ctx, async (received) => {
+    assert.equal(received, request);
+    return new Response("public HTML", { headers: { "content-type": "text/html" } });
+  }, f.cache);
+  assert.equal(response.headers.get("X-MF-Cache"), "BYPASS");
+  assert.match(response.headers.get("Cache-Control")!, /no-store/);
+  assert.equal(f.entries.size, 0);
+  assert.equal(f.tasks.length, 0);
+});
+
 test("cache hits skip rendering; HTML variants and new deployments are isolated", async () => {
   const f = fixtures();
   let rendered = 0;

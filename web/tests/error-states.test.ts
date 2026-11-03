@@ -54,6 +54,34 @@ test("promo and security-check problems retain specific safe instructions", asyn
   assert.doesNotMatch(userFailure("signin", undefined, 400, "private credential rejected").message, /private/);
 });
 
+test("shared failure rules take precedence over operation-specific recovery", () => {
+  const cases = [
+    { operation: "checkout", status: 403, message: "Invalid promo code.", recovery: "reload" },
+    { operation: "checkout", status: 429, message: "Invalid promo code.", recovery: "retry" },
+    { operation: "checkout", status: 401, message: "Invalid promo code.", recovery: "signin" },
+    { operation: "delete", status: 401, recovery: "signin" },
+    { operation: "password", status: 401, recovery: "reset" },
+  ] as const;
+  for (const row of cases) {
+    assert.equal(userFailure(row.operation, undefined, row.status, "message" in row ? row.message : undefined).recovery, row.recovery);
+  }
+  assert.equal(userFailure("checkout", { status: 401 }, 400).recovery, "reload", "explicit HTTP status wins over SDK status");
+  assert.equal(userFailure("checkout", { code: "user_banned" }, 429).recovery, "support", "account restriction wins over rate limit");
+  const existing = { message: "Safe existing failure", recovery: "edit" } as const;
+  assert.equal(userFailure("checkout", new UserRequestError(existing), 401), existing);
+});
+
+test("only validated support references survive failed responses", async () => {
+  for (const reference of ["private SQL", 12, "MF-not-a-uuid"]) {
+    assert.equal((await failureOf(Response.json({ error: "private", reference }, { status: 500 }), "portal")).failure.reference, undefined);
+  }
+  for (const body of [null, false, "private"]) {
+    const error = await failureOf(Response.json(body), "checkout");
+    assert.equal(error.failure.recovery, "retry");
+  }
+  assert.deepEqual(await readUserResponse(Response.json({ url: "/safe" }), "checkout"), { url: "/safe" });
+});
+
 test("billing responses keep private diagnostics in logs and carry a matching reference", async () => {
   const logged: unknown[][] = [];
   const original = console.error;

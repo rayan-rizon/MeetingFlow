@@ -142,17 +142,28 @@ public static class SpokenText
     /// Per-question line naming the language of <em>this</em> question, or null when it
     /// is already the Output Language. Identical to the shared core's text.
     /// </summary>
-    public static string? LanguageDirective(string? turnLanguage, string outputLanguage, bool followsQuestion = true)
+    public static string? LanguageDirective(string? turnLanguage, string outputLanguage, bool followsQuestion = true) =>
+        BuildLanguageDirective(new LanguageDirectiveRequest(turnLanguage, outputLanguage, followsQuestion));
+
+    private readonly record struct LanguageDirectiveRequest(
+        string? QuestionLanguage, string AnswerLanguage, bool FollowQuestion);
+
+    private static bool NeedsLanguageDirective(LanguageDirectiveRequest request)
     {
-        if (string.IsNullOrEmpty(turnLanguage) ||
-            string.Equals(turnLanguage, outputLanguage, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(turnLanguage, "auto", StringComparison.OrdinalIgnoreCase)) return null;
-        string? spoken = LanguageName(turnLanguage);
+        if (string.IsNullOrEmpty(request.QuestionLanguage)) return false;
+        if (string.Equals(request.QuestionLanguage, request.AnswerLanguage, StringComparison.OrdinalIgnoreCase)) return false;
+        return !FollowsQuestion(request.QuestionLanguage);
+    }
+
+    private static string? BuildLanguageDirective(LanguageDirectiveRequest request)
+    {
+        if (!NeedsLanguageDirective(request)) return null;
+        string? spoken = LanguageName(request.QuestionLanguage);
         if (spoken is null) return null;
-        string output = LanguageName(outputLanguage) ?? outputLanguage;
+        string output = LanguageName(request.AnswerLanguage) ?? request.AnswerLanguage;
         // With a specific Meeting Audio Language the Answer Language always wins; only
         // Auto-detect follows the question. macOS parity: ConversationContextManager.languageDirective.
-        if (!followsQuestion)
+        if (!request.FollowQuestion)
             return $"The question above is in {spoken}, but answer in {output}, the language chosen for answers.";
         return $"The question above is in {spoken}. Answer in {spoken}, not {output}.";
     }
