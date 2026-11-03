@@ -149,6 +149,25 @@ public sealed class FluxLaneTrackerTests
     }
 
     [Fact]
+    public void Soniox_PreservesSpeakerContextDuringCandidateAnswer_ThenSuspendsAfterSilence()
+    {
+        var (tracker, clock) = Create();
+        tracker.Begin([SpeakerLabel.Candidate, SpeakerLabel.Interviewer]);
+        tracker.MarkConnected(SpeakerLabel.Candidate);
+        tracker.MarkConnected(SpeakerLabel.Interviewer);
+        clock.Advance(6);
+        tracker.NoteSpeech(SpeakerLabel.Interviewer);
+        clock.Advance(18);
+        tracker.NoteSpeech(SpeakerLabel.Candidate);
+        clock.Advance(7);
+        Assert.Empty(tracker.IdleCandidates(Idle, preserveSpeakerContext: true));
+        Assert.False(tracker.TrySuspend(SpeakerLabel.Interviewer, Idle, preserveSpeakerContext: true));
+        clock.Advance(9);
+        Assert.True(tracker.TrySuspend(SpeakerLabel.Interviewer, Idle, preserveSpeakerContext: true));
+        Assert.True(tracker.TrySuspend(SpeakerLabel.Candidate, Idle, preserveSpeakerContext: true));
+    }
+
+    [Fact]
     public void TrySuspend_RechecksIdleness_WhenSpeechArrivedAfterTheAuditRead()
     {
         var (tracker, clock) = Create();

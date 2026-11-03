@@ -272,7 +272,7 @@ public enum AppConfig {
     /// The multilingual model ($0.0078/min) is about 1.01× this.
     public static let creditCostFluxPerLaneMinute: Double = 9.24
     public static let creditCostFluxMultilingualPerLaneMinute: Double = 9.36
-    /// Buffered credits per 60 seconds of ONE live Soniox stt-rt-v5 lane:
+    /// Buffered credits per 60 seconds of ONE live Soniox stt-rt-v6 lane:
     /// $0.12 per audio *hour* (one rate for every language) through the 1.20
     /// cost buffer at $0.001 per credit. Must match
     /// `start_deepgram_stream_usage_lease`.

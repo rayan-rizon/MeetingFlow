@@ -110,7 +110,7 @@ export async function fixture(engine: Engine = "nova3", options: Options = {}) {
   const finalizations: number[] = [];
   const blocked: number[] = [];
   const model = engine === "soniox"
-    ? "soniox/stt-rt-v5"
+    ? "soniox/stt-rt-v6"
     : engine.startsWith("assemblyai")
     ? "assemblyai/universal-3-6-pro"
     : engine === "flux"

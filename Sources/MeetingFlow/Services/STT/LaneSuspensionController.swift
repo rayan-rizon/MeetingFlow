@@ -13,6 +13,7 @@ protocol LaneSuspensionHost: AnyObject {
     /// The lanes are being torn down; nothing may be closed or reopened.
     var lanesAreShuttingDown: Bool { get }
     var engineDetectsEndOfTurn: Bool { get }
+    var preservesConversationContext: Bool { get }
     func turnIsOpen(on source: AudioSource) -> Bool
     func laneSocket(for source: AudioSource) -> any SuspendableLaneSocket
     /// A lane could not reopen: hand the whole path back to the batch engine.
@@ -68,7 +69,7 @@ final class LaneSuspensionController {
             // so an open turn here means the speaker is still going and closing
             // the socket would drop the tail of what they said.
             guard !host.turnIsOpen(on: source) else { continue }
-            guard host.lanes.isIdle(source, at: now) else { continue }
+            guard host.lanes.isIdle(source, at: now, preservingConversationContext: host.preservesConversationContext) else { continue }
 
             host.lanes.suspendToSave(source, at: now)
             let socket = host.laneSocket(for: source)

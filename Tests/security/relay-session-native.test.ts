@@ -35,7 +35,7 @@ const scenarios: Scenario[] = [
   },
   {
     engine: "soniox",
-    model: "soniox/stt-rt-v5",
+    model: "soniox/stt-rt-v6",
     configReady: { tokens: [] },
     reply: {
       tokens: [{

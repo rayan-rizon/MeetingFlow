@@ -38,7 +38,7 @@ import certifi
 import websockets
 
 SONIOX_URL = "wss://stt-rt.soniox.com/transcribe-websocket"
-SONIOX_MODEL = os.environ.get("SONIOX_MODEL", "stt-rt-v5")
+SONIOX_MODEL = os.environ.get("SONIOX_MODEL", "stt-rt-v6")
 FLUX_URL = (
     "wss://api.deepgram.com/v2/listen?model={model}"
     "&encoding=linear16&sample_rate=16000&eot_threshold=0.7"

@@ -117,7 +117,7 @@ Deno.test("Soniox authenticates on the connection and its config carries no key"
     assert.deepEqual(f.provider.args[1], ["soniox-api-key", "test"]);
     const config = JSON.parse(String(f.provider.sent[0]));
     assert.equal(config.api_key, undefined);
-    assert.equal(config.model, "stt-rt-v5");
+    assert.equal(config.model, "stt-rt-v6");
   } finally {
     await f.cleanup();
   }

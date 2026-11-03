@@ -18,7 +18,7 @@ public actor StreamingLaneEngine {
     public enum StreamKind: Sendable, Equatable {
         case flux
         case nova3
-        /// Soniox stt-rt-v5. The relay translates its tokens into Flux
+        /// Soniox stt-rt-v6. The relay translates its tokens into Flux
         /// `TurnInfo` frames, so the lane is parsed exactly like Flux.
         case soniox
         /// AssemblyAI Universal-3.6 Pro Realtime, translated by the relay into

@@ -191,6 +191,7 @@ final class STTModuleSplitTests: XCTestCase {
         var lanes = StreamingLaneSet()
         var lanesAreShuttingDown = false
         var engineDetectsEndOfTurn = true
+        var preservesConversationContext = false
         var openTurns = Set<AudioSource>()
         var abandoned = false
         let socket = FakeSocket()
@@ -223,6 +224,26 @@ final class STTModuleSplitTests: XCTestCase {
         host.lanesAreShuttingDown = true
         LaneSuspensionController(host: host).audit(now: t0.addingTimeInterval(AppConfig.fluxIdleSuspendSeconds + 1))
         XCTAssertTrue(host.lanes.suspended.isEmpty)
+    }
+
+    func testSonioxKeepsTheSpeakerContextWhileTheCandidateAnswersThenClosesAfterSilence() {
+        let host = liveLanes()
+        host.preservesConversationContext = true
+        _ = host.lanes.hearSpeech(on: .systemAudio, at: t0.addingTimeInterval(6))
+        _ = host.lanes.hearSpeech(on: .microphone, at: t0.addingTimeInterval(24))
+        let controller = LaneSuspensionController(host: host)
+        controller.audit(now: t0.addingTimeInterval(31))
+        XCTAssertTrue(host.lanes.suspended.isEmpty, "the follow-up question needs the same Soniox session")
+        controller.audit(now: t0.addingTimeInterval(40))
+        XCTAssertEqual(host.lanes.suspended, [.microphone, .systemAudio], "genuine conversation silence still stops both meters")
+    }
+
+    func testOtherEnginesStillSuspendAnIdleSpeakerLaneDuringTheCandidateAnswer() {
+        let host = liveLanes()
+        _ = host.lanes.hearSpeech(on: .systemAudio, at: t0.addingTimeInterval(6))
+        _ = host.lanes.hearSpeech(on: .microphone, at: t0.addingTimeInterval(24))
+        LaneSuspensionController(host: host).audit(now: t0.addingTimeInterval(31))
+        XCTAssertEqual(host.lanes.suspended, [.systemAudio])
     }
 
     func testAFailedResumeAbandonsTheLanes() async {

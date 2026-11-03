@@ -202,7 +202,7 @@ Deno.test("Soniox sends its config before flushing buffered audio", async () => 
     await f.flush();
     f.provider.open();
     assert.equal(typeof f.provider.sent[0], "string");
-    assert.equal(JSON.parse(String(f.provider.sent[0])).model, "stt-rt-v5");
+    assert.equal(JSON.parse(String(f.provider.sent[0])).model, "stt-rt-v6");
     assert.equal(f.provider.sent[1], audio);
     assert.equal(f.provider.sent.length, 2);
   } finally {

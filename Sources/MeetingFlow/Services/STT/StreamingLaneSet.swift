@@ -119,8 +119,12 @@ struct StreamingLaneSet {
     /// Idle is counted from when the lane last went live as well as from the
     /// last speech: a resume the relay took 15s+ to admit has only just flushed
     /// the sentence that woke it, and the provider has not answered yet.
-    func isIdle(_ source: AudioSource, at now: Date) -> Bool {
-        Self.isIdle(now: now, lastSpeechAt: lastSpeechAt[source] ?? now, liveSince: openedAt[source])
+    func isIdle(_ source: AudioSource, at now: Date, preservingConversationContext: Bool = false) -> Bool {
+        var lastSpeech = lastSpeechAt[source] ?? now
+        if preservingConversationContext, source == .systemAudio, required.contains(.microphone) {
+            lastSpeech = max(lastSpeech, lastSpeechAt[.microphone] ?? .distantPast)
+        }
+        return Self.isIdle(now: now, lastSpeechAt: lastSpeech, liveSince: openedAt[source])
     }
 
     static func isIdle(now: Date, lastSpeechAt: Date, liveSince: Date?) -> Bool {

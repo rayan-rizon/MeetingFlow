@@ -500,8 +500,9 @@ internal sealed partial class WindowsSpeechPipeline
         if (!IsListening) return;
 
         var threshold = TimeSpan.FromSeconds(AppConfig.FluxIdleSuspendSeconds);
+        bool preserveSpeakerContext = _speakerFlux.PreservesConversationContext;
         var toSuspend = new List<SpeakerLabel>();
-        foreach (var lane in _fluxLanes.IdleCandidates(threshold))
+        foreach (var lane in _fluxLanes.IdleCandidates(threshold, preserveSpeakerContext))
         {
             // Never cut a lane mid-turn. Flux finalizes after 1.8s of silence,
             // so an open turn here means the speaker is still going and closing
@@ -512,7 +513,7 @@ internal sealed partial class WindowsSpeechPipeline
 
             // Re-checks idleness under the lock: speech may have arrived, or the
             // lanes been torn down, while the turn state was read.
-            if (_fluxLanes.TrySuspend(lane, threshold))
+            if (_fluxLanes.TrySuspend(lane, threshold, preserveSpeakerContext))
             {
                 toSuspend.Add(lane);
             }

@@ -43,6 +43,7 @@ final class BillingConstantsParityTests: XCTestCase {
             ("nova-3-multi", AppConfig.creditCostNovaMultilingualStreamingPerLaneMinute),
             ("flux-general-multi", AppConfig.creditCostFluxMultilingualPerLaneMinute),
             ("soniox/stt-rt-v5", AppConfig.creditCostSonioxPerLaneMinute),
+            ("soniox/stt-rt-v6", AppConfig.creditCostSonioxPerLaneMinute),
         ]
         for (model, appRate) in rates {
             let server = number("when v_model = '\(NSRegularExpression.escapedPattern(for: model))' then ([0-9.]+)", in: sql)

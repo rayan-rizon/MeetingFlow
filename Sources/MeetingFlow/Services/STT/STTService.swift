@@ -866,6 +866,9 @@ extension STTService: SegmentTranscriptionHost {
 extension STTService: LaneSuspensionHost {
     var lanesAreShuttingDown: Bool { isFluxShutdownInProgress }
     var engineDetectsEndOfTurn: Bool { currentTranscriptionEngine().detectsEndOfTurn }
+    // Soniox recognizes a follow-up more accurately in the original session.
+    // Keep its speaker context through candidate speech; genuine silence still suspends.
+    var preservesConversationContext: Bool { activeStreamingKind == .soniox }
 
     func turnIsOpen(on source: AudioSource) -> Bool {
         turnAssembly(for: source).isTurnOpen

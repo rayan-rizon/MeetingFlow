@@ -35,7 +35,7 @@ public static class AppConfig
     /// <summary>The multilingual Flux model ($0.0078/min) is about 1.01x the English rate.</summary>
     public const double CreditCostFluxMultilingualPerLaneMinute = 9.36;
     /// <summary>
-    /// One live Soniox stt-rt-v5 lane: $0.12 per audio HOUR through the 1.20
+    /// One live Soniox stt-rt-v6 lane: $0.12 per audio HOUR through the 1.20
     /// buffer at $0.001 per credit. Must match start_deepgram_stream_usage_lease.
     /// </summary>
     public const double CreditCostSonioxPerLaneMinute = 0.12 / 60 * 1.20 / 0.001;
