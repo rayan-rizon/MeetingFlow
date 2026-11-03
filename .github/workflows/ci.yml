@@ -45,6 +45,8 @@ jobs:
               - '.github/workflows/ci.yml'
             edge:
               - 'supabase/**'
+              - 'Tests/database/**'
+              - 'deno.lock'
               - '.github/workflows/ci.yml'
             windows:
               - 'windows/**'
@@ -201,6 +203,8 @@ jobs:
         run: deno test --node-modules-dir=none --allow-env --allow-read=supabase/functions/flux-relay,shared/crates/core/src/billing_catalogue.json,${TMPDIR:-/tmp} --allow-write=${TMPDIR:-/tmp} --import-map=Tests/security/deno.import-map.json Tests/security/edge-boundaries.test.ts Tests/security/lifecycle-email-edge.test.ts supabase/functions/ai-proxy supabase/functions/flux-relay supabase/functions/_shared
       - name: Native relay WebSocket lifecycle
         run: deno test --node-modules-dir=none --allow-net=127.0.0.1 Tests/security/relay-session-native.test.ts
+      - name: Conditional worker dispatch regressions
+        run: deno test --no-config --node-modules-dir=none --allow-read --allow-env Tests/database/conditional-worker-calls.test.ts
       - name: PostgreSQL billing, recovery and dashboard regressions
         env:
           PGHOST: localhost
