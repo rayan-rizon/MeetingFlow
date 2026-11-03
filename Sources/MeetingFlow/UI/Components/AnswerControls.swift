@@ -176,7 +176,6 @@ struct AnswerComposer: View {
     @State private var text = ""
     @State private var showsQuickSettings = false
     @FocusState private var isFocused: Bool
-    @Environment(\.colorScheme) private var colorScheme
 
     private var mode: ReplyMode { ReplyMode(rawValue: modeRaw) ?? .questions }
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -205,8 +204,10 @@ struct AnswerComposer: View {
         text = ""
     }
 
+    private static let cornerRadius: CGFloat = 16
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: 10) {
             if let notice = responseManager.skippedReplyNotice {
                 statusLine(icon: "info.circle", text: notice, color: .secondary)
             }
@@ -219,7 +220,8 @@ struct AnswerComposer: View {
 
             TextField(placeholder, text: $text, axis: .vertical)
                 .textFieldStyle(.plain)
-                .font(.system(size: 13, weight: .medium, design: .rounded))
+                .font(.system(size: 13.5, weight: .medium, design: .rounded))
+                .tint(Color.statusInfo)
                 .lineLimit(1...4)
                 .focused($isFocused)
                 .onSubmit(send)
@@ -230,7 +232,7 @@ struct AnswerComposer: View {
                 }
                 .accessibilityLabel("Ask AI, or tell it what to change in the answer")
 
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 actionPill(
                     title: "Answer now", icon: "quote.bubble", hint: isListening ? MeetingShortcut.answerNowLabel : nil,
                     isPrimary: answerNowIsPrimary, isEnabled: responseManager.canAnswerLatestSpeech,
@@ -247,45 +249,55 @@ struct AnswerComposer: View {
                     action: area.selectArea
                 )
                 Spacer(minLength: 4)
-                Button { showsQuickSettings.toggle() } label: {
-                    Image(systemName: "slider.horizontal.3")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(showsQuickSettings ? Color.statusInfo : .secondary)
-                        .frame(width: 26, height: 26)
-                        .background(Circle().fill(Color.primary.opacity(showsQuickSettings ? 0.1 : 0.05)))
+                // The two round controls sit close together as one trailing
+                // cluster, apart from the two actions on the left.
+                HStack(spacing: 4) {
+                    ComposerRoundButton(icon: "slider.horizontal.3",
+                                        style: .ghost(isActive: showsQuickSettings)) {
+                        showsQuickSettings.toggle()
+                    }
+                    .help("Quick settings")
+                    .accessibilityLabel("Quick settings")
+                    .popover(isPresented: $showsQuickSettings, arrowEdge: .bottom) {
+                        QuickSettingsPanel()
+                            .followsStealthMode()
+                    }
+                    ComposerRoundButton(icon: "arrow.up", style: .solid(isReady: canSend), action: send)
+                        .disabled(!canSend)
+                        .help("Send (Return)")
+                        .accessibilityLabel("Send")
                 }
-                .buttonStyle(.overlayPress)
-                .help("Quick settings")
-                .accessibilityLabel("Quick settings")
-                .popover(isPresented: $showsQuickSettings, arrowEdge: .bottom) {
-                    QuickSettingsPanel()
-                        .followsStealthMode()
-                }
-                Button(action: send) {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(canSend ? Color.white : Color.secondary)
-                        .frame(width: 26, height: 26)
-                        .background(Circle().fill(canSend ? Color.statusInfo : Color.primary.opacity(0.08)))
-                }
-                .buttonStyle(.overlayPress)
-                .disabled(!canSend)
-                .help("Send (Return)")
-                .accessibilityLabel("Send")
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 10)
-        .padding(.bottom, 8)
-        // A field you type into should read as one: a visible surface and a
-        // tinted outline, not a faint strip at the bottom of the card.
+        .padding(.horizontal, 14)
+        .padding(.top, 12)
+        .padding(.bottom, 10)
+        // A field you type into should read as one: a visible surface that
+        // lifts a little on focus, with a top-lit hairline like the edge of a
+        // pane of glass. Flat fills only — the overlay never stacks materials.
         .background(
-            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .fill(Color.statusInfo.opacity(isFocused ? 0.11 : 0.07))
+            RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+                .fill(Color.primary.opacity(isFocused ? 0.075 : 0.055))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .strokeBorder(Color.statusInfo.opacity(isFocused ? 0.7 : 0.32), lineWidth: 1)
+            RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(colors: [Color.primary.opacity(0.17), Color.primary.opacity(0.06)],
+                                   startPoint: .top, endPoint: .bottom),
+                    lineWidth: 0.75
+                )
+        )
+        // Focus: a soft inset halo under a crisp accent line, both fading in
+        // together so the field reads as active without the surface changing hue.
+        .overlay(
+            RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+                .strokeBorder(Color.statusInfo.opacity(0.18), lineWidth: 3.5)
+                .opacity(isFocused ? 1 : 0)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+                .strokeBorder(Color.statusInfo.opacity(0.75), lineWidth: 1)
+                .opacity(isFocused ? 1 : 0)
         )
         .animation(OverlayMotion.swap(OverlayMotion.fast), value: isFocused)
         .animation(OverlayMotion.swap(OverlayMotion.fast), value: area.attachments)
@@ -407,27 +419,168 @@ struct AnswerComposer: View {
 
     private func actionPill(title: String, icon: String, hint: String?, isPrimary: Bool, isEnabled: Bool,
                             help: String, action: @escaping () -> Void) -> some View {
+        ComposerPill(title: title, icon: icon, hint: hint, isPrimary: isPrimary,
+                     isEnabled: isEnabled, action: action)
+            .help(help)
+            .accessibilityLabel(title)
+    }
+}
+
+// MARK: - Composer controls
+
+private extension Color {
+    /// Ink for the solid info-blue. In dark mode that blue is light (#7DD3FC),
+    /// where white text reads at under 2:1; a deep navy clears 9:1. In light
+    /// mode the blue is dark and white is right.
+    static func inkOnInfo(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(red: 0.03, green: 0.15, blue: 0.26) : .white
+    }
+
+    /// The accent fill, lit a touch from above.
+    static var infoFill: LinearGradient {
+        LinearGradient(colors: [.statusInfo, Color.statusInfo.opacity(0.86)],
+                       startPoint: .top, endPoint: .bottom)
+    }
+
+    /// A hairline that catches light along the top edge of a solid control.
+    static var topLitEdge: LinearGradient {
+        LinearGradient(colors: [.white.opacity(0.5), .white.opacity(0)],
+                       startPoint: .top, endPoint: .bottom)
+    }
+}
+
+/// "Answer now" / "Add screenshot": a capsule with its key inside. The primary
+/// one is solid accent; the other is a quiet fill that lifts on hover. Press
+/// feedback comes from `.overlayPress`; hover is a short critically-damped fade.
+private struct ComposerPill: View {
+    let title: String
+    let icon: String
+    let hint: String?
+    let isPrimary: Bool
+    let isEnabled: Bool
+    let action: () -> Void
+
+    @State private var isHovering = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var lifted: Bool { isHovering && isEnabled }
+
+    private var keycapTone: Keycap.Tone {
+        guard isPrimary else { return .neutral }
+        return colorScheme == .dark ? .onBrightAccent : .onAccent
+    }
+
+    var body: some View {
         Button(action: action) {
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 Image(systemName: icon)
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(size: 11, weight: .semibold))
                 Text(title)
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                 if let hint {
-                    Keycap(hint, tone: isPrimary ? .onAccent : .neutral)
+                    Keycap(hint, tone: keycapTone)
                 }
             }
-            .foregroundStyle(isPrimary ? Color.white : Color.primary.opacity(0.85))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(Capsule().fill(isPrimary ? Color.statusInfo : Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.06)))
-            .overlay(Capsule().strokeBorder(Color.primary.opacity(isPrimary ? 0 : 0.1), lineWidth: 0.5))
+            .foregroundStyle(isPrimary ? Color.inkOnInfo(colorScheme) : Color.primary.opacity(0.88))
+            .padding(.leading, 11)
+            .padding(.trailing, hint == nil ? 12 : 7)
+            .frame(height: 28)
+            .background(background)
+            .overlay(edge)
+            .shadow(color: Color.statusInfo.opacity(isPrimary && isEnabled ? 0.22 : 0), radius: 5, y: 1.5)
+            .contentShape(Capsule())
         }
         .buttonStyle(.overlayPress)
         .disabled(!isEnabled)
         .opacity(isEnabled ? 1 : 0.45)
-        .help(help)
-        .accessibilityLabel(title)
+        .onHover { isHovering = $0 }
+        .animation(OverlayMotion.hover, value: lifted)
+    }
+
+    @ViewBuilder private var background: some View {
+        if isPrimary {
+            Capsule().fill(Color.infoFill)
+                .overlay(Capsule().fill(Color.white.opacity(lifted ? 0.16 : 0)))
+        } else {
+            Capsule().fill(Color.primary.opacity((colorScheme == .dark ? 0.08 : 0.06) + (lifted ? 0.05 : 0)))
+        }
+    }
+
+    @ViewBuilder private var edge: some View {
+        if isPrimary {
+            Capsule().strokeBorder(Color.topLitEdge, lineWidth: 0.75)
+        } else {
+            Capsule().strokeBorder(
+                LinearGradient(colors: [Color.primary.opacity(0.16), Color.primary.opacity(0.06)],
+                               startPoint: .top, endPoint: .bottom),
+                lineWidth: 0.75
+            )
+        }
+    }
+}
+
+/// The two round controls at the end of the row. `ghost` has no fill until you
+/// hover it or its popover is open; `solid` fades from a quiet disc to the
+/// accent when there is something to send, so "ready" is visible before the
+/// pointer gets there.
+private struct ComposerRoundButton: View {
+    enum Style {
+        case ghost(isActive: Bool)
+        case solid(isReady: Bool)
+    }
+
+    let icon: String
+    let style: Style
+    let action: () -> Void
+
+    @State private var isHovering = false
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var isEnabled
+
+    private var isActive: Bool {
+        if case .ghost(let active) = style { return active }
+        return false
+    }
+
+    private var isReady: Bool {
+        if case .solid(let ready) = style { return ready }
+        return false
+    }
+
+    private var iconInk: Color {
+        if isReady { return .inkOnInfo(colorScheme) }
+        if isActive { return .statusInfo }
+        return isHovering && isEnabled ? .primary.opacity(0.9) : .secondary.opacity(0.85)
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(iconInk)
+                .frame(width: 28, height: 28)
+                .background(
+                    Circle().fill(Color.primary.opacity(restingFill))
+                        .overlay(Circle().fill(Color.infoFill).opacity(isReady ? 1 : 0))
+                        .overlay(Circle().fill(Color.statusInfo.opacity(isActive ? 0.16 : 0)))
+                )
+                .overlay(Circle().strokeBorder(Color.topLitEdge, lineWidth: 0.75).opacity(isReady ? 1 : 0))
+                .shadow(color: Color.statusInfo.opacity(isReady ? 0.22 : 0), radius: 5, y: 1.5)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.overlayPress)
+        .onHover { isHovering = $0 }
+        .animation(OverlayMotion.hover, value: isHovering)
+        .animation(OverlayMotion.swap(OverlayMotion.fast), value: isReady)
+        .animation(OverlayMotion.swap(OverlayMotion.fast), value: isActive)
+    }
+
+    /// The disc behind a ghost button (nothing until hovered) or an idle send.
+    private var restingFill: Double {
+        switch style {
+        case .ghost: return isHovering && isEnabled ? 0.08 : 0
+        case .solid: return colorScheme == .dark ? 0.08 : 0.06
+        }
     }
 }
 

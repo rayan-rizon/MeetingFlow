@@ -2527,8 +2527,8 @@
                                 <!-- The composer (macOS AnswerComposer): ask, or say what to change; answer the
                                      latest speech now; select an area of the screen to ask about. It replaced
                                      an "Answer now" bar above the transcript and a faint steering field here. -->
-                                <Border Grid.Row="2" x:Name="AnswerNoteBorder" CornerRadius="13" Padding="12,9,8,7"
-                                        BorderThickness="1" BorderBrush="#527DD3FC" Background="#127DD3FC"
+                                <Border Grid.Row="2" x:Name="AnswerNoteBorder" CornerRadius="16" Padding="14,12,10,10"
+                                        BorderThickness="1" BorderBrush="#2BFFFFFF" Background="#0EFFFFFF"
                                         Visibility="{Binding ShowAnswerNote, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <StackPanel Spacing="8">
                                         <TextBlock x:Name="ReplyRoutingNotice" FontSize="11" TextWrapping="Wrap"
@@ -2568,10 +2568,10 @@
                                                  PlaceholderText="Ask anything about the meeting or your screen"
                                                  AutomationProperties.Name="Ask AI, or tell it what to change in the answer"
                                                  IsEnabled="{Binding CanSendNote}"
-                                                 TextWrapping="Wrap" AcceptsReturn="False" MaxHeight="80" FontSize="13"
+                                                 TextWrapping="Wrap" AcceptsReturn="False" MaxHeight="80" FontSize="13.5"
                                                  BorderThickness="0" Background="Transparent" Padding="0,4"
                                                  KeyDown="AnswerNoteBox_KeyDown" TextChanged="AnswerNoteBox_TextChanged"
-                                                 LostFocus="AnswerNoteBox_LostFocus"/>
+                                                 GotFocus="AnswerNoteBox_GotFocus" LostFocus="AnswerNoteBox_LostFocus"/>
                                         <Grid ColumnSpacing="6">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/>
@@ -2580,7 +2580,7 @@
                                             <Button x:Name="AnswerNowButton" Click="AnswerNow_Click"
                                                     AutomationProperties.Name="Answer the latest speech now"
                                                     ToolTipService.ToolTip="Answer the latest thing said in the meeting (Ctrl+Alt+Enter). Uses AI credits."
-                                                    FontSize="11" FontWeight="SemiBold" Padding="10,4" MinHeight="0" CornerRadius="13"
+                                                    FontSize="11.5" FontWeight="SemiBold" Padding="11,0,8,0" Height="28" MinHeight="0" CornerRadius="14"
                                                     BorderThickness="0" Foreground="{StaticResource AccentBlue}" Background="#247DD3FC">
                                                 <StackPanel Orientation="Horizontal" Spacing="5">
                                                     <controls:AppIcon Glyph="ph:chat-text" FontSize="11" VerticalAlignment="Center"/>
@@ -2593,8 +2593,8 @@
                                             <Button Grid.Column="1" x:Name="SelectAreaButton" Click="SelectArea_Click"
                                                     AutomationProperties.Name="Add a screenshot to ask about"
                                                     ToolTipService.ToolTip="Drag an area, click a window, or press F for the whole screen. It waits here for your question (Ctrl+Alt+A)."
-                                                    FontSize="11" FontWeight="SemiBold" Padding="10,4" MinHeight="0" CornerRadius="13"
-                                                    BorderThickness="0.5" BorderBrush="#1AFFFFFF" Background="#14FFFFFF" Foreground="{StaticResource TextPrimary}">
+                                                    FontSize="11.5" FontWeight="SemiBold" Padding="11,0,8,0" Height="28" MinHeight="0" CornerRadius="14"
+                                                    BorderThickness="0.75" BorderBrush="#24FFFFFF" Background="#14FFFFFF" Foreground="{StaticResource TextPrimary}">
                                                 <StackPanel Orientation="Horizontal" Spacing="5">
                                                     <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE722;" FontSize="11" VerticalAlignment="Center"/>
                                                     <TextBlock x:Name="SelectAreaLabel" Text="Add screenshot"/>
@@ -2606,7 +2606,7 @@
                                             <Button Grid.Column="3" x:Name="QuickSettingsButton" AutomationProperties.Name="Quick settings"
                                                     ToolTipService.ToolTip="Quick settings"
                                                     Width="28" Height="28" Padding="0" MinWidth="0" MinHeight="0" CornerRadius="14"
-                                                    BorderThickness="0" Background="#0DFFFFFF">
+                                                    BorderThickness="0" Background="Transparent">
                                                 <controls:AppIcon Glyph="ph:sliders-horizontal" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
                                                 <Button.Flyout>
                                                     <Flyout x:Name="QuickSettingsFlyout" Placement="TopEdgeAlignedRight" Opening="QuickSettingsFlyout_Opening">
@@ -2621,7 +2621,7 @@
                                             <Button Grid.Column="4" x:Name="AnswerNoteSend" Click="AnswerNoteSend_Click" IsEnabled="False"
                                                     AutomationProperties.Name="Send" ToolTipService.ToolTip="Send (Enter)"
                                                     Width="28" Height="28" Padding="0" MinWidth="0" MinHeight="0" CornerRadius="14"
-                                                    BorderThickness="0" Foreground="White" Background="{StaticResource AccentBlue}">
+                                                    BorderThickness="0" Foreground="#FF0B121A" Background="{StaticResource AccentBlue}">
                                                 <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE74A;" FontSize="10"/>
                                             </Button>
                                         </Grid>

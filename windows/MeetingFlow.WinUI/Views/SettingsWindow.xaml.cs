@@ -569,7 +569,16 @@ public sealed partial class SettingsWindow : Window
     private async void SyncAction_Click(object sender, RoutedEventArgs e)
     {
         if (!Sync.IsPaid) SelectTab(SettingsViewModel.SubscriptionTabIndex);
-        else await Sync.SyncAsync();
+        else
+        {
+            _syncByUser = true;
+            try { await Sync.SyncAsync(); }
+            finally
+            {
+                _syncByUser = false;
+                UpdateSyncCard(animate: true);
+            }
+        }
     }
     private async void KeepLocalSync_Click(object sender, RoutedEventArgs e) => await Sync.ResolveConflictsAsync(false);
     private async void KeepCloudSync_Click(object sender, RoutedEventArgs e) => await Sync.ResolveConflictsAsync(true);
