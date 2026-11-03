@@ -47,7 +47,7 @@
     "voice-glow": "^0.2.1"
   },
   "devDependencies": {
-    "@opennextjs/cloudflare": "^1.20.9",
+    "@opennextjs/cloudflare": "^1.20.15",
     "@playwright/test": "^1.62.1",
     "@types/react-dom": "^19.2.4",
     "esbuild": "^0.25.4",
