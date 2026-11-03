@@ -25,13 +25,16 @@ Rechecked the audit against the current checkout, live AI proxy and live SQL def
 - 248 core Deno tests and 69 relay tests passed, including the previously inconclusive lifecycle suite.
 - Both PostgreSQL suites passed, covering ledger races, credit expiry, purchase ownership, duplicate fulfillment, refunds and disputes.
 - 74 web security tests and 18 Node security checks passed with Node 22. The system's npm wrapper initially used unsupported Node 18; those runner failures are not product results.
-- Full `bash scripts/verify-stt.sh` passed: 716 Rust unit tests, 10 context probes, one benchmark, 1,704 Swift XCTest executions (56 skipped), six Swift Testing tests, 493 Windows portable policy/native-FFI tests and 12 Windows managed recovery tests.
+- Full `bash scripts/verify-stt.sh` passed: 716 Rust unit tests, 10 context probes, one benchmark, 1,704 Swift XCTest executions (56 skipped), six Swift Testing tests, 495 Windows portable policy/native-FFI tests and 12 Windows managed recovery tests.
 - `make bundle` and strict deep codesign verification passed for the macOS debug bundle.
+- Rebuilding from `shared/` with its minimum-OS configuration reproduced the checked-in static archive exactly: SHA-256 `3ceb6be44c4dc74ff1df5146b6ea065508b81c9076b1331f323b948ceb86dbf4`.
 - Frozen `npm ci --ignore-scripts`, Next build, lint and OpenNext Cloudflare worker build passed.
 - CodeScene reviews completed; the pre-commit safeguard passed after refactoring the new error parser and database test fixtures. The new Windows error model scores 10.
 - Graphify AST update completed.
 
 These results do not constitute physical Windows/macOS microphone or device acceptance, provider replays, or a released desktop binary. Native Windows CI and production rollout status are recorded below when completed.
+
+An additional .NET-on-macOS check against the minimum-OS-configured dylib initially failed to load it with “mis-aligned LINKEDIT string pool” (63 loader-dependent failures, 432 passes). Rebuilding that test dylib from `shared/` with `CARGO_PROFILE_RELEASE_STRIP=none` made it load successfully; all 495 portable tests then passed. This is an observed local dynamic-artifact/toolchain limitation. The macOS app links the separately verified static archive; neither its archive nor the production build configuration was changed by this diagnostic.
 
 ## Dependency deferrals — review by 10 November 2026
 
@@ -51,8 +54,12 @@ Deployed Cloudflare worker version `df399f01-8617-4225-8c4a-b5ad2bbec513`. Live 
 
 The first remote macOS CI run exposed two older test assumptions, independently of the security changes: fixed heartbeat frequency under runner load, and a preferred window height exceeding the runner's virtual screen. The heartbeat now uses a cross-queue handshake and was proven to fail when hardware startup is deliberately moved onto the main actor, then pass after restoring production code. Window tests preserve native minimum constraints and verify zoom containment while requiring the preferred size only when the display can fit it. No production audio/window implementation was changed.
 
+The final macOS CI rerun passed: 1,709 XCTest executions, 56 skipped, zero failures, six Swift Testing cases, and the regenerated Swift binding consistency check.
+
 The first native Windows run built the core and passed all 12 recovery tests. It then exposed two source-parity expressions that rejected CRLF and an embedding deadline test tied to runner wall-clock speed. The parity tests now explicitly exercise LF and CRLF; the deadline/cancellation tests verify completion while the shared provider request remains pending. Both checks were proven to fail with the original assumptions or with deadline/cancellation deliberately bypassed, and pass after restoration. The full portable suite now has 495 passing cases. Remaining native checks also run for diagnostics after earlier test failures, without changing the job's failed outcome; completed Rust dependencies are cached on failure.
 
 One local repetition also failed two unchanged preview echo-processing tests; a subsequent full 495-case run passed without production echo changes. AEC3/neural AEC remain off by default. Physical-device and loaded preview acceptance remain separate from the security verification.
 
-The final native CI rerun remains pending in this report revision. Backend admission protects both desktop clients and direct API callers; native deletion copy requires the updated desktop binaries. No desktop release was published.
+Native CI [41612864996](https://github.com/rayan-rizon/MeetingFlow/actions/runs/41612864996), testing source commit `6f4e462166b20fd82bae4a86979d3b0f1422a5ce`, passed macOS, web, Edge/Postgres and Linux Rust. Windows built the x64 core and passed 12 recovery and 495 portable cases, then exposed a missing `Microsoft.UI.Xaml.Automation.Peers` import in the shortcuts view. That compile error prevented the full app test assembly and WinUI build. Its generated-binding check also exposed 34 stale lines per checked-in C# copy: the copies lacked the existing generator script's Arc-ownership lowering fix. Added the namespace import and regenerated all three copies with the pinned generator and existing post-generation rules. The complete local STT gate then passed again (`out/stt-validation/20261103T101120Z`); CodeScene safeguard passed. A new native rerun is pending.
+
+Backend admission protects both desktop clients and direct API callers; native deletion copy requires the updated desktop binaries. No desktop release was published.

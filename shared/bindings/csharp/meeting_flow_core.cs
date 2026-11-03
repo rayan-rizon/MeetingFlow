@@ -5955,7 +5955,7 @@ internal class AcousticEchoProcessor : IAcousticEchoProcessor, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_acousticechoprocessor(this.pointer, ref status);
         });
@@ -6080,7 +6080,7 @@ class FfiConverterTypeAcousticEchoProcessor: FfiConverter<AcousticEchoProcessor,
 
 
     public override IntPtr Lower(AcousticEchoProcessor value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override AcousticEchoProcessor Lift(IntPtr value) {
@@ -6160,7 +6160,7 @@ internal class CircuitBreaker : ICircuitBreaker, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_circuitbreaker(this.pointer, ref status);
         });
@@ -6299,7 +6299,7 @@ class FfiConverterTypeCircuitBreaker: FfiConverter<CircuitBreaker, IntPtr> {
 
 
     public override IntPtr Lower(CircuitBreaker value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override CircuitBreaker Lift(IntPtr value) {
@@ -6416,7 +6416,7 @@ internal class ContextManager : IContextManager, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_contextmanager(this.pointer, ref status);
         });
@@ -6668,7 +6668,7 @@ class FfiConverterTypeContextManager: FfiConverter<ContextManager, IntPtr> {
 
 
     public override IntPtr Lower(ContextManager value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override ContextManager Lift(IntPtr value) {
@@ -6772,7 +6772,7 @@ internal class DeadLetterQueue : IDeadLetterQueue, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_deadletterqueue(this.pointer, ref status);
         });
@@ -6953,7 +6953,7 @@ class FfiConverterTypeDeadLetterQueue: FfiConverter<DeadLetterQueue, IntPtr> {
 
 
     public override IntPtr Lower(DeadLetterQueue value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override DeadLetterQueue Lift(IntPtr value) {
@@ -7020,7 +7020,7 @@ internal class MeetingPromptPolicy : IMeetingPromptPolicy, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_meetingpromptpolicy(this.pointer, ref status);
         });
@@ -7122,7 +7122,7 @@ class FfiConverterTypeMeetingPromptPolicy: FfiConverter<MeetingPromptPolicy, Int
 
 
     public override IntPtr Lower(MeetingPromptPolicy value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override MeetingPromptPolicy Lift(IntPtr value) {
@@ -7188,7 +7188,7 @@ internal class MeetingSearchIndex : IMeetingSearchIndex, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_meetingsearchindex(this.pointer, ref status);
         });
@@ -7323,7 +7323,7 @@ class FfiConverterTypeMeetingSearchIndex: FfiConverter<MeetingSearchIndex, IntPt
 
 
     public override IntPtr Lower(MeetingSearchIndex value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override MeetingSearchIndex Lift(IntPtr value) {
@@ -7394,7 +7394,7 @@ internal class MicMuteGate : IMicMuteGate, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_micmutegate(this.pointer, ref status);
         });
@@ -7511,7 +7511,7 @@ class FfiConverterTypeMicMuteGate: FfiConverter<MicMuteGate, IntPtr> {
 
 
     public override IntPtr Lower(MicMuteGate value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override MicMuteGate Lift(IntPtr value) {
@@ -7608,7 +7608,7 @@ internal class RateLimitManager : IRateLimitManager, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_ratelimitmanager(this.pointer, ref status);
         });
@@ -7793,7 +7793,7 @@ class FfiConverterTypeRateLimitManager: FfiConverter<RateLimitManager, IntPtr> {
 
 
     public override IntPtr Lower(RateLimitManager value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override RateLimitManager Lift(IntPtr value) {
@@ -7871,7 +7871,7 @@ internal class ReferenceLibrary : IReferenceLibrary, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_referencelibrary(this.pointer, ref status);
         });
@@ -8018,7 +8018,7 @@ class FfiConverterTypeReferenceLibrary: FfiConverter<ReferenceLibrary, IntPtr> {
 
 
     public override IntPtr Lower(ReferenceLibrary value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override ReferenceLibrary Lift(IntPtr value) {
@@ -8121,7 +8121,7 @@ internal class ResponseMemoryCache : IResponseMemoryCache, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_responsememorycache(this.pointer, ref status);
         });
@@ -8313,7 +8313,7 @@ class FfiConverterTypeResponseMemoryCache: FfiConverter<ResponseMemoryCache, Int
 
 
     public override IntPtr Lower(ResponseMemoryCache value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override ResponseMemoryCache Lift(IntPtr value) {
@@ -8376,7 +8376,7 @@ internal class SpeechConfidenceCoach : ISpeechConfidenceCoach, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_speechconfidencecoach(this.pointer, ref status);
         });
@@ -8477,7 +8477,7 @@ class FfiConverterTypeSpeechConfidenceCoach: FfiConverter<SpeechConfidenceCoach,
 
 
     public override IntPtr Lower(SpeechConfidenceCoach value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override SpeechConfidenceCoach Lift(IntPtr value) {
@@ -8533,7 +8533,7 @@ internal class SpeechLevelMeter : ISpeechLevelMeter, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_speechlevelmeter(this.pointer, ref status);
         });
@@ -8634,7 +8634,7 @@ class FfiConverterTypeSpeechLevelMeter: FfiConverter<SpeechLevelMeter, IntPtr> {
 
 
     public override IntPtr Lower(SpeechLevelMeter value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override SpeechLevelMeter Lift(IntPtr value) {
@@ -8721,7 +8721,7 @@ internal class StreamingGapLedger : IStreamingGapLedger, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_streaminggapledger(this.pointer, ref status);
         });
@@ -8903,7 +8903,7 @@ class FfiConverterTypeStreamingGapLedger: FfiConverter<StreamingGapLedger, IntPt
 
 
     public override IntPtr Lower(StreamingGapLedger value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override StreamingGapLedger Lift(IntPtr value) {
@@ -8956,7 +8956,7 @@ internal class StreamingResampler : IStreamingResampler, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_streamingresampler(this.pointer, ref status);
         });
@@ -9054,7 +9054,7 @@ class FfiConverterTypeStreamingResampler: FfiConverter<StreamingResampler, IntPt
 
 
     public override IntPtr Lower(StreamingResampler value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override StreamingResampler Lift(IntPtr value) {
@@ -9134,7 +9134,7 @@ internal class SystemPromptCache : ISystemPromptCache, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_systempromptcache(this.pointer, ref status);
         });
@@ -9265,7 +9265,7 @@ class FfiConverterTypeSystemPromptCache: FfiConverter<SystemPromptCache, IntPtr>
 
 
     public override IntPtr Lower(SystemPromptCache value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override SystemPromptCache Lift(IntPtr value) {
@@ -9343,7 +9343,7 @@ internal class TurnAssembly : ITurnAssembly, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_turnassembly(this.pointer, ref status);
         });
@@ -9530,7 +9530,7 @@ class FfiConverterTypeTurnAssembly: FfiConverter<TurnAssembly, IntPtr> {
 
 
     public override IntPtr Lower(TurnAssembly value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override TurnAssembly Lift(IntPtr value) {
@@ -9595,7 +9595,7 @@ internal class VadProcessor : IVadProcessor, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_vadprocessor(this.pointer, ref status);
         });
@@ -9696,7 +9696,7 @@ class FfiConverterTypeVadProcessor: FfiConverter<VadProcessor, IntPtr> {
 
 
     public override IntPtr Lower(VadProcessor value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override VadProcessor Lift(IntPtr value) {
