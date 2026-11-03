@@ -231,6 +231,7 @@ jobs:
           workspaces: shared -> target
           # Keeps the pinned uniffi-bindgen-cs in ~/.cargo/bin between runs.
           cache-bin: true
+          cache-on-failure: true
       # No `cache: true`: it needs packages.lock.json, which this repo does not
       # keep, and setup-dotnet fails before anything compiles.
       - uses: actions/setup-dotnet@v4
@@ -259,6 +260,7 @@ jobs:
       - name: Test STT portable policies with native Windows core
         run: dotnet test windows/MeetingFlow.PolicyTests/MeetingFlow.PolicyTests.csproj --configuration Release
       - name: Test shared Windows logic
+        if: ${{ !cancelled() }}
         timeout-minutes: 15
         # Installing the runtime alone did not stop discovery hanging, so the
         # test build also leaves out the WinUI bootstrap module initializer:
@@ -276,6 +278,7 @@ jobs:
           name: windows-vstest-diagnostics
           path: ${{ runner.temp }}/vstest-diag
       - name: Build WinUI x64
+        if: ${{ !cancelled() }}
         run: dotnet build windows/MeetingFlow.WinUI/MeetingFlow.WinUI.csproj --configuration Release --runtime win-x64
       - name: Build Rust core (arm64)
         if: github.ref == 'refs/heads/main'
@@ -287,5 +290,6 @@ jobs:
       # The bindings are checked in. If regenerating them from the current Rust
       # core changes them, the committed C# no longer matches the DLL's FFI.
       - name: Checked-in C# bindings match the Rust core
+        if: ${{ !cancelled() }}
         shell: bash
         run: git diff --exit-code --stat -- shared/bindings/csharp windows/MeetingFlow.Core/meeting_flow_core.cs windows/MeetingFlow.WinUI/Bindings

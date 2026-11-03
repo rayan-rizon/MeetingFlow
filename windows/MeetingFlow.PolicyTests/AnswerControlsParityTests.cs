@@ -29,11 +29,13 @@ public sealed class AnswerControlsParityTests
         Assert.Equal(Tones.Length, answers.Count);
     }
 
-    [Fact]
-    public void StylePreviewTextMatchesMacOS()
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void StylePreviewTextMatchesMacOS(string lineEnding)
     {
-        var swift = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "MacSource", "ResponseStylePreview.swift"));
-        var matches = Regex.Matches(swift, "^\\s+\"([^\"]+)\",$", RegexOptions.Multiline);
+        var swift = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "MacSource", "ResponseStylePreview.swift")).ReplaceLineEndings(lineEnding);
+        var matches = Regex.Matches(swift, "^\\s+\"([^\"]+)\",\\r?$", RegexOptions.Multiline);
         Assert.Equal(50, matches.Count); // 5 tones × 5 sentences × interview and meeting
         var macSentences = matches.Select(match => match.Groups[1].Value).ToHashSet();
         foreach (var tone in Tones)

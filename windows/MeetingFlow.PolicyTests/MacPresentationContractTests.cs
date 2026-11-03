@@ -10,10 +10,12 @@ public class MacPresentationContractTests
     private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
     private static XDocument Load(string file) => XDocument.Load(Path.Combine(AppContext.BaseDirectory, file));
 
-    [Fact]
-    public void OverlayGeometryTracksCurrentMacSource()
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void OverlayGeometryTracksCurrentMacSource(string lineEnding)
     {
-        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "MacSource/UnifiedWindowController.swift"));
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "MacSource/UnifiedWindowController.swift")).ReplaceLineEndings(lineEnding);
         source = source[source.IndexOf("enum OverlayWindowLayout", StringComparison.Ordinal)..];
         var actual = new Dictionary<string, int>
         {
@@ -40,7 +42,7 @@ public class MacPresentationContractTests
         {
             // A constant may be a sum (minimizedWidth is two circles plus their insets), so read the
             // whole expression; reading only its first number made the check compare against 4.
-            var match = Regex.Match(source, $@"static let {name}: CGFloat = ([\d_]+(?:\s*\+\s*[\d_]+)*)[ \t]*(?://.*)?$", RegexOptions.Multiline);
+            var match = Regex.Match(source, $@"static let {name}: CGFloat = ([\d_]+(?:\s*\+\s*[\d_]+)*)[ \t]*(?://.*)?\r?$", RegexOptions.Multiline);
             Assert.True(match.Success, $"Missing macOS layout constant: {name}");
             Assert.Equal(match.Groups[1].Value.Split('+').Sum(term => int.Parse(term.Trim().Replace("_", ""))), value);
         }
