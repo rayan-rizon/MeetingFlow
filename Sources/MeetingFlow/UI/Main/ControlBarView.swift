@@ -37,6 +37,7 @@ struct ControlBarView: View {
     @State private var isHoveringStart = false
     @State private var isHoveringSignIn = false
     @State private var isHoveringMinimize = false
+    @State private var isHoveringStop = false
     @State private var isStartingMeeting = false
     @State private var showInterviewPreflight = false
     @AppStorage("isControlBarMinimized") private var isMinimized: Bool = false
@@ -87,6 +88,10 @@ struct ControlBarView: View {
     /// 18 pt ends instead of floating in a wider oval of empty glass.
     private static let pillControlSize: CGFloat = 28
     private static let pillInset: CGFloat = 4
+    /// The pause and stop circles sit inside the live capsule, which is one
+    /// control tall, so they are smaller by its inset on each side.
+    private static let capsuleInset: CGFloat = 3
+    private static let capsuleControlSize: CGFloat = pillControlSize - 2 * capsuleInset
 
     /// Ultra-compact pill: logo, the live meeting (when one is running), expand.
     private var minimizedBar: some View {
@@ -95,70 +100,23 @@ struct ControlBarView: View {
             BarLogoView(size: Self.pillControlSize - 12)
 
             if sttService.isListening {
-                // Elapsed time and a stop control stay reachable while minimized.
-                // Collapsing the bar used to remove both — leaving a red dot that
-                // told you a recording was running but gave you no way to end it,
-                // and no idea how long it had been going.
-                HStack(spacing: 6) {
-                    // Turns brand-orange when an answer is waiting, so the
-                    // collapsed pill can carry the answer-ready cue on its own.
-                    Circle()
-                        .fill(liveAssist.hasUnseenAnswer ? Color.brandOrange : Color.statusDanger)
-                        .frame(width: 6, height: 6)
-                        .shadow(
-                            color: (liveAssist.hasUnseenAnswer ? Color.brandOrange : Color.statusDanger).opacity(0.8),
-                            radius: 3
-                        )
-                        .symbolEffect(.pulse, isActive: !reduceMotion)
-                        .animation(.easeInOut(duration: 0.25), value: liveAssist.hasUnseenAnswer)
-                    if let startedAt = sttService.listeningStartedAt {
-                        MeetingElapsedLabel(startedAt: startedAt)
-                    }
-                }
-                .allowsHitTesting(false)
-                // Takes up the spare width, so the outer insets stay even
-                // however long the timer reads.
-                .frame(maxWidth: .infinity)
-                .transition(.opacity)
-
-                Button(action: stopMeetingFromPill) {
-                    Image(systemName: stopConfirmation.isArmed ? "checkmark" : "stop.fill")
-                        .font(.system(size: 10, weight: .black))
-                        .foregroundStyle(.white)
-                        .frame(width: Self.pillControlSize, height: Self.pillControlSize)
-                        .background(Circle().fill(Color.destructiveAction))
-                        .overlay(StopCountdownRing(isArmed: stopConfirmation.isArmed))
-                        .contentShape(Circle())
-                }
-                .buttonStyle(PillPressStyle())
-                .help(stopConfirmation.isArmed ? "Click again to end the meeting" : "Stop meeting (asks to confirm)")
-                .accessibilityLabel(stopConfirmation.isArmed ? "Confirm ending the meeting" : "Stop meeting")
-                .transition(.badge)
+                liveCapsule
+                PillGroupDivider()
             }
 
             // Expand. A blocked speaker source turns it into an attention badge
             // rather than adding a third circle the pill has no room for; either
             // way the click expands the bar, where the banner explains it.
-            Button(action: toggleMinimize) {
-                Image(systemName: needsAttention ? "exclamationmark" : "arrow.up.left.and.arrow.down.right")
-                    .font(.system(size: needsAttention ? 12 : 11, weight: needsAttention ? .black : .bold))
-                    .foregroundStyle(needsAttention
-                                     ? AnyShapeStyle(Color.brandOrange)
-                                     : AnyShapeStyle(.primary.opacity(isHoveringMinimize ? 1.0 : 0.72)))
-                    .contentTransition(.symbolEffect(.replace))
-                    .frame(width: Self.pillControlSize, height: Self.pillControlSize)
-                    .background(
-                        Circle().fill(needsAttention
-                                      ? Color.brandOrange.opacity(isHoveringMinimize ? 0.26 : 0.18)
-                                      : Color.primary.opacity(isHoveringMinimize ? 0.14 : 0.08))
-                    )
-                    .contentShape(Circle())
-            }
-            .buttonStyle(PillPressStyle())
-            .onHover { isHoveringMinimize = $0 }
-            .animation(OverlayMotion.hover, value: isHoveringMinimize)
-            .help(needsAttention ? "Screen Recording access needed — expand to fix" : "Expand Meeting Flow")
-            .accessibilityLabel(needsAttention ? "Screen Recording access needed. Expand Meeting Flow" : "Expand Meeting Flow")
+            PillGlyphButton(
+                systemName: needsAttention ? "exclamationmark" : "arrow.up.left.and.arrow.down.right",
+                size: needsAttention ? 12 : 11,
+                weight: needsAttention ? .black : .semibold,
+                tint: needsAttention ? Color.brandOrange : nil,
+                hasRestingFill: true,
+                help: needsAttention ? "Screen Recording access needed — expand to fix" : "Expand Meeting Flow",
+                label: needsAttention ? "Screen Recording access needed. Expand Meeting Flow" : "Expand Meeting Flow",
+                action: toggleMinimize
+            )
         }
         .padding(Self.pillInset)
         // Minimizing hides the transcript too, so the native panel is always
@@ -177,7 +135,82 @@ struct ControlBarView: View {
         .transition(.opacity.combined(with: .scale(scale: 0.92)))
     }
 
+    /// The running meeting as one tinted capsule — status, pause, stop — so it
+    /// reads as a single object beside the logo and the expand button.
+    /// Orange while paused or when an answer is waiting, red while recording.
+    private var liveCapsule: some View {
+        let isAmber = sttService.isPaused || liveAssist.hasUnseenAnswer
+        let tint = isAmber ? Color.brandOrange : Color.statusDanger
+        return HStack(spacing: 4) {
+            // Elapsed time stays reachable while minimized. Collapsing the bar
+            // used to remove it, leaving a dot that said "recording" and nothing
+            // else.
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(tint)
+                    .frame(width: 6, height: 6)
+                    .shadow(color: tint.opacity(0.8), radius: 3)
+                    .symbolEffect(.pulse, isActive: !reduceMotion && !sttService.isPaused)
+                if let startedAt = sttService.listeningStartedAt {
+                    MeetingElapsedLabel(startedAt: startedAt)
+                }
+            }
+            .allowsHitTesting(false)
+            // Takes up the spare width, so the capsule's insets stay even
+            // however long the timer reads.
+            .frame(maxWidth: .infinity)
+
+            // Same action as the expanded bar's Pause button, so a minimized
+            // meeting can be paused without bringing the overlay back.
+            PillGlyphButton(
+                systemName: sttService.isPaused ? "play.fill" : "pause.fill",
+                size: 10,
+                diameter: Self.capsuleControlSize,
+                hasRestingFill: true,
+                help: sttService.isPaused
+                    ? "Resume listening to the meeting (\(MeetingShortcut.pauseLabel))"
+                    : "Pause audio capture (\(MeetingShortcut.pauseLabel))",
+                label: sttService.isPaused ? "Resume listening" : "Pause listening",
+                action: togglePauseFromPill
+            )
+
+            // Solid red at rest, as the stop action is the one thing here that
+            // ends the meeting; it switches to a check while it waits for the
+            // confirming second click.
+            Button(action: stopMeetingFromPill) {
+                Image(systemName: stopConfirmation.isArmed ? "checkmark" : "stop.fill")
+                    .font(.system(size: 9, weight: .black))
+                    .foregroundStyle(.white)
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(width: Self.capsuleControlSize, height: Self.capsuleControlSize)
+                    .background(Circle().fill(Color.destructiveAction.opacity(isHoveringStop ? 1 : 0.92)))
+                    .overlay(StopCountdownRing(isArmed: stopConfirmation.isArmed))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(PillPressStyle())
+            .onHover { isHoveringStop = $0 }
+            .animation(OverlayMotion.hover, value: isHoveringStop)
+            .help(stopConfirmation.isArmed ? "Click again to end the meeting" : "Stop meeting (asks to confirm)")
+            .accessibilityLabel(stopConfirmation.isArmed ? "Confirm ending the meeting" : "Stop meeting")
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, Self.capsuleInset)
+        .frame(height: Self.pillControlSize)
+        .background(Capsule().fill(tint.opacity(0.16)))
+        .overlay(Capsule().strokeBorder(tint.opacity(0.32), lineWidth: 0.75))
+        .animation(.easeOut(duration: 0.2), value: isAmber)
+        .transition(.opacity.combined(with: .scale(scale: 0.95)))
+    }
+
     private var needsAttention: Bool { systemAudioStatus.state == .permissionRequired }
+
+    private func togglePauseFromPill() {
+        if sttService.isPaused {
+            sttService.resumeListening()
+        } else {
+            sttService.pauseListening()
+        }
+    }
 
     /// Stop from the minimized pill. Routes through the same `MeetingPipeline.finish()`
     /// as every other stop entry point so the report is still produced.
@@ -791,8 +824,62 @@ private struct RoundedGearShape: Shape {
 private struct PillPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.92 : 1)
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
             .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+    }
+}
+
+/// A flat icon button for the pill: no resting fill, so the row reads as one
+/// toolbar. Hover fades a circle in, and `isSelected` draws the ring the full
+/// bar's active tool uses. A `tint` (the attention state) colours glyph and fill.
+private struct PillGlyphButton: View {
+    let systemName: String
+    var size: CGFloat = 11
+    var weight: Font.Weight = .semibold
+    var tint: Color? = nil
+    var diameter: CGFloat = 28
+    /// A faint disc at rest, as the full bar's circular buttons have.
+    var hasRestingFill = false
+    let help: String
+    let label: String
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: size, weight: weight))
+                .foregroundStyle(tint.map(AnyShapeStyle.init)
+                                 ?? AnyShapeStyle(.primary.opacity(isHovered ? 1 : 0.8)))
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: diameter, height: diameter)
+                .background(Circle().fill((tint ?? Color.primary).opacity(fillOpacity)))
+                .controlBarEdge(Circle(), isHovered: isHovered)
+                .contentShape(Circle())
+        }
+        .buttonStyle(PillPressStyle())
+        .onHover { isHovered = $0 }
+        .animation(OverlayMotion.hover, value: isHovered)
+        .help(help)
+        .accessibilityLabel(label)
+    }
+
+    private var fillOpacity: Double {
+        if tint != nil { return isHovered ? 0.26 : 0.18 }
+        if hasRestingFill { return isHovered ? 0.2 : 0.12 }
+        return isHovered ? 0.12 : 0
+    }
+}
+
+/// Hairline between the pill's groups, like the toolbar's section dividers.
+private struct PillGroupDivider: View {
+    var body: some View {
+        Rectangle()
+            .fill(Color.primary.opacity(0.16))
+            .frame(width: 1, height: 16)
+            .allowsHitTesting(false)
+            .transition(.opacity)
     }
 }
 

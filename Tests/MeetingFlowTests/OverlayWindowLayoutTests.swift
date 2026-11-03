@@ -459,8 +459,8 @@ final class OverlayWindowLayoutTests: XCTestCase {
     }
 
     func testLivePillIsWideEnoughForTimerStopAndExpand() {
-        // logo 28 + dot 6 + "1:23:45" ~58 + stop 18 + expand 24 + 4×8 spacing + 11 padding
-        XCTAssertGreaterThanOrEqual(OverlayWindowLayout.minimizedWidth(isLive: true), 177)
+        // logo 28 + dot 6 + "1:23:45" ~58 + pause 28 + stop 28 + expand 28 + 5×4 spacing + 8 padding
+        XCTAssertGreaterThanOrEqual(OverlayWindowLayout.minimizedWidth(isLive: true), 205)
         XCTAssertEqual(OverlayWindowLayout.minimizedWidth(isLive: false), OverlayWindowLayout.minimizedWidth)
         XCTAssertEqual(
             OverlayWindowLayout.constrainedCollapsedSize(

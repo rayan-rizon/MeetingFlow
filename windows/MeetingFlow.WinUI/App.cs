@@ -452,6 +452,7 @@ public sealed partial class App : Application
                 StealthWindowSweeper.SetActive(AppPreferences.Shared.StealthMode && !RuntimeLaunchOptions.ReviewUI);
                 _dispatcherQueue?.TryEnqueue(() =>
                 {
+                    ApplyTrayStealth();
                     if (_overlayWindow is not null)
                         WindowStealthManager.Apply(_overlayWindow, AppPreferences.Shared.StealthMode);
                     if (_authWindow is not null)
@@ -669,6 +670,19 @@ public sealed partial class App : Application
     }
 
     // ── System Tray ─────────────────────────────────────────
+    /// <summary>
+    /// macOS StatusBarController.applyStealth parity: the icon is visible to anyone watching a
+    /// shared screen, so stealth hides it. The menu's actions stay reachable from the overlay
+    /// and the shortcuts.
+    /// </summary>
+    private void ApplyTrayStealth()
+    {
+        if (_trayIcon is null) return;
+        _trayIcon.Visibility = AppPreferences.Shared.StealthMode && !RuntimeLaunchOptions.ReviewUI
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+    }
+
     private void SetupTray()
     {
         _trayNativeIcon = new System.Drawing.Icon(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
@@ -717,6 +731,7 @@ public sealed partial class App : Application
 
         _trayIcon.ContextFlyout = menu;
         _trayIcon.LeftClickCommand = new RelayCommand(ToggleOverlay);
+        ApplyTrayStealth();
 
         // Update stats when responses come in
         EventBus.Shared.OnResponseComplete += _ =>

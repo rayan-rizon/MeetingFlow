@@ -31,8 +31,15 @@ public final class StatusBarController {
         let menu = buildMenu()
         item.menu = menu
         statusItem = item
+        applyStealth(UserDefaults.standard.bool(forKey: "isStealthMode"))
 
         AppLogger.ui.info("Status bar: initialized")
+    }
+
+    /// The icon is visible to anyone watching a shared screen, so stealth hides
+    /// it. The menu's actions stay reachable from the overlay and shortcuts.
+    func applyStealth(_ isStealth: Bool) {
+        statusItem?.isVisible = !isStealth
     }
 
     // MARK: - Menu Construction
@@ -162,7 +169,8 @@ public final class StatusBarController {
     /// Screen position of the menu bar icon's centre, for windows that open
     /// out of it.
     var statusItemCenterOnScreen: NSPoint? {
-        guard let frame = statusItem?.button?.window?.frame else { return nil }
+        guard statusItem?.isVisible == true,
+              let frame = statusItem?.button?.window?.frame else { return nil }
         return NSPoint(x: frame.midX, y: frame.midY)
     }
 

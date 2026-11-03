@@ -681,7 +681,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             .removeDuplicates()
             .dropFirst()
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.refreshDockPresence() }
+            .sink { [weak self] _ in
+                self?.refreshDockPresence()
+                StatusBarController.shared.applyStealth(UserDefaults.standard.bool(forKey: "isStealthMode"))
+            }
             .store(in: &cancellables)
     }
 

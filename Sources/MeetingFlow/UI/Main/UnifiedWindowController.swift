@@ -1640,8 +1640,9 @@ enum OverlayWindowLayout {
     /// Live pill: logo, recording dot, elapsed time (up to "1:23:45"), stop and
     /// expand. At the idle width these overflowed both edges — the logo was
     /// clipped and the expand button was pushed off the panel entirely, so a
-    /// minimized meeting could not be brought back.
-    static let minimizedLiveWidth: CGFloat = 184
+    /// minimized meeting could not be brought back. Includes the pause button
+    /// and the hairline divider before it.
+    static let minimizedLiveWidth: CGFloat = 220
 
     static func minimizedWidth(isLive: Bool) -> CGFloat {
         isLive ? minimizedLiveWidth : minimizedWidth

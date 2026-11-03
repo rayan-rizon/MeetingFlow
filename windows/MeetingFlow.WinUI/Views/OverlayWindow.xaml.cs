@@ -1650,6 +1650,7 @@ public sealed partial class OverlayWindow : Window
                 UpdateMinimizedDot();
                 break;
             case nameof(OverlayViewModel.HasUnseenAnswer):
+            case nameof(OverlayViewModel.IsUserPaused):
                 UpdateMinimizedDot();
                 break;
         }
@@ -1995,16 +1996,20 @@ public sealed partial class OverlayWindow : Window
                 : new SolidColorBrush(Colors.White);
 
     /// <summary>
-    /// macOS tints the collapsed pill's live dot brand-orange while an answer is waiting, so
-    /// the pill can carry the answer-ready cue without being expanded.
+    /// macOS tints the collapsed pill's live capsule brand-orange while paused or while an
+    /// answer is waiting, and red while recording, so the pill can carry both cues without
+    /// being expanded.
     /// </summary>
     private void UpdateMinimizedDot()
     {
-        if (MinLiveIndicator is null) return;
-        MinLiveIndicator.Fill = new SolidColorBrush(
-            ViewModel.HasUnseenAnswer
-                ? Color.FromArgb(0xFF, 0xFF, 0x55, 0x00)   // Color.brandOrange
-                : Color.FromArgb(0xFF, 0xF8, 0x71, 0x71)); // Color.statusDanger
+        if (MinLiveIndicator is null || MinLiveCapsule is null) return;
+        var amber = ViewModel.IsUserPaused || ViewModel.HasUnseenAnswer;
+        var tint = amber
+            ? Color.FromArgb(0xFF, 0xFF, 0x55, 0x00)   // Color.brandOrange
+            : Color.FromArgb(0xFF, 0xF8, 0x71, 0x71);  // Color.statusDanger
+        MinLiveIndicator.Fill = new SolidColorBrush(tint);
+        MinLiveCapsule.Background = new SolidColorBrush(Color.FromArgb(0x29, tint.R, tint.G, tint.B));
+        MinLiveCapsule.BorderBrush = new SolidColorBrush(Color.FromArgb(0x52, tint.R, tint.G, tint.B));
     }
 
     private void UpdateContentMode(bool animate)
