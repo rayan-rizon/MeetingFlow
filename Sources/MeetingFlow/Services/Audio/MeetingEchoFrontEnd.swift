@@ -14,6 +14,11 @@ final class MeetingEchoFrontEnd: @unchecked Sendable {
     private var bypassedChunks = 0
     private let core = AcousticEchoProcessor(enabled: false)
 
+    init() {
+        // Prepare a selected preview while the app is idle, before first speech.
+        setNeuralEnabled(UserDefaults.standard.bool(forKey: Self.neuralPreferenceKey))
+    }
+
     func setNeuralEnabled(_ enabled: Bool) {
         lock.withLock { neuralEnabled = enabled }
         core.setNeuralEnabled(enabled: enabled)

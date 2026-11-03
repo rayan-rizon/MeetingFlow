@@ -285,3 +285,41 @@ fn capture_scheduling_consumes_a_queued_render_callback_before_processing() {
             .processed
     );
 }
+
+#[test]
+fn first_capture_waits_for_a_reference_arriving_within_the_startup_budget() {
+    let processor = AcousticEchoProcessor::new(true);
+    let render = processor.clone();
+    let producer = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(2));
+        render.push_render(vec![0.04; 160], 10);
+    });
+    let result = processor.process_capture(vec![0.025; 160], 10);
+    producer.join().unwrap();
+    assert!(
+        result.processed,
+        "startup must give queued reference audio its bounded processing opportunity"
+    );
+    assert_eq!(result.samples.len(), 160);
+}
+
+// The preview's real-time budget is for the optimized native library.
+// Debug inference may correctly fail open; release runs prove first-frame DSP.
+#[cfg(not(debug_assertions))]
+#[test]
+fn selected_neural_preview_warms_without_enabling_capture() {
+    let processor = AcousticEchoProcessor::new(false);
+    processor.set_neural_enabled(true);
+    // Model preparation is asynchronous and belongs before capture starts.
+    std::thread::sleep(Duration::from_millis(500));
+    let voice = vec![0.025; 160];
+    let disabled = processor.process_capture(voice.clone(), 10);
+    assert!(!disabled.processed);
+    assert_eq!(disabled.samples, voice);
+    processor.set_enabled(true);
+    processor.push_render(vec![0.04; 160], 10);
+    assert!(
+        processor.process_capture(voice, 10).processed,
+        "a selected preview must prepare its model before capture is enabled"
+    );
+}

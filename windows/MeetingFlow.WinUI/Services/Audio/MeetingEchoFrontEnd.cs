@@ -10,6 +10,10 @@ internal sealed class MeetingEchoFrontEnd : IDisposable
 {
     private int _enabled;
     private readonly AcousticEchoProcessor _core = new(false);
+    internal MeetingEchoFrontEnd(bool neuralEnabled = false)
+    {
+        _core.SetNeuralEnabled(neuralEnabled);
+    }
     internal void SetNeuralEnabled(bool enabled) => _core.SetNeuralEnabled(enabled);
     internal void SetEnabled(bool enabled)
     {

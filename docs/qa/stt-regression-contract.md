@@ -9,6 +9,9 @@ git log -1 --format='%h %s' -- docs/qa/stt-regression-contract.md
 bash scripts/verify-stt.sh
 ```
 
+The script also runs an isolated optimized-core neural cold-start regression;
+debug inference may correctly fail open within its processing budget.
+
 Run the script after changing capture, resampling, routing, VAD, streaming,
 attribution, turn commit, transcript UI, generated bindings, or native libraries.
 It stops at the first failed gate and writes logs under ignored

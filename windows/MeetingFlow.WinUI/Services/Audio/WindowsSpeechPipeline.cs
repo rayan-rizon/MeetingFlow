@@ -58,7 +58,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
 
     private CancellationTokenSource? _micCommitCts;
     private CancellationTokenSource? _systemCommitCts;
-    private readonly MeetingEchoFrontEnd _acousticEcho = new();
+    private readonly MeetingEchoFrontEnd _acousticEcho = new(AppPreferences.Shared.NeuralEchoPreviewEnabled);
     private SerialAudioChunkQueue? _microphoneChunks;
     private SerialAudioChunkQueue? _systemAudioChunks;
     private Task? _microphoneProcessor;

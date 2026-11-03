@@ -29,7 +29,7 @@ public class MeetingEchoFrontEndTests
     [InlineData(true)]
     public void DisabledProcessorKeepsAudioAndTimestamp(bool neural)
     {
-        using var frontend = new MeetingEchoFrontEnd();
+        using var frontend = new MeetingEchoFrontEnd(neural);
         frontend.SetNeuralEnabled(neural);
         var chunk = new AudioChunk(new[] { 0.1f, -0.2f }, 0.16f, SpeakerLabel.Candidate, 12000);
         var result = frontend.Capture(chunk);

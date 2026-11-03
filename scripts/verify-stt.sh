@@ -20,6 +20,9 @@ else
     native_name=libmeeting_flow_core.so
 fi
 run_check native-core cargo build --release --locked --manifest-path shared/Cargo.toml -p meeting-flow-core
+# First-frame neural processing must meet the budget of the shipped optimized
+# core. Debug inference is allowed to fail open, so test cold start separately.
+run_check neural-startup cargo test --release --locked --manifest-path shared/Cargo.toml -p meeting-flow-core selected_neural_preview_warms_without_enabling_capture
 # NativeCoreSetup installs this resolver before parallel tests touch FFI.
 export MEETING_FLOW_CORE_LIBRARY="$PWD/shared/target/release/$native_name"
 run_check windows-policy dotnet test windows/MeetingFlow.PolicyTests/MeetingFlow.PolicyTests.csproj --configuration Release
