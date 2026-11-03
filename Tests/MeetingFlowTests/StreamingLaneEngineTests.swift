@@ -353,25 +353,34 @@ final class StreamingLaneEngineTests: XCTestCase {
         XCTAssertFalse(items.map(\.name).contains("language_hint"))
     }
 
-    func testNovaInterimResultsBecomeRevisableDrafts() {
+    func testNovaInterimResultsBecomeRevisableDrafts() async {
+        let engine = StreamingLaneEngine.novaSystemAudio
+        await engine.disconnect()
         let result = #"{"type":"Results","is_final":false,"speech_final":false,"channel":{"alternatives":[{"transcript":"Tell me about","confidence":0.98}]}}"#
-        XCTAssertEqual(StreamingLaneEngine.parseNova(Data(result.utf8)), .draft("Tell me about"))
+        let draft = await engine.parseNovaStream(Data(result.utf8))
+        XCTAssertEqual(draft, .draft("Tell me about"))
+        await engine.disconnect()
     }
 
-    func testNovaSpeechFinalResultBecomesACommittedTurn() {
-        let result = #"{"type":"Results","is_final":true,"speech_final":true,"channel":{"alternatives":[{"transcript":"Tell me about your experience","confidence":0.96}]}}"#
-        guard case .turnEnded(let text, let confidence, _, _)? = StreamingLaneEngine.parseNova(Data(result.utf8)) else {
+    func testNovaSpeechFinalResultBecomesACommittedTurn() async {
+        let engine = StreamingLaneEngine.novaSystemAudio
+        await engine.disconnect()
+        let result = #"{"type":"Results","is_final":true,"speech_final":true,"channel":{"alternatives":[{"transcript":"Tell me about your experience","confidence":0.96,"words":[{"word":"Tell","start":0.3,"end":0.5},{"word":"experience","start":1.5,"end":1.9}]}]}}"#
+        guard case .turnEnded(let text, let confidence, _, let window)? = await engine.parseNovaStream(Data(result.utf8)) else {
             return XCTFail("Expected Nova speech-final result")
         }
         XCTAssertEqual(text, "Tell me about your experience")
         XCTAssertEqual(Double(confidence), 0.96, accuracy: 0.0001)
+        XCTAssertEqual(window, 0.3...1.9, "Protocol tests must exercise the production parser's word timing")
+        await engine.disconnect()
     }
 
-    func testNovaProviderMetadataIsAReadinessSignal() {
-        XCTAssertEqual(
-            StreamingLaneEngine.parseNova(Data(#"{"type":"Metadata","request_id":"nova"}"#.utf8)),
-            .connected(.provider)
-        )
+    func testNovaProviderMetadataIsAReadinessSignal() async {
+        let engine = StreamingLaneEngine.novaSystemAudio
+        await engine.disconnect()
+        let readiness = await engine.parseNovaStream(Data(#"{"type":"Metadata","request_id":"nova"}"#.utf8))
+        XCTAssertEqual(readiness, .connected(.provider))
+        await engine.disconnect()
     }
 
     // MARK: - Soniox streaming contract

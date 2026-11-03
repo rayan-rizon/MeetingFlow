@@ -955,33 +955,6 @@ public actor StreamingLaneEngine {
         return start...end
     }
 
-    /// Stateless Nova parser used as the protocol seam in tests. The actor's
-    /// live handler additionally assembles multiple stable result segments.
-    nonisolated static func parseNova(_ data: Data) -> Event? {
-        guard
-            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-            let type = json["type"] as? String
-        else { return nil }
-
-        switch type {
-        case "Connected":
-            return .connected(json["source"] as? String == "relay" ? .relay : .provider)
-        case "Metadata":
-            return .connected(.provider)
-        case "SpeechStarted":
-            return .turnStarted
-        case "Results":
-            let text = novaTranscript(from: json)
-            guard !text.isEmpty else { return nil }
-            if json["speech_final"] as? Bool == true {
-                return .turnEnded(text: text, confidence: novaConfidence(from: json))
-            }
-            return .draft(text)
-        default:
-            return nil
-        }
-    }
-
     nonisolated private static func novaTranscript(from json: [String: Any]) -> String {
         guard
             let channel = json["channel"] as? [String: Any],

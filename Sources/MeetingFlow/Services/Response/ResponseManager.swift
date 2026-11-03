@@ -217,7 +217,7 @@ public final class ResponseManager: ObservableObject {
 
     private func handlePartialTranscription(_ text: String) {
         if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { speakerActivityRevision &+= 1 }
-        if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, isGenerating {
+        if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, isGenerating || isGeneratingIntent {
             invalidateAnswerForNewSpeech()
         }
         // The other person is talking again: a pause has not happened yet.
@@ -1867,7 +1867,7 @@ public final class ResponseManager: ObservableObject {
         let meteredRequest = SubscriptionService.shared.beginMeteredAIRequest()
 
         let responseId = UUID()
-        answerLifecycle.begin(responseId)
+        answerLifecycle.begin(responseId, evidence: lifecycleEvidence(for: lastTurn))
         let profile = ProfileManager.shared.activeProfile
         let policy = Self.responsePolicy(for: lastTurn, profile: profile)
         let task = FocusedTask(

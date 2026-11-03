@@ -11,6 +11,8 @@
     <Content Include="../../shared/test-fixtures/answer-stream-recovery.json" Link="answer-stream-recovery.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../shared/test-fixtures/answer-lifecycle.json" Link="answer-lifecycle.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../MeetingFlow.WinUI/Services/AI/AnswerLifecycle.cs" Link="AnswerLifecycle.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/AI/AnswerConnectivityRetry.cs" Link="AnswerConnectivityRetry.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/Infrastructure/ConnectivityNotices.cs" Link="ConnectivityNotices.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/MeetingEchoFrontEnd.cs" Link="MeetingEchoFrontEnd.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/AudioChunk.cs" Link="AudioChunk.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/AudioCaptureTiming.cs" Link="AudioCaptureTiming.cs" />

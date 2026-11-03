@@ -298,7 +298,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
     private bool _replyRequestPending;
     // When the last answer failed because the connection or our servers were
     // down; a reconnect inside ConnectivityNotices.AutoRetryWindow retries it.
-    private DateTimeOffset? _connectivityFailureAt;
+    private readonly AnswerConnectivityRetry<PrimaryGenerationRequest> _connectivityRetry = new();
     private int _generationSequence;
 
     private const string ProxyUrl = SupabaseService.ProxyUrl;
@@ -339,17 +339,19 @@ internal sealed partial class WindowsResponseManager : IDisposable
     private void RetryConnectivityFailureIfRecent()
     {
         PrimaryGenerationRequest? request;
+        ActiveGeneration generation;
         lock (_requestLock)
         {
-            if (!ConnectivityNotices.ShouldAutoRetry(_connectivityFailureAt, DateTimeOffset.UtcNow)) return;
-            _connectivityFailureAt = null;
             if (_activeGenerationCts is not null || _lastFailedRequest is null) return;
-            request = _lastFailedRequest;
+            if (!_networkMonitor.IsConnected || SubscriptionService.Shared.IsAccountUnreachable) return;
+            request = _connectivityRetry.TakeIfCurrent(_answerLifecycle, DateTimeOffset.UtcNow);
+            if (request is null) return;
+            // Check the failed owner and claim its replacement in one critical section.
+            generation = BeginPrimaryGeneration();
         }
-        if (!_networkMonitor.IsConnected || SubscriptionService.Shared.IsAccountUnreachable) return;
 
         AppLogger.AI.Info("Connection restored; retrying the answer that failed offline");
-        _ = GenerateResponseAsync(request.Question, request.Category, request.DetectedLanguage, request.Analysis);
+        _ = RunPrimaryGenerationAsync(generation, request);
     }
 
     /// <summary>A failure caused by the network or our servers, not by the request.</summary>
@@ -753,7 +755,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
         _lastDelivered = null;
         _heldTurnId = null;
         lock (_generationTurns) _generationTurns.Clear();
-        _connectivityFailureAt = null;
+        lock (_requestLock) _connectivityRetry.Clear();
     }
 
     public void Clear()
@@ -779,7 +781,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
         _lastDelivered = null;
         _heldTurnId = null;
         lock (_generationTurns) _generationTurns.Clear();
-        _connectivityFailureAt = null;
+        lock (_requestLock) _connectivityRetry.Clear();
     }
 
     private CancellationTokenSource? _pauseAnswerCts;
@@ -874,12 +876,13 @@ internal sealed partial class WindowsResponseManager : IDisposable
         }
     }
 
-    private async Task GenerateResponseAsync(string question, string category, string detectedLanguage, TurnAnalysis analysis, Guid? turnId = null)
+    private Task GenerateResponseAsync(string question, string category, string detectedLanguage, TurnAnalysis analysis, Guid? turnId = null) =>
+        RunPrimaryGenerationAsync(BeginPrimaryGeneration(), new(question, category, detectedLanguage, analysis), turnId);
+
+    private async Task RunPrimaryGenerationAsync(ActiveGeneration generation, PrimaryGenerationRequest request, Guid? turnId = null)
     {
-        var generation = BeginPrimaryGeneration();
-        CaptureAnswerEvidence(generation.ResponseId, question, turnId);
-        if (turnId is { } answering) lock (_generationTurns) _generationTurns[generation.ResponseId] = (answering, question);
-        var request = new PrimaryGenerationRequest(question, category, detectedLanguage, analysis);
+        CaptureAnswerEvidence(generation.ResponseId, request.Question, turnId);
+        if (turnId is { } answering) lock (_generationTurns) _generationTurns[generation.ResponseId] = (answering, request.Question);
         EventBus.Shared.PublishResponseStarted(generation.ResponseId);
 
         try
@@ -890,9 +893,9 @@ internal sealed partial class WindowsResponseManager : IDisposable
                 if (_answerLifecycle.IsCurrent(generation.ResponseId))
                 {
                     _lastFailedRequest = null;
-                    _connectivityFailureAt = null;
+                    _connectivityRetry.Clear();
                     _lastAnsweredTurnId = ConversationContextManager.Shared.History
-                        .LastOrDefault(t => t.Speaker == "interviewer" && t.Text == question)?.Id;
+                        .LastOrDefault(t => t.Speaker == "interviewer" && t.Text == request.Question)?.Id;
                     if (_lastAnsweredTurnId is { } answered) _answeredTurnIds.Add(answered);
                 }
             }
@@ -922,7 +925,8 @@ internal sealed partial class WindowsResponseManager : IDisposable
             {
                 _lastFailedRequest = request;
                 _lastAnsweredTurnId = null;
-                _connectivityFailureAt = IsConnectivityFailure(ex) ? DateTimeOffset.UtcNow : null;
+                _connectivityRetry.Record(generation.ResponseId, request,
+                    IsConnectivityFailure(ex) ? DateTimeOffset.UtcNow : null);
             }
         }
         AppLogger.AI.Error($"Response generation failed: {ex.Message}", ex);
@@ -978,34 +982,24 @@ internal sealed partial class WindowsResponseManager : IDisposable
         PrimaryGenerationRequest request)
     {
         var setup = await PreparePrimaryGenerationSetupAsync(generation, request);
-        LiveGenerationPlan? liveGeneration = null;
-
-        try
+        if (await TryPublishCachedResponseAsync(setup.Context))
         {
-            if (await TryPublishCachedResponseAsync(setup.Context))
-            {
-                return;
-            }
-
-            generation.Token.ThrowIfCancellationRequested();
-
-            await ConversationContextManager.Shared.AwaitReferenceVectorAsync(ReferenceTurn(setup.Context.Question));
-            liveGeneration = BuildLiveGenerationPlan(setup.Context);
-            setup = setup with { Context = setup.Context with { CacheScope = CacheScopeForEvidence(setup.Context) } };
-            if (await TryPublishSpeculativeResponseAsync(setup.Context, liveGeneration.Policy))
-            {
-                return;
-            }
-
-            EnsureLiveGenerationAvailable(setup.CanUseBillableAi);
-
-            await GenerateAndPublishLiveResponseAsync(setup.Context, liveGeneration, generation.Token);
+            return;
         }
-        catch (HttpRequestException ex) when (IsTransientNetworkError(ex))
+
+        generation.Token.ThrowIfCancellationRequested();
+
+        await ConversationContextManager.Shared.AwaitReferenceVectorAsync(ReferenceTurn(setup.Context.Question));
+        var liveGeneration = BuildLiveGenerationPlan(setup.Context);
+        setup = setup with { Context = setup.Context with { CacheScope = CacheScopeForEvidence(setup.Context) } };
+        if (await TryPublishSpeculativeResponseAsync(setup.Context, liveGeneration.Policy))
         {
-            if (_answerLifecycle.IsCurrent(generation.ResponseId)) EnqueuePrimaryRetryIfPossible(liveGeneration, ex);
-            throw;
+            return;
         }
+
+        EnsureLiveGenerationAvailable(setup.CanUseBillableAi);
+
+        await GenerateAndPublishLiveResponseAsync(setup.Context, liveGeneration, generation.Token);
     }
 
     private async Task<PrimaryGenerationSetup> PreparePrimaryGenerationSetupAsync(
@@ -1041,26 +1035,6 @@ internal sealed partial class WindowsResponseManager : IDisposable
                 shouldAwaitFollowUps,
                 stopwatch),
             canUseBillableAi);
-    }
-
-    private void EnqueuePrimaryRetryIfPossible(LiveGenerationPlan? liveGeneration, HttpRequestException ex)
-    {
-        if (liveGeneration is not null)
-        {
-            DeadLetterQueue.Shared.Enqueue(
-                $"AI-retry-{liveGeneration.SelectedModelRaw}",
-                () => GenerateViaProxyAsync(new ProxyRequestOptions(
-                    RequestTypeForModel(liveGeneration.SelectedModelRaw, streaming: false),
-                    liveGeneration.Prompt,
-                    liveGeneration.SystemPrompt,
-                    liveGeneration.SelectedModelRaw,
-                    liveGeneration.BaseTemperature,
-                    liveGeneration.MaxTokens,
-                    HttpCompletionOption.ResponseContentRead,
-                    CancellationToken.None)));
-        }
-
-        AppLogger.AI.Warning($"Transient network error, enqueued to dead letter queue: {ex.Message}");
     }
 
     private ActiveGeneration BeginPrimaryGeneration()
@@ -1179,23 +1153,6 @@ internal sealed partial class WindowsResponseManager : IDisposable
                 _rateLimiter.UpdateDetectedLimit(limit);
             }
         }
-    }
-
-    /// <summary>
-    /// Returns true for transient network errors that should be queued for retry.
-    /// Matches macOS behavior: DNS, timeout, connection refused, no network.
-    /// </summary>
-    private static bool IsTransientNetworkError(HttpRequestException ex)
-    {
-        // Server errors (5xx) are transient
-        if (ex.StatusCode.HasValue && (int)ex.StatusCode.Value >= 500)
-            return true;
-
-        // Connection-level failures (no status code) are transient
-        if (!ex.StatusCode.HasValue)
-            return true;
-
-        return false;
     }
 
     private static double ParseRetryAfterSeconds(HttpResponseMessage response)

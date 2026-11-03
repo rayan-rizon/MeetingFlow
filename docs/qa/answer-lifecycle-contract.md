@@ -20,6 +20,8 @@ context. It no longer reads the conversation singleton during refinement.
   replacement can belong to the same answer.
 - Changed interviewer evidence invalidates an answer. A candidate reply alone
   does not invalidate the shared conversation snapshot.
+- Focused rewrites capture the target question's evidence too. New interviewer
+  speech retires an in-flight rewrite; candidate speech and empty partials do not.
 - A stale answer cannot read a newer answer's cache context, publish preview text,
   start a quality retry, cache output or deliver a late result.
 - Refreshing evidence cannot revive an invalid answer or replenish its retry.
@@ -34,6 +36,13 @@ are distinct requests; ordinary recovery does not silently consume the quality
 budget. A complete unmarked stream can survive without another request. A long
 usable degenerate answer remains a partial; insufficient text earns a quality
 retry. These rules are not permission for an unbounded provider retry loop.
+
+Windows connectivity recovery records one failed answer's identity and evidence
+and consumes it at most once within the existing 30-second window. Reconnect
+claims its replacement under the request lock and uses the normal generation,
+delivery and cancellation path. Supersession, reset or changed evidence blocks
+automatic retry; manual Retry remains available for the last failed request.
+The former detached paid-request queue and its unused result are removed.
 
 Both desktops then use the existing shared Rust `plan_refinement`,
 `resolve_refinement_retry` and `refinement_verdict`: profile facts get first claim

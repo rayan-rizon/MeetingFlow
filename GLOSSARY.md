@@ -67,3 +67,8 @@ starts and output is released, and records settlement, refund or uncertainty
 bounded attribution wait, ending in one commit and retirement of its live draft
 (`TurnFinalization`). A reset retires old work before a new lane/session can use
 its text. Capture, recognition and echo evidence remain native adapters.
+
+**Relay session** — one desktop lane's admitted WebSocket lifetime through the
+metered relay: provider preconnect, ordered audio, readiness, transcript replay,
+renewal/drain and terminal cleanup (`RelaySession`). Provider protocol adapters
+translate frames; the metered lease owns durable credit accounting.

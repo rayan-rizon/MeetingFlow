@@ -28,6 +28,7 @@ final class ScriptedAnswerTransport: AnswerTransport, @unchecked Sendable {
     private let streamError: Error?
     private let generateError: Error?
     private let beforeStream: (@Sendable () async -> Void)?
+    private let beforeGenerate: (@Sendable () async -> Void)?
 
     /// Each `stream` call plays the next script (the last one repeats); likewise `generate`.
     /// A `streamError` makes every stream fail and a `generateError` every completion; an
@@ -38,7 +39,8 @@ final class ScriptedAnswerTransport: AnswerTransport, @unchecked Sendable {
         imageReply: String = "A diagram of two services behind a queue.",
         streamError: Error? = nil,
         generateError: Error? = nil,
-        beforeStream: (@Sendable () async -> Void)? = nil
+        beforeStream: (@Sendable () async -> Void)? = nil,
+        beforeGenerate: (@Sendable () async -> Void)? = nil
     ) {
         streamScripts = streams
         generateScripts = generated
@@ -46,6 +48,7 @@ final class ScriptedAnswerTransport: AnswerTransport, @unchecked Sendable {
         self.streamError = streamError
         self.generateError = generateError
         self.beforeStream = beforeStream
+        self.beforeGenerate = beforeGenerate
     }
 
     var requests: [Request] { lock.withLock { recorded } }
@@ -91,6 +94,7 @@ final class ScriptedAnswerTransport: AnswerTransport, @unchecked Sendable {
                 priority: priority, maxOutputTokens: maxOutputTokens))
             return generateScripts.count > 1 ? generateScripts.removeFirst() : (generateScripts.first ?? "")
         }
+        await beforeGenerate?()
         if let generateError { throw generateError }
         return AIGenerationResult(text: text, usage: nil, ttftMs: nil)
     }

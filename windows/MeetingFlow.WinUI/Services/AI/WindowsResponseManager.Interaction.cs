@@ -62,6 +62,7 @@ internal sealed partial class WindowsResponseManager
         var category = string.IsNullOrWhiteSpace(latestTurn.Category) ? "General" : latestTurn.Category;
         var generation = BeginPrimaryGeneration();
         var responseId = generation.ResponseId;
+        CaptureAnswerEvidence(responseId, latestTurn.Text, latestTurn.Id);
         var startedAt = DateTime.UtcNow;
         var completed = false;
 
