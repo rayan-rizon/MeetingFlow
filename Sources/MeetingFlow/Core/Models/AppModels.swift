@@ -103,7 +103,7 @@ public enum InteractionIntent: String, CaseIterable, Identifiable, Sendable {
         case .giveExample:    return "Add example"
         case .moreTechnical:  return "More technical"
         case .strongerResult: return "Stronger result"
-        case .clarify:        return "Clarify"
+        case .clarify:        return "Ask back"
         case .discovery: return "Ask a question"
         case .handleObjection: return "Handle objection"
         case .nextStep: return "Next step"
@@ -136,8 +136,10 @@ public enum InteractionIntent: String, CaseIterable, Identifiable, Sendable {
 
     public var systemInstructionOverride: String {
         var instruction = "LIVE CONTROL: Follow the user's selected task instead of answering the original question again. The task overrides the usual answer format, but never the supplied facts or constraints. Return only the requested result, without an introduction or meta commentary."
-        if self == .discovery || self == .clarify {
+        if self == .discovery {
             instruction += " Return exactly one concise question about a missing fact. Do not presume unmentioned features or technologies, or list unsupported choices. Do not add acknowledgements, an answer, a second question or alternative wording."
+        } else if self == .clarify {
+            instruction += " Return exactly one concise question about a missing fact, or exactly \"No question needed\" when nothing is missing. Do not presume unmentioned features or technologies, or list unsupported choices. Do not add acknowledgements, an answer, a second question or alternative wording."
         }
         return instruction + "\nSelected task: " + promptInstruction
     }
@@ -153,7 +155,7 @@ public enum InteractionIntent: String, CaseIterable, Identifiable, Sendable {
         case .strongerResult:
             return "Strengthen the outcome and business impact in the previous response. Lead with the result and use only supported evidence or metrics. Do not invent results, numbers, or experience."
         case .clarify:
-            return "Return one concise clarification question the user can ask before answering. Ask about a missing fact without assuming unmentioned features or technologies. Do not answer the original question and do not invent context, facts, or assumptions."
+            return "Return one short question the user can ask the speaker before answering, or say none is needed. Imagine answering the original question for this speaker right now, using only the original question, the recent conversation and the user's profile. Notice what you would have to guess: a fact the answer turns on, or something the question refers to that the recent conversation never established. If a wrong guess would make the answer miss, ask for that single most important fact in the speaker's own words, in the language of the previous response. If nothing important would have to be guessed, return exactly: No question needed. Do not answer the original question and do not invent context, facts, or assumptions."
         case .discovery:
             return "Suggest one useful discovery question to understand the other person's needs. Use the recent conversation; do not repeat an already answered question."
         case .handleObjection:
@@ -173,7 +175,7 @@ public enum InteractionIntent: String, CaseIterable, Identifiable, Sendable {
     public var outputTokenLimit: Int? {
         switch self {
         case .shorter: return 220
-        case .clarify: return 96
+        case .clarify: return 128
         case .giveExample, .moreTechnical, .strongerResult: return nil
         case .discovery, .handleObjection, .nextStep, .recap, .decision, .action: return 384
         }
@@ -181,10 +183,10 @@ public enum InteractionIntent: String, CaseIterable, Identifiable, Sendable {
 
     public static func available(for type: MeetingType) -> [InteractionIntent] {
         switch type {
-        case .interview: [.shorter, .giveExample, .moreTechnical, .strongerResult, .clarify]
-        case .clientCall: [.shorter, .discovery, .handleObjection, .nextStep, .clarify]
-        case .presentation: [.shorter, .giveExample, .clarify, .recap, .nextStep]
-        default: [.shorter, .recap, .decision, .action, .clarify]
+        case .interview: [.clarify, .shorter, .giveExample, .moreTechnical, .strongerResult]
+        case .clientCall: [.clarify, .shorter, .discovery, .handleObjection, .nextStep]
+        case .presentation: [.clarify, .shorter, .giveExample, .recap, .nextStep]
+        default: [.clarify, .shorter, .recap, .decision, .action]
         }
     }
 }

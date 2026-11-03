@@ -5,11 +5,11 @@ final class LiveAnswerControlTests: XCTestCase {
     func testLiveAnswerControlsExposeTheFiveFocusedActions() {
         XCTAssertEqual(
             InteractionIntent.available(for: .interview).map(\.rawValue),
-            ["shorter", "giveExample", "moreTechnical", "strongerResult", "clarify"]
+            ["clarify", "shorter", "giveExample", "moreTechnical", "strongerResult"]
         )
         XCTAssertEqual(
             InteractionIntent.available(for: .interview).map(\.label),
-            ["Shorter", "Add example", "More technical", "Stronger result", "Clarify"]
+            ["Ask back", "Shorter", "Add example", "More technical", "Stronger result"]
         )
     }
 
@@ -22,9 +22,17 @@ final class LiveAnswerControlTests: XCTestCase {
         }
     }
 
+    func testAskBackQuestionsTheSpeakerOrAdmitsNothingIsMissing() {
+        XCTAssertEqual(InteractionIntent.clarify.label, "Ask back")
+        let instruction = InteractionIntent.clarify.promptInstruction
+        XCTAssertTrue(instruction.contains("No question needed"))
+        XCTAssertTrue(instruction.contains("the speaker"))
+        XCTAssertTrue(InteractionIntent.clarify.systemInstructionOverride.contains("No question needed"))
+    }
+
     func testCompactControlsUseReducedOutputBudgets() {
         XCTAssertEqual(InteractionIntent.shorter.outputTokenLimit, 220)
-        XCTAssertEqual(InteractionIntent.clarify.outputTokenLimit, 96)
+        XCTAssertEqual(InteractionIntent.clarify.outputTokenLimit, 128)
         XCTAssertNil(InteractionIntent.moreTechnical.outputTokenLimit)
     }
 }

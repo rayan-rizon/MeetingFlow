@@ -90,6 +90,7 @@ struct DebugURLActions {
             "/seed-answers": debugSeedAnswers,
             "/answer-step": debugAnswerStep,
             "/note": debugNote,
+            "/refine": debugRefine,
             "/fix-question": debugFixQuestion,
             "/stealth": debugStealth,
             "/credits": debugCredits,
@@ -648,6 +649,15 @@ struct DebugURLActions {
         let by = URLComponents(url: url, resolvingAgainstBaseURL: false)?
             .queryItems?.first(where: { $0.name == "by" })?.value.flatMap(Int.init) ?? -1
         NotificationCenter.default.post(name: .answerBrowseRequested, object: by)
+    }
+
+    private func debugRefine(_ request: DebugURLRequest) {
+        // Same as tapping a Refine answer chip: `?intent=clarify` is Ask back.
+        let raw = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "intent" })?.value ?? ""
+        guard let intent = InteractionIntent(rawValue: raw) else { return }
+        AppLogger.app.info("REFINE \(raw, privacy: .public)")
+        ResponseManager.shared.generateIntentResponse(intent: intent)
     }
 
     private func debugNote(_ request: DebugURLRequest) {

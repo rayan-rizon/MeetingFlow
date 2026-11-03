@@ -2042,11 +2042,13 @@ public final class ResponseManager: ObservableObject {
 
     private func perform(_ task: FocusedTask) async {
         let start = Date()
+        // The model the user picked for answers, so a refinement reads as the answer it reshapes.
+        let model = selectedPrimaryModel()
         do {
             let generated = try await transport.generate(
                 prompt: task.prompt,
                 systemInstruction: task.systemInstruction,
-                model: AppConfig.fallbackAIModel,
+                model: model,
                 temperature: min(task.temperature + 0.05, 1.0),
                 maxOutputTokens: min(task.policy.maxOutputTokens, task.outputTokenLimit ?? task.policy.maxOutputTokens)
             )
@@ -2066,7 +2068,7 @@ public final class ResponseManager: ObservableObject {
                 id: task.responseId,
                 text: generated.text,
                 questionText: task.turn.text,
-                model: AppConfig.fallbackAIModel,
+                model: model,
                 confidence: 0.80,
                 questionCategory: task.turn.questionCategory,
                 inputTokens: inputTokens,

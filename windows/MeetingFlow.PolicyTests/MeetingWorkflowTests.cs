@@ -50,9 +50,9 @@ public class MeetingWorkflowTests
     [Fact]
     public void ModeActionsMatchMacWithoutNeedingANativeDll()
     {
-        Assert.Equal(new[] { "shorter", "discovery", "handleObjection", "nextStep", "clarify" }, MeetingModePolicy.Actions("Client / Support Call").Select(a => a.Key));
-        Assert.Equal(new[] { "shorter", "recap", "decision", "action", "clarify" }, MeetingModePolicy.Actions("Business Meeting").Select(a => a.Key));
-        Assert.Equal(new[] { "shorter", "giveExample", "moreTechnical", "strongerResult", "clarify" }, MeetingModePolicy.Actions("Interview").Select(a => a.Key));
+        Assert.Equal(new[] { "clarify", "shorter", "discovery", "handleObjection", "nextStep" }, MeetingModePolicy.Actions("Client / Support Call").Select(a => a.Key));
+        Assert.Equal(new[] { "clarify", "shorter", "recap", "decision", "action" }, MeetingModePolicy.Actions("Business Meeting").Select(a => a.Key));
+        Assert.Equal(new[] { "clarify", "shorter", "giveExample", "moreTechnical", "strongerResult" }, MeetingModePolicy.Actions("Interview").Select(a => a.Key));
     }
 
     [Fact]

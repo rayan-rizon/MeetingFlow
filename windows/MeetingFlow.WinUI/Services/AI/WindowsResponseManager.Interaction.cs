@@ -74,8 +74,10 @@ internal sealed partial class WindowsResponseManager
             systemPrompt += note is not null
                 ? "\n\nLIVE CONTROL: The user typed a private note about the answer on screen. Follow it instead of answering the original question from scratch. Never break the supplied facts or constraints. Return only the answer the user will say, without an introduction or meta commentary."
                 : "\n\nLIVE CONTROL: Follow the user's selected task instead of answering the original question again. The task overrides the usual answer format, but never the supplied facts or constraints. Return only the requested result, without an introduction or meta commentary.";
-            if (intent.Trim().ToLowerInvariant() is "discovery" or "clarify")
+            if (intent.Trim().ToLowerInvariant() is "discovery")
                 systemPrompt += " Return exactly one concise question about a missing fact. Do not presume unmentioned features or technologies, or list unsupported choices. Do not add acknowledgements, an answer, a second question or alternative wording.";
+            else if (intent.Trim().ToLowerInvariant() is "clarify")
+                systemPrompt += " Return exactly one concise question about a missing fact, or exactly \"No question needed\" when nothing is missing. Do not presume unmentioned features or technologies, or list unsupported choices. Do not add acknowledgements, an answer, a second question or alternative wording.";
             systemPrompt += "\nSelected task: " + instruction;
             var prompt = $"""
                 CURRENT RESPONSE MODE:
@@ -94,11 +96,13 @@ internal sealed partial class WindowsResponseManager
                 Do not invent facts, names, amounts, deadlines or commitments.
                 """;
 
+            // The model the user picked for answers, so a refinement reads as the answer it reshapes.
+            var model = SubscriptionService.Shared.EffectiveModel(_preferences.SelectedModel);
             var result = await GenerateViaProxyAsync(new ProxyRequestOptions(
-                RequestTypeForModel(AppConfig.PrimaryGeminiModel, streaming: false),
+                RequestTypeForModel(model, streaming: false),
                 prompt,
                 systemPrompt,
-                AppConfig.PrimaryGeminiModel,
+                model,
                 Math.Min(GetTemperatureForTurn(profile.MeetingType, UtteranceIntent.Question) + 0.05, 1.0),
                 outputTokenLimit,
                 System.Net.Http.HttpCompletionOption.ResponseContentRead,
@@ -121,7 +125,7 @@ internal sealed partial class WindowsResponseManager
                 outputTokens,
                 alternativeTexts: [],
                 followUpSuggestions: [],
-                billingModel: AppConfig.PrimaryGeminiModel, isRefinement: true);
+                billingModel: model, isRefinement: true);
             completed = true;
         }
         catch (OperationCanceledException) when (generation.Token.IsCancellationRequested)
@@ -262,8 +266,8 @@ internal sealed partial class WindowsResponseManager
                 "Strengthen the outcome and business impact in the previous response. Lead with the result and use only supported evidence or metrics. Do not invent results, numbers, or experience.",
                 AppConfig.MaxOutputTokens),
             "clarify" => (
-                "Return one concise clarification question the user can ask before answering. Ask about a missing fact without assuming unmentioned features or technologies. Do not answer the original question and do not invent context, facts, or assumptions.",
-                96),
+                "Return one short question the user can ask the speaker before answering, or say none is needed. Imagine answering the original question for this speaker right now, using only the original question, the recent conversation and the user's profile. Notice what you would have to guess: a fact the answer turns on, or something the question refers to that the recent conversation never established. If a wrong guess would make the answer miss, ask for that single most important fact in the speaker's own words, in the language of the previous response. If nothing important would have to be guessed, return exactly: No question needed. Do not answer the original question and do not invent context, facts, or assumptions.",
+                128),
             "discovery" => ("Suggest one useful discovery question to understand the other person's needs. Use the recent conversation; do not repeat an already answered question.", 384),
             "handleobjection" => ("Acknowledge the most recent concern and suggest a concise response using only supplied facts. Never offer an unapproved discount, deadline, scope or guarantee. Ask a clarification if needed.", 384),
             "nextstep" => ("Suggest one next step based on the recent conversation. Label it as a suggestion, never as an agreed commitment. Do not invent an owner or deadline.", 384),

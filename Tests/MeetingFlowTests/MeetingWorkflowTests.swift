@@ -80,8 +80,8 @@ final class MeetingWorkflowTests: XCTestCase {
     }
 
     func testModesOfferDifferentGroundedLiveActions() {
-        XCTAssertEqual(InteractionIntent.available(for: .clientCall), [.shorter, .discovery, .handleObjection, .nextStep, .clarify])
-        XCTAssertEqual(InteractionIntent.available(for: .meeting), [.shorter, .recap, .decision, .action, .clarify])
+        XCTAssertEqual(InteractionIntent.available(for: .clientCall), [.clarify, .shorter, .discovery, .handleObjection, .nextStep])
+        XCTAssertEqual(InteractionIntent.available(for: .meeting), [.clarify, .shorter, .recap, .decision, .action])
         XCTAssertEqual(InteractionIntent.available(for: .interview).count, 5)
         XCTAssertTrue(InteractionIntent.decision.promptInstruction.contains("No decision captured"))
         XCTAssertTrue(ResponseManager.isUsableFocusedResponse("No decision captured."))
