@@ -77,6 +77,11 @@ extension STTService {
 
         pipeline(for: source).chunkCount += 1
         handleVADDecision(decision, source: source)
+        // Smart Saver's local mic has no socket, but its speech is still part
+        // of the conversation. Record activity without opening/uploading a lane.
+        if source == .microphone, decision.isSpeech, !lanes.required.contains(.microphone) {
+            _ = lanes.hearSpeech(on: source, at: Date())
+        }
         if source == .microphone {
             let level = Self.level(of: chunk.samples, precomputed: precomputedRMS)
             publishMicLevel(level)

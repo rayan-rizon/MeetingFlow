@@ -215,6 +215,17 @@ internal sealed class FluxLaneTracker
         }
     }
 
+    /// <summary>Local Smart Saver speech updates context, without opening a mic socket.</summary>
+    internal void NoteLocalMicrophoneSpeech()
+    {
+        lock (_gate)
+        {
+            if (_shutdownInProgress || !_required.Contains(SpeakerLabel.Interviewer)) return;
+            if (_required.Contains(SpeakerLabel.Candidate)) return;
+            _lastSpeechAt[SpeakerLabel.Candidate] = _clock();
+        }
+    }
+
     /// <summary>
     /// The lane's reopen attempt has finished, successfully or not. A lane that
     /// reopened counts as idle only from now: a resume the relay took 15s+ to admit
@@ -291,7 +302,6 @@ internal sealed class FluxLaneTracker
     {
         var lastSpeech = _lastSpeechAt.GetValueOrDefault(lane, now);
         if (!preserveSpeakerContext || lane != SpeakerLabel.Interviewer) return lastSpeech;
-        if (!_required.Contains(SpeakerLabel.Candidate)) return lastSpeech;
         var candidateSpeech = _lastSpeechAt.GetValueOrDefault(SpeakerLabel.Candidate, lastSpeech);
         return candidateSpeech > lastSpeech ? candidateSpeech : lastSpeech;
     }

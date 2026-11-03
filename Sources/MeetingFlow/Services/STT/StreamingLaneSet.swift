@@ -62,6 +62,7 @@ struct StreamingLaneSet {
         suspended.removeAll()
         resuming.removeAll()
         suspendStartedAt.removeAll()
+        lastSpeechAt.removeAll()
         for source in sources {
             lastSpeechAt[source] = now
             openedAt[source] = now
@@ -121,7 +122,7 @@ struct StreamingLaneSet {
     /// the sentence that woke it, and the provider has not answered yet.
     func isIdle(_ source: AudioSource, at now: Date, preservingConversationContext: Bool = false) -> Bool {
         var lastSpeech = lastSpeechAt[source] ?? now
-        if preservingConversationContext, source == .systemAudio, required.contains(.microphone) {
+        if preservingConversationContext, source == .systemAudio {
             lastSpeech = max(lastSpeech, lastSpeechAt[.microphone] ?? .distantPast)
         }
         return Self.isIdle(now: now, lastSpeechAt: lastSpeech, liveSince: openedAt[source])

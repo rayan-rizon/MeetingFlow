@@ -21,6 +21,7 @@ internal sealed partial class WindowsSpeechPipeline
         chunk = _acousticEcho.Capture(chunk);
         _lastMicLevel = chunk.RMSEnergy;
         var vad = _micVad.Process(chunk.Samples);
+        if (vad.IsSpeech) _fluxLanes.NoteLocalMicrophoneSpeech();
         EventBus.Shared.PublishSpeechDetection(new SpeechDetectionEvent(vad.IsSpeech, SpeakerLabel.Candidate, vad.Energy));
         NoteSpeechBurst(SpeakerLabel.Candidate, vad.IsSpeech);
         NoteMicSpeakerOverlap(vad.IsSpeech);

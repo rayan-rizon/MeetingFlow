@@ -8,6 +8,22 @@ public sealed class FluxLaneTrackerTests
 {
     private static readonly TimeSpan Idle = TimeSpan.FromSeconds(15);
 
+    [Fact]
+    public void SmartSaver_LocalMicrophoneKeepsSpeakerContextWithoutOpeningAMicLane()
+    {
+        var (tracker, clock) = Create();
+        tracker.Begin([SpeakerLabel.Interviewer]);
+        tracker.MarkConnected(SpeakerLabel.Interviewer);
+        clock.Advance(24);
+        tracker.NoteLocalMicrophoneSpeech();
+        clock.Advance(7);
+        Assert.Empty(tracker.IdleCandidates(Idle, preserveSpeakerContext: true));
+        Assert.False(tracker.IsLive(SpeakerLabel.Candidate));
+        Assert.Contains(SpeakerLabel.Interviewer, tracker.IdleCandidates(Idle));
+        clock.Advance(9);
+        Assert.True(tracker.TrySuspend(SpeakerLabel.Interviewer, Idle, preserveSpeakerContext: true));
+    }
+
     private sealed class Clock
     {
         public DateTime Now { get; private set; } = new(2026, 10, 14, 12, 0, 0, DateTimeKind.Utc);

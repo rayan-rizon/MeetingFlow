@@ -7,6 +7,14 @@ final class StreamingLaneSetTests: XCTestCase {
     private let t0 = Date(timeIntervalSinceReferenceDate: 1_000)
     private let both: Set<AudioSource> = [.microphone, .systemAudio]
 
+    func testNewSpeakerOnlySessionDoesNotInheritThePreviousLocalMicActivity() {
+        var lanes = StreamingLaneSet()
+        lanes.begin([.systemAudio], at: t0)
+        _ = lanes.hearSpeech(on: .microphone, at: t0.addingTimeInterval(100))
+        lanes.begin([.systemAudio], at: t0.addingTimeInterval(10))
+        XCTAssertTrue(lanes.isIdle(.systemAudio, at: t0.addingTimeInterval(30), preservingConversationContext: true))
+    }
+
     private func liveSet() -> StreamingLaneSet {
         var lanes = StreamingLaneSet()
         lanes.begin(both, at: t0)
