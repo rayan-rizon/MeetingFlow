@@ -262,12 +262,11 @@ jobs:
       - name: Test shared Windows logic
         if: ${{ !cancelled() }}
         timeout-minutes: 15
-        # Installing the runtime alone did not stop discovery hanging, so the
-        # test build also leaves out the WinUI bootstrap module initializer:
-        # these are logic tests and never start the XAML runtime.
+        # Tests reference WinUI statics as well as portable logic. Bootstrap the
+        # installed Windows App SDK into the test host's package graph.
         run: >-
           dotnet test windows/MeetingFlow.Tests/MeetingFlow.Tests.csproj --configuration Release
-          -p:WindowsAppSdkBootstrapInitialize=false
+          --runtime win-x64
           --logger "console;verbosity=normal"
           --blame-hang-timeout 3m --blame-hang-dump-type none
           --diag "${{ runner.temp }}/vstest-diag/log.txt"

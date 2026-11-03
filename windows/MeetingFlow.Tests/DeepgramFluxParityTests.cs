@@ -266,7 +266,11 @@ public sealed class DeepgramFluxParityTests
             policy.Core,
             category);
 
-        Assert.InRange(live, 96u, (uint)policy.MaxOutputTokens);
+        // Standard design answers reserve 320 text tokens and 200 diagram
+        // tokens, matching the shared Rust and macOS streaming contract.
+        Assert.Equal(520u, live);
+        Assert.Equal(320u, uniffi.meeting_flow_core.MeetingFlowCoreMethods.LiveTokenBudget(
+            model, policy.Core, CoreMappings.ParseQuestionCategory("Technical")));
         // macOS ResponseQualityRetryCoordinator uses the shared live budget;
         // shortening a repair request can reproduce the original truncation.
         Assert.Equal(live, retry);
