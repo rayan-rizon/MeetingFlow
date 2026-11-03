@@ -563,12 +563,21 @@ public final class ResponseManager: ObservableObject {
         let typed = question.trimmingCharacters(in: .whitespacesAndNewlines)
         let wording = ResponsePrompts.imageQuestion(typed: typed, imageCount: imageCount)
         let responseId = UUID()
+        // With nothing typed the question is ours (English), so there is no language to follow.
+        let language = typed.isEmpty ? nil : Self.typedLanguage(of: wording.asked, fallback: WhisperModelResolver.currentLanguageCode())
         let turn = ConversationTurn(speaker: .interviewer, text: wording.asked, confidence: 1,
+                                    detectedLanguage: language ?? "en",
                                     utteranceIntent: .question, transcriptSource: .microphone)
         beginImageQuestion(turn: turn, shownQuestion: wording.shown, responseId: responseId)
 
         let systemInstruction = context.buildSystemInstruction() + "\n\n" + ResponsePrompts.screenshotInstruction
-        let prompt = ResponsePrompts.imageQuestionPrompt(asked: wording.asked, imageCount: imageCount, recent: ResponsePrompts.recentConversation(context.history, turns: 8, characters: 600))
+        let languageLine = language.flatMap {
+            ConversationContextManager.languageDirective(
+                turnLanguage: $0,
+                outputLanguage: ProfileManager.shared.activeProfile.interviewLanguage,
+                followsQuestion: WhisperModelResolver.currentLanguageCode() == WhisperModelResolver.automaticLanguageCode)
+        }
+        let prompt = ResponsePrompts.imageQuestionPrompt(asked: wording.asked, imageCount: imageCount, recent: ResponsePrompts.recentConversation(context.history, turns: 8, characters: 600), language: languageLine)
         let meteredRequest = SubscriptionService.shared.beginMeteredAIRequest()
         generationTask = Task { [weak self] in
             defer { SubscriptionService.shared.finishMeteredAIRequest(meteredRequest) }
@@ -1946,8 +1955,12 @@ public final class ResponseManager: ObservableObject {
         let clean = String(note.trimmingCharacters(in: .whitespacesAndNewlines).prefix(600))
         guard !clean.isEmpty, canSendNote else { return }
         if noteSteersCurrentAnswer {
+            let noteLanguage = Self.steeringNoteLanguage(
+                note: clean,
+                answerLanguage: latestInterviewerTurn?.detectedLanguage ?? "en",
+                followsQuestion: WhisperModelResolver.currentLanguageCode() == WhisperModelResolver.automaticLanguageCode)
             runFocusedTask(
-                instruction: Self.steeringInstruction(for: clean),
+                instruction: Self.steeringInstruction(for: clean, noteLanguage: noteLanguage),
                 systemOverride: "LIVE CONTROL: The user typed a private note about the answer on screen. Follow it instead of answering the original question from scratch. Never break the supplied facts or constraints. Return only the answer the user will say, without an introduction or meta commentary.",
                 outputTokenLimit: nil,
                 allowsBriefAnswer: true,
@@ -1956,8 +1969,10 @@ public final class ResponseManager: ObservableObject {
         } else {
             guard SubscriptionService.shared.canPerformAction("explicitReply") else { return }
             SubscriptionService.shared.recordAction("explicitReply")
-            let typed = ConversationTurn(speaker: .interviewer, text: clean, confidence: 1,
-                                         utteranceIntent: .question, transcriptSource: .microphone)
+            let typed = ConversationTurn(
+                speaker: .interviewer, text: clean, confidence: 1,
+                detectedLanguage: Self.typedLanguage(of: clean, fallback: WhisperModelResolver.currentLanguageCode()),
+                utteranceIntent: .question, transcriptSource: .microphone)
             Task { await generateResponse(for: typed, explicitlyRequested: true) }
         }
     }

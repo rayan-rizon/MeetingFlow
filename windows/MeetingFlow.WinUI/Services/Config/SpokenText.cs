@@ -90,6 +90,45 @@ public static class SpokenText
     public static string DetectLanguage(string? text, string fallback) =>
         uniffi.meeting_flow_core.MeetingFlowCoreMethods.DetectSpokenLanguage(text ?? string.Empty, fallback);
 
+    // ── Typed questions ───────────────────────────────────────────────────
+
+    /// <summary>Whether answers follow the question's language (Auto-detect) rather than the Answer Language.</summary>
+    public static bool FollowsQuestion(string meetingLanguageCode) =>
+        string.Equals(meetingLanguageCode, "auto", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The language a typed question is written in, read the way live speech is, so the
+    /// answer follows it exactly as it would if the question had been spoken. A typed turn
+    /// used to be stamped with the Answer Language whatever it said, so an English question
+    /// in a Bangla profile was answered in Bangla under Auto-detect. A specific Meeting Audio
+    /// Language keeps the Answer Language (macOS parity: <c>typedLanguage</c>). Text too short
+    /// to tell keeps the meeting language.
+    /// </summary>
+    public static string TypedLanguage(string? text, string meetingLanguageCode, string outputLanguage) =>
+        FollowsQuestion(meetingLanguageCode) ? DetectLanguage(text, "en") : outputLanguage;
+
+    /// <summary>
+    /// The LANGUAGE line for a typed question about a screenshot, or null when the question is
+    /// already in the Answer Language or nothing was typed (the default question is ours).
+    /// </summary>
+    public static string? TypedQuestionLanguageLine(string? typed, string meetingLanguageCode, string outputLanguage)
+    {
+        if (string.IsNullOrWhiteSpace(typed)) return null;
+        string language = DetectLanguage(typed, FollowsQuestion(meetingLanguageCode) ? "en" : meetingLanguageCode);
+        return LanguageDirective(language, outputLanguage, FollowsQuestion(meetingLanguageCode));
+    }
+
+    /// <summary>
+    /// The language name to answer a typed note in, when it is written in a different language than
+    /// the answer on screen and answers follow the question (Auto-detect); otherwise null.
+    /// </summary>
+    public static string? SteeringNoteLanguage(string? note, string answerLanguage, string meetingLanguageCode)
+    {
+        if (!FollowsQuestion(meetingLanguageCode)) return null;
+        string language = DetectLanguage(note, answerLanguage);
+        return string.Equals(language, answerLanguage, StringComparison.OrdinalIgnoreCase) ? null : LanguageName(language);
+    }
+
     // ── Answer language ───────────────────────────────────────────────────
 
     /// <summary>The system-prompt language rule: the Output Language is the default.</summary>

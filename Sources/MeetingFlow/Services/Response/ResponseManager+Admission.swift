@@ -43,11 +43,31 @@ extension ResponseManager {
         return false
     }
 
-    nonisolated static func steeringInstruction(for note: String) -> String {
-        """
+    /// `noteLanguage` is set only when the note is written in a different language than
+    /// the answer on screen and answers follow the question's language (Auto-detect).
+    nonisolated static func steeringInstruction(for note: String, noteLanguage: String? = nil) -> String {
+        let language = noteLanguage.map { "\nThe note is written in \($0). If it is a new question, answer it in \($0)." } ?? ""
+        return """
         The user typed this note (their own words, not something said in the meeting): "\(note)"
-        Rewrite your previous response so it follows the note, keeping it natural to say aloud. If the note is a new question rather than an instruction, answer that question instead. Use only facts from the profile, the meeting context, the previous response or the note itself.
+        Rewrite your previous response so it follows the note, keeping it natural to say aloud. If the note is a new question rather than an instruction, answer that question instead. Use only facts from the profile, the meeting context, the previous response or the note itself.\(language)
         """
+    }
+
+    /// The language a typed question is written in, found the way live speech is, so the
+    /// answer follows it exactly as it would if the question had been spoken. Text too
+    /// short to tell keeps `fallback`: a typed turn used to be stamped English whatever
+    /// it said, which sent a Bangla question to the model as an English one.
+    nonisolated static func typedLanguage(of text: String, fallback: String) -> String {
+        SpokenLanguageDetector.detect(text, fallback: fallback)
+    }
+
+    /// The display name of the language to answer a typed note in, or nil when the answer
+    /// on screen is already in it, the Answer Language is fixed, or the language is unknown.
+    nonisolated static func steeringNoteLanguage(note: String, answerLanguage: String, followsQuestion: Bool) -> String? {
+        guard followsQuestion else { return nil }
+        let language = typedLanguage(of: note, fallback: answerLanguage)
+        guard language != answerLanguage else { return nil }
+        return SupportedLanguage.all.first { $0.code == language }?.displayName
     }
 
     public nonisolated static func shouldAutoGenerateAlternatives(for category: QuestionCategory) -> Bool {
