@@ -2,6 +2,7 @@ import { withSentryConfig } from "@sentry/nextjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
+import { contentSecurityPolicy } from "./csp.mjs";
 
 if (process.env.NODE_ENV === "development") {
   await initOpenNextCloudflareForDev();
@@ -77,6 +78,14 @@ const nextConfig = {
         source: "/(.*)",
         headers: [
           ...indexingHeaders,
+          {
+            key: "Content-Security-Policy",
+            value: contentSecurityPolicy({
+              supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+              sentryDsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+              development: process.env.NODE_ENV === "development",
+            }),
+          },
           { key: "X-Frame-Options", value: "DENY" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },

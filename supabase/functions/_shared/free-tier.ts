@@ -37,6 +37,12 @@ const MESSAGES: Record<string, { status: number; error: string }> = {
     status: 403,
     error: "Free credits need a verified email address.",
   },
+  // Not a Free-tier rule: the stream lease refuses a suspended account of any
+  // plan through the same refusal channel.
+  suspended: {
+    status: 403,
+    error: "This account is suspended. Contact support if you think this is a mistake.",
+  },
 };
 
 // deno-lint-ignore no-explicit-any
@@ -70,7 +76,7 @@ export function freeTierRefusalForReason(reason: string): FreeTierRefusal {
       code: "free_tier_refused",
       reason,
       plan_id: "free",
-      upgrade_required: reason !== "device_required",
+      upgrade_required: reason !== "device_required" && reason !== "suspended",
     },
   };
 }

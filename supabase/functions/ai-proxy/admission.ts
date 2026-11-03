@@ -45,6 +45,8 @@ export async function admitAIRequest(
     switch (data.reason) {
       case "credits": return json({ error: "Usage limit exceeded", code: "credits_exhausted", credits_used: p.credits_used,
         credits_limit: p.credit_limit, plan_id: p.plan_id, upgrade_required: true }, 429);
+      case "suspended": return json({ error: "This account is suspended. Contact support if you think this is a mistake.",
+        code: "account_suspended" }, 403);
       case "verification": return json({ error: "Confirm your email address to start using AI features.", verification_required: true }, 403);
       case "free": {
         const refusal = freeTierRefusalForReason(data.free_reason);

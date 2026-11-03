@@ -40,3 +40,9 @@ Deno.test("STT bypasses answer budgets; missing admission and profile failures f
   const result = await admission(null, "openrouter_stream", { code: "P0003", message: "profile limit" });
   assert.ok(result instanceof Response); assert.equal(result.status, 403);
 });
+Deno.test("a suspended account is refused with its own code, not as an upgrade prompt", async () => {
+  const result = await admission({ allowed: false, plan, reason: "suspended" });
+  assert.ok(result instanceof Response); assert.equal(result.status, 403);
+  const body = await result.json();
+  assert.equal(body.code, "account_suspended"); assert.equal(body.upgrade_required, undefined);
+});

@@ -39,6 +39,16 @@ final class ProxyErrorMappingTests: XCTestCase {
         XCTAssertFalse(error.userFacingMessage.lowercased().contains("sign out"))
     }
 
+    func testSuspendedAccountShowsTheServerMessageNotASessionProblem() {
+        let error = map(403, #"{"error":"This account is suspended. Contact support if you think this is a mistake.","code":"account_suspended"}"#)
+
+        XCTAssertEqual(
+            error.userFacingMessage,
+            "This account is suspended. Contact support if you think this is a mistake."
+        )
+        XCTAssertFalse(error.userFacingMessage.lowercased().contains("sign out"))
+    }
+
     func testPlanGatesAreReportedAsUpgradesNotSessionProblems() {
         let gates = [
             #"{"error":"Screen capture and multimodal analysis are available on Starter and above.","upgrade_required":true}"#,

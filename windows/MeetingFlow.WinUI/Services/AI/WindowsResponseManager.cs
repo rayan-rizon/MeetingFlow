@@ -2359,14 +2359,17 @@ Recent Conversation:
         {
             _ = SubscriptionService.Shared.RefreshAsync();
         }
-        throw new UserFacingException((refusal.VerificationRequired ? "Confirm your email address, then sign in again to use AI features."
+        throw new UserFacingException((refusal.Suspended ? refusal.Message ?? SuspendedMessage
+            : refusal.VerificationRequired ? "Confirm your email address, then sign in again to use AI features."
             : refusal.IsFreeTierRefusal ? "Choose a paid plan in Subscription to use this AI feature."
             : status == 426
                 ? "Update Meeting Flow to keep using AI features."
                 : "This feature isn't available on your plan."));
     }
 
-    internal readonly record struct ProxyRefusal(string? Message, bool VerificationRequired, bool IsFreeTierRefusal);
+    internal const string SuspendedMessage = "This account is suspended. Contact support if you think this is a mistake.";
+
+    internal readonly record struct ProxyRefusal(string? Message, bool VerificationRequired, bool IsFreeTierRefusal, bool Suspended = false);
 
     internal static ProxyRefusal ParseProxyRefusal(string body)
     {
@@ -2381,7 +2384,8 @@ Recent Conversation:
             var verification = root.TryGetProperty("verification_required", out var v) && v.ValueKind == JsonValueKind.True;
             var freeTier = root.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.String
                 && code.GetString() == "free_tier_refused";
-            return new ProxyRefusal(string.IsNullOrWhiteSpace(message) ? null : message, verification, freeTier);
+            var suspended = code.ValueKind == JsonValueKind.String && code.GetString() == "account_suspended";
+            return new ProxyRefusal(string.IsNullOrWhiteSpace(message) ? null : message, verification, freeTier, suspended);
         }
         catch (JsonException)
         {

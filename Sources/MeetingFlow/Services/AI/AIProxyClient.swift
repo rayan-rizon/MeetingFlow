@@ -1123,6 +1123,12 @@ public actor AIProxyClient {
             return .apiResponseMalformed
 
         case 403:
+            // A suspended account: shown as the server wrote it. Falling through to
+            // `invalidAPIKey` would tell the user to sign out and back in, which a
+            // suspension never lets them do.
+            if payload?.code == "account_suspended" {
+                return .planUpgradeRequired(message: message)
+            }
             if payload?.verificationRequired == true {
                 return .emailVerificationRequired(message: message)
             }
