@@ -64,6 +64,9 @@
 
   <ItemGroup>
     <Content Include="Assets\AppIcon.ico;Assets\AppLogoMark.svg;Assets\AppLogoMarkCream.png;Assets\AppTrayMark.png;Assets\ThirdParty\phosphor-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\Sources\MeetingFlow\Resources\ThirdParty\Microsoft-AEC-LICENSE.txt;..\..\Sources\MeetingFlow\Resources\ThirdParty\Neural-AEC-Dependencies-LICENSE.txt" CopyToOutputDirectory="PreserveNewest">
+      <Link>Assets\ThirdParty\%(Filename)%(Extension)</Link>
+    </Content>
     <Content Include="Libraries\meeting_flow_core.dll">
       <Link>meeting_flow_core.dll</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

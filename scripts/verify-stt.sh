@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Deterministic STT gates. Physical-device/provider approval remains separate.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+report_dir="$PWD/out/stt-validation/$(date -u +%Y%m%dT%H%M%SZ)"
+mkdir -p "$report_dir"
+run_check() {
+    local name="$1"
+    shift
+    "$@" 2>&1 | tee "$report_dir/$name.log"
+}
+
+run_check rust cargo test --locked --manifest-path shared/Cargo.toml
+if [[ "$(uname -s)" == Darwin ]]; then
+    # OS Keychain prompts are interactive; this is an unattended STT gate.
+    run_check swift swift test --skip KeychainServiceTests
+    native_name=libmeeting_flow_core.dylib
+else
+    native_name=libmeeting_flow_core.so
+fi
+run_check native-core cargo build --release --locked --manifest-path shared/Cargo.toml -p meeting-flow-core
+# NativeCoreSetup installs this resolver before parallel tests touch FFI.
+export MEETING_FLOW_CORE_LIBRARY="$PWD/shared/target/release/$native_name"
+run_check windows-policy dotnet test windows/MeetingFlow.PolicyTests/MeetingFlow.PolicyTests.csproj --configuration Release
+run_check windows-recovery dotnet test windows/MeetingFlow.RecoveryTests/MeetingFlow.RecoveryTests.csproj --configuration Release
+run_check whitespace git diff --check
+run_check staged-whitespace git diff --cached --check
+printf 'STT automated gates passed. Evidence: %s\n' "$report_dir"

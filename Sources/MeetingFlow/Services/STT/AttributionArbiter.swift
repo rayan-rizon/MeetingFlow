@@ -416,6 +416,12 @@ struct AttributionArbiter {
     /// talking. Only overlapping speech can have bled into the mic.
     func speakerBurstOverlapsMicSpeech(at now: Date) -> Bool {
         guard let speakerBurstStartedAt else { return false }
+        // A burst keeps its onset after it ends. Compare its end too, or a
+        // later reply waits for a speaker turn that has already finished.
+        if let micBurstStartedAt, let lastSpeakerSpeechAt,
+           lastSpeakerSpeechAt < micBurstStartedAt.addingTimeInterval(-AppConfig.audioChunkDuration) {
+            return false
+        }
         return speakerBurstStartedAt <= (lastMicSpeechAt ?? now)
     }
 

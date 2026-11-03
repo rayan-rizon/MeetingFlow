@@ -2,7 +2,7 @@
 name = "meeting-flow-core"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+rust-version = "1.88"
 
 [lib]
 crate-type = ["cdylib", "staticlib", "lib"]
@@ -18,6 +18,10 @@ name = "qa-prompt"
 path = "src/bin/qa-prompt.rs"
 
 [dependencies]
+aec3 = "=0.4.0"
+tract-onnx = "=0.22.5"
+rustfft = "=6.4.1"
+
 # UniFFI — cross-language FFI bindings generator
 uniffi = { version = "0.28", features = ["cli"] }
 

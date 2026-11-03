@@ -14,3 +14,7 @@ Rules:
 ## CodeScene MCP
 
 With the CodeScene MCP server connected, after changing code, run `code_health_review` on the changed files. If Code Health drops, fix the issues, run the review again, and use `code_health_score` to confirm the result. Before finishing, run `pre_commit_code_health_safeguard` and only stop when it passes.
+
+## STT regression gate
+
+Before changing audio capture/resampling, STT routing, VAD, attribution, turn commit, transcript UI, or native bindings, read `docs/qa/stt-regression-contract.md`. Preserve its source, continuity, finalization and echo contracts; run `bash scripts/verify-stt.sh` after changes. Report portable tests, provider replays and native device verification separately, including skipped or inconclusive cases.

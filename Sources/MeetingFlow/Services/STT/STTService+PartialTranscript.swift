@@ -69,10 +69,18 @@ extension STTService {
     private func shouldSuppressMicrophonePartialTranscript(_ text: String) -> Bool {
         guard !text.isEmpty else { return false }
         let unresolved = isCandidateAttributionPending || speakerHasLiveAttributionPriority()
-        return (unresolved && !microphoneWordsAreDistinct(Self.settledWords(of: text)))
-            || micPartialOverlapsSpeakerText(text)
-            || micPartialAwaitsSpeakerText(text)
-            || micStreamedLineIsEchoOnly
+        let alreadyVisible = !partialTranscript.isEmpty &&
+            ComparisonTokens.tokens(text) == ComparisonTokens.tokens(partialTranscript)
+        // A reference gap is not new evidence against words already shown.
+        // Actual matching speaker text or echo-only audio can still retract them.
+        if micPartialOverlapsSpeakerText(text) || micStreamedLineIsEchoOnly { return true }
+        return !alreadyVisible && ((unresolved && !microphoneWordsAreDistinct(Self.settledWords(of: text)))
+            || micPartialAwaitsSpeakerText(text))
+    }
+
+    func shouldSuppressPendingCandidateTranscript() -> Bool {
+        guard !partialTranscript.isEmpty else { return !microphoneWordsAreDistinct(micTurn.confirmedText) }
+        return micPartialOverlapsSpeakerText(partialTranscript) || micStreamedLineIsEchoOnly
     }
 
     /// A live lane's open mic line that ran over the speaker's sound with no

@@ -59,6 +59,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
 
     private CancellationTokenSource? _micCommitCts;
     private CancellationTokenSource? _systemCommitCts;
+    private readonly MeetingEchoFrontEnd _acousticEcho = new();
     private SerialAudioChunkQueue? _microphoneChunks;
     private SerialAudioChunkQueue? _systemAudioChunks;
     private Task? _microphoneProcessor;
@@ -178,6 +179,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
 
         _microphone.OnAudioChunk += EnqueueMicrophoneChunk;
         _systemAudio.OnAudioChunk += EnqueueSystemAudioChunk;
+        _systemAudio.OnRenderReference += _acousticEcho.Render;
         AttachSystemAudioRecovery();
 
         try
@@ -276,6 +278,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         DetachSystemAudioRecovery();
         _microphone.OnAudioChunk -= EnqueueMicrophoneChunk;
         _systemAudio.OnAudioChunk -= EnqueueSystemAudioChunk;
+        _systemAudio.OnRenderReference -= _acousticEcho.Render;
         _microphone.Stop();
         _systemAudio.Stop();
         StopSourceProcessorsWithoutDrain();
@@ -318,6 +321,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         DetachSystemAudioRecovery();
         _microphone.OnAudioChunk -= EnqueueMicrophoneChunk;
         _systemAudio.OnAudioChunk -= EnqueueSystemAudioChunk;
+        _systemAudio.OnRenderReference -= _acousticEcho.Render;
 
         _microphone.Stop();
         _systemAudio.Stop();
@@ -407,6 +411,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
 
     private void ResetSpeechBursts()
     {
+        _acousticEcho.Reset();
         _systemSpeechBurstStartedAt = DateTime.MinValue;
         _lastSystemVadSpeechAt = DateTime.MinValue;
         _micSpeechBurstStartedAt = DateTime.MinValue;
@@ -425,6 +430,8 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
 
     private void StartSourceProcessors()
     {
+        _acousticEcho.SetNeuralEnabled(AppPreferences.Shared.NeuralEchoPreviewEnabled);
+        _acousticEcho.SetEnabled(AppPreferences.Shared.AcousticEchoCancellationEnabled);
         _microphoneChunks = new SerialAudioChunkQueue();
         _systemAudioChunks = new SerialAudioChunkQueue();
         _microphoneProcessor = ProcessSourceChunksAsync(
@@ -498,6 +505,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
 
     private void StopSourceProcessorsWithoutDrain()
     {
+        _acousticEcho.Reset();
         _microphoneChunks?.Complete();
         _systemAudioChunks?.Complete();
         _microphoneChunks = null;
@@ -739,7 +747,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
             turn.SetSpeechActive(false);
         }
 
-        var attempt = turn.RequestCommit(closedEarly);
+        var attempt = turn.RequestCommit(closedEarly, HasOnlyDetectorSpeech(speaker));
         if (!attempt.HasText)
         {
             if (attempt.WasDeferred)
@@ -758,7 +766,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
             return;
         }
 
-        if (speaker == SpeakerLabel.Candidate && !force && !closedEarly)
+        if (CandidateNeedsAttribution(speaker, force, closedEarly))
         {
             var startedAt = _candidateAttributionDeferralStartedAt ?? DateTime.UtcNow;
             _candidateAttributionDeferralStartedAt = startedAt;
@@ -821,6 +829,20 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         }
 
         PublishCommittedTurn(speaker, attempt);
+    }
+
+    private bool HasOnlyDetectorSpeech(SpeakerLabel speaker)
+    {
+        if (speaker != SpeakerLabel.Candidate || IsFluxLaneLive(speaker)) return false;
+        var state = PartialStateFor(speaker);
+        lock (state.Gate) return string.IsNullOrWhiteSpace(state.LastHypothesis);
+    }
+
+    private bool CandidateNeedsAttribution(SpeakerLabel speaker, bool force, bool closedEarly)
+    {
+        if (speaker != SpeakerLabel.Candidate) return false;
+        if (force || closedEarly) return false;
+        return !_candidateHoldsSpeechClearOfSpeaker || _candidateHoldsPossibleEcho;
     }
 
     private void CommitDeferredTurnIfReady(SpeakerLabel speaker)
@@ -1210,10 +1232,10 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     /// </summary>
     private bool SystemSpeechOverlapsMicTurn()
     {
-        var burst = _systemSpeechBurstStartedAt;
-        if (burst == DateTime.MinValue) return false;
         var lastMic = _lastMicSpeechHeardAt;
-        return burst <= (lastMic == DateTime.MinValue ? DateTime.UtcNow : lastMic);
+        return SpeakerAttributionPolicy.SpeakerBurstOverlapsMicrophone(new(
+            _systemSpeechBurstStartedAt, _lastSystemVadSpeechAt, _micSpeechBurstStartedAt,
+            lastMic == DateTime.MinValue ? DateTime.UtcNow : lastMic));
     }
 
     /// <summary>Settings › Audio Sources › "Transcribe my voice".</summary>
@@ -1327,6 +1349,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     public void Dispose()
     {
         Stop();
+        _acousticEcho.Dispose();
         // A start that failed before listening never reaches StopAsync's detach.
         DetachFluxReconnect();
     }

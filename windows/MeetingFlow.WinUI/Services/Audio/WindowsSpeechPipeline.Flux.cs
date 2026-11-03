@@ -371,7 +371,7 @@ internal sealed partial class WindowsSpeechPipeline
         // lane hold before publishing a microphone turn.
         CommitPendingTurn(source);
         EventBus.Shared.PublishPartialTranscription(
-            new PartialTranscriptionEvent(string.Empty, source, true));
+            new PartialTranscriptionEvent(TurnFor(source).ConfirmedText, source, true));
     }
 
     private void ScheduleFluxLeaseRenewal()

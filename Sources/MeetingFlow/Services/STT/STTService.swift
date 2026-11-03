@@ -38,6 +38,8 @@ public enum AudioSource: String, Sendable {
 @MainActor
 public final class STTService: ObservableObject {
 
+    nonisolated let acousticEcho = MeetingEchoFrontEnd.shared
+
     // MARK: - Published State
 
     @Published public internal(set) var isListening       = false
@@ -547,6 +549,7 @@ public final class STTService: ObservableObject {
     public func startListening() {
         guard !isListening else { return }
         listeningEpoch += 1
+        acousticEcho.setEnabled(UserDefaults.standard.bool(forKey: MeetingEchoFrontEnd.preferenceKey))
         runningConfiguration = transcriptionConfigurationKey
         isListening = true
         resetVoiceAnalysis()
@@ -599,45 +602,7 @@ public final class STTService: ObservableObject {
             warningMessage = "Speaker capture is off. Microphone text is not attributed to you or the speaker; turn on System Audio for speaker transcripts and AI answers."
         }
 
-        // Subscribe to microphone audio
-        EventBus.shared.subscribeToAudioChunks { [weak self] chunk in
-            guard let self else { return }
-            // RMS *and* voice-activity detection stay off the main thread. This
-            // queue is serial and per-source, which is the only ordering the
-            // stateful detector needs; running it here means the decision
-            // reflects capture time rather than post-queueing time, and the
-            // main actor is handed a result instead of a workload.
-            let precomputedRMS = STTService.computeRMS(.init(samples: chunk.samples))
-            let decision = self.vads.microphone.process(chunk)
-            DispatchQueue.main.async { [weak self] in
-                self?.handleAudioChunk(
-                    chunk,
-                    precomputedRMS: precomputedRMS,
-                    decision: decision,
-                    source: .microphone
-                )
-            }
-        }
-        .store(in: &cancellables)
-
-        // Subscribe to system audio (interviewer via ScreenCaptureKit)
-        EventBus.shared.subscribeToSystemAudioChunks { [weak self] chunk in
-            guard let self else { return }
-            // System chunks use an independent serial source queue, so mic work
-            // cannot delay them while each source remains strictly ordered.
-            // RMS and detection both run here, off the @MainActor thread.
-            let precomputedRMS = STTService.computeRMS(.init(samples: chunk.samples))
-            let decision = self.vads.systemAudio.process(chunk)
-            DispatchQueue.main.async { [weak self] in
-                self?.handleAudioChunk(
-                    chunk,
-                    precomputedRMS: precomputedRMS,
-                    decision: decision,
-                    source: .systemAudio
-                )
-            }
-        }
-        .store(in: &cancellables)
+        subscribeToCaptureSources()
 
         // Subscribe to pitch/level for monotone detection and the level meter.
         //
@@ -697,6 +662,7 @@ public final class STTService: ObservableObject {
         attribution.forgetRecentSpeakerFinals()
         configurationRefreshTask?.cancel()
         configurationRefreshTask = nil
+        acousticEcho.reset()
         runningConfiguration = nil
         preloadTask?.cancel()
         preloadTask = nil
@@ -772,6 +738,7 @@ public final class STTService: ObservableObject {
     public func pauseListening() {
         guard isListening, !isPaused else { return }
         isPaused = true
+        acousticEcho.reset()
         resetVoiceAnalysis()
 
         commitPendingTurn(source: .systemAudio, allowAttributionDeferral: false)
@@ -802,6 +769,7 @@ public final class STTService: ObservableObject {
     /// Start hearing the meeting again after ``pauseListening()``.
     public func resumeListening() {
         guard isListening, isPaused else { return }
+        acousticEcho.setEnabled(UserDefaults.standard.bool(forKey: MeetingEchoFrontEnd.preferenceKey))
         runningConfiguration = transcriptionConfigurationKey
         isPaused = false
         resetVoiceAnalysis()

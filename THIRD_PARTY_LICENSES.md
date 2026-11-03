@@ -31,3 +31,13 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ```
+
+
+## Neural AEC development preview
+
+The optional preview embeds Microsoft's ICASSP 2022 AEC baseline model from
+AEC-Challenge commit f72bce1fbde4c0de466f26dbf2b8c81538b87877 (MIT).
+Model provenance and SHA-256 are in shared/crates/core/resources/neural-aec/README.md.
+The local Rust inference implementation uses tract-onnx 0.22.5 and rustfft 6.4.1.
+Their notices and the Microsoft license are bundled under Resources/ThirdParty
+on macOS and Assets/ThirdParty on Windows. The preview is disabled by default.

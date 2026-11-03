@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import MeetingFlow
 
 /// A quiet local voice is independent of the remote playback volume. No second
@@ -72,6 +73,45 @@ final class DoubleTalkReliabilityTests: XCTestCase {
             XCTAssertFalse(s.micTurnHasOwnVoice, "The energy-only heuristic cannot identify this quiet voice")
             s.handleStreamingEvent(.draft(reply), source: .microphone)
             XCTAssertEqual(s.partialTranscript, reply)
+        }
+    }
+
+    @MainActor
+    func testMatchingRemoteWordsStillRetractAnEarlierCandidateDraft() async {
+        await withQuietOverlap { s, _ in
+            s.handleStreamingEvent(.draft(reply), source: .microphone)
+            XCTAssertEqual(s.partialTranscript, reply)
+            s.isCandidateAttributionPending = true
+            s.handleStreamingEvent(.draft(reply), source: .systemAudio)
+            XCTAssertEqual(s.partialTranscript, "", "Continuity must not preserve confirmed speaker echo")
+        }
+    }
+
+    @MainActor
+    func testPanelDoesNotHideAcceptedCandidateWordsJustBecauseAttributionIsPending() async {
+        await withQuietOverlap { s, _ in
+            s.partialTranscript = reply
+            s.isCandidateLiveTranscriptSuppressed = false
+            s.isCandidateAttributionPending = true
+            s.micPipeline.heldLivePartial = ""
+            let panel = TranscriptPanelView(sttService: s, contextManager: .shared,
+                searchQuery: .constant(""), isSearching: .constant(false))
+            XCTAssertFalse(panel.candidateSuppressed)
+        }
+    }
+
+    @MainActor
+    func testVisibleCandidateWordsSurviveAReferenceGapDuringFinalization() async {
+        await withQuietOverlap { s, _ in
+            s.handleStreamingEvent(.draft(reply), source: .microphone)
+            XCTAssertEqual(s.partialTranscript, reply)
+            // The remote draft has handed off; its next words have not arrived.
+            // Attribution may wait without retracting already accepted words.
+            s.speakerPartialTranscript = ""
+            s.isCandidateAttributionPending = true
+            s.setPartialTranscript(reply, for: .microphone)
+            XCTAssertEqual(s.partialTranscript, reply)
+            XCTAssertFalse(s.isCandidateLiveTranscriptSuppressed)
         }
     }
 

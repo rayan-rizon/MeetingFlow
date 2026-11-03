@@ -6,6 +6,15 @@ import XCTest
 /// anti-alias filter that prevents it.
 final class SystemAudioResamplingTests: XCTestCase {
 
+    func testCallbackRoundingDoesNotAccumulateClockDrift() {
+        let converter = StreamingSystemAudioConverter()
+        let count = (0..<300).reduce(0) { total, _ in
+            total + converter.process(
+                [Float](repeating: 0.1, count: 512), sourceRate: 48_000).count
+        }
+        XCTAssertLessThanOrEqual(abs(count - 51_200), 1)
+    }
+
     private let sourceRate = 48_000.0
     private let targetRate = 16_000.0
 

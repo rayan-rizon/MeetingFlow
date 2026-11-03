@@ -1,0 +1,212 @@
+# Acoustic echo cancellation preview
+
+Status: implemented on macOS and Windows, **disabled by default**. The original six-engine AEC3 double-talk acceptance check did not preserve the complete candidate
+script; the new neural preview passed the short real overlap recording across six engines, but quiet-speech
+acceptance and native Windows verification remain open. This is a development preview, not an approved accuracy improvement.
+
+## Architecture
+
+`AcousticEchoProcessor` in the shared Rust core owns a dedicated worker. The
+pinned `aec3` Rust port stays on that worker: its non-Send graph never crosses
+threads through an unsafe wrapper. Both platforms call the same generated FFI.
+The new dependency requires Rust 1.88 or newer; local validation used 1.97.1.
+
+Render frames are held in a bounded two-second timestamp-indexed ring. Capture
+and render callbacks are split and paired as 10 ms, 16 kHz mono frames. Capture
+can wait at most 10 ms for a queued render callback; the worker-result wait is capped at
+20 ms, in addition to copying, FFI and OS scheduling overhead. Startup, missing frames, discontinuities, bad output, overload,
+or a missed deadline return the original microphone samples. There is no extra
+network call or LLM cleanup. Noise suppression and gain changes are disabled.
+
+macOS carries host/sample-derived capture end times through chunk assembly.
+Windows stamps the capture callback and subtracts pending-buffer duration before
+queue delivery; that is an estimate, not a hardware WASAPI clock measurement.
+Speaker audio stays unmodified. Processed microphone chunks bypass the old
+energy-based audio-drop rule before every local/cloud STT engine. Text-based
+attribution and deduplication remain in place. Pause/stop/reconfiguration reset
+processor state. An idle worker is retained while the owner is alive.
+
+## Enabling for a bounded development test
+
+The preference `acousticEchoCancellationEnabled` defaults to false on macOS.
+A DEBUG build accepts `meetingflow://debug/aec?enabled=1`; `?enabled=0` turns it
+off. `/debug/aec` writes enabled/processed/bypassed counters into the existing
+Downloads diagnostic report folder. This setting is not an invitation to turn
+on a failed preview for normal meetings.
+
+Windows uses the local `AcousticEchoCancellationEnabled` preference, also false.
+It is read when source processors start. No settings UI or remote sync was
+added. Native Windows audio/UI verification is still required.
+
+`/debug/replay?recording=NAME&begin=1` replays paired bounded float32 captures
+from `Downloads/meetingflow-aec-debug/NAME/{mic,sys}.f32`. Names cannot escape
+that directory; data must be equal-length finite PCM and at most 120 seconds.
+Record the expected speaker and candidate scripts independently of ASR output.
+
+## Validation and remaining gates
+
+Unit checks cover disabled passthrough, stale/missing reference, reset, queue
+bounds, echo reduction, callback ordering and frame-versus-chunk equivalence.
+The cold/debug worker may exceed the deadline; fail-open is the required
+behavior. Reference scheduling is tested deterministically, separately from
+performance. Engine initialization is asynchronous; it does not block the UI.
+
+Before enabling by default, real overlap and low-volume candidate speech must
+retain words and facts at least as well as the unchanged baseline. Echo-only
+must produce no false candidate live/final rows. Repeated phrases, negation,
+headsets, route changes and long sessions need physical macOS/Windows coverage.
+Automatic headset bypass and explicit hardware device-change signals are not
+implemented; the current preview is not sufficient for that rollout. Shared
+clock discontinuity detection is a fail-open guard, not drift compensation.
+
+## Offline stage isolation (2026-11-03)
+
+The engine now bypasses capture bit-for-bit until it has received nonzero
+playback. This avoids startup attenuation of candidate-only speech. It does
+not bypass merely because playback becomes silent after speech: an acoustic
+echo tail still needs cancellation. This is not headset detection.
+
+`cargo run --release -p meeting-flow-core --example echo-diagnose -- MIC.f32
+RENDER.f32 OUTPUT.f32` from `shared/` runs the production engine directly,
+without provider VAD, attribution, deduplication or asynchronous worker waits.
+Inputs must be equal-length normalized float32, 16 kHz mono, 10 ms aligned and
+at most 120 seconds. Output includes processed chunk counts and capture DSP
+p95/max timings. These timings exclude FFI, queueing, device capture and STT.
+
+Transcribe raw mic and this output with the same pinned ASR model, then compare
+with the app's pre-filter `micFinal` and final replay history. This distinguishes
+input/DSP/ASR failures from later text rejection. A low echo energy alone is not
+a pass; use an independently recorded candidate reference.
+
+The normal/quiet overlap fixture remains inaccurate before app text filtering
+with offline whisper.cpp small.en. A frozen C++ WebRTC probe via
+`webrtc-audio-processing=2.1.0`, configured with the previously estimated
+176 ms delay, also failed those word-preservation checks. This is a measured
+comparison of those configurations, not proof against all upstream settings
+or against AEC as an approach. No upstream C++ dependency was shipped.
+
+## Capture resampling drift correction
+
+Both capture paths previously rounded or truncated each callback independently.
+For example, 300 callbacks of 512 samples at 48 kHz produced 51,300 samples on
+macOS instead of 51,200. The shared `StreamingResampler` now retains fractional
+phase and a causal 63-tap anti-alias FIR history across callbacks. Partitioning
+the same input differently must produce identical samples. Matching 16 kHz
+input bypasses conversion. Rate changes and explicit reset clear state.
+
+CoreAudio tap sessions and ScreenCaptureKit delegates each own a converter;
+Windows resets its converter on capture start. The causal delay of 31 source
+samples is subtracted from capture metadata (Windows rounds to milliseconds).
+This removes callback-rounding drift, not arbitrary hardware clock drift.
+
+Correcting the old fixture's reference drift offline restored its full candidate
+script with the Rust AEC and local whisper.cpp comparator. Fresh capture had a
+stable waveform lag within 0.125 ms across measured speech windows. However,
+fresh synthetic double-talk still lost the first candidate sentence; AEC remains
+disabled. Do not infer a full overlap fix from the resampling regression tests.
+
+## Neural development backend (2026-11-03)
+
+The shared core also offers an explicitly selected Microsoft ICASSP 2022 baseline
+backend. `set_neural_enabled` resets processing; it does not enable capture AEC.
+Both flags default to false. macOS DEBUG URL:
+`meetingflow://debug/aec?backend=neural&enabled=1`; restore with
+`meetingflow://debug/aec?backend=aec3&enabled=0`. Windows uses the local
+`NeuralEchoPreviewEnabled` preference together with
+`AcousticEchoCancellationEnabled`. No settings UI or remote sync was added.
+
+A pinned unmodified 5,201,196-byte MIT model is embedded in the shared Rust core.
+Its source commit, checksum and license are in `resources/neural-aec/`.
+`tract-onnx=0.22.5` and `rustfft=6.4.1` perform local CPU inference. The model plan
+is cached; each worker/reset has independent recurrent and overlap state.
+Periodic sqrt-Hann 20 ms windows use 10 ms hops; output has one hop of algorithmic
+latency. The original 20 ms worker-result wait/fail-open guards still apply.
+This is separate from ASR network latency. A golden-vector test compares the Rust
+implementation with independent ONNX Runtime CPU inference.
+
+Physical human recording with speaker questions and “I am fine. I am working.”
+was replayed through the integrated neural frontend. Soniox committed “I'm fine.
+I'm working.” as candidate, whereas the unchanged input had predominantly
+transcribed the loudspeaker question. This is a bounded real-recording result,
+not evidence that all volumes, rooms, providers or devices are solved. Quiet
+synthetic speech remains incorrect in evaluated baseline and DTLN variants.
+The neural backend must remain off by default.
+
+Windows streaming lanes now bypass relative-energy audio suppression, matching
+macOS's continuous streaming route. Otherwise quiet candidate chunks could be
+discarded before the provider received them. Batch suppression remains gated by
+unprocessed echo evidence. Pitch feedback still excludes speaker-dominant raw
+chunks. Regression checks exercise both policies and actual neural FFI loading.
+
+Diagnostic CSV now records delivery time, sample count and optional hardware
+capture-end time as separate columns. Old two-column recordings require explicit
+alignment and cannot be assumed sample-synchronous. Replay history excludes
+pre-existing turns and waits up to eight seconds for pending finals without
+forcing commits. An unsettled replay is not a successful quality result.
+
+The short physical double-talk recording was subsequently replayed with the
+integrated backend through Soniox, Flux, AssemblyAI English, AssemblyAI Universal,
+Nova 3 and Whisper: candidate “I am fine. I am working.” survived in all six.
+AssemblyAI results use fresh-process retries because rapid engine changes caused
+connection/finalization failures. Initial failed or inactive replays are not
+counted as passes. Nova's rolling log also contained a delayed prior-provider
+final; only the final after its recording marker supports its result.
+
+These are replay tests of a physical recording on macOS, not six physical live
+meetings. Windows policy/FFI tests exercise the actual shared neural core on
+macOS; native Windows capture/device tests remain outstanding. Broader quiet
+speech, device switching and long-session accuracy gates remain unapproved.
+
+## Live native reference scheduling correction (2026-11-03)
+
+Google Translate playback exposed a scheduling defect that aligned offline
+replays did not exercise: system references were withheld until 300ms STT
+chunks had accumulated. The real mic stream was 148ms out of phase. Its
+reference was still unavailable at the bounded capture deadline, so every
+chunk bypassed processing (0 processed / 163 bypassed in the failing run).
+
+Native macOS system callbacks now feed the same frontend before chunk
+assembly. Windows WASAPI exposes a render-reference callback before its
+300ms assembly and subscribes/unsubscribes it with pipeline capture lifecycle.
+A local chunk marker prevents the assembled chunks from feeding that
+reference a second time; replay and idle silence retain the fallback.
+The shared worker accepts finite, bounded render fragments, carrying fewer
+than 160 remaining samples across callbacks instead of losing them. Capture
+stays frame-aligned, both queue limits and deadlines stay unchanged.
+
+The original phased-fragment test failed before the fix in Rust, Swift and
+C# against their old native library. Afterward the live Mac neural preview
+processed 37 chunks in one observation and 48 in the repeat observation.
+Both actual Google playbacks retained the complete speaker script. The first
+contained the user's independently confirmed “My name is Ryan”, correctly
+shown as You. The second produced no new candidate interim or final text
+in the continuous diagnostic watch. These counters were read before pause,
+which resets them.
+
+This resolves the measured live reference starvation. It does not establish
+quiet-speech acceptance, all provider accuracy or physical Windows behavior.
+The provider still assigns two voice identities to the Google speech, so
+voice identity stability remains a separate open issue. Preview defaults
+remain off; the bounded test explicitly enabled the neural backend.
+
+## Capture queue lag with retained render frames (2026-11-03)
+
+The same physical Google/name recording exposed a second timestamp-admission
+issue in Nova-3: 0 processed chunks, speaker echo on You, and a missing
+independent candidate answer. The engine rejected a capture whenever the
+latest render arrival was over 100ms ahead, even when every exact matching
+reference frame was retained. Queue delivery order is not audio time.
+
+Reference admission now checks retained exact frame keys and the existing
+stale-reference limit. A future-only reference still cannot satisfy an older
+capture: regression tests cover that separately. No deadline, queue capacity
+or two-second retention bound was increased. The queued-capture regression
+failed before this correction and passed after it. On the same integrated
+Nova-3 replay, 60 chunks processed and the candidate answer stayed on You,
+with the speaker script confined to Speaker. This is paired-recording
+evidence; it is not blanket approval for every room, volume or Windows device.
+
+Final live-text clearing can still cause a short gap before pending
+attribution commits a bubble. Preserve the diagnostic distinction between
+a transient interim/final handoff and a candidate answer absent from final
+history; neither is demonstrated by one screenshot alone.

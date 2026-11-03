@@ -12,7 +12,7 @@ import CoreMedia
 /// buffer with its real format.
 final class DeviceMicrophoneCapture: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, @unchecked Sendable {
     /// Interleaved samples, frames, channels, sample rate — called on the capture queue.
-    typealias Handler = @Sendable (_ samples: [Float], _ frames: Int, _ channels: Int, _ sampleRate: Double) -> Void
+    typealias Handler = @Sendable (_ samples: [Float], _ frames: Int, _ channels: Int, _ sampleRate: Double, _ captureEnd: Date?) -> Void
 
     private let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "com.interviewai.audio.device-capture", qos: .userInitiated)
@@ -92,7 +92,11 @@ final class DeviceMicrophoneCapture: NSObject, AVCaptureAudioDataOutputSampleBuf
             for index in 0..<available { samples[index] = source[index] }
         }
         logFirstSecond(samples, channels: channels, sampleRate: asbd.mSampleRate)
-        handler(samples, frames, channels, asbd.mSampleRate)
+        let end = AudioChunkTiming.hostEnd(
+            startSeconds: sampleBuffer.presentationTimeStamp.seconds,
+            hostNow: CMClockGetTime(CMClockGetHostTimeClock()).seconds,
+            wallNow: Date(), duration: Double(frames) / asbd.mSampleRate)
+        handler(samples, frames, channels, asbd.mSampleRate, end)
     }
 
     /// One line after ~1 s: the real format and the loudest sample. A peak of

@@ -84,7 +84,7 @@ final class SystemAudioTapSession: @unchecked Sendable {
         }
     }
 
-    private let onSamples: @Sendable ([Float]) -> Void
+    private let onSamples: @Sendable ([Float], Date?) -> Void
     private let onOutput: @Sendable () -> Void
     private let onInterrupted: @Sendable () -> Void
     private let queue = DispatchQueue(label: "com.meetingflow.systemaudio.tap", qos: .userInitiated)
@@ -124,7 +124,7 @@ final class SystemAudioTapSession: @unchecked Sendable {
 
     init(
         hearsOwnAudio: Bool = false,
-        onSamples: @escaping @Sendable ([Float]) -> Void,
+        onSamples: @escaping @Sendable ([Float], Date?) -> Void,
         onOutput: @escaping @Sendable () -> Void,
         onInterrupted: @escaping @Sendable () -> Void
     ) {
@@ -251,9 +251,10 @@ final class SystemAudioTapSession: @unchecked Sendable {
         let onSamples = self.onSamples
         let onOutput = self.onOutput
 
+        let converter = StreamingSystemAudioConverter()
         var created: AudioDeviceIOProcID?
         let createStatus = AudioDeviceCreateIOProcIDWithBlock(&created, aggregateID, queue) {
-            [weak self] _, inputData, _, _, _ in
+            [weak self] _, inputData, inputTime, _, _ in
             guard let self, self.isActive else { return }
             let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inputData))
             // Tap streams follow any sub-device inputs, so the tap is the last
@@ -265,8 +266,12 @@ final class SystemAudioTapSession: @unchecked Sendable {
             let samples = Array(UnsafeBufferPointer(start: data.assumingMemoryBound(to: Float.self), count: count))
             self.lastCallback = Date()
             onOutput()
-            let normalized = SystemAudioSampleConverter.normalizeTo16kMono(samples, sourceSampleRate: sampleRate)
-            if !normalized.isEmpty { onSamples(normalized) }
+            let normalized = converter.process(samples, sourceRate: sampleRate)
+            let end = AudioChunkTiming.hostEnd(
+                startSeconds: AVAudioTime.seconds(forHostTime: inputTime.pointee.mHostTime),
+                hostNow: CMClockGetTime(CMClockGetHostTimeClock()).seconds,
+                wallNow: Date(), duration: Double(count) / sampleRate)
+            if !normalized.isEmpty { onSamples(normalized, end?.addingTimeInterval(-StreamingSystemAudioConverter.filterDelay(sourceRate: sampleRate))) }
         }
         guard createStatus == noErr, let created else {
             throw TapError.coreAudio("Creating the audio callback", createStatus)
@@ -291,7 +296,7 @@ final class SystemAudioTapSession: @unchecked Sendable {
             guard let self, self.isActive,
                   Date().timeIntervalSince(self.lastCallback) >= Self.heartbeatInterval * 1.5 else { return }
             onOutput()
-            onSamples(silence)
+            onSamples(silence, Date())
         }
         heartbeat = timer
         timer.resume()

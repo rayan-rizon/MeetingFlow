@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using MeetingFlow.WinUI.Models;
 using NAudio.Wave;
+using System.Linq;
+using StreamingResampler = uniffi.meeting_flow_core.StreamingResampler;
 
 namespace MeetingFlow.WinUI.Services;
 
@@ -18,6 +20,7 @@ public sealed class SystemAudioService : IDisposable
 {
     /// <summary>System audio chunk with pre-computed RMS and speaker label.</summary>
     public event Action<AudioChunk>? OnAudioChunk;
+    public event Action<AudioChunk>? OnRenderReference;
     public event Action<string>? OnError;
 
     /// <summary>
@@ -44,6 +47,7 @@ public sealed class SystemAudioService : IDisposable
     // never finalizes, and the transcript only lands when the meeting is stopped.
     // macOS gets this for free — ScreenCaptureKit delivers continuous silent buffers —
     // so the Windows tap has to manufacture the same steady cadence itself.
+    private readonly StreamingResampler _resampler = new();
     private System.Threading.Timer? _silenceTimer;
     private DateTime _lastRealDataAt;
     private DateTime _lastChunkAt;
@@ -63,6 +67,7 @@ public sealed class SystemAudioService : IDisposable
         try
         {
             ClearPendingSamples();
+            _resampler.Reset();
             _loopback = new WasapiLoopbackCapture();
             _loopback.DataAvailable += OnDataAvailable;
             _loopback.RecordingStopped += OnRecordingStopped;
@@ -158,7 +163,11 @@ public sealed class SystemAudioService : IDisposable
         public void OnDeviceRemoved(string deviceId) { }
         public void OnPropertyValueChanged(string pwstrDeviceId, NAudio.CoreAudioApi.PropertyKey key) { }
 
-        public void Dispose()
+        private static long ResampledEndMilliseconds(int rate) =>
+        DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() -
+        (rate == AppConfig.AudioSampleRate ? 0 : (long)Math.Ceiling(31_000.0 / rate));
+
+    public void Dispose()
         {
             if (_disposed) return;
             _disposed = true;
@@ -175,6 +184,7 @@ public sealed class SystemAudioService : IDisposable
         if (sender is not null && !ReferenceEquals(sender, _loopback)) return;
 
         var wf = _loopback.WaveFormat;
+        var captureEndMs = ResampledEndMilliseconds(wf.SampleRate);
         int channels = Math.Max(1, wf.Channels);
         int bytesPerSample = Math.Max(1, wf.BitsPerSample / 8);
         int frameBytes = bytesPerSample * channels;
@@ -211,7 +221,7 @@ public sealed class SystemAudioService : IDisposable
         float[] resampled;
         if (wf.SampleRate != AppConfig.AudioSampleRate)
         {
-            resampled = Resample(mono, wf.SampleRate, AppConfig.AudioSampleRate);
+            resampled = _resampler.Process(mono.ToList(), (uint)wf.SampleRate).ToArray();
         }
         else
         {
@@ -220,10 +230,14 @@ public sealed class SystemAudioService : IDisposable
 
         float rms = VADProcessor.ComputeRMS(resampled);
         CurrentLevel = rms;
+        // Deliver the native reference before assembling 300ms STT chunks.
+        OnRenderReference?.Invoke(new AudioChunk(resampled, rms, SpeakerLabel.Interviewer,
+            AudioCaptureTiming.EndMilliseconds(captureEndMs, 0, 0)));
 
         // WASAPI commonly delivers ~10 ms buffers. Coalesce them before crossing
         // into the speech pipeline so consumers receive a stable 300 ms cadence.
         var readyChunks = new List<float[]>();
+        int remainingSamples;
         lock (_sampleBufferLock)
         {
             _pendingSamples.AddRange(resampled);
@@ -232,14 +246,19 @@ public sealed class SystemAudioService : IDisposable
                 readyChunks.Add(_pendingSamples.GetRange(0, TargetChunkSamples).ToArray());
                 _pendingSamples.RemoveRange(0, TargetChunkSamples);
             }
+            remainingSamples = _pendingSamples.Count;
         }
 
         _lastRealDataAt = DateTime.UtcNow;
-        foreach (var samples in readyChunks)
+        for (int index = 0; index < readyChunks.Count; index++)
         {
+            var samples = readyChunks[index];
             var chunkRms = VADProcessor.ComputeRMS(samples);
             _lastChunkAt = DateTime.UtcNow;
-            OnAudioChunk?.Invoke(new AudioChunk(samples, chunkRms, SpeakerLabel.Interviewer));
+            var end = AudioCaptureTiming.EndMilliseconds(captureEndMs, remainingSamples,
+                (readyChunks.Count - index - 1) * TargetChunkSamples);
+            OnAudioChunk?.Invoke(new AudioChunk(samples, chunkRms, SpeakerLabel.Interviewer, end,
+                EchoReferenceProvided: true));
         }
     }
 
@@ -271,7 +290,8 @@ public sealed class SystemAudioService : IDisposable
         for (int index = 0; index < count; index++)
         {
             OnAudioChunk?.Invoke(new AudioChunk(
-                new float[TargetChunkSamples], 0f, SpeakerLabel.Interviewer));
+                new float[TargetChunkSamples], 0f, SpeakerLabel.Interviewer,
+                (ulong)new DateTimeOffset(now.AddMilliseconds(-(count - index - 1) * AppConfig.AudioChunkDuration * 1000)).ToUnixTimeMilliseconds()));
         }
     }
 
@@ -327,31 +347,14 @@ public sealed class SystemAudioService : IDisposable
         }
     }
 
-    /// <summary>Simple linear resampling from one sample rate to another.</summary>
-    private static float[] Resample(float[] input, int fromRate, int toRate)
-    {
-        double ratio = (double)toRate / fromRate;
-        int outputLength = (int)(input.Length * ratio);
-        var output = new float[outputLength];
-
-        for (int i = 0; i < outputLength; i++)
-        {
-            double srcIndex = i / ratio;
-            int idx = (int)srcIndex;
-            double frac = srcIndex - idx;
-
-            if (idx + 1 < input.Length)
-                output[i] = (float)(input[idx] * (1 - frac) + input[idx + 1] * frac);
-            else if (idx < input.Length)
-                output[i] = input[idx];
-        }
-
-        return output;
-    }
+    private static long ResampledEndMilliseconds(int rate) =>
+        DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() -
+        (rate == AppConfig.AudioSampleRate ? 0 : (long)Math.Ceiling(31_000.0 / rate));
 
     public void Dispose()
     {
         Stop();
         _loopback?.Dispose();
+        _resampler.Dispose();
     }
 }

@@ -18,6 +18,7 @@ internal sealed partial class WindowsSpeechPipeline
 
     private void ProcessMicrophoneChunk(AudioChunk chunk)
     {
+        chunk = _acousticEcho.Capture(chunk);
         _lastMicLevel = chunk.RMSEnergy;
         var vad = _micVad.Process(chunk.Samples);
         EventBus.Shared.PublishSpeechDetection(new SpeechDetectionEvent(vad.IsSpeech, SpeakerLabel.Candidate, vad.Energy));
@@ -30,7 +31,10 @@ internal sealed partial class WindowsSpeechPipeline
 
         // Drop only fresh bleed-through chunks. Never flush an in-progress mic turn:
         // that permanently loses candidate speech and made live transcripts vanish.
-        if (IsSystemAudioDominant(chunk.RMSEnergy))
+        bool speakerDominates = IsSystemAudioDominant(chunk.RMSEnergy);
+        if (SpeakerAttributionPolicy.ShouldSuppressMicrophoneAudio(
+            UsesFluxFor(SpeakerLabel.Candidate), chunk.EchoProcessed,
+            speakerDominates))
         {
             AppLogger.STT.Debug("Mic chunk suppressed while speaker owns the turn");
             lock (_bufferLock) _micPreRoll = [];
@@ -39,7 +43,7 @@ internal sealed partial class WindowsSpeechPipeline
 
         // Tone feedback for the speaking metronome (macOS publishes a pitch reading
         // per microphone buffer). Only the candidate's own speech is analysed.
-        if (vad.IsSpeech)
+        if (vad.IsSpeech && (chunk.EchoProcessed || !speakerDominates))
         {
             foreach (float pitch in VoiceDeliveryMonitor.PitchReadings(chunk.Samples))
                 EventBus.Shared.PublishAudioPitchReady(pitch);
@@ -56,6 +60,7 @@ internal sealed partial class WindowsSpeechPipeline
             return;
         }
 
+        if (!chunk.EchoReferenceProvided) _acousticEcho.Render(chunk);
         var vad = _systemVad.Process(chunk.Samples);
         if (chunk.RMSEnergy > AppConfig.SystemAudioEnergyThreshold)
         {
@@ -399,31 +404,33 @@ internal sealed partial class WindowsSpeechPipeline
 
     private void UpdateSpeechState(SpeakerLabel speaker, VADResult vad)
     {
+        // The streaming provider owns turn start/end. Local echo/noise VAD
+        // must not reopen a provider-final turn awaiting attribution.
+        if (IsFluxLaneLive(speaker)) return;
         var turn = TurnFor(speaker);
         turn.SetSpeechActive(vad.IsSpeech);
 
         if (vad.Event == VADEvent.SpeechStarted)
         {
-            CancelCommitTimer(speaker);
+            if (speaker != SpeakerLabel.Candidate || string.IsNullOrWhiteSpace(turn.ConfirmedText))
+                CancelCommitTimer(speaker);
             CommitPendingTurn(speaker);
-            // A live lane's turn is stamped when the provider opens it, from the
-            // burst onset (StreamedTurnOnset). Stamping it here too left a noise
-            // burst the provider never turned into a turn holding the start time
-            // of the next real sentence.
-            bool batchLane = !IsFluxLaneLive(speaker);
-            if (speaker == SpeakerLabel.Candidate && _candidateTurnStartedAt is null)
-            {
-                // Keep this window narrow: the normal reply immediately after a
-                // speaker turn must remain Candidate, while true overlap/bleed is
-                // held for system-source reconciliation.
-                _candidateStartedDuringSystemAudio = _systemAudioEnabled &&
-                    DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450);
-                if (batchLane) _candidateTurnStartedAt = DateTime.UtcNow;
-            }
-            else if (speaker == SpeakerLabel.Interviewer && batchLane)
-                _speakerTurnStartedAt ??= DateTime.UtcNow;
-            AppLogger.STT.Debug($"{speaker}: speech started; pending turn commit cancelled");
+            BeginBatchTurn(speaker);
+            AppLogger.STT.Debug($"{speaker}: detector speech started");
         }
+    }
+
+    private void BeginBatchTurn(SpeakerLabel speaker)
+    {
+        if (speaker == SpeakerLabel.Interviewer)
+        {
+            _speakerTurnStartedAt ??= DateTime.UtcNow;
+            return;
+        }
+        if (_candidateTurnStartedAt is not null) return;
+        _candidateStartedDuringSystemAudio = _systemAudioEnabled &&
+            DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450);
+        _candidateTurnStartedAt = DateTime.UtcNow;
     }
 
 }

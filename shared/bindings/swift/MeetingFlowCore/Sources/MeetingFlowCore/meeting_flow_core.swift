@@ -560,39 +560,211 @@ fileprivate struct FfiConverterString: FfiConverter {
 
 
 
+public protocol AcousticEchoProcessorProtocol : AnyObject {
+
+    func processCapture(samples: [Float], endMs: UInt64)  -> EchoResult
+
+    func pushRender(samples: [Float], endMs: UInt64)
+
+    func reset()
+
+    func setEnabled(enabled: Bool)
+
+    /**
+     * Separate preview selection; disabled unless explicitly requested.
+     */
+    func setNeuralEnabled(enabled: Bool)
+
+}
+
+open class AcousticEchoProcessor:
+    AcousticEchoProcessorProtocol {
+    fileprivate let pointer: UnsafeMutableRawPointer!
+
+    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoPointer {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
+        self.pointer = pointer
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noPointer: NoPointer) {
+        self.pointer = nil
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
+        return try! rustCall { uniffi_meeting_flow_core_fn_clone_acousticechoprocessor(self.pointer, $0) }
+    }
+public convenience init(enabled: Bool) {
+    let pointer =
+        try! rustCall() {
+    uniffi_meeting_flow_core_fn_constructor_acousticechoprocessor_new(
+        FfiConverterBool.lower(enabled),$0
+    )
+}
+    self.init(unsafeFromRawPointer: pointer)
+}
+
+    deinit {
+        guard let pointer = pointer else {
+            return
+        }
+
+        try! rustCall { uniffi_meeting_flow_core_fn_free_acousticechoprocessor(pointer, $0) }
+    }
+
+
+
+
+open func processCapture(samples: [Float], endMs: UInt64) -> EchoResult {
+    return try!  FfiConverterTypeEchoResult.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_acousticechoprocessor_process_capture(self.uniffiClonePointer(),
+        FfiConverterSequenceFloat.lower(samples),
+        FfiConverterUInt64.lower(endMs),$0
+    )
+})
+}
+
+open func pushRender(samples: [Float], endMs: UInt64) {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_acousticechoprocessor_push_render(self.uniffiClonePointer(),
+        FfiConverterSequenceFloat.lower(samples),
+        FfiConverterUInt64.lower(endMs),$0
+    )
+}
+}
+
+open func reset() {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_acousticechoprocessor_reset(self.uniffiClonePointer(),$0
+    )
+}
+}
+
+open func setEnabled(enabled: Bool) {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_acousticechoprocessor_set_enabled(self.uniffiClonePointer(),
+        FfiConverterBool.lower(enabled),$0
+    )
+}
+}
+
+    /**
+     * Separate preview selection; disabled unless explicitly requested.
+     */
+open func setNeuralEnabled(enabled: Bool) {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_acousticechoprocessor_set_neural_enabled(self.uniffiClonePointer(),
+        FfiConverterBool.lower(enabled),$0
+    )
+}
+}
+
+
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAcousticEchoProcessor: FfiConverter {
+
+    typealias FfiType = UnsafeMutableRawPointer
+    typealias SwiftType = AcousticEchoProcessor
+
+    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> AcousticEchoProcessor {
+        return AcousticEchoProcessor(unsafeFromRawPointer: pointer)
+    }
+
+    public static func lower(_ value: AcousticEchoProcessor) -> UnsafeMutableRawPointer {
+        return value.uniffiClonePointer()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AcousticEchoProcessor {
+        let v: UInt64 = try readInt(&buf)
+        // The Rust code won't compile if a pointer won't fit in a UInt64.
+        // We have to go via `UInt` because that's the thing that's the size of a pointer.
+        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
+        if (ptr == nil) {
+            throw UniffiInternalError.unexpectedNullPointer
+        }
+        return try lift(ptr!)
+    }
+
+    public static func write(_ value: AcousticEchoProcessor, into buf: inout [UInt8]) {
+        // This fiddling is because `Int` is the thing that's the same size as a pointer.
+        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
+        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+    }
+}
+
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAcousticEchoProcessor_lift(_ pointer: UnsafeMutableRawPointer) throws -> AcousticEchoProcessor {
+    return try FfiConverterTypeAcousticEchoProcessor.lift(pointer)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAcousticEchoProcessor_lower(_ value: AcousticEchoProcessor) -> UnsafeMutableRawPointer {
+    return FfiConverterTypeAcousticEchoProcessor.lower(value)
+}
+
+
+
+
 /**
  * Circuit breaker (thread-safe; no OS dependencies).
  */
 public protocol CircuitBreakerProtocol : AnyObject {
-    
+
     /**
      * Whether the circuit is currently open (denying primary requests).
      * Does not mutate state. For diagnostics/UI.
      */
     func isOpen()  -> Bool
-    
+
     /**
      * Record a failure — may open the circuit if thresholds are exceeded.
      */
-    func recordFailure() 
-    
+    func recordFailure()
+
     /**
      * Record a success — resets failure counters and closes the circuit.
      */
-    func recordSuccess() 
-    
+    func recordSuccess()
+
     /**
      * Reset to closed (e.g. app restart / manual recovery).
      */
-    func reset() 
-    
+    func reset()
+
     /**
      * Whether the circuit allows a request to the primary service.
      * Closed/half-open → true; open → true only once the recovery timeout has
      * elapsed (transitioning to half-open).
      */
     func shouldAllowRequest()  -> Bool
-    
+
 }
 
 /**
@@ -659,9 +831,9 @@ public convenience init(consecutiveFailureThreshold: Int32, windowFailureThresho
         try! rustCall { uniffi_meeting_flow_core_fn_free_circuitbreaker(pointer, $0) }
     }
 
-    
 
-    
+
+
     /**
      * Whether the circuit is currently open (denying primary requests).
      * Does not mutate state. For diagnostics/UI.
@@ -672,7 +844,7 @@ open func isOpen() -> Bool {
     )
 })
 }
-    
+
     /**
      * Record a failure — may open the circuit if thresholds are exceeded.
      */
@@ -681,7 +853,7 @@ open func recordFailure() {try! rustCall() {
     )
 }
 }
-    
+
     /**
      * Record a success — resets failure counters and closes the circuit.
      */
@@ -690,7 +862,7 @@ open func recordSuccess() {try! rustCall() {
     )
 }
 }
-    
+
     /**
      * Reset to closed (e.g. app restart / manual recovery).
      */
@@ -699,7 +871,7 @@ open func reset() {try! rustCall() {
     )
 }
 }
-    
+
     /**
      * Whether the circuit allows a request to the primary service.
      * Closed/half-open → true; open → true only once the recovery timeout has
@@ -711,7 +883,7 @@ open func shouldAllowRequest() -> Bool {
     )
 })
 }
-    
+
 
 }
 
@@ -775,17 +947,17 @@ public func FfiConverterTypeCircuitBreaker_lower(_ value: CircuitBreaker) -> Uns
  * output byte-for-byte. Uses `Mutex` for interior mutability (UniFFI `&self`).
  */
 public protocol ContextManagerProtocol : AnyObject {
-    
+
     /**
      * Add a new turn to the conversation history.
      */
-    func addTurn(turn: ConversationTurn) 
-    
+    func addTurn(turn: ConversationTurn)
+
     /**
      * Build the user prompt for a given turn + resolved policy.
      */
     func buildPromptForTurn(turn: ConversationTurn, profile: UserProfile, pinnedTurns: [ConversationTurn], screenContext: String)  -> String
-    
+
     /**
      * [`Self::build_prompt_for_turn`] plus the passages of the profile's
      * reference documents that this turn is about. `reference_query_vector`
@@ -793,61 +965,61 @@ public protocol ContextManagerProtocol : AnyObject {
      * ranks by words alone.
      */
     func buildPromptForTurnWithReferences(turn: ConversationTurn, profile: UserProfile, pinnedTurns: [ConversationTurn], screenContext: String, references: ReferenceLibrary?, referenceQueryVector: String?)  -> String
-    
+
     /**
      * Build the system instruction for Gemini's `system_instruction` field.
      */
     func buildSystemInstruction(profile: UserProfile)  -> String
-    
+
     /**
      * Classify a question into a category.
      */
     func classify(text: String)  -> QuestionCategory
-    
+
     /**
      * Clear all conversation history (new session).
      */
-    func clearHistory() 
-    
-    func completeRequest(turn: ConversationTurn) 
-    
+    func clearHistory()
+
+    func completeRequest(turn: ConversationTurn)
+
     func conversationSnapshot(turn: ConversationTurn, budget: UInt32)  -> ConversationSnapshot
-    
+
     func evidenceKey(excludingId: String)  -> String
-    
+
     /**
      * Record admitted human evidence before the platform prunes display history.
      */
-    func observeTurn(turn: ConversationTurn) 
-    
+    func observeTurn(turn: ConversationTurn)
+
     /**
      * Get the last N turns as a snapshot (for platform UI display).
      */
     func recentTurns(n: Int32)  -> [ConversationTurn]
-    
+
     /**
      * The text this turn searches the reference documents with — what the
      * platform embeds for `reference_query_vector`.
      */
     func referenceQueryForTurn(turn: ConversationTurn)  -> String
-    
-    func removeEvidence(id: String) 
-    
+
+    func removeEvidence(id: String)
+
     /**
      * Replace the prompt-history snapshot directly from the platform's already
      * deduped + pruned history and its computed summary. No dedup/prune/
      * summarize is re-run here — the platform stays the source of truth for
      * history management, so prompt output exactly matches the platform inputs.
      */
-    func setHistorySnapshot(history: [ConversationTurn], summary: String?) 
-    
+    func setHistorySnapshot(history: [ConversationTurn], summary: String?)
+
     func snapshotIsCurrent(turn: ConversationTurn, snapshot: ConversationSnapshot)  -> Bool
-    
+
     /**
      * Get the current number of turns in history.
      */
     func turnCount()  -> Int32
-    
+
 }
 
 /**
@@ -912,9 +1084,9 @@ public convenience init() {
         try! rustCall { uniffi_meeting_flow_core_fn_free_contextmanager(pointer, $0) }
     }
 
-    
 
-    
+
+
     /**
      * Add a new turn to the conversation history.
      */
@@ -924,7 +1096,7 @@ open func addTurn(turn: ConversationTurn) {try! rustCall() {
     )
 }
 }
-    
+
     /**
      * Build the user prompt for a given turn + resolved policy.
      */
@@ -938,7 +1110,7 @@ open func buildPromptForTurn(turn: ConversationTurn, profile: UserProfile, pinne
     )
 })
 }
-    
+
     /**
      * [`Self::build_prompt_for_turn`] plus the passages of the profile's
      * reference documents that this turn is about. `reference_query_vector`
@@ -957,7 +1129,7 @@ open func buildPromptForTurnWithReferences(turn: ConversationTurn, profile: User
     )
 })
 }
-    
+
     /**
      * Build the system instruction for Gemini's `system_instruction` field.
      */
@@ -968,7 +1140,7 @@ open func buildSystemInstruction(profile: UserProfile) -> String {
     )
 })
 }
-    
+
     /**
      * Classify a question into a category.
      */
@@ -979,7 +1151,7 @@ open func classify(text: String) -> QuestionCategory {
     )
 })
 }
-    
+
     /**
      * Clear all conversation history (new session).
      */
@@ -988,14 +1160,14 @@ open func clearHistory() {try! rustCall() {
     )
 }
 }
-    
+
 open func completeRequest(turn: ConversationTurn) {try! rustCall() {
     uniffi_meeting_flow_core_fn_method_contextmanager_complete_request(self.uniffiClonePointer(),
         FfiConverterTypeConversationTurn.lower(turn),$0
     )
 }
 }
-    
+
 open func conversationSnapshot(turn: ConversationTurn, budget: UInt32) -> ConversationSnapshot {
     return try!  FfiConverterTypeConversationSnapshot.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_method_contextmanager_conversation_snapshot(self.uniffiClonePointer(),
@@ -1004,7 +1176,7 @@ open func conversationSnapshot(turn: ConversationTurn, budget: UInt32) -> Conver
     )
 })
 }
-    
+
 open func evidenceKey(excludingId: String) -> String {
     return try!  FfiConverterString.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_method_contextmanager_evidence_key(self.uniffiClonePointer(),
@@ -1012,7 +1184,7 @@ open func evidenceKey(excludingId: String) -> String {
     )
 })
 }
-    
+
     /**
      * Record admitted human evidence before the platform prunes display history.
      */
@@ -1022,7 +1194,7 @@ open func observeTurn(turn: ConversationTurn) {try! rustCall() {
     )
 }
 }
-    
+
     /**
      * Get the last N turns as a snapshot (for platform UI display).
      */
@@ -1033,7 +1205,7 @@ open func recentTurns(n: Int32) -> [ConversationTurn] {
     )
 })
 }
-    
+
     /**
      * The text this turn searches the reference documents with — what the
      * platform embeds for `reference_query_vector`.
@@ -1045,14 +1217,14 @@ open func referenceQueryForTurn(turn: ConversationTurn) -> String {
     )
 })
 }
-    
+
 open func removeEvidence(id: String) {try! rustCall() {
     uniffi_meeting_flow_core_fn_method_contextmanager_remove_evidence(self.uniffiClonePointer(),
         FfiConverterString.lower(id),$0
     )
 }
 }
-    
+
     /**
      * Replace the prompt-history snapshot directly from the platform's already
      * deduped + pruned history and its computed summary. No dedup/prune/
@@ -1066,7 +1238,7 @@ open func setHistorySnapshot(history: [ConversationTurn], summary: String?) {try
     )
 }
 }
-    
+
 open func snapshotIsCurrent(turn: ConversationTurn, snapshot: ConversationSnapshot) -> Bool {
     return try!  FfiConverterBool.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_method_contextmanager_snapshot_is_current(self.uniffiClonePointer(),
@@ -1075,7 +1247,7 @@ open func snapshotIsCurrent(turn: ConversationTurn, snapshot: ConversationSnapsh
     )
 })
 }
-    
+
     /**
      * Get the current number of turns in history.
      */
@@ -1085,7 +1257,7 @@ open func turnCount() -> Int32 {
     )
 })
 }
-    
+
 
 }
 
@@ -1148,35 +1320,35 @@ public func FfiConverterTypeContextManager_lower(_ value: ContextManager) -> Uns
  * `DeadLetterQueue` actor's pure state machine.
  */
 public protocol DeadLetterQueueProtocol : AnyObject {
-    
+
     /**
      * Clear all entries (e.g., on new session). Port of Swift `clearAll()`
      * (minus the native `retryTask?.cancel()`, which has no Rust analogue).
      */
-    func clearAll() 
-    
+    func clearAll()
+
     /**
      * Number of pending entries. Port of Swift `count`.
      */
     func count()  -> UInt32
-    
+
     /**
      * Add a failed request to the queue. Prunes expired entries first, exactly
      * like Swift `enqueue(prompt:model:temperature:)`.
      */
-    func enqueue(prompt: String, model: GeminiModel, temperature: Double) 
-    
+    func enqueue(prompt: String, model: GeminiModel, temperature: Double)
+
     /**
      * Whether there are any pending retries. Port of Swift `hasPendingRetries`.
      */
     func hasPendingRetries()  -> Bool
-    
+
     /**
      * Remove all expired entries. Port of Swift private `pruneExpired()`.
      * Returns the number of entries pruned.
      */
     func pruneExpired()  -> UInt32
-    
+
     /**
      * Record a failed retry: increment the attempt count, and drop the entry if
      * it has now expired or exhausted its retries. Mirrors the Swift failure
@@ -1184,7 +1356,7 @@ public protocol DeadLetterQueueProtocol : AnyObject {
      * maxRetries`). Returns `true` if the entry remains queued for another pass.
      */
     func recordRetryFailure(id: String)  -> Bool
-    
+
     /**
      * Record a successful retry: increment the attempt count, then drop the
      * entry from the queue. Mirrors the Swift success branch (`retryCount += 1`
@@ -1192,7 +1364,7 @@ public protocol DeadLetterQueueProtocol : AnyObject {
      * was found.
      */
     func recordRetrySuccess(id: String)  -> Bool
-    
+
     /**
      * Snapshot the entries eligible for a retry pass, in queue order, after
      * pruning expired ones. An entry is eligible when it is not expired and has
@@ -1201,7 +1373,7 @@ public protocol DeadLetterQueueProtocol : AnyObject {
      * layer iterates these and calls `record_retry_*` per outcome.
      */
     func retryableEntries()  -> [DeadLetterEntry]
-    
+
 }
 
 /**
@@ -1265,9 +1437,9 @@ public convenience init() {
         try! rustCall { uniffi_meeting_flow_core_fn_free_deadletterqueue(pointer, $0) }
     }
 
-    
 
-    
+
+
     /**
      * Clear all entries (e.g., on new session). Port of Swift `clearAll()`
      * (minus the native `retryTask?.cancel()`, which has no Rust analogue).
@@ -1277,7 +1449,7 @@ open func clearAll() {try! rustCall() {
     )
 }
 }
-    
+
     /**
      * Number of pending entries. Port of Swift `count`.
      */
@@ -1287,7 +1459,7 @@ open func count() -> UInt32 {
     )
 })
 }
-    
+
     /**
      * Add a failed request to the queue. Prunes expired entries first, exactly
      * like Swift `enqueue(prompt:model:temperature:)`.
@@ -1300,7 +1472,7 @@ open func enqueue(prompt: String, model: GeminiModel, temperature: Double) {try!
     )
 }
 }
-    
+
     /**
      * Whether there are any pending retries. Port of Swift `hasPendingRetries`.
      */
@@ -1310,7 +1482,7 @@ open func hasPendingRetries() -> Bool {
     )
 })
 }
-    
+
     /**
      * Remove all expired entries. Port of Swift private `pruneExpired()`.
      * Returns the number of entries pruned.
@@ -1321,7 +1493,7 @@ open func pruneExpired() -> UInt32 {
     )
 })
 }
-    
+
     /**
      * Record a failed retry: increment the attempt count, and drop the entry if
      * it has now expired or exhausted its retries. Mirrors the Swift failure
@@ -1335,7 +1507,7 @@ open func recordRetryFailure(id: String) -> Bool {
     )
 })
 }
-    
+
     /**
      * Record a successful retry: increment the attempt count, then drop the
      * entry from the queue. Mirrors the Swift success branch (`retryCount += 1`
@@ -1349,7 +1521,7 @@ open func recordRetrySuccess(id: String) -> Bool {
     )
 })
 }
-    
+
     /**
      * Snapshot the entries eligible for a retry pass, in queue order, after
      * pruning expired ones. An entry is eligible when it is not expired and has
@@ -1363,7 +1535,7 @@ open func retryableEntries() -> [DeadLetterEntry] {
     )
 })
 }
-    
+
 
 }
 
@@ -1427,18 +1599,18 @@ public func FfiConverterTypeDeadLetterQueue_lower(_ value: DeadLetterQueue) -> U
  * until the call has been gone for `call_gap_ms`.
  */
 public protocol MeetingPromptPolicyProtocol : AnyObject {
-    
+
     /**
      * The user answered (Start or Not now). The call will not prompt again.
      */
-    func answered() 
-    
+    func answered()
+
     /**
      * Feed one sample. `meeting_flow_active` is true while a Meeting Flow
      * session is running; `enabled` is the user's setting.
      */
     func observe(detection: DetectedMeeting?, nowMs: UInt64, meetingFlowActive: Bool, enabled: Bool)  -> MeetingPromptDecision
-    
+
 }
 
 /**
@@ -1501,9 +1673,9 @@ public convenience init(timing: MeetingPromptTiming) {
         try! rustCall { uniffi_meeting_flow_core_fn_free_meetingpromptpolicy(pointer, $0) }
     }
 
-    
 
-    
+
+
     /**
      * The user answered (Start or Not now). The call will not prompt again.
      */
@@ -1512,7 +1684,7 @@ open func answered() {try! rustCall() {
     )
 }
 }
-    
+
     /**
      * Feed one sample. `meeting_flow_active` is true while a Meeting Flow
      * session is running; `enabled` is the user's setting.
@@ -1527,7 +1699,7 @@ open func observe(detection: DetectedMeeting?, nowMs: UInt64, meetingFlowActive:
     )
 })
 }
-    
+
 
 }
 
@@ -1589,25 +1761,25 @@ public func FfiConverterTypeMeetingPromptPolicy_lower(_ value: MeetingPromptPoli
  * An in-memory index over the user's meetings.
  */
 public protocol MeetingSearchIndexProtocol : AnyObject {
-    
-    func clear() 
-    
+
+    func clear()
+
     func contains(meetingId: String)  -> Bool
-    
+
     func meetingCount()  -> UInt32
-    
-    func remove(meetingId: String) 
-    
+
+    func remove(meetingId: String)
+
     /**
      * Meetings that contain every word of `query`, best first.
      */
     func search(query: String, limit: UInt32)  -> [MeetingSearchHit]
-    
+
     /**
      * Add a meeting, replacing any earlier copy with the same id.
      */
-    func upsert(document: MeetingSearchDocument) 
-    
+    func upsert(document: MeetingSearchDocument)
+
 }
 
 /**
@@ -1667,15 +1839,15 @@ public convenience init() {
         try! rustCall { uniffi_meeting_flow_core_fn_free_meetingsearchindex(pointer, $0) }
     }
 
-    
 
-    
+
+
 open func clear() {try! rustCall() {
     uniffi_meeting_flow_core_fn_method_meetingsearchindex_clear(self.uniffiClonePointer(),$0
     )
 }
 }
-    
+
 open func contains(meetingId: String) -> Bool {
     return try!  FfiConverterBool.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_method_meetingsearchindex_contains(self.uniffiClonePointer(),
@@ -1683,21 +1855,21 @@ open func contains(meetingId: String) -> Bool {
     )
 })
 }
-    
+
 open func meetingCount() -> UInt32 {
     return try!  FfiConverterUInt32.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_method_meetingsearchindex_meeting_count(self.uniffiClonePointer(),$0
     )
 })
 }
-    
+
 open func remove(meetingId: String) {try! rustCall() {
     uniffi_meeting_flow_core_fn_method_meetingsearchindex_remove(self.uniffiClonePointer(),
         FfiConverterString.lower(meetingId),$0
     )
 }
 }
-    
+
     /**
      * Meetings that contain every word of `query`, best first.
      */
@@ -1709,7 +1881,7 @@ open func search(query: String, limit: UInt32) -> [MeetingSearchHit] {
     )
 })
 }
-    
+
     /**
      * Add a meeting, replacing any earlier copy with the same id.
      */
@@ -1719,7 +1891,7 @@ open func upsert(document: MeetingSearchDocument) {try! rustCall() {
     )
 }
 }
-    
+
 
 }
 
@@ -1781,13 +1953,13 @@ public func FfiConverterTypeMeetingSearchIndex_lower(_ value: MeetingSearchIndex
  * Decides whether the microphone lane should be paused right now.
  */
 public protocol MicMuteGateProtocol : AnyObject {
-    
+
     /**
      * Whether the lane is paused at `now_ms`. Stale observations fail open,
      * so a detector that stops reporting can never leave the lane closed.
      */
     func isPaused(nowMs: UInt64)  -> Bool
-    
+
     /**
      * Feed one sample and get whether the microphone lane should be paused.
      *
@@ -1799,9 +1971,9 @@ public protocol MicMuteGateProtocol : AnyObject {
      * the transcript empty.
      */
     func observe(callState: CallMuteState, systemMuted: Bool, speakerLaneRunning: Bool, nowMs: UInt64)  -> Bool
-    
-    func reset() 
-    
+
+    func reset()
+
 }
 
 /**
@@ -1862,9 +2034,9 @@ public convenience init(timing: MicMuteGateTiming) {
         try! rustCall { uniffi_meeting_flow_core_fn_free_micmutegate(pointer, $0) }
     }
 
-    
 
-    
+
+
     /**
      * Whether the lane is paused at `now_ms`. Stale observations fail open,
      * so a detector that stops reporting can never leave the lane closed.
@@ -1876,7 +2048,7 @@ open func isPaused(nowMs: UInt64) -> Bool {
     )
 })
 }
-    
+
     /**
      * Feed one sample and get whether the microphone lane should be paused.
      *
@@ -1897,13 +2069,13 @@ open func observe(callState: CallMuteState, systemMuted: Bool, speakerLaneRunnin
     )
 })
 }
-    
+
 open func reset() {try! rustCall() {
     uniffi_meeting_flow_core_fn_method_micmutegate_reset(self.uniffiClonePointer(),$0
     )
 }
 }
-    
+
 
 }
 
@@ -1965,48 +2137,48 @@ public func FfiConverterTypeMicMuteGate_lower(_ value: MicMuteGate) -> UnsafeMut
  * Burst-protection rate limiter (thread-safe; no OS dependencies).
  */
 public protocol RateLimitManagerProtocol : AnyObject {
-    
+
     /**
      * Whether a new request can be made immediately (both windows under cap).
      */
     func canMakeRequest()  -> Bool
-    
+
     /**
      * Record an API error — increments backoff with jitter (anti-thundering-herd).
      * Only for server-side errors (5xx/429), never burst-cap hits.
      */
-    func recordError() 
-    
+    func recordError()
+
     /**
      * Record that a request was made (call immediately after sending).
      */
-    func recordRequest() 
-    
+    func recordRequest()
+
     /**
      * Record a successful response — resets error backoff.
      */
-    func recordSuccess() 
-    
+    func recordSuccess()
+
     /**
      * Remaining burst slots before the per-minute cap.
      */
     func remainingBurstSlots()  -> Int32
-    
+
     /**
      * Current requests in the rolling 60-second window.
      */
     func requestsInCurrentWindow()  -> Int32
-    
+
     /**
      * Seconds until the per-minute burst window clears.
      */
     func secondsUntilBurstClears()  -> Double
-    
+
     /**
      * Update caps when the subscription plan changes.
      */
-    func updateForPlan(sortOrder: Int32) 
-    
+    func updateForPlan(sortOrder: Int32)
+
     /**
      * If currently capped, returns Some(seconds to wait); else None.
      * Mirrors Swift `waitForAvailableSlot`'s per-iteration decision: a minute-cap
@@ -2014,7 +2186,7 @@ public protocol RateLimitManagerProtocol : AnyObject {
      * The Swift caller loops on this with `Task.sleep` for cancellable waiting.
      */
     func waitDurationIfCapped()  -> Double?
-    
+
 }
 
 /**
@@ -2078,9 +2250,9 @@ public convenience init(planSortOrder: Int32) {
         try! rustCall { uniffi_meeting_flow_core_fn_free_ratelimitmanager(pointer, $0) }
     }
 
-    
 
-    
+
+
     /**
      * Whether a new request can be made immediately (both windows under cap).
      */
@@ -2090,7 +2262,7 @@ open func canMakeRequest() -> Bool {
     )
 })
 }
-    
+
     /**
      * Record an API error — increments backoff with jitter (anti-thundering-herd).
      * Only for server-side errors (5xx/429), never burst-cap hits.
@@ -2100,7 +2272,7 @@ open func recordError() {try! rustCall() {
     )
 }
 }
-    
+
     /**
      * Record that a request was made (call immediately after sending).
      */
@@ -2109,7 +2281,7 @@ open func recordRequest() {try! rustCall() {
     )
 }
 }
-    
+
     /**
      * Record a successful response — resets error backoff.
      */
@@ -2118,7 +2290,7 @@ open func recordSuccess() {try! rustCall() {
     )
 }
 }
-    
+
     /**
      * Remaining burst slots before the per-minute cap.
      */
@@ -2128,7 +2300,7 @@ open func remainingBurstSlots() -> Int32 {
     )
 })
 }
-    
+
     /**
      * Current requests in the rolling 60-second window.
      */
@@ -2138,7 +2310,7 @@ open func requestsInCurrentWindow() -> Int32 {
     )
 })
 }
-    
+
     /**
      * Seconds until the per-minute burst window clears.
      */
@@ -2148,7 +2320,7 @@ open func secondsUntilBurstClears() -> Double {
     )
 })
 }
-    
+
     /**
      * Update caps when the subscription plan changes.
      */
@@ -2158,7 +2330,7 @@ open func updateForPlan(sortOrder: Int32) {try! rustCall() {
     )
 }
 }
-    
+
     /**
      * If currently capped, returns Some(seconds to wait); else None.
      * Mirrors Swift `waitForAvailableSlot`'s per-iteration decision: a minute-cap
@@ -2171,7 +2343,7 @@ open func waitDurationIfCapped() -> Double? {
     )
 })
 }
-    
+
 
 }
 
@@ -2234,25 +2406,25 @@ public func FfiConverterTypeRateLimitManager_lower(_ value: RateLimitManager) ->
  * the documents change, not per question.
  */
 public protocol ReferenceLibraryProtocol : AnyObject {
-    
+
     /**
      * Every chunk, once per distinct text, in document order: what the
      * platform embeds and stores.
      */
     func chunks()  -> [ReferenceChunk]
-    
+
     /**
      * Chunks that carry a vector, out of [`Self::passage_count`].
      */
     func indexedCount()  -> UInt32
-    
+
     func passageCount()  -> UInt32
-    
+
     /**
      * BM25 alone: the passages that share meaningful words with `query`.
      */
     func relevantExcerpts(query: String, maxExcerpts: UInt32)  -> [ReferenceExcerpt]
-    
+
     /**
      * The passages that answer `query`, best first, at most `max_excerpts`.
      * With `query_vector_base64` (the question embedded by the same model as
@@ -2261,7 +2433,7 @@ public protocol ReferenceLibraryProtocol : AnyObject {
      * related: no shared meaningful word and no chunk above the cosine floor.
      */
     func relevantExcerptsHybrid(query: String, queryVectorBase64: String?, maxExcerpts: UInt32)  -> [ReferenceExcerpt]
-    
+
 }
 
 /**
@@ -2323,7 +2495,7 @@ public convenience init(documents: [ReferenceDocument]) {
         try! rustCall { uniffi_meeting_flow_core_fn_free_referencelibrary(pointer, $0) }
     }
 
-    
+
     /**
      * A library whose chunks carry their stored vectors. Vectors for chunks
      * that no longer exist are ignored; chunks without one rank by BM25 only.
@@ -2336,9 +2508,9 @@ public static func withVectors(documents: [ReferenceDocument], vectors: [Referen
     )
 })
 }
-    
 
-    
+
+
     /**
      * Every chunk, once per distinct text, in document order: what the
      * platform embeds and stores.
@@ -2349,7 +2521,7 @@ open func chunks() -> [ReferenceChunk] {
     )
 })
 }
-    
+
     /**
      * Chunks that carry a vector, out of [`Self::passage_count`].
      */
@@ -2359,14 +2531,14 @@ open func indexedCount() -> UInt32 {
     )
 })
 }
-    
+
 open func passageCount() -> UInt32 {
     return try!  FfiConverterUInt32.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_method_referencelibrary_passage_count(self.uniffiClonePointer(),$0
     )
 })
 }
-    
+
     /**
      * BM25 alone: the passages that share meaningful words with `query`.
      */
@@ -2378,7 +2550,7 @@ open func relevantExcerpts(query: String, maxExcerpts: UInt32) -> [ReferenceExce
     )
 })
 }
-    
+
     /**
      * The passages that answer `query`, best first, at most `max_excerpts`.
      * With `query_vector_base64` (the question embedded by the same model as
@@ -2395,7 +2567,7 @@ open func relevantExcerptsHybrid(query: String, queryVectorBase64: String?, maxE
     )
 })
 }
-    
+
 
 }
 
@@ -2458,23 +2630,23 @@ public func FfiConverterTypeReferenceLibrary_lower(_ value: ReferenceLibrary) ->
  * eviction semantics of the Swift `ResponseCache` memory tier.
  */
 public protocol ResponseMemoryCacheProtocol : AnyObject {
-    
+
     /**
      * Remove all entries.
      */
-    func clearAll() 
-    
+    func clearAll()
+
     /**
      * Number of entries currently held in memory.
      */
     func count()  -> UInt32
-    
+
     /**
      * Estimated memory used by in-memory entries (bytes).
      * Mirrors `answer.utf8.count + key.utf8.count + 64` per entry.
      */
     func estimatedMemoryBytes()  -> UInt64
-    
+
     /**
      * Eviction score for a key at the given `now`. Higher = more evictable.
      * Mirrors `evictionScore(for:)`:
@@ -2482,39 +2654,39 @@ public protocol ResponseMemoryCacheProtocol : AnyObject {
      * scoring `+inf`.
      */
     func evictionScore(key: String, now: Int64)  -> Double
-    
+
     /**
      * Look up a non-expired entry, touching its LRU timestamp on hit. Mirrors
      * the memory-tier path of `exactLookup`/`get`: expired entries are evicted
      * and treated as a miss.
      */
     func get(key: String, now: Int64)  -> CacheEntryRecord?
-    
+
     /**
      * Insert an entry and record its access time (mirrors `insertToMemory` +
      * `touchLRU`). Then evict if over the item-count capacity (mirrors `set`'s
      * trailing `evictIfOverCapacity()`).
      */
-    func insert(entry: CacheEntryRecord) 
-    
+    func insert(entry: CacheEntryRecord)
+
     /**
      * Evict entries whose key's final component differs from `current_hash`.
      * Mirrors `invalidateStaleProfileEntries`.
      */
     func invalidateStaleProfileEntries(currentHash: String)  -> UInt32
-    
+
     /**
      * Remove a single entry (mirrors `evictFromMemory`).
      */
-    func remove(key: String) 
-    
+    func remove(key: String)
+
     /**
      * Evict LRU entries until estimated memory usage is at/below `target_bytes`.
      * Mirrors `trimToSize`: repeatedly drop the entry with the oldest access
      * timestamp.
      */
-    func trimToSize(targetBytes: UInt64) 
-    
+    func trimToSize(targetBytes: UInt64)
+
 }
 
 /**
@@ -2575,9 +2747,9 @@ public convenience init() {
         try! rustCall { uniffi_meeting_flow_core_fn_free_responsememorycache(pointer, $0) }
     }
 
-    
 
-    
+
+
     /**
      * Remove all entries.
      */
@@ -2586,7 +2758,7 @@ open func clearAll() {try! rustCall() {
     )
 }
 }
-    
+
     /**
      * Number of entries currently held in memory.
      */
@@ -2596,7 +2768,7 @@ open func count() -> UInt32 {
     )
 })
 }
-    
+
     /**
      * Estimated memory used by in-memory entries (bytes).
      * Mirrors `answer.utf8.count + key.utf8.count + 64` per entry.
@@ -2607,7 +2779,7 @@ open func estimatedMemoryBytes() -> UInt64 {
     )
 })
 }
-    
+
     /**
      * Eviction score for a key at the given `now`. Higher = more evictable.
      * Mirrors `evictionScore(for:)`:
@@ -2622,7 +2794,7 @@ open func evictionScore(key: String, now: Int64) -> Double {
     )
 })
 }
-    
+
     /**
      * Look up a non-expired entry, touching its LRU timestamp on hit. Mirrors
      * the memory-tier path of `exactLookup`/`get`: expired entries are evicted
@@ -2636,7 +2808,7 @@ open func get(key: String, now: Int64) -> CacheEntryRecord? {
     )
 })
 }
-    
+
     /**
      * Insert an entry and record its access time (mirrors `insertToMemory` +
      * `touchLRU`). Then evict if over the item-count capacity (mirrors `set`'s
@@ -2648,7 +2820,7 @@ open func insert(entry: CacheEntryRecord) {try! rustCall() {
     )
 }
 }
-    
+
     /**
      * Evict entries whose key's final component differs from `current_hash`.
      * Mirrors `invalidateStaleProfileEntries`.
@@ -2660,7 +2832,7 @@ open func invalidateStaleProfileEntries(currentHash: String) -> UInt32 {
     )
 })
 }
-    
+
     /**
      * Remove a single entry (mirrors `evictFromMemory`).
      */
@@ -2670,7 +2842,7 @@ open func remove(key: String) {try! rustCall() {
     )
 }
 }
-    
+
     /**
      * Evict LRU entries until estimated memory usage is at/below `target_bytes`.
      * Mirrors `trimToSize`: repeatedly drop the entry with the oldest access
@@ -2682,7 +2854,7 @@ open func trimToSize(targetBytes: UInt64) {try! rustCall() {
     )
 }
 }
-    
+
 
 }
 
@@ -2744,18 +2916,18 @@ public func FfiConverterTypeResponseMemoryCache_lower(_ value: ResponseMemoryCac
  * Stateful speech confidence coach. One instance per session.
  */
 public protocol SpeechConfidenceCoachProtocol : AnyObject {
-    
+
     /**
      * Feed a completed candidate transcript segment; returns the updated
      * snapshot. `duration_seconds <= 0` means unknown (estimated at 150 WPM).
      */
     func analyze(segment: String, durationSeconds: Double)  -> ConfidenceSnapshot
-    
+
     /**
      * Reset state at the start of a new session.
      */
     func reset()  -> ConfidenceSnapshot
-    
+
 }
 
 /**
@@ -2815,9 +2987,9 @@ public convenience init() {
         try! rustCall { uniffi_meeting_flow_core_fn_free_speechconfidencecoach(pointer, $0) }
     }
 
-    
 
-    
+
+
     /**
      * Feed a completed candidate transcript segment; returns the updated
      * snapshot. `duration_seconds <= 0` means unknown (estimated at 150 WPM).
@@ -2830,7 +3002,7 @@ open func analyze(segment: String, durationSeconds: Double) -> ConfidenceSnapsho
     )
 })
 }
-    
+
     /**
      * Reset state at the start of a new session.
      */
@@ -2840,7 +3012,7 @@ open func reset() -> ConfidenceSnapshot {
     )
 })
 }
-    
+
 
 }
 
@@ -2899,17 +3071,17 @@ public func FfiConverterTypeSpeechConfidenceCoach_lower(_ value: SpeechConfidenc
 
 
 public protocol SpeechLevelMeterProtocol : AnyObject {
-    
+
     /**
      * One buffer's RMS (linear, 0…1) covering `seconds` of audio.
      */
     func push(rms: Float, seconds: Float)  -> LevelReading
-    
+
     /**
      * Forget the room, e.g. after switching to another microphone.
      */
-    func reset() 
-    
+    func reset()
+
 }
 
 open class SpeechLevelMeter:
@@ -2966,9 +3138,9 @@ public convenience init() {
         try! rustCall { uniffi_meeting_flow_core_fn_free_speechlevelmeter(pointer, $0) }
     }
 
-    
 
-    
+
+
     /**
      * One buffer's RMS (linear, 0…1) covering `seconds` of audio.
      */
@@ -2980,7 +3152,7 @@ open func push(rms: Float, seconds: Float) -> LevelReading {
     )
 })
 }
-    
+
     /**
      * Forget the room, e.g. after switching to another microphone.
      */
@@ -2989,7 +3161,7 @@ open func reset() {try! rustCall() {
     )
 }
 }
-    
+
 
 }
 
@@ -3048,51 +3220,51 @@ public func FfiConverterTypeSpeechLevelMeter_lower(_ value: SpeechLevelMeter) ->
 
 
 public protocol StreamingGapLedgerProtocol : AnyObject {
-    
-    func clear() 
-    
+
+    func clear()
+
     /**
      * Seconds of audio held.
      */
     func heldSeconds()  -> Double
-    
+
     /**
      * The provider committed a turn: everything sent so far is accounted for.
      */
-    func markCommitted() 
-    
+    func markCommitted()
+
     /**
      * The provider sent something back: the socket is alive.
      */
-    func markReply() 
-    
+    func markReply()
+
     /**
      * The lane is being closed because it stopped answering speech.
      */
-    func markStalled() 
-    
+    func markStalled()
+
     /**
      * The provider started (or is drafting) a turn it has not ended.
      */
-    func markTurnOpen() 
-    
+    func markTurnOpen()
+
     /**
      * Audio that went out on the live socket.
      */
-    func record(samples: [Float]) 
-    
+    func record(samples: [Float])
+
     /**
      * Seconds of loud audio sent since the provider last answered.
      */
     func speechSecondsWithoutReply()  -> Double
-    
+
     /**
      * The uncommitted audio trimmed to its speech, and the ledger emptied.
      * Empty when the gap held no real speech, or when the provider had no
      * turn open and was still answering (it heard the audio and judged it).
      */
     func takeUncommittedSpeech()  -> [Float]
-    
+
 }
 
 open class StreamingGapLedger:
@@ -3156,15 +3328,15 @@ public convenience init(sampleRate: UInt32, maxSeconds: Double, energyThreshold:
         try! rustCall { uniffi_meeting_flow_core_fn_free_streaminggapledger(pointer, $0) }
     }
 
-    
 
-    
+
+
 open func clear() {try! rustCall() {
     uniffi_meeting_flow_core_fn_method_streaminggapledger_clear(self.uniffiClonePointer(),$0
     )
 }
 }
-    
+
     /**
      * Seconds of audio held.
      */
@@ -3174,7 +3346,7 @@ open func heldSeconds() -> Double {
     )
 })
 }
-    
+
     /**
      * The provider committed a turn: everything sent so far is accounted for.
      */
@@ -3183,7 +3355,7 @@ open func markCommitted() {try! rustCall() {
     )
 }
 }
-    
+
     /**
      * The provider sent something back: the socket is alive.
      */
@@ -3192,7 +3364,7 @@ open func markReply() {try! rustCall() {
     )
 }
 }
-    
+
     /**
      * The lane is being closed because it stopped answering speech.
      */
@@ -3201,7 +3373,7 @@ open func markStalled() {try! rustCall() {
     )
 }
 }
-    
+
     /**
      * The provider started (or is drafting) a turn it has not ended.
      */
@@ -3210,7 +3382,7 @@ open func markTurnOpen() {try! rustCall() {
     )
 }
 }
-    
+
     /**
      * Audio that went out on the live socket.
      */
@@ -3220,7 +3392,7 @@ open func record(samples: [Float]) {try! rustCall() {
     )
 }
 }
-    
+
     /**
      * Seconds of loud audio sent since the provider last answered.
      */
@@ -3230,7 +3402,7 @@ open func speechSecondsWithoutReply() -> Double {
     )
 })
 }
-    
+
     /**
      * The uncommitted audio trimmed to its speech, and the ledger emptied.
      * Empty when the gap held no real speech, or when the provider had no
@@ -3242,7 +3414,7 @@ open func takeUncommittedSpeech() -> [Float] {
     )
 })
 }
-    
+
 
 }
 
@@ -3300,12 +3472,155 @@ public func FfiConverterTypeStreamingGapLedger_lower(_ value: StreamingGapLedger
 
 
 
+public protocol StreamingResamplerProtocol : AnyObject {
+
+    /**
+     * Causal FIR delay: 31/source_rate seconds. Same-rate input is bit-exact.
+     */
+    func process(samples: [Float], sourceRate: UInt32)  -> [Float]
+
+    func reset()
+
+}
+
+open class StreamingResampler:
+    StreamingResamplerProtocol {
+    fileprivate let pointer: UnsafeMutableRawPointer!
+
+    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoPointer {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
+        self.pointer = pointer
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noPointer: NoPointer) {
+        self.pointer = nil
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
+        return try! rustCall { uniffi_meeting_flow_core_fn_clone_streamingresampler(self.pointer, $0) }
+    }
+public convenience init() {
+    let pointer =
+        try! rustCall() {
+    uniffi_meeting_flow_core_fn_constructor_streamingresampler_new($0
+    )
+}
+    self.init(unsafeFromRawPointer: pointer)
+}
+
+    deinit {
+        guard let pointer = pointer else {
+            return
+        }
+
+        try! rustCall { uniffi_meeting_flow_core_fn_free_streamingresampler(pointer, $0) }
+    }
+
+
+
+
+    /**
+     * Causal FIR delay: 31/source_rate seconds. Same-rate input is bit-exact.
+     */
+open func process(samples: [Float], sourceRate: UInt32) -> [Float] {
+    return try!  FfiConverterSequenceFloat.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_streamingresampler_process(self.uniffiClonePointer(),
+        FfiConverterSequenceFloat.lower(samples),
+        FfiConverterUInt32.lower(sourceRate),$0
+    )
+})
+}
+
+open func reset() {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_streamingresampler_reset(self.uniffiClonePointer(),$0
+    )
+}
+}
+
+
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStreamingResampler: FfiConverter {
+
+    typealias FfiType = UnsafeMutableRawPointer
+    typealias SwiftType = StreamingResampler
+
+    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> StreamingResampler {
+        return StreamingResampler(unsafeFromRawPointer: pointer)
+    }
+
+    public static func lower(_ value: StreamingResampler) -> UnsafeMutableRawPointer {
+        return value.uniffiClonePointer()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StreamingResampler {
+        let v: UInt64 = try readInt(&buf)
+        // The Rust code won't compile if a pointer won't fit in a UInt64.
+        // We have to go via `UInt` because that's the thing that's the size of a pointer.
+        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
+        if (ptr == nil) {
+            throw UniffiInternalError.unexpectedNullPointer
+        }
+        return try lift(ptr!)
+    }
+
+    public static func write(_ value: StreamingResampler, into buf: inout [UInt8]) {
+        // This fiddling is because `Int` is the thing that's the same size as a pointer.
+        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
+        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+    }
+}
+
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamingResampler_lift(_ pointer: UnsafeMutableRawPointer) throws -> StreamingResampler {
+    return try FfiConverterTypeStreamingResampler.lift(pointer)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamingResampler_lower(_ value: StreamingResampler) -> UnsafeMutableRawPointer {
+    return FfiConverterTypeStreamingResampler.lower(value)
+}
+
+
+
+
 /**
  * Thread-safe system-prompt cache. Exported as a UniFFI object; each platform
  * wraps its process-wide singleton around one instance.
  */
 public protocol SystemPromptCacheProtocol : AnyObject {
-    
+
     /**
      * Returns the cached content name if the system prompt hash AND the
      * profile hash both match the stored entry, or `None` if the cache is
@@ -3315,17 +3630,17 @@ public protocol SystemPromptCacheProtocol : AnyObject {
      * both `get_if_valid` and `store`.
      */
     func getIfValid(systemPrompt: String, profileHash: Int64?)  -> String?
-    
+
     /**
      * Invalidate the cache (profile changed, explicit clear, etc.).
      */
-    func invalidate() 
-    
+    func invalidate()
+
     /**
      * True when a valid cached content name exists.
      */
     func isCached()  -> Bool
-    
+
     /**
      * Store a cached content name returned by the Gemini caching API.
      *
@@ -3333,7 +3648,7 @@ public protocol SystemPromptCacheProtocol : AnyObject {
      * existing entry is left untouched). Returns `true` when stored.
      */
     func store(name: String, systemPrompt: String, profileHash: Int64?)  -> Bool
-    
+
 }
 
 /**
@@ -3394,9 +3709,9 @@ public convenience init() {
         try! rustCall { uniffi_meeting_flow_core_fn_free_systempromptcache(pointer, $0) }
     }
 
-    
 
-    
+
+
     /**
      * Returns the cached content name if the system prompt hash AND the
      * profile hash both match the stored entry, or `None` if the cache is
@@ -3413,7 +3728,7 @@ open func getIfValid(systemPrompt: String, profileHash: Int64?) -> String? {
     )
 })
 }
-    
+
     /**
      * Invalidate the cache (profile changed, explicit clear, etc.).
      */
@@ -3422,7 +3737,7 @@ open func invalidate() {try! rustCall() {
     )
 }
 }
-    
+
     /**
      * True when a valid cached content name exists.
      */
@@ -3432,7 +3747,7 @@ open func isCached() -> Bool {
     )
 })
 }
-    
+
     /**
      * Store a cached content name returned by the Gemini caching API.
      *
@@ -3448,7 +3763,7 @@ open func store(name: String, systemPrompt: String, profileHash: Int64?) -> Bool
     )
 })
 }
-    
+
 
 }
 
@@ -3510,42 +3825,42 @@ public func FfiConverterTypeSystemPromptCache_lower(_ value: SystemPromptCache) 
  * Per-source turn assembly. One instance per audio source (mic / system).
  */
 public protocol TurnAssemblyProtocol : AnyObject {
-    
+
     /**
      * Append a confirmed segment, separated by a single space.
      */
-    func appendConfirmedText(text: String) 
-    
+    func appendConfirmedText(text: String)
+
     /**
      * Track a cloud transcription request starting. Returns the new count.
      */
     func beginCloudRequest()  -> Int32
-    
+
     /**
      * Track a cloud transcription request finishing. Never goes below zero.
      */
     func endCloudRequest()  -> Int32
-    
+
     /**
      * Remove a previously appended trailing segment (Swift-parity semantics:
      * exact match → clear; suffix → strip; otherwise remove first occurrence).
      */
-    func removeTrailingSegment(text: String) 
-    
-    func reset() 
-    
-    func setCommitDeferred(deferred: Bool) 
-    
-    func setConfidence(confidence: Float) 
-    
-    func setDetectedLanguage(language: String) 
-    
-    func setFinalState(finalState: TurnFinalState) 
-    
-    func setSegmentId(segmentId: Int32) 
-    
+    func removeTrailingSegment(text: String)
+
+    func reset()
+
+    func setCommitDeferred(deferred: Bool)
+
+    func setConfidence(confidence: Float)
+
+    func setDetectedLanguage(language: String)
+
+    func setFinalState(finalState: TurnFinalState)
+
+    func setSegmentId(segmentId: Int32)
+
     func snapshot()  -> TurnAssemblySnapshot
-    
+
 }
 
 /**
@@ -3605,9 +3920,9 @@ public convenience init() {
         try! rustCall { uniffi_meeting_flow_core_fn_free_turnassembly(pointer, $0) }
     }
 
-    
 
-    
+
+
     /**
      * Append a confirmed segment, separated by a single space.
      */
@@ -3617,7 +3932,7 @@ open func appendConfirmedText(text: String) {try! rustCall() {
     )
 }
 }
-    
+
     /**
      * Track a cloud transcription request starting. Returns the new count.
      */
@@ -3627,7 +3942,7 @@ open func beginCloudRequest() -> Int32 {
     )
 })
 }
-    
+
     /**
      * Track a cloud transcription request finishing. Never goes below zero.
      */
@@ -3637,7 +3952,7 @@ open func endCloudRequest() -> Int32 {
     )
 })
 }
-    
+
     /**
      * Remove a previously appended trailing segment (Swift-parity semantics:
      * exact match → clear; suffix → strip; otherwise remove first occurrence).
@@ -3648,55 +3963,55 @@ open func removeTrailingSegment(text: String) {try! rustCall() {
     )
 }
 }
-    
+
 open func reset() {try! rustCall() {
     uniffi_meeting_flow_core_fn_method_turnassembly_reset(self.uniffiClonePointer(),$0
     )
 }
 }
-    
+
 open func setCommitDeferred(deferred: Bool) {try! rustCall() {
     uniffi_meeting_flow_core_fn_method_turnassembly_set_commit_deferred(self.uniffiClonePointer(),
         FfiConverterBool.lower(deferred),$0
     )
 }
 }
-    
+
 open func setConfidence(confidence: Float) {try! rustCall() {
     uniffi_meeting_flow_core_fn_method_turnassembly_set_confidence(self.uniffiClonePointer(),
         FfiConverterFloat.lower(confidence),$0
     )
 }
 }
-    
+
 open func setDetectedLanguage(language: String) {try! rustCall() {
     uniffi_meeting_flow_core_fn_method_turnassembly_set_detected_language(self.uniffiClonePointer(),
         FfiConverterString.lower(language),$0
     )
 }
 }
-    
+
 open func setFinalState(finalState: TurnFinalState) {try! rustCall() {
     uniffi_meeting_flow_core_fn_method_turnassembly_set_final_state(self.uniffiClonePointer(),
         FfiConverterTypeTurnFinalState.lower(finalState),$0
     )
 }
 }
-    
+
 open func setSegmentId(segmentId: Int32) {try! rustCall() {
     uniffi_meeting_flow_core_fn_method_turnassembly_set_segment_id(self.uniffiClonePointer(),
         FfiConverterInt32.lower(segmentId),$0
     )
 }
 }
-    
+
 open func snapshot() -> TurnAssemblySnapshot {
     return try!  FfiConverterTypeTurnAssemblySnapshot.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_method_turnassembly_snapshot(self.uniffiClonePointer(),$0
     )
 })
 }
-    
+
 
 }
 
@@ -3758,17 +4073,17 @@ public func FfiConverterTypeTurnAssembly_lower(_ value: TurnAssembly) -> UnsafeM
  * Energy-based Voice Activity Detector (thread-safe, no OS dependencies).
  */
 public protocol VadProcessorProtocol : AnyObject {
-    
+
     /**
      * Process a chunk of audio samples and return a VAD decision.
      */
     func process(samples: [Float])  -> VadDecision
-    
+
     /**
      * Reset the VAD state machine (keeps the learned adaptive noise floor).
      */
-    func reset() 
-    
+    func reset()
+
 }
 
 /**
@@ -3834,9 +4149,9 @@ public convenience init(energyThreshold: Float, silenceHangoverMs: Int32, speech
         try! rustCall { uniffi_meeting_flow_core_fn_free_vadprocessor(pointer, $0) }
     }
 
-    
 
-    
+
+
     /**
      * Process a chunk of audio samples and return a VAD decision.
      */
@@ -3847,7 +4162,7 @@ open func process(samples: [Float]) -> VadDecision {
     )
 })
 }
-    
+
     /**
      * Reset the VAD state machine (keeps the learned adaptive noise floor).
      */
@@ -3856,7 +4171,7 @@ open func reset() {try! rustCall() {
     )
 }
 }
-    
+
 
 }
 
@@ -3942,10 +4257,10 @@ public struct AdaptiveResponsePolicy {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(utteranceIntent: UtteranceIntent, band: ResponseBand, minSentences: UInt32, maxSentences: UInt32, minWords: UInt32, maxWords: UInt32, maxOutputTokens: UInt32, prefersBullets: Bool, allowsMultipleParagraphs: Bool, shouldLeadWithDirectAnswer: Bool, speakabilityHint: String, isBrief: Bool, 
+    public init(utteranceIntent: UtteranceIntent, band: ResponseBand, minSentences: UInt32, maxSentences: UInt32, minWords: UInt32, maxWords: UInt32, maxOutputTokens: UInt32, prefersBullets: Bool, allowsMultipleParagraphs: Bool, shouldLeadWithDirectAnswer: Bool, speakabilityHint: String, isBrief: Bool,
         /**
          * Per-band nucleus sampling probability. Tighter for micro/short.
-         */topP: Double, 
+         */topP: Double,
         /**
          * Per-band top-K sampling. Fewer candidates for fast micro replies.
          */topK: UInt32, alternativeMaxOutputTokens: UInt32, cacheVariantKey: String) {
@@ -4051,21 +4366,21 @@ public struct FfiConverterTypeAdaptiveResponsePolicy: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AdaptiveResponsePolicy {
         return
             try AdaptiveResponsePolicy(
-                utteranceIntent: FfiConverterTypeUtteranceIntent.read(from: &buf), 
-                band: FfiConverterTypeResponseBand.read(from: &buf), 
-                minSentences: FfiConverterUInt32.read(from: &buf), 
-                maxSentences: FfiConverterUInt32.read(from: &buf), 
-                minWords: FfiConverterUInt32.read(from: &buf), 
-                maxWords: FfiConverterUInt32.read(from: &buf), 
-                maxOutputTokens: FfiConverterUInt32.read(from: &buf), 
-                prefersBullets: FfiConverterBool.read(from: &buf), 
-                allowsMultipleParagraphs: FfiConverterBool.read(from: &buf), 
-                shouldLeadWithDirectAnswer: FfiConverterBool.read(from: &buf), 
-                speakabilityHint: FfiConverterString.read(from: &buf), 
-                isBrief: FfiConverterBool.read(from: &buf), 
-                topP: FfiConverterDouble.read(from: &buf), 
-                topK: FfiConverterUInt32.read(from: &buf), 
-                alternativeMaxOutputTokens: FfiConverterUInt32.read(from: &buf), 
+                utteranceIntent: FfiConverterTypeUtteranceIntent.read(from: &buf),
+                band: FfiConverterTypeResponseBand.read(from: &buf),
+                minSentences: FfiConverterUInt32.read(from: &buf),
+                maxSentences: FfiConverterUInt32.read(from: &buf),
+                minWords: FfiConverterUInt32.read(from: &buf),
+                maxWords: FfiConverterUInt32.read(from: &buf),
+                maxOutputTokens: FfiConverterUInt32.read(from: &buf),
+                prefersBullets: FfiConverterBool.read(from: &buf),
+                allowsMultipleParagraphs: FfiConverterBool.read(from: &buf),
+                shouldLeadWithDirectAnswer: FfiConverterBool.read(from: &buf),
+                speakabilityHint: FfiConverterString.read(from: &buf),
+                isBrief: FfiConverterBool.read(from: &buf),
+                topP: FfiConverterDouble.read(from: &buf),
+                topK: FfiConverterUInt32.read(from: &buf),
+                alternativeMaxOutputTokens: FfiConverterUInt32.read(from: &buf),
                 cacheVariantKey: FfiConverterString.read(from: &buf)
         )
     }
@@ -4134,11 +4449,11 @@ public struct AdmissionTurn {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, speaker: SpeakerLabel, text: String, timeS: Double, confidence: Float, source: AdmissionSource, speakerIdentityId: String?, 
+    public init(id: String, speaker: SpeakerLabel, text: String, timeS: Double, confidence: Float, source: AdmissionSource, speakerIdentityId: String?,
         /**
          * Silence before this speech on the provider's audio clock, when the
          * lane reports it.
-         */pauseBeforeS: Double?, 
+         */pauseBeforeS: Double?,
         /**
          * The speech most recently joined onto this turn, and when it began. A
          * joined turn keeps its first part's time, so the mic's copy of a later
@@ -4216,15 +4531,15 @@ public struct FfiConverterTypeAdmissionTurn: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AdmissionTurn {
         return
             try AdmissionTurn(
-                id: FfiConverterString.read(from: &buf), 
-                speaker: FfiConverterTypeSpeakerLabel.read(from: &buf), 
-                text: FfiConverterString.read(from: &buf), 
-                timeS: FfiConverterDouble.read(from: &buf), 
-                confidence: FfiConverterFloat.read(from: &buf), 
-                source: FfiConverterTypeAdmissionSource.read(from: &buf), 
-                speakerIdentityId: FfiConverterOptionString.read(from: &buf), 
-                pauseBeforeS: FfiConverterOptionDouble.read(from: &buf), 
-                latestFragment: FfiConverterOptionString.read(from: &buf), 
+                id: FfiConverterString.read(from: &buf),
+                speaker: FfiConverterTypeSpeakerLabel.read(from: &buf),
+                text: FfiConverterString.read(from: &buf),
+                timeS: FfiConverterDouble.read(from: &buf),
+                confidence: FfiConverterFloat.read(from: &buf),
+                source: FfiConverterTypeAdmissionSource.read(from: &buf),
+                speakerIdentityId: FfiConverterOptionString.read(from: &buf),
+                pauseBeforeS: FfiConverterOptionDouble.read(from: &buf),
+                latestFragment: FfiConverterOptionString.read(from: &buf),
                 latestFragmentS: FfiConverterOptionDouble.read(from: &buf)
         )
     }
@@ -4373,19 +4688,19 @@ public struct FfiConverterTypeAiResponse: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AiResponse {
         return
             try AiResponse(
-                id: FfiConverterString.read(from: &buf), 
-                text: FfiConverterString.read(from: &buf), 
-                questionText: FfiConverterOptionString.read(from: &buf), 
-                model: FfiConverterTypeGeminiModel.read(from: &buf), 
-                confidence: FfiConverterFloat.read(from: &buf), 
-                questionCategory: FfiConverterTypeQuestionCategory.read(from: &buf), 
-                isTemplate: FfiConverterBool.read(from: &buf), 
-                isStreaming: FfiConverterBool.read(from: &buf), 
-                inputTokens: FfiConverterInt32.read(from: &buf), 
-                outputTokens: FfiConverterInt32.read(from: &buf), 
-                latencyMs: FfiConverterInt32.read(from: &buf), 
-                timestampMs: FfiConverterInt64.read(from: &buf), 
-                alternativeTexts: FfiConverterSequenceString.read(from: &buf), 
+                id: FfiConverterString.read(from: &buf),
+                text: FfiConverterString.read(from: &buf),
+                questionText: FfiConverterOptionString.read(from: &buf),
+                model: FfiConverterTypeGeminiModel.read(from: &buf),
+                confidence: FfiConverterFloat.read(from: &buf),
+                questionCategory: FfiConverterTypeQuestionCategory.read(from: &buf),
+                isTemplate: FfiConverterBool.read(from: &buf),
+                isStreaming: FfiConverterBool.read(from: &buf),
+                inputTokens: FfiConverterInt32.read(from: &buf),
+                outputTokens: FfiConverterInt32.read(from: &buf),
+                latencyMs: FfiConverterInt32.read(from: &buf),
+                timestampMs: FfiConverterInt64.read(from: &buf),
+                alternativeTexts: FfiConverterSequenceString.read(from: &buf),
                 reasoningHints: FfiConverterSequenceString.read(from: &buf)
         )
     }
@@ -4469,8 +4784,8 @@ public struct FfiConverterTypeAnswerCoverageItem: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AnswerCoverageItem {
         return
             try AnswerCoverageItem(
-                id: FfiConverterString.read(from: &buf), 
-                text: FfiConverterString.read(from: &buf), 
+                id: FfiConverterString.read(from: &buf),
+                text: FfiConverterString.read(from: &buf),
                 isCovered: FfiConverterBool.read(from: &buf)
         )
     }
@@ -4549,9 +4864,9 @@ public struct FfiConverterTypeAnswerDiagram: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AnswerDiagram {
         return
             try AnswerDiagram(
-                nodes: FfiConverterSequenceTypeDiagramNode.read(from: &buf), 
-                edges: FfiConverterSequenceTypeDiagramEdge.read(from: &buf), 
-                width: FfiConverterDouble.read(from: &buf), 
+                nodes: FfiConverterSequenceTypeDiagramNode.read(from: &buf),
+                edges: FfiConverterSequenceTypeDiagramEdge.read(from: &buf),
+                width: FfiConverterDouble.read(from: &buf),
                 height: FfiConverterDouble.read(from: &buf)
         )
     }
@@ -4596,7 +4911,7 @@ public struct AnswerDiagramSplit {
     public init(
         /**
          * The answer without the diagram block, for the text view.
-         */prose: String, diagram: AnswerDiagram?, 
+         */prose: String, diagram: AnswerDiagram?,
         /**
          * A block has opened but not closed yet: the answer is still streaming it.
          */drawing: Bool) {
@@ -4637,8 +4952,8 @@ public struct FfiConverterTypeAnswerDiagramSplit: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AnswerDiagramSplit {
         return
             try AnswerDiagramSplit(
-                prose: FfiConverterString.read(from: &buf), 
-                diagram: FfiConverterOptionTypeAnswerDiagram.read(from: &buf), 
+                prose: FfiConverterString.read(from: &buf),
+                diagram: FfiConverterOptionTypeAnswerDiagram.read(from: &buf),
                 drawing: FfiConverterBool.read(from: &buf)
         )
     }
@@ -4714,8 +5029,8 @@ public struct FfiConverterTypeAudioChunk: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AudioChunk {
         return
             try AudioChunk(
-                samples: FfiConverterSequenceFloat.read(from: &buf), 
-                sampleRate: FfiConverterInt32.read(from: &buf), 
+                samples: FfiConverterSequenceFloat.read(from: &buf),
+                sampleRate: FfiConverterInt32.read(from: &buf),
                 timestampMs: FfiConverterInt64.read(from: &buf)
         )
     }
@@ -4766,10 +5081,10 @@ public struct CacheEntryRecord {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(key: String, answer: String, model: String, confidence: Float, questionCategory: String, hitCount: Int32, 
+    public init(key: String, answer: String, model: String, confidence: Float, questionCategory: String, hitCount: Int32,
         /**
          * Creation time, epoch seconds.
-         */createdAt: Int64, 
+         */createdAt: Int64,
         /**
          * Last access time, epoch seconds.
          */lastAccessedAt: Int64, tokenCount: Int32) {
@@ -4840,14 +5155,14 @@ public struct FfiConverterTypeCacheEntryRecord: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CacheEntryRecord {
         return
             try CacheEntryRecord(
-                key: FfiConverterString.read(from: &buf), 
-                answer: FfiConverterString.read(from: &buf), 
-                model: FfiConverterString.read(from: &buf), 
-                confidence: FfiConverterFloat.read(from: &buf), 
-                questionCategory: FfiConverterString.read(from: &buf), 
-                hitCount: FfiConverterInt32.read(from: &buf), 
-                createdAt: FfiConverterInt64.read(from: &buf), 
-                lastAccessedAt: FfiConverterInt64.read(from: &buf), 
+                key: FfiConverterString.read(from: &buf),
+                answer: FfiConverterString.read(from: &buf),
+                model: FfiConverterString.read(from: &buf),
+                confidence: FfiConverterFloat.read(from: &buf),
+                questionCategory: FfiConverterString.read(from: &buf),
+                hitCount: FfiConverterInt32.read(from: &buf),
+                createdAt: FfiConverterInt64.read(from: &buf),
+                lastAccessedAt: FfiConverterInt64.read(from: &buf),
                 tokenCount: FfiConverterInt32.read(from: &buf)
         )
     }
@@ -4924,7 +5239,7 @@ public struct FfiConverterTypeCacheHeaderEntry: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CacheHeaderEntry {
         return
             try CacheHeaderEntry(
-                name: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf),
                 value: FfiConverterString.read(from: &buf)
         )
     }
@@ -4971,7 +5286,7 @@ public struct CodeAnalysisResult {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(containsCode: Bool, screenContext: String, problemStatement: String, extractedCode: String, language: String, problemType: CodeProblemType, constraints: String, 
+    public init(containsCode: Bool, screenContext: String, problemStatement: String, extractedCode: String, language: String, problemType: CodeProblemType, constraints: String,
         /**
          * Input/output examples shown on screen, verbatim, joined with " | ".
          * The solver traces its code against them, which is what catches the
@@ -5039,13 +5354,13 @@ public struct FfiConverterTypeCodeAnalysisResult: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CodeAnalysisResult {
         return
             try CodeAnalysisResult(
-                containsCode: FfiConverterBool.read(from: &buf), 
-                screenContext: FfiConverterString.read(from: &buf), 
-                problemStatement: FfiConverterString.read(from: &buf), 
-                extractedCode: FfiConverterString.read(from: &buf), 
-                language: FfiConverterString.read(from: &buf), 
-                problemType: FfiConverterTypeCodeProblemType.read(from: &buf), 
-                constraints: FfiConverterString.read(from: &buf), 
+                containsCode: FfiConverterBool.read(from: &buf),
+                screenContext: FfiConverterString.read(from: &buf),
+                problemStatement: FfiConverterString.read(from: &buf),
+                extractedCode: FfiConverterString.read(from: &buf),
+                language: FfiConverterString.read(from: &buf),
+                problemType: FfiConverterTypeCodeProblemType.read(from: &buf),
+                constraints: FfiConverterString.read(from: &buf),
                 examples: FfiConverterString.read(from: &buf)
         )
     }
@@ -5103,13 +5418,13 @@ public struct CodeSolution {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(code: String, language: String, explanation: String, timeComplexity: String, spaceComplexity: String, approach: String, 
+    public init(code: String, language: String, explanation: String, timeComplexity: String, spaceComplexity: String, approach: String,
         /**
          * Edge cases and how the code handles each.
-         */edgeCases: [String] = [], 
+         */edgeCases: [String] = [],
         /**
          * One line per on-screen example: the traced result and whether it matched.
-         */checks: [String] = [], 
+         */checks: [String] = [],
         /**
          * For a debugging problem: what was changed in the user's code and why.
          */changes: String = "") {
@@ -5180,14 +5495,14 @@ public struct FfiConverterTypeCodeSolution: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CodeSolution {
         return
             try CodeSolution(
-                code: FfiConverterString.read(from: &buf), 
-                language: FfiConverterString.read(from: &buf), 
-                explanation: FfiConverterString.read(from: &buf), 
-                timeComplexity: FfiConverterString.read(from: &buf), 
-                spaceComplexity: FfiConverterString.read(from: &buf), 
-                approach: FfiConverterString.read(from: &buf), 
-                edgeCases: FfiConverterSequenceString.read(from: &buf), 
-                checks: FfiConverterSequenceString.read(from: &buf), 
+                code: FfiConverterString.read(from: &buf),
+                language: FfiConverterString.read(from: &buf),
+                explanation: FfiConverterString.read(from: &buf),
+                timeComplexity: FfiConverterString.read(from: &buf),
+                spaceComplexity: FfiConverterString.read(from: &buf),
+                approach: FfiConverterString.read(from: &buf),
+                edgeCases: FfiConverterSequenceString.read(from: &buf),
+                checks: FfiConverterSequenceString.read(from: &buf),
                 changes: FfiConverterString.read(from: &buf)
         )
     }
@@ -5293,11 +5608,11 @@ public struct FfiConverterTypeConfidenceSnapshot: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ConfidenceSnapshot {
         return
             try ConfidenceSnapshot(
-                confidenceLevel: FfiConverterDouble.read(from: &buf), 
-                fillerWordsPerMinute: FfiConverterDouble.read(from: &buf), 
-                hedgingPhraseCount: FfiConverterInt32.read(from: &buf), 
-                hasEnoughData: FfiConverterBool.read(from: &buf), 
-                score: FfiConverterTypeConfidenceScore.read(from: &buf), 
+                confidenceLevel: FfiConverterDouble.read(from: &buf),
+                fillerWordsPerMinute: FfiConverterDouble.read(from: &buf),
+                hedgingPhraseCount: FfiConverterInt32.read(from: &buf),
+                hasEnoughData: FfiConverterBool.read(from: &buf),
+                score: FfiConverterTypeConfidenceScore.read(from: &buf),
                 actionableTip: FfiConverterOptionTypeCoachTip.read(from: &buf)
         )
     }
@@ -5397,12 +5712,12 @@ public struct FfiConverterTypeConversationSnapshot: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ConversationSnapshot {
         return
             try ConversationSnapshot(
-                requestId: FfiConverterString.read(from: &buf), 
-                fingerprint: FfiConverterString.read(from: &buf), 
-                contextKey: FfiConverterString.read(from: &buf), 
-                evidenceIds: FfiConverterSequenceString.read(from: &buf), 
-                pendingRequestId: FfiConverterOptionString.read(from: &buf), 
-                turns: FfiConverterSequenceTypeConversationTurn.read(from: &buf), 
+                requestId: FfiConverterString.read(from: &buf),
+                fingerprint: FfiConverterString.read(from: &buf),
+                contextKey: FfiConverterString.read(from: &buf),
+                evidenceIds: FfiConverterSequenceString.read(from: &buf),
+                pendingRequestId: FfiConverterOptionString.read(from: &buf),
+                turns: FfiConverterSequenceTypeConversationTurn.read(from: &buf),
                 incomplete: FfiConverterBool.read(from: &buf)
         )
     }
@@ -5512,13 +5827,13 @@ public struct FfiConverterTypeConversationTurn: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ConversationTurn {
         return
             try ConversationTurn(
-                id: FfiConverterString.read(from: &buf), 
-                speaker: FfiConverterTypeSpeakerLabel.read(from: &buf), 
-                text: FfiConverterString.read(from: &buf), 
-                timestampMs: FfiConverterInt64.read(from: &buf), 
-                confidence: FfiConverterFloat.read(from: &buf), 
-                detectedLanguage: FfiConverterString.read(from: &buf), 
-                questionCategory: FfiConverterTypeQuestionCategory.read(from: &buf), 
+                id: FfiConverterString.read(from: &buf),
+                speaker: FfiConverterTypeSpeakerLabel.read(from: &buf),
+                text: FfiConverterString.read(from: &buf),
+                timestampMs: FfiConverterInt64.read(from: &buf),
+                confidence: FfiConverterFloat.read(from: &buf),
+                detectedLanguage: FfiConverterString.read(from: &buf),
+                questionCategory: FfiConverterTypeQuestionCategory.read(from: &buf),
                 utteranceIntent: FfiConverterTypeUtteranceIntent.read(from: &buf)
         )
     }
@@ -5613,10 +5928,10 @@ public struct FfiConverterTypeDeadLetterEntry: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeadLetterEntry {
         return
             try DeadLetterEntry(
-                id: FfiConverterString.read(from: &buf), 
-                prompt: FfiConverterString.read(from: &buf), 
-                model: FfiConverterTypeGeminiModel.read(from: &buf), 
-                temperature: FfiConverterDouble.read(from: &buf), 
+                id: FfiConverterString.read(from: &buf),
+                prompt: FfiConverterString.read(from: &buf),
+                model: FfiConverterTypeGeminiModel.read(from: &buf),
+                temperature: FfiConverterDouble.read(from: &buf),
                 retryCount: FfiConverterInt32.read(from: &buf)
         )
     }
@@ -5661,10 +5976,10 @@ public struct DetectedMeeting {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(platform: MeetingPlatform, surface: MeetingSurface, confidence: DetectionConfidence, 
+    public init(platform: MeetingPlatform, surface: MeetingSurface, confidence: DetectionConfidence,
         /**
          * Short, user-facing name: "Zoom", "Google Meet".
-         */displayName: String, 
+         */displayName: String,
         /**
          * Which signal decided it, for logs.
          */evidence: String) {
@@ -5715,10 +6030,10 @@ public struct FfiConverterTypeDetectedMeeting: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DetectedMeeting {
         return
             try DetectedMeeting(
-                platform: FfiConverterTypeMeetingPlatform.read(from: &buf), 
-                surface: FfiConverterTypeMeetingSurface.read(from: &buf), 
-                confidence: FfiConverterTypeDetectionConfidence.read(from: &buf), 
-                displayName: FfiConverterString.read(from: &buf), 
+                platform: FfiConverterTypeMeetingPlatform.read(from: &buf),
+                surface: FfiConverterTypeMeetingSurface.read(from: &buf),
+                confidence: FfiConverterTypeDetectionConfidence.read(from: &buf),
+                displayName: FfiConverterString.read(from: &buf),
                 evidence: FfiConverterString.read(from: &buf)
         )
     }
@@ -5763,7 +6078,7 @@ public struct DiagramEdge {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(from: String, to: String, label: String, dashed: Bool, 
+    public init(from: String, to: String, label: String, dashed: Bool,
         /**
          * Start and end of the arrow, on the two node borders, in points.
          */startX: Double, startY: Double, endX: Double, endY: Double) {
@@ -5829,13 +6144,13 @@ public struct FfiConverterTypeDiagramEdge: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DiagramEdge {
         return
             try DiagramEdge(
-                from: FfiConverterString.read(from: &buf), 
-                to: FfiConverterString.read(from: &buf), 
-                label: FfiConverterString.read(from: &buf), 
-                dashed: FfiConverterBool.read(from: &buf), 
-                startX: FfiConverterDouble.read(from: &buf), 
-                startY: FfiConverterDouble.read(from: &buf), 
-                endX: FfiConverterDouble.read(from: &buf), 
+                from: FfiConverterString.read(from: &buf),
+                to: FfiConverterString.read(from: &buf),
+                label: FfiConverterString.read(from: &buf),
+                dashed: FfiConverterBool.read(from: &buf),
+                startX: FfiConverterDouble.read(from: &buf),
+                startY: FfiConverterDouble.read(from: &buf),
+                endX: FfiConverterDouble.read(from: &buf),
                 endY: FfiConverterDouble.read(from: &buf)
         )
     }
@@ -5882,7 +6197,7 @@ public struct DiagramNode {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, label: String, shape: DiagramShape, 
+    public init(id: String, label: String, shape: DiagramShape,
         /**
          * Top-left corner and size, in points.
          */x: Double, y: Double, width: Double, height: Double) {
@@ -5943,12 +6258,12 @@ public struct FfiConverterTypeDiagramNode: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DiagramNode {
         return
             try DiagramNode(
-                id: FfiConverterString.read(from: &buf), 
-                label: FfiConverterString.read(from: &buf), 
-                shape: FfiConverterTypeDiagramShape.read(from: &buf), 
-                x: FfiConverterDouble.read(from: &buf), 
-                y: FfiConverterDouble.read(from: &buf), 
-                width: FfiConverterDouble.read(from: &buf), 
+                id: FfiConverterString.read(from: &buf),
+                label: FfiConverterString.read(from: &buf),
+                shape: FfiConverterTypeDiagramShape.read(from: &buf),
+                x: FfiConverterDouble.read(from: &buf),
+                y: FfiConverterDouble.read(from: &buf),
+                width: FfiConverterDouble.read(from: &buf),
                 height: FfiConverterDouble.read(from: &buf)
         )
     }
@@ -5977,6 +6292,72 @@ public func FfiConverterTypeDiagramNode_lift(_ buf: RustBuffer) throws -> Diagra
 #endif
 public func FfiConverterTypeDiagramNode_lower(_ value: DiagramNode) -> RustBuffer {
     return FfiConverterTypeDiagramNode.lower(value)
+}
+
+
+public struct EchoResult {
+    public var samples: [Float]
+    public var processed: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(samples: [Float], processed: Bool) {
+        self.samples = samples
+        self.processed = processed
+    }
+}
+
+
+
+extension EchoResult: Equatable, Hashable {
+    public static func ==(lhs: EchoResult, rhs: EchoResult) -> Bool {
+        if lhs.samples != rhs.samples {
+            return false
+        }
+        if lhs.processed != rhs.processed {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(samples)
+        hasher.combine(processed)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEchoResult: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EchoResult {
+        return
+            try EchoResult(
+                samples: FfiConverterSequenceFloat.read(from: &buf),
+                processed: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: EchoResult, into buf: inout [UInt8]) {
+        FfiConverterSequenceFloat.write(value.samples, into: &buf)
+        FfiConverterBool.write(value.processed, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEchoResult_lift(_ buf: RustBuffer) throws -> EchoResult {
+    return try FfiConverterTypeEchoResult.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEchoResult_lower(_ value: EchoResult) -> RustBuffer {
+    return FfiConverterTypeEchoResult.lower(value)
 }
 
 
@@ -6031,9 +6412,9 @@ public struct FfiConverterTypeExportActionItem: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ExportActionItem {
         return
             try ExportActionItem(
-                text: FfiConverterString.read(from: &buf), 
-                owner: FfiConverterString.read(from: &buf), 
-                due: FfiConverterString.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf),
+                owner: FfiConverterString.read(from: &buf),
+                due: FfiConverterString.read(from: &buf),
                 completed: FfiConverterBool.read(from: &buf)
         )
     }
@@ -6107,8 +6488,8 @@ public struct FfiConverterTypeFollowUpActionLine: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FollowUpActionLine {
         return
             try FollowUpActionLine(
-                text: FfiConverterString.read(from: &buf), 
-                owner: FfiConverterString.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf),
+                owner: FfiConverterString.read(from: &buf),
                 due: FfiConverterString.read(from: &buf)
         )
     }
@@ -6205,12 +6586,12 @@ public struct FfiConverterTypeFollowUpContextSnapshot: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FollowUpContextSnapshot {
         return
             try FollowUpContextSnapshot(
-                recentTurns: FfiConverterSequenceTypeConversationTurn.read(from: &buf), 
-                focusTurn: FfiConverterOptionTypeConversationTurn.read(from: &buf), 
-                previousTurn: FfiConverterOptionTypeConversationTurn.read(from: &buf), 
-                direction: FfiConverterTypeConversationDirection.read(from: &buf), 
-                anchorTerms: FfiConverterSequenceString.read(from: &buf), 
-                intents: FfiConverterSequenceTypeFollowUpIntent.read(from: &buf), 
+                recentTurns: FfiConverterSequenceTypeConversationTurn.read(from: &buf),
+                focusTurn: FfiConverterOptionTypeConversationTurn.read(from: &buf),
+                previousTurn: FfiConverterOptionTypeConversationTurn.read(from: &buf),
+                direction: FfiConverterTypeConversationDirection.read(from: &buf),
+                anchorTerms: FfiConverterSequenceString.read(from: &buf),
+                intents: FfiConverterSequenceTypeFollowUpIntent.read(from: &buf),
                 fingerprint: FfiConverterString.read(from: &buf)
         )
     }
@@ -6281,7 +6662,7 @@ public struct FfiConverterTypeFollowUpEmailDraft: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FollowUpEmailDraft {
         return
             try FollowUpEmailDraft(
-                subject: FfiConverterString.read(from: &buf), 
+                subject: FfiConverterString.read(from: &buf),
                 body: FfiConverterString.read(from: &buf)
         )
     }
@@ -6326,10 +6707,10 @@ public struct FollowUpEmailInput {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(meetingTitle: String, summary: [String], decisions: [String], actions: [FollowUpActionLine], openQuestions: [String], 
+    public init(meetingTitle: String, summary: [String], decisions: [String], actions: [FollowUpActionLine], openQuestions: [String],
         /**
          * BCP-47-ish language code for the email.
-         */language: String, 
+         */language: String,
         /**
          * The user's name, when known, for the signature.
          */senderName: String, style: WritingStyleProfile) {
@@ -6395,13 +6776,13 @@ public struct FfiConverterTypeFollowUpEmailInput: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FollowUpEmailInput {
         return
             try FollowUpEmailInput(
-                meetingTitle: FfiConverterString.read(from: &buf), 
-                summary: FfiConverterSequenceString.read(from: &buf), 
-                decisions: FfiConverterSequenceString.read(from: &buf), 
-                actions: FfiConverterSequenceTypeFollowUpActionLine.read(from: &buf), 
-                openQuestions: FfiConverterSequenceString.read(from: &buf), 
-                language: FfiConverterString.read(from: &buf), 
-                senderName: FfiConverterString.read(from: &buf), 
+                meetingTitle: FfiConverterString.read(from: &buf),
+                summary: FfiConverterSequenceString.read(from: &buf),
+                decisions: FfiConverterSequenceString.read(from: &buf),
+                actions: FfiConverterSequenceTypeFollowUpActionLine.read(from: &buf),
+                openQuestions: FfiConverterSequenceString.read(from: &buf),
+                language: FfiConverterString.read(from: &buf),
+                senderName: FfiConverterString.read(from: &buf),
                 style: FfiConverterTypeWritingStyleProfile.read(from: &buf)
         )
     }
@@ -6477,7 +6858,7 @@ public struct FfiConverterTypeFollowUpGenerationItem: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FollowUpGenerationItem {
         return
             try FollowUpGenerationItem(
-                question: FfiConverterString.read(from: &buf), 
+                question: FfiConverterString.read(from: &buf),
                 answer: FfiConverterString.read(from: &buf)
         )
     }
@@ -6555,9 +6936,9 @@ public struct FfiConverterTypeFollowUpRecoverySuggestion: FfiConverterRustBuffer
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FollowUpRecoverySuggestion {
         return
             try FollowUpRecoverySuggestion(
-                mode: FfiConverterTypeFollowUpRecoveryMode.read(from: &buf), 
-                label: FfiConverterString.read(from: &buf), 
-                promptInstruction: FfiConverterString.read(from: &buf), 
+                mode: FfiConverterTypeFollowUpRecoveryMode.read(from: &buf),
+                label: FfiConverterString.read(from: &buf),
+                promptInstruction: FfiConverterString.read(from: &buf),
                 confidence: FfiConverterDouble.read(from: &buf)
         )
     }
@@ -6629,7 +7010,7 @@ public struct FfiConverterTypeGeminiParsedChunk: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> GeminiParsedChunk {
         return
             try GeminiParsedChunk(
-                text: FfiConverterString.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf),
                 usage: FfiConverterOptionTypeGeminiTokenUsage.read(from: &buf)
         )
     }
@@ -6705,8 +7086,8 @@ public struct FfiConverterTypeGeminiTokenUsage: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> GeminiTokenUsage {
         return
             try GeminiTokenUsage(
-                promptTokenCount: FfiConverterInt32.read(from: &buf), 
-                candidatesTokenCount: FfiConverterInt32.read(from: &buf), 
+                promptTokenCount: FfiConverterInt32.read(from: &buf),
+                candidatesTokenCount: FfiConverterInt32.read(from: &buf),
                 totalTokenCount: FfiConverterInt32.read(from: &buf)
         )
     }
@@ -6785,9 +7166,9 @@ public struct FfiConverterTypeInputDeviceInfo: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InputDeviceInfo {
         return
             try InputDeviceInfo(
-                uid: FfiConverterString.read(from: &buf), 
-                name: FfiConverterString.read(from: &buf), 
-                isBluetooth: FfiConverterBool.read(from: &buf), 
+                uid: FfiConverterString.read(from: &buf),
+                name: FfiConverterString.read(from: &buf),
+                isBluetooth: FfiConverterBool.read(from: &buf),
                 isBuiltIn: FfiConverterBool.read(from: &buf)
         )
     }
@@ -6858,7 +7239,7 @@ public struct FfiConverterTypeLastHumanTurn: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LastHumanTurn {
         return
             try LastHumanTurn(
-                id: FfiConverterString.read(from: &buf), 
+                id: FfiConverterString.read(from: &buf),
                 addedAtS: FfiConverterDouble.read(from: &buf)
         )
     }
@@ -6904,10 +7285,10 @@ public struct LevelReading {
     public init(
         /**
          * 0…1, for the bar.
-         */level: Float, 
+         */level: Float,
         /**
          * Sound clearly above the room right now (held for a quarter second).
-         */isSpeech: Bool, 
+         */isSpeech: Bool,
         /**
          * The room's background level, in dBFS.
          */floorDb: Float) {
@@ -6948,8 +7329,8 @@ public struct FfiConverterTypeLevelReading: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LevelReading {
         return
             try LevelReading(
-                level: FfiConverterFloat.read(from: &buf), 
-                isSpeech: FfiConverterBool.read(from: &buf), 
+                level: FfiConverterFloat.read(from: &buf),
+                isSpeech: FfiConverterBool.read(from: &buf),
                 floorDb: FfiConverterFloat.read(from: &buf)
         )
     }
@@ -7034,10 +7415,10 @@ public struct FfiConverterTypeLiveAnswerCoaching: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LiveAnswerCoaching {
         return
             try LiveAnswerCoaching(
-                coverageLabel: FfiConverterString.read(from: &buf), 
-                coverageItems: FfiConverterSequenceTypeAnswerCoverageItem.read(from: &buf), 
-                clarificationLabel: FfiConverterString.read(from: &buf), 
-                clarificationPrompt: FfiConverterString.read(from: &buf), 
+                coverageLabel: FfiConverterString.read(from: &buf),
+                coverageItems: FfiConverterSequenceTypeAnswerCoverageItem.read(from: &buf),
+                clarificationLabel: FfiConverterString.read(from: &buf),
+                clarificationPrompt: FfiConverterString.read(from: &buf),
                 deliveryPrompt: FfiConverterString.read(from: &buf)
         )
     }
@@ -7076,7 +7457,7 @@ public struct LiveFact {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(kind: LiveFactKind, 
+    public init(kind: LiveFactKind,
         /**
          * The text exactly as it was spoken.
          */text: String) {
@@ -7112,7 +7493,7 @@ public struct FfiConverterTypeLiveFact: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LiveFact {
         return
             try LiveFact(
-                kind: FfiConverterTypeLiveFactKind.read(from: &buf), 
+                kind: FfiConverterTypeLiveFactKind.read(from: &buf),
                 text: FfiConverterString.read(from: &buf)
         )
     }
@@ -7157,10 +7538,10 @@ public struct MeetingNotesExport {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(title: String, 
+    public init(title: String,
         /**
          * Human-readable date, already localised by the platform.
-         */dateLabel: String, durationMinutes: UInt32, summary: [String], decisions: [String], actions: [ExportActionItem], openQuestions: [String], 
+         */dateLabel: String, durationMinutes: UInt32, summary: [String], decisions: [String], actions: [ExportActionItem], openQuestions: [String],
         /**
          * The approved follow-up email, if the user wrote one.
          */followUp: String?) {
@@ -7226,13 +7607,13 @@ public struct FfiConverterTypeMeetingNotesExport: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MeetingNotesExport {
         return
             try MeetingNotesExport(
-                title: FfiConverterString.read(from: &buf), 
-                dateLabel: FfiConverterString.read(from: &buf), 
-                durationMinutes: FfiConverterUInt32.read(from: &buf), 
-                summary: FfiConverterSequenceString.read(from: &buf), 
-                decisions: FfiConverterSequenceString.read(from: &buf), 
-                actions: FfiConverterSequenceTypeExportActionItem.read(from: &buf), 
-                openQuestions: FfiConverterSequenceString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf),
+                dateLabel: FfiConverterString.read(from: &buf),
+                durationMinutes: FfiConverterUInt32.read(from: &buf),
+                summary: FfiConverterSequenceString.read(from: &buf),
+                decisions: FfiConverterSequenceString.read(from: &buf),
+                actions: FfiConverterSequenceTypeExportActionItem.read(from: &buf),
+                openQuestions: FfiConverterSequenceString.read(from: &buf),
                 followUp: FfiConverterOptionString.read(from: &buf)
         )
     }
@@ -7287,10 +7668,10 @@ public struct MeetingPromptTiming {
     public init(
         /**
          * A detection must hold this long before the prompt appears.
-         */settleMs: UInt64, 
+         */settleMs: UInt64,
         /**
          * The prompt goes away on its own after this long.
-         */visibleMs: UInt64, 
+         */visibleMs: UInt64,
         /**
          * A call must be gone this long before the next one counts as new.
          */callGapMs: UInt64) {
@@ -7331,8 +7712,8 @@ public struct FfiConverterTypeMeetingPromptTiming: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MeetingPromptTiming {
         return
             try MeetingPromptTiming(
-                settleMs: FfiConverterUInt64.read(from: &buf), 
-                visibleMs: FfiConverterUInt64.read(from: &buf), 
+                settleMs: FfiConverterUInt64.read(from: &buf),
+                visibleMs: FfiConverterUInt64.read(from: &buf),
                 callGapMs: FfiConverterUInt64.read(from: &buf)
         )
     }
@@ -7399,7 +7780,7 @@ public struct FfiConverterTypeMeetingSearchDocument: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MeetingSearchDocument {
         return
             try MeetingSearchDocument(
-                meetingId: FfiConverterString.read(from: &buf), 
+                meetingId: FfiConverterString.read(from: &buf),
                 passages: FfiConverterSequenceTypeMeetingSearchPassage.read(from: &buf)
         )
     }
@@ -7443,10 +7824,10 @@ public struct MeetingSearchHit {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(meetingId: String, score: Double, field: MeetingSearchField, 
+    public init(meetingId: String, score: Double, field: MeetingSearchField,
         /**
          * The best passage, cut around the first match, with "…" where cut.
-         */snippet: String, speaker: String?, offsetSeconds: Double?, 
+         */snippet: String, speaker: String?, offsetSeconds: Double?,
         /**
          * How many passages in this meeting matched.
          */matchCount: UInt32) {
@@ -7507,12 +7888,12 @@ public struct FfiConverterTypeMeetingSearchHit: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MeetingSearchHit {
         return
             try MeetingSearchHit(
-                meetingId: FfiConverterString.read(from: &buf), 
-                score: FfiConverterDouble.read(from: &buf), 
-                field: FfiConverterTypeMeetingSearchField.read(from: &buf), 
-                snippet: FfiConverterString.read(from: &buf), 
-                speaker: FfiConverterOptionString.read(from: &buf), 
-                offsetSeconds: FfiConverterOptionDouble.read(from: &buf), 
+                meetingId: FfiConverterString.read(from: &buf),
+                score: FfiConverterDouble.read(from: &buf),
+                field: FfiConverterTypeMeetingSearchField.read(from: &buf),
+                snippet: FfiConverterString.read(from: &buf),
+                speaker: FfiConverterOptionString.read(from: &buf),
+                offsetSeconds: FfiConverterOptionDouble.read(from: &buf),
                 matchCount: FfiConverterUInt32.read(from: &buf)
         )
     }
@@ -7558,10 +7939,10 @@ public struct MeetingSearchPassage {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(field: MeetingSearchField, text: String, 
+    public init(field: MeetingSearchField, text: String,
         /**
          * Who said it, for transcript turns.
-         */speaker: String?, 
+         */speaker: String?,
         /**
          * Seconds from the start of the meeting, for transcript turns.
          */offsetSeconds: Double?) {
@@ -7607,9 +7988,9 @@ public struct FfiConverterTypeMeetingSearchPassage: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MeetingSearchPassage {
         return
             try MeetingSearchPassage(
-                field: FfiConverterTypeMeetingSearchField.read(from: &buf), 
-                text: FfiConverterString.read(from: &buf), 
-                speaker: FfiConverterOptionString.read(from: &buf), 
+                field: FfiConverterTypeMeetingSearchField.read(from: &buf),
+                text: FfiConverterString.read(from: &buf),
+                speaker: FfiConverterOptionString.read(from: &buf),
                 offsetSeconds: FfiConverterOptionDouble.read(from: &buf)
         )
     }
@@ -7665,13 +8046,13 @@ public struct MeetingSignals {
     public init(
         /**
          * Processes currently capturing from a microphone, excluding Meeting Flow.
-         */micProcesses: [String], 
+         */micProcesses: [String],
         /**
          * Processes that are running.
-         */runningProcesses: [String], 
+         */runningProcesses: [String],
         /**
          * Visible windows the OS let us read.
-         */windows: [ObservedWindow], 
+         */windows: [ObservedWindow],
         /**
          * Some process is using the microphone, when the platform cannot say which.
          */micInUse: Bool) {
@@ -7717,9 +8098,9 @@ public struct FfiConverterTypeMeetingSignals: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MeetingSignals {
         return
             try MeetingSignals(
-                micProcesses: FfiConverterSequenceString.read(from: &buf), 
-                runningProcesses: FfiConverterSequenceString.read(from: &buf), 
-                windows: FfiConverterSequenceTypeObservedWindow.read(from: &buf), 
+                micProcesses: FfiConverterSequenceString.read(from: &buf),
+                runningProcesses: FfiConverterSequenceString.read(from: &buf),
+                windows: FfiConverterSequenceTypeObservedWindow.read(from: &buf),
                 micInUse: FfiConverterBool.read(from: &buf)
         )
     }
@@ -7763,7 +8144,7 @@ public struct MicMuteGateTiming {
     public init(
         /**
          * Muted must be seen continuously for this long before the lane pauses.
-         */confirmMs: UInt64, 
+         */confirmMs: UInt64,
         /**
          * An observation older than this no longer counts.
          */staleMs: UInt64) {
@@ -7799,7 +8180,7 @@ public struct FfiConverterTypeMicMuteGateTiming: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MicMuteGateTiming {
         return
             try MicMuteGateTiming(
-                confirmMs: FfiConverterUInt64.read(from: &buf), 
+                confirmMs: FfiConverterUInt64.read(from: &buf),
                 staleMs: FfiConverterUInt64.read(from: &buf)
         )
     }
@@ -7869,7 +8250,7 @@ public struct FfiConverterTypeObservedWindow: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ObservedWindow {
         return
             try ObservedWindow(
-                owner: FfiConverterString.read(from: &buf), 
+                owner: FfiConverterString.read(from: &buf),
                 title: FfiConverterString.read(from: &buf)
         )
     }
@@ -7956,10 +8337,10 @@ public struct FfiConverterTypeParsedProfileData: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ParsedProfileData {
         return
             try ParsedProfileData(
-                industry: FfiConverterOptionString.read(from: &buf), 
-                role: FfiConverterOptionString.read(from: &buf), 
-                experienceLevel: FfiConverterOptionString.read(from: &buf), 
-                companyName: FfiConverterOptionString.read(from: &buf), 
+                industry: FfiConverterOptionString.read(from: &buf),
+                role: FfiConverterOptionString.read(from: &buf),
+                experienceLevel: FfiConverterOptionString.read(from: &buf),
+                companyName: FfiConverterOptionString.read(from: &buf),
                 extraContext: FfiConverterOptionString.read(from: &buf)
         )
     }
@@ -8049,10 +8430,10 @@ public struct FfiConverterTypeQualityRetryFlags: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> QualityRetryFlags {
         return
             try QualityRetryFlags(
-                forceRelevance: FfiConverterBool.read(from: &buf), 
-                forcePlainLanguage: FfiConverterBool.read(from: &buf), 
-                forceTextCleanup: FfiConverterBool.read(from: &buf), 
-                forceContinuation: FfiConverterBool.read(from: &buf), 
+                forceRelevance: FfiConverterBool.read(from: &buf),
+                forcePlainLanguage: FfiConverterBool.read(from: &buf),
+                forceTextCleanup: FfiConverterBool.read(from: &buf),
+                forceContinuation: FfiConverterBool.read(from: &buf),
                 forceFactAccuracy: FfiConverterBool.read(from: &buf)
         )
     }
@@ -8127,8 +8508,8 @@ public struct FfiConverterTypeQuestionChecklistItem: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> QuestionChecklistItem {
         return
             try QuestionChecklistItem(
-                id: FfiConverterString.read(from: &buf), 
-                text: FfiConverterString.read(from: &buf), 
+                id: FfiConverterString.read(from: &buf),
+                text: FfiConverterString.read(from: &buf),
                 isCovered: FfiConverterBool.read(from: &buf)
         )
     }
@@ -8199,7 +8580,7 @@ public struct FfiConverterTypeReferenceChunk: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReferenceChunk {
         return
             try ReferenceChunk(
-                key: FfiConverterString.read(from: &buf), 
+                key: FfiConverterString.read(from: &buf),
                 text: FfiConverterString.read(from: &buf)
         )
     }
@@ -8268,7 +8649,7 @@ public struct FfiConverterTypeReferenceChunkVector: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReferenceChunkVector {
         return
             try ReferenceChunkVector(
-                key: FfiConverterString.read(from: &buf), 
+                key: FfiConverterString.read(from: &buf),
                 vectorBase64: FfiConverterString.read(from: &buf)
         )
     }
@@ -8334,7 +8715,7 @@ public struct FfiConverterTypeReferenceDocument: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReferenceDocument {
         return
             try ReferenceDocument(
-                name: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf),
                 text: FfiConverterString.read(from: &buf)
         )
     }
@@ -8406,8 +8787,8 @@ public struct FfiConverterTypeReferenceExcerpt: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReferenceExcerpt {
         return
             try ReferenceExcerpt(
-                document: FfiConverterString.read(from: &buf), 
-                text: FfiConverterString.read(from: &buf), 
+                document: FfiConverterString.read(from: &buf),
+                text: FfiConverterString.read(from: &buf),
                 score: FfiConverterDouble.read(from: &buf)
         )
     }
@@ -8493,9 +8874,9 @@ public struct FfiConverterTypeRefinementAnswer: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RefinementAnswer {
         return
             try RefinementAnswer(
-                text: FfiConverterString.read(from: &buf), 
-                quality: FfiConverterTypeResponseQualityScore.read(from: &buf), 
-                needsMoreDepth: FfiConverterBool.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf),
+                quality: FfiConverterTypeResponseQualityScore.read(from: &buf),
+                needsMoreDepth: FfiConverterBool.read(from: &buf),
                 hasProfileFactConflict: FfiConverterBool.read(from: &buf)
         )
     }
@@ -8566,7 +8947,7 @@ public struct FfiConverterTypeRefinementRetry: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RefinementRetry {
         return
             try RefinementRetry(
-                text: FfiConverterString.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf),
                 hasProfileFactConflict: FfiConverterBool.read(from: &buf)
         )
     }
@@ -8665,12 +9046,12 @@ public struct FfiConverterTypeRefinementTurn: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RefinementTurn {
         return
             try RefinementTurn(
-                question: FfiConverterString.read(from: &buf), 
-                expectedLanguage: FfiConverterOptionString.read(from: &buf), 
-                meetingType: FfiConverterTypeMeetingType.read(from: &buf), 
-                utteranceIntent: FfiConverterTypeUtteranceIntent.read(from: &buf), 
-                questionCategory: FfiConverterTypeQuestionCategory.read(from: &buf), 
-                band: FfiConverterTypeResponseBand.read(from: &buf), 
+                question: FfiConverterString.read(from: &buf),
+                expectedLanguage: FfiConverterOptionString.read(from: &buf),
+                meetingType: FfiConverterTypeMeetingType.read(from: &buf),
+                utteranceIntent: FfiConverterTypeUtteranceIntent.read(from: &buf),
+                questionCategory: FfiConverterTypeQuestionCategory.read(from: &buf),
+                band: FfiConverterTypeResponseBand.read(from: &buf),
                 minWords: FfiConverterUInt32.read(from: &buf)
         )
     }
@@ -8783,14 +9164,14 @@ public struct FfiConverterTypeResponseQualityScore: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ResponseQualityScore {
         return
             try ResponseQualityScore(
-                baseConfidence: FfiConverterFloat.read(from: &buf), 
-                lengthAdherencePenalty: FfiConverterFloat.read(from: &buf), 
-                fillerPenalty: FfiConverterFloat.read(from: &buf), 
-                placeholderPenalty: FfiConverterFloat.read(from: &buf), 
-                questionEchoPenalty: FfiConverterFloat.read(from: &buf), 
-                substancePenalty: FfiConverterFloat.read(from: &buf), 
-                languageMismatchPenalty: FfiConverterFloat.read(from: &buf), 
-                coherencePenalty: FfiConverterFloat.read(from: &buf), 
+                baseConfidence: FfiConverterFloat.read(from: &buf),
+                lengthAdherencePenalty: FfiConverterFloat.read(from: &buf),
+                fillerPenalty: FfiConverterFloat.read(from: &buf),
+                placeholderPenalty: FfiConverterFloat.read(from: &buf),
+                questionEchoPenalty: FfiConverterFloat.read(from: &buf),
+                substancePenalty: FfiConverterFloat.read(from: &buf),
+                languageMismatchPenalty: FfiConverterFloat.read(from: &buf),
+                coherencePenalty: FfiConverterFloat.read(from: &buf),
                 truncationPenalty: FfiConverterFloat.read(from: &buf)
         )
     }
@@ -8860,25 +9241,25 @@ public struct ScreenAnalysis {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(kind: ScreenKind, 
+    public init(kind: ScreenKind,
         /**
          * One line: what the screen is *saying*, not what it is.
-         */headline: String, 
+         */headline: String,
         /**
          * The specific facts on screen — numbers, names, dates, verbatim.
-         */keyPoints: [String], 
+         */keyPoints: [String],
         /**
          * A question worth asking about this screen. Empty when there isn't one.
-         */ask: String, 
+         */ask: String,
         /**
          * The risk, gap, or inconsistency. Empty when nothing stands out.
-         */watchOut: String, 
+         */watchOut: String,
         /**
          * One sentence the user could say out loud about this screen right now.
-         */say: String = "", 
+         */say: String = "",
         /**
          * Compact prose form, for the conversation context the answer model reads.
-         */screenContext: String, 
+         */screenContext: String,
         /**
          * Code-path detail. Populated only when `kind == Code`.
          */code: CodeAnalysisResult) {
@@ -8944,13 +9325,13 @@ public struct FfiConverterTypeScreenAnalysis: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ScreenAnalysis {
         return
             try ScreenAnalysis(
-                kind: FfiConverterTypeScreenKind.read(from: &buf), 
-                headline: FfiConverterString.read(from: &buf), 
-                keyPoints: FfiConverterSequenceString.read(from: &buf), 
-                ask: FfiConverterString.read(from: &buf), 
-                watchOut: FfiConverterString.read(from: &buf), 
-                say: FfiConverterString.read(from: &buf), 
-                screenContext: FfiConverterString.read(from: &buf), 
+                kind: FfiConverterTypeScreenKind.read(from: &buf),
+                headline: FfiConverterString.read(from: &buf),
+                keyPoints: FfiConverterSequenceString.read(from: &buf),
+                ask: FfiConverterString.read(from: &buf),
+                watchOut: FfiConverterString.read(from: &buf),
+                say: FfiConverterString.read(from: &buf),
+                screenContext: FfiConverterString.read(from: &buf),
                 code: FfiConverterTypeCodeAnalysisResult.read(from: &buf)
         )
     }
@@ -9022,7 +9403,7 @@ public struct FfiConverterTypeSilenceSuggestion: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SilenceSuggestion {
         return
             try SilenceSuggestion(
-                text: FfiConverterString.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf),
                 kind: FfiConverterTypeSilenceSuggestionKind.read(from: &buf)
         )
     }
@@ -9085,15 +9466,15 @@ public struct TranscriptionEnvelope {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(text: String, confidence: Float, detectedLanguage: String, 
+    public init(text: String, confidence: Float, detectedLanguage: String,
         /**
          * STT engine identifier. Must match the Swift `TranscriptionEngine` raw
          * values: "whisper", "apple_dictation", "nova_3" (Windows
          * additionally uses free-form engine ids, e.g. "unknown").
-         */engine: String, isFinal: Bool, failureReason: String? = nil, 
+         */engine: String, isFinal: Bool, failureReason: String? = nil,
         /**
          * Speaker attribution; `Unknown` when the platform doesn't diarize.
-         */speaker: SpeakerLabel, durationMs: Int32 = 0, 
+         */speaker: SpeakerLabel, durationMs: Int32 = 0,
         /**
          * Unix epoch milliseconds; 0 = unset.
          */timestampMs: Int64 = Int64(0), turnIndex: Int32 = 0, category: QuestionCategory? = nil, intent: UtteranceIntent? = nil) {
@@ -9179,17 +9560,17 @@ public struct FfiConverterTypeTranscriptionEnvelope: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TranscriptionEnvelope {
         return
             try TranscriptionEnvelope(
-                text: FfiConverterString.read(from: &buf), 
-                confidence: FfiConverterFloat.read(from: &buf), 
-                detectedLanguage: FfiConverterString.read(from: &buf), 
-                engine: FfiConverterString.read(from: &buf), 
-                isFinal: FfiConverterBool.read(from: &buf), 
-                failureReason: FfiConverterOptionString.read(from: &buf), 
-                speaker: FfiConverterTypeSpeakerLabel.read(from: &buf), 
-                durationMs: FfiConverterInt32.read(from: &buf), 
-                timestampMs: FfiConverterInt64.read(from: &buf), 
-                turnIndex: FfiConverterInt32.read(from: &buf), 
-                category: FfiConverterOptionTypeQuestionCategory.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf),
+                confidence: FfiConverterFloat.read(from: &buf),
+                detectedLanguage: FfiConverterString.read(from: &buf),
+                engine: FfiConverterString.read(from: &buf),
+                isFinal: FfiConverterBool.read(from: &buf),
+                failureReason: FfiConverterOptionString.read(from: &buf),
+                speaker: FfiConverterTypeSpeakerLabel.read(from: &buf),
+                durationMs: FfiConverterInt32.read(from: &buf),
+                timestampMs: FfiConverterInt64.read(from: &buf),
+                turnIndex: FfiConverterInt32.read(from: &buf),
+                category: FfiConverterOptionTypeQuestionCategory.read(from: &buf),
                 intent: FfiConverterOptionTypeUtteranceIntent.read(from: &buf)
         )
     }
@@ -9286,10 +9667,10 @@ public struct FfiConverterTypeTranscriptionResult: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TranscriptionResult {
         return
             try TranscriptionResult(
-                text: FfiConverterString.read(from: &buf), 
-                confidence: FfiConverterFloat.read(from: &buf), 
-                detectedLanguage: FfiConverterString.read(from: &buf), 
-                isFinal: FfiConverterBool.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf),
+                confidence: FfiConverterFloat.read(from: &buf),
+                detectedLanguage: FfiConverterString.read(from: &buf),
+                isFinal: FfiConverterBool.read(from: &buf),
                 latencyMs: FfiConverterInt32.read(from: &buf)
         )
     }
@@ -9397,13 +9778,13 @@ public struct FfiConverterTypeTurnAssemblySnapshot: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TurnAssemblySnapshot {
         return
             try TurnAssemblySnapshot(
-                confirmedText: FfiConverterString.read(from: &buf), 
-                detectedLanguage: FfiConverterString.read(from: &buf), 
-                confidence: FfiConverterFloat.read(from: &buf), 
-                segmentId: FfiConverterInt32.read(from: &buf), 
-                commitDeferredUntilFinalsComplete: FfiConverterBool.read(from: &buf), 
-                finalState: FfiConverterTypeTurnFinalState.read(from: &buf), 
-                cloudInFlightCount: FfiConverterInt32.read(from: &buf), 
+                confirmedText: FfiConverterString.read(from: &buf),
+                detectedLanguage: FfiConverterString.read(from: &buf),
+                confidence: FfiConverterFloat.read(from: &buf),
+                segmentId: FfiConverterInt32.read(from: &buf),
+                commitDeferredUntilFinalsComplete: FfiConverterBool.read(from: &buf),
+                finalState: FfiConverterTypeTurnFinalState.read(from: &buf),
+                cloudInFlightCount: FfiConverterInt32.read(from: &buf),
                 hasConfirmedText: FfiConverterBool.read(from: &buf)
         )
     }
@@ -9478,7 +9859,7 @@ public struct FfiConverterTypeTurnContinuation: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TurnContinuation {
         return
             try TurnContinuation(
-                text: FfiConverterString.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf),
                 confidence: FfiConverterFloat.read(from: &buf)
         )
     }
@@ -9631,21 +10012,21 @@ public struct FfiConverterTypeUserProfile: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UserProfile {
         return
             try UserProfile(
-                id: FfiConverterString.read(from: &buf), 
-                profileName: FfiConverterString.read(from: &buf), 
-                industry: FfiConverterString.read(from: &buf), 
-                role: FfiConverterString.read(from: &buf), 
-                experienceLevel: FfiConverterString.read(from: &buf), 
-                meetingType: FfiConverterTypeMeetingType.read(from: &buf), 
-                tone: FfiConverterTypeResponseTone.read(from: &buf), 
-                length: FfiConverterTypeResponseLength.read(from: &buf), 
-                useBulletPoints: FfiConverterBool.read(from: &buf), 
-                simpleLanguage: FfiConverterBool.read(from: &buf), 
-                extraContext: FfiConverterString.read(from: &buf), 
-                resumeText: FfiConverterString.read(from: &buf), 
-                companyName: FfiConverterString.read(from: &buf), 
-                jobDescription: FfiConverterString.read(from: &buf), 
-                jobPostUrl: FfiConverterString.read(from: &buf), 
+                id: FfiConverterString.read(from: &buf),
+                profileName: FfiConverterString.read(from: &buf),
+                industry: FfiConverterString.read(from: &buf),
+                role: FfiConverterString.read(from: &buf),
+                experienceLevel: FfiConverterString.read(from: &buf),
+                meetingType: FfiConverterTypeMeetingType.read(from: &buf),
+                tone: FfiConverterTypeResponseTone.read(from: &buf),
+                length: FfiConverterTypeResponseLength.read(from: &buf),
+                useBulletPoints: FfiConverterBool.read(from: &buf),
+                simpleLanguage: FfiConverterBool.read(from: &buf),
+                extraContext: FfiConverterString.read(from: &buf),
+                resumeText: FfiConverterString.read(from: &buf),
+                companyName: FfiConverterString.read(from: &buf),
+                jobDescription: FfiConverterString.read(from: &buf),
+                jobPostUrl: FfiConverterString.read(from: &buf),
                 interviewLanguage: FfiConverterString.read(from: &buf)
         )
     }
@@ -9704,7 +10085,7 @@ public struct VadDecision {
     public init(
         /**
          * Whether the current frame contains speech.
-         */isSpeech: Bool, 
+         */isSpeech: Bool,
         /**
          * If a state transition occurred, the corresponding event.
          */event: VadEvent?) {
@@ -9740,7 +10121,7 @@ public struct FfiConverterTypeVadDecision: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VadDecision {
         return
             try VadDecision(
-                isSpeech: FfiConverterBool.read(from: &buf), 
+                isSpeech: FfiConverterBool.read(from: &buf),
                 event: FfiConverterOptionTypeVadEvent.read(from: &buf)
         )
     }
@@ -9794,13 +10175,13 @@ public struct WritingStyleProfile {
     public init(
         /**
          * The opening line they use most, e.g. "Hi team," — empty if unknown.
-         */greeting: String, 
+         */greeting: String,
         /**
          * The closing they use most, e.g. "Thanks,\nRayan" — empty if unknown.
-         */signOff: String, averageSentenceWords: Double, usesBullets: Bool, usesContractions: Bool, formality: WritingFormality, 
+         */signOff: String, averageSentenceWords: Double, usesBullets: Bool, usesContractions: Bool, formality: WritingFormality,
         /**
          * Most recent first. Each is at most 600 characters.
-         */excerpts: [String], 
+         */excerpts: [String],
         /**
          * How many samples shaped this profile.
          */sampleCount: UInt32) {
@@ -9866,13 +10247,13 @@ public struct FfiConverterTypeWritingStyleProfile: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WritingStyleProfile {
         return
             try WritingStyleProfile(
-                greeting: FfiConverterString.read(from: &buf), 
-                signOff: FfiConverterString.read(from: &buf), 
-                averageSentenceWords: FfiConverterDouble.read(from: &buf), 
-                usesBullets: FfiConverterBool.read(from: &buf), 
-                usesContractions: FfiConverterBool.read(from: &buf), 
-                formality: FfiConverterTypeWritingFormality.read(from: &buf), 
-                excerpts: FfiConverterSequenceString.read(from: &buf), 
+                greeting: FfiConverterString.read(from: &buf),
+                signOff: FfiConverterString.read(from: &buf),
+                averageSentenceWords: FfiConverterDouble.read(from: &buf),
+                usesBullets: FfiConverterBool.read(from: &buf),
+                usesContractions: FfiConverterBool.read(from: &buf),
+                formality: FfiConverterTypeWritingFormality.read(from: &buf),
+                excerpts: FfiConverterSequenceString.read(from: &buf),
                 sampleCount: FfiConverterUInt32.read(from: &buf)
         )
     }
@@ -9911,7 +10292,7 @@ public func FfiConverterTypeWritingStyleProfile_lower(_ value: WritingStyleProfi
  */
 
 public enum AdmissionSource {
-    
+
     case microphone
     case systemAudio
     case microphoneOnly
@@ -9928,38 +10309,38 @@ public struct FfiConverterTypeAdmissionSource: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AdmissionSource {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .microphone
-        
+
         case 2: return .systemAudio
-        
+
         case 3: return .microphoneOnly
-        
+
         case 4: return .generated
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: AdmissionSource, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .microphone:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .systemAudio:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .microphoneOnly:
             writeInt(&buf, Int32(3))
-        
-        
+
+
         case .generated:
             writeInt(&buf, Int32(4))
-        
+
         }
     }
 }
@@ -9991,8 +10372,8 @@ extension AdmissionSource: Equatable, Hashable {}
  */
 public enum AppError {
 
-    
-    
+
+
     case RateLimitExceeded(retryAfterSecs: Double, message: String?
     )
     case InvalidApiKey
@@ -10031,11 +10412,11 @@ public struct FfiConverterTypeAppError: FfiConverterRustBuffer {
         let variant: Int32 = try readInt(&buf)
         switch variant {
 
-        
 
-        
+
+
         case 1: return .RateLimitExceeded(
-            retryAfterSecs: try FfiConverterDouble.read(from: &buf), 
+            retryAfterSecs: try FfiConverterDouble.read(from: &buf),
             message: try FfiConverterOptionString.read(from: &buf)
             )
         case 2: return .InvalidApiKey
@@ -10050,7 +10431,7 @@ public struct FfiConverterTypeAppError: FfiConverterRustBuffer {
             afterSecs: try FfiConverterDouble.read(from: &buf)
             )
         case 9: return .RequestFailed(
-            statusCode: try FfiConverterInt32.read(from: &buf), 
+            statusCode: try FfiConverterInt32.read(from: &buf),
             body: try FfiConverterString.read(from: &buf)
             )
         case 10: return .AudioInputUnavailable
@@ -10077,87 +10458,87 @@ public struct FfiConverterTypeAppError: FfiConverterRustBuffer {
     public static func write(_ value: AppError, into buf: inout [UInt8]) {
         switch value {
 
-        
 
-        
-        
+
+
+
         case let .RateLimitExceeded(retryAfterSecs,message):
             writeInt(&buf, Int32(1))
             FfiConverterDouble.write(retryAfterSecs, into: &buf)
             FfiConverterOptionString.write(message, into: &buf)
-            
-        
+
+
         case .InvalidApiKey:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .ModelOverloaded:
             writeInt(&buf, Int32(3))
-        
-        
+
+
         case .ContextWindowExceeded:
             writeInt(&buf, Int32(4))
-        
-        
+
+
         case let .SafetyFiltered(reason):
             writeInt(&buf, Int32(5))
             FfiConverterString.write(reason, into: &buf)
-            
-        
+
+
         case .ApiResponseMalformed:
             writeInt(&buf, Int32(6))
-        
-        
+
+
         case .NetworkUnavailable:
             writeInt(&buf, Int32(7))
-        
-        
+
+
         case let .Timeout(afterSecs):
             writeInt(&buf, Int32(8))
             FfiConverterDouble.write(afterSecs, into: &buf)
-            
-        
+
+
         case let .RequestFailed(statusCode,body):
             writeInt(&buf, Int32(9))
             FfiConverterInt32.write(statusCode, into: &buf)
             FfiConverterString.write(body, into: &buf)
-            
-        
+
+
         case .AudioInputUnavailable:
             writeInt(&buf, Int32(10))
-        
-        
+
+
         case .AudioPermissionDenied:
             writeInt(&buf, Int32(11))
-        
-        
+
+
         case let .TranscriptionFailed(reason):
             writeInt(&buf, Int32(12))
             FfiConverterString.write(reason, into: &buf)
-            
-        
+
+
         case let .ModelNotFound(name):
             writeInt(&buf, Int32(13))
             FfiConverterString.write(name, into: &buf)
-            
-        
+
+
         case .CredentialStoreFailed:
             writeInt(&buf, Int32(14))
-        
-        
+
+
         case let .DatabaseError(message):
             writeInt(&buf, Int32(15))
             FfiConverterString.write(message, into: &buf)
-            
-        
+
+
         case .CacheCorrupted:
             writeInt(&buf, Int32(16))
-        
-        
+
+
         case let .General(message):
             writeInt(&buf, Int32(17))
             FfiConverterString.write(message, into: &buf)
-            
+
         }
     }
 }
@@ -10175,7 +10556,7 @@ extension AppError: Foundation.LocalizedError {
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum CallMuteState {
-    
+
     case muted
     case unmuted
     case unknown
@@ -10191,32 +10572,32 @@ public struct FfiConverterTypeCallMuteState: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CallMuteState {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .muted
-        
+
         case 2: return .unmuted
-        
+
         case 3: return .unknown
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: CallMuteState, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .muted:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .unmuted:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .unknown:
             writeInt(&buf, Int32(3))
-        
+
         }
     }
 }
@@ -10249,7 +10630,7 @@ extension CallMuteState: Equatable, Hashable {}
  */
 
 public enum CaptureFollowUp {
-    
+
     /**
      * Rewrite the solution for better time or space.
      */
@@ -10298,68 +10679,68 @@ public struct FfiConverterTypeCaptureFollowUp: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CaptureFollowUp {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .optimize
-        
+
         case 2: return .bruteForce
-        
+
         case 3: return .dryRun
-        
+
         case 4: return .edgeCases
-        
+
         case 5: return .likelyFollowUps
-        
+
         case 6: return .explainSimply
-        
+
         case 7: return .talkingPoints
-        
+
         case 8: return .questionsToAsk
-        
+
         case 9: return .pokeHoles
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: CaptureFollowUp, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .optimize:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .bruteForce:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .dryRun:
             writeInt(&buf, Int32(3))
-        
-        
+
+
         case .edgeCases:
             writeInt(&buf, Int32(4))
-        
-        
+
+
         case .likelyFollowUps:
             writeInt(&buf, Int32(5))
-        
-        
+
+
         case .explainSimply:
             writeInt(&buf, Int32(6))
-        
-        
+
+
         case .talkingPoints:
             writeInt(&buf, Int32(7))
-        
-        
+
+
         case .questionsToAsk:
             writeInt(&buf, Int32(8))
-        
-        
+
+
         case .pokeHoles:
             writeInt(&buf, Int32(9))
-        
+
         }
     }
 }
@@ -10389,7 +10770,7 @@ extension CaptureFollowUp: Equatable, Hashable {}
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum CoachTip {
-    
+
     case fillerWords
     case hedging
     case tooFast
@@ -10406,38 +10787,38 @@ public struct FfiConverterTypeCoachTip: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoachTip {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .fillerWords
-        
+
         case 2: return .hedging
-        
+
         case 3: return .tooFast
-        
+
         case 4: return .tooSlow
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: CoachTip, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .fillerWords:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .hedging:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .tooFast:
             writeInt(&buf, Int32(3))
-        
-        
+
+
         case .tooSlow:
             writeInt(&buf, Int32(4))
-        
+
         }
     }
 }
@@ -10467,7 +10848,7 @@ extension CoachTip: Equatable, Hashable {}
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum CodeProblemType {
-    
+
     case algorithm
     case dataStructure
     case systemDesign
@@ -10486,50 +10867,50 @@ public struct FfiConverterTypeCodeProblemType: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CodeProblemType {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .algorithm
-        
+
         case 2: return .dataStructure
-        
+
         case 3: return .systemDesign
-        
+
         case 4: return .sql
-        
+
         case 5: return .debugging
-        
+
         case 6: return .general
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: CodeProblemType, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .algorithm:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .dataStructure:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .systemDesign:
             writeInt(&buf, Int32(3))
-        
-        
+
+
         case .sql:
             writeInt(&buf, Int32(4))
-        
-        
+
+
         case .debugging:
             writeInt(&buf, Int32(5))
-        
-        
+
+
         case .general:
             writeInt(&buf, Int32(6))
-        
+
         }
     }
 }
@@ -10559,7 +10940,7 @@ extension CodeProblemType: Equatable, Hashable {}
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum ConfidenceScore {
-    
+
     case excellent
     case confident
     case needsImprovement
@@ -10575,32 +10956,32 @@ public struct FfiConverterTypeConfidenceScore: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ConfidenceScore {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .excellent
-        
+
         case 2: return .confident
-        
+
         case 3: return .needsImprovement
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: ConfidenceScore, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .excellent:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .confident:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .needsImprovement:
             writeInt(&buf, Int32(3))
-        
+
         }
     }
 }
@@ -10630,7 +11011,7 @@ extension ConfidenceScore: Equatable, Hashable {}
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum ConversationDirection {
-    
+
     case interviewerLed
     case candidateLed
     case mixed
@@ -10647,38 +11028,38 @@ public struct FfiConverterTypeConversationDirection: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ConversationDirection {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .interviewerLed
-        
+
         case 2: return .candidateLed
-        
+
         case 3: return .mixed
-        
+
         case 4: return .unknown
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: ConversationDirection, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .interviewerLed:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .candidateLed:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .mixed:
             writeInt(&buf, Int32(3))
-        
-        
+
+
         case .unknown:
             writeInt(&buf, Int32(4))
-        
+
         }
     }
 }
@@ -10708,7 +11089,7 @@ extension ConversationDirection: Equatable, Hashable {}
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum DetectionConfidence {
-    
+
     /**
      * The app is open but nothing says a call is live. Never prompts.
      */
@@ -10733,32 +11114,32 @@ public struct FfiConverterTypeDetectionConfidence: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DetectionConfidence {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .low
-        
+
         case 2: return .medium
-        
+
         case 3: return .high
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: DetectionConfidence, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .low:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .medium:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .high:
             writeInt(&buf, Int32(3))
-        
+
         }
     }
 }
@@ -10788,7 +11169,7 @@ extension DetectionConfidence: Equatable, Hashable {}
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum DiagramShape {
-    
+
     case box
     case rounded
     case database
@@ -10806,44 +11187,44 @@ public struct FfiConverterTypeDiagramShape: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DiagramShape {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .box
-        
+
         case 2: return .rounded
-        
+
         case 3: return .database
-        
+
         case 4: return .decision
-        
+
         case 5: return .circle
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: DiagramShape, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .box:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .rounded:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .database:
             writeInt(&buf, Int32(3))
-        
-        
+
+
         case .decision:
             writeInt(&buf, Int32(4))
-        
-        
+
+
         case .circle:
             writeInt(&buf, Int32(5))
-        
+
         }
     }
 }
@@ -10876,7 +11257,7 @@ extension DiagramShape: Equatable, Hashable {}
  */
 
 public enum FollowUpIntent {
-    
+
     case timeline
     case status
     case response
@@ -10898,68 +11279,68 @@ public struct FfiConverterTypeFollowUpIntent: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FollowUpIntent {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .timeline
-        
+
         case 2: return .status
-        
+
         case 3: return .response
-        
+
         case 4: return .planning
-        
+
         case 5: return .priority
-        
+
         case 6: return .team
-        
+
         case 7: return .technical
-        
+
         case 8: return .growth
-        
+
         case 9: return .general
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: FollowUpIntent, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .timeline:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .status:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .response:
             writeInt(&buf, Int32(3))
-        
-        
+
+
         case .planning:
             writeInt(&buf, Int32(4))
-        
-        
+
+
         case .priority:
             writeInt(&buf, Int32(5))
-        
-        
+
+
         case .team:
             writeInt(&buf, Int32(6))
-        
-        
+
+
         case .technical:
             writeInt(&buf, Int32(7))
-        
-        
+
+
         case .growth:
             writeInt(&buf, Int32(8))
-        
-        
+
+
         case .general:
             writeInt(&buf, Int32(9))
-        
+
         }
     }
 }
@@ -10989,7 +11370,7 @@ extension FollowUpIntent: Equatable, Hashable {}
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum FollowUpRecoveryMode {
-    
+
     case freshQuestion
     case continuePrevious
     case directFollowUp
@@ -11007,44 +11388,44 @@ public struct FfiConverterTypeFollowUpRecoveryMode: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FollowUpRecoveryMode {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .freshQuestion
-        
+
         case 2: return .continuePrevious
-        
+
         case 3: return .directFollowUp
-        
+
         case 4: return .correctPrevious
-        
+
         case 5: return .interruptedFollowUp
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: FollowUpRecoveryMode, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .freshQuestion:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .continuePrevious:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .directFollowUp:
             writeInt(&buf, Int32(3))
-        
-        
+
+
         case .correctPrevious:
             writeInt(&buf, Int32(4))
-        
-        
+
+
         case .interruptedFollowUp:
             writeInt(&buf, Int32(5))
-        
+
         }
     }
 }
@@ -11084,7 +11465,7 @@ extension FollowUpRecoveryMode: Equatable, Hashable {}
  */
 
 public enum GeminiModel {
-    
+
     /**
      * Default: every text job and screen vision.
      */
@@ -11122,50 +11503,50 @@ public struct FfiConverterTypeGeminiModel: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> GeminiModel {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .gpt6Luna
-        
+
         case 2: return .deepSeekV4Flash
-        
+
         case 3: return .claudeHaiku55
-        
+
         case 4: return .deepSeekV41Flash
-        
+
         case 5: return .glm53Flash
-        
+
         case 6: return .claudeSonnet55
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: GeminiModel, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .gpt6Luna:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .deepSeekV4Flash:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .claudeHaiku55:
             writeInt(&buf, Int32(3))
-        
-        
+
+
         case .deepSeekV41Flash:
             writeInt(&buf, Int32(4))
-        
-        
+
+
         case .glm53Flash:
             writeInt(&buf, Int32(5))
-        
-        
+
+
         case .claudeSonnet55:
             writeInt(&buf, Int32(6))
-        
+
         }
     }
 }
@@ -11198,7 +11579,7 @@ extension GeminiModel: Equatable, Hashable {}
  */
 
 public enum LiveFactKind {
-    
+
     /**
      * Money, percentages, counts, versions, durations.
      */
@@ -11227,38 +11608,38 @@ public struct FfiConverterTypeLiveFactKind: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LiveFactKind {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .figure
-        
+
         case 2: return .date
-        
+
         case 3: return .name
-        
+
         case 4: return .term
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: LiveFactKind, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .figure:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .date:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .name:
             writeInt(&buf, Int32(3))
-        
-        
+
+
         case .term:
             writeInt(&buf, Int32(4))
-        
+
         }
     }
 }
@@ -11291,7 +11672,7 @@ extension LiveFactKind: Equatable, Hashable {}
  */
 
 public enum MeetingPlatform {
-    
+
     case zoom
     case microsoftTeams
     case webex
@@ -11309,44 +11690,44 @@ public struct FfiConverterTypeMeetingPlatform: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MeetingPlatform {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .zoom
-        
+
         case 2: return .microsoftTeams
-        
+
         case 3: return .webex
-        
+
         case 4: return .googleMeet
-        
+
         case 5: return .slack
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: MeetingPlatform, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .zoom:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .microsoftTeams:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .webex:
             writeInt(&buf, Int32(3))
-        
-        
+
+
         case .googleMeet:
             writeInt(&buf, Int32(4))
-        
-        
+
+
         case .slack:
             writeInt(&buf, Int32(5))
-        
+
         }
     }
 }
@@ -11379,7 +11760,7 @@ extension MeetingPlatform: Equatable, Hashable {}
  */
 
 public enum MeetingPromptDecision {
-    
+
     /**
      * Leave things as they are.
      */
@@ -11405,34 +11786,34 @@ public struct FfiConverterTypeMeetingPromptDecision: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MeetingPromptDecision {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .keep
-        
+
         case 2: return .show(meeting: try FfiConverterTypeDetectedMeeting.read(from: &buf)
         )
-        
+
         case 3: return .hide
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: MeetingPromptDecision, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .keep:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case let .show(meeting):
             writeInt(&buf, Int32(2))
             FfiConverterTypeDetectedMeeting.write(meeting, into: &buf)
-            
-        
+
+
         case .hide:
             writeInt(&buf, Int32(3))
-        
+
         }
     }
 }
@@ -11462,7 +11843,7 @@ extension MeetingPromptDecision: Equatable, Hashable {}
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum MeetingSearchField {
-    
+
     case title
     case notes
     case transcript
@@ -11478,32 +11859,32 @@ public struct FfiConverterTypeMeetingSearchField: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MeetingSearchField {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .title
-        
+
         case 2: return .notes
-        
+
         case 3: return .transcript
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: MeetingSearchField, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .title:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .notes:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .transcript:
             writeInt(&buf, Int32(3))
-        
+
         }
     }
 }
@@ -11536,7 +11917,7 @@ extension MeetingSearchField: Equatable, Hashable {}
  */
 
 public enum MeetingSurface {
-    
+
     case desktopApp
     case browser
 }
@@ -11551,26 +11932,26 @@ public struct FfiConverterTypeMeetingSurface: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MeetingSurface {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .desktopApp
-        
+
         case 2: return .browser
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: MeetingSurface, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .desktopApp:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .browser:
             writeInt(&buf, Int32(2))
-        
+
         }
     }
 }
@@ -11600,7 +11981,7 @@ extension MeetingSurface: Equatable, Hashable {}
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum MeetingType {
-    
+
     case interview
     case businessMeeting
     case casual
@@ -11626,92 +12007,92 @@ public struct FfiConverterTypeMeetingType: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MeetingType {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .interview
-        
+
         case 2: return .businessMeeting
-        
+
         case 3: return .casual
-        
+
         case 4: return .presentation
-        
+
         case 5: return .networking
-        
+
         case 6: return .salesCall
-        
+
         case 7: return .teamSync
-        
+
         case 8: return .oneOnOne
-        
+
         case 9: return .brainstorming
-        
+
         case 10: return .projectPlanning
-        
+
         case 11: return .training
-        
+
         case 12: return .customerSupport
-        
+
         case 13: return .unknown
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: MeetingType, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .interview:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .businessMeeting:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .casual:
             writeInt(&buf, Int32(3))
-        
-        
+
+
         case .presentation:
             writeInt(&buf, Int32(4))
-        
-        
+
+
         case .networking:
             writeInt(&buf, Int32(5))
-        
-        
+
+
         case .salesCall:
             writeInt(&buf, Int32(6))
-        
-        
+
+
         case .teamSync:
             writeInt(&buf, Int32(7))
-        
-        
+
+
         case .oneOnOne:
             writeInt(&buf, Int32(8))
-        
-        
+
+
         case .brainstorming:
             writeInt(&buf, Int32(9))
-        
-        
+
+
         case .projectPlanning:
             writeInt(&buf, Int32(10))
-        
-        
+
+
         case .training:
             writeInt(&buf, Int32(11))
-        
-        
+
+
         case .customerSupport:
             writeInt(&buf, Int32(12))
-        
-        
+
+
         case .unknown:
             writeInt(&buf, Int32(13))
-        
+
         }
     }
 }
@@ -11746,7 +12127,7 @@ extension MeetingType: Equatable, Hashable {}
  */
 
 public enum NetworkQualityTier {
-    
+
     case excellent
     case good
     case fair
@@ -11764,44 +12145,44 @@ public struct FfiConverterTypeNetworkQualityTier: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NetworkQualityTier {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .excellent
-        
+
         case 2: return .good
-        
+
         case 3: return .fair
-        
+
         case 4: return .poor
-        
+
         case 5: return .offline
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: NetworkQualityTier, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .excellent:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .good:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .fair:
             writeInt(&buf, Int32(3))
-        
-        
+
+
         case .poor:
             writeInt(&buf, Int32(4))
-        
-        
+
+
         case .offline:
             writeInt(&buf, Int32(5))
-        
+
         }
     }
 }
@@ -11834,7 +12215,7 @@ extension NetworkQualityTier: Equatable, Hashable {}
  */
 
 public enum QuestionCategory {
-    
+
     case behavioral
     case technical
     case situational
@@ -11857,74 +12238,74 @@ public struct FfiConverterTypeQuestionCategory: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> QuestionCategory {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .behavioral
-        
+
         case 2: return .technical
-        
+
         case 3: return .situational
-        
+
         case 4: return .competency
-        
+
         case 5: return .roleplay
-        
+
         case 6: return .smallTalk
-        
+
         case 7: return .systemDesign
-        
+
         case 8: return .caseStudy
-        
+
         case 9: return .cultureFit
-        
+
         case 10: return .unknown
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: QuestionCategory, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .behavioral:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .technical:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .situational:
             writeInt(&buf, Int32(3))
-        
-        
+
+
         case .competency:
             writeInt(&buf, Int32(4))
-        
-        
+
+
         case .roleplay:
             writeInt(&buf, Int32(5))
-        
-        
+
+
         case .smallTalk:
             writeInt(&buf, Int32(6))
-        
-        
+
+
         case .systemDesign:
             writeInt(&buf, Int32(7))
-        
-        
+
+
         case .caseStudy:
             writeInt(&buf, Int32(8))
-        
-        
+
+
         case .cultureFit:
             writeInt(&buf, Int32(9))
-        
-        
+
+
         case .unknown:
             writeInt(&buf, Int32(10))
-        
+
         }
     }
 }
@@ -11957,7 +12338,7 @@ extension QuestionCategory: Equatable, Hashable {}
  */
 
 public enum RefinementGate {
-    
+
     case lowQuality
     case offTopic
     case ambiguousFollowUp
@@ -11977,56 +12358,56 @@ public struct FfiConverterTypeRefinementGate: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RefinementGate {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .lowQuality
-        
+
         case 2: return .offTopic
-        
+
         case 3: return .ambiguousFollowUp
-        
+
         case 4: return .shallow
-        
+
         case 5: return .clientCall
-        
+
         case 6: return .textIntegrity
-        
+
         case 7: return .profileFact
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: RefinementGate, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .lowQuality:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .offTopic:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .ambiguousFollowUp:
             writeInt(&buf, Int32(3))
-        
-        
+
+
         case .shallow:
             writeInt(&buf, Int32(4))
-        
-        
+
+
         case .clientCall:
             writeInt(&buf, Int32(5))
-        
-        
+
+
         case .textIntegrity:
             writeInt(&buf, Int32(6))
-        
-        
+
+
         case .profileFact:
             writeInt(&buf, Int32(7))
-        
+
         }
     }
 }
@@ -12056,7 +12437,7 @@ extension RefinementGate: Equatable, Hashable {}
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum RefinementPlan {
-    
+
     /**
      * Nothing to retry: go on to the verdict.
      */
@@ -12079,35 +12460,35 @@ public struct FfiConverterTypeRefinementPlan: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RefinementPlan {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .proceed
-        
+
         case 2: return .retry(gate: try FfiConverterTypeRefinementGate.read(from: &buf), flags: try FfiConverterTypeQualityRetryFlags.read(from: &buf)
         )
-        
+
         case 3: return .withhold
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: RefinementPlan, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .proceed:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case let .retry(gate,flags):
             writeInt(&buf, Int32(2))
             FfiConverterTypeRefinementGate.write(gate, into: &buf)
             FfiConverterTypeQualityRetryFlags.write(flags, into: &buf)
-            
-        
+
+
         case .withhold:
             writeInt(&buf, Int32(3))
-        
+
         }
     }
 }
@@ -12137,7 +12518,7 @@ extension RefinementPlan: Equatable, Hashable {}
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum RefinementRetryOutcome {
-    
+
     case keepOriginal
     case useRetried(text: String
     )
@@ -12154,34 +12535,34 @@ public struct FfiConverterTypeRefinementRetryOutcome: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RefinementRetryOutcome {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .keepOriginal
-        
+
         case 2: return .useRetried(text: try FfiConverterString.read(from: &buf)
         )
-        
+
         case 3: return .withhold
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: RefinementRetryOutcome, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .keepOriginal:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case let .useRetried(text):
             writeInt(&buf, Int32(2))
             FfiConverterString.write(text, into: &buf)
-            
-        
+
+
         case .withhold:
             writeInt(&buf, Int32(3))
-        
+
         }
     }
 }
@@ -12211,7 +12592,7 @@ extension RefinementRetryOutcome: Equatable, Hashable {}
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum RefinementVerdict {
-    
+
     case deliver
     case withhold(reason: RefinementWithholdReason
     )
@@ -12227,28 +12608,28 @@ public struct FfiConverterTypeRefinementVerdict: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RefinementVerdict {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .deliver
-        
+
         case 2: return .withhold(reason: try FfiConverterTypeRefinementWithholdReason.read(from: &buf)
         )
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: RefinementVerdict, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .deliver:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case let .withhold(reason):
             writeInt(&buf, Int32(2))
             FfiConverterTypeRefinementWithholdReason.write(reason, into: &buf)
-            
+
         }
     }
 }
@@ -12278,7 +12659,7 @@ extension RefinementVerdict: Equatable, Hashable {}
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum RefinementWithholdReason {
-    
+
     case invalidOutput
     case cutOff
     case tooShallow
@@ -12298,56 +12679,56 @@ public struct FfiConverterTypeRefinementWithholdReason: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RefinementWithholdReason {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .invalidOutput
-        
+
         case 2: return .cutOff
-        
+
         case 3: return .tooShallow
-        
+
         case 4: return .belowMeetingDepth
-        
+
         case 5: return .profileFactConflict
-        
+
         case 6: return .lowQuality
-        
+
         case 7: return .offTopic
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: RefinementWithholdReason, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .invalidOutput:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .cutOff:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .tooShallow:
             writeInt(&buf, Int32(3))
-        
-        
+
+
         case .belowMeetingDepth:
             writeInt(&buf, Int32(4))
-        
-        
+
+
         case .profileFactConflict:
             writeInt(&buf, Int32(5))
-        
-        
+
+
         case .lowQuality:
             writeInt(&buf, Int32(6))
-        
-        
+
+
         case .offTopic:
             writeInt(&buf, Int32(7))
-        
+
         }
     }
 }
@@ -12377,7 +12758,7 @@ extension RefinementWithholdReason: Equatable, Hashable {}
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum ResponseBand {
-    
+
     case micro
     case short
     case standard
@@ -12394,38 +12775,38 @@ public struct FfiConverterTypeResponseBand: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ResponseBand {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .micro
-        
+
         case 2: return .short
-        
+
         case 3: return .standard
-        
+
         case 4: return .expanded
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: ResponseBand, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .micro:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .short:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .standard:
             writeInt(&buf, Int32(3))
-        
-        
+
+
         case .expanded:
             writeInt(&buf, Int32(4))
-        
+
         }
     }
 }
@@ -12455,7 +12836,7 @@ extension ResponseBand: Equatable, Hashable {}
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum ResponseLength {
-    
+
     case concise
     case detailed
     case comprehensive
@@ -12471,32 +12852,32 @@ public struct FfiConverterTypeResponseLength: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ResponseLength {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .concise
-        
+
         case 2: return .detailed
-        
+
         case 3: return .comprehensive
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: ResponseLength, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .concise:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .detailed:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .comprehensive:
             writeInt(&buf, Int32(3))
-        
+
         }
     }
 }
@@ -12526,7 +12907,7 @@ extension ResponseLength: Equatable, Hashable {}
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum ResponseTone {
-    
+
     case formal
     case casual
     case technical
@@ -12544,44 +12925,44 @@ public struct FfiConverterTypeResponseTone: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ResponseTone {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .formal
-        
+
         case 2: return .casual
-        
+
         case 3: return .technical
-        
+
         case 4: return .executive
-        
+
         case 5: return .balanced
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: ResponseTone, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .formal:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .casual:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .technical:
             writeInt(&buf, Int32(3))
-        
-        
+
+
         case .executive:
             writeInt(&buf, Int32(4))
-        
-        
+
+
         case .balanced:
             writeInt(&buf, Int32(5))
-        
+
         }
     }
 }
@@ -12610,8 +12991,8 @@ extension ResponseTone: Equatable, Hashable {}
 
 public enum ResumeParsingError {
 
-    
-    
+
+
     case EmptyInput
     case InvalidResponseFormat
     case NoDataExtracted
@@ -12628,9 +13009,9 @@ public struct FfiConverterTypeResumeParsingError: FfiConverterRustBuffer {
         let variant: Int32 = try readInt(&buf)
         switch variant {
 
-        
 
-        
+
+
         case 1: return .EmptyInput
         case 2: return .InvalidResponseFormat
         case 3: return .NoDataExtracted
@@ -12642,21 +13023,21 @@ public struct FfiConverterTypeResumeParsingError: FfiConverterRustBuffer {
     public static func write(_ value: ResumeParsingError, into buf: inout [UInt8]) {
         switch value {
 
-        
 
-        
-        
+
+
+
         case .EmptyInput:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .InvalidResponseFormat:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .NoDataExtracted:
             writeInt(&buf, Int32(3))
-        
+
         }
     }
 }
@@ -12681,7 +13062,7 @@ extension ResumeParsingError: Foundation.LocalizedError {
  */
 
 public enum ScreenKind {
-    
+
     /**
      * Source code, a coding problem, an editor, a terminal with code.
      */
@@ -12738,80 +13119,80 @@ public struct FfiConverterTypeScreenKind: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ScreenKind {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .code
-        
+
         case 2: return .slide
-        
+
         case 3: return .data
-        
+
         case 4: return .chart
-        
+
         case 5: return .diagram
-        
+
         case 6: return .report
-        
+
         case 7: return .document
-        
+
         case 8: return .design
-        
+
         case 9: return .dashboard
-        
+
         case 10: return .diagnostic
-        
+
         case 11: return .other
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: ScreenKind, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .code:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .slide:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .data:
             writeInt(&buf, Int32(3))
-        
-        
+
+
         case .chart:
             writeInt(&buf, Int32(4))
-        
-        
+
+
         case .diagram:
             writeInt(&buf, Int32(5))
-        
-        
+
+
         case .report:
             writeInt(&buf, Int32(6))
-        
-        
+
+
         case .document:
             writeInt(&buf, Int32(7))
-        
-        
+
+
         case .design:
             writeInt(&buf, Int32(8))
-        
-        
+
+
         case .dashboard:
             writeInt(&buf, Int32(9))
-        
-        
+
+
         case .diagnostic:
             writeInt(&buf, Int32(10))
-        
-        
+
+
         case .other:
             writeInt(&buf, Int32(11))
-        
+
         }
     }
 }
@@ -12841,7 +13222,7 @@ extension ScreenKind: Equatable, Hashable {}
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum SilenceSuggestionKind {
-    
+
     case question
     case reply
     case clarification
@@ -12857,32 +13238,32 @@ public struct FfiConverterTypeSilenceSuggestionKind: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SilenceSuggestionKind {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .question
-        
+
         case 2: return .reply
-        
+
         case 3: return .clarification
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: SilenceSuggestionKind, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .question:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .reply:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .clarification:
             writeInt(&buf, Int32(3))
-        
+
         }
     }
 }
@@ -12915,7 +13296,7 @@ extension SilenceSuggestionKind: Equatable, Hashable {}
  */
 
 public enum SpeakerLabel {
-    
+
     case interviewer
     case candidate
     case ai
@@ -12932,38 +13313,38 @@ public struct FfiConverterTypeSpeakerLabel: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SpeakerLabel {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .interviewer
-        
+
         case 2: return .candidate
-        
+
         case 3: return .ai
-        
+
         case 4: return .unknown
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: SpeakerLabel, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .interviewer:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .candidate:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .ai:
             writeInt(&buf, Int32(3))
-        
-        
+
+
         case .unknown:
             writeInt(&buf, Int32(4))
-        
+
         }
     }
 }
@@ -12993,7 +13374,7 @@ extension SpeakerLabel: Equatable, Hashable {}
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum StreamHealth {
-    
+
     case healthy
     case warning
     case degenerate
@@ -13009,32 +13390,32 @@ public struct FfiConverterTypeStreamHealth: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StreamHealth {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .healthy
-        
+
         case 2: return .warning
-        
+
         case 3: return .degenerate
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: StreamHealth, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .healthy:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .warning:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .degenerate:
             writeInt(&buf, Int32(3))
-        
+
         }
     }
 }
@@ -13064,7 +13445,7 @@ extension StreamHealth: Equatable, Hashable {}
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum TranscriptLanguageDecision {
-    
+
     case accept
     case translate
     case reject
@@ -13080,32 +13461,32 @@ public struct FfiConverterTypeTranscriptLanguageDecision: FfiConverterRustBuffer
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TranscriptLanguageDecision {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .accept
-        
+
         case 2: return .translate
-        
+
         case 3: return .reject
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: TranscriptLanguageDecision, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .accept:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .translate:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .reject:
             writeInt(&buf, Int32(3))
-        
+
         }
     }
 }
@@ -13139,7 +13520,7 @@ extension TranscriptLanguageDecision: Equatable, Hashable {}
  */
 
 public enum TurnAdmission {
-    
+
     /**
      * A turn of its own: insert it by audio time.
      */
@@ -13178,53 +13559,53 @@ public struct FfiConverterTypeTurnAdmission: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TurnAdmission {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .append
-        
+
         case 2: return .dropRepeat
-        
+
         case 3: return .dropBleed
-        
+
         case 4: return .`continue`(index: try FfiConverterUInt32.read(from: &buf), text: try FfiConverterString.read(from: &buf), confidence: try FfiConverterFloat.read(from: &buf)
         )
-        
+
         case 5: return .replace(index: try FfiConverterUInt32.read(from: &buf), text: try FfiConverterString.read(from: &buf), timeS: try FfiConverterDouble.read(from: &buf), confidence: try FfiConverterFloat.read(from: &buf)
         )
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: TurnAdmission, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .append:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .dropRepeat:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .dropBleed:
             writeInt(&buf, Int32(3))
-        
-        
+
+
         case let .`continue`(index,text,confidence):
             writeInt(&buf, Int32(4))
             FfiConverterUInt32.write(index, into: &buf)
             FfiConverterString.write(text, into: &buf)
             FfiConverterFloat.write(confidence, into: &buf)
-            
-        
+
+
         case let .replace(index,text,timeS,confidence):
             writeInt(&buf, Int32(5))
             FfiConverterUInt32.write(index, into: &buf)
             FfiConverterString.write(text, into: &buf)
             FfiConverterDouble.write(timeS, into: &buf)
             FfiConverterFloat.write(confidence, into: &buf)
-            
+
         }
     }
 }
@@ -13257,7 +13638,7 @@ extension TurnAdmission: Equatable, Hashable {}
  */
 
 public enum TurnFinalState {
-    
+
     case idle
     case streaming
     case transcribingFinal
@@ -13275,44 +13656,44 @@ public struct FfiConverterTypeTurnFinalState: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TurnFinalState {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .idle
-        
+
         case 2: return .streaming
-        
+
         case 3: return .transcribingFinal
-        
+
         case 4: return .finalReady
-        
+
         case 5: return .committed
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: TurnFinalState, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .idle:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .streaming:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .transcribingFinal:
             writeInt(&buf, Int32(3))
-        
-        
+
+
         case .finalReady:
             writeInt(&buf, Int32(4))
-        
-        
+
+
         case .committed:
             writeInt(&buf, Int32(5))
-        
+
         }
     }
 }
@@ -13346,7 +13727,7 @@ extension TurnFinalState: Equatable, Hashable {}
  */
 
 public enum UtteranceIntent {
-    
+
     case question
     case checkIn
     case acknowledgement
@@ -13367,62 +13748,62 @@ public struct FfiConverterTypeUtteranceIntent: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UtteranceIntent {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .question
-        
+
         case 2: return .checkIn
-        
+
         case 3: return .acknowledgement
-        
+
         case 4: return .instruction
-        
+
         case 5: return .scheduling
-        
+
         case 6: return .statement
-        
+
         case 7: return .filler
-        
+
         case 8: return .unknown
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: UtteranceIntent, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .question:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .checkIn:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .acknowledgement:
             writeInt(&buf, Int32(3))
-        
-        
+
+
         case .instruction:
             writeInt(&buf, Int32(4))
-        
-        
+
+
         case .scheduling:
             writeInt(&buf, Int32(5))
-        
-        
+
+
         case .statement:
             writeInt(&buf, Int32(6))
-        
-        
+
+
         case .filler:
             writeInt(&buf, Int32(7))
-        
-        
+
+
         case .unknown:
             writeInt(&buf, Int32(8))
-        
+
         }
     }
 }
@@ -13455,7 +13836,7 @@ extension UtteranceIntent: Equatable, Hashable {}
  */
 
 public enum VadEvent {
-    
+
     case speechStarted
     case speechEnded(durationSeconds: Double
     )
@@ -13471,28 +13852,28 @@ public struct FfiConverterTypeVadEvent: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VadEvent {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .speechStarted
-        
+
         case 2: return .speechEnded(durationSeconds: try FfiConverterDouble.read(from: &buf)
         )
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: VadEvent, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .speechStarted:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case let .speechEnded(durationSeconds):
             writeInt(&buf, Int32(2))
             FfiConverterDouble.write(durationSeconds, into: &buf)
-            
+
         }
     }
 }
@@ -13522,7 +13903,7 @@ extension VadEvent: Equatable, Hashable {}
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum WritingFormality {
-    
+
     case casual
     case neutral
     case formal
@@ -13538,32 +13919,32 @@ public struct FfiConverterTypeWritingFormality: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WritingFormality {
         let variant: Int32 = try readInt(&buf)
         switch variant {
-        
+
         case 1: return .casual
-        
+
         case 2: return .neutral
-        
+
         case 3: return .formal
-        
+
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
     public static func write(_ value: WritingFormality, into buf: inout [UInt8]) {
         switch value {
-        
-        
+
+
         case .casual:
             writeInt(&buf, Int32(1))
-        
-        
+
+
         case .neutral:
             writeInt(&buf, Int32(2))
-        
-        
+
+
         case .formal:
             writeInt(&buf, Int32(3))
-        
+
         }
     }
 }
@@ -17067,6 +17448,21 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_validate_response_quality() != 46426) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_method_acousticechoprocessor_process_capture() != 18693) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_acousticechoprocessor_push_render() != 40339) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_acousticechoprocessor_reset() != 54915) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_acousticechoprocessor_set_enabled() != 62152) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_acousticechoprocessor_set_neural_enabled() != 53246) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_method_circuitbreaker_is_open() != 32535) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -17295,6 +17691,12 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_method_streaminggapledger_take_uncommitted_speech() != 57818) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_method_streamingresampler_process() != 58820) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_streamingresampler_reset() != 49814) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_method_systempromptcache_get_if_valid() != 20595) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -17346,6 +17748,9 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_method_vadprocessor_reset() != 16701) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_constructor_acousticechoprocessor_new() != 40326) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_constructor_circuitbreaker_new() != 18487) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -17383,6 +17788,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_constructor_streaminggapledger_new() != 31665) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_constructor_streamingresampler_new() != 15394) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_constructor_systempromptcache_new() != 44641) {

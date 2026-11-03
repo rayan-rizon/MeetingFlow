@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using uniffi.meeting_flow_core;
 using Xunit;
 
@@ -6,16 +5,6 @@ namespace MeetingFlow.PolicyTests;
 
 public class LiveAnswerCoachingParityTests
 {
-    static LiveAnswerCoachingParityTests()
-    {
-        // Optional macOS/Linux core path for portable contract tests. Windows
-        // uses the freshly built DLL copied beside the test assembly.
-        var library = Environment.GetEnvironmentVariable("MEETING_FLOW_CORE_LIBRARY");
-        if (!string.IsNullOrWhiteSpace(library))
-            NativeLibrary.SetDllImportResolver(typeof(MeetingFlowCoreMethods).Assembly,
-                (name, _, _) => name == "meeting_flow_core" ? NativeLibrary.Load(library) : IntPtr.Zero);
-    }
-
     [Fact]
     public void CoachingCrossesTheGeneratedFfiBoundary()
     {

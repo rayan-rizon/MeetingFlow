@@ -157,8 +157,8 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
         let accumulator = self.audioAccumulator
         let outputClock = self.outputClock
         let output = SystemAudioStreamOutput(
-            onSamples: { samples in
-                accumulator.append(samples: samples)
+            onSamples: { samples, end in
+                accumulator.append(samples: samples, captureEnd: end)
             },
             onOutput: {
                 outputClock.markOutput()
@@ -214,7 +214,7 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
         let accumulator = audioAccumulator
         let outputClock = outputClock
         let session = SystemAudioTapSession(
-            onSamples: { samples in accumulator.append(samples: samples) },
+            onSamples: { samples, end in accumulator.append(samples: samples, captureEnd: end) },
             onOutput: { outputClock.markOutput() },
             onInterrupted: { [weak self] in
                 Task { @MainActor [weak self] in
@@ -358,49 +358,6 @@ enum SystemAudioCaptureRetryPolicy {
     }
 }
 
-// MARK: - AudioChunkAccumulator (thread-safe, non-actor)
-
-/// Thread-safe accumulator that collects samples and publishes AudioChunks
-/// via EventBus when enough samples are accumulated.
-/// Isolated from @MainActor using its own serial queue.
-private final class AudioChunkAccumulator: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "com.meetingflow.systemaudio.accumulator")
-    private let chunkBuffer = FloatSampleChunkBuffer(
-        chunkSize: Int(AppConfig.audioSampleRate * AppConfig.audioChunkDuration)
-    )
-    private var publishedCount: Int = 0
-
-    func append(samples: [Float]) {
-        queue.async { [self] in
-            guard !samples.isEmpty else { return }
-            chunkBuffer.append(samples)
-
-            for chunkSamples in chunkBuffer.drainChunks() {
-                publishedCount += 1
-
-                let chunk = AudioChunk(samples: chunkSamples)
-                let count = publishedCount // capture for logging
-
-                #if DEBUG
-                if DebugAudioReplay.isActive { continue }
-                #endif
-                EventBus.shared.publish(.systemAudioChunkReady(chunk))
-
-                // Log periodically
-                if count <= 3 || count % 100 == 0 {
-                    AppLogger.audio.info("🔊 System audio chunk #\(count) published (\(chunkSamples.count) samples)")
-                }
-            }
-        }
-    }
-
-    func reset() {
-        queue.async { [self] in
-            chunkBuffer.clear()
-        }
-    }
-}
-
 // MARK: - SCStreamDelegate (error handling)
 
 /// Catches stream errors that would otherwise be silently lost.
@@ -441,12 +398,12 @@ private final class SystemAudioStreamOutput: NSObject, SCStreamOutput, @unchecke
     }
 
 
-    private let onSamples: @Sendable ([Float]) -> Void
+    private let onSamples: @Sendable ([Float], Date?) -> Void
     private let onOutput: @Sendable () -> Void
     private var callbackCount = 0
 
     init(
-        onSamples: @escaping @Sendable ([Float]) -> Void,
+        onSamples: @escaping @Sendable ([Float], Date?) -> Void,
         onOutput: @escaping @Sendable () -> Void
     ) {
         self.onSamples = onSamples
@@ -478,7 +435,10 @@ private final class SystemAudioStreamOutput: NSObject, SCStreamOutput, @unchecke
 
         guard let samples = decodeMonoSamples(from: sampleBuffer, format: format) else { return }
         onOutput()
-        emitNormalized(samples, sourceSampleRate: format.sampleRate)
+        let end = AudioChunkTiming.hostEnd(startSeconds: sampleBuffer.presentationTimeStamp.seconds,
+            hostNow: CMClockGetTime(CMClockGetHostTimeClock()).seconds,
+            wallNow: Date(), duration: Double(CMSampleBufferGetNumSamples(sampleBuffer)) / format.sampleRate)
+        emitNormalized(samples, sourceSampleRate: format.sampleRate, captureEnd: end)
     }
 
     private struct PCMFormat {
@@ -600,13 +560,12 @@ private final class SystemAudioStreamOutput: NSObject, SCStreamOutput, @unchecke
         return SystemAudioPCMDecoder.downmixPlanar(channels)
     }
 
-    private func emitNormalized(_ monoSamples: [Float], sourceSampleRate: Double) {
-        let normalized = SystemAudioSampleConverter.normalizeTo16kMono(
-            monoSamples,
-            sourceSampleRate: sourceSampleRate
-        )
+    private let streamingConverter = StreamingSystemAudioConverter()
+
+    private func emitNormalized(_ monoSamples: [Float], sourceSampleRate: Double, captureEnd: Date?) {
+        let normalized = streamingConverter.process(monoSamples, sourceRate: sourceSampleRate)
         guard !normalized.isEmpty else { return }
-        onSamples(normalized)
+        onSamples(normalized, captureEnd?.addingTimeInterval(-StreamingSystemAudioConverter.filterDelay(sourceRate: sourceSampleRate)))
     }
 }
 

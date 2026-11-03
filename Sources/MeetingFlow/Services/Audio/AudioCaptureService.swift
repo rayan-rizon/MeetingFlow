@@ -1,6 +1,7 @@
 import Accelerate
 @preconcurrency import AVFoundation
 import Combine
+import CoreMedia
 import Foundation
 
 // MARK: - AudioCaptureService
@@ -198,9 +199,9 @@ public final class AudioCaptureService: ObservableObject {
         // A Bluetooth headset's mic would drop its playback into call mode, so
         // another microphone is recorded instead, through a capture session.
         if let device = MicrophoneRouting.preferredDevice(),
-           let capture = DeviceMicrophoneCapture(deviceUID: device.uid, handler: { samples, frames, channels, rate in
+           let capture = DeviceMicrophoneCapture(deviceUID: device.uid, handler: { samples, frames, channels, rate, captureEnd in
                deliver(RawFrames(samples: samples, frameCount: AVAudioFrameCount(frames),
-                                 channelCount: channels, sampleRate: rate))
+                                 channelCount: channels, sampleRate: rate, captureEndTimestamp: captureEnd))
            }) {
             capture.start()
             return .device(capture, name: device.name)
@@ -216,7 +217,7 @@ public final class AudioCaptureService: ObservableObject {
 
         // Install tap — fires on AVAudioEngine's private thread.
         // Keep extraction, metering, chunk assembly, and event publication off-main.
-        input.installTap(onBus: 0, bufferSize: 4096, format: nil) { buffer, _ in
+        input.installTap(onBus: 0, bufferSize: 4096, format: nil) { buffer, when in
             // The engine reuses `buffer` as soon as this closure returns, so the
             // data has to be copied here — but *only* copied. Format conversion
             // used to run here too, which meant `AVAudioPCMBuffer` allocation and
@@ -225,7 +226,14 @@ public final class AudioCaptureService: ObservableObject {
             // latency charged directly to transcription, and the allocator locks
             // it takes are shared with the rest of the process. Copy here,
             // convert on `processingQueue`.
-            deliver(copyFrames(buffer))
+            var frames = copyFrames(buffer)
+            if when.isHostTimeValid {
+                frames.captureEndTimestamp = AudioChunkTiming.hostEnd(
+                    startSeconds: AVAudioTime.seconds(forHostTime: when.hostTime),
+                    hostNow: CMClockGetTime(CMClockGetHostTimeClock()).seconds,
+                    wallNow: Date(), duration: Double(buffer.frameLength) / buffer.format.sampleRate)
+            }
+            deliver(frames)
         }
 
         do {
@@ -278,8 +286,12 @@ public final class AudioCaptureService: ObservableObject {
             #if DEBUG
             if DebugAudioReplay.isActive { return }
             #endif
-            for chunk in result.chunks {
-                EventBus.shared.publish(.audioChunkReady(AudioChunk(samples: chunk)))
+            for (index, chunk) in result.chunks.enumerated() {
+                let end = rawFrames.captureEndTimestamp.map {
+                    AudioChunkTiming.endTime(inputEnd: $0, remainingSamples: processingState.remainingSamples,
+                                             laterChunkSamples: (result.chunks.count - index - 1) * chunk.count)
+                }
+                EventBus.shared.publish(.audioChunkReady(AudioChunk(samples: chunk, captureEndTimestamp: end)))
             }
         }
     }
@@ -328,6 +340,7 @@ public final class AudioCaptureService: ObservableObject {
         var frameCount: AVAudioFrameCount
         var channelCount: Int
         var sampleRate: Double = 0
+        var captureEndTimestamp: Date? = nil
     }
 
     /// Copy the tap buffer's samples out. Called on the audio thread, so it does
@@ -374,7 +387,7 @@ public final class AudioCaptureService: ObservableObject {
         if raw.channelCount > 1 {
             let channel = converters.channelSelector.select(raw.samples, channels: raw.channelCount)
             raw = RawFrames(samples: MicrophoneChannelSelector.extract(channel, from: raw.samples, channels: raw.channelCount),
-                            frameCount: raw.frameCount, channelCount: 1, sampleRate: raw.sampleRate)
+                            frameCount: raw.frameCount, channelCount: 1, sampleRate: raw.sampleRate, captureEndTimestamp: raw.captureEndTimestamp)
         }
 
         if raw.sampleRate == AppConfig.audioSampleRate {
@@ -572,6 +585,8 @@ private final class ProcessingState: @unchecked Sendable {
     init(chunkSize: Int) {
         self.chunkBuffer = FloatSampleChunkBuffer(chunkSize: chunkSize)
     }
+
+    var remainingSamples: Int { chunkBuffer.sampleCount }
 
     func process(samples: [Float]) -> AudioProcessingResult {
         guard !samples.isEmpty else {

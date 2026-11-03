@@ -3,6 +3,13 @@ import XCTest
 
 /// Attribution driven by scripted timelines: no audio, sockets or clock.
 final class AttributionArbiterTests: XCTestCase {
+    func testCompletedSpeakerBurstDoesNotOverlapALaterCandidateReply() {
+        var arbiter = AttributionArbiter()
+        let start = Date(timeIntervalSince1970: 1000)
+        arbiter.hearVoiceDecision(on: .systemAudio, isSpeech: true, at: start)
+        arbiter.hearVoiceDecision(on: .microphone, isSpeech: true, at: start.addingTimeInterval(3))
+        XCTAssertFalse(arbiter.speakerBurstOverlapsMicSpeech(at: start.addingTimeInterval(3.3)))
+    }
 
     private let t0 = Date(timeIntervalSinceReferenceDate: 10_000)
     private let chunk = AppConfig.audioChunkDuration

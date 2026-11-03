@@ -137,11 +137,13 @@ internal sealed class TranscriptTurnCoordinator
     /// <param name="closedEarly">The turn ended at an echo or a pause in audio that
     /// has already run: finals are applied in order, so what is still running or
     /// being said comes after it and belongs to the next turn.</param>
-    public CommitAttempt RequestCommit(bool closedEarly = false)
+    public CommitAttempt RequestCommit(bool closedEarly = false, bool detectorOnlySpeech = false)
     {
         lock (_gate)
         {
-            if (!closedEarly && (_isSpeechActive || _pendingFinalCount > 0))
+            bool speechBlocks = _isSpeechActive;
+            if (detectorOnlySpeech && _confirmed.Count > 0) speechBlocks = false;
+            if (!closedEarly && (speechBlocks || _pendingFinalCount > 0))
             {
                 _commitDeferred = true;
                 return CommitAttempt.Deferred;

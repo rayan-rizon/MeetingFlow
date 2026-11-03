@@ -37,6 +37,8 @@ final class FloatSampleChunkBuffer {
         readIndex = 0
     }
 
+    var sampleCount: Int { availableSampleCount }
+
     private var availableSampleCount: Int {
         storage.count - readIndex
     }

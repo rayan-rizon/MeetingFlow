@@ -46,7 +46,7 @@ extension STTService {
         let facts = TurnCommitFacts(
             // Finals are chained, so what is still running or being said after
             // an echo comes after it and belongs to the next turn.
-            isSpeechActive: pipeline.isSpeechEffectivelyActive && !closedEarly && !turn.providerFinalReady,
+            isSpeechActive: speechBlocksTurnCommit(pipeline: pipeline, turn: turn) && !closedEarly && !turn.providerFinalReady,
             // Recovered speech counts: it is the start of this turn, and
             // committing without it filed the sentence's end ahead of it.
             pendingFinalCount: closedEarly ? 0 : batchTranscriptionsInFlight(for: source).count,
@@ -78,8 +78,20 @@ extension STTService {
         }
     }
 
+    /// A new detector-only segment must not hold a completed answer hostage.
+    /// Recognized continuation words and in-flight finals still defer it.
+    func speechBlocksTurnCommit(pipeline: STTPipelineState, turn: TurnAssembly) -> Bool {
+        guard pipeline === micPipeline, turn.hasConfirmedText else { return pipeline.isSpeechEffectivelyActive }
+        return pipeline.isSpeechEffectivelyActive &&
+            !pipeline.lastPartialText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     private func attributionContextIfNeeded(source: AudioSource, allowed: Bool, turn: TurnAssembly) -> CandidateAttributionDeferralContext? {
-        source == .microphone && allowed ? candidateAttributionContext(for: turn) : nil
+        guard source == .microphone, allowed else { return nil }
+        // Batch finals carry their own audio interval. When that audio was
+        // clear of playback, later VAD hangover/noise cannot make it echo.
+        if turn.holdsSpeechClearOfSpeaker && !turn.holdsPossibleEcho { return nil }
+        return candidateAttributionContext(for: turn)
     }
 
     /// Everything the attribution wait needs to know about the microphone line and the speaker

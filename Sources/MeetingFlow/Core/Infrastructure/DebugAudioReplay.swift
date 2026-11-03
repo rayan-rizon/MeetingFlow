@@ -123,6 +123,29 @@ final class DebugAudioReplay {
         }
     }
 
+    /// Replays one of our paired recordings under the app's diagnostic folder.
+    /// Both lanes use identical samples across providers and before/after DSP.
+    func runRecording(_ name: String, startMeeting: Bool = false) {
+        guard PCMReplayRecording.isValidName(name),
+              let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first else { return }
+        task?.cancel()
+        task = Task { [weak self] in
+            let folder = downloads.appendingPathComponent("meetingflow-aec-debug").appendingPathComponent(name)
+            let recording = await Task.detached(priority: .utility) { PCMReplayRecording.load(from: folder) }.value
+            guard let self, !Task.isCancelled, let recording else {
+                AppLogger.stt.notice("🧪 recording rejected or cancelled")
+                return
+            }
+            if startMeeting, let delegate = NSApp.delegate as? AppDelegate {
+                guard await delegate.meetingPipeline.start() else { return }
+            }
+            // Each recorded A/B case starts with the same uncalibrated room.
+            STTService.shared.attribution.reset()
+            AppLogger.stt.notice("🧪 recording name=\(name, privacy: .public)")
+            await self.stream(mic: recording.microphone, sys: recording.system)
+        }
+    }
+
     /// `meetingflow://debug/watch?seconds=N`: logs what the overlay shows during
     /// a real meeting (real mic and speakers), ten times a second: the You live
     /// row as displayed, the speaker's live row, and every bubble added to or
@@ -139,7 +162,7 @@ final class DebugAudioReplay {
             AppLogger.stt.notice("🧪 watch START \(seconds, privacy: .public)s")
             while Date().timeIntervalSince(started) < seconds, !Task.isCancelled {
                 let t = String(format: "%.2f", Date().timeIntervalSince(started))
-                let hidden = stt.isCandidateLiveTranscriptSuppressed || stt.isCandidateAttributionPending
+                let hidden = stt.isCandidateLiveTranscriptSuppressed
                 let you = hidden ? "" : stt.partialTranscript
                 if you != lastYou {
                     lastYou = you
@@ -186,7 +209,7 @@ final class DebugAudioReplay {
                   let timesHandle = try? FileHandle(forWritingTo: times) else { continue }
             let write: @Sendable (AudioChunk) -> Void = { chunk in
                 chunk.samples.withUnsafeBufferPointer { audioHandle.write(Data(buffer: $0)) }
-                timesHandle.write(Data("\(chunk.timestamp.timeIntervalSince1970),\(chunk.samples.count)\n".utf8))
+                timesHandle.write(Data(PCMReplayRecording.captureCSVLine(chunk).utf8))
             }
             let subscription = mic
                 ? EventBus.shared.subscribeToAudioChunks(handler: write)
@@ -197,6 +220,7 @@ final class DebugAudioReplay {
 
     private func stream(mic: [Float], sys: [Float]) async {
         observe()
+        let previousTurns = Set(ConversationContextManager.shared.history.map(\.id))
         Self.isActive = true
         defer { Self.isActive = false }
         let stt = STTService.shared
@@ -209,8 +233,8 @@ final class DebugAudioReplay {
         var index = 0
         while index < mic.count, !Task.isCancelled {
             let end = min(index + chunk, mic.count)
-            EventBus.shared.publish(.audioChunkReady(AudioChunk(samples: Array(mic[index..<end]))))
-            EventBus.shared.publish(.systemAudioChunkReady(AudioChunk(samples: Array(sys[index..<end]))))
+            EventBus.shared.publish(.audioChunkReady(AudioChunk(samples: Array(mic[index..<end]), captureEndTimestamp: started.addingTimeInterval(Double(end) / AppConfig.audioSampleRate))))
+            EventBus.shared.publish(.systemAudioChunkReady(AudioChunk(samples: Array(sys[index..<end]), captureEndTimestamp: started.addingTimeInterval(Double(end) / AppConfig.audioSampleRate))))
             index = end
             // Sample the candidate's live line three times per chunk.
             for _ in 0..<3 {
@@ -230,14 +254,35 @@ final class DebugAudioReplay {
                 }
             }
         }
-        let history = ConversationContextManager.shared.history
-            .filter { $0.speaker == .candidate || $0.speaker == .interviewer }
-            .suffix(12)
+        let settled = await waitForReplayFinals(stt)
+        AppLogger.stt.notice("🧪 replay SETTLED \(settled, privacy: .public)")
+        let history = replayHistory(excluding: previousTurns)
         for turn in history {
             AppLogger.stt.notice("🧪 replay HISTORY \(turn.speaker == .candidate ? "YOU" : "SPEAKER", privacy: .public): \(turn.text, privacy: .public)")
         }
         AppLogger.stt.notice("🧪 replay END")
         cancellables.removeAll()
+    }
+
+    /// Observe pending work without forcing a successful commit from the test.
+    private func waitForReplayFinals(_ stt: STTService) async -> Bool {
+        let deadline = Date().addingTimeInterval(8)
+        while Date() < deadline {
+            guard !Task.isCancelled, replayFinalsPending(stt) else { break }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return !replayFinalsPending(stt)
+    }
+
+    private func replayFinalsPending(_ stt: STTService) -> Bool {
+        stt.micTurn.hasConfirmedText || stt.systemTurn.hasConfirmedText ||
+            !stt.micPipeline.finalProcessingTasks.isEmpty || !stt.systemPipeline.finalProcessingTasks.isEmpty
+    }
+
+    private func replayHistory(excluding previous: Set<UUID>) -> [ConversationTurn] {
+        Array(ConversationContextManager.shared.history.filter {
+            !previous.contains($0.id) && ($0.speaker == .candidate || $0.speaker == .interviewer)
+        }.suffix(12))
     }
 
     private func observe() {

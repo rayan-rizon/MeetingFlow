@@ -193,6 +193,19 @@ public sealed class AppPreferences : INotifyPropertyChanged
         set => Update(d => d.AutoSuggest = value);
     }
 
+    // Preview remains off until the acoustic double-talk acceptance gate passes.
+    public bool NeuralEchoPreviewEnabled
+    {
+        get => _data.NeuralEchoPreviewEnabled;
+        set => Update(d => d.NeuralEchoPreviewEnabled = value);
+    }
+
+    public bool AcousticEchoCancellationEnabled
+    {
+        get => _data.AcousticEchoCancellationEnabled;
+        set => Update(d => d.AcousticEchoCancellationEnabled = value);
+    }
+
     public bool EnableSystemAudio
     {
         get => _data.EnableSystemAudio;
@@ -618,6 +631,8 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public bool CalendarRemindersEnabled { get; set; } = true;
         public bool CalendarAIMeetingType { get; set; }
         public bool AutoSuggest { get; set; } = true;
+        public bool AcousticEchoCancellationEnabled { get; set; }
+        public bool NeuralEchoPreviewEnabled { get; set; }
         public bool EnableSystemAudio { get; set; }
         public bool TeleprompterMode { get; set; }
         public bool MetronomeEnabled { get; set; } = true;

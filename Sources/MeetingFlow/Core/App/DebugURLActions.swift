@@ -26,6 +26,19 @@ struct DebugURLActions {
 
     private var actions: [String: (DebugURLRequest) -> Void] {
         [
+            "/aec": { request in
+                if let backend = query(request, "backend"), ["neural", "aec3"].contains(backend) {
+                    let neural = backend == "neural"
+                    UserDefaults.standard.set(neural, forKey: MeetingEchoFrontEnd.neuralPreferenceKey)
+                    STTService.shared.acousticEcho.setNeuralEnabled(neural)
+                }
+                if let value = query(request, "enabled") {
+                    let enabled = value == "1"
+                    UserDefaults.standard.set(enabled, forKey: MeetingEchoFrontEnd.preferenceKey)
+                    STTService.shared.acousticEcho.setEnabled(enabled)
+                }
+                writeDebugReport("aec-state", STTService.shared.acousticEcho.diagnostics)
+            },
             "/pause": debugPause,
             "/resume": debugResume,
             "/show": debugShow,
@@ -542,6 +555,10 @@ struct DebugURLActions {
         let stt = STTService.shared
         guard stt.isListening || DebugAudioReplay.startsMeeting(url) else {
             AppLogger.app.info("Ignored debug URL \(path, privacy: .public)")
+            return
+        }
+        if let recording = query(request, "recording") {
+            DebugAudioReplay.shared.runRecording(recording, startMeeting: !stt.isListening)
             return
         }
         DebugAudioReplay.shared.run(

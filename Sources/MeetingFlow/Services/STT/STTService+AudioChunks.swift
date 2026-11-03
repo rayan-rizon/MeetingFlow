@@ -195,7 +195,7 @@ extension STTService {
         precomputedRMS: Float,
         source: AudioSource
     ) -> Bool {
-        guard source == .microphone else { return false }
+        guard source == .microphone, !chunk.echoProcessed else { return false }
 
         let micRMS = precomputedRMS >= 0 ? precomputedRMS : Self.computeRMS(.init(samples: chunk.samples))
         publishMicLevel(micRMS)
@@ -622,7 +622,7 @@ extension STTService {
         let pipeline = pipeline(for: source)
         let turn = turnAssembly(for: source)
         let context = TurnCommitContext(
-            isSpeechActive: pipeline.isSpeechEffectivelyActive,
+            isSpeechActive: speechBlocksTurnCommit(pipeline: pipeline, turn: turn),
             // Recovered speech counts: it is the start of this turn, and
             // committing without it filed the sentence's end ahead of it.
             pendingFinalCount: batchTranscriptionsInFlight(for: source).count,

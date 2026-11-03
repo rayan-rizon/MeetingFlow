@@ -254,6 +254,8 @@ jobs:
       # stalls instead of losing the whole job to it.
       - name: Test managed native recovery
         run: dotnet test windows/MeetingFlow.RecoveryTests/MeetingFlow.RecoveryTests.csproj --configuration Release
+      - name: Test STT portable policies with native Windows core
+        run: dotnet test windows/MeetingFlow.PolicyTests/MeetingFlow.PolicyTests.csproj --configuration Release
       - name: Test shared Windows logic
         timeout-minutes: 15
         # Installing the runtime alone did not stop discovery hanging, so the

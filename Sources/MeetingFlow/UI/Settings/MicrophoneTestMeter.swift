@@ -43,7 +43,7 @@ final class MicrophoneTestMeter: ObservableObject {
         // Test the microphone a meeting would actually use, the same way:
         // opening a Bluetooth headset's mic here would cut its playback too.
         if let device = MicrophoneRouting.preferredDevice(),
-           let capture = DeviceMicrophoneCapture(deviceUID: device.uid, handler: { [weak self] samples, frames, channels, rate in
+           let capture = DeviceMicrophoneCapture(deviceUID: device.uid, handler: { [weak self] samples, frames, channels, rate, _ in
                var loudest: Float = 0
                for channel in 0..<channels {
                    var sum: Float = 0
@@ -156,7 +156,7 @@ final class SpeakerTestMeter: ObservableObject {
         }
         let session = SystemAudioTapSession(
             hearsOwnAudio: true,
-            onSamples: { [weak self] samples in
+            onSamples: { [weak self] samples, _ in
                 guard !samples.isEmpty else { return }
                 var sum: Float = 0
                 for sample in samples { sum += sample * sample }

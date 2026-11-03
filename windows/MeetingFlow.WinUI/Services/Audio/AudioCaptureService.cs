@@ -143,8 +143,11 @@ public sealed class AudioCaptureService : IDisposable
 
     // ── Private Helpers ─────────────────────────────────────
 
+    private long _lastCaptureEndMs;
+
     private void OnDataAvailable(object? sender, WaveInEventArgs e)
     {
+        Interlocked.Exchange(ref _lastCaptureEndMs, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         _buffer?.AddSamples(e.Buffer, 0, e.BytesRecorded);
         _bufferSignal.Release();
     }
@@ -187,7 +190,9 @@ public sealed class AudioCaptureService : IDisposable
                 var samples = ConvertCapturedAudioTo16kMono(pcmBytes, read, waveFormat);
                 float rms = VADProcessor.ComputeRMS(samples);
                 CurrentLevel = rms;
-                OnAudioChunk?.Invoke(new AudioChunk(samples, rms, SpeakerLabel.Candidate));
+                long pendingSamples = (long)(_buffer?.BufferedBytes ?? 0) * 16000 / waveFormat.AverageBytesPerSecond;
+                var end = AudioCaptureTiming.EndMilliseconds(Interlocked.Read(ref _lastCaptureEndMs), (int)pendingSamples, 0);
+                OnAudioChunk?.Invoke(new AudioChunk(samples, rms, SpeakerLabel.Candidate, end));
             }
         }
     }
@@ -282,11 +287,3 @@ public sealed class AudioCaptureService : IDisposable
         Stop();
     }
 }
-
-/// <summary>
-/// A chunk of audio with pre-computed metadata.
-/// </summary>
-public readonly record struct AudioChunk(
-    float[] Samples,
-    float RMSEnergy,
-    SpeakerLabel Speaker);

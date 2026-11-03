@@ -6,6 +6,21 @@ namespace MeetingFlow.PolicyTests;
 /// Mirrors macOS STTHardeningTests: the words decide who spoke, not loudness.
 public sealed class SpeakerAttributionPolicyTests
 {
+    [Fact]
+    public void StreamingDoubleTalkCannotBeDiscardedByRelativeEnergy()
+    {
+        Assert.False(SpeakerAttributionPolicy.ShouldSuppressMicrophoneAudio(true, false, true));
+        Assert.False(SpeakerAttributionPolicy.ShouldSuppressMicrophoneAudio(true, true, true));
+    }
+
+    [Fact]
+    public void BatchSuppressionStillRequiresUnprocessedEchoEvidence()
+    {
+        Assert.True(SpeakerAttributionPolicy.ShouldSuppressMicrophoneAudio(false, false, true));
+        Assert.False(SpeakerAttributionPolicy.ShouldSuppressMicrophoneAudio(false, true, true));
+        Assert.False(SpeakerAttributionPolicy.ShouldSuppressMicrophoneAudio(false, false, false));
+    }
+
     private const string SpeakerSentence =
         "In your interview, here's a great answer: my strengths include my ability to learn things very quickly, the fact that.";
 

@@ -216,8 +216,7 @@ extension STTService {
 
     func shouldSuppressCandidateLiveTranscriptNow() -> Bool {
         if isCandidateAttributionPending {
-            let text = partialTranscript.isEmpty ? micTurn.confirmedText : partialTranscript
-            return !microphoneWordsAreDistinct(text)
+            return shouldSuppressPendingCandidateTranscript()
         }
 
         return Self.shouldSuppressCandidateLiveTranscript(context: .init(

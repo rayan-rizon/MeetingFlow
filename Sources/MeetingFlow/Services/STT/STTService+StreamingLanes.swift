@@ -803,13 +803,14 @@ extension STTService {
         }
         turn.finalState = .streaming
 
-        if source == .microphone {
-            turn.speakerOverride = nil
-            turnCommitTask?.cancel()
-            turnCommitTask = nil
-        } else {
+        guard source == .microphone else {
             speakerTurnCommitTask?.cancel()
             speakerTurnCommitTask = nil
+            return
         }
+        turn.speakerOverride = nil
+        guard !turn.hasConfirmedText else { return }
+        turnCommitTask?.cancel()
+        turnCommitTask = nil
     }
 }

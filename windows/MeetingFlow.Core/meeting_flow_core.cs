@@ -1318,11 +1318,65 @@ static class _UniFFILib {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
         _UniFFILib.uniffiCheckApiChecksums();
 
         }
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr uniffi_meeting_flow_core_fn_clone_acousticechoprocessor(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_meeting_flow_core_fn_free_acousticechoprocessor(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr uniffi_meeting_flow_core_fn_constructor_acousticechoprocessor_new(sbyte @enabled,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_method_acousticechoprocessor_process_capture(IntPtr @ptr,RustBuffer @samples,ulong @endMs,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_meeting_flow_core_fn_method_acousticechoprocessor_push_render(IntPtr @ptr,RustBuffer @samples,ulong @endMs,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_meeting_flow_core_fn_method_acousticechoprocessor_reset(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_meeting_flow_core_fn_method_acousticechoprocessor_set_enabled(IntPtr @ptr,sbyte @enabled,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_meeting_flow_core_fn_method_acousticechoprocessor_set_neural_enabled(IntPtr @ptr,sbyte @enabled,ref UniffiRustCallStatus _uniffi_out_err
+    );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern IntPtr uniffi_meeting_flow_core_fn_clone_circuitbreaker(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
@@ -1774,6 +1828,26 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_method_streaminggapledger_take_uncommitted_speech(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr uniffi_meeting_flow_core_fn_clone_streamingresampler(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_meeting_flow_core_fn_free_streamingresampler(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr uniffi_meeting_flow_core_fn_constructor_streamingresampler_new(ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_method_streamingresampler_process(IntPtr @ptr,RustBuffer @samples,uint @sourceRate,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_meeting_flow_core_fn_method_streamingresampler_reset(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -3425,6 +3499,26 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_method_acousticechoprocessor_process_capture(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_method_acousticechoprocessor_push_render(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_method_acousticechoprocessor_reset(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_method_acousticechoprocessor_set_enabled(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_method_acousticechoprocessor_set_neural_enabled(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_method_circuitbreaker_is_open(
     );
 
@@ -3729,6 +3823,14 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_method_streamingresampler_process(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_method_streamingresampler_reset(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_method_systempromptcache_get_if_valid(
     );
 
@@ -3797,6 +3899,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_constructor_acousticechoprocessor_new(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_constructor_circuitbreaker_new(
     );
 
@@ -3846,6 +3952,10 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_constructor_streaminggapledger_new(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_constructor_streamingresampler_new(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -4865,6 +4975,36 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_acousticechoprocessor_process_capture();
+            if (checksum != 18693) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_acousticechoprocessor_process_capture` checksum `18693`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_acousticechoprocessor_push_render();
+            if (checksum != 40339) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_acousticechoprocessor_push_render` checksum `40339`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_acousticechoprocessor_reset();
+            if (checksum != 54915) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_acousticechoprocessor_reset` checksum `54915`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_acousticechoprocessor_set_enabled();
+            if (checksum != 62152) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_acousticechoprocessor_set_enabled` checksum `62152`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_acousticechoprocessor_set_neural_enabled();
+            if (checksum != 53246) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_acousticechoprocessor_set_neural_enabled` checksum `53246`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_circuitbreaker_is_open();
             if (checksum != 32535) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_circuitbreaker_is_open` checksum `32535`, library returned `{checksum}`");
@@ -5321,6 +5461,18 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_streamingresampler_process();
+            if (checksum != 58820) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_streamingresampler_process` checksum `58820`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_streamingresampler_reset();
+            if (checksum != 49814) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_streamingresampler_reset` checksum `49814`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_systempromptcache_get_if_valid();
             if (checksum != 20595) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_systempromptcache_get_if_valid` checksum `20595`, library returned `{checksum}`");
@@ -5423,6 +5575,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_constructor_acousticechoprocessor_new();
+            if (checksum != 40326) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_constructor_acousticechoprocessor_new` checksum `40326`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_constructor_circuitbreaker_new();
             if (checksum != 18487) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_constructor_circuitbreaker_new` checksum `18487`, library returned `{checksum}`");
@@ -5498,6 +5656,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_constructor_streaminggapledger_new();
             if (checksum != 31665) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_constructor_streaminggapledger_new` checksum `31665`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_constructor_streamingresampler_new();
+            if (checksum != 15394) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_constructor_streamingresampler_new` checksum `15394`, library returned `{checksum}`");
             }
         }
         {
@@ -5757,6 +5921,187 @@ class FfiConverterString: FfiConverter<string, RustBuffer> {
 
 
 
+internal interface IAcousticEchoProcessor {
+    EchoResult ProcessCapture(List<float> @samples, ulong @endMs);
+    void PushRender(List<float> @samples, ulong @endMs);
+    void Reset();
+    void SetEnabled(bool @enabled);
+    /// <summary>
+    /// Separate preview selection; disabled unless explicitly requested.
+    /// </summary>
+    void SetNeuralEnabled(bool @enabled);
+}
+internal class AcousticEchoProcessor : IAcousticEchoProcessor, IDisposable {
+    protected IntPtr pointer;
+    private int _wasDestroyed = 0;
+    private long _callCounter = 1;
+
+    public AcousticEchoProcessor(IntPtr pointer) {
+        this.pointer = pointer;
+    }
+
+    ~AcousticEchoProcessor() {
+        Destroy();
+    }
+    public AcousticEchoProcessor(bool @enabled) :
+        this(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_constructor_acousticechoprocessor_new(FfiConverterBoolean.INSTANCE.Lower(@enabled), ref _status)
+)) {}
+
+    protected void FreeRustArcPtr() {
+        _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            _UniFFILib.uniffi_meeting_flow_core_fn_free_acousticechoprocessor(this.pointer, ref status);
+        });
+    }
+
+    protected IntPtr CloneRustArcPtr() {
+        return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            return _UniFFILib.uniffi_meeting_flow_core_fn_clone_acousticechoprocessor(this.pointer, ref status);
+        });
+    }
+
+    public void Destroy()
+    {
+        // Only allow a single call to this method.
+        if (Interlocked.CompareExchange(ref _wasDestroyed, 1, 0) == 0)
+        {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (Interlocked.Decrement(ref _callCounter) == 0)
+            {
+                FreeRustArcPtr();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        Destroy();
+        GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
+    }
+
+    private void IncrementCallCounter()
+    {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        long count;
+        do
+        {
+            count = Interlocked.Read(ref _callCounter);
+            if (count == 0L) throw new System.ObjectDisposedException(String.Format("'{0}' object has already been destroyed", this.GetType().Name));
+            if (count == long.MaxValue) throw new System.OverflowException(String.Format("'{0}' call counter would overflow", this.GetType().Name));
+
+        } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
+    }
+
+    private void DecrementCallCounter()
+    {
+        // This decrement always matches the increment we performed above.
+        if (Interlocked.Decrement(ref _callCounter) == 0) {
+            FreeRustArcPtr();
+        }
+    }
+
+    internal void CallWithPointer(Action<IntPtr> action)
+    {
+        IncrementCallCounter();
+        try {
+            action(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    internal T CallWithPointer<T>(Func<IntPtr, T> func)
+    {
+        IncrementCallCounter();
+        try {
+            return func(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+
+    public EchoResult ProcessCapture(List<float> @samples, ulong @endMs) {
+        return CallWithPointer(thisPtr => FfiConverterTypeEchoResult.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_method_acousticechoprocessor_process_capture(thisPtr, FfiConverterSequenceFloat.INSTANCE.Lower(@samples), FfiConverterUInt64.INSTANCE.Lower(@endMs), ref _status)
+)));
+    }
+
+
+    public void PushRender(List<float> @samples, ulong @endMs) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_method_acousticechoprocessor_push_render(thisPtr, FfiConverterSequenceFloat.INSTANCE.Lower(@samples), FfiConverterUInt64.INSTANCE.Lower(@endMs), ref _status)
+));
+    }
+
+
+
+    public void Reset() {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_method_acousticechoprocessor_reset(thisPtr,  ref _status)
+));
+    }
+
+
+
+    public void SetEnabled(bool @enabled) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_method_acousticechoprocessor_set_enabled(thisPtr, FfiConverterBoolean.INSTANCE.Lower(@enabled), ref _status)
+));
+    }
+
+
+
+    /// <summary>
+    /// Separate preview selection; disabled unless explicitly requested.
+    /// </summary>
+    public void SetNeuralEnabled(bool @enabled) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_method_acousticechoprocessor_set_neural_enabled(thisPtr, FfiConverterBoolean.INSTANCE.Lower(@enabled), ref _status)
+));
+    }
+
+
+
+
+
+}
+class FfiConverterTypeAcousticEchoProcessor: FfiConverter<AcousticEchoProcessor, IntPtr> {
+    public static FfiConverterTypeAcousticEchoProcessor INSTANCE = new FfiConverterTypeAcousticEchoProcessor();
+
+
+    public override IntPtr Lower(AcousticEchoProcessor value) {
+        return value.CallWithPointer(thisPtr => thisPtr);
+    }
+
+    public override AcousticEchoProcessor Lift(IntPtr value) {
+        return new AcousticEchoProcessor(value);
+    }
+
+    public override AcousticEchoProcessor Read(BigEndianStream stream) {
+        return Lift(new IntPtr(stream.ReadLong()));
+    }
+
+    public override int AllocationSize(AcousticEchoProcessor value) {
+        return 8;
+    }
+
+    public override void Write(AcousticEchoProcessor value, BigEndianStream stream) {
+        stream.WriteLong(Lower(value).ToInt64());
+    }
+}
+
+
+
 /// <summary>
 /// Circuit breaker (thread-safe; no OS dependencies).
 /// </summary>
@@ -5815,7 +6160,7 @@ internal class CircuitBreaker : ICircuitBreaker, IDisposable {
         });
     }
 
-    internal IntPtr CloneRustArcPtr() {
+    protected IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_circuitbreaker(this.pointer, ref status);
         });
@@ -5954,7 +6299,7 @@ class FfiConverterTypeCircuitBreaker: FfiConverter<CircuitBreaker, IntPtr> {
 
 
     public override IntPtr Lower(CircuitBreaker value) {
-        return value.CloneRustArcPtr();
+        return value.CallWithPointer(thisPtr => thisPtr);
     }
 
     public override CircuitBreaker Lift(IntPtr value) {
@@ -6071,7 +6416,7 @@ internal class ContextManager : IContextManager, IDisposable {
         });
     }
 
-    internal IntPtr CloneRustArcPtr() {
+    protected IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_contextmanager(this.pointer, ref status);
         });
@@ -6323,7 +6668,7 @@ class FfiConverterTypeContextManager: FfiConverter<ContextManager, IntPtr> {
 
 
     public override IntPtr Lower(ContextManager value) {
-        return value.CloneRustArcPtr();
+        return value.CallWithPointer(thisPtr => thisPtr);
     }
 
     public override ContextManager Lift(IntPtr value) {
@@ -6427,7 +6772,7 @@ internal class DeadLetterQueue : IDeadLetterQueue, IDisposable {
         });
     }
 
-    internal IntPtr CloneRustArcPtr() {
+    protected IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_deadletterqueue(this.pointer, ref status);
         });
@@ -6608,7 +6953,7 @@ class FfiConverterTypeDeadLetterQueue: FfiConverter<DeadLetterQueue, IntPtr> {
 
 
     public override IntPtr Lower(DeadLetterQueue value) {
-        return value.CloneRustArcPtr();
+        return value.CallWithPointer(thisPtr => thisPtr);
     }
 
     public override DeadLetterQueue Lift(IntPtr value) {
@@ -6675,7 +7020,7 @@ internal class MeetingPromptPolicy : IMeetingPromptPolicy, IDisposable {
         });
     }
 
-    internal IntPtr CloneRustArcPtr() {
+    protected IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_meetingpromptpolicy(this.pointer, ref status);
         });
@@ -6777,7 +7122,7 @@ class FfiConverterTypeMeetingPromptPolicy: FfiConverter<MeetingPromptPolicy, Int
 
 
     public override IntPtr Lower(MeetingPromptPolicy value) {
-        return value.CloneRustArcPtr();
+        return value.CallWithPointer(thisPtr => thisPtr);
     }
 
     public override MeetingPromptPolicy Lift(IntPtr value) {
@@ -6843,7 +7188,7 @@ internal class MeetingSearchIndex : IMeetingSearchIndex, IDisposable {
         });
     }
 
-    internal IntPtr CloneRustArcPtr() {
+    protected IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_meetingsearchindex(this.pointer, ref status);
         });
@@ -6978,7 +7323,7 @@ class FfiConverterTypeMeetingSearchIndex: FfiConverter<MeetingSearchIndex, IntPt
 
 
     public override IntPtr Lower(MeetingSearchIndex value) {
-        return value.CloneRustArcPtr();
+        return value.CallWithPointer(thisPtr => thisPtr);
     }
 
     public override MeetingSearchIndex Lift(IntPtr value) {
@@ -7049,7 +7394,7 @@ internal class MicMuteGate : IMicMuteGate, IDisposable {
         });
     }
 
-    internal IntPtr CloneRustArcPtr() {
+    protected IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_micmutegate(this.pointer, ref status);
         });
@@ -7166,7 +7511,7 @@ class FfiConverterTypeMicMuteGate: FfiConverter<MicMuteGate, IntPtr> {
 
 
     public override IntPtr Lower(MicMuteGate value) {
-        return value.CloneRustArcPtr();
+        return value.CallWithPointer(thisPtr => thisPtr);
     }
 
     public override MicMuteGate Lift(IntPtr value) {
@@ -7263,7 +7608,7 @@ internal class RateLimitManager : IRateLimitManager, IDisposable {
         });
     }
 
-    internal IntPtr CloneRustArcPtr() {
+    protected IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_ratelimitmanager(this.pointer, ref status);
         });
@@ -7448,7 +7793,7 @@ class FfiConverterTypeRateLimitManager: FfiConverter<RateLimitManager, IntPtr> {
 
 
     public override IntPtr Lower(RateLimitManager value) {
-        return value.CloneRustArcPtr();
+        return value.CallWithPointer(thisPtr => thisPtr);
     }
 
     public override RateLimitManager Lift(IntPtr value) {
@@ -7526,7 +7871,7 @@ internal class ReferenceLibrary : IReferenceLibrary, IDisposable {
         });
     }
 
-    internal IntPtr CloneRustArcPtr() {
+    protected IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_referencelibrary(this.pointer, ref status);
         });
@@ -7673,7 +8018,7 @@ class FfiConverterTypeReferenceLibrary: FfiConverter<ReferenceLibrary, IntPtr> {
 
 
     public override IntPtr Lower(ReferenceLibrary value) {
-        return value.CloneRustArcPtr();
+        return value.CallWithPointer(thisPtr => thisPtr);
     }
 
     public override ReferenceLibrary Lift(IntPtr value) {
@@ -7776,7 +8121,7 @@ internal class ResponseMemoryCache : IResponseMemoryCache, IDisposable {
         });
     }
 
-    internal IntPtr CloneRustArcPtr() {
+    protected IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_responsememorycache(this.pointer, ref status);
         });
@@ -7968,7 +8313,7 @@ class FfiConverterTypeResponseMemoryCache: FfiConverter<ResponseMemoryCache, Int
 
 
     public override IntPtr Lower(ResponseMemoryCache value) {
-        return value.CloneRustArcPtr();
+        return value.CallWithPointer(thisPtr => thisPtr);
     }
 
     public override ResponseMemoryCache Lift(IntPtr value) {
@@ -8031,7 +8376,7 @@ internal class SpeechConfidenceCoach : ISpeechConfidenceCoach, IDisposable {
         });
     }
 
-    internal IntPtr CloneRustArcPtr() {
+    protected IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_speechconfidencecoach(this.pointer, ref status);
         });
@@ -8132,7 +8477,7 @@ class FfiConverterTypeSpeechConfidenceCoach: FfiConverter<SpeechConfidenceCoach,
 
 
     public override IntPtr Lower(SpeechConfidenceCoach value) {
-        return value.CloneRustArcPtr();
+        return value.CallWithPointer(thisPtr => thisPtr);
     }
 
     public override SpeechConfidenceCoach Lift(IntPtr value) {
@@ -8188,7 +8533,7 @@ internal class SpeechLevelMeter : ISpeechLevelMeter, IDisposable {
         });
     }
 
-    internal IntPtr CloneRustArcPtr() {
+    protected IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_speechlevelmeter(this.pointer, ref status);
         });
@@ -8289,7 +8634,7 @@ class FfiConverterTypeSpeechLevelMeter: FfiConverter<SpeechLevelMeter, IntPtr> {
 
 
     public override IntPtr Lower(SpeechLevelMeter value) {
-        return value.CloneRustArcPtr();
+        return value.CallWithPointer(thisPtr => thisPtr);
     }
 
     public override SpeechLevelMeter Lift(IntPtr value) {
@@ -8376,7 +8721,7 @@ internal class StreamingGapLedger : IStreamingGapLedger, IDisposable {
         });
     }
 
-    internal IntPtr CloneRustArcPtr() {
+    protected IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_streaminggapledger(this.pointer, ref status);
         });
@@ -8558,7 +8903,7 @@ class FfiConverterTypeStreamingGapLedger: FfiConverter<StreamingGapLedger, IntPt
 
 
     public override IntPtr Lower(StreamingGapLedger value) {
-        return value.CloneRustArcPtr();
+        return value.CallWithPointer(thisPtr => thisPtr);
     }
 
     public override StreamingGapLedger Lift(IntPtr value) {
@@ -8574,6 +8919,157 @@ class FfiConverterTypeStreamingGapLedger: FfiConverter<StreamingGapLedger, IntPt
     }
 
     public override void Write(StreamingGapLedger value, BigEndianStream stream) {
+        stream.WriteLong(Lower(value).ToInt64());
+    }
+}
+
+
+
+internal interface IStreamingResampler {
+    /// <summary>
+    /// Causal FIR delay: 31/source_rate seconds. Same-rate input is bit-exact.
+    /// </summary>
+    List<float> Process(List<float> @samples, uint @sourceRate);
+    void Reset();
+}
+internal class StreamingResampler : IStreamingResampler, IDisposable {
+    protected IntPtr pointer;
+    private int _wasDestroyed = 0;
+    private long _callCounter = 1;
+
+    public StreamingResampler(IntPtr pointer) {
+        this.pointer = pointer;
+    }
+
+    ~StreamingResampler() {
+        Destroy();
+    }
+    public StreamingResampler() :
+        this(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_constructor_streamingresampler_new( ref _status)
+)) {}
+
+    protected void FreeRustArcPtr() {
+        _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            _UniFFILib.uniffi_meeting_flow_core_fn_free_streamingresampler(this.pointer, ref status);
+        });
+    }
+
+    protected IntPtr CloneRustArcPtr() {
+        return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            return _UniFFILib.uniffi_meeting_flow_core_fn_clone_streamingresampler(this.pointer, ref status);
+        });
+    }
+
+    public void Destroy()
+    {
+        // Only allow a single call to this method.
+        if (Interlocked.CompareExchange(ref _wasDestroyed, 1, 0) == 0)
+        {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (Interlocked.Decrement(ref _callCounter) == 0)
+            {
+                FreeRustArcPtr();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        Destroy();
+        GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
+    }
+
+    private void IncrementCallCounter()
+    {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        long count;
+        do
+        {
+            count = Interlocked.Read(ref _callCounter);
+            if (count == 0L) throw new System.ObjectDisposedException(String.Format("'{0}' object has already been destroyed", this.GetType().Name));
+            if (count == long.MaxValue) throw new System.OverflowException(String.Format("'{0}' call counter would overflow", this.GetType().Name));
+
+        } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
+    }
+
+    private void DecrementCallCounter()
+    {
+        // This decrement always matches the increment we performed above.
+        if (Interlocked.Decrement(ref _callCounter) == 0) {
+            FreeRustArcPtr();
+        }
+    }
+
+    internal void CallWithPointer(Action<IntPtr> action)
+    {
+        IncrementCallCounter();
+        try {
+            action(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    internal T CallWithPointer<T>(Func<IntPtr, T> func)
+    {
+        IncrementCallCounter();
+        try {
+            return func(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+
+    /// <summary>
+    /// Causal FIR delay: 31/source_rate seconds. Same-rate input is bit-exact.
+    /// </summary>
+    public List<float> Process(List<float> @samples, uint @sourceRate) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceFloat.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_method_streamingresampler_process(thisPtr, FfiConverterSequenceFloat.INSTANCE.Lower(@samples), FfiConverterUInt32.INSTANCE.Lower(@sourceRate), ref _status)
+)));
+    }
+
+
+    public void Reset() {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_method_streamingresampler_reset(thisPtr,  ref _status)
+));
+    }
+
+
+
+
+
+}
+class FfiConverterTypeStreamingResampler: FfiConverter<StreamingResampler, IntPtr> {
+    public static FfiConverterTypeStreamingResampler INSTANCE = new FfiConverterTypeStreamingResampler();
+
+
+    public override IntPtr Lower(StreamingResampler value) {
+        return value.CallWithPointer(thisPtr => thisPtr);
+    }
+
+    public override StreamingResampler Lift(IntPtr value) {
+        return new StreamingResampler(value);
+    }
+
+    public override StreamingResampler Read(BigEndianStream stream) {
+        return Lift(new IntPtr(stream.ReadLong()));
+    }
+
+    public override int AllocationSize(StreamingResampler value) {
+        return 8;
+    }
+
+    public override void Write(StreamingResampler value, BigEndianStream stream) {
         stream.WriteLong(Lower(value).ToInt64());
     }
 }
@@ -8638,7 +9134,7 @@ internal class SystemPromptCache : ISystemPromptCache, IDisposable {
         });
     }
 
-    internal IntPtr CloneRustArcPtr() {
+    protected IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_systempromptcache(this.pointer, ref status);
         });
@@ -8769,7 +9265,7 @@ class FfiConverterTypeSystemPromptCache: FfiConverter<SystemPromptCache, IntPtr>
 
 
     public override IntPtr Lower(SystemPromptCache value) {
-        return value.CloneRustArcPtr();
+        return value.CallWithPointer(thisPtr => thisPtr);
     }
 
     public override SystemPromptCache Lift(IntPtr value) {
@@ -8847,7 +9343,7 @@ internal class TurnAssembly : ITurnAssembly, IDisposable {
         });
     }
 
-    internal IntPtr CloneRustArcPtr() {
+    protected IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_turnassembly(this.pointer, ref status);
         });
@@ -9034,7 +9530,7 @@ class FfiConverterTypeTurnAssembly: FfiConverter<TurnAssembly, IntPtr> {
 
 
     public override IntPtr Lower(TurnAssembly value) {
-        return value.CloneRustArcPtr();
+        return value.CallWithPointer(thisPtr => thisPtr);
     }
 
     public override TurnAssembly Lift(IntPtr value) {
@@ -9099,7 +9595,7 @@ internal class VadProcessor : IVadProcessor, IDisposable {
         });
     }
 
-    internal IntPtr CloneRustArcPtr() {
+    protected IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_vadprocessor(this.pointer, ref status);
         });
@@ -9200,7 +9696,7 @@ class FfiConverterTypeVadProcessor: FfiConverter<VadProcessor, IntPtr> {
 
 
     public override IntPtr Lower(VadProcessor value) {
-        return value.CloneRustArcPtr();
+        return value.CallWithPointer(thisPtr => thisPtr);
     }
 
     public override VadProcessor Lift(IntPtr value) {
@@ -10273,6 +10769,36 @@ class FfiConverterTypeDiagramNode: FfiConverterRustBuffer<DiagramNode> {
             FfiConverterDouble.INSTANCE.Write(value.@y, stream);
             FfiConverterDouble.INSTANCE.Write(value.@width, stream);
             FfiConverterDouble.INSTANCE.Write(value.@height, stream);
+    }
+}
+
+
+
+internal record EchoResult (
+    List<float> @samples,
+    bool @processed
+) {
+}
+
+class FfiConverterTypeEchoResult: FfiConverterRustBuffer<EchoResult> {
+    public static FfiConverterTypeEchoResult INSTANCE = new FfiConverterTypeEchoResult();
+
+    public override EchoResult Read(BigEndianStream stream) {
+        return new EchoResult(
+            @samples: FfiConverterSequenceFloat.INSTANCE.Read(stream),
+            @processed: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(EchoResult value) {
+        return 0
+            + FfiConverterSequenceFloat.INSTANCE.AllocationSize(value.@samples)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@processed);
+    }
+
+    public override void Write(EchoResult value, BigEndianStream stream) {
+            FfiConverterSequenceFloat.INSTANCE.Write(value.@samples, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@processed, stream);
     }
 }
 

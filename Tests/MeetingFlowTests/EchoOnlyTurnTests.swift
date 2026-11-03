@@ -96,6 +96,59 @@ final class EchoOnlyTurnTests: XCTestCase {
     // MARK: Final
 
     @MainActor
+    func testRecognizedContinuationStillKeepsTheCandidateAnswerOpen() async throws {
+        try await withEcho(userSpeaks: true) { service, committed, _ in
+            service.micTurn.appendConfirmedText("The first step is complete.")
+            service.micTurn.holdsSpeechClearOfSpeaker = true
+            service.micTurn.holdsPossibleEcho = false
+            service.scheduleTurnCommit(source: .microphone, delayOverride: 0.05)
+            service.handleVADSpeechStart(pipeline: service.micPipeline, turn: service.micTurn, source: .microphone)
+            service.micPipeline.isSpeechDetected = true
+            service.micPipeline.lastPartialText = "and next I will"
+            try await Task.sleep(for: .milliseconds(200))
+            XCTAssertTrue(committed.all.isEmpty)
+            XCTAssertEqual(service.micTurn.confirmedText, "The first step is complete.")
+        }
+    }
+
+    @MainActor
+    func testWordlessNewSegmentCannotCancelAnAlreadyFinalizedReply() async throws {
+        try await withEcho(userSpeaks: true) { service, committed, _ in
+            service.micTurn.appendConfirmedText("Yes, that makes sense.")
+            service.micTurn.holdsSpeechClearOfSpeaker = true
+            service.micTurn.holdsPossibleEcho = false
+            service.micPipeline.isSpeechDetected = false
+            service.scheduleTurnCommit(source: .microphone, delayOverride: 0.05)
+            service.handleVADSpeechStart(pipeline: service.micPipeline, turn: service.micTurn, source: .microphone)
+            service.micPipeline.isSpeechDetected = true
+            try await Task.sleep(for: .milliseconds(200))
+            XCTAssertEqual(committed.all.filter { $0.speaker == .candidate }.map(\.text),
+                           ["Yes, that makes sense."])
+        }
+    }
+
+    @MainActor
+    func testFinalFromAudioClearOfSpeakerDoesNotWaitForLaterVADOverlap() async throws {
+        try await withEcho(userSpeaks: true) { service, committed, _ in
+            let now = Date()
+            for index in 1...3 {
+                let at = now.addingTimeInterval(Double(index) * 0.3)
+                service.attribution.hearVoiceDecision(on: .systemAudio, isSpeech: true, at: at)
+                service.attribution.hearVoiceDecision(on: .microphone, isSpeech: true, at: at)
+            }
+            service.micPipeline.isSpeechDetected = false
+            service.micTurn.appendConfirmedText("Yes, that makes sense.")
+            service.micTurn.holdsSpeechClearOfSpeaker = true
+            service.micTurn.holdsPossibleEcho = false
+            service.commitPendingTurn(source: .microphone)
+            try await Task.sleep(for: .milliseconds(150))
+            XCTAssertEqual(committed.all.filter { $0.speaker == .candidate }.map(\.text),
+                           ["Yes, that makes sense."])
+        }
+    }
+
+
+    @MainActor
     func testUnmatchedMicFinalIsKeptUntilSpeakerWordsActuallyProveItWasEcho() async throws {
         try await withEcho(userSpeaks: false) { service, committed, _ in
             service.handleStreamingEvent(.turnStarted, source: .microphone, now: Date())
@@ -118,6 +171,20 @@ final class EchoOnlyTurnTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(200))
             let kept = service.micTurn.confirmedText + committed.all.map(\.text).joined()
             XCTAssertTrue(kept.contains("Okay, I will do that."), kept)
+        }
+    }
+
+    @MainActor
+    func testEchoAroundIndependentReplyKeepsWholeReplyBeforePause() async throws {
+        let scenario = "A delivery has a strict deadline. The truck cannot use the bridge. What is your route?"
+        let reply = "I will call dispatch and choose a safe alternative. I will notify the customer about the revised arrival time."
+        try await withEcho(userSpeaks: true) { service, committed, _ in
+            _ = service.attribution.recordSpeakerFinal(scenario, capturedAt: Date(), at: Date())
+            service.handleStreamingEvent(.turnStarted, source: .microphone, now: Date())
+            service.handleStreamingEvent(.turnEnded(text: "A delivery has a strict deadline. " + reply + " What is your route?", confidence: 0.98), source: .microphone, now: Date())
+            try await Task.sleep(for: .seconds(AppConfig.postTranscriptionCommitDelay + 0.5))
+            let candidates = committed.all.filter { $0.speaker == .candidate }.map(\.text)
+            XCTAssertEqual(candidates, [reply], "independent words must commit without waiting for capture to pause")
         }
     }
 

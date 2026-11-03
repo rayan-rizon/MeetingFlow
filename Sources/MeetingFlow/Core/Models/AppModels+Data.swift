@@ -259,11 +259,17 @@ public struct AudioChunk: Sendable {
     public let samples: [Float]     // PCM float32, 16kHz mono
     public let sampleRate: Int
     public let timestamp: Date
+    public let captureEndTimestamp: Date?
+    public let echoProcessed: Bool
+    public let echoReferenceProvided: Bool
 
-    public init(samples: [Float], sampleRate: Int = 16_000, timestamp: Date = Date()) {
+    public init(samples: [Float], sampleRate: Int = 16_000, timestamp: Date = Date(), captureEndTimestamp: Date? = nil, echoProcessed: Bool = false, echoReferenceProvided: Bool = false) {
         self.samples = samples
         self.sampleRate = sampleRate
         self.timestamp = timestamp
+        self.captureEndTimestamp = captureEndTimestamp
+        self.echoProcessed = echoProcessed
+        self.echoReferenceProvided = echoReferenceProvided
     }
 
     /// Duration of this chunk in seconds.

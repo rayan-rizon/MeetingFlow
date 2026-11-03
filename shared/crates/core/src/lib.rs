@@ -15,6 +15,7 @@
 //! - [`vad`] — Voice activity detection (energy-based)
 //! - [`event_bus`] — Typed pub/sub event system
 
+pub mod acoustic_echo;
 pub mod adaptive_model_selector;
 pub mod adaptive_response_policy;
 pub mod answer_diagram;
@@ -63,6 +64,7 @@ pub mod resume_parsing;
 pub mod screen_insight;
 pub mod speech_confidence;
 pub mod streaming_gap;
+pub mod streaming_resampler;
 pub mod stt_vocabulary;
 pub mod system_prompt_cache;
 pub mod transcript_post_processing;

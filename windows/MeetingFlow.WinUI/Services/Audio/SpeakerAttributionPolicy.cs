@@ -14,6 +14,20 @@ internal enum EchoReclaimKind { Keep, Remove, Trim }
 /// </summary>
 internal static class SpeakerAttributionPolicy
 {
+    internal readonly record struct SpeechBurstSpan(
+        DateTime SpeakerStart, DateTime SpeakerEnd, DateTime MicStart, DateTime MicEnd);
+
+    internal static bool SpeakerBurstOverlapsMicrophone(SpeechBurstSpan span) =>
+        span.SpeakerStart != DateTime.MinValue &&
+        (span.MicStart == DateTime.MinValue ||
+         span.SpeakerEnd >= span.MicStart.AddSeconds(-AppConfig.AudioChunkDuration)) &&
+        span.SpeakerStart <= span.MicEnd;
+
+    /// <summary>A streaming recognizer needs continuous audio, including quiet overlap.</summary>
+    internal static bool ShouldSuppressMicrophoneAudio(
+        bool usesStreaming, bool echoProcessed, bool energySuggestsEcho) =>
+        !usesStreaming && !echoProcessed && energySuggestsEcho;
+
     internal readonly record struct DeferralOutcome(
         bool SystemAudioEnabled,
         bool StartedDuringSystemAudio,
