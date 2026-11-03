@@ -262,11 +262,12 @@ jobs:
       - name: Test shared Windows logic
         if: ${{ !cancelled() }}
         timeout-minutes: 15
-        # Tests reference WinUI statics as well as portable logic. Bootstrap the
-        # installed Windows App SDK into the test host's package graph.
+        # The fixture bootstraps WinUI-dependent tests after discovery. The
+        # generated module initializer stalls discovery in this test host.
         run: >-
           dotnet test windows/MeetingFlow.Tests/MeetingFlow.Tests.csproj --configuration Release
           --runtime win-x64
+          -p:WindowsAppSdkBootstrapInitialize=false
           --logger "console;verbosity=normal"
           --blame-hang-timeout 3m --blame-hang-dump-type none
           --diag "${{ runner.temp }}/vstest-diag/log.txt"

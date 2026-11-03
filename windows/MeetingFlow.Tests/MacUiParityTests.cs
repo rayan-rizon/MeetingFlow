@@ -8,7 +8,7 @@ namespace MeetingFlow.Tests;
 /// UI copy and asset rules lifted from the macOS views. Layout is checked by eye;
 /// these pin the decisions that are plain data.
 /// </summary>
-public sealed class MacUiParityTests
+public sealed class MacUiParityTests : IClassFixture<WindowsAppRuntimeFixture>
 {
     // SubscriptionView.planGridCard
     [Theory]
