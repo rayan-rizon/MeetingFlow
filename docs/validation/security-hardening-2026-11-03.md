@@ -13,6 +13,8 @@ Rechecked the audit against the current checkout, live AI proxy and live SQL def
 - Applied compatible npm security updates with install scripts disabled. Scoped the pinned node-minify glob dependency to 10.5.0 to remove its high command-injection advisory; updated brace-expansion within its existing major version.
 - Corrected the relay test double to deliver a real CloseEvent to close callbacks. The earlier AssemblyAI lifecycle hang was caused by the mock invoking a callback without its required event, preventing cleanup. Production relay behavior was not changed.
 - Moved the Windows account-deletion error model into a portable source file so the actual production implementation is tested without WinUI startup.
+- Rebuilt the macOS static Rust archive from the updated lockfile. Swift glue regeneration now normalizes trailing whitespace and the final newline; regenerated API sources/headers match the checked-in copies exactly.
+- CI installs npm dependencies with lifecycle scripts disabled and rejects high/critical audit findings.
 
 ## Local verification
 
@@ -39,6 +41,14 @@ OSV rechecked all 334 remaining Rust registry packages. Remaining matches are ma
 
 The NuGet vulnerability listing on this Mac did not produce a usable inventory: normal restore requires Windows targeting, and the no-restore command returned “Sequence contains no matching element.” Do not count that as a clean Windows dependency scan.
 
+An independent OSV query of all 48 resolved NuGet packages and all 11 versioned Swift packages returned no advisory matches. This is advisory coverage, not proof that those packages contain no vulnerabilities.
+
 ## Rollout and native Windows verification
 
-Pending at initial report creation. The database dry run identifies only `20261103130001_security_admission_capture_and_deletion.sql`. Backend admission protects both desktop clients and direct API callers; native deletion copy requires the updated desktop binaries.
+Applied `20261103130001_security_admission_capture_and_deletion.sql` to Meeting Flow. AI proxy version 98 retains JWT verification; every deployed source file matches the implementation. Live database function bodies and grants match the migration. Transactional live helper checks reject stale/future/refresh-only authentication and accept a recent password sign-in; the transaction rolled back and no account was deleted.
+
+Deployed Cloudflare worker version `df399f01-8617-4225-8c4a-b5ad2bbec513`. Live homepage returns 200 with CSP/HSTS/frame protection; deletion returns 401 without a session and 403 for a foreign origin.
+
+The first remote macOS CI run exposed two older test assumptions, independently of the security changes: fixed heartbeat frequency under runner load, and a preferred window height exceeding the runner's virtual screen. The heartbeat now uses a cross-queue handshake and was proven to fail when hardware startup is deliberately moved onto the main actor, then pass after restoring production code. Window tests preserve native minimum constraints and verify zoom containment while requiring the preferred size only when the display can fit it. No production audio/window implementation was changed.
+
+Native Windows CI and the final rerun remain pending in this report revision. Backend admission protects both desktop clients and direct API callers; native deletion copy requires the updated desktop binaries. No desktop release was published.

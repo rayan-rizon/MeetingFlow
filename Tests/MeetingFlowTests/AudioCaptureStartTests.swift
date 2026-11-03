@@ -29,25 +29,29 @@ final class AudioCaptureStartTests: XCTestCase {
     }
 
     func testMainActorStaysResponsiveWhileHardwareStarts() async throws {
-        let capture = service(stall: 1.0)
-        var ticks = 0
-        let heartbeat = Task { @MainActor in
-            while !Task.isCancelled {
-                ticks += 1
-                try? await Task.sleep(nanoseconds: 20_000_000)
+        let hardwareStarted = Counter()
+        let acknowledgedDuringStart = Counter()
+        let mainActorAcknowledged = DispatchSemaphore(value: 0)
+        let capture = AudioCaptureService(permissionStatus: .authorized) { _ in
+            hardwareStarted.increment()
+            if mainActorAcknowledged.wait(timeout: .now() + 5) == .success {
+                acknowledgedDuringStart.increment()
             }
+            return .stub(stop: {})
         }
-
-        let begin = Date()
+        // The actor must answer while hardware is still waiting. Counting timer
+        // ticks measured runner load as well as actor responsiveness.
+        let heartbeat = Task { @MainActor in
+            while hardwareStarted.count == 0 && !Task.isCancelled {
+                await Task.yield()
+            }
+            if !Task.isCancelled { mainActorAcknowledged.signal() }
+        }
+        defer { heartbeat.cancel() }
         try await capture.startCapture()
-        let elapsed = Date().timeIntervalSince(begin)
-        heartbeat.cancel()
-
         XCTAssertTrue(capture.isCapturing)
-        XCTAssertGreaterThanOrEqual(elapsed, 0.9, "the stall really was in the start")
-        // A 20 ms heartbeat over a 1 s start ticks ~50 times when the main actor
-        // is free. Blocked, as the synchronous start did, it ticks once or twice.
-        XCTAssertGreaterThan(ticks, 25, "main actor was blocked during hardware start (ticks=\(ticks))")
+        XCTAssertEqual(acknowledgedDuringStart.count, 1,
+                       "the main actor must run before hardware startup finishes")
     }
 
     func testStopDuringStartDiscardsTheLateHardware() async throws {
