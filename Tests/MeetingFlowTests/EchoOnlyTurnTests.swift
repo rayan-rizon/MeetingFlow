@@ -114,6 +114,14 @@ final class EchoOnlyTurnTests: XCTestCase {
     @MainActor
     func testWordlessNewSegmentCannotCancelAnAlreadyFinalizedReply() async throws {
         try await withEcho(userSpeaks: true) { service, committed, _ in
+            let finalized = expectation(description: "Candidate final survives detector-only speech")
+            let subscription = EventBus.shared.subscribe(on: .main) { event in
+                if case .transcriptionFinal(let turn) = event,
+                   turn.speaker == .candidate, turn.text == "Yes, that makes sense." {
+                    finalized.fulfill()
+                }
+            }
+            defer { subscription.cancel() }
             service.micTurn.appendConfirmedText("Yes, that makes sense.")
             service.micTurn.holdsSpeechClearOfSpeaker = true
             service.micTurn.holdsPossibleEcho = false
@@ -121,7 +129,7 @@ final class EchoOnlyTurnTests: XCTestCase {
             service.scheduleTurnCommit(source: .microphone, delayOverride: 0.05)
             service.handleVADSpeechStart(pipeline: service.micPipeline, turn: service.micTurn, source: .microphone)
             service.micPipeline.isSpeechDetected = true
-            try await Task.sleep(for: .milliseconds(200))
+            await fulfillment(of: [finalized], timeout: 5)
             XCTAssertEqual(committed.all.filter { $0.speaker == .candidate }.map(\.text),
                            ["Yes, that makes sense."])
         }

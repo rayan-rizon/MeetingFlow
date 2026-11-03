@@ -79,7 +79,7 @@ public sealed class FallbackPlanCatalogueParityTests
     [Fact]
     public void FreePicker_ShowsLunaAloneAndHidesTheFallback()
     {
-        Assert.Equal(["1 AI model"], new[] { PlanCardModel.ModelsTextFor(Plan("free")) });
+        Assert.Equal("1 AI model", PlanCardModel.ModelsTextFor(Plan("free")));
         Assert.Equal("5 screen captures a month", PlanCardModel.CapturesTextFor(Plan("free")));
         Assert.Equal("All fast AI models", PlanCardModel.ModelsTextFor(Plan("pro")));
         Assert.Equal("All AI models, incl. Claude Sonnet", PlanCardModel.ModelsTextFor(Plan("unlimited")));
