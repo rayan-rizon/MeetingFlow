@@ -12,7 +12,9 @@ export const RECENT_AUTH_SECONDS = 15 * 60;
 export function lastAuthenticatedAt(claims: unknown): number | null {
   const amr = (claims as { amr?: unknown } | null)?.amr;
   if (!Array.isArray(amr)) return null;
+  const methods = new Set(['password', 'oauth', 'otp', 'totp', 'sso/saml', 'webauthn', 'passkey']);
   const times = amr
+    .filter((entry) => methods.has((entry as { method?: string })?.method ?? ''))
     .map((entry) => (entry as { timestamp?: unknown })?.timestamp)
     .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
   return times.length > 0 ? Math.max(...times) : null;
@@ -20,5 +22,5 @@ export function lastAuthenticatedAt(claims: unknown): number | null {
 
 export function isRecentlyAuthenticated(claims: unknown, nowSeconds = Date.now() / 1000): boolean {
   const at = lastAuthenticatedAt(claims);
-  return at !== null && nowSeconds - at <= RECENT_AUTH_SECONDS;
+  return at !== null && at <= nowSeconds && nowSeconds - at <= RECENT_AUTH_SECONDS;
 }

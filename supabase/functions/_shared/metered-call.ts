@@ -163,6 +163,10 @@ export class MeteredCall {
     const { data, error } = await this.accounting.reserve(credits);
 
     if (error) {
+      if (error.code === "P0005") {
+        return this.json({ error: "Monthly screen capture limit reached. Upgrade to keep capturing, or wait for the next billing period.",
+          code: "capture_limit", upgrade_required: true }, 403);
+      }
       // P0002 is the reservation function's explicit "email not verified" signal.
       // It has to stay distinguishable from "out of credits": one is fixed by
       // clicking a link, the other by upgrading, and telling a user the wrong one

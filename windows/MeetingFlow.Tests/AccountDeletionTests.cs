@@ -10,6 +10,14 @@ namespace MeetingFlow.Tests;
 public sealed class AccountDeletionTests
 {
     [Fact]
+    public void RecentAuthenticationRefusal_AsksForSignInWithoutSupport()
+    {
+        var ex = AccountDeletionException.FromResponse(403,
+            "{\"code\":\"PT403\",\"message\":\"recent authentication required\"}");
+        Assert.Contains("Sign in again", ex.Message);
+        Assert.False(ex.CanContactSupport);
+    }
+    [Fact]
     public void ActiveSubscription_IsRecognisedByItsErrorCode()
     {
         var ex = AccountDeletionException.FromResponse(400,

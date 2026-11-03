@@ -3,6 +3,11 @@ import XCTest
 @testable import MeetingFlow
 
 final class NativeRecoveryTests: XCTestCase {
+    func testAccountDeletionReauthenticationRefusalIsActionable() {
+        let error = AccountDeletionError(statusCode: 403, body: Data("{\"code\":\"PT403\",\"message\":\"recent authentication required\"}".utf8))
+        XCTAssertTrue(error.localizedDescription.contains("Sign in again"))
+        XCTAssertFalse(error.shouldContactSupport)
+    }
     func testOfflineRecoveryMessagesOnlyOfferSelfServiceActions() {
         let errors: [RecoveryError] = [.storage(requiredBytes: 1_000_000_000), .memory, .unsupportedModel, .invalidModel, .modelUnavailable]
         for error in errors {

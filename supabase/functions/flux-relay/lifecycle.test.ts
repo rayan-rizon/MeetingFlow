@@ -11,7 +11,7 @@ class Socket extends EventTarget {
   bufferedAmount = 0;
   onopen: (() => void) | null = null;
   onmessage: ((event: MessageEvent) => void) | null = null;
-  onclose: (() => void) | null = null;
+  onclose: ((event: CloseEvent) => void) | null = null;
   onerror: (() => void) | null = null;
   sent: unknown[] = [];
   args: unknown[] = [];
@@ -26,11 +26,12 @@ class Socket extends EventTarget {
   message(data: string) {
     this.onmessage?.(new MessageEvent("message", { data }));
   }
-  close() {
+  close(code = 1000) {
     if (this.readyState >= 2) return;
     this.readyState = 3;
-    this.onclose?.();
-    this.dispatchEvent(new Event("close"));
+    const event = new CloseEvent("close", { code });
+    this.onclose?.(event);
+    this.dispatchEvent(event);
   }
 }
 

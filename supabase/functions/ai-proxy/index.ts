@@ -590,11 +590,9 @@ async function fetchEmbeddings(request: EmbeddingRequest): Promise<EmbeddingResu
 }
 
 /**
- * `openrouter_embed`. A `query` never touches the database: admission and
- * credit holds are database transactions that stall for seconds on this
- * instance, and a question's embedding runs on the live path. A `document`
- * batch is metered: credit hold (which also enforces balance and email
- * verification), dispatch, then settlement on the billed cost.
+ * Both embedding shapes pass shared account, Free eligibility and request
+ * budgets before provider work. Queries remain free; document batches also
+ * reserve credits and settle on measured usage.
  */
 async function handleEmbedding(req: Request, userId: string, model: string, startedAt: number): Promise<Response> {
   if (model !== EMBEDDING_MODEL) return jsonResponse({ error: "Unsupported embedding model" }, 403);
@@ -602,12 +600,17 @@ async function handleEmbedding(req: Request, userId: string, model: string, star
   const request = validateEmbeddingPayload(await req.json().catch(() => null));
   if (typeof request === "string") return jsonResponse({ error: request }, 400);
 
+  const db = createClient(supabaseUrl, supabaseServiceKey);
+  const admission = await admitAIRequest(db, userId, `openrouter_embed_${request.inputType}`,
+    "interactive", null, req.headers.get(DEVICE_ID_HEADER), null, corsHeaders);
+  if (admission instanceof Response) return admission;
+
   return request.inputType === "query"
     ? await handleQueryEmbedding(request, userId, model, startedAt)
     : await handleDocumentEmbedding(request, userId, model, startedAt);
 }
 
-/** One short question: no database, only a per-user limit held in memory. */
+/** One short question, free after shared admission; a local limiter also sheds bursts. */
 async function handleQueryEmbedding(
   request: EmbeddingRequest,
   userId: string,

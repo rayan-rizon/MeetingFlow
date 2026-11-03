@@ -1416,61 +1416,6 @@ public record UsageSummaryRow(double TotalMinutes, int TotalRequests, long Total
     }
 }
 
-public class SupabaseException : Exception, IUserFacingFailure, IServiceStatusFailure
-{
-    public int? StatusCode { get; }
-    public SupabaseException(string message, int? statusCode = null) : base(message) => StatusCode = statusCode;
-    public virtual string UserMessage => Message is "Not authenticated" or "No refresh token" or "Refresh failed"
-        ? "Your session expired. Sign in again, then try again."
-        : "Couldn’t complete this request. Try again in a moment.";
-}
-
-public enum AccountDeletionFailure { ActiveSubscription, AdminAccount, NotAuthenticated, Failed }
-
-public sealed class AccountDeletionException : SupabaseException, IAccountDeletionStatusFailure
-{
-    public AccountDeletionFailure Failure { get; }
-    public bool CanContactSupport => Failure == AccountDeletionFailure.Failed && StatusCode is >= 500;
-    public override string UserMessage => Message;
-
-    public AccountDeletionException(AccountDeletionFailure failure, string detail = "", int? statusCode = null)
-        : base(Describe(failure, detail), statusCode) => Failure = failure;
-
-    public static AccountDeletionException FromResponse(int statusCode, string body)
-    {
-        string code = "", message = "";
-        try
-        {
-            using var doc = JsonDocument.Parse(body);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object)
-            {
-                if (doc.RootElement.TryGetProperty("code", out var c)) code = c.GetString() ?? "";
-                if (doc.RootElement.TryGetProperty("message", out var m)) message = m.GetString() ?? "";
-            }
-        }
-        catch (JsonException) { }
-
-        if (code == "P0004" || message.Contains("cancel your subscription", StringComparison.Ordinal))
-            return new(AccountDeletionFailure.ActiveSubscription);
-        if (message.Contains("admin role", StringComparison.Ordinal))
-            return new(AccountDeletionFailure.AdminAccount);
-        if (statusCode == 401 || message == "not authenticated")
-            return new(AccountDeletionFailure.NotAuthenticated);
-        return new(AccountDeletionFailure.Failed, message.Length > 0 ? message : $"HTTP {statusCode}", statusCode);
-    }
-
-    private static string Describe(AccountDeletionFailure failure, string detail) => failure switch
-    {
-        AccountDeletionFailure.ActiveSubscription =>
-            "Cancel your subscription first (Subscription → Manage), then delete the account.",
-        AccountDeletionFailure.AdminAccount =>
-            "Admin accounts can't be deleted from the app. Remove the admin role first.",
-        AccountDeletionFailure.NotAuthenticated =>
-            "Your session expired. Sign in again, then delete the account.",
-        _ => "Couldn’t confirm account deletion. Check your account before trying again.",
-    };
-}
-
 public sealed class SavedProfileSlotException : SupabaseException
 {
     public override string UserMessage => Message;

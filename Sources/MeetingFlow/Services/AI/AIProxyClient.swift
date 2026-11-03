@@ -675,7 +675,7 @@ public actor AIProxyClient {
     // MARK: - Reference Embeddings
 
     public enum EmbeddingInputType: String, Sendable {
-        /// One question, on the live path. Not billed per call; no database work.
+        /// One question, on the live path. Not billed per call; server admission and request budgets still apply.
         case query
         /// A batch of reference-document chunks. Billed on its real cost.
         case document

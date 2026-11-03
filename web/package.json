@@ -57,6 +57,9 @@
     "wrangler": "^4.148.0"
   },
   "overrides": {
-    "@types/react": "19.2.18"
+    "@types/react": "19.2.18",
+    "@node-minify/core": {
+      "glob": "10.5.0"
+    }
   }
 }
