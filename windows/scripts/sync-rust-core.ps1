@@ -85,10 +85,9 @@ function Copy-GeneratedBinding($Destination) {
     # reused it â€” see `SystemPromptCacheTests` and
     # `RustArcLifetimeTests.CoreObject_SurvivesGarbageCollectionBetweenCalls`,
     # which crashed the test host until the rewrite was removed.
-    $content = $content -replace 'protected IntPtr CloneRustArcPtr\(\)', 'internal IntPtr CloneRustArcPtr()'
-    # `Lower` genuinely does transfer ownership to Rust, and upstream 0.9.2
-    # hands over the raw pointer without cloning. That one is a real fix.
-    $content = $content -replace 'return value\.CallWithPointer\(thisPtr => thisPtr\);', 'return value.CloneRustArcPtr();'
+    # Lower must retain the generated CallWithPointer boundary: it clones the
+    # Arc while holding the managed call counter and refuses disposed objects.
+    # Calling CloneRustArcPtr directly bypasses both lifetime protections.
     # UTF-8 with NO byte-order mark. `Set-Content -Encoding utf8` emits a BOM on
     # Windows PowerShell 5.1 but not on pwsh/macOS, so regenerating on the two
     # platforms produced files that differed by three bytes and churned the diff.
