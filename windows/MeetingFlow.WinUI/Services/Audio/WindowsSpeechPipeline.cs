@@ -30,12 +30,11 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     private readonly object _commitTimerGate = new();
     private readonly PartialTranscriptionState _candidatePartialState = new();
     private readonly PartialTranscriptionState _speakerPartialState = new();
-    private readonly TranscriptTurnCoordinator _candidateTurn = new();
-    private readonly TranscriptTurnCoordinator _speakerTurn = new();
+    private readonly TurnFinalization.Lanes _turns = new();
+    private TurnFinalization _candidateTurn => _turns.Candidate;
+    private TurnFinalization _speakerTurn => _turns.Speaker;
     private readonly TranscriptDraftStabilizer _candidateDraft = new();
     private readonly TranscriptDraftStabilizer _speakerDraft = new();
-    private readonly object _finalTasksGate = new();
-    private readonly HashSet<Task> _finalTasks = [];
     // Routing is per lane: each lane is live, suspended, or on the batch engine
     // independently of the other.
     private readonly FluxLaneTracker _fluxLanes = new();
@@ -95,7 +94,6 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     private float _candidateTurnPeakRms;
     private float _speakerTurnPeakRms;
     private bool _systemAudioEnabled;
-    private DateTime? _candidateAttributionDeferralStartedAt;
     private DateTime? _candidateTurnStartedAt;
     private DateTime? _speakerTurnStartedAt;
     private bool _candidateStartedDuringSystemAudio;
@@ -602,8 +600,6 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         var turn = TurnFor(speaker);
         long sequence = turn.BeginFinal();
         int generation = GenerationFor(speaker);
-        // Registered before the final can possibly complete, so it is always removed.
-        if (!string.IsNullOrWhiteSpace(headHypothesis)) SetPendingHead(speaker, sequence, headHypothesis);
 
         if (turn.PendingFinalCount == 1)
         {
@@ -611,38 +607,21 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
                 new TranscriptionStateEvent(speaker, true, UsesCloudTranscriptionFor(speaker)));
         }
 
-        var task = RunFinalTranscriptionAsync(speaker, audio, sequence, generation, audioEnd);
-        lock (_finalTasksGate)
-        {
-            _finalTasks.Add(task);
-        }
-
-        _ = task.ContinueWith(
-            completed =>
-            {
-                lock (_finalTasksGate)
-                {
-                    _finalTasks.Remove(completed);
-                }
-            },
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
+        _ = turn.Submit(sequence, headHypothesis,
+            ticket => RunFinalTranscriptionAsync(new(speaker, audio, generation, audioEnd), ticket), () => { });
     }
 
-    private async Task RunFinalTranscriptionAsync(
-        SpeakerLabel speaker,
-        float[] audio,
-        long sequence,
-        int generation,
-        DateTime? audioEnd)
+    private readonly record struct FinalWork(SpeakerLabel Speaker, float[] Audio, int Generation, DateTime? AudioEnd);
+
+    private async Task RunFinalTranscriptionAsync(FinalWork work, TurnFinalization.Ticket ticket)
     {
+        var (speaker, audio, generation, audioEnd) = work;
+        long sequence = ticket.Id;
         var result = new FinalTranscriptResult(
             string.Empty,
             0,
             WhisperService.GetCurrentLanguageCode(),
-            audio.Length / (double)AppConfig.AudioSampleRate,
-            audioEnd);
+            audio.Length / (double)AppConfig.AudioSampleRate) { AudioEnd = audioEnd };
 
         try
         {
@@ -662,8 +641,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
                     processed,
                     confidence,
                     language,
-                    audio.Length / (double)AppConfig.AudioSampleRate,
-                    audioEnd);
+                    audio.Length / (double)AppConfig.AudioSampleRate) { AudioEnd = audioEnd };
             }
         }
         catch (Exception ex) when (MeetingCreditStages.CaptionsStoppedForCredits)
@@ -678,7 +656,8 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         }
         finally
         {
-            CompleteFinalTranscription(speaker, sequence, generation, result);
+            TurnFor(speaker).ApplyIfCurrent(ticket,
+                () => CompleteFinalTranscription(speaker, sequence, generation, result));
         }
     }
 
@@ -688,7 +667,6 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         int generation,
         FinalTranscriptResult result)
     {
-        RemovePendingHead(speaker, sequence);
         if (generation != GenerationFor(speaker))
         {
             // Reset establishes a new sequence space. Never feed an old final
@@ -699,6 +677,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         }
 
         var turn = TurnFor(speaker);
+        turn.RetireHead(sequence);
         var completion = ApplyFinal(speaker, sequence, result);
         if (!string.IsNullOrWhiteSpace(completion.NewlyConfirmedText))
         {
@@ -747,88 +726,43 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
             turn.SetSpeechActive(false);
         }
 
-        var attempt = turn.RequestCommit(closedEarly, HasOnlyDetectorSpeech(speaker));
+        bool resolveAsInterviewer = false;
+        bool Hold(CommitAttempt candidate, TimeSpan elapsed) =>
+            HoldCandidateForAttribution(candidate, elapsed, out resolveAsInterviewer);
+        var attempt = turn.RequestCommit(new() { ClosedEarly = closedEarly, DetectorOnlySpeech = HasOnlyDetectorSpeech(speaker) },
+            CandidateNeedsAttribution(speaker, force, closedEarly) ? Hold : null);
         if (!attempt.HasText)
         {
-            if (attempt.WasDeferred)
-            {
-                AppLogger.STT.Info($"{speaker}: commit deferred while speech or final transcription is active");
-            }
-            else
-            {
-                // Nothing was said: a segment the recognizer heard as nothing
-                // must not stay open. Its start time was inherited by the
-                // candidate's next real sentence, which was then filed seconds
-                // too early, above the question it answered. Mirrors macOS
-                // commitPendingTurn's empty-turn reset.
-                ResetTurnTiming(speaker);
-            }
-            return;
-        }
-
-        if (CandidateNeedsAttribution(speaker, force, closedEarly))
-        {
-            var startedAt = _candidateAttributionDeferralStartedAt ?? DateTime.UtcNow;
-            _candidateAttributionDeferralStartedAt = startedAt;
-            var elapsed = DateTime.UtcNow - startedAt;
-            bool unresolvedSystemFinal = _isSpeakerSpeechActive || _speakerTurn.PendingFinalCount > 0;
-            bool recentSystemActivity = DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450);
-            var (micLevel, systemLevel) = AttributionLevels(new(
-                _fluxLanes.AnyLive,
-                _lastMicLevel,
-                _systemAudioLevel,
-                _candidateTurnPeakRms,
-                _speakerTurnPeakRms));
-            bool micClearlyDominant = IsMicClearlyDominantForAttribution(micLevel, systemLevel);
-            // Speech that began after the speaker went quiet cannot be their echo,
-            // so its words are the candidate's without comparing them.
-            // The user's own voice in the turn settles it too: only the echo may be cut.
-            bool textDistinct = !CandidateCouldBeBleed(recentSystemActivity) ||
-                CandidateTurnHasOwnVoice() ||
-                CandidateTextIsDistinctFromSpeaker(attempt.Text);
-            bool shouldHold = SpeakerAttributionPolicy.ShouldHoldCandidateAttribution(new(
-                _systemAudioEnabled,
-                unresolvedSystemFinal,
-                _candidateStartedDuringSystemAudio,
-                micClearlyDominant,
-                recentSystemActivity,
-                textDistinct,
-                SystemSpeechOverlapsMicTurn(),
-                HasCurrentSpeakerText(),
-                elapsed.TotalSeconds,
-                EchoAwaitsSpeakerText()));
-            if (shouldHold)
+            if (turn.AttributionPending)
             {
                 AppLogger.STT.Debug("Candidate attribution held for system-audio reconciliation");
-                // Put the drained attempt back before retrying the bounded gate.
-                _candidateTurn.Restore(attempt);
-                ScheduleCommit(
-                    SpeakerLabel.Candidate,
-                    TimeSpan.FromSeconds(AppConfig.SpeakerAttributionPollInterval));
-                return;
+                ScheduleCommit(speaker, TimeSpan.FromSeconds(AppConfig.SpeakerAttributionPollInterval));
             }
-
-            bool resolveAsInterviewer = SpeakerAttributionPolicy.ShouldResolveCandidateAsInterviewer(new(
-                _systemAudioEnabled,
-                _candidateStartedDuringSystemAudio,
-                unresolvedSystemFinal,
-                micClearlyDominant,
-                recentSystemActivity,
-                textDistinct));
-            if (resolveAsInterviewer)
-            {
-                _candidateAttributionDeferralStartedAt = null;
-                AppLogger.STT.Info("Candidate attribution timeout resolved as Interviewer");
-                PublishCommittedTurn(SpeakerLabel.Candidate, attempt, SpeakerLabel.Interviewer);
-                return;
-            }
+            else if (attempt.WasDeferred)
+                AppLogger.STT.Info($"{speaker}: commit deferred while speech or final transcription is active");
+            else ResetTurnTiming(speaker);
+            return;
         }
-        if (speaker == SpeakerLabel.Candidate)
-        {
-            _candidateAttributionDeferralStartedAt = null;
-        }
+        PublishCommittedTurn(speaker, attempt, resolveAsInterviewer ? SpeakerLabel.Interviewer : null);
+    }
 
-        PublishCommittedTurn(speaker, attempt);
+    private bool HoldCandidateForAttribution(CommitAttempt attempt, TimeSpan elapsed, out bool resolveAsInterviewer)
+    {
+        bool unresolvedSystemFinal = _isSpeakerSpeechActive || _speakerTurn.PendingFinalCount > 0;
+        bool recentSystemActivity = DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450);
+        var (micLevel, systemLevel) = AttributionLevels(new(
+            _fluxLanes.AnyLive, _lastMicLevel, _systemAudioLevel, _candidateTurnPeakRms, _speakerTurnPeakRms));
+        bool micClearlyDominant = IsMicClearlyDominantForAttribution(micLevel, systemLevel);
+        bool textDistinct = !CandidateCouldBeBleed(recentSystemActivity) ||
+            CandidateTurnHasOwnVoice() || CandidateTextIsDistinctFromSpeaker(attempt.Text);
+        bool shouldHold = SpeakerAttributionPolicy.ShouldHoldCandidateAttribution(new(
+            _systemAudioEnabled, unresolvedSystemFinal, _candidateStartedDuringSystemAudio,
+            micClearlyDominant, recentSystemActivity, textDistinct, SystemSpeechOverlapsMicTurn(),
+            HasCurrentSpeakerText(), elapsed.TotalSeconds, EchoAwaitsSpeakerText()));
+        resolveAsInterviewer = !shouldHold && SpeakerAttributionPolicy.ShouldResolveCandidateAsInterviewer(new(
+            _systemAudioEnabled, _candidateStartedDuringSystemAudio, unresolvedSystemFinal,
+            micClearlyDominant, recentSystemActivity, textDistinct));
+        return shouldHold;
     }
 
     private bool HasOnlyDetectorSpeech(SpeakerLabel speaker)
@@ -847,12 +781,8 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
 
     private void CommitDeferredTurnIfReady(SpeakerLabel speaker)
     {
-        var attempt = TurnFor(speaker).CommitDeferredIfReady();
-        if (attempt.HasText)
-        {
-            AppLogger.STT.Info($"{speaker}: queued final segments completed; committing deferred turn");
-            PublishCommittedTurn(speaker, attempt);
-        }
+        if (TurnFor(speaker).DeferredCommitReady)
+            CommitPendingTurn(speaker);
     }
 
     private void PublishCommittedTurn(
@@ -969,7 +899,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
             _candidateTurnPeakRms = 0;
             _candidateTurnStartedAt = null;
             _candidateStartedDuringSystemAudio = false;
-            _candidateAttributionDeferralStartedAt = null;
+            _candidateTurn.EndAttributionWait();
             _candidateHoldsSpeechClearOfSpeaker = false;
             _candidateHoldsPossibleEcho = false;
             _candidateEvidenceStartedAt = null;
@@ -982,18 +912,14 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         }
     }
 
-    private TranscriptTurnCoordinator TurnFor(SpeakerLabel speaker) =>
+    private TurnFinalization TurnFor(SpeakerLabel speaker) =>
         speaker == SpeakerLabel.Candidate ? _candidateTurn : _speakerTurn;
 
     private async Task DrainFinalTasksAsync()
     {
         while (true)
         {
-            Task[] pending;
-            lock (_finalTasksGate)
-            {
-                pending = _finalTasks.ToArray();
-            }
+            Task[] pending = _candidateTurn.Tasks.Concat(_speakerTurn.Tasks).ToArray();
 
             if (pending.Length == 0)
             {

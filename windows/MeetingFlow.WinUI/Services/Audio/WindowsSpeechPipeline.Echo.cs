@@ -17,9 +17,6 @@ namespace MeetingFlow.WinUI.Services;
 internal sealed partial class WindowsSpeechPipeline
 {
     private readonly AttributionArbiter _attribution = new();
-    // Finals complete concurrently. Each is judged, and may close the turn before
-    // it, only after every earlier segment has been applied.
-    private readonly object _finalApplyGate = new();
     // A segment of this turn was heard while the speaker's lane was quiet, so the
     // turn is the candidate's whatever words it shares with the speaker.
     private bool _candidateHoldsSpeechClearOfSpeaker;
@@ -32,17 +29,8 @@ internal sealed partial class WindowsSpeechPipeline
     /// <summary>Apply a finished final and everything now unblocked behind it, in capture order.</summary>
     private FinalCompletion ApplyFinal(SpeakerLabel speaker, long sequence, FinalTranscriptResult result)
     {
-        lock (_finalApplyGate)
-        {
-            var turn = TurnFor(speaker);
-            var applied = new List<string>();
-            foreach (var final in turn.ReleaseFinal(sequence, result))
-            {
-                string? text = speaker == SpeakerLabel.Candidate ? ApplyCandidateFinal(final) : ApplySpeakerFinal(final);
-                if (text is not null) applied.Add(text);
-            }
-            return turn.CurrentCompletion(string.Join(' ', applied));
-        }
+        return TurnFor(speaker).ApplyFinal(sequence, result,
+            final => speaker == SpeakerLabel.Candidate ? ApplyCandidateFinal(final) : ApplySpeakerFinal(final));
     }
 
     /// <summary>The text added to the candidate's turn, or null when all of it was the speaker's.</summary>

@@ -276,7 +276,7 @@ final class DebugAudioReplay {
 
     private func replayFinalsPending(_ stt: STTService) -> Bool {
         stt.micTurn.hasConfirmedText || stt.systemTurn.hasConfirmedText ||
-            !stt.micPipeline.finalProcessingTasks.isEmpty || !stt.systemPipeline.finalProcessingTasks.isEmpty
+            !stt.micPipeline.finalization.tasks.isEmpty || !stt.systemPipeline.finalization.tasks.isEmpty
     }
 
     private func replayHistory(excluding previous: Set<UUID>) -> [ConversationTurn] {

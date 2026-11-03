@@ -90,7 +90,7 @@ public sealed class FluxIdleSuspensionParityTests
     [Fact]
     public void TurnCoordinator_ReportsOpenWhileSpeechIsActive()
     {
-        var coordinator = new TranscriptTurnCoordinator();
+        var coordinator = new TurnFinalization();
         Assert.False(coordinator.IsTurnOpen);
 
         coordinator.SetSpeechActive(true);
@@ -105,7 +105,7 @@ public sealed class FluxIdleSuspensionParityTests
     {
         // A lane with an outstanding final still owns the tail of an utterance;
         // closing its socket there would drop it.
-        var coordinator = new TranscriptTurnCoordinator();
+        var coordinator = new TurnFinalization();
         coordinator.BeginFinal();
 
         Assert.True(coordinator.IsTurnOpen);
@@ -114,7 +114,7 @@ public sealed class FluxIdleSuspensionParityTests
     [Fact]
     public void TurnCoordinator_ReportsOpenWhileConfirmedTextAwaitsCommit()
     {
-        var coordinator = new TranscriptTurnCoordinator();
+        var coordinator = new TurnFinalization();
         long sequence = coordinator.BeginFinal();
         coordinator.CompleteFinal(
             sequence,

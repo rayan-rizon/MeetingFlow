@@ -98,7 +98,8 @@ extension ResponseManager {
         // The core's verdict is the one definition. Asking for depth here as well
         // is what gives a complete one-liner its retry before it is accepted.
         (allowsBriefAnswer || !needsMoreResponseDepth(text, policy: policy)) &&
-            ResponseRefinement(turn: turn, profile: profile, policy: policy).deliverableText(text) != nil
+            ResponseRefinement(turn: turn, profile: profile, policy: policy,
+                meetingText: ConversationContextManager.shared.humanGroundingContext).deliverableText(text) != nil
     }
 
     nonisolated static func isUsableFocusedResponse(_ text: String) -> Bool {

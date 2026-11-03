@@ -329,8 +329,9 @@ final class STTHardeningTests: XCTestCase {
         XCTAssertEqual(speaker, .interviewer)
     }
 
-    func testTurnAssemblyRollbackRemovesDuplicateMicSegment() {
-        let turn = TurnAssembly(source: .microphone)
+    @MainActor
+    func testTurnFinalizationRollbackRemovesDuplicateMicSegment() {
+        let turn = TurnFinalization(source: .microphone)
         turn.appendConfirmedText("Tell me about yourself")
         turn.appendConfirmedText("Tell me about yourself")
 
@@ -339,8 +340,9 @@ final class STTHardeningTests: XCTestCase {
         XCTAssertEqual(turn.confirmedText, "Tell me about yourself")
     }
 
-    func testTurnAssemblyRollbackRemovesDuplicateSystemSegment() {
-        let turn = TurnAssembly(source: .systemAudio)
+    @MainActor
+    func testTurnFinalizationRollbackRemovesDuplicateSystemSegment() {
+        let turn = TurnFinalization(source: .systemAudio)
         turn.appendConfirmedText("Design a scalable API")
         turn.appendConfirmedText("Design a scalable API")
 
@@ -891,8 +893,9 @@ final class STTHardeningTests: XCTestCase {
         )
     }
 
+    @MainActor
     func testConfirmedMicDuplicateRollsBackWhenSpeakerLaterConfirmsIt() {
-        let turn = TurnAssembly(source: .microphone)
+        let turn = TurnFinalization(source: .microphone)
         turn.appendConfirmedText("to each interview question in the description")
 
         XCTAssertTrue(

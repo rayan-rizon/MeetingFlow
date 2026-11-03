@@ -42,7 +42,7 @@ extension STTService {
     /// that began long before, and a line said over the speaker was filed above
     /// the speaker line it came in the middle of. The provider's start of turn
     /// lags the voice by up to a second, so a little before it is allowed.
-    func alignMicTurnStartWithOwnVoice(_ turn: TurnAssembly) {
+    func alignMicTurnStartWithOwnVoice(_ turn: TurnFinalization) {
         guard isSystemAudioServiceRunning, let start = turn.startedAt else { return }
         let slack = AttributionArbiter.voiceOnsetLead
         let voice: Date?

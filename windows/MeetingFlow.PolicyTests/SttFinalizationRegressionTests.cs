@@ -8,21 +8,21 @@ public sealed class SttFinalizationRegressionTests
     [Fact]
     public void DetectorNoiseCannotHoldACompletedReplyButAnotherFinalCan()
     {
-        var turn = new TranscriptTurnCoordinator();
+        var turn = new TurnFinalization();
         turn.Confirm(new("I am working.", 0.9f, "en"));
         turn.SetSpeechActive(true);
         long next = turn.BeginFinal();
-        Assert.True(turn.RequestCommit(detectorOnlySpeech: true).WasDeferred);
+        Assert.True(turn.RequestCommit(new() { DetectorOnlySpeech = true }).WasDeferred);
         turn.CompleteFinal(next, new("", 0.9f, "en"));
-        var committed = turn.RequestCommit(detectorOnlySpeech: true);
+        var committed = turn.RequestCommit(new() { DetectorOnlySpeech = true });
         Assert.Equal("I am working.", committed.Text);
-        Assert.False(turn.RequestCommit(detectorOnlySpeech: true).HasText);
+        Assert.False(turn.RequestCommit(new() { DetectorOnlySpeech = true }).HasText);
     }
 
     [Fact]
     public void RecognizedContinuationStillDefersTheReply()
     {
-        var turn = new TranscriptTurnCoordinator();
+        var turn = new TurnFinalization();
         turn.Confirm(new("I am working.", 0.9f, "en"));
         turn.SetSpeechActive(true);
         Assert.True(turn.RequestCommit().WasDeferred);
@@ -34,11 +34,10 @@ public sealed class SttFinalizationRegressionTests
     {
         var now = DateTimeOffset.UnixEpoch;
         var lane = new LiveTranscriptLane();
-        var turn = new TranscriptTurnCoordinator();
+        var turn = new TurnFinalization();
         lane.Update("I am working.", true, now);
         turn.Confirm(new("I am working.", 0.9f, "en"));
-        var attempt = turn.RequestCommit();
-        turn.Restore(attempt); // attribution needs the other lane's final
+        Assert.False(turn.RequestCommit(holdForAttribution: (_, _) => true).HasText);
         lane.Update(turn.ConfirmedText, false, now);
         lane.Tick(now.AddSeconds(3));
         Assert.Equal("I am working.", lane.Text);

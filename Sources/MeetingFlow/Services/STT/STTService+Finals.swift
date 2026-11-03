@@ -13,7 +13,8 @@ extension STTService {
         source: AudioSource,
         generation: Int = 0,
         fallbackText: String? = nil,
-        capturedAt: Date? = nil
+        capturedAt: Date? = nil,
+        isCurrentFinal: @MainActor () -> Bool = { true }
     ) async {
         let durationSeconds = Double(samples.count) / AppConfig.audioSampleRate
         guard Self.shouldAttemptTranscription(.init(seconds: durationSeconds)) else { return }
@@ -53,7 +54,7 @@ extension STTService {
             )) else {
                 return
             }
-            guard epoch == listeningEpoch else {
+            guard epoch == listeningEpoch, isCurrentFinal() else {
                 AppLogger.stt.info("\(srcName, privacy: .public) Dropped a transcription from a meeting that has ended")
                 return
             }
@@ -79,10 +80,11 @@ extension STTService {
             // whenever the first partial of a turn was cancelled — the words the
             // user had just seen were replaced by an empty string, and the row
             // stayed frozen until the final landed.
-            guard isFinal else { return }
+            guard isFinal, epoch == listeningEpoch, isCurrentFinal() else { return }
             guard !turn.confirmedText.isEmpty else { return }
             setPartialTranscript(turn.confirmedText, for: source)
         } catch {
+            guard epoch == listeningEpoch, isCurrentFinal() else { return }
             await showTranscriptionFailure(error, isFinal: isFinal, source: source, turn: turn)
         }
     }
@@ -175,7 +177,7 @@ extension STTService {
 
     /// Whether the segment was added to the turn's transcript.
     private func applyTranscribedSegment(
-        _ resolved: TranscriptionEnvelope, original envelope: TranscriptionEnvelope, turn: TurnAssembly, request: TranscribedSegment
+        _ resolved: TranscriptionEnvelope, original envelope: TranscriptionEnvelope, turn: TurnFinalization, request: TranscribedSegment
     ) -> Bool {
         let source = request.source
         // Read before this result overwrites it: the last live line's.
@@ -211,7 +213,7 @@ extension STTService {
         )
     }
 
-    private func showTranscriptionFailure(_ error: Error, isFinal: Bool, source: AudioSource, turn: TurnAssembly) async {
+    private func showTranscriptionFailure(_ error: Error, isFinal: Bool, source: AudioSource, turn: TurnFinalization) async {
         AppLogger.stt.error("❌ STTService error: \(error.localizedDescription, privacy: .public)")
         AppLogger.logError(error, context: "STTService.transcribe", logger: AppLogger.stt)
         let appError = error as? AppError ?? .transcriptionFailed(reason: error.localizedDescription)
@@ -262,7 +264,7 @@ extension STTService {
         let envelope: TranscriptionEnvelope
         let isFinal: Bool
         let source: AudioSource
-        let turn: TurnAssembly
+        let turn: TurnFinalization
         var audioDuration: Double? = nil
         var generation: Int = 0
         /// When the segment's audio ran. Nil on the live lanes, whose turn ends
@@ -305,7 +307,7 @@ extension STTService {
         return nil
     }
 
-    func applyPartialTranscription(_ windowText: String, source: AudioSource, turn: TurnAssembly, audioDuration: Double?) {
+    func applyPartialTranscription(_ windowText: String, source: AudioSource, turn: TurnFinalization, audioDuration: Double?) {
         let pipeline = source == .microphone ? micPipeline : systemPipeline
         let window = Self.streamingPartialPolicy(for: partialExecutionEngine(for: source)).windowSeconds
         let wasWindowed = (audioDuration ?? 0) + 0.05 >= window
@@ -359,7 +361,7 @@ extension STTService {
         }
         stampMicSegment(application, couldBeBleed: couldBeBleed)
         application.turn.appendConfirmedText(text)
-        pipeline.pendingSplitHeadText[application.generation] = nil
+        pipeline.finalization.retireHead(application.generation)
         // A cut segment's head lands while the person is still talking: keep
         // showing the hypothesis for what they have said since.
         let liveTail = pipeline.isSpeechDetected ? pipeline.lastPartialText : ""
@@ -416,7 +418,7 @@ extension STTService {
         if wordsSayEcho { attribution.confirmRoomEchoes() }
         if audioSaysEcho || wordsSayEcho {
             AppLogger.stt.info("🔇 Dropped a microphone line that is entirely the speaker's words")
-            pipeline.pendingSplitHeadText[application.generation] = nil
+            pipeline.finalization.retireHead(application.generation)
             if let audioSpan {
                 closeMicTurnAtEcho(endedAt: audioSpan.upperBound)
             } else {
@@ -515,7 +517,7 @@ extension STTService {
         scheduleTurnCommit(source: application.source, delayOverride: delay)
     }
 
-    func updateMicSpeakerOverride(text: String, confidence: Float, turn: TurnAssembly, couldBeBleed: Bool) {
+    func updateMicSpeakerOverride(text: String, confidence: Float, turn: TurnFinalization, couldBeBleed: Bool) {
         guard couldBeBleed else {
             turn.speakerOverride = nil
             return

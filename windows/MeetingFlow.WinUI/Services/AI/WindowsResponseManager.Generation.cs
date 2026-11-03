@@ -13,6 +13,7 @@ internal sealed partial class WindowsResponseManager
 {
     private async Task<bool> TryPublishCachedResponseAsync(PrimaryResponseContext context)
     {
+        if (!CanReuseCachedAnswer(context) || !_answerLifecycle.IsCurrent(context.ResponseId)) return false;
         if (ResponseCache.Shared.Get(context.Question, context.CacheScope) is not { } cached)
         {
             return false;
@@ -119,7 +120,8 @@ internal sealed partial class WindowsResponseManager
 
         int inputTokens = speculative.Usage?.PromptTokens ?? EstimateTokens(context.Question, context.DetectedLanguage);
         int outputTokens = speculative.Usage?.CandidateTokens ?? EstimateTokens(responseText, context.DetectedLanguage);
-        CacheGeneratedResponse(context, responseText, outputTokens, []);
+        CacheGeneratedResponse(context, new(responseText, outputTokens, []),
+            new(quality.AdjustedConfidence, false, CanReuseCachedAnswer(context)));
         await PublishCompletedResponseAsync(
             context.ResponseId,
             responseText,
@@ -309,7 +311,8 @@ internal sealed partial class WindowsResponseManager
         var outputTokens = streamResult.Usage?.CandidateTokens ?? EstimateTokens(responseText, context.DetectedLanguage);
         var alternativeTexts = await GenerateAlternativesIfNeededAsync(context, plan, responseText, cancellationToken);
 
-        CacheGeneratedResponse(context, responseText, outputTokens, alternativeTexts);
+        CacheGeneratedResponse(context, new(responseText, outputTokens, alternativeTexts),
+            new(refined.Confidence, refined.TimedOut, CanReuseCachedAnswer(context)));
         await PublishCompletedResponseAsync(
             context.ResponseId,
             responseText,
@@ -323,19 +326,25 @@ internal sealed partial class WindowsResponseManager
         ScheduleFollowUpSuggestionRefreshIfNeeded(context);
     }
 
-    private static void CacheGeneratedResponse(
-        PrimaryResponseContext context,
-        string responseText,
-        int outputTokens,
-        List<string> alternativeTexts)
+    private sealed record AnswerCacheContent(string Text, int OutputTokens, List<string> Alternatives);
+
+    private static bool CanReuseCachedAnswer(PrimaryResponseContext context)
     {
+        if (ConversationContextManager.Shared.HasScreenContext) return false;
+        if (ReferenceDocumentStore.Shared.Library is not null) return false;
+        return MeetingFlowCoreMethods.IsSelfContainedQuestion(context.Question, context.DetectedLanguage);
+    }
+
+    private void CacheGeneratedResponse(PrimaryResponseContext context, AnswerCacheContent content, AnswerLifecycle.CacheCandidate candidate)
+    {
+        if (!_answerLifecycle.CanCache(context.ResponseId, candidate)) return;
         ResponseCache.Shared.Put(context.Question, new CachedResponse
         {
-            Text = responseText,
+            Text = content.Text,
             Category = context.Category,
             LatencyMs = context.Stopwatch.ElapsedMilliseconds,
-            EstimatedTokens = outputTokens,
-            AlternativeTexts = alternativeTexts
+            EstimatedTokens = content.OutputTokens,
+            AlternativeTexts = content.Alternatives
         }, context.CacheScope);
     }
 

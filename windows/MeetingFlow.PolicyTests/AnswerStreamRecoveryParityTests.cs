@@ -1,0 +1,29 @@
+using System.Text.Json;
+using MeetingFlow.WinUI.Services;
+using Xunit;
+
+namespace MeetingFlow.PolicyTests;
+
+public sealed class AnswerStreamRecoveryParityTests
+{
+    [Fact]
+    public async Task RecoveryRunsTheMacOSOrderedLadder()
+    {
+        using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "answer-stream-recovery.json")));
+        foreach (var scenario in json.RootElement.EnumerateArray())
+        {
+            var lifecycle = new AnswerLifecycle(); var id = Guid.NewGuid(); lifecycle.Begin(id);
+            int ordinary = 0, retry = 0;
+            var result = await lifecycle.RecoverAsync(id, new(
+                new(scenario.GetProperty("text").GetString()!, scenario.GetProperty("clean").GetBoolean(),
+                    scenario.GetProperty("timeout").GetBoolean(), scenario.GetProperty("degenerate").GetBoolean()), 12,
+                () => { ordinary++; return Task.FromResult(scenario.GetProperty("ordinary").GetString()); },
+                () => { retry++; return Task.FromResult(scenario.GetProperty("retry").GetString()); }));
+            Assert.Equal(scenario.GetProperty("expected").GetString(), result?.Text);
+            Assert.Equal(scenario.GetProperty("ordinaryCalls").GetInt32(), ordinary);
+            Assert.Equal(scenario.GetProperty("retryCalls").GetInt32(), retry);
+            if (retry > 0)
+                Assert.Null(await lifecycle.RetryAsync(id, () => throw new Exception("recovery must spend the shared retry")));
+        }
+    }
+}

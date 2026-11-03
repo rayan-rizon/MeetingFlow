@@ -87,25 +87,11 @@ public final class ResponseManager: ObservableObject {
     private var cancellables   = Set<AnyCancellable>()
     private var generationTask: Task<Void, Never>?
 
-    /// Identifies the generation the UI currently belongs to.
-    ///
-    /// Cancellation in Swift is cooperative, so a superseded generation keeps
-    /// running until its next suspension point and then reports a
-    /// `CancellationError` — or a real failure — of its own. Every terminal path
-    /// used to act on that unconditionally, so the *previous* turn's cleanup
-    /// cleared `isGenerating`, `streamingText` and `streamingQuestionText` (or
-    /// posted its error, or delivered its stale answer) over the turn the user
-    /// is actually waiting on. Terminal paths now go through
-    /// `isActiveGeneration(_:)` and stale ones are dropped silently.
-    private var activeGenerationId: UUID?
-    private var answerEvidence: (turn: ConversationTurn, snapshot: MeetingFlowCore.ConversationSnapshot)?
+    /// Identity, evidence, retry ordering and final verdict belong to one module.
+    private let answerLifecycle = AnswerLifecycle()
     private var pendingRoutes: [String: UInt64] = [:]
     private var speakerActivityRevision: UInt64 = 0
     private var lastAutomaticFingerprint: String?
-
-    /// Quality retries already spent on `activeGenerationId`. See
-    /// `qualityRetry(request:flags:)` for why this is a single shared budget.
-    private var qualityRetriesUsed = 0
 
     /// Eligibility checks are cheap and cancellable. Keep their handle separate
     /// from the billable request so new partials cannot lose that handle.
@@ -153,10 +139,7 @@ public final class ResponseManager: ObservableObject {
         let liveTokenBudget: Int
     }
 
-    private struct ResponsePostProcessingResult {
-        let text: String
-        let confidence: Float
-    }
+    private typealias ResponsePostProcessingResult = AnswerLifecycle.RefinedAnswer
 
     private struct StreamUsageMetrics {
         let latencyMs: Int
@@ -332,7 +315,6 @@ public final class ResponseManager: ObservableObject {
         let profile = ProfileManager.shared.activeProfile
         let policy = Self.responsePolicy(for: lastTurn, profile: profile)
         latestInterviewerTurn = lastTurn
-        answerEvidence = (lastTurn, context.answerSnapshot(for: lastTurn))
         carousel.reset()
         if let latestPrimaryResponse {
             currentResponse = latestPrimaryResponse
@@ -344,8 +326,8 @@ public final class ResponseManager: ObservableObject {
         }
 
         let responseId = UUID()
-        activeGenerationId = responseId
-        qualityRetriesUsed = 0
+        isGeneratingIntent = false
+        answerLifecycle.begin(responseId, evidence: lifecycleEvidence(for: lastTurn))
         clearStreamingTask?.cancel()
         clearStreamingTask = nil
         isGenerating = true
@@ -596,9 +578,9 @@ public final class ResponseManager: ObservableObject {
         clearStreamingTask?.cancel()
         clearStreamingTask = nil
 
-        activeGenerationId = responseId
+        isGeneratingIntent = false
+        answerLifecycle.begin(responseId, evidence: lifecycleEvidence(for: turn))
         latestInterviewerTurn = turn
-        answerEvidence = (turn, context.answerSnapshot(for: turn))
         lastFailedTurn = nil
         canRetryLastResponse = false
         lastErrorMessage = nil
@@ -834,7 +816,6 @@ public final class ResponseManager: ObservableObject {
         clearStreamingTask = nil
         // Do NOT discard the speculation here! Let consume(for:policy:) check it.
         latestInterviewerTurn = routedTurn
-        answerEvidence = (routedTurn, context.answerSnapshot(for: routedTurn))
         lastFailedTurn = nil
         canRetryLastResponse = false
         lastErrorMessage = nil
@@ -846,8 +827,8 @@ public final class ResponseManager: ObservableObject {
         carousel.reset()
 
         let responseId = UUID()
-        activeGenerationId = responseId
-        qualityRetriesUsed = 0
+        isGeneratingIntent = false
+        answerLifecycle.begin(responseId, evidence: lifecycleEvidence(for: routedTurn))
         EventBus.shared.publish(.responseGenerationStarted(responseId: responseId))
 
         generationTask = Task {
@@ -962,7 +943,8 @@ public final class ResponseManager: ObservableObject {
         policy: AdaptiveResponsePolicy
     ) async -> Bool {
         guard canReuseCachedAnswer(for: turn) else { return false }
-        guard let cached = await cache.get(key: answerCacheKey(for: turn, profile: profile, policy: policy)) else {
+        guard let key = answerCacheKey(for: turn, responseId: responseId, profile: profile, policy: policy),
+              let cached = await cache.get(key: key) else {
             return false
         }
 
@@ -1041,7 +1023,7 @@ public final class ResponseManager: ObservableObject {
         let systemInstruction = context.buildSystemInstruction()
         await context.awaitReferenceVector(for: turn)
         guard isActiveGeneration(responseId) else { return }
-        answerEvidence = (turn, context.answerSnapshot(for: turn))
+        guard answerLifecycle.refresh(responseId, evidence: lifecycleEvidence(for: turn)) else { return }
         let prompt = context.buildPrompt(for: turn)
         let temperature = Self.temperatureForMeetingType(profile.meetingType)
 
@@ -1208,10 +1190,10 @@ public final class ResponseManager: ObservableObject {
             turn: request.turn,
             policy: request.policy,
             model: request.model,
-            isGenerating: { [weak self] in self?.isGenerating == true && self?.answerEvidenceIsCurrent == true },
+            isGenerating: { [weak self] in self?.isGenerating == true && self?.isActiveGeneration(request.responseId) == true },
             currentStreamingText: { [weak self] in self?.streamingText ?? "" },
             setStreamingText: { [weak self] text in
-                guard let self, self.answerEvidenceIsCurrent else { return }
+                guard let self, self.isActiveGeneration(request.responseId) else { return }
                 if self.streamingText.isEmpty, !text.isEmpty, let committed = self.lastTurnCommittedAt {
                     let ms = Int(Date().timeIntervalSince(committed) * 1000)
                     AppLogger.ai.info("⏱ first words visible \(ms, privacy: .public)ms after turn commit")
@@ -1234,17 +1216,9 @@ public final class ResponseManager: ObservableObject {
         _ streamState: StreamTextState,
         request: AnswerGenerationRequest
     ) async throws -> StreamTextState? {
-        let recovery = StreamRecovery(
-            policy: request.policy,
+        try await answerLifecycle.recover(request.responseId, state: streamState, policy: request.policy,
             regenerate: { try await self.recoverIncompleteStream(request: request) },
-            qualityRetry: { await self.qualityRetry(request: request) }
-        )
-        switch try await recovery.recover(streamState) {
-        case .ready(let state):
-            return state
-        case .needsTemplateFallback:
-            return nil
-        }
+            requestRetry: { await self.requestQualityRetry(request: request) })
     }
 
     private func consumeStreamUsageMetrics(
@@ -1313,9 +1287,11 @@ public final class ResponseManager: ObservableObject {
             latencyMs: metrics.latencyMs
         )
 
-        if shouldCache(confidence: processed.confidence, timedOut: streamState.streamTimedOut, turn: request.turn) {
+        if answerLifecycle.canCache(request.responseId, candidate: .init(confidence: processed.confidence,
+            timedOut: streamState.streamTimedOut, reusable: canReuseCachedAnswer(for: request.turn))),
+           let key = answerCacheKey(for: request.turn, responseId: request.responseId, profile: request.profile, policy: request.policy) {
             await cache.set(
-                key: answerCacheKey(for: request.turn, profile: request.profile, policy: request.policy),
+                key: key,
                 answer: normalizedResponseText,
                 model: request.model,
                 confidence: processed.confidence,
@@ -1330,11 +1306,6 @@ public final class ResponseManager: ObservableObject {
         await PerformanceProfiler.shared.recordStreamCompletion(clean: !streamState.streamTimedOut)
     }
 
-    /// A complete, confident answer to a question that may be asked again.
-    private func shouldCache(confidence: Float, timedOut: Bool, turn: ConversationTurn) -> Bool {
-        !timedOut && confidence >= 0.60 && canReuseCachedAnswer(for: turn)
-    }
-
     private func validateAndRefineAnswer(
         _ rawText: String,
         request: AnswerGenerationRequest,
@@ -1347,108 +1318,22 @@ public final class ResponseManager: ObservableObject {
             fullText = forced
         }
         #endif
-        let baseConfidence: Float = streamTimedOut ? 0.70 : 0.85
-        var quality = ResponseQualityValidator.validate(
-            fullText,
-            question: request.turn.text,
-            policy: request.policy,
-            expectedLanguage: request.turn.expectedAnswerLanguage,
-            baseConfidence: baseConfidence
-        )
-
-        quality = applySessionCoherencePenalty(to: quality, responseText: fullText)
-        quality = applyGroundingPenalty(to: quality, responseText: fullText)
-
-        fullText = autoFixedStreamResponse(fullText, quality: quality)
-        let refinement = ResponseRefinement(turn: request.turn, profile: request.profile, policy: request.policy)
-        guard let refinedText = await refinement.retryFailingGate(
-            fullText,
-            quality: quality,
-            canRetry: qualityRetriesUsed < Self.maxQualityRetriesPerTurn,
-            retry: { flags in await self.qualityRetry(request: request, flags: flags) }
-        ), let deliverableText = refinement.deliverableText(refinedText) else {
-            return nil
-        }
-        fullText = deliverableText
-
-        let confidence = quality.requiresReplacement ? Float(0.65) : quality.adjustedConfidence
-        return ResponsePostProcessingResult(text: fullText, confidence: confidence)
-    }
-
-    private func autoFixedStreamResponse(
-        _ text: String,
-        quality: ResponseQualityScore
-    ) -> String {
-        guard quality.fillerPenalty > 0 || quality.placeholderPenalty > 0 else { return text }
-
-        let cleaned = ResponseQualityValidator.autoFix(text)
-        return cleaned.isEmpty ? text : cleaned
-    }
-
-    /// Charge an answer for quoting figures nobody in the meeting said.
-    ///
-    /// A wrong number delivered confidently is the worst thing this product can
-    /// do, and it is the one failure the shape-based penalties cannot see. The
-    /// check is a regex pass over the transcript — no model call, no added cost
-    /// — so it runs on every response. It compares by magnitude, so an answer
-    /// that writes $184K for $184,000 is not punished for reformatting.
-    private func applyGroundingPenalty(
-        to quality: ResponseQualityScore,
-        responseText: String
-    ) -> ResponseQualityScore {
-        let penalty = MeetingFlowCore.groundingPenalty(
-            responseText: responseText,
-            contextText: context.groundingContext
-        )
-        guard penalty > 0 else { return quality }
-
-        let invented = MeetingFlowCore.ungroundedFigures(
-            responseText: responseText,
-            contextText: context.groundingContext
-        )
-        AppLogger.ai.warning("Response quoted ungrounded figures: \(invented.joined(separator: ", "), privacy: .public)")
-
-        // Folded into substance: an answer built on numbers nobody said has not
-        // actually said anything about this meeting.
-        return ResponseQualityScore(
-            baseConfidence: quality.baseConfidence,
-            lengthAdherencePenalty: quality.lengthAdherencePenalty,
-            fillerPenalty: quality.fillerPenalty,
-            placeholderPenalty: quality.placeholderPenalty,
-            questionEchoPenalty: quality.questionEchoPenalty,
-            substancePenalty: quality.substancePenalty + penalty,
-            languageMismatchPenalty: quality.languageMismatchPenalty,
-            coherencePenalty: quality.coherencePenalty,
-            truncationPenalty: quality.truncationPenalty
-        )
-    }
-
-    private func applySessionCoherencePenalty(
-        to quality: ResponseQualityScore,
-        responseText: String
-    ) -> ResponseQualityScore {
-        let recentResponses = responseHistory.suffix(3).map(\.text)
-        let coherencePenalty = ResponseQualityValidator.checkSessionCoherence(
-            newResponse: responseText,
-            previousResponses: Array(recentResponses)
-        )
-        guard coherencePenalty > 0 else { return quality }
-
-        return ResponseQualityScore(
-            baseConfidence: quality.baseConfidence,
-            lengthAdherencePenalty: quality.lengthAdherencePenalty,
-            fillerPenalty: quality.fillerPenalty,
-            placeholderPenalty: quality.placeholderPenalty,
-            questionEchoPenalty: quality.questionEchoPenalty,
-            substancePenalty: quality.substancePenalty,
-            languageMismatchPenalty: quality.languageMismatchPenalty,
-            coherencePenalty: coherencePenalty,
-            truncationPenalty: quality.truncationPenalty
-        )
+        let refinement = ResponseRefinement(
+            turn: request.turn, profile: request.profile, policy: request.policy,
+            meetingText: context.humanGroundingContext)
+        return await answerLifecycle.refine(
+            request.responseId,
+            answer: refinement.initialAnswer(fullText, timedOut: streamTimedOut,
+                groundingContext: context.groundingContext, recentResponses: responseHistory.suffix(3).map(\.text)),
+            turn: refinement.refinementTurn,
+            assess: { refinement.assess($0) },
+            requestRetry: { flags in await self.requestQualityRetry(request: request, flags: flags) })
     }
 
     /// One ordinary request for the answer a stream failed to finish.
     private func recoverIncompleteStream(request: AnswerGenerationRequest) async throws -> String? {
+        try Task.checkCancellation()
+        guard isActiveGeneration(request.responseId) else { throw CancellationError() }
         AppLogger.ai.info("Issuing recovery request for incomplete streamed response")
         primaryRequestsThisSession += 1
         let recovered = try await transport.generate(
@@ -1463,40 +1348,21 @@ public final class ResponseManager: ObservableObject {
             )
         ).text
 
+        guard isActiveGeneration(request.responseId) else { throw CancellationError() }
         return recovered.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : recovered
     }
 
-    /// The most quality retries one turn may spend, across every validation rule.
-    ///
-    /// Cut-off recovery, a degenerate stream and every refinement gate reach
-    /// `qualityRetry`, and each used to decide independently. They compose: a
-    /// single question could chain five or more
-    /// blocking, non-streaming round trips before anything reached the screen,
-    /// which is both the latency the user sees and their metered credits. One
-    /// retry is the useful one; past that the model is failing the question, not
-    /// the sampling, and the template fallback is the better answer.
-    private static let maxQualityRetriesPerTurn = 1
+    private func qualityRetry(request: AnswerGenerationRequest, flags: QualityRetryFlags = .none) async -> String? {
+        await answerLifecycle.retry(request.responseId) {
+            await self.requestQualityRetry(request: request, flags: flags)
+        }
+    }
 
-    /// Lightweight quality retry on the fallback (cheaper) model.
-    /// Called when the primary response fails quality validation, before falling back to template.
-    /// Returns the retried response text, or nil if the retry also fails.
-    ///
-    /// Every retry path funnels through here, so the per-turn budget is enforced
-    /// in one place. `qualityRetriesUsed` resets when a generation starts.
-    private func qualityRetry(
+    /// The lifecycle owns the retry budget; this adapter only performs its request.
+    private func requestQualityRetry(
         request: AnswerGenerationRequest,
         flags: QualityRetryFlags = .none
     ) async -> String? {
-        guard isActiveGeneration(request.responseId) else {
-            AppLogger.ai.debug("Skipping quality retry for a superseded generation.")
-            return nil
-        }
-        guard qualityRetriesUsed < Self.maxQualityRetriesPerTurn else {
-            AppLogger.ai.info("Quality retry budget spent for this turn (\(Self.maxQualityRetriesPerTurn)); keeping the current answer.")
-            return nil
-        }
-        qualityRetriesUsed += 1
-
         return await ResponseQualityRetryCoordinator(
             transport: transport,
             onRequestStarted: { [weak self] in self?.primaryRequestsThisSession += 1 }
@@ -1530,6 +1396,7 @@ public final class ResponseManager: ObservableObject {
             return
         }
 
+        guard isActiveGeneration(responseId) else { return }
         presentGenerationFailure(for: turn, message: error.userFacingMessage)
         if Self.lostConnection(because: error) { connectivityFailureAt = Date() }
     }
@@ -1649,24 +1516,26 @@ public final class ResponseManager: ObservableObject {
     /// that starts a generation claims the id, which is what makes the previous
     /// one stale.
     private func isActiveGeneration(_ responseId: UUID) -> Bool {
-        activeGenerationId == responseId && answerEvidenceIsCurrent
+        answerLifecycle.isCurrent(responseId)
     }
 
-    private var answerEvidenceIsCurrent: Bool {
-        guard let evidence = answerEvidence else { return true }
-        return context.isCurrent(evidence.snapshot, for: evidence.turn)
+    private var answerEvidenceIsCurrent: Bool { answerLifecycle.evidenceIsCurrent }
+
+    private func lifecycleEvidence(for turn: ConversationTurn) -> AnswerLifecycle.Evidence {
+        let snapshot = context.answerSnapshot(for: turn)
+        return .init(contextKey: snapshot.contextKey, isCurrent: { [context] in context.isCurrent(snapshot, for: turn) })
     }
 
-    private func answerCacheKey(for turn: ConversationTurn, profile: UserProfile, policy: AdaptiveResponsePolicy) -> String {
-        let snapshot = answerEvidence?.snapshot ?? context.answerSnapshot(for: turn)
-        let question = turn.text + "\ncontext:" + snapshot.contextKey
-        return ResponseCache.scopedKey(for: question, profile: profile, category: turn.questionCategory, policy: policy)
+    private func answerCacheKey(for turn: ConversationTurn, responseId: UUID, profile: UserProfile, policy: AdaptiveResponsePolicy) -> String? {
+        guard let contextKey = answerLifecycle.contextKey(for: responseId) else { return nil }
+        return ResponseCache.scopedKey(for: turn.text + "\ncontext:" + contextKey,
+            profile: profile, category: turn.questionCategory, policy: policy)
     }
 
     private func invalidateAnswerForNewSpeech() {
+        isGeneratingIntent = false
         generationTask?.cancel()
-        activeGenerationId = nil
-        answerEvidence = nil
+        answerLifecycle.invalidate()
         isGenerating = false
         streamingText = ""
         streamingQuestionText = nil
@@ -1674,7 +1543,7 @@ public final class ResponseManager: ObservableObject {
     }
 
     private func settleAnswerEvidence(_ responseId: UUID) {
-        guard activeGenerationId == responseId else { return }
+        guard answerLifecycle.owns(responseId) else { return }
         guard !answerEvidenceIsCurrent else { return }
         invalidateAnswerForNewSpeech()
     }
@@ -1710,8 +1579,8 @@ public final class ResponseManager: ObservableObject {
     public func stopGenerating() -> Bool {
         guard isGenerating || isGeneratingIntent else { return false }
         // Invalidate first: a stream that is mid-delivery checks the id, not the task.
-        let stoppedId = activeGenerationId
-        activeGenerationId = nil
+        let stoppedId = answerLifecycle.currentID
+        answerLifecycle.invalidate()
         generationTask?.cancel()
         generationTask = nil
         pauseAnswerTask?.cancel()
@@ -1998,10 +1867,8 @@ public final class ResponseManager: ObservableObject {
         let meteredRequest = SubscriptionService.shared.beginMeteredAIRequest()
 
         let responseId = UUID()
-        activeGenerationId = responseId
-        qualityRetriesUsed = 0
+        answerLifecycle.begin(responseId)
         let profile = ProfileManager.shared.activeProfile
-        answerEvidence = nil
         let policy = Self.responsePolicy(for: lastTurn, profile: profile)
         let task = FocusedTask(
             responseId: responseId,
@@ -2027,7 +1894,7 @@ public final class ResponseManager: ObservableObject {
             defer { SubscriptionService.shared.finishMeteredAIRequest(meteredRequest) }
             guard let self else { return }
             await self.perform(task)
-            self.isGeneratingIntent = false
+            if self.answerLifecycle.owns(responseId) { self.isGeneratingIntent = false }
         }
     }
 
@@ -2361,9 +2228,8 @@ public final class ResponseManager: ObservableObject {
         questionsAnswered = 0
         // Invalidate callbacks before cancellation propagates so an old stream
         // cannot append its response to this freshly-cleared session.
-        activeGenerationId = nil
+        answerLifecycle.invalidate()
         generationTask?.cancel()
-        answerEvidence = nil
         pendingRoutes.removeAll()
         lastAutomaticFingerprint = nil
         speculation.discard()

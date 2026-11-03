@@ -110,13 +110,13 @@ public sealed class SpeakerEchoAttributionTests
     [Fact]
     public void AnEarlyCloseCommitsPastSpeechAndFinalsThatBelongToTheNextTurn()
     {
-        var turn = new TranscriptTurnCoordinator();
+        var turn = new TurnFinalization();
         turn.CompleteFinal(turn.BeginFinal(), new FinalTranscriptResult("My first reply.", 0.9f, "en"));
         turn.SetSpeechActive(true);
         long running = turn.BeginFinal();
 
         Assert.True(turn.RequestCommit().WasDeferred);
-        Assert.Equal("My first reply.", turn.RequestCommit(closedEarly: true).Text);
+        Assert.Equal("My first reply.", turn.RequestCommit(new() { ClosedEarly = true }).Text);
 
         turn.CompleteFinal(running, new FinalTranscriptResult("My second reply.", 0.9f, "en"));
         turn.SetSpeechActive(false);
@@ -126,19 +126,22 @@ public sealed class SpeakerEchoAttributionTests
     [Fact]
     public void FinalsAreReleasedInCaptureOrderForJudging()
     {
-        var turn = new TranscriptTurnCoordinator();
+        var turn = new TurnFinalization();
         long first = turn.BeginFinal();
         long second = turn.BeginFinal();
 
-        Assert.Empty(turn.ReleaseFinal(second, new FinalTranscriptResult("two", 0.9f, "en")));
-        Assert.Equal(new[] { "one", "two" }, turn.ReleaseFinal(first, new FinalTranscriptResult("one", 0.9f, "en")).Select(f => f.Text));
-        Assert.Equal(string.Empty, turn.ConfirmedText);
+        var applied = new List<string>();
+        string Apply(FinalTranscriptResult final) { applied.Add(final.Text); turn.Confirm(final); return final.Text; }
+        Assert.Equal("", turn.ApplyFinal(second, new FinalTranscriptResult("two", 0.9f, "en"), Apply).NewlyConfirmedText);
+        Assert.Equal("one two", turn.ApplyFinal(first, new FinalTranscriptResult("one", 0.9f, "en"), Apply).NewlyConfirmedText);
+        Assert.Equal(new[] { "one", "two" }, applied);
+        Assert.Equal("one two", turn.ConfirmedText);
     }
 
     [Fact]
     public void AudioSpanComesFromTheSegmentsEnd()
     {
-        var final = new FinalTranscriptResult("text", 0.9f, "en", DurationSeconds: 3, AudioEnd: At(10));
+        var final = new FinalTranscriptResult("text", 0.9f, "en", DurationSeconds: 3) { AudioEnd = At(10) };
         Assert.Equal(At(7), final.AudioStart);
         Assert.Null(new FinalTranscriptResult("live lane", 0.9f, "en", 3).AudioStart);
     }
@@ -192,7 +195,7 @@ public sealed class SpeakerEchoAttributionTests
     [Fact]
     public void ARollbackTakesOnlyTheTrailingLine()
     {
-        var turn = new TranscriptTurnCoordinator();
+        var turn = new TurnFinalization();
         turn.Confirm(new FinalTranscriptResult("My own answer.", 0.9f, "en", 2));
         turn.Confirm(new FinalTranscriptResult("Can you hear me okay?", 0.8f, "en", 1));
 
@@ -203,7 +206,7 @@ public sealed class SpeakerEchoAttributionTests
     [Fact]
     public void ARollbackOfALineAlreadyCommittedIsANoOp()
     {
-        var turn = new TranscriptTurnCoordinator();
+        var turn = new TurnFinalization();
         turn.Confirm(new FinalTranscriptResult("Can you hear me okay?", 0.8f, "en"));
         turn.RequestCommit();
         turn.Confirm(new FinalTranscriptResult("My next answer.", 0.9f, "en"));

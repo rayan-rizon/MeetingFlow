@@ -487,3 +487,15 @@ Deno.test("credit recovery worker requires its scheduler secret before accessing
   assert.equal(result.status, 200);
   assert.deepEqual(await result.json(), { recovered: 0, pending: 0, failed: 0 });
 });
+
+Deno.test("warmup accounts for the primary model it actually invokes even with another requested model", async () => {
+  reset();
+  provider = () => Response.json({ usage: { prompt_tokens: 30, completion_tokens: 1, cost: 0.0001 } });
+  const response = await ai(request("openrouter_warmup", { system_instruction: "Profile" }, "deepseek/deepseek-v4-flash"));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).model_ready, true);
+  const settled = writes.find(write => write.name === "complete_ai_usage");
+  assert.equal(settled?.args.p_model, "openai/gpt-6-luna");
+  assert.equal(settled?.args.p_outcome, "settled");
+  await settle();
+});

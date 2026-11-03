@@ -224,16 +224,16 @@ final class AudioChunkPathTests: XCTestCase {
             source: .microphone
         )
 
-        let task = pipeline.finalProcessingTasks[generation]
+        let task = pipeline.finalization.tasks[generation]
         XCTAssertNotNil(task, "it is queued")
-        XCTAssertEqual(pipeline.latestFinalGeneration, generation)
+        XCTAssertEqual(pipeline.finalization.pendingCount, 1)
         XCTAssertTrue(service.isMicTranscribing)
 
         task?.cancel()
         await task?.value
 
-        XCTAssertNil(pipeline.finalProcessingTasks[generation], "it is retired")
-        XCTAssertNil(pipeline.latestFinalGeneration)
+        XCTAssertNil(pipeline.finalization.tasks[generation], "it is retired")
+        XCTAssertEqual(pipeline.finalization.pendingCount, 0)
         XCTAssertFalse(service.isMicTranscribing)
     }
 }

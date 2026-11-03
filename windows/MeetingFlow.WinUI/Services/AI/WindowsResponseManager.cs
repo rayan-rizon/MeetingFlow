@@ -114,7 +114,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
         int MaxTokens,
         AdaptiveResponsePolicy Policy);
 
-    private sealed record RefinedGenerationResult(string Text, float Confidence);
+    private sealed record RefinedGenerationResult(string Text, float Confidence, bool TimedOut = false);
 
     private static readonly IReadOnlyDictionary<UtteranceIntent, string> IntentDisplayLabels =
         new Dictionary<UtteranceIntent, string>
@@ -278,8 +278,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
     private CancellationTokenSource? _silenceSuggestionsCts;
     private string? _speculativePartialText;
     private string? _speculativeEvidenceKey;
-    private (ConversationTurn Turn, uniffi.meeting_flow_core.ConversationSnapshot Snapshot)? _answerEvidence;
-    private Guid _evidenceResponseId;
+    private readonly AnswerLifecycle _answerLifecycle = new();
     private string? _lastAutomaticFingerprint;
     private ProxyGenerationResult? _speculativeResult;
     private PrimaryGenerationRequest? _lastFailedRequest;
@@ -888,7 +887,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
             await GeneratePrimaryResponseAsync(generation, request);
             lock (_requestLock)
             {
-                if (generation.Sequence == _generationSequence)
+                if (_answerLifecycle.IsCurrent(generation.ResponseId))
                 {
                     _lastFailedRequest = null;
                     _connectivityFailureAt = null;
@@ -904,25 +903,32 @@ internal sealed partial class WindowsResponseManager : IDisposable
         }
         catch (Exception ex)
         {
-            // A cancellation the generation did not ask for is HttpClient's own
-            // timeout; it is a failed answer the user can retry, not a quiet stop.
-            lock (_requestLock)
-            {
-                if (generation.Sequence == _generationSequence)
-                {
-                    _lastFailedRequest = request;
-                    _lastAnsweredTurnId = null;
-                    _connectivityFailureAt = IsConnectivityFailure(ex) ? DateTimeOffset.UtcNow : null;
-                }
-            }
-            AppLogger.AI.Error($"Response generation failed: {ex.Message}", ex);
-            EventBus.Shared.PublishError(new ErrorEvent("AI", ErrorPresentation.Message(ex), ex));
+            ReportGenerationFailure(generation, request, ex);
         }
         finally
         {
             CompletePrimaryGeneration(generation.Sequence);
         }
     }
+
+    private void ReportGenerationFailure(ActiveGeneration generation, PrimaryGenerationRequest request, Exception ex)
+    {
+        if (!_answerLifecycle.IsCurrent(generation.ResponseId)) return;
+        // A cancellation the generation did not ask for is HttpClient's own
+        // timeout; it is a failed answer the user can retry, not a quiet stop.
+        lock (_requestLock)
+        {
+            if (_answerLifecycle.IsCurrent(generation.ResponseId))
+            {
+                _lastFailedRequest = request;
+                _lastAnsweredTurnId = null;
+                _connectivityFailureAt = IsConnectivityFailure(ex) ? DateTimeOffset.UtcNow : null;
+            }
+        }
+        AppLogger.AI.Error($"Response generation failed: {ex.Message}", ex);
+        EventBus.Shared.PublishError(new ErrorEvent("AI", ErrorPresentation.Message(ex), ex));
+    }
+
 
     /// <summary>
     /// Esc: stops the answer being written (macOS stopGenerating). The cancelled generation ends quietly; the
@@ -935,6 +941,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
             _pauseAnswerCts?.Cancel();
             _pauseAnswerCts = null;
             if (_activeGenerationCts is null) return false;
+            _answerLifecycle.Invalidate();
             _activeGenerationCts.Cancel();
         }
         AppLogger.AI.Info("Answer stopped by the user");
@@ -996,7 +1003,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
         }
         catch (HttpRequestException ex) when (IsTransientNetworkError(ex))
         {
-            EnqueuePrimaryRetryIfPossible(liveGeneration, ex);
+            if (_answerLifecycle.IsCurrent(generation.ResponseId)) EnqueuePrimaryRetryIfPossible(liveGeneration, ex);
             throw;
         }
     }
@@ -1008,7 +1015,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
         var stopwatch = Stopwatch.StartNew();
         var profile = ProfileManager.Shared.ActiveProfile;
         var cacheScope = BuildCacheScope(profile, request.Analysis, request.DetectedLanguage)
-            + "|context:" + _answerEvidence?.Snapshot.contextKey;
+            + "|context:" + _answerLifecycle.ContextKey(generation.ResponseId);
         var allowFollowUps = ShouldGenerateFollowUps(request.Analysis.Intent);
         var followUpHistory = allowFollowUps ? GetRelevantFollowUpHistory() : [];
         IReadOnlyList<string> fallbackFollowUps = [];
@@ -1070,8 +1077,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
             _generationSequence += 1;
 
             var responseId = Guid.NewGuid();
-            _evidenceResponseId = responseId;
-            _answerEvidence = null;
+            _answerLifecycle.Begin(responseId);
             return new ActiveGeneration(responseId, _generationSequence, _activeGenerationCts.Token);
         }
     }
@@ -1111,6 +1117,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
     {
         lock (_requestLock)
         {
+            _answerLifecycle.Invalidate();
             _activeGenerationCts?.Cancel();
             _activeGenerationCts = null;
 

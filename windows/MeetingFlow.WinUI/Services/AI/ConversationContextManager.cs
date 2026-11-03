@@ -144,6 +144,8 @@ public sealed class ConversationContextManager
         get { lock (_lock) { return _history.ToList().AsReadOnly(); } }
     }
 
+    internal bool HasScreenContext { get { lock (_lock) return !string.IsNullOrEmpty(_screenContext); } }
+
     public int TurnCount { get { lock (_lock) { return _history.Count; } } }
     public string DetectedLanguage { get { lock (_lock) { return _detectedLanguage; } } }
 

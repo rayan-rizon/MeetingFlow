@@ -195,7 +195,7 @@ internal sealed partial class WindowsSpeechPipeline
 
     // ── Segment state ─────────────────────────────────────────────────────
     // Pre-roll and per-chunk loudness are guarded by _bufferLock; the live
-    // hypotheses of cut segment heads, by sequence, by _pendingHeadGate.
+    // hypotheses of cut segment heads belong to the lane's finalization module.
     private float[] _micPreRoll = [];
     private float[] _systemPreRoll = [];
     private readonly List<(int End, float Rms, DateTime At)> _micSegmentLevels = [];
@@ -204,9 +204,6 @@ internal sealed partial class WindowsSpeechPipeline
     // slow transcriber returns a segment long after its audio.
     private DateTime? _micSegmentAudioEnd;
     private DateTime? _systemSegmentAudioEnd;
-    private readonly object _pendingHeadGate = new();
-    private readonly SortedDictionary<long, string> _candidatePendingHeads = [];
-    private readonly SortedDictionary<long, string> _speakerPendingHeads = [];
 
     private float[] PreRollFor(SpeakerLabel speaker) =>
         speaker == SpeakerLabel.Candidate ? _micPreRoll : _systemPreRoll;
@@ -225,19 +222,6 @@ internal sealed partial class WindowsSpeechPipeline
         lock (_bufferLock) return speaker == SpeakerLabel.Candidate ? _micSegmentAudioEnd : _systemSegmentAudioEnd;
     }
 
-    private SortedDictionary<long, string> PendingHeadsFor(SpeakerLabel speaker) =>
-        speaker == SpeakerLabel.Candidate ? _candidatePendingHeads : _speakerPendingHeads;
-
-    private void SetPendingHead(SpeakerLabel speaker, long sequence, string hypothesis)
-    {
-        lock (_pendingHeadGate) PendingHeadsFor(speaker)[sequence] = hypothesis.Trim();
-    }
-
-    private void RemovePendingHead(SpeakerLabel speaker, long sequence)
-    {
-        lock (_pendingHeadGate) PendingHeadsFor(speaker).Remove(sequence);
-    }
-
     private void ClearSegmentState(SpeakerLabel speaker)
     {
         lock (_bufferLock)
@@ -245,7 +229,7 @@ internal sealed partial class WindowsSpeechPipeline
             SetPreRoll(speaker, []);
             SegmentLevelsFor(speaker).Clear();
         }
-        lock (_pendingHeadGate) PendingHeadsFor(speaker).Clear();
+        TurnFor(speaker).ClearHeads();
     }
 
     /// <summary>
@@ -256,7 +240,7 @@ internal sealed partial class WindowsSpeechPipeline
     private string LiveTextPrefix(SpeakerLabel speaker)
     {
         var parts = new List<string> { TurnFor(speaker).ConfirmedText };
-        lock (_pendingHeadGate) parts.AddRange(PendingHeadsFor(speaker).Values);
+        parts.AddRange(TurnFor(speaker).PendingHeads);
         string text = string.Join(' ', parts.Where(part => !string.IsNullOrWhiteSpace(part)).Select(part => part.Trim()));
         return text.Length == 0 ? string.Empty : text + " ";
     }

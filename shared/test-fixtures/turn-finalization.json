@@ -1,0 +1,21 @@
+[
+  {"name":"pending final then bounded attribution", "text":"I built the service.", "steps":[
+    {"at":0,"pending":1,"speech":false,"detectorOnly":false,"attribution":true,"expected":"wait","text":"I built the service."},
+    {"at":10,"pending":0,"speech":false,"detectorOnly":false,"attribution":true,"expected":"hold","text":"I built the service."},
+    {"at":11,"pending":0,"speech":false,"detectorOnly":false,"attribution":true,"expected":"hold","text":"I built the service."},
+    {"at":15,"pending":0,"speech":false,"detectorOnly":false,"attribution":true,"expected":"commit","text":"I built the service."},
+    {"at":16,"pending":0,"speech":false,"detectorOnly":false,"attribution":false,"expected":"empty","text":""}
+  ]},
+  {"name":"detector noise does not hold a recognized answer", "text":"Yes, I can hear you.", "steps":[
+    {"at":0,"pending":0,"speech":true,"detectorOnly":true,"attribution":false,"expected":"commit","text":"Yes, I can hear you."},
+    {"at":1,"pending":0,"speech":false,"detectorOnly":false,"attribution":false,"expected":"empty","text":""}
+  ]},
+  {"name":"recognized continuation and its final defer commit", "text":"The first part.", "steps":[
+    {"at":0,"pending":0,"speech":true,"detectorOnly":false,"attribution":false,"expected":"wait","text":"The first part."},
+    {"at":1,"pending":1,"speech":false,"detectorOnly":false,"attribution":false,"expected":"wait","text":"The first part."},
+    {"at":2,"pending":0,"speech":false,"detectorOnly":false,"attribution":false,"expected":"commit","text":"The first part."}
+  ]},
+  {"name":"empty final cannot start an attribution wait", "text":"", "steps":[
+    {"at":0,"pending":0,"speech":false,"detectorOnly":false,"attribution":true,"expected":"empty","text":""}
+  ]}
+]

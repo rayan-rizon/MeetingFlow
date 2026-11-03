@@ -60,8 +60,8 @@ internal sealed partial class WindowsResponseManager
         var note = NoteFromIntent(intent);
         var (instruction, outputTokenLimit) = note is null ? InteractionInstruction(intent) : (SteeringInstruction(note, SpokenText.SteeringNoteLanguage(note, latestTurn.DetectedLanguage, WhisperService.GetCurrentLanguageCode())), AppConfig.MaxOutputTokens);
         var category = string.IsNullOrWhiteSpace(latestTurn.Category) ? "General" : latestTurn.Category;
-        var responseId = Guid.NewGuid();
         var generation = BeginPrimaryGeneration();
+        var responseId = generation.ResponseId;
         var startedAt = DateTime.UtcNow;
         var completed = false;
 
@@ -133,17 +133,30 @@ internal sealed partial class WindowsResponseManager
         }
         catch (Exception ex)
         {
-            AppLogger.AI.Warning($"Answer refinement failed: {ex.Message}");
-            EventBus.Shared.PublishError(new ErrorEvent("Answer control", "Couldn't update the answer. Your previous answer is still available. Try the control again."));
+            ReportFocusedTaskFailure(responseId, ex);
         }
         finally
         {
             SubscriptionService.Shared.FinishMeteredAIRequest(usageTicket);
-            lock (_requestLock)
-            {
-                if (!completed && generation.Sequence == _generationSequence)
-                    _latestCompletedResponseId = expectedResponseId;
-            }
+            CompleteFocusedTask(generation, completed, expectedResponseId);
+        }
+    }
+
+    private void ReportFocusedTaskFailure(Guid responseId, Exception ex)
+    {
+        AppLogger.AI.Warning($"Answer refinement failed: {ex.Message}");
+        if (!_answerLifecycle.IsCurrent(responseId)) return;
+        EventBus.Shared.PublishError(new ErrorEvent("Answer control", "Couldn't update the answer. Your previous answer is still available. Try the control again."));
+    }
+
+    private void CompleteFocusedTask(ActiveGeneration generation, bool completed, Guid expectedResponseId)
+    {
+        lock (_requestLock)
+        {
+            // The native task slot also covers a stopped answer, whose lifecycle
+            // identity has already been retired. A newer task owns its own UI.
+            if (generation.Sequence != _generationSequence) return;
+            if (!completed) _latestCompletedResponseId = expectedResponseId;
             CompletePrimaryGeneration(generation.Sequence);
             EventBus.Shared.PublishIntentGenerationState(false);
         }

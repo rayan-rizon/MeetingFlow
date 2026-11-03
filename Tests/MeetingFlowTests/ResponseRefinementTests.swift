@@ -1,4 +1,5 @@
 import XCTest
+import struct MeetingFlowCore.QualityRetryFlags
 @testable import MeetingFlow
 
 /// `response_refinement_tests.rs` is the spec for the decisions. These cover what
@@ -23,7 +24,8 @@ final class ResponseRefinementTests: XCTestCase {
         return ResponseRefinement(
             turn: turn,
             profile: profile,
-            policy: AdaptiveResponsePolicy.resolve(for: turn, profile: profile)
+            policy: AdaptiveResponsePolicy.resolve(for: turn, profile: profile),
+            meetingText: ConversationContextManager.shared.humanGroundingContext
         )
     }
 
@@ -45,14 +47,14 @@ final class ResponseRefinementTests: XCTestCase {
         of text: String,
         in refinement: ResponseRefinement,
         extraPenalty: Float = 0
-    ) -> ResponseQualityScore {
+    ) -> MeetingFlow.ResponseQualityScore {
         let score = ResponseQualityValidator.validate(
             text,
             question: refinement.turn.text,
             policy: refinement.policy,
             expectedLanguage: refinement.turn.expectedAnswerLanguage
         )
-        return ResponseQualityScore(
+        return MeetingFlow.ResponseQualityScore(
             baseConfidence: score.baseConfidence,
             lengthAdherencePenalty: score.lengthAdherencePenalty,
             fillerPenalty: score.fillerPenalty,
@@ -67,7 +69,7 @@ final class ResponseRefinementTests: XCTestCase {
 
     func testASoundAnswerSpendsNoRetry() async {
         let refinement = refinement()
-        let carried = await refinement.retryFailingGate(
+        let carried = await refinement.finishThroughLifecycle(
             soundAnswer,
             quality: quality(of: soundAnswer, in: refinement),
             canRetry: true,
@@ -90,7 +92,7 @@ final class ResponseRefinementTests: XCTestCase {
         let corrected = wrong.replacingOccurrences(of: "59%", with: "35%")
 
         var requestedFlags: [Bool] = []
-        let carried = await refinement.retryFailingGate(
+        let carried = await refinement.finishThroughLifecycle(
             wrong,
             quality: quality(of: wrong, in: refinement),
             canRetry: true,
@@ -113,7 +115,7 @@ final class ResponseRefinementTests: XCTestCase {
         XCTAssertTrue(ResponseManager.needsMoreResponseDepth(wrong, policy: refinement.policy))
 
         var requestedFlags: [Bool] = []
-        _ = await refinement.retryFailingGate(
+        _ = await refinement.finishThroughLifecycle(
             wrong,
             quality: quality(of: wrong, in: refinement),
             canRetry: true,
@@ -133,20 +135,20 @@ final class ResponseRefinementTests: XCTestCase {
         )
         let wrong = "The result was a 59% improvement in p95 latency after we rebuilt the cache layer, and the team kept that gain through the next two releases without any rollback."
 
-        let carried = await refinement.retryFailingGate(
+        let carried = await refinement.finishThroughLifecycle(
             wrong,
             quality: quality(of: wrong, in: refinement),
             canRetry: true,
             retry: { _ in "The result was a 60% improvement in p95 latency." }
         )
 
-        XCTAssertEqual(carried, wrong)
+        XCTAssertNil(carried, "The lifecycle includes the final verdict")
         XCTAssertNil(refinement.deliverableText(wrong), "A wrong figure is withheld, not shown")
     }
 
     func testALowQualityAnswerIsWithheldWhenItsRetryFails() async {
         let refinement = refinement()
-        let carried = await refinement.retryFailingGate(
+        let carried = await refinement.finishThroughLifecycle(
             soundAnswer,
             quality: quality(of: soundAnswer, in: refinement, extraPenalty: 0.9),
             canRetry: true,
@@ -158,7 +160,7 @@ final class ResponseRefinementTests: XCTestCase {
 
     func testASpentRetryIsNotRunAgain() async {
         let refinement = refinement()
-        let carried = await refinement.retryFailingGate(
+        let carried = await refinement.finishThroughLifecycle(
             soundAnswer,
             quality: quality(of: soundAnswer, in: refinement, extraPenalty: 0.9),
             canRetry: false,
@@ -178,5 +180,18 @@ final class ResponseRefinementTests: XCTestCase {
         XCTAssertTrue(ResponseManager.needsMoreResponseDepth(finished, policy: refinement.policy))
         XCTAssertEqual(refinement.deliverableText(finished), finished)
         XCTAssertNil(refinement.deliverableText("Yes"))
+    }
+}
+
+// Measurements stay native; the production lifecycle owns sequencing and delivery.
+@MainActor
+private extension ResponseRefinement {
+    func finishThroughLifecycle(_ text: String, quality: MeetingFlow.ResponseQualityScore, canRetry: Bool,
+        retry: @MainActor (QualityRetryFlags) async -> String?) async -> String? {
+        let lifecycle = AnswerLifecycle(), id = UUID()
+        lifecycle.begin(id)
+        if !canRetry { _ = await lifecycle.retry(id) { nil } }
+        return await lifecycle.refine(id, answer: answer(text, quality: quality), turn: refinementTurn,
+            assess: { self.assess($0) }, requestRetry: retry)?.text
     }
 }
