@@ -26,6 +26,8 @@ test("every third party the site loads today is allowed where it loads", () => {
   assertAllowed(csp, "connect-src", "https://*.google-analytics.com", "GA4 collect");
   assertAllowed(csp, "connect-src", "https://www.facebook.com", "Meta Pixel collect");
   assertAllowed(csp, "worker-src", "blob:", "Sentry Replay worker");
+  assertAllowed(csp, "script-src", "https://static.cloudflareinsights.com", "Cloudflare Web Analytics beacon, injected by Cloudflare");
+  assertAllowed(csp, "connect-src", "https://cloudflareinsights.com", "Cloudflare Web Analytics report");
   assertAllowed(csp, "script-src", "'unsafe-inline'", "Next bootstrap and GTM custom HTML run inline");
 });
 

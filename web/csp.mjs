@@ -25,6 +25,10 @@ const GOOGLE_COLLECT = [
 ];
 const META_PIXEL = ["https://connect.facebook.net", "https://www.facebook.com"];
 const TURNSTILE = "https://challenges.cloudflare.com";
+// Cloudflare Web Analytics: Cloudflare injects this beacon into pages itself
+// (it is not in our source), loads it from `static.` and reports to the apex.
+const CLOUDFLARE_INSIGHTS_SCRIPT = "https://static.cloudflareinsights.com";
+const CLOUDFLARE_INSIGHTS_REPORT = "https://cloudflareinsights.com";
 
 function origin(value) {
   try {
@@ -54,6 +58,7 @@ export function contentSecurityPolicy({ supabaseUrl, sentryDsn, development = fa
     "https://*.ingest.us.sentry.io",
     "https://*.ingest.de.sentry.io",
     TURNSTILE,
+    CLOUDFLARE_INSIGHTS_REPORT,
     ...GOOGLE_COLLECT,
     ...META_PIXEL,
     // `next dev` hot reload.
@@ -69,6 +74,7 @@ export function contentSecurityPolicy({ supabaseUrl, sentryDsn, development = fa
       ...(development ? ["'unsafe-eval'"] : []),
       "https://www.googletagmanager.com",
       TURNSTILE,
+      CLOUDFLARE_INSIGHTS_SCRIPT,
       "https://connect.facebook.net",
     ],
     "style-src": ["'self'", "'unsafe-inline'"],
