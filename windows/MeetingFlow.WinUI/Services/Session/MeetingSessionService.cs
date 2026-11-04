@@ -116,7 +116,7 @@ public sealed class MeetingSessionService : IDisposable
     }
 
     /// <summary>Pre-warm the Whisper model (macOS parity — Neural Engine warm-up at launch).</summary>
-    public Task RetryOfflineModelAsync() => Task.Run(() => _whisper.InitializeAsync(retry: true));
+    public Task RetryOfflineModelAsync(bool repairDownload = false) => Task.Run(() => _whisper.InitializeAsync(retry: true, repairDownload: repairDownload));
 
     public Task WarmUpAsync() => _speechPipeline.WarmUpAsync();
 

@@ -96,6 +96,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private bool _isSpeakerSpeechActive;
     private bool _isGeneratingIntent;
     private bool _isMicrophoneMuted;
+    private bool _isDeviceFallingBehind;
     private bool _showMeetingReport;
     private MeetingReportModel? _currentMeetingReport;
 
@@ -241,6 +242,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnAudioPitchReady += HandleAudioPitch;
         TranscriptItems.CollectionChanged += HandleTranscriptItemsChanged;
         MicrophoneMuteMonitor.Shared.MuteChanged += HandleMicrophoneMuteChanged;
+        PipelineLagState.Shared.Changed += HandlePipelineLagChanged;
+        IsDeviceFallingBehind = PipelineLagState.Shared.IsFallingBehind;
         LiveAssist.PropertyChanged += HandleLiveAssistChanged;
         SubscriptionService.Shared.PropertyChanged += HandleRefinementCreditsChanged;
 
@@ -1408,6 +1411,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         set
         {
             if (!SetField(ref _isListening, value)) return;
+            OnPropertyChanged(nameof(ShowDeviceFallingBehind));
             OnPropertyChanged(nameof(ToggleButtonText));
             OnPropertyChanged(nameof(ToggleButtonIcon));
             NotifyOverlayStateChanged();
@@ -1520,6 +1524,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         private set
         {
             if (!SetField(ref _isUserPaused, value)) return;
+            OnPropertyChanged(nameof(ShowDeviceFallingBehind));
             OnPropertyChanged(nameof(PauseButtonText));
             OnPropertyChanged(nameof(PauseButtonTooltip));
             OnPropertyChanged(nameof(PauseButtonGlyph));
@@ -1763,6 +1768,34 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public bool ShowMicrophoneMuted => IsListening && IsMicrophoneMuted;
+
+    /// <summary>
+    /// Live audio has been reaching the app late for about 15 s (macOS
+    /// <c>DeviceLagChip</c>). A passive header chip, never a banner: it takes
+    /// free header space, so nothing below it shifts mid-meeting.
+    /// </summary>
+    public bool IsDeviceFallingBehind
+    {
+        get => _isDeviceFallingBehind;
+        private set
+        {
+            if (!SetField(ref _isDeviceFallingBehind, value)) return;
+            OnPropertyChanged(nameof(ShowDeviceFallingBehind));
+        }
+    }
+
+    public bool ShowDeviceFallingBehind => IsListening && !IsUserPaused && IsDeviceFallingBehind;
+
+    public string DeviceFallingBehindTooltip =>
+        "This PC is falling behind on live audio, so captions and answers may arrive late. " +
+        "Closing heavy apps helps. If it keeps happening, switch to cloud transcription in Settings › Audio & Models.";
+
+    /// <summary>
+    /// The on-device model could not be set up or was paused for memory (macOS
+    /// <c>ModelRecoveryNotice</c> in the live overlay): "Retry setup" and
+    /// "Download again". Shared with Settings so both cards always agree.
+    /// </summary>
+    public OfflineModelRecovery OfflineModel => OfflineModelRecovery.Shared;
 
     public string ConfidenceColor => ConfidenceScore >= 0.75 ? "#34D399" : ConfidenceScore >= 0.5 ? "#FBBF24" : "#F87171";
 
@@ -2815,6 +2848,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         SupabaseService.Shared.PropertyChanged -= HandleAuthStateChanged;
         TranscriptItems.CollectionChanged -= HandleTranscriptItemsChanged;
         MicrophoneMuteMonitor.Shared.MuteChanged -= HandleMicrophoneMuteChanged;
+        PipelineLagState.Shared.Changed -= HandlePipelineLagChanged;
         LiveAssist.PropertyChanged -= HandleLiveAssistChanged;
         SubscriptionService.Shared.PropertyChanged -= HandleRefinementCreditsChanged;
     }
@@ -2823,6 +2857,11 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     {
         IsMicrophoneMuted = muted;
     }
+
+    // Raised on an audio worker thread, and only when the verdict flips.
+    private void HandlePipelineLagChanged(bool fallingBehind) =>
+        EventBus.DispatchUI(() => IsDeviceFallingBehind = fallingBehind);
+
 }
 
 /// <summary>A refine chip as drawn: its label plus the number Ctrl+Alt runs it with.</summary>

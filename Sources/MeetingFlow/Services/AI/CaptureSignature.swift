@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import MeetingFlowCore
 
 // MARK: - CaptureSignature
 
@@ -50,15 +51,15 @@ struct CaptureSignature: Equatable {
     /// ~140px of a capture, so two documents with quite different line lengths
     /// produced the *same* hash. That is the dangerous direction of error — it
     /// serves a stale reading for a screen that changed — and the tests pin it.
-    static let gridWidth = 17
-    static let gridHeight = 16
+    static let gridWidth = Int(MeetingFlowCore.captureGrid().width)
+    static let gridHeight = Int(MeetingFlowCore.captureGrid().height)
 
     /// Intermediate size the capture is reduced to before the grid.
     ///
     /// Going straight from a 2560px capture to 17 pixels aliases badly — whether
     /// a caret lands on a sampled row becomes luck. ImageIO downsamples to this
     /// first, which area-averages properly, and the grid is taken from that.
-    static let thumbnailMaxPixelSize = 128
+    static let thumbnailMaxPixelSize = Int(MeetingFlowCore.captureGrid().thumbnailMaxPixelSize)
 
     /// How many of the 256 bits may differ and still count as the same screen.
     ///
@@ -66,7 +67,7 @@ struct CaptureSignature: Equatable {
     /// `CaptureSignatureTests.testThereIsAWideGapBetweenRedrawNoiseAndRealChange`,
     /// which asserts both populations and the gap between them, so narrowing
     /// that gap fails a test rather than showing up as a stale answer mid-call.
-    static let matchThreshold = 4
+    static let matchThreshold = Int(MeetingFlowCore.captureSignatureMatchThreshold())
 
     // MARK: - Construction
 
@@ -90,29 +91,11 @@ struct CaptureSignature: Equatable {
     /// Fingerprint of an already-reduced grid. Row-major,
     /// ``gridWidth`` × ``gridHeight`` grey samples.
     init(grayGrid samples: [UInt8]) {
-        precondition(
-            samples.count == Self.gridWidth * Self.gridHeight,
-            "expected a \(Self.gridWidth)x\(Self.gridHeight) grid"
-        )
-
-        var words: [UInt64] = []
-        var current: UInt64 = 0
-        var filled = 0
-
-        for row in 0..<Self.gridHeight {
-            for column in 0..<(Self.gridWidth - 1) {
-                let left = samples[row * Self.gridWidth + column]
-                let right = samples[row * Self.gridWidth + column + 1]
-                current = (current << 1) | (left > right ? 1 : 0)
-                filled += 1
-                if filled == 64 {
-                    words.append(current)
-                    current = 0
-                    filled = 0
-                }
-            }
+        // The shared core owns the hash (`capture_signature.rs`), so both
+        // platforms recognise the same screen the same way.
+        guard let words = MeetingFlowCore.captureSignatureWords(grayGrid: Data(samples)) else {
+            preconditionFailure("expected a \(Self.gridWidth)x\(Self.gridHeight) grid")
         }
-        if filled > 0 { words.append(current << (64 - filled)) }
         self.words = words
     }
 
@@ -123,12 +106,12 @@ struct CaptureSignature: Equatable {
 
     /// Number of bits that differ between two fingerprints.
     func distance(to other: CaptureSignature) -> Int {
-        zip(words, other.words).reduce(0) { $0 + ($1.0 ^ $1.1).nonzeroBitCount }
+        Int(MeetingFlowCore.captureSignatureDistance(lhs: words, rhs: other.words))
     }
 
     /// Whether both captures show the same screen, allowing for redraw noise.
     func matches(_ other: CaptureSignature) -> Bool {
-        distance(to: other) <= Self.matchThreshold
+        MeetingFlowCore.captureSignaturesMatch(lhs: words, rhs: other.words)
     }
 
     // MARK: - Pixel reduction
@@ -197,11 +180,11 @@ struct CaptureReadingCache {
 
     /// Longest a reading may be reused. Comfortably covers a double-press or a
     /// re-capture, and nothing longer.
-    static let maxAge: TimeInterval = 90
+    static let maxAge: TimeInterval = MeetingFlowCore.captureReadingMaxAgeS()
 
     /// Most readings retained. Captures are rate-limited by the plan cooldown,
     /// so this is a memory backstop; it also bounds the lookup scan.
-    static let limit = 24
+    static let limit = Int(MeetingFlowCore.captureReadingLimit())
 
     private struct Entry {
         let signature: CaptureSignature
@@ -217,11 +200,12 @@ struct CaptureReadingCache {
     /// Searched newest-first: if a screen changed and changed back, the latest
     /// reading is the right one to reuse.
     func reading(for signature: CaptureSignature, now: Date = Date()) -> ScreenAnalysis? {
-        entries.last {
-            $0.signature.matches(signature)
-                && now.timeIntervalSince($0.readAt) <= Self.maxAge
-                && now >= $0.readAt
-        }?.analysis
+        let stamps = entries.map {
+            CaptureReadingStamp(words: $0.signature.words, readAtS: $0.readAt.timeIntervalSinceReferenceDate)
+        }
+        return MeetingFlowCore.captureReadingIndex(
+            stored: stamps, incoming: signature.words, nowS: now.timeIntervalSinceReferenceDate
+        ).map { entries[Int($0)].analysis }
     }
 
     mutating func store(_ analysis: ScreenAnalysis, for signature: CaptureSignature, now: Date = Date()) {

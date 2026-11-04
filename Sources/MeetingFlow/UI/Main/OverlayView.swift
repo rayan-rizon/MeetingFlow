@@ -504,6 +504,11 @@ struct OverlayView: View {
                 .help("Your microphone is muted at the system level — the answer panel is showing full detail.")
             }
 
+            // Sustained audio lag only (about 15 s); clears itself on recovery.
+            if sttService.isListening && sttService.isDeviceFallingBehind {
+                DeviceLagChip()
+            }
+
             Spacer()
 
             headerActions
@@ -511,6 +516,7 @@ struct OverlayView: View {
         // The transcript header is a title bar too: empty space in it drags
         // the whole overlay.
         .movesWindowOnDrag()
+        .animation(OverlayMotion.surface(), value: sttService.isDeviceFallingBehind)
     }
 
     private var headerActions: some View {

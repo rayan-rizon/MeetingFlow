@@ -270,7 +270,7 @@ public sealed class MacBehaviorParityTests
 
         Assert.False(flaggedBeforeConfirmation);
         Assert.True(last.IsTooFast);
-        Assert.True(last.WordsPerMinute > AppConfig.MetronomeMaxWPM);
+        Assert.True(last.WordsPerMinute > SpeechPaceTracker.MaxWordsPerMinute);
     }
 
     [Fact]

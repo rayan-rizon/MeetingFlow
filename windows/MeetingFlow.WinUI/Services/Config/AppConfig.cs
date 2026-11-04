@@ -185,6 +185,12 @@ public static class AppConfig
                         Math.Max(OpenAITranscriptionTimeoutFloorSeconds, scaled));
     }
     public const double SubscriptionReadinessWaitSeconds = 0.5;
+    /// <summary>
+    /// Capture-to-processing lag above which the audio pipeline is falling behind
+    /// real time (macOS <c>audioPipelineLagWarningSeconds</c>). One chunk of
+    /// scheduling jitter is normal; a backlog is not.
+    /// </summary>
+    public const double AudioPipelineLagWarningSeconds = 0.6;
     public const double CloudMinAudioDurationSeconds = 1.0;
     public const double CloudMinFinalAudioDurationSeconds = AudioChunkDuration;
     public const float CloudMinRmsThreshold = 0.005f;
@@ -329,18 +335,11 @@ public static class AppConfig
     public const double SystemAudioActiveWindowForSuppression = 0.8; // macOS parity
     public const double OneSidedContainmentThreshold = 0.55;         // macOS parity
 
-    // Metronome
-    public const double MetronomeMaxWPM = 160.0;
+    // Metronome. Pace thresholds (160 wpm, 4 s / 12-word minimum, 8 s window,
+    // 1 s confirmation, 2 s freshness) live in the shared core's speech_pace.rs.
     public const double MetronomeMinWPM = 80.0;
     public const float MetronomeMonotoneThreshold = 0.02f;
     public const double MetronomeAnalysisWindow = 4.0;
-    // Pace judging (macOS AppConfig.metronomePace*): wait for a meaningful sample,
-    // measure over a recent window, and require sustained fast speech.
-    public const double MetronomePaceMinimumSeconds = 4.0;
-    public const int MetronomePaceMinimumWords = 12;
-    public const double MetronomePaceWindow = 8.0;
-    public const double MetronomePaceConfirmationSeconds = 1.0;
-    public const double MetronomePaceFreshness = 2.0;
 
     // Plan-indexed feature cooldowns (free, starter, pro, premium/unlimited).
     // Keep these aligned with macOS AppConfig cooldown arrays.

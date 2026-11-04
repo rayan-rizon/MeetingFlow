@@ -61,7 +61,9 @@ public sealed class WinUiParityTests : IClassFixture<WindowsAppRuntimeFixture>
 
         Assert.Equal(string.Empty, stabilizer.Ingest("Tell me about the cache"));
         Assert.Equal(string.Empty, stabilizer.Ingest("Tell me about the cache"));
-        Assert.Equal("Tell me about the", stabilizer.Ingest("tell me about the cache"));
+        // Shared core rule (macOS parity): agreement ignores case, and the draft
+        // shows the newest hypothesis's spelling.
+        Assert.Equal("tell me about the", stabilizer.Ingest("tell me about the cache"));
 
         stabilizer.Reset();
         Assert.Equal(string.Empty, stabilizer.Ingest("What is a cache"));

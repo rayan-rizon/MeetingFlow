@@ -1,37 +1,74 @@
 using MeetingFlow.WinUI.Services;
+using uniffi.meeting_flow_core;
 using Xunit;
+using CoreSpeakerLabel = uniffi.meeting_flow_core.SpeakerLabel;
 
 namespace MeetingFlow.Tests;
 
 /// <summary>macOS parity: <c>TurnContinuationTests</c> (cloud fragments joining one turn).</summary>
 public sealed class TurnContinuationPolicyTests
 {
+    // Turns as the shared core reads them. The previous turn was added at 0;
+    // the incoming turn's onset is its time, and "now" is when it commits.
+    private static AdmissionTurn Turn(string text, double at = 0, double? pause = null, string? voice = null) => new(
+        @id: System.Guid.NewGuid().ToString(), @speaker: CoreSpeakerLabel.Interviewer, @text: text, @timeS: at,
+        @confidence: 1f, @source: AdmissionSource.SystemAudio, @speakerIdentityId: voice, @pauseBeforeS: pause,
+        @latestFragment: null, @latestFragmentS: null);
+
+    private static bool Continues(double? providerPause, double onsetAfterPreviousCommit, double commitGap,
+        string previous = "What's your name?", string incoming = "And where are you from?")
+        => TurnContinuationPolicy.Continue(
+            Turn(previous), Turn(incoming, onsetAfterPreviousCommit, providerPause), 0, commitGap) is not null;
+
     [Fact]
     public void FragmentResumedRightAfterTheCommitJoins() =>
-        Assert.True(TurnContinuationPolicy.Continues(null, onsetAfterPreviousCommit: 0.8, commitGap: 2, totalWords: 4));
+        Assert.True(Continues(null, onsetAfterPreviousCommit: 0.8, commitGap: 2));
 
     [Fact]
     public void LaterSpeechIsATurnOfItsOwn() =>
-        Assert.False(TurnContinuationPolicy.Continues(null, onsetAfterPreviousCommit: 2, commitGap: 3, totalWords: 4));
+        Assert.False(Continues(null, onsetAfterPreviousCommit: 2, commitGap: 3));
 
     [Fact]
     public void ProviderPauseDecidesOnALaggingLane()
     {
         // Ten seconds behind: the onset is clamped to the previous commit, but
         // the provider clock still sees the pause.
-        Assert.False(TurnContinuationPolicy.Continues(5.4, onsetAfterPreviousCommit: 0, commitGap: 12, totalWords: 9));
-        Assert.True(TurnContinuationPolicy.Continues(0.6, onsetAfterPreviousCommit: 0, commitGap: 12, totalWords: 9));
+        Assert.False(Continues(5.4, onsetAfterPreviousCommit: 0, commitGap: 12));
+        Assert.True(Continues(0.6, onsetAfterPreviousCommit: 0, commitGap: 12));
         // "Recently?" → "The Jamuna River?" measured 1.32s on Soniox.
-        Assert.True(TurnContinuationPolicy.Continues(1.32, onsetAfterPreviousCommit: 0, commitGap: 2, totalWords: 4));
+        Assert.True(Continues(1.32, onsetAfterPreviousCommit: 0, commitGap: 2, "Recently?", "The Jamuna River?"));
     }
 
     [Fact]
     public void WithoutProviderClockLateCommitsStayApart() =>
-        Assert.False(TurnContinuationPolicy.Continues(null, onsetAfterPreviousCommit: 0, commitGap: 12, totalWords: 3));
+        Assert.False(Continues(null, onsetAfterPreviousCommit: 0, commitGap: 12));
 
     [Fact]
-    public void WordLimitStopsAMonologueBecomingOneTurn() =>
-        Assert.False(TurnContinuationPolicy.Continues(0.2, 0, 1, TurnContinuationPolicy.MaxWords + 1));
+    public void WordLimitStopsAMonologueBecomingOneTurn()
+    {
+        string monologue = string.Join(" ", Enumerable.Repeat("word", TurnContinuationPolicy.MaxWords)) + ".";
+        Assert.Equal(120, TurnContinuationPolicy.MaxWords);
+        Assert.False(Continues(0.2, 0, 1, monologue, "And one more."));
+    }
+
+    [Fact]
+    public void JoinedTurnKeepsTheSeamWordOnceAndTheLowerConfidence()
+    {
+        var previous = Turn("Hi. Thanks.") with { @confidence = 0.9f };
+        var joined = TurnContinuationPolicy.Continue(previous, Turn("Thanks for joining.", 0.4, 0.4) with { @confidence = 0.7f }, 0, 1);
+        Assert.Equal("Hi. Thanks for joining.", joined!.text);
+        Assert.Equal(0.7f, joined.confidence);
+    }
+
+    [Fact]
+    public void OnlyAStreamedLaneOfTheSameSpeakerJoins()
+    {
+        var mic = Turn("And where are you from?", 0.4, 0.4) with { @source = AdmissionSource.Microphone };
+        Assert.Null(TurnContinuationPolicy.Continue(Turn("What's your name?") with { @source = AdmissionSource.Microphone }, mic, 0, 1));
+        var candidate = Turn("And where are you from?", 0.4, 0.4) with { @speaker = CoreSpeakerLabel.Candidate };
+        Assert.Null(TurnContinuationPolicy.Continue(Turn("What's your name?"), candidate, 0, 1));
+        Assert.Null(TurnContinuationPolicy.Continue(Turn("What's your name?"), Turn("And where?", 0.4, 0.4), null, 1));
+    }
 
     [Fact]
     public void SonioxRelayFrameCarriesItsSpeechTiming()
@@ -74,29 +111,33 @@ public sealed class TurnContinuationPolicyTests
     [Fact]
     public void NextSentenceJoinsAcrossAVoiceFlipButAReplyDoesNot()
     {
+        bool Joins(double? pause, string incoming) => TurnContinuationPolicy.Continue(
+            Turn("What's your name? What's your plan for tomorrow?", voice: "s:1"),
+            Turn(incoming, 0.3, pause, voice: "s:2"), 0, 1) is not null;
         // "I think you should quit this as soon as possible." after the questions, 0.48s later.
-        Assert.True(TurnContinuationPolicy.JoinsAcrossVoices(0.48, TurnContinuationPolicy.IsShortReply(10, false)));
-        Assert.True(TurnContinuationPolicy.JoinsAcrossVoices(0.66, TurnContinuationPolicy.IsShortReply(5, true)));
-        Assert.False(TurnContinuationPolicy.JoinsAcrossVoices(1.3, false));
-        Assert.False(TurnContinuationPolicy.JoinsAcrossVoices(null, false));
-        Assert.False(TurnContinuationPolicy.JoinsAcrossVoices(0.3, TurnContinuationPolicy.IsShortReply(3, false)));
+        Assert.True(Joins(0.48, "I think you should quit this as soon as possible."));
+        Assert.True(Joins(0.66, "And where are you from?"));
+        Assert.False(Joins(1.3, "I think you should quit this as soon as possible."));
+        Assert.False(Joins(null, "I think you should quit this as soon as possible."));
+        Assert.False(Joins(0.3, "Yes, sure."));
     }
-
-    private static string[] Words(string text) =>
-        text.ToLowerInvariant().Split(text.Where(c => !char.IsLetterOrDigit(c)).Distinct().ToArray(),
-            StringSplitOptions.RemoveEmptyEntries);
 
     [Fact]
     public void TheSameSpeechCapturedTwiceIsARepeat()
     {
-        var full = Words("What's your name? What's your plan for tomorrow? I think you should quit this as soon as possible.");
+        var full = "What's your name? What's your plan for tomorrow? I think you should quit this as soon as possible.";
         Assert.True(TurnContinuationPolicy.IsRepeatedCapture(full,
-            Words("What's your plan for tomorrow? I think you quit this as soon as possible.")));
+            "What's your plan for tomorrow? I think you quit this as soon as possible."));
         // Repeating an earlier line and going on adds words: it stands.
-        Assert.False(TurnContinuationPolicy.IsRepeatedCapture(Words("What's your plan for tomorrow?"), full));
+        Assert.False(TurnContinuationPolicy.IsRepeatedCapture("What's your plan for tomorrow?", full));
         Assert.False(TurnContinuationPolicy.IsRepeatedCapture(
-            Words("What's your plan for tomorrow?"), Words("What's your plan for next week?")));
-        Assert.False(TurnContinuationPolicy.IsRepeatedCapture(Words("Why?"), Words("Why?")));
+            "What's your plan for tomorrow?", "What's your plan for next week?"));
+        Assert.False(TurnContinuationPolicy.IsRepeatedCapture("Why?", "Why?"));
+        // Polarity and a new figure were C#-side guards before; the core owns them now.
+        Assert.False(TurnContinuationPolicy.IsRepeatedCapture(
+            "I think we should delay the launch this quarter", "I don't think we should delay the launch this quarter"));
+        Assert.False(TurnContinuationPolicy.IsRepeatedCapture(
+            "How would you scale it to more users quickly", "How would you scale it to 10 more users quickly"));
     }
 
     [Theory]
@@ -105,7 +146,7 @@ public sealed class TurnContinuationPolicyTests
     [InlineData("Why did you leave your last job?", "Why did you join your last job?")]
     [InlineData("Which database did you pick for the orders service?", "Which database did you pick for the billing service?")]
     public void AQuestionWithOneWordSwappedIsNotARepeat(string earlier, string incoming) =>
-        Assert.False(TurnContinuationPolicy.IsRepeatedCapture(Words(earlier), Words(incoming)));
+        Assert.False(TurnContinuationPolicy.IsRepeatedCapture(earlier, incoming));
 
     [Theory]
     [InlineData("What is your plan for the thread pool today?", "What is your plan for the threat pool today?")]
@@ -115,7 +156,7 @@ public sealed class TurnContinuationPolicyTests
     [InlineData("Okay, so what tools did you use for the backend?", "What tools did you use for the backend?")]
     [InlineData("What tools did you use for the backend?", "What tools did you use for the backend please?")]
     public void ARecognitionVariantOfTheSameWordsIsStillARepeat(string earlier, string incoming) =>
-        Assert.True(TurnContinuationPolicy.IsRepeatedCapture(Words(earlier), Words(incoming)));
+        Assert.True(TurnContinuationPolicy.IsRepeatedCapture(earlier, incoming));
 
     [Fact]
     public void AnswerWaitsOnlyWhileTheSpeakerIsStillTalking()
@@ -201,11 +242,14 @@ public sealed class TurnContinuationPolicyTests
     [Fact]
     public void UnfinishedTurnJoinsAcrossAThinkingPause()
     {
-        Assert.True(TurnContinuationPolicy.Continues(2.6, 0, 6, 10, previousUnfinished: true));
-        Assert.True(TurnContinuationPolicy.Continues(null, 2.2, 4.4, 10, previousUnfinished: true));
-        Assert.False(TurnContinuationPolicy.Continues(3.4, 0, 6, 10, previousUnfinished: true));
-        Assert.False(TurnContinuationPolicy.Continues(2.0, 0, 6, 10, previousUnfinished: false));
-        Assert.False(TurnContinuationPolicy.Continues(1.0, 0, 1, 130, previousUnfinished: true));
+        const string unfinished = "Tell me about your experience with";
+        const string rest = "distributed systems at scale.";
+        Assert.True(Continues(2.6, 0, 6, unfinished, rest));
+        Assert.True(Continues(null, 2.2, 4.4, unfinished, rest));
+        Assert.False(Continues(3.4, 0, 6, unfinished, rest));
+        Assert.False(Continues(2.0, 0, 6, "Tell me about your experience.", rest));
+        string longUnfinished = string.Join(" ", Enumerable.Repeat("word", 125)) + " with";
+        Assert.False(Continues(1.0, 0, 1, longUnfinished, rest));
     }
 
     [Fact]

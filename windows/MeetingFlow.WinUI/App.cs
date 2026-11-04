@@ -257,7 +257,7 @@ public sealed partial class App : Application
     }
 
     // ── Meeting Session ─────────────────────────────────────────
-    public Task RetryOfflineModelAsync() => EnsureSession().RetryOfflineModelAsync();
+    public Task RetryOfflineModelAsync(bool repairDownload = false) => EnsureSession().RetryOfflineModelAsync(repairDownload);
 
     private MeetingDetectionService? _meetingDetection;
 

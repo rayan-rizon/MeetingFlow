@@ -889,10 +889,21 @@
                     <StackPanel Spacing="4"><TextBlock Text="Audio &amp; Models" Style="{StaticResource PageTitle}"/><TextBlock Text="Audio sources, transcription and AI models." FontSize="13" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
 
                     <!-- Model Selection -->
-                    <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.ShowOfflineModelFailure, Mode=OneWay}">
+                    <StackPanel x:Name="OfflineModelRecoveryCard" Spacing="8" Visibility="{x:Bind ViewModel.OfflineModel.IsVisible, Mode=OneWay}">
                         <TextBlock Text="Offline transcription needs attention" FontWeight="SemiBold"/>
-                        <TextBlock Text="{x:Bind ViewModel.Whisper.FailureMessage, Mode=OneWay}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-                        <Button Content="Retry setup" Command="{x:Bind ViewModel.RetryOfflineModelCommand}"/>
+                        <TextBlock Text="{x:Bind ViewModel.OfflineModel.Message, Mode=OneWay}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="{x:Bind ViewModel.OfflineModel.RetryLabel, Mode=OneWay}"
+                                    Command="{x:Bind ViewModel.OfflineModel.RetryCommand}"
+                                    IsEnabled="{x:Bind ViewModel.OfflineModel.CanAct, Mode=OneWay}"/>
+                            <!-- Only when the model downloaded but would not open (macOS canRepairDownload). -->
+                            <Button x:Name="OfflineModelRepairButton"
+                                    Content="Download again"
+                                    Command="{x:Bind ViewModel.OfflineModel.RepairCommand}"
+                                    IsEnabled="{x:Bind ViewModel.OfflineModel.CanAct, Mode=OneWay}"
+                                    Visibility="{x:Bind ViewModel.OfflineModel.CanRepair, Mode=OneWay}"
+                                    ToolTipService.ToolTip="{x:Bind ViewModel.OfflineModel.RepairHint}"/>
+                        </StackPanel>
                         <TextBlock Text="Choose another option below. Cloud transcription requires internet and credits." TextWrapping="Wrap"/>
                     </StackPanel>
                     <controls:ModernSettingsSection Title="Audio Sources" IconGlyph="waveform-mic">

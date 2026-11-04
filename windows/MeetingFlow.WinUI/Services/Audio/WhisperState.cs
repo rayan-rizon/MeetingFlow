@@ -28,6 +28,9 @@ public sealed class WhisperState : INotifyPropertyChanged
     public OfflineModelPhase Phase { get => _phase; set => Set(ref _phase, value); }
     public string FailureMessage { get => _failureMessage; set { if (Set(ref _failureMessage, value)) Raise(nameof(HasFailure)); } }
     public bool HasFailure => !string.IsNullOrEmpty(FailureMessage);
+    private bool _canRepairDownload;
+    /// <summary>The model downloaded but would not open: re-downloading it may fix that (macOS parity).</summary>
+    public bool CanRepairDownload { get => _canRepairDownload; set => Set(ref _canRepairDownload, value); }
     private bool _isDownloading;
     private double _downloadProgress;
     private string _downloadMessage = string.Empty;

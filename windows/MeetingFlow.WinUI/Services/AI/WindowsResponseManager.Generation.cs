@@ -461,19 +461,14 @@ internal sealed partial class WindowsResponseManager
             return false;
         }
 
-        // Every model retries on the other provider (shared rule
-        // `compatibility_fallback_model`); only a model with no alternate cannot.
-        if (AlternateModelFor(selectedModelRaw) is null)
-        {
-            return false;
-        }
-
-        // Shared rule (Rust `should_fallback_after_http_error`, macOS parity):
-        // switch provider for a withdrawn model, a stalled stream or a provider
-        // failure. 429 and other 4xx are about the user's plan or request and
-        // would be refused identically on the other model.
-        var statusCode = (int)(ex.StatusCode ?? 0);
-        return statusCode is 0 or 404 or 502 or 503 or 504;
+        // Rust `should_fallback_after_http_error`, the rule macOS calls: switch
+        // provider for a withdrawn model, a stalled stream or a provider failure,
+        // and only when the model has a distinct alternate. 429 and other 4xx are
+        // about the user's plan or request and would be refused identically on
+        // the other model.
+        return MeetingFlowCoreMethods.ShouldFallbackAfterHttpError(
+            new AppException.RequestFailed(@statusCode: (int)(ex.StatusCode ?? 0), @body: ex.Message),
+            CoreMappings.ParseGeminiModel(selectedModelRaw));
     }
 
     private async Task<List<string>> GenerateAlternativesIfNeededAsync(

@@ -1346,6 +1346,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "tract-onnx",
+ "unicode-normalization",
  "unicode-segmentation",
  "uniffi",
  "uniffi-bindgen-cs",

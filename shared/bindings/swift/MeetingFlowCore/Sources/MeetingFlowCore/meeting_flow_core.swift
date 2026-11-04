@@ -557,6 +557,24 @@ fileprivate struct FfiConverterString: FfiConverter {
     }
 }
 
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterData: FfiConverterRustBuffer {
+    typealias SwiftType = Data
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Data {
+        let len: Int32 = try readInt(&buf)
+        return Data(try readBytes(&buf, count: Int(len)))
+    }
+
+    public static func write(_ value: Data, into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        writeBytes(&buf, value)
+    }
+}
+
 
 
 
@@ -3236,6 +3254,229 @@ public func FfiConverterTypeSpeechLevelMeter_lower(_ value: SpeechLevelMeter) ->
 
 
 
+/**
+ * One lane's speaking pace. Times are seconds on the caller's clock; audio
+ * spans are seconds of the turn's own audio.
+ */
+public protocol SpeechPaceMeterProtocol : AnyObject {
+
+    /**
+     * Hide the pace until it is measured again.
+     */
+    func clearFeedback()
+
+    /**
+     * The pace now; a stale one reads as none.
+     */
+    func current(nowS: Double)  -> SpeechPaceSnapshot
+
+    /**
+     * A growing draft of one turn: `text` is everything heard in its first
+     * `seconds` of audio.
+     */
+    func recordCumulative(text: String, seconds: Double, nowS: Double)  -> SpeechPaceSnapshot
+
+    /**
+     * A bounded draft: `text` was spoken over exactly `seconds`.
+     */
+    func recordWindow(text: String, seconds: Double, nowS: Double)  -> SpeechPaceSnapshot
+
+    /**
+     * Forget everything: a new turn or a new meeting.
+     */
+    func reset()
+
+    /**
+     * Resume within a provider turn without counting its earlier words again.
+     */
+    func resume(seconds: Double)
+
+}
+
+/**
+ * One lane's speaking pace. Times are seconds on the caller's clock; audio
+ * spans are seconds of the turn's own audio.
+ */
+open class SpeechPaceMeter:
+    SpeechPaceMeterProtocol {
+    fileprivate let pointer: UnsafeMutableRawPointer!
+
+    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoPointer {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
+        self.pointer = pointer
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noPointer: NoPointer) {
+        self.pointer = nil
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
+        return try! rustCall { uniffi_meeting_flow_core_fn_clone_speechpacemeter(self.pointer, $0) }
+    }
+public convenience init() {
+    let pointer =
+        try! rustCall() {
+    uniffi_meeting_flow_core_fn_constructor_speechpacemeter_new($0
+    )
+}
+    self.init(unsafeFromRawPointer: pointer)
+}
+
+    deinit {
+        guard let pointer = pointer else {
+            return
+        }
+
+        try! rustCall { uniffi_meeting_flow_core_fn_free_speechpacemeter(pointer, $0) }
+    }
+
+
+
+
+    /**
+     * Hide the pace until it is measured again.
+     */
+open func clearFeedback() {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_speechpacemeter_clear_feedback(self.uniffiClonePointer(),$0
+    )
+}
+}
+
+    /**
+     * The pace now; a stale one reads as none.
+     */
+open func current(nowS: Double) -> SpeechPaceSnapshot {
+    return try!  FfiConverterTypeSpeechPaceSnapshot.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_speechpacemeter_current(self.uniffiClonePointer(),
+        FfiConverterDouble.lower(nowS),$0
+    )
+})
+}
+
+    /**
+     * A growing draft of one turn: `text` is everything heard in its first
+     * `seconds` of audio.
+     */
+open func recordCumulative(text: String, seconds: Double, nowS: Double) -> SpeechPaceSnapshot {
+    return try!  FfiConverterTypeSpeechPaceSnapshot.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_speechpacemeter_record_cumulative(self.uniffiClonePointer(),
+        FfiConverterString.lower(text),
+        FfiConverterDouble.lower(seconds),
+        FfiConverterDouble.lower(nowS),$0
+    )
+})
+}
+
+    /**
+     * A bounded draft: `text` was spoken over exactly `seconds`.
+     */
+open func recordWindow(text: String, seconds: Double, nowS: Double) -> SpeechPaceSnapshot {
+    return try!  FfiConverterTypeSpeechPaceSnapshot.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_speechpacemeter_record_window(self.uniffiClonePointer(),
+        FfiConverterString.lower(text),
+        FfiConverterDouble.lower(seconds),
+        FfiConverterDouble.lower(nowS),$0
+    )
+})
+}
+
+    /**
+     * Forget everything: a new turn or a new meeting.
+     */
+open func reset() {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_speechpacemeter_reset(self.uniffiClonePointer(),$0
+    )
+}
+}
+
+    /**
+     * Resume within a provider turn without counting its earlier words again.
+     */
+open func resume(seconds: Double) {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_speechpacemeter_resume(self.uniffiClonePointer(),
+        FfiConverterDouble.lower(seconds),$0
+    )
+}
+}
+
+
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSpeechPaceMeter: FfiConverter {
+
+    typealias FfiType = UnsafeMutableRawPointer
+    typealias SwiftType = SpeechPaceMeter
+
+    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> SpeechPaceMeter {
+        return SpeechPaceMeter(unsafeFromRawPointer: pointer)
+    }
+
+    public static func lower(_ value: SpeechPaceMeter) -> UnsafeMutableRawPointer {
+        return value.uniffiClonePointer()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SpeechPaceMeter {
+        let v: UInt64 = try readInt(&buf)
+        // The Rust code won't compile if a pointer won't fit in a UInt64.
+        // We have to go via `UInt` because that's the thing that's the size of a pointer.
+        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
+        if (ptr == nil) {
+            throw UniffiInternalError.unexpectedNullPointer
+        }
+        return try lift(ptr!)
+    }
+
+    public static func write(_ value: SpeechPaceMeter, into buf: inout [UInt8]) {
+        // This fiddling is because `Int` is the thing that's the same size as a pointer.
+        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
+        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+    }
+}
+
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSpeechPaceMeter_lift(_ pointer: UnsafeMutableRawPointer) throws -> SpeechPaceMeter {
+    return try FfiConverterTypeSpeechPaceMeter.lift(pointer)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSpeechPaceMeter_lower(_ value: SpeechPaceMeter) -> UnsafeMutableRawPointer {
+    return FfiConverterTypeSpeechPaceMeter.lower(value)
+}
+
+
+
+
 public protocol StreamingGapLedgerProtocol : AnyObject {
 
     func clear()
@@ -3833,6 +4074,183 @@ public func FfiConverterTypeSystemPromptCache_lift(_ pointer: UnsafeMutableRawPo
 #endif
 public func FfiConverterTypeSystemPromptCache_lower(_ value: SystemPromptCache) -> UnsafeMutableRawPointer {
     return FfiConverterTypeSystemPromptCache.lower(value)
+}
+
+
+
+
+/**
+ * One lane's display draft.
+ */
+public protocol TranscriptDraftLedgerProtocol : AnyObject {
+
+    /**
+     * Accepts the newest full hypothesis and returns the append-only text
+     * that is safe to show.
+     */
+    func ingest(hypothesis: String)  -> String
+
+    /**
+     * Start over: a new turn.
+     */
+    func reset()
+
+    /**
+     * The draft shown so far.
+     */
+    func text()  -> String
+
+}
+
+/**
+ * One lane's display draft.
+ */
+open class TranscriptDraftLedger:
+    TranscriptDraftLedgerProtocol {
+    fileprivate let pointer: UnsafeMutableRawPointer!
+
+    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoPointer {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
+        self.pointer = pointer
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noPointer: NoPointer) {
+        self.pointer = nil
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
+        return try! rustCall { uniffi_meeting_flow_core_fn_clone_transcriptdraftledger(self.pointer, $0) }
+    }
+    /**
+     * `agreement_count` consecutive hypotheses (at least 2) must agree before
+     * a word shows; the last `guarded_trailing_words` of them never show early.
+     */
+public convenience init(agreementCount: UInt32, guardedTrailingWords: UInt32) {
+    let pointer =
+        try! rustCall() {
+    uniffi_meeting_flow_core_fn_constructor_transcriptdraftledger_new(
+        FfiConverterUInt32.lower(agreementCount),
+        FfiConverterUInt32.lower(guardedTrailingWords),$0
+    )
+}
+    self.init(unsafeFromRawPointer: pointer)
+}
+
+    deinit {
+        guard let pointer = pointer else {
+            return
+        }
+
+        try! rustCall { uniffi_meeting_flow_core_fn_free_transcriptdraftledger(pointer, $0) }
+    }
+
+
+
+
+    /**
+     * Accepts the newest full hypothesis and returns the append-only text
+     * that is safe to show.
+     */
+open func ingest(hypothesis: String) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_transcriptdraftledger_ingest(self.uniffiClonePointer(),
+        FfiConverterString.lower(hypothesis),$0
+    )
+})
+}
+
+    /**
+     * Start over: a new turn.
+     */
+open func reset() {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_transcriptdraftledger_reset(self.uniffiClonePointer(),$0
+    )
+}
+}
+
+    /**
+     * The draft shown so far.
+     */
+open func text() -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_transcriptdraftledger_text(self.uniffiClonePointer(),$0
+    )
+})
+}
+
+
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTranscriptDraftLedger: FfiConverter {
+
+    typealias FfiType = UnsafeMutableRawPointer
+    typealias SwiftType = TranscriptDraftLedger
+
+    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> TranscriptDraftLedger {
+        return TranscriptDraftLedger(unsafeFromRawPointer: pointer)
+    }
+
+    public static func lower(_ value: TranscriptDraftLedger) -> UnsafeMutableRawPointer {
+        return value.uniffiClonePointer()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TranscriptDraftLedger {
+        let v: UInt64 = try readInt(&buf)
+        // The Rust code won't compile if a pointer won't fit in a UInt64.
+        // We have to go via `UInt` because that's the thing that's the size of a pointer.
+        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
+        if (ptr == nil) {
+            throw UniffiInternalError.unexpectedNullPointer
+        }
+        return try lift(ptr!)
+    }
+
+    public static func write(_ value: TranscriptDraftLedger, into buf: inout [UInt8]) {
+        // This fiddling is because `Int` is the thing that's the same size as a pointer.
+        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
+        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+    }
+}
+
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTranscriptDraftLedger_lift(_ pointer: UnsafeMutableRawPointer) throws -> TranscriptDraftLedger {
+    return try FfiConverterTypeTranscriptDraftLedger.lift(pointer)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTranscriptDraftLedger_lower(_ value: TranscriptDraftLedger) -> UnsafeMutableRawPointer {
+    return FfiConverterTypeTranscriptDraftLedger.lower(value)
 }
 
 
@@ -5232,6 +5650,89 @@ public func FfiConverterTypeAudioChunk_lower(_ value: AudioChunk) -> RustBuffer 
 
 
 /**
+ * The latest human turn when a pause answer comes due.
+ */
+public struct AutoReplyLatestTurn {
+    /**
+     * The turn's id, when the platform tracks one.
+     */
+    public var id: String?
+    public var text: String
+    public var isOtherSpeaker: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The turn's id, when the platform tracks one.
+         */id: String?, text: String, isOtherSpeaker: Bool) {
+        self.id = id
+        self.text = text
+        self.isOtherSpeaker = isOtherSpeaker
+    }
+}
+
+
+
+extension AutoReplyLatestTurn: Equatable, Hashable {
+    public static func ==(lhs: AutoReplyLatestTurn, rhs: AutoReplyLatestTurn) -> Bool {
+        if lhs.id != rhs.id {
+            return false
+        }
+        if lhs.text != rhs.text {
+            return false
+        }
+        if lhs.isOtherSpeaker != rhs.isOtherSpeaker {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+        hasher.combine(text)
+        hasher.combine(isOtherSpeaker)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAutoReplyLatestTurn: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AutoReplyLatestTurn {
+        return
+            try AutoReplyLatestTurn(
+                id: FfiConverterOptionString.read(from: &buf),
+                text: FfiConverterString.read(from: &buf),
+                isOtherSpeaker: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AutoReplyLatestTurn, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.id, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterBool.write(value.isOtherSpeaker, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAutoReplyLatestTurn_lift(_ buf: RustBuffer) throws -> AutoReplyLatestTurn {
+    return try FfiConverterTypeAutoReplyLatestTurn.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAutoReplyLatestTurn_lower(_ value: AutoReplyLatestTurn) -> RustBuffer {
+    return FfiConverterTypeAutoReplyLatestTurn.lower(value)
+}
+
+
+/**
  * A cached response entry (pure-logic mirror of Swift `CacheEntry`, with time
  * represented as epoch seconds for determinism).
  */
@@ -5436,6 +5937,153 @@ public func FfiConverterTypeCacheHeaderEntry_lift(_ buf: RustBuffer) throws -> C
 #endif
 public func FfiConverterTypeCacheHeaderEntry_lower(_ value: CacheHeaderEntry) -> RustBuffer {
     return FfiConverterTypeCacheHeaderEntry.lower(value)
+}
+
+
+/**
+ * The sizes a platform needs to draw the grey grid.
+ */
+public struct CaptureGrid {
+    public var width: UInt32
+    public var height: UInt32
+    public var thumbnailMaxPixelSize: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(width: UInt32, height: UInt32, thumbnailMaxPixelSize: UInt32) {
+        self.width = width
+        self.height = height
+        self.thumbnailMaxPixelSize = thumbnailMaxPixelSize
+    }
+}
+
+
+
+extension CaptureGrid: Equatable, Hashable {
+    public static func ==(lhs: CaptureGrid, rhs: CaptureGrid) -> Bool {
+        if lhs.width != rhs.width {
+            return false
+        }
+        if lhs.height != rhs.height {
+            return false
+        }
+        if lhs.thumbnailMaxPixelSize != rhs.thumbnailMaxPixelSize {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(width)
+        hasher.combine(height)
+        hasher.combine(thumbnailMaxPixelSize)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCaptureGrid: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CaptureGrid {
+        return
+            try CaptureGrid(
+                width: FfiConverterUInt32.read(from: &buf),
+                height: FfiConverterUInt32.read(from: &buf),
+                thumbnailMaxPixelSize: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CaptureGrid, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.width, into: &buf)
+        FfiConverterUInt32.write(value.height, into: &buf)
+        FfiConverterUInt32.write(value.thumbnailMaxPixelSize, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCaptureGrid_lift(_ buf: RustBuffer) throws -> CaptureGrid {
+    return try FfiConverterTypeCaptureGrid.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCaptureGrid_lower(_ value: CaptureGrid) -> RustBuffer {
+    return FfiConverterTypeCaptureGrid.lower(value)
+}
+
+
+/**
+ * A stored reading's fingerprint and when it was read (seconds on the
+ * caller's clock).
+ */
+public struct CaptureReadingStamp {
+    public var words: [UInt64]
+    public var readAtS: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(words: [UInt64], readAtS: Double) {
+        self.words = words
+        self.readAtS = readAtS
+    }
+}
+
+
+
+extension CaptureReadingStamp: Equatable, Hashable {
+    public static func ==(lhs: CaptureReadingStamp, rhs: CaptureReadingStamp) -> Bool {
+        if lhs.words != rhs.words {
+            return false
+        }
+        if lhs.readAtS != rhs.readAtS {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(words)
+        hasher.combine(readAtS)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCaptureReadingStamp: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CaptureReadingStamp {
+        return
+            try CaptureReadingStamp(
+                words: FfiConverterSequenceUInt64.read(from: &buf),
+                readAtS: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CaptureReadingStamp, into buf: inout [UInt8]) {
+        FfiConverterSequenceUInt64.write(value.words, into: &buf)
+        FfiConverterDouble.write(value.readAtS, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCaptureReadingStamp_lift(_ buf: RustBuffer) throws -> CaptureReadingStamp {
+    return try FfiConverterTypeCaptureReadingStamp.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCaptureReadingStamp_lower(_ value: CaptureReadingStamp) -> RustBuffer {
+    return FfiConverterTypeCaptureReadingStamp.lower(value)
 }
 
 
@@ -8821,6 +9469,141 @@ public func FfiConverterTypeObservedWindow_lower(_ value: ObservedWindow) -> Rus
 
 
 /**
+ * A parsed, validated recap.
+ */
+public struct ParsedMeetingRecap {
+    public var title: String?
+    public var summary: [RecapEntry]
+    public var decisions: [RecapEntry]
+    public var actions: [RecapEntry]
+    public var openQuestions: [RecapEntry]
+    /**
+     * The model read excerpts, not the whole call.
+     */
+    public var isPartial: Bool
+    /**
+     * Generated items that failed a check or a section cap.
+     */
+    public var omittedItemCount: UInt32
+    /**
+     * Fingerprint of the turns the recap was made from.
+     */
+    public var sourceFingerprint: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(title: String?, summary: [RecapEntry], decisions: [RecapEntry], actions: [RecapEntry], openQuestions: [RecapEntry],
+        /**
+         * The model read excerpts, not the whole call.
+         */isPartial: Bool,
+        /**
+         * Generated items that failed a check or a section cap.
+         */omittedItemCount: UInt32,
+        /**
+         * Fingerprint of the turns the recap was made from.
+         */sourceFingerprint: String) {
+        self.title = title
+        self.summary = summary
+        self.decisions = decisions
+        self.actions = actions
+        self.openQuestions = openQuestions
+        self.isPartial = isPartial
+        self.omittedItemCount = omittedItemCount
+        self.sourceFingerprint = sourceFingerprint
+    }
+}
+
+
+
+extension ParsedMeetingRecap: Equatable, Hashable {
+    public static func ==(lhs: ParsedMeetingRecap, rhs: ParsedMeetingRecap) -> Bool {
+        if lhs.title != rhs.title {
+            return false
+        }
+        if lhs.summary != rhs.summary {
+            return false
+        }
+        if lhs.decisions != rhs.decisions {
+            return false
+        }
+        if lhs.actions != rhs.actions {
+            return false
+        }
+        if lhs.openQuestions != rhs.openQuestions {
+            return false
+        }
+        if lhs.isPartial != rhs.isPartial {
+            return false
+        }
+        if lhs.omittedItemCount != rhs.omittedItemCount {
+            return false
+        }
+        if lhs.sourceFingerprint != rhs.sourceFingerprint {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(title)
+        hasher.combine(summary)
+        hasher.combine(decisions)
+        hasher.combine(actions)
+        hasher.combine(openQuestions)
+        hasher.combine(isPartial)
+        hasher.combine(omittedItemCount)
+        hasher.combine(sourceFingerprint)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeParsedMeetingRecap: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ParsedMeetingRecap {
+        return
+            try ParsedMeetingRecap(
+                title: FfiConverterOptionString.read(from: &buf),
+                summary: FfiConverterSequenceTypeRecapEntry.read(from: &buf),
+                decisions: FfiConverterSequenceTypeRecapEntry.read(from: &buf),
+                actions: FfiConverterSequenceTypeRecapEntry.read(from: &buf),
+                openQuestions: FfiConverterSequenceTypeRecapEntry.read(from: &buf),
+                isPartial: FfiConverterBool.read(from: &buf),
+                omittedItemCount: FfiConverterUInt32.read(from: &buf),
+                sourceFingerprint: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ParsedMeetingRecap, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.title, into: &buf)
+        FfiConverterSequenceTypeRecapEntry.write(value.summary, into: &buf)
+        FfiConverterSequenceTypeRecapEntry.write(value.decisions, into: &buf)
+        FfiConverterSequenceTypeRecapEntry.write(value.actions, into: &buf)
+        FfiConverterSequenceTypeRecapEntry.write(value.openQuestions, into: &buf)
+        FfiConverterBool.write(value.isPartial, into: &buf)
+        FfiConverterUInt32.write(value.omittedItemCount, into: &buf)
+        FfiConverterString.write(value.sourceFingerprint, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeParsedMeetingRecap_lift(_ buf: RustBuffer) throws -> ParsedMeetingRecap {
+    return try FfiConverterTypeParsedMeetingRecap.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeParsedMeetingRecap_lower(_ value: ParsedMeetingRecap) -> RustBuffer {
+    return FfiConverterTypeParsedMeetingRecap.lower(value)
+}
+
+
+/**
  * Extracted profile fields. `None` when the field was absent or blank.
  */
 public struct ParsedProfileData {
@@ -9077,6 +9860,250 @@ public func FfiConverterTypeQuestionChecklistItem_lift(_ buf: RustBuffer) throws
 #endif
 public func FfiConverterTypeQuestionChecklistItem_lower(_ value: QuestionChecklistItem) -> RustBuffer {
     return FfiConverterTypeQuestionChecklistItem.lower(value)
+}
+
+
+/**
+ * A generated item that passed every check.
+ */
+public struct RecapEntry {
+    public var text: String
+    /**
+     * Index of the quoted turn in the turns passed in.
+     */
+    public var source: UInt32
+    public var quote: String
+    public var owner: String?
+    public var due: String?
+    /**
+     * Seconds from the meeting start to the quoted turn.
+     */
+    public var seconds: Double
+    /**
+     * The quoted turn's id.
+     */
+    public var sourceId: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(text: String,
+        /**
+         * Index of the quoted turn in the turns passed in.
+         */source: UInt32, quote: String, owner: String?, due: String?,
+        /**
+         * Seconds from the meeting start to the quoted turn.
+         */seconds: Double,
+        /**
+         * The quoted turn's id.
+         */sourceId: String?) {
+        self.text = text
+        self.source = source
+        self.quote = quote
+        self.owner = owner
+        self.due = due
+        self.seconds = seconds
+        self.sourceId = sourceId
+    }
+}
+
+
+
+extension RecapEntry: Equatable, Hashable {
+    public static func ==(lhs: RecapEntry, rhs: RecapEntry) -> Bool {
+        if lhs.text != rhs.text {
+            return false
+        }
+        if lhs.source != rhs.source {
+            return false
+        }
+        if lhs.quote != rhs.quote {
+            return false
+        }
+        if lhs.owner != rhs.owner {
+            return false
+        }
+        if lhs.due != rhs.due {
+            return false
+        }
+        if lhs.seconds != rhs.seconds {
+            return false
+        }
+        if lhs.sourceId != rhs.sourceId {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(text)
+        hasher.combine(source)
+        hasher.combine(quote)
+        hasher.combine(owner)
+        hasher.combine(due)
+        hasher.combine(seconds)
+        hasher.combine(sourceId)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRecapEntry: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RecapEntry {
+        return
+            try RecapEntry(
+                text: FfiConverterString.read(from: &buf),
+                source: FfiConverterUInt32.read(from: &buf),
+                quote: FfiConverterString.read(from: &buf),
+                owner: FfiConverterOptionString.read(from: &buf),
+                due: FfiConverterOptionString.read(from: &buf),
+                seconds: FfiConverterDouble.read(from: &buf),
+                sourceId: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RecapEntry, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterUInt32.write(value.source, into: &buf)
+        FfiConverterString.write(value.quote, into: &buf)
+        FfiConverterOptionString.write(value.owner, into: &buf)
+        FfiConverterOptionString.write(value.due, into: &buf)
+        FfiConverterDouble.write(value.seconds, into: &buf)
+        FfiConverterOptionString.write(value.sourceId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecapEntry_lift(_ buf: RustBuffer) throws -> RecapEntry {
+    return try FfiConverterTypeRecapEntry.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecapEntry_lower(_ value: RecapEntry) -> RustBuffer {
+    return FfiConverterTypeRecapEntry.lower(value)
+}
+
+
+/**
+ * One transcript turn as the recap reads it.
+ */
+public struct RecapTurn {
+    /**
+     * The turn's stable id, when it has one. Returned as the item's source id.
+     */
+    public var id: String?
+    public var text: String
+    /**
+     * "interviewer", "candidate" or "ai".
+     */
+    public var speaker: String
+    /**
+     * The name the transcript shows for the speaker.
+     */
+    public var displaySpeaker: String
+    /**
+     * When the turn began, in seconds on the caller's clock.
+     */
+    public var timeS: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The turn's stable id, when it has one. Returned as the item's source id.
+         */id: String?, text: String,
+        /**
+         * "interviewer", "candidate" or "ai".
+         */speaker: String,
+        /**
+         * The name the transcript shows for the speaker.
+         */displaySpeaker: String,
+        /**
+         * When the turn began, in seconds on the caller's clock.
+         */timeS: Double) {
+        self.id = id
+        self.text = text
+        self.speaker = speaker
+        self.displaySpeaker = displaySpeaker
+        self.timeS = timeS
+    }
+}
+
+
+
+extension RecapTurn: Equatable, Hashable {
+    public static func ==(lhs: RecapTurn, rhs: RecapTurn) -> Bool {
+        if lhs.id != rhs.id {
+            return false
+        }
+        if lhs.text != rhs.text {
+            return false
+        }
+        if lhs.speaker != rhs.speaker {
+            return false
+        }
+        if lhs.displaySpeaker != rhs.displaySpeaker {
+            return false
+        }
+        if lhs.timeS != rhs.timeS {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+        hasher.combine(text)
+        hasher.combine(speaker)
+        hasher.combine(displaySpeaker)
+        hasher.combine(timeS)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRecapTurn: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RecapTurn {
+        return
+            try RecapTurn(
+                id: FfiConverterOptionString.read(from: &buf),
+                text: FfiConverterString.read(from: &buf),
+                speaker: FfiConverterString.read(from: &buf),
+                displaySpeaker: FfiConverterString.read(from: &buf),
+                timeS: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RecapTurn, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.id, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterString.write(value.speaker, into: &buf)
+        FfiConverterString.write(value.displaySpeaker, into: &buf)
+        FfiConverterDouble.write(value.timeS, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecapTurn_lift(_ buf: RustBuffer) throws -> RecapTurn {
+    return try FfiConverterTypeRecapTurn.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecapTurn_lower(_ value: RecapTurn) -> RustBuffer {
+    return FfiConverterTypeRecapTurn.lower(value)
 }
 
 
@@ -9970,6 +10997,75 @@ public func FfiConverterTypeSilenceSuggestion_lift(_ buf: RustBuffer) throws -> 
 #endif
 public func FfiConverterTypeSilenceSuggestion_lower(_ value: SilenceSuggestion) -> RustBuffer {
     return FfiConverterTypeSilenceSuggestion.lower(value)
+}
+
+
+/**
+ * The pace as last measured.
+ */
+public struct SpeechPaceSnapshot {
+    public var wordsPerMinute: Double
+    public var isTooFast: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(wordsPerMinute: Double, isTooFast: Bool) {
+        self.wordsPerMinute = wordsPerMinute
+        self.isTooFast = isTooFast
+    }
+}
+
+
+
+extension SpeechPaceSnapshot: Equatable, Hashable {
+    public static func ==(lhs: SpeechPaceSnapshot, rhs: SpeechPaceSnapshot) -> Bool {
+        if lhs.wordsPerMinute != rhs.wordsPerMinute {
+            return false
+        }
+        if lhs.isTooFast != rhs.isTooFast {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(wordsPerMinute)
+        hasher.combine(isTooFast)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSpeechPaceSnapshot: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SpeechPaceSnapshot {
+        return
+            try SpeechPaceSnapshot(
+                wordsPerMinute: FfiConverterDouble.read(from: &buf),
+                isTooFast: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SpeechPaceSnapshot, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.wordsPerMinute, into: &buf)
+        FfiConverterBool.write(value.isTooFast, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSpeechPaceSnapshot_lift(_ buf: RustBuffer) throws -> SpeechPaceSnapshot {
+    return try FfiConverterTypeSpeechPaceSnapshot.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSpeechPaceSnapshot_lower(_ value: SpeechPaceSnapshot) -> RustBuffer {
+    return FfiConverterTypeSpeechPaceSnapshot.lower(value)
 }
 
 
@@ -11261,6 +12357,90 @@ extension AppError: Foundation.LocalizedError {
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * The "Answers" setting. Named `AutoReplyMode` so it does not collide with the
+ * platforms' own `ReplyMode` types, which keep their titles and storage.
+ */
+
+public enum AutoReplyMode {
+
+    /**
+     * Answer what the other person asks; skip greetings and small talk.
+     */
+    case questions
+    /**
+     * Answer every time the other person finishes speaking.
+     */
+    case everything
+    /**
+     * Never answer on its own; the user asks.
+     */
+    case onRequest
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAutoReplyMode: FfiConverterRustBuffer {
+    typealias SwiftType = AutoReplyMode
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AutoReplyMode {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        case 1: return .questions
+
+        case 2: return .everything
+
+        case 3: return .onRequest
+
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AutoReplyMode, into buf: inout [UInt8]) {
+        switch value {
+
+
+        case .questions:
+            writeInt(&buf, Int32(1))
+
+
+        case .everything:
+            writeInt(&buf, Int32(2))
+
+
+        case .onRequest:
+            writeInt(&buf, Int32(3))
+
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAutoReplyMode_lift(_ buf: RustBuffer) throws -> AutoReplyMode {
+    return try FfiConverterTypeAutoReplyMode.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAutoReplyMode_lower(_ value: AutoReplyMode) -> RustBuffer {
+    return FfiConverterTypeAutoReplyMode.lower(value)
+}
+
+
+
+extension AutoReplyMode: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum CallMuteState {
 
@@ -12545,6 +13725,64 @@ public func FfiConverterTypeMeetingPromptDecision_lower(_ value: MeetingPromptDe
 extension MeetingPromptDecision: Equatable, Hashable {}
 
 
+
+
+/**
+ * Why a reply is not a recap.
+ */
+public enum MeetingRecapError {
+
+
+
+    case Malformed(reason: String
+    )
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMeetingRecapError: FfiConverterRustBuffer {
+    typealias SwiftType = MeetingRecapError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MeetingRecapError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+
+
+
+        case 1: return .Malformed(
+            reason: try FfiConverterString.read(from: &buf)
+            )
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: MeetingRecapError, into buf: inout [UInt8]) {
+        switch value {
+
+
+
+
+
+        case let .Malformed(reason):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(reason, into: &buf)
+
+        }
+    }
+}
+
+
+extension MeetingRecapError: Equatable, Hashable {}
+
+extension MeetingRecapError: Foundation.LocalizedError {
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+}
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
@@ -14680,6 +15918,30 @@ extension WritingFormality: Equatable, Hashable {}
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionUInt32: FfiConverterRustBuffer {
+    typealias SwiftType = UInt32?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt32.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt32.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionInt64: FfiConverterRustBuffer {
     typealias SwiftType = Int64?
 
@@ -14792,6 +16054,30 @@ fileprivate struct FfiConverterOptionTypeAnswerDiagram: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeAnswerDiagram.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeAutoReplyLatestTurn: FfiConverterRustBuffer {
+    typealias SwiftType = AutoReplyLatestTurn?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeAutoReplyLatestTurn.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeAutoReplyLatestTurn.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -15112,6 +16398,30 @@ fileprivate struct FfiConverterOptionTypeVadEvent: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionSequenceUInt64: FfiConverterRustBuffer {
+    typealias SwiftType = [UInt64]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceUInt64.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceUInt64.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceUInt32: FfiConverterRustBuffer {
     typealias SwiftType = [UInt32]
 
@@ -15137,6 +16447,31 @@ fileprivate struct FfiConverterSequenceUInt32: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceUInt64: FfiConverterRustBuffer {
+    typealias SwiftType = [UInt64]
+
+    public static func write(_ value: [UInt64], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterUInt64.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [UInt64] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [UInt64]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterUInt64.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceFloat: FfiConverterRustBuffer {
     typealias SwiftType = [Float]
 
@@ -15154,6 +16489,31 @@ fileprivate struct FfiConverterSequenceFloat: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterFloat.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceDouble: FfiConverterRustBuffer {
+    typealias SwiftType = [Double]
+
+    public static func write(_ value: [Double], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterDouble.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Double] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Double]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterDouble.read(from: &buf))
         }
         return seq
     }
@@ -15254,6 +16614,31 @@ fileprivate struct FfiConverterSequenceTypeCacheHeaderEntry: FfiConverterRustBuf
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCacheHeaderEntry.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCaptureReadingStamp: FfiConverterRustBuffer {
+    typealias SwiftType = [CaptureReadingStamp]
+
+    public static func write(_ value: [CaptureReadingStamp], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCaptureReadingStamp.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CaptureReadingStamp] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CaptureReadingStamp]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCaptureReadingStamp.read(from: &buf))
         }
         return seq
     }
@@ -15587,6 +16972,56 @@ fileprivate struct FfiConverterSequenceTypeQuestionChecklistItem: FfiConverterRu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeRecapEntry: FfiConverterRustBuffer {
+    typealias SwiftType = [RecapEntry]
+
+    public static func write(_ value: [RecapEntry], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeRecapEntry.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [RecapEntry] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [RecapEntry]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeRecapEntry.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeRecapTurn: FfiConverterRustBuffer {
+    typealias SwiftType = [RecapTurn]
+
+    public static func write(_ value: [RecapTurn], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeRecapTurn.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [RecapTurn] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [RecapTurn]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeRecapTurn.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeReferenceChunk: FfiConverterRustBuffer {
     typealias SwiftType = [ReferenceChunk]
 
@@ -15826,6 +17261,124 @@ public func applyAnswerLanguage(prompt: String, settings: AnswerLanguageSettings
     uniffi_meeting_flow_core_fn_func_apply_answer_language(
         FfiConverterString.lower(prompt),
         FfiConverterTypeAnswerLanguageSettings.lower(settings),$0
+    )
+})
+}
+/**
+ * Speculative answers from live partials cost credits; with nothing answered
+ * automatically there is nothing to speed up.
+ */
+public func autoReplyAllowsSpeculation(mode: AutoReplyMode) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_auto_reply_allows_speculation(
+        FfiConverterTypeAutoReplyMode.lower(mode),$0
+    )
+})
+}
+/**
+ * Whether finished speech may start an answer without the user asking.
+ */
+public func autoReplyAnswersAutomatically(mode: AutoReplyMode) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_auto_reply_answers_automatically(
+        FfiConverterTypeAutoReplyMode.lower(mode),$0
+    )
+})
+}
+/**
+ * "Everything they say" answers the other person's finished turn without
+ * asking the question router first. Microphone-only audio is never proof the
+ * other person spoke.
+ */
+public func autoReplyBypassesRouting(mode: AutoReplyMode, isOtherSpeaker: Bool, isMicrophoneOnly: Bool, words: UInt32) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_auto_reply_bypasses_routing(
+        FfiConverterTypeAutoReplyMode.lower(mode),
+        FfiConverterBool.lower(isOtherSpeaker),
+        FfiConverterBool.lower(isMicrophoneOnly),
+        FfiConverterUInt32.lower(words),$0
+    )
+})
+}
+/**
+ * The mode stored under the platforms' shared key ("questions",
+ * "everything", "onRequest"). Anything else is the default, Questions.
+ */
+public func autoReplyModeFromKey(value: String?) -> AutoReplyMode {
+    return try!  FfiConverterTypeAutoReplyMode.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_auto_reply_mode_from_key(
+        FfiConverterOptionString.lower(value),$0
+    )
+})
+}
+/**
+ * The value stored for `mode`; the same on both platforms.
+ */
+public func autoReplyModeKey(mode: AutoReplyMode) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_auto_reply_mode_key(
+        FfiConverterTypeAutoReplyMode.lower(mode),$0
+    )
+})
+}
+/**
+ * At the end of the pause: answer only if the skipped speech is still the
+ * latest thing anyone said, nobody is speaking, and no answer is under way. A
+ * follow-on sentence merged into the same turn keeps that turn's id and
+ * contains the skipped words, so it still counts (and is answered whole).
+ */
+public func autoReplyPauseAnswerStillValid(skippedId: String?, skippedText: String, latest: AutoReplyLatestTurn?, someoneSpeaking: Bool, isGenerating: Bool) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_auto_reply_pause_answer_still_valid(
+        FfiConverterOptionString.lower(skippedId),
+        FfiConverterString.lower(skippedText),
+        FfiConverterOptionTypeAutoReplyLatestTurn.lower(latest),
+        FfiConverterBool.lower(someoneSpeaking),
+        FfiConverterBool.lower(isGenerating),$0
+    )
+})
+}
+/**
+ * The pause lengths Settings offers, in seconds.
+ */
+public func autoReplyPauseChoices() -> [Double] {
+    return try!  FfiConverterSequenceDouble.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_auto_reply_pause_choices($0
+    )
+})
+}
+/**
+ * What the overlay says about a turn that got no answer.
+ */
+public func autoReplySkippedNotice(isWaitingForMore: Bool, pauseSeconds: Double?) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_auto_reply_skipped_notice(
+        FfiConverterBool.lower(isWaitingForMore),
+        FfiConverterOptionDouble.lower(pauseSeconds),$0
+    )
+})
+}
+/**
+ * A stored pause length, or the default when it is not one Settings offers.
+ */
+public func autoReplyValidPauseSeconds(seconds: Double) -> Double {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_auto_reply_valid_pause_seconds(
+        FfiConverterDouble.lower(seconds),$0
+    )
+})
+}
+/**
+ * A turn the router skipped can still be answered once the other person goes
+ * quiet ("Answer after a pause").
+ */
+public func autoReplyWaitsForPause(mode: AutoReplyMode, enabled: Bool, isOtherSpeaker: Bool, words: UInt32) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_auto_reply_waits_for_pause(
+        FfiConverterTypeAutoReplyMode.lower(mode),
+        FfiConverterBool.lower(enabled),
+        FfiConverterBool.lower(isOtherSpeaker),
+        FfiConverterUInt32.lower(words),$0
     )
 })
 }
@@ -16091,6 +17644,91 @@ public func captureFollowUpProducesCode(action: CaptureFollowUp) -> Bool {
     return try!  FfiConverterBool.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_capture_follow_up_produces_code(
         FfiConverterTypeCaptureFollowUp.lower(action),$0
+    )
+})
+}
+/**
+ * The grid the hash is computed over.
+ */
+public func captureGrid() -> CaptureGrid {
+    return try!  FfiConverterTypeCaptureGrid.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_capture_grid($0
+    )
+})
+}
+/**
+ * Which stored reading to reuse for a new capture: the newest one that shows
+ * the same screen and was read no more than `READING_MAX_AGE_S` ago (and not
+ * in the future), or None. Newest first, so a screen that changed and changed
+ * back reuses its latest reading.
+ */
+public func captureReadingIndex(stored: [CaptureReadingStamp], incoming: [UInt64], nowS: Double) -> UInt32? {
+    return try!  FfiConverterOptionUInt32.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_capture_reading_index(
+        FfiConverterSequenceTypeCaptureReadingStamp.lower(stored),
+        FfiConverterSequenceUInt64.lower(incoming),
+        FfiConverterDouble.lower(nowS),$0
+    )
+})
+}
+/**
+ * Most readings a platform cache keeps.
+ */
+public func captureReadingLimit() -> UInt32 {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_capture_reading_limit($0
+    )
+})
+}
+/**
+ * Longest a reading may be reused, in seconds.
+ */
+public func captureReadingMaxAgeS() -> Double {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_capture_reading_max_age_s($0
+    )
+})
+}
+/**
+ * Number of bits that differ between two fingerprints.
+ */
+public func captureSignatureDistance(lhs: [UInt64], rhs: [UInt64]) -> UInt32 {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_capture_signature_distance(
+        FfiConverterSequenceUInt64.lower(lhs),
+        FfiConverterSequenceUInt64.lower(rhs),$0
+    )
+})
+}
+/**
+ * How many of the 256 bits may differ and still count as the same screen.
+ */
+public func captureSignatureMatchThreshold() -> UInt32 {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_capture_signature_match_threshold($0
+    )
+})
+}
+/**
+ * Difference-hash bits of a row-major grey grid, packed most significant bit
+ * first into 64-bit words, or None when the grid is not
+ * `GRID_WIDTH` × `GRID_HEIGHT` samples.
+ */
+public func captureSignatureWords(grayGrid: Data) -> [UInt64]? {
+    return try!  FfiConverterOptionSequenceUInt64.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_capture_signature_words(
+        FfiConverterData.lower(grayGrid),$0
+    )
+})
+}
+/**
+ * Whether both captures show the same screen, allowing for redraw noise.
+ */
+public func captureSignaturesMatch(lhs: [UInt64], rhs: [UInt64]) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_capture_signatures_match(
+        FfiConverterSequenceUInt64.lower(lhs),
+        FfiConverterSequenceUInt64.lower(rhs),$0
     )
 })
 }
@@ -16881,6 +18519,28 @@ public func meetingNotesMarkdown(export: MeetingNotesExport) -> String {
 })
 }
 /**
+ * Fingerprint of the human turns a recap covers: their ids, words, speakers
+ * and shown names. A recap made from other turns needs regenerating.
+ */
+public func meetingRecapFingerprint(turns: [RecapTurn]) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_meeting_recap_fingerprint(
+        FfiConverterSequenceTypeRecapTurn.lower(turns),$0
+    )
+})
+}
+/**
+ * The recap prompt, in the answer language `language` (a language code).
+ */
+public func meetingRecapPrompt(turns: [RecapTurn], language: String) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_meeting_recap_prompt(
+        FfiConverterSequenceTypeRecapTurn.lower(turns),
+        FfiConverterString.lower(language),$0
+    )
+})
+}
+/**
  * Derive a tier from a latency value in milliseconds.
  * Port of `NetworkQualityTier.from(latencyMs:)`.
  *
@@ -16980,6 +18640,22 @@ public func parseGeneratedSilenceSuggestions(response: String) -> [SilenceSugges
     return try!  FfiConverterSequenceTypeSilenceSuggestion.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_parse_generated_silence_suggestions(
         FfiConverterString.lower(response),$0
+    )
+})
+}
+/**
+ * Parses the model's recap and keeps only grounded items. The four sections
+ * must be present as arrays; a reply that is not that JSON is an error, never
+ * an empty recap. Within a section, an item that is malformed or fails a check
+ * is dropped and counted in `omitted_item_count`. Fields the model has no
+ * authority over (reviews, a follow-up draft, a fingerprint) are ignored.
+ */
+public func parseMeetingRecap(text: String, turns: [RecapTurn], startedAtS: Double)throws  -> ParsedMeetingRecap {
+    return try  FfiConverterTypeParsedMeetingRecap.lift(try rustCallWithError(FfiConverterTypeMeetingRecapError.lift) {
+    uniffi_meeting_flow_core_fn_func_parse_meeting_recap(
+        FfiConverterString.lower(text),
+        FfiConverterSequenceTypeRecapTurn.lower(turns),
+        FfiConverterDouble.lower(startedAtS),$0
     )
 })
 }
@@ -17528,6 +19204,27 @@ public func someoneElseSpokeSinceTurn(turn: AdmissionTurn, history: [AdmissionTu
 })
 }
 /**
+ * Above this many words a minute the pace is too fast.
+ */
+public func speechPaceMaxWordsPerMinute() -> Double {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_speech_pace_max_words_per_minute($0
+    )
+})
+}
+/**
+ * Words in a transcript: whitespace-separated tokens holding a letter or a
+ * number. Apostrophes and internal hyphens belong to the word;
+ * punctuation-only tokens are not spoken words.
+ */
+public func speechPaceWordCount(text: String) -> UInt32 {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_speech_pace_word_count(
+        FfiConverterString.lower(text),$0
+    )
+})
+}
+/**
  * Splits a (possibly still streaming) answer into prose and diagram.
  */
 public func splitAnswerDiagram(text: String) -> AnswerDiagramSplit {
@@ -17761,6 +19458,36 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_apply_answer_language() != 48300) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_auto_reply_allows_speculation() != 34761) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_auto_reply_answers_automatically() != 14397) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_auto_reply_bypasses_routing() != 11234) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_auto_reply_mode_from_key() != 45726) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_auto_reply_mode_key() != 1301) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_auto_reply_pause_answer_still_valid() != 39592) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_auto_reply_pause_choices() != 21332) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_auto_reply_skipped_notice() != 40568) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_auto_reply_valid_pause_seconds() != 24970) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_auto_reply_waits_for_pause() != 22476) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_billing_catalogue_json() != 3136) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -17828,6 +19555,30 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_capture_follow_up_produces_code() != 29460) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_capture_grid() != 61676) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_capture_reading_index() != 22721) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_capture_reading_limit() != 57581) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_capture_reading_max_age_s() != 27056) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_capture_signature_distance() != 55135) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_capture_signature_match_threshold() != 27527) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_capture_signature_words() != 20056) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_capture_signatures_match() != 3217) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_choose_input_device() != 23153) {
@@ -18043,6 +19794,12 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_meeting_notes_markdown() != 27841) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_meeting_recap_fingerprint() != 40268) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_meeting_recap_prompt() != 39947) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_network_quality_tier_from_latency() != 1773) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -18068,6 +19825,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_parse_generated_silence_suggestions() != 18210) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_parse_meeting_recap() != 48995) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_parse_meeting_type_label() != 39327) {
@@ -18212,6 +19972,12 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_someone_else_spoke_since_turn() != 3292) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_speech_pace_max_words_per_minute() != 60185) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_speech_pace_word_count() != 59554) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_split_answer_diagram() != 22617) {
@@ -18484,6 +20250,24 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_method_speechlevelmeter_reset() != 2460) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_method_speechpacemeter_clear_feedback() != 2874) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_speechpacemeter_current() != 670) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_speechpacemeter_record_cumulative() != 4831) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_speechpacemeter_record_window() != 23059) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_speechpacemeter_reset() != 1989) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_speechpacemeter_resume() != 57211) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_method_streaminggapledger_clear() != 35679) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -18527,6 +20311,15 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_method_systempromptcache_store() != 64960) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_transcriptdraftledger_ingest() != 14824) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_transcriptdraftledger_reset() != 36913) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_transcriptdraftledger_text() != 62816) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_method_turnassembly_append_confirmed_text() != 47974) {
@@ -18607,6 +20400,9 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_constructor_speechlevelmeter_new() != 55438) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_constructor_speechpacemeter_new() != 143) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_constructor_streaminggapledger_new() != 31665) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -18614,6 +20410,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_constructor_systempromptcache_new() != 44641) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_constructor_transcriptdraftledger_new() != 54989) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_constructor_turnassembly_new() != 15132) {

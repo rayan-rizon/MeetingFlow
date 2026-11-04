@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -432,14 +433,61 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         _acousticEcho.SetEnabled(AppPreferences.Shared.AcousticEchoCancellationEnabled);
         _microphoneChunks = new SerialAudioChunkQueue();
         _systemAudioChunks = new SerialAudioChunkQueue();
+        ResetPipelineLag();
         _microphoneProcessor = ProcessSourceChunksAsync(
             _microphoneChunks,
             ProcessMicrophoneChunk,
-            "microphone");
+            "microphone",
+            lag => RecordPipelineLag("microphone", lag));
         _systemAudioProcessor = ProcessSourceChunksAsync(
             _systemAudioChunks,
             ProcessSystemAudioChunk,
-            "system audio");
+            "system audio",
+            lag => RecordPipelineLag("system audio", lag));
+    }
+
+    private readonly PipelineLagMonitor _pipelineLag = new();
+    private readonly object _pipelineLagGate = new();
+
+    /// <summary>
+    /// How long a chunk waited behind earlier ones before this worker reached it
+    /// (macOS <c>recordPipelineLag</c>: capture-to-processing lag). Transcription
+    /// cannot be faster than this, whatever the engine. Only a sustained backlog
+    /// reaches the overlay, and only as a verdict change.
+    /// </summary>
+    private void RecordPipelineLag(string source, TimeSpan lag)
+    {
+        PipelineLagMonitor.Window? window;
+        bool showing;
+        lock (_pipelineLagGate)
+        {
+            window = _pipelineLag.Record(lag.TotalSeconds, DateTime.UtcNow);
+            showing = _pipelineLag.IsShowingHint;
+        }
+        if (window is not { } closed) return;
+
+        if (closed.IsBehind)
+        {
+            AppLogger.STT.Warning(
+                $"Audio pipeline is {closed.Peak:F2}s behind real time ({source}). " +
+                "Transcription cannot be faster than this — the worker is not keeping up with capture.");
+        }
+        else
+        {
+            AppLogger.STT.Info($"Audio pipeline lag peak {closed.Peak * 1000:F0}ms");
+        }
+
+        if (closed.VisibilityChanged)
+        {
+            AppLogger.STT.Info($"Falling-behind hint {(showing ? "shown" : "cleared")}");
+            PipelineLagState.Shared.Set(showing);
+        }
+    }
+
+    private void ResetPipelineLag()
+    {
+        lock (_pipelineLagGate) _pipelineLag.Reset();
+        PipelineLagState.Shared.Set(false);
     }
 
     private void EnqueueMicrophoneChunk(AudioChunk chunk)
@@ -465,11 +513,12 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     private static async Task ProcessSourceChunksAsync(
         SerialAudioChunkQueue queue,
         Action<AudioChunk> process,
-        string sourceName)
+        string sourceName,
+        Action<TimeSpan> recordLag)
     {
         try
         {
-            await queue.ProcessAsync(process).ConfigureAwait(false);
+            await queue.ProcessAsync(process, recordLag).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -498,6 +547,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         _microphoneChunks = null;
         _systemAudioChunks = null;
         _microphoneProcessor = null;
+        ResetPipelineLag();
         _systemAudioProcessor = null;
     }
 
@@ -1283,7 +1333,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     private sealed class SerialAudioChunkQueue
     {
         private readonly object _gate = new();
-        private readonly Queue<AudioChunk> _chunks = new();
+        private readonly Queue<(AudioChunk Chunk, long EnqueuedAt)> _chunks = new();
         private readonly SemaphoreSlim _available = new(0);
         private bool _isCompleted;
 
@@ -1297,7 +1347,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
                 }
 
                 bool shouldSignal = _chunks.Count == 0;
-                _chunks.Enqueue(chunk);
+                _chunks.Enqueue((chunk, Stopwatch.GetTimestamp()));
                 if (shouldSignal)
                 {
                     _available.Release();
@@ -1320,14 +1370,14 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
             }
         }
 
-        public async Task ProcessAsync(Action<AudioChunk> process)
+        public async Task ProcessAsync(Action<AudioChunk> process, Action<TimeSpan>? recordLag = null)
         {
             while (true)
             {
                 await _available.WaitAsync().ConfigureAwait(false);
                 while (true)
                 {
-                    AudioChunk chunk;
+                    (AudioChunk Chunk, long EnqueuedAt) next;
                     lock (_gate)
                     {
                         if (_chunks.Count == 0)
@@ -1338,9 +1388,10 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
                             }
                             break;
                         }
-                        chunk = _chunks.Dequeue();
+                        next = _chunks.Dequeue();
                     }
-                    process(chunk);
+                    recordLag?.Invoke(Stopwatch.GetElapsedTime(next.EnqueuedAt));
+                    process(next.Chunk);
                 }
             }
         }

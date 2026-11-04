@@ -353,8 +353,13 @@ public final class STTService: ObservableObject {
     /// ever fails, so one bad pass cannot keep costing latency all session.
     var isLocalDraftLaneAvailable: Bool = false
 
-    var pipelineLagPeakSeconds: TimeInterval = 0
-    var lastPipelineLagReport = Date.distantPast
+    /// Judges capture-to-processing lag over time; see `PipelineLagMonitor`.
+    var pipelineLag = PipelineLagMonitor()
+
+    /// The device has been behind real time long enough to tell the user. Flips
+    /// only on a sustained change, never per chunk, so observers do not redraw
+    /// on every audio buffer and the overlay chip does not flicker.
+    @Published public internal(set) var isDeviceFallingBehind = false
 
     /// The meeting's streaming lanes. Not live until every lane confirms, and
     /// not live after any failure — the pipeline then behaves exactly as it
@@ -556,6 +561,7 @@ public final class STTService: ObservableObject {
         runningConfiguration = transcriptionConfigurationKey
         isListening = true
         resetVoiceAnalysis()
+        resetPipelineLag()
         // The network latency probe only runs while a meeting does; idling in
         // the menu bar should not be issuing periodic requests.
         NetworkMonitorService.shared.setMeetingActive(true)
@@ -672,6 +678,7 @@ public final class STTService: ObservableObject {
         streamingReconnectTask?.cancel()
         streamingReconnectTask = nil
         streamingReconnectAttempts = 0
+        resetPipelineLag()
         guard isListening else { return }
         resetVoiceAnalysis()
         NetworkMonitorService.shared.setMeetingActive(false)
@@ -743,6 +750,7 @@ public final class STTService: ObservableObject {
         isPaused = true
         acousticEcho.reset()
         resetVoiceAnalysis()
+        resetPipelineLag()
 
         commitPendingTurn(source: .systemAudio, allowAttributionDeferral: false)
         commitPendingTurn(source: .microphone, allowAttributionDeferral: false)

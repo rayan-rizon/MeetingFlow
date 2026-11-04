@@ -1,10 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using CoreContextManager = uniffi.meeting_flow_core.ContextManager;
 using CoreConversationTurn = uniffi.meeting_flow_core.ConversationTurn;
 using CoreSpeakerLabel = uniffi.meeting_flow_core.SpeakerLabel;
+using CoreAdmissionSource = uniffi.meeting_flow_core.AdmissionSource;
+using CoreAdmissionTurn = uniffi.meeting_flow_core.AdmissionTurn;
 
 namespace MeetingFlow.WinUI.Services;
 
@@ -112,10 +113,6 @@ public sealed class ConversationContextManager
     // Matches the STT source-reconciliation window: a system-audio final can
     // arrive several seconds after the mic-bleed final on a slow engine.
     private const double CrossSpeakerDeduplicationWindow = 8.0; // seconds
-    private const double CrossSpeakerSimilarityThreshold = 0.65;
-    private const double CrossSpeakerSequenceThreshold = 0.60;
-    private const int ShortTurnTokenCount = 4;
-    private const double ShortTurnDeduplicationWindow = 1.5; // seconds
 
     // The human turn added last and when. Not the last history entry: history
     // is in spoken order, so a fragment's answer can sort after a continuation
@@ -124,15 +121,6 @@ public sealed class ConversationContextManager
     // question and committed between its two halves, made the second half look
     // like a new turn and it was answered on its own.
     private readonly Dictionary<string, (Guid Id, DateTime AddedAt)> _lastHumanTurn = new();
-
-    /// Negation words that flip a sentence's meaning while leaving its
-    /// vocabulary almost untouched — invisible to any set-based similarity.
-    private static readonly HashSet<string> NegationTokens = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "not", "no", "never", "dont", "doesnt", "didnt", "cant", "cannot", "wont", "shouldnt",
-        "wouldnt", "isnt", "arent", "wasnt", "werent", "nothing", "nobody", "neither", "nor",
-        "without"
-    };
 
     // ── Public API ────────────────────────────────────────────────────────
 
@@ -296,35 +284,22 @@ public sealed class ConversationContextManager
     internal static ConversationTurn? ContinuedTurn(
         ConversationTurn previous, ConversationTurn incoming, DateTime? previousAddedAt, DateTime now)
     {
+        // Rust continue_turn owns the rule, as on macOS: same speaker and lane,
+        // a voice flip joins only across a short pause and never for a short
+        // reply, the pause limit (longer after an unfinished sentence) and the
+        // word cap.
         if (previousAddedAt is not { } addedAt
-            || previous.Speaker != incoming.Speaker
-            || previous.Speaker is not ("interviewer" or "candidate")
-            || previous.Source != incoming.Source
-            || incoming.Source is not (TranscriptSource.SystemAudio or TranscriptSource.MicrophoneOnly))
-            return null;
-        // Soniox's speaker label flips sentence to sentence: a question that
-        // follows a question this closely joins it whatever its label.
-        if (previous.SpeakerIdentityId != incoming.SpeakerIdentityId
-            && !TurnContinuationPolicy.JoinsAcrossVoices(
-                incoming.PauseBefore,
-                TurnContinuationPolicy.IsShortReply(SpokenText.WordCount(incoming.Text), incoming.UtteranceIntent == "question")))
-            return null;
-        var addition = incoming.Text.Trim();
-        if (addition.Length == 0
-            || !TurnContinuationPolicy.Continues(
-                incoming.PauseBefore,
-                (incoming.Timestamp - addedAt).TotalSeconds,
-                (now - addedAt).TotalSeconds,
-                SpokenText.WordCount(previous.Text) + SpokenText.WordCount(addition),
-                TurnContinuationPolicy.IsUnfinished(previous.Text)))
+            || TurnContinuationPolicy.Continue(
+                ToAdmissionTurn(previous), ToAdmissionTurn(incoming), ClockSeconds(addedAt), ClockSeconds(now))
+                is not { } joined)
             return null;
 
         return new ConversationTurn
         {
             Id = previous.Id, SpeakerIdentityId = previous.SpeakerIdentityId, VoiceNumber = previous.VoiceNumber,
             SpeakerName = previous.SpeakerName, SpeakerNameAppliesToVoice = previous.SpeakerNameAppliesToVoice,
-            Speaker = previous.Speaker, Text = TurnContinuationPolicy.JoinedText(previous.Text, addition), Timestamp = previous.Timestamp,
-            Confidence = Math.Min(previous.Confidence, incoming.Confidence), DetectedLanguage = incoming.DetectedLanguage,
+            Speaker = previous.Speaker, Text = joined.text, Timestamp = previous.Timestamp,
+            Confidence = joined.confidence, DetectedLanguage = incoming.DetectedLanguage,
             Source = previous.Source, Category = previous.Category, UtteranceIntent = previous.UtteranceIntent,
         };
     }
@@ -344,8 +319,38 @@ public sealed class ConversationContextManager
     public event Action<Guid>? TurnDropped;
 
     private static bool IsRepeatedCapture(string existing, string incoming)
-        => !PolarityDiffers(existing, incoming) && !AddsNewFigure(existing, incoming)
-            && TurnContinuationPolicy.IsRepeatedCapture(NormalizedTokenSequence(existing), NormalizedTokenSequence(incoming));
+        => TurnContinuationPolicy.IsRepeatedCapture(existing, incoming);
+
+    /// <summary>The turn as the shared core's admission rules read it.</summary>
+    private static CoreAdmissionTurn ToAdmissionTurn(ConversationTurn turn) => new(
+        @id: turn.Id.ToString(),
+        @speaker: turn.Speaker switch
+        {
+            "interviewer" => CoreSpeakerLabel.Interviewer,
+            "candidate" => CoreSpeakerLabel.Candidate,
+            "ai" => CoreSpeakerLabel.Ai,
+            _ => CoreSpeakerLabel.Unknown,
+        },
+        @text: turn.Text,
+        @timeS: ClockSeconds(turn.Timestamp),
+        @confidence: turn.Confidence,
+        @source: turn.Source switch
+        {
+            TranscriptSource.SystemAudio => CoreAdmissionSource.SystemAudio,
+            TranscriptSource.MicrophoneOnly => CoreAdmissionSource.MicrophoneOnly,
+            TranscriptSource.Generated => CoreAdmissionSource.Generated,
+            _ => CoreAdmissionSource.Microphone,
+        },
+        @speakerIdentityId: turn.SpeakerIdentityId,
+        @pauseBeforeS: turn.PauseBefore,
+        @latestFragment: null,
+        @latestFragmentS: null);
+
+    /// <summary>
+    /// Seconds on one clock for every turn and "now" in a core call; only
+    /// differences matter. Raw ticks, as the C# subtraction this replaced read them.
+    /// </summary>
+    private static double ClockSeconds(DateTime time) => time.Ticks / (double)TimeSpan.TicksPerSecond;
 
     public (Guid Id, DateTime AddedAt)? ContinuableTurn(string speaker)
     {
@@ -968,119 +973,16 @@ public sealed class ConversationContextManager
         HashCode.Combine(profile.Id, profile.Role, profile.MeetingType, profile.Tone,
             profile.ResponseLength, profile.ExperienceLevel, profile.InterviewLanguage);
 
-    /// Is this pair one utterance captured twice (mic + system audio), rather
-    /// than two people who happened to say similar things?
-    ///
-    /// Word overlap alone cannot tell those apart: it is a set intersection, so
-    /// it sees neither negation nor word order, and it scored "I don't think we
-    /// should delay the launch" against "I think we should delay the launch"
-    /// high enough to delete the speaker's actual disagreement. Overlap is now
-    /// necessary but not sufficient.
+    /// <summary>
+    /// Rust <c>is_mic_bleed</c>, as macOS admission uses it: one utterance
+    /// captured twice (mic + system audio), not two people who said similar
+    /// things. Overlap is necessary but not sufficient: polarity, a new figure,
+    /// a concurrence marker, a reply opener or a different word order each mark
+    /// a real second speaker.
+    /// </summary>
     private static bool IsMicBleed(ConversationTurn existing, ConversationTurn incoming)
-    {
-        if (TextSimilarity(existing.Text, incoming.Text) < CrossSpeakerSimilarityThreshold)
-            return false;
-
-        // A disagreement is the most important thing in the meeting to keep.
-        if (PolarityDiffers(existing.Text, incoming.Text)) return false;
-
-        // A figure the first turn did not have means information was added.
-        if (AddsNewFigure(existing.Text, incoming.Text)) return false;
-
-        // "…delay the launch" and "…delay the launch too" differ by exactly the
-        // word that makes the second one agreement rather than an echo. A generic
-        // new-vocabulary threshold cannot serve here: real bleed regularly adds
-        // words, because one engine hears "Can you explain…" where the other
-        // caught only "Explain…".
-        if (AddsConcurrenceMarker(existing.Text, incoming.Text)) return false;
-
-        // Rust owns this rule, including REPLY_OPENERS: echo repeats what was
-        // said, so a line opening with a reply word the other person never used
-        // is someone answering them.
-        if (uniffi.meeting_flow_core.MeetingFlowCoreMethods.AddsOwnMeaning(existing.Text, incoming.Text)) return false;
-
-        // The same audio transcribed twice comes back in the same order.
-        if (SequenceSimilarity(existing.Text, incoming.Text) < CrossSpeakerSequenceThreshold)
-            return false;
-
-        // Two people saying "yeah, exactly" in the same breath is real bleed;
-        // seconds apart it is two people agreeing, and must be kept.
-        if (NormalizedTokenSequence(incoming.Text).Count < ShortTurnTokenCount)
-            return Math.Abs((existing.Timestamp - incoming.Timestamp).TotalSeconds) <= ShortTurnDeduplicationWindow;
-
-        return true;
-    }
-
-    private static bool PolarityDiffers(string a, string b) =>
-        !NegationsIn(a).SetEquals(NegationsIn(b));
-
-    // Apostrophes must go before splitting, or "don't" tokenizes to "don" + "t"
-    // and every contracted negation — the common way people disagree out loud —
-    // slips past the guard.
-    private static HashSet<string> NegationsIn(string text) =>
-        new(NormalizedTokenSequence(text.Replace("'", "").Replace("\u2019", "").Replace("\u02BC", ""))
-                .Where(NegationTokens.Contains),
-            StringComparer.OrdinalIgnoreCase);
-
-    /// Words a speaker adds when agreeing with what was just said. Their presence
-    /// in the second turn but not the first means someone is responding, not
-    /// being transcribed twice.
-    private static readonly HashSet<string> ConcurrenceMarkers = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "too", "also", "likewise", "agreed", "same", "seconded", "ditto", "similarly"
-    };
-
-    private static bool AddsConcurrenceMarker(string existing, string incoming)
-    {
-        var known = new HashSet<string>(NormalizedTokenSequence(existing), StringComparer.OrdinalIgnoreCase);
-        return NormalizedTokenSequence(incoming)
-            .Any(token => ConcurrenceMarkers.Contains(token) && !known.Contains(token));
-    }
-
-    private static bool AddsNewFigure(string existing, string incoming) =>
-        FigureTokens(incoming).Except(FigureTokens(existing)).Any();
-
-    private static HashSet<string> FigureTokens(string text) =>
-        new(NormalizedTokenSequence(text).Where(token => token.Any(char.IsDigit)));
-
-    /// Longest-common-subsequence ratio over the token sequence, which unlike a
-    /// set intersection is sensitive to order.
-    private static double SequenceSimilarity(string a, string b)
-    {
-        var left = NormalizedTokenSequence(a);
-        var right = NormalizedTokenSequence(b);
-        if (left.Count == 0 || right.Count == 0) return 0;
-
-        var previous = new int[right.Count + 1];
-        var current = new int[right.Count + 1];
-        for (int i = 1; i <= left.Count; i++)
-        {
-            for (int j = 1; j <= right.Count; j++)
-            {
-                current[j] = left[i - 1] == right[j - 1]
-                    ? previous[j - 1] + 1
-                    : Math.Max(previous[j], current[j - 1]);
-            }
-            (previous, current) = (current, previous);
-        }
-        return (double)previous[right.Count] / Math.Max(left.Count, right.Count);
-    }
-
-    private static List<string> NormalizedTokenSequence(string text) =>
-        text.ToLowerInvariant()
-            .Split(text.Where(c => !char.IsLetterOrDigit(c)).Distinct().ToArray(),
-                StringSplitOptions.RemoveEmptyEntries)
-            .ToList();
-
-    private static double TextSimilarity(string a, string b)
-    {
-        if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b)) return 0;
-        var wordsA = new HashSet<string>(a.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries));
-        var wordsB = new HashSet<string>(b.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries));
-        int intersection = wordsA.Intersect(wordsB).Count();
-        int union = wordsA.Union(wordsB).Count();
-        return union == 0 ? 0 : (double)intersection / union;
-    }
+        => uniffi.meeting_flow_core.MeetingFlowCoreMethods.IsMicBleed(
+            existing.Text, ClockSeconds(existing.Timestamp), incoming.Text, ClockSeconds(incoming.Timestamp));
 
 
 }

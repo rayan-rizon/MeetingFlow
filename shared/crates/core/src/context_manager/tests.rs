@@ -919,7 +919,7 @@ fn the_meeting_type_changes_the_situation_and_how_questions_are_handled() {
     let interview = prompt_for(|p| p.meeting_type = MeetingType::Interview);
     let business = prompt_for(|p| p.meeting_type = MeetingType::BusinessMeeting);
     assert!(interview.contains("You're being interviewed for a Backend Engineer position"));
-    assert!(interview.contains("\"Tell me about a time...\""));
+    assert!(interview.contains("For a past-experience question"));
     assert!(!business.contains("You're being interviewed"));
     assert!(business.contains("Asked for your opinion"));
     assert_ne!(interview, business);

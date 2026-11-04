@@ -57,8 +57,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
                 : "History saved.";
         });
         EventBus.Shared.OnWarning += HandleStorageWarning;
-        WhisperState.Shared.PropertyChanged += HandleWhisperChanged;
-        RetryOfflineModelCommand = new WinUIRelayCommand(RetryOfflineModel);
         ApplyPromoCodeCommand = new WinUIRelayCommand(ApplyPromoCode);
         RefreshSubscriptionCommand = new WinUIRelayCommand(RefreshSubscription);
         UpgradePlanCommand = new WinUIRelayCommand<string>(planId =>
@@ -863,7 +861,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(MeetingAudioLanguageSupportText));
         OnPropertyChanged(nameof(SelectedTranscriptionRoutingIndex));
         OnPropertyChanged(nameof(TranscriptionRoutingModeDescription));
-        OnPropertyChanged(nameof(ShowOfflineModelFailure));
         OnPropertyChanged(nameof(IsSmartSaverRouting));
         OnPropertyChanged(nameof(ShowSTTEnginePicker));
         OnPropertyChanged(nameof(AvailableSTTEngineDisplayOptions));
@@ -979,8 +976,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     /// download card (PropertyChanged is raised on the UI thread). macOS WhisperState parity.
     /// </summary>
     public WhisperState Whisper => WhisperState.Shared;
-    public bool ShowOfflineModelFailure => Whisper.HasFailure && AppPreferences.Shared.TranscriptionRoutingMode != "cloud_quality";
-    private void HandleWhisperChanged(object? sender, PropertyChangedEventArgs e) => OnPropertyChanged(nameof(ShowOfflineModelFailure));
+    /// <summary>Retry setup / Download again, shared with the live overlay (macOS ModelRecoveryNotice).</summary>
+    public OfflineModelRecovery OfflineModel => OfflineModelRecovery.Shared;
     public ICommand RetrySavingHistoryCommand { get; }
     private string _storageMessage = SessionStore.Shared.HasFailedSaves ? "Some history could not be saved. Retry before signing out or closing the app." : string.Empty;
     public string StorageMessage { get => _storageMessage; private set => SetField(ref _storageMessage, value); }
@@ -988,13 +985,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     {
         if (warning.Source == "Storage") StorageMessage = warning.Message + " Keep Meeting Flow open and retry before signing out.";
     }
-    public ICommand RetryOfflineModelCommand { get; }
-    private async void RetryOfflineModel()
-    {
-        if (Whisper.IsDownloading) return;
-        try { if (App.Current is { } app) await app.RetryOfflineModelAsync(); }
-        catch (Exception ex) { AppLogger.STT.Error("Offline model retry failed", ex); }
-    }
+    private void RetryOfflineModel() => _ = OfflineModelRecovery.Shared.RecoverAsync(repairDownload: false);
     private string _billingMessage = string.Empty;
     public string BillingMessage { get => _billingMessage; private set => SetField(ref _billingMessage, value); }
     private bool _canContactBillingSupport;
@@ -2173,7 +2164,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         if (App.Current?.Updates is { } updates) updates.StatusChanged -= HandleUpdateStatusChanged;
         _diagnosticsCopyTimer?.Stop();
         EventBus.Shared.OnWarning -= HandleStorageWarning;
-        WhisperState.Shared.PropertyChanged -= HandleWhisperChanged;
         SupabaseService.Shared.PropertyChanged -= HandleSupabaseStateChanged;
         SubscriptionService.Shared.PropertyChanged -= HandleSubscriptionChanged;
         ProfileManager.Shared.PropertyChanged -= HandleProfileManagerChanged;

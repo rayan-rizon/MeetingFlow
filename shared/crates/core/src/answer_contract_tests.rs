@@ -244,3 +244,18 @@ fn brainstorming_does_not_append_a_question_to_a_factual_status_answer() {
     assert_eq!(text, answer);
     assert_eq!(crate::response_text_processor::fit_response_to_policy(text, turn, profile, policy), answer);
 }
+
+#[test]
+fn interview_missing_past_example_has_one_consistent_fallback() {
+    let prompt = build_system_prompt(&UserProfile::default());
+    assert!(!prompt.contains("otherwise give a general approach"), "{prompt}");
+    assert!(prompt.contains("For a past-experience question without a supplied incident, use an editable story scaffold"), "{prompt}");
+}
+
+#[test]
+fn missing_personal_facts_do_not_trigger_competing_clarification_policy() {
+    let turn = question("Tell me about a difficult customer you handled.");
+    let prompt = ContextManager::new().build_prompt_for_turn(turn, &UserProfile::default(), vec![], String::new());
+    assert!(!prompt.contains("If a necessary referent or fact is missing"), "{prompt}");
+    assert!(prompt.contains("If the question's meaning or referent is unclear"), "{prompt}");
+}

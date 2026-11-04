@@ -531,15 +531,8 @@ public enum AppConfig {
     public static let audioPipelineLagWarningSeconds: Double = 0.6
 
     // MARK: - Metronome (Pacing & Tone)
-    /// Target Words Per Minute (WPM) threshold. Above this, the indicator turns red.
-    public static let metronomeMaxWPM: Double = 160.0
-    /// Wait for a meaningful sample before judging pace.
-    public static let metronomePaceMinimumSeconds: Double = 4.0
-    public static let metronomePaceMinimumWords: Int = 12
-    public static let metronomePaceWindow: Double = 8.0
-    /// Require continuing fast speech, rather than one burst of partial words.
-    public static let metronomePaceConfirmationSeconds: Double = 1.0
-    public static let metronomePaceFreshness: Double = 2.0
+    // Pace thresholds (160 wpm, 4 s / 12-word minimum, 8 s window, 1 s
+    // confirmation, 2 s freshness) live in the shared core's speech_pace.rs.
     /// Threshold for pitch standard deviation to detect monotone voice.
     /// Normalized 0.0-1.0. Lower means more monotone.
     public static let metronomeMonotoneThreshold: Float = 0.02

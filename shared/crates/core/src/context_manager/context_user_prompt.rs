@@ -294,7 +294,7 @@ fn policy_style_instructions(policy: &AdaptiveResponsePolicy) -> PolicyStyleInst
 
 fn adaptive_intent_instruction(_state: &ContextState, turn: &ConversationTurn) -> String {
     match turn.utterance_intent {
-        UtteranceIntent::Question | UtteranceIntent::Unknown => "Answer the latest question on its own meaning. Continue an earlier answer only when the latest speech actually refers to it; a short question may introduce a new subject. If a necessary referent or fact is missing, ask one concise clarification. Do not treat an earlier AI answer as evidence of a personal fact.",
+        UtteranceIntent::Question | UtteranceIntent::Unknown => "Answer the latest question on its own meaning. Continue an earlier answer only when the latest speech actually refers to it; a short question may introduce a new subject. If the question's meaning or referent is unclear, ask one concise clarification. Missing personal details follow the evidence contract: preserve known facts and use editable cues only for unknown details. Do not treat an earlier AI answer as evidence of a personal fact.",
         UtteranceIntent::Instruction => "Perform the requested task directly. If the speaker is only announcing the next topic, briefly signal readiness instead.",
         UtteranceIntent::Acknowledgement | UtteranceIntent::Filler => "A brief natural acknowledgement is enough; add substance only when the actual exchange calls for it.",
         UtteranceIntent::CheckIn => "Give a brief confirmation or clarification supported by the current exchange.",

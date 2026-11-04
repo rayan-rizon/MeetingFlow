@@ -6,7 +6,7 @@ public sealed class RecoveryIntegrationTests : IDisposable
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "mf-recovery-" + Guid.NewGuid());
     public RecoveryIntegrationTests() => Directory.CreateDirectory(_directory);
-    public void Dispose() { Directory.Delete(_directory, true); MemoryPressureHandler.Shared.CurrentLevel = MemoryPressureLevel.Normal; WhisperState.Shared.Phase = OfflineModelPhase.Idle; WhisperState.Shared.FailureMessage = ""; }
+    public void Dispose() { Directory.Delete(_directory, true); MemoryPressureHandler.Shared.CurrentLevel = MemoryPressureLevel.Normal; WhisperState.Shared.Phase = OfflineModelPhase.Idle; WhisperState.Shared.FailureMessage = ""; WhisperState.Shared.CanRepairDownload = false; }
     [Fact]
     public async Task UnloadTwiceDoesNotRetainLocks()
     {
@@ -31,6 +31,41 @@ public sealed class RecoveryIntegrationTests : IDisposable
         await Assert.ThrowsAsync<UserFacingException>(() => service.InitializeAsync(retry: true));
         Assert.Equal(warnings + 1, EventBus.Shared.Warnings);
     }
+    // The fixture selects "base.en" => ggml-base_en.bin.
+    private string Model(string name) => Path.Combine(_directory, name);
+
+    [Fact]
+    public async Task DownloadAgainRemovesOnlyTheSelectedModelAndItsPartialDownload()
+    {
+        File.WriteAllBytes(Model("ggml-base_en.bin"), new byte[16]);
+        File.WriteAllBytes(Model("ggml-base_en.bin.tmp"), new byte[8]);
+        File.WriteAllBytes(Model("ggml-small.bin"), new byte[16]);
+        WhisperState.Shared.CanRepairDownload = true;
+        using var service = new WhisperService(_directory);
+        // Critical memory stops setup right after the cache is cleared, so the
+        // test never reaches the network.
+        MemoryPressureHandler.Shared.CurrentLevel = MemoryPressureLevel.Critical;
+
+        await Assert.ThrowsAsync<UserFacingException>(() => service.InitializeAsync(retry: true, repairDownload: true));
+
+        Assert.False(File.Exists(Model("ggml-base_en.bin")));
+        Assert.False(File.Exists(Model("ggml-base_en.bin.tmp")));
+        Assert.True(File.Exists(Model("ggml-small.bin")), "another model's download must survive");
+        Assert.False(WhisperState.Shared.CanRepairDownload, "a refusal before opening the model is not repairable");
+    }
+
+    [Fact]
+    public async Task PlainRetryKeepsTheCachedModel()
+    {
+        File.WriteAllBytes(Model("ggml-base_en.bin"), new byte[16]);
+        using var service = new WhisperService(_directory);
+        MemoryPressureHandler.Shared.CurrentLevel = MemoryPressureLevel.Critical;
+
+        await Assert.ThrowsAsync<UserFacingException>(() => service.InitializeAsync(retry: true));
+
+        Assert.True(File.Exists(Model("ggml-base_en.bin")));
+    }
+
     [Theory]
     [InlineData(false)][InlineData(true)]
     public async Task CompleteAndSeekableResumedDownloadsPreserveBytes(bool resume)

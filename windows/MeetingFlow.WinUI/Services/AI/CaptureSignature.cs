@@ -4,77 +4,53 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
 using System.Linq;
-using System.Numerics;
+using uniffi.meeting_flow_core;
 
 namespace MeetingFlow.WinUI.Services;
 
 /// <summary>
 /// Perceptual fingerprint of a screen capture, used to recognise that the user
-/// captured a window that has not visibly changed. Port of macOS
-/// <c>CaptureSignature</c>: a difference hash over a 17×16 grey grid (256 bits),
-/// where two captures match when at most <see cref="MatchThreshold"/> bits
-/// differ. Hashing the JPEG bytes would hash redraw noise (a blinking caret),
-/// and quantising before hashing flips on boundaries; a gradient hash with a
-/// bit tolerance avoids both.
+/// captured a window that has not visibly changed: a difference hash over a
+/// 17×16 grey grid (256 bits), where two captures match when at most
+/// <see cref="MatchThreshold"/> bits differ. Hashing the JPEG bytes would hash
+/// redraw noise (a blinking caret), and quantising before hashing flips on
+/// boundaries; a gradient hash with a bit tolerance avoids both.
+///
+/// The hash and the match rule are the shared core's (<c>capture_signature.rs</c>),
+/// the same functions macOS calls; this class draws the grey grid with GDI+.
 /// </summary>
 public sealed class CaptureSignature : IEquatable<CaptureSignature>
 {
-    public const int GridWidth = 17;
-    public const int GridHeight = 16;
+    private static readonly CaptureGrid Grid = MeetingFlowCoreMethods.CaptureGrid();
+
+    public static int GridWidth { get; } = (int)Grid.width;
+    public static int GridHeight { get; } = (int)Grid.height;
 
     /// <summary>Intermediate size before the grid, so a 2560 px capture is area-averaged rather than aliased.</summary>
-    public const int ThumbnailMaxPixelSize = 128;
+    public static int ThumbnailMaxPixelSize { get; } = (int)Grid.thumbnailMaxPixelSize;
 
     /// <summary>How many of the 256 bits may differ and still count as the same screen.</summary>
-    public const int MatchThreshold = 4;
+    public static int MatchThreshold { get; } = (int)MeetingFlowCoreMethods.CaptureSignatureMatchThreshold();
 
     public static int BitCount => GridHeight * (GridWidth - 1);
 
     /// <summary>Difference-hash bits, row-major, packed into 64-bit words (MSB first).</summary>
-    public IReadOnlyList<ulong> Words { get; }
+    public IReadOnlyList<ulong> Words => _words;
+    private readonly List<ulong> _words;
 
     /// <summary>Fingerprint of an already-reduced grid: row-major, <see cref="GridWidth"/> × <see cref="GridHeight"/> grey samples.</summary>
     public CaptureSignature(byte[] grayGrid)
     {
-        if (grayGrid is null || grayGrid.Length != GridWidth * GridHeight)
-            throw new ArgumentException($"expected a {GridWidth}x{GridHeight} grid", nameof(grayGrid));
-
-        var words = new List<ulong>();
-        ulong current = 0;
-        int filled = 0;
-
-        for (int row = 0; row < GridHeight; row++)
-        {
-            for (int column = 0; column < GridWidth - 1; column++)
-            {
-                byte left = grayGrid[row * GridWidth + column];
-                byte right = grayGrid[row * GridWidth + column + 1];
-                current = (current << 1) | (left > right ? 1UL : 0UL);
-                filled++;
-                if (filled == 64)
-                {
-                    words.Add(current);
-                    current = 0;
-                    filled = 0;
-                }
-            }
-        }
-        if (filled > 0) words.Add(current << (64 - filled));
-        Words = words;
+        _words = (grayGrid is null ? null : MeetingFlowCoreMethods.CaptureSignatureWords(grayGrid))
+            ?? throw new ArgumentException($"expected a {GridWidth}x{GridHeight} grid", nameof(grayGrid));
     }
 
     /// <summary>Number of bits that differ between two fingerprints.</summary>
-    public int DistanceTo(CaptureSignature other)
-    {
-        int distance = 0;
-        int count = Math.Min(Words.Count, other.Words.Count);
-        for (int index = 0; index < count; index++)
-            distance += BitOperations.PopCount(Words[index] ^ other.Words[index]);
-        return distance;
-    }
+    public int DistanceTo(CaptureSignature other) =>
+        (int)MeetingFlowCoreMethods.CaptureSignatureDistance(_words, other._words);
 
     /// <summary>Whether both captures show the same screen, allowing for redraw noise.</summary>
-    public bool Matches(CaptureSignature other) => DistanceTo(other) <= MatchThreshold;
+    public bool Matches(CaptureSignature other) => MeetingFlowCoreMethods.CaptureSignaturesMatch(_words, other._words);
 
     public bool Equals(CaptureSignature? other) =>
         other is not null && Words.SequenceEqual(other.Words);
@@ -167,10 +143,10 @@ public sealed class CaptureSignature : IEquatable<CaptureSignature>
 public sealed class CaptureReadingCache<T> where T : class
 {
     /// <summary>Longest a reading may be reused (seconds).</summary>
-    public const double MaxAgeSeconds = 90;
+    public static double MaxAgeSeconds { get; } = MeetingFlowCoreMethods.CaptureReadingMaxAgeS();
 
     /// <summary>Most readings retained.</summary>
-    public const int Limit = 24;
+    public static int Limit { get; } = (int)MeetingFlowCoreMethods.CaptureReadingLimit();
 
     private readonly record struct Entry(CaptureSignature Signature, T Reading, DateTime ReadAt);
 
@@ -189,14 +165,14 @@ public sealed class CaptureReadingCache<T> where T : class
         var at = now ?? DateTime.UtcNow;
         lock (_lock)
         {
-            for (int index = _entries.Count - 1; index >= 0; index--)
-            {
-                var entry = _entries[index];
-                var age = (at - entry.ReadAt).TotalSeconds;
-                if (entry.Signature.Matches(signature) && age <= MaxAgeSeconds && age >= 0)
-                    return entry.Reading;
-            }
-            return null;
+            // Shared core rule: the newest stored reading of a matching screen read
+            // no more than MaxAgeSeconds ago.
+            var stamps = _entries
+                .Select(entry => new CaptureReadingStamp(@words: entry.Signature.Words.ToList(), @readAtS: Seconds(entry.ReadAt)))
+                .ToList();
+            return MeetingFlowCoreMethods.CaptureReadingIndex(stamps, signature.Words.ToList(), Seconds(at)) is { } index
+                ? _entries[(int)index].Reading
+                : null;
         }
     }
 
@@ -214,4 +190,6 @@ public sealed class CaptureReadingCache<T> where T : class
     {
         lock (_lock) _entries.Clear();
     }
+
+    private static double Seconds(DateTime time) => time.Ticks / (double)TimeSpan.TicksPerSecond;
 }

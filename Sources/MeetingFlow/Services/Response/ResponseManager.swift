@@ -505,7 +505,7 @@ public final class ResponseManager: ObservableObject {
     /// "Answer after a pause": seconds of quiet before a skipped turn is answered.
     static var answerPauseSeconds: Double {
         let value = UserDefaults.standard.double(forKey: ReplyMode.pauseSecondsKey)
-        return ReplyMode.pauseChoices.contains(value) ? value : 3
+        return MeetingFlowCore.autoReplyValidPauseSeconds(seconds: value)
     }
 
     private var pauseAnswerTask: Task<Void, Never>?

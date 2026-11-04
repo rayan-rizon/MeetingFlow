@@ -1,10 +1,12 @@
-using System.Text.RegularExpressions;
 using MeetingFlow.WinUI.Services;
 using Xunit;
 
 namespace MeetingFlow.PolicyTests;
 
-/// <summary>macOS ReplyModePolicy.swift parity: the same modes, words and limits.</summary>
+/// <summary>
+/// macOS ReplyModePolicy.swift parity: the same modes and titles, and both platforms take
+/// the decisions from the shared core (<c>reply_mode.rs</c>) rather than a copy.
+/// </summary>
 public sealed class ReplyModeParityTests
 {
     private static readonly string Swift = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "MacSource", "ReplyModePolicy.swift"));
@@ -24,12 +26,25 @@ public sealed class ReplyModeParityTests
         Assert.Equal(ReplyMode.Questions, ReplyModePolicy.Parse(null));
     }
 
+    [Theory]
+    [InlineData("autoReplyAnswersAutomatically")]
+    [InlineData("autoReplyAllowsSpeculation")]
+    [InlineData("autoReplyBypassesRouting")]
+    [InlineData("autoReplyWaitsForPause")]
+    [InlineData("autoReplyPauseAnswerStillValid")]
+    [InlineData("autoReplySkippedNotice")]
+    public void MacOSTakesEachDecisionFromTheSharedCore(string function)
+        => Assert.Contains($"MeetingFlowCore.{function}(", Swift);
+
     [Fact]
-    public void LimitsMatchMacOS()
+    public void LimitsAreTheSharedCoresBoundaries()
     {
-        int Limit(string name) => int.Parse(Regex.Match(Swift, $"{name} = (\\d+)").Groups[1].Value);
-        Assert.Equal(Limit("minimumWordsForEverything"), ReplyModePolicy.MinimumWordsForEverything);
-        Assert.Equal(Limit("minimumWordsForPauseAnswer"), ReplyModePolicy.MinimumWordsForPauseAnswer);
+        // Everything: three words or more; Answer after a pause: four or more.
+        Assert.True(ReplyModePolicy.BypassesRouting(ReplyMode.Everything, true, false, 3));
+        Assert.False(ReplyModePolicy.BypassesRouting(ReplyMode.Everything, true, false, 2));
+        Assert.True(ReplyModePolicy.WaitsForPause(ReplyMode.Questions, true, true, 4));
+        Assert.False(ReplyModePolicy.WaitsForPause(ReplyMode.Questions, true, true, 3));
+        Assert.Equal(new[] { 2.0, 3.0, 5.0 }, ReplyModePolicy.PauseChoices);
         Assert.Equal(3, ReplyModePolicy.ValidPauseSeconds(7));
         Assert.Equal(5, ReplyModePolicy.ValidPauseSeconds(5));
     }
@@ -64,16 +79,17 @@ public sealed class ReplyModeParityTests
         Assert.False(ReplyModePolicy.PauseAnswerStillValid(skipped, skipped, false, false, false));
         Assert.False(ReplyModePolicy.PauseAnswerStillValid(skipped, skipped, true, true, false));
         Assert.False(ReplyModePolicy.PauseAnswerStillValid(skipped, skipped, true, false, true));
+        // macOS rule, now shared: the same turn still counts after its words were rewritten.
+        var turn = Guid.NewGuid();
+        Assert.True(ReplyModePolicy.PauseAnswerStillValid(skipped, "So walk me through it", true, false, false, turn, turn));
+        Assert.False(ReplyModePolicy.PauseAnswerStillValid(skipped, "So walk me through it", true, false, false, turn, Guid.NewGuid()));
     }
 
     [Fact]
-    public void NoticesMatchMacOS()
+    public void NoticesComeFromTheSharedCore()
     {
-        foreach (var notice in new[]
-                 {
-                     ReplyModePolicy.SkippedNotice(true, 3), ReplyModePolicy.SkippedNotice(false, null),
-                 })
-            Assert.Contains(notice, Swift);
-        Assert.Contains("Answering in 3s if they stay quiet.", ReplyModePolicy.SkippedNotice(false, 3));
+        Assert.Equal("Waiting for them to finish the question…", ReplyModePolicy.SkippedNotice(true, 3));
+        Assert.Equal("Not a question, so no answer. Press Answer now if you want one.", ReplyModePolicy.SkippedNotice(false, null));
+        Assert.Equal("Not a question. Answering in 3s if they stay quiet.", ReplyModePolicy.SkippedNotice(false, 3));
     }
 }

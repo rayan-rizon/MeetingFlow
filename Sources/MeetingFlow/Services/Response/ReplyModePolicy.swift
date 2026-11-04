@@ -1,4 +1,5 @@
 import Foundation
+import MeetingFlowCore
 
 /// When the assistant answers on its own during a meeting.
 ///
@@ -19,7 +20,7 @@ public enum ReplyMode: String, CaseIterable, Identifiable, Sendable {
     public static let defaultsKey = "replyMode"
     public static let answerAfterPauseKey = "answerAfterPause"
     public static let pauseSecondsKey = "answerPauseSeconds"
-    public static let pauseChoices: [Double] = [2, 3, 5]
+    public static let pauseChoices: [Double] = MeetingFlowCore.autoReplyPauseChoices()
 
     public static var current: ReplyMode {
         UserDefaults.standard.string(forKey: defaultsKey).flatMap(ReplyMode.init(rawValue:)) ?? .questions
@@ -45,36 +46,44 @@ public enum ReplyMode: String, CaseIterable, Identifiable, Sendable {
     public var menuTitle: String { "Answers: \(title)" }
 }
 
-/// Pure decisions behind `ReplyMode`, kept free of UI and services so they can
-/// be tested directly and mirrored exactly on Windows.
+/// Pure decisions behind `ReplyMode`. The rules live in the shared core
+/// (`reply_mode.rs`), which Windows calls too; this only adapts the app's types.
 public enum ReplyModePolicy {
-    /// Shorter turns are acknowledgements ("okay", "got it, thanks") that no
-    /// mode should answer on its own.
-    public static let minimumWordsForEverything = 3
-    /// A skipped turn must carry some content before a pause answers it.
-    public static let minimumWordsForPauseAnswer = 4
+    private static func core(_ mode: ReplyMode) -> AutoReplyMode {
+        switch mode {
+        case .questions: .questions
+        case .everything: .everything
+        case .onRequest: .onRequest
+        }
+    }
 
     /// Whether finished speech may start an answer without the user asking.
     public static func answersAutomatically(_ mode: ReplyMode) -> Bool {
-        mode != .onRequest
+        MeetingFlowCore.autoReplyAnswersAutomatically(mode: core(mode))
     }
 
     /// "Everything they say" answers the other person's finished turn without
     /// asking the question router first.
     public static func bypassesRouting(_ mode: ReplyMode, speaker: SpeakerLabel, source: TranscriptSource, words: Int) -> Bool {
-        mode == .everything && speaker == .interviewer && source != .microphoneOnly && words >= minimumWordsForEverything
+        MeetingFlowCore.autoReplyBypassesRouting(
+            mode: core(mode), isOtherSpeaker: speaker == .interviewer,
+            isMicrophoneOnly: source == .microphoneOnly, words: UInt32(clamping: max(0, words))
+        )
     }
 
     /// Speculative answers from live partials cost credits; with nothing
     /// answered automatically there is nothing to speed up.
     public static func allowsSpeculation(_ mode: ReplyMode) -> Bool {
-        mode != .onRequest
+        MeetingFlowCore.autoReplyAllowsSpeculation(mode: core(mode))
     }
 
     /// A turn the router skipped can still be answered once the other person
     /// goes quiet ("Answer after a pause").
     public static func waitsForPause(_ mode: ReplyMode, enabled: Bool, speaker: SpeakerLabel, words: Int) -> Bool {
-        mode == .questions && enabled && speaker == .interviewer && words >= minimumWordsForPauseAnswer
+        MeetingFlowCore.autoReplyWaitsForPause(
+            mode: core(mode), enabled: enabled, isOtherSpeaker: speaker == .interviewer,
+            words: UInt32(clamping: max(0, words))
+        )
     }
 
     /// At the end of the pause: answer only if the skipped speech is still the
@@ -86,16 +95,17 @@ public enum ReplyModePolicy {
         latest: (id: UUID, text: String, speaker: SpeakerLabel)?,
         someoneSpeaking: Bool, isGenerating: Bool
     ) -> Bool {
-        guard let latest, latest.speaker == .interviewer, !someoneSpeaking, !isGenerating else { return false }
-        return latest.id == skippedID || latest.text.contains(skippedText)
+        MeetingFlowCore.autoReplyPauseAnswerStillValid(
+            skippedId: skippedID.uuidString, skippedText: skippedText,
+            latest: latest.map {
+                AutoReplyLatestTurn(id: $0.id.uuidString, text: $0.text, isOtherSpeaker: $0.speaker == .interviewer)
+            },
+            someoneSpeaking: someoneSpeaking, isGenerating: isGenerating
+        )
     }
 
     /// What the overlay says about a turn that got no answer.
     public static func skippedNotice(isWaitingForMore: Bool, pauseSeconds: Double?) -> String {
-        if isWaitingForMore { return "Waiting for them to finish the question…" }
-        if let pauseSeconds {
-            return "Not a question. Answering in \(Int(pauseSeconds))s if they stay quiet."
-        }
-        return "Not a question, so no answer. Press Answer now if you want one."
+        MeetingFlowCore.autoReplySkippedNotice(isWaitingForMore: isWaitingForMore, pauseSeconds: pauseSeconds)
     }
 }

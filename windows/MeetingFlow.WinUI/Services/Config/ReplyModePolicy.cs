@@ -1,4 +1,5 @@
 using System;
+using uniffi.meeting_flow_core;
 
 namespace MeetingFlow.WinUI.Services;
 
@@ -14,30 +15,31 @@ public enum ReplyMode
 }
 
 /// <summary>
-/// Pure decisions behind <see cref="ReplyMode"/> (macOS ReplyModePolicy.swift), free of
-/// UI and services so the policy suite can test them directly.
+/// Pure decisions behind <see cref="ReplyMode"/>. The rules are the shared core's
+/// (<c>reply_mode.rs</c>), the same functions macOS calls; titles and details stay
+/// here because they name this platform's shortcut.
 /// </summary>
 public static class ReplyModePolicy
 {
-    public const int MinimumWordsForEverything = 3;
-    public const int MinimumWordsForPauseAnswer = 4;
-    public static readonly double[] PauseChoices = [2, 3, 5];
+    public static readonly double[] PauseChoices = [.. MeetingFlowCoreMethods.AutoReplyPauseChoices()];
     public static readonly ReplyMode[] Modes = [ReplyMode.Questions, ReplyMode.Everything, ReplyMode.OnRequest];
 
-    public static ReplyMode Parse(string? value) => value switch
+    private static AutoReplyMode Core(ReplyMode mode) => mode switch
     {
-        "everything" => ReplyMode.Everything,
-        "onRequest" => ReplyMode.OnRequest,
+        ReplyMode.Everything => AutoReplyMode.Everything,
+        ReplyMode.OnRequest => AutoReplyMode.OnRequest,
+        _ => AutoReplyMode.Questions,
+    };
+
+    public static ReplyMode Parse(string? value) => MeetingFlowCoreMethods.AutoReplyModeFromKey(value) switch
+    {
+        AutoReplyMode.Everything => ReplyMode.Everything,
+        AutoReplyMode.OnRequest => ReplyMode.OnRequest,
         _ => ReplyMode.Questions,
     };
 
     /// <summary>Same stored values as macOS.</summary>
-    public static string Key(ReplyMode mode) => mode switch
-    {
-        ReplyMode.Everything => "everything",
-        ReplyMode.OnRequest => "onRequest",
-        _ => "questions",
-    };
+    public static string Key(ReplyMode mode) => MeetingFlowCoreMethods.AutoReplyModeKey(Core(mode));
 
     public static string Title(ReplyMode mode) => mode switch
     {
@@ -55,35 +57,35 @@ public static class ReplyModePolicy
 
     public static string MenuTitle(ReplyMode mode) => $"Answers: {Title(mode)}";
 
-    public static double ValidPauseSeconds(double seconds) => Array.IndexOf(PauseChoices, seconds) >= 0 ? seconds : 3;
+    public static double ValidPauseSeconds(double seconds) => MeetingFlowCoreMethods.AutoReplyValidPauseSeconds(seconds);
 
     public static int WordCount(string? text) =>
         string.IsNullOrWhiteSpace(text) ? 0 : text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
 
-    public static bool AnswersAutomatically(ReplyMode mode) => mode != ReplyMode.OnRequest;
+    public static bool AnswersAutomatically(ReplyMode mode) => MeetingFlowCoreMethods.AutoReplyAnswersAutomatically(Core(mode));
 
-    public static bool AllowsSpeculation(ReplyMode mode) => mode != ReplyMode.OnRequest;
+    public static bool AllowsSpeculation(ReplyMode mode) => MeetingFlowCoreMethods.AutoReplyAllowsSpeculation(Core(mode));
 
     /// <summary>"Everything they say" answers the other person's finished turn without the question router.</summary>
     public static bool BypassesRouting(ReplyMode mode, bool isOtherSpeaker, bool isMicrophoneOnly, int words) =>
-        mode == ReplyMode.Everything && isOtherSpeaker && !isMicrophoneOnly && words >= MinimumWordsForEverything;
+        MeetingFlowCoreMethods.AutoReplyBypassesRouting(Core(mode), isOtherSpeaker, isMicrophoneOnly, (uint)Math.Max(0, words));
 
     /// <summary>A turn the router skipped can still be answered once the other person goes quiet.</summary>
     public static bool WaitsForPause(ReplyMode mode, bool enabled, bool isOtherSpeaker, int words) =>
-        mode == ReplyMode.Questions && enabled && isOtherSpeaker && words >= MinimumWordsForPauseAnswer;
+        MeetingFlowCoreMethods.AutoReplyWaitsForPause(Core(mode), enabled, isOtherSpeaker, (uint)Math.Max(0, words));
 
     /// <summary>
     /// At the end of the pause: answer only if the skipped speech is still the latest thing anyone
-    /// said (a merged follow-on sentence contains it), nobody is speaking and no answer is running.
+    /// said, nobody is speaking and no answer is running. The latest turn still counts when it is
+    /// the skipped turn (same id) or a merged follow-on sentence that contains it.
     /// </summary>
-    public static bool PauseAnswerStillValid(string skippedText, string? latestText, bool latestIsOtherSpeaker, bool someoneSpeaking, bool isGenerating) =>
-        latestText is not null && latestIsOtherSpeaker && !someoneSpeaking && !isGenerating &&
-        latestText.Contains(skippedText, StringComparison.Ordinal);
+    public static bool PauseAnswerStillValid(string skippedText, string? latestText, bool latestIsOtherSpeaker, bool someoneSpeaking, bool isGenerating,
+        Guid? skippedId = null, Guid? latestId = null) =>
+        MeetingFlowCoreMethods.AutoReplyPauseAnswerStillValid(
+            skippedId?.ToString(), skippedText,
+            latestText is null ? null : new AutoReplyLatestTurn(@id: latestId?.ToString(), @text: latestText, @isOtherSpeaker: latestIsOtherSpeaker),
+            someoneSpeaking, isGenerating);
 
-    public static string SkippedNotice(bool isWaitingForMore, double? pauseSeconds)
-    {
-        if (isWaitingForMore) return "Waiting for them to finish the question…";
-        if (pauseSeconds is { } seconds) return $"Not a question. Answering in {(int)seconds}s if they stay quiet.";
-        return "Not a question, so no answer. Press Answer now if you want one.";
-    }
+    public static string SkippedNotice(bool isWaitingForMore, double? pauseSeconds) =>
+        MeetingFlowCoreMethods.AutoReplySkippedNotice(isWaitingForMore, pauseSeconds);
 }

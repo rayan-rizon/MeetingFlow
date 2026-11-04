@@ -174,25 +174,33 @@ extension STTService {
     /// transcription change can recover time lost here, so it is measured
     /// directly instead of inferred.
     func recordPipelineLag(for chunk: AudioChunk, source: AudioSource) {
-        let lag = Date().timeIntervalSince(chunk.timestamp)
-        pipelineLagPeakSeconds = max(pipelineLagPeakSeconds, lag)
+        let now = Date()
+        guard let window = pipelineLag.record(lag: now.timeIntervalSince(chunk.timestamp), at: now) else { return }
 
-        guard Date().timeIntervalSince(lastPipelineLagReport) >= 5 else { return }
-        lastPipelineLagReport = Date()
-        let peak = pipelineLagPeakSeconds
-        pipelineLagPeakSeconds = 0
-
-        if peak > AppConfig.audioPipelineLagWarningSeconds {
+        if window.isBehind {
             AppLogger.stt.warning(
                 """
-                ⏱️ Audio pipeline is \(String(format: "%.2f", peak), privacy: .public)s behind real time \
+                ⏱️ Audio pipeline is \(String(format: "%.2f", window.peak), privacy: .public)s behind real time \
                 (\(source.rawValue, privacy: .public)). Transcription cannot be faster than this — \
                 the main thread is not keeping up with capture.
                 """
             )
         } else {
-            AppLogger.stt.info("⏱️ Audio pipeline lag peak \(String(format: "%.0f", peak * 1000), privacy: .public)ms")
+            AppLogger.stt.info("⏱️ Audio pipeline lag peak \(String(format: "%.0f", window.peak * 1000), privacy: .public)ms")
         }
+
+        // Tell the overlay only when the verdict changes, not per window.
+        if window.visibilityChanged {
+            isDeviceFallingBehind = pipelineLag.isShowingHint
+            AppLogger.stt.info("⏱️ Falling-behind hint \(self.pipelineLag.isShowingHint ? "shown" : "cleared", privacy: .public)")
+        }
+    }
+
+    /// A new meeting, a pause or a stop: lag measured before it says nothing
+    /// about what comes next, so the hint goes with it.
+    func resetPipelineLag() {
+        pipelineLag.reset()
+        if isDeviceFallingBehind { isDeviceFallingBehind = false }
     }
 
     func shouldDropMicrophoneChunk(

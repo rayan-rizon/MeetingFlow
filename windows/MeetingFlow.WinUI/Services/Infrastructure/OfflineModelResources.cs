@@ -20,6 +20,26 @@ public static class OfflineModelResources
         OfflineModelPhase.Failed => string.IsNullOrEmpty(failure) ? UnavailableMessage : failure,
         _ => UnavailableMessage
     };
+    public const string RepairDownloadHint = "Removes only the selected model’s cached download and downloads it again. Requires internet.";
+
+    /// <summary>
+    /// Whether "Download again" can help (macOS <c>canRepairDownload</c>): the model
+    /// finished downloading and then would not open, so the file itself is the
+    /// suspect. A cancelled setup, a resource/admission refusal, or a network or
+    /// disk error is not cured by deleting the cache.
+    /// </summary>
+    public static bool CanRepairDownload(OfflineModelPhase phaseAtFailure, bool cancelled, Exception error) =>
+        !cancelled
+        && phaseAtFailure == OfflineModelPhase.Loading
+        && error is not UserFacingException
+        && error is not System.Net.Http.HttpRequestException
+        && error is not System.IO.IOException
+        && error is not UnauthorizedAccessException;
+
+    /// <summary>The recovery notice is for the on-device model only; cloud transcription does not use it.</summary>
+    public static bool ShowsRecoveryNotice(bool hasFailure, string routingMode) =>
+        hasFailure && routingMode != "cloud_quality";
+
     public static long DiskBudget(string model) => model switch
     {
         "tiny.en" => 250_000_000,

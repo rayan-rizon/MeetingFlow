@@ -38,6 +38,8 @@ rusqlite = { version = "0.31", features = ["bundled"] }
 # Regex for question classification
 regex = "1"
 unicode-segmentation = "=1.13.3"
+# NFD/NFC for accent-insensitive transcript draft agreement.
+unicode-normalization = "=0.1.26"
 
 # Fancy regex for lookahead/lookbehind patterns (response sanitizer)
 fancy-regex = "0.13"

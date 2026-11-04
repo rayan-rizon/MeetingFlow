@@ -46,22 +46,34 @@ final class MeetingRecapCoverageTests: XCTestCase {
         }
     }
 
-    func testShortMeetingGoesInWholeAndIsNotPartial() {
-        let short = turns(80, length: 120)
-        XCTAssertEqual(MeetingRecapBuilder.selectedTurnIndices(short).count, 80)
-        XCTAssertFalse(MeetingRecapBuilder.isPartial(short), "80 short turns used to be cut to 48 and marked partial")
+    private static let emptyRecap = #"{"summary":[],"decisions":[],"actions":[],"openQuestions":[]}"#
+
+    /// The turn indices the recap prompt carries, in prompt order.
+    private func promptedIndices(_ turns: [ConversationTurn]) -> [Int] {
+        MeetingRecapBuilder.prompt(turns: turns, language: "en").split(separator: "\n").compactMap { line in
+            guard line.hasPrefix("["), let close = line.firstIndex(of: "]") else { return nil }
+            return Int(line[line.index(after: line.startIndex)..<close])
+        }
     }
 
-    func testLongMeetingSamplesTheMiddleInsteadOfDroppingIt() {
+    func testShortMeetingGoesInWholeAndIsNotPartial() throws {
+        let short = turns(80, length: 120)
+        XCTAssertEqual(promptedIndices(short).count, 80)
+        let recap = try MeetingRecapBuilder.parse(Self.emptyRecap, turns: short, startedAt: short[0].timestamp)
+        XCTAssertEqual(recap.isPartial, false, "80 short turns used to be cut to 48 and marked partial")
+    }
+
+    func testLongMeetingSamplesTheMiddleInsteadOfDroppingIt() throws {
         let long = turns(400, length: 300)
-        let selected = MeetingRecapBuilder.selectedTurnIndices(long)
-        XCTAssertTrue(MeetingRecapBuilder.isPartial(long))
+        let selected = promptedIndices(long)
+        let recap = try MeetingRecapBuilder.parse(Self.emptyRecap, turns: long, startedAt: long[0].timestamp)
+        XCTAssertEqual(recap.isPartial, true)
         XCTAssertEqual(Array(selected.prefix(12)), Array(0..<12), "the opening is kept")
         XCTAssertEqual(Array(selected.suffix(36)), Array(364..<400), "the close is kept")
         XCTAssertTrue(selected.contains { (150..<250).contains($0) }, "the middle of the call is represented")
         XCTAssertEqual(selected, selected.sorted(), "turns stay in conversation order")
         let prompt = MeetingRecapBuilder.prompt(turns: long, language: "en")
-        XCTAssertLessThan(prompt.count, MeetingRecapBuilder.maxTranscriptCharacters + 4_000)
+        XCTAssertLessThan(prompt.count, 30_000 + 4_000, "the 30,000-character transcript budget plus instructions")
     }
 
     func testTitleIsParsedCleanedAndUsedForHistory() throws {
@@ -80,9 +92,13 @@ final class MeetingRecapCoverageTests: XCTestCase {
         XCTAssertFalse(session.summary.isInterview)
     }
 
-    func testOverlongTitleIsCutAtAWordAndShortOnesAreDropped() {
-        XCTAssertNil(MeetingRecapBuilder.cleanTitle("ok"))
-        let long = MeetingRecapBuilder.cleanTitle(String(repeating: "planning ", count: 20))
+    func testOverlongTitleIsCutAtAWordAndShortOnesAreDropped() throws {
+        func title(_ raw: String) throws -> String? {
+            let json = #"{"title":"\#(raw)","summary":[],"decisions":[],"actions":[],"openQuestions":[]}"#
+            return try MeetingRecapBuilder.parse(json, turns: [], startedAt: Date()).title
+        }
+        XCTAssertNil(try title("ok"))
+        let long = try title(String(repeating: "planning ", count: 20))
         XCTAssertNotNil(long)
         XCTAssertLessThanOrEqual(long!.count, 61)
         XCTAssertTrue(long!.hasSuffix("…"))

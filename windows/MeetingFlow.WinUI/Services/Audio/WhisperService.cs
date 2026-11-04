@@ -203,7 +203,11 @@ public sealed class WhisperService : IDisposable
     /// Download (if needed) and load the currently selected Whisper model.
     /// Re-initializes if the user changed the model in Settings.
     /// </summary>
-    public async Task InitializeAsync(Action<double>? onProgress = null, bool retry = false)
+    /// <param name="repairDownload">
+    /// Remove this model's cached download first, then fetch it again (macOS
+    /// <c>loadModel(repairDownload:)</c>). Only the selected model's files go.
+    /// </param>
+    public async Task InitializeAsync(Action<double>? onProgress = null, bool retry = false, bool repairDownload = false)
     {
         ThrowIfDisposed();
 
@@ -236,7 +240,14 @@ public sealed class WhisperService : IDisposable
             if (previouslyBlocked)
                 throw new UserFacingException(WhisperState.Shared.FailureMessage);
             WhisperState.Shared.FailureMessage = string.Empty;
+            WhisperState.Shared.CanRepairDownload = false;
             Directory.CreateDirectory(_modelDirectory);
+            if (repairDownload)
+            {
+                // The processor holds the file open; release it before deleting.
+                ResetProcessor();
+                DeleteCachedModel(modelPath);
+            }
             var drive = new DriveInfo(Path.GetPathRoot(_modelDirectory)!);
             OfflineModelResources.Validate(preferredModel, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes,
                 MemoryPressureHandler.Shared.CurrentLevel == MemoryPressureLevel.Critical,
@@ -293,17 +304,19 @@ public sealed class WhisperService : IDisposable
         {
             WhisperState.Shared.IsDownloading = false;
             WhisperState.Shared.IsModelReady = false;
+            WhisperState.Shared.CanRepairDownload = OfflineModelResources.CanRepairDownload(
+                WhisperState.Shared.Phase, ex is OperationCanceledException, ex);
             WhisperState.Shared.Phase = ex is OperationCanceledException ? OfflineModelPhase.Cancelled : OfflineModelPhase.Failed;
             WhisperState.Shared.FailureMessage = ex is OperationCanceledException
                 ? "Offline model setup was cancelled. Retry in Audio & Models when you’re ready."
                 : ErrorPresentation.Message(ex, "Couldn’t open the offline model. Retry setup in Audio & Models, or choose another transcription option.");
             OnError?.Invoke(WhisperState.Shared.FailureMessage);
             EventBus.Shared.PublishWarning(new WarningEvent("OfflineModel", "Offline transcription is unavailable. Open Settings › Audio & Models to retry setup or choose another option."));
-            if (WhisperState.Shared.Phase == OfflineModelPhase.Failed && openingModel && ex is WhisperModelLoadException)
-            {
+            // The file stays: deleting it is the user's explicit "Download again"
+            // (repairDownload), exactly as on macOS. Release the handle so that
+            // repair, or a retry, can replace it.
+            if (WhisperState.Shared.Phase == OfflineModelPhase.Failed && openingModel)
                 ResetProcessor();
-                try { File.Delete(modelPath); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-            }
             AppLogger.STT.Error("Whisper init failed", ex);
             throw;
         }
@@ -519,6 +532,17 @@ public sealed class WhisperService : IDisposable
         "distil-large-v3" => GgmlType.LargeV3Turbo,
         _ => GgmlType.BaseEn,
     };
+
+    /// <summary>Removes one model's download, including a partial one. Absent files are fine.</summary>
+    private static void DeleteCachedModel(string modelPath)
+    {
+        foreach (var path in new[] { modelPath, modelPath + ".tmp" })
+        {
+            try { if (File.Exists(path)) File.Delete(path); }
+            catch (IOException) { throw new UserFacingException("Couldn’t remove the old download. Close other apps using it, then try again."); }
+            catch (UnauthorizedAccessException) { throw new UserFacingException("Couldn’t remove the old download. Check the folder’s permissions, then try again."); }
+        }
+    }
 
     private string BuildModelPath(string preference)
     {
