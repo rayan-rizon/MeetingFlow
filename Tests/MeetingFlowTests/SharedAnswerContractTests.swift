@@ -64,3 +64,11 @@ final class SharedAnswerContractTests: XCTestCase {
     }
 
 }
+
+extension SharedAnswerContractTests {
+    func testFinalLanguageValidationSeesTheWholeAnswerLikeWindows() {
+        let english = String(repeating: "This is an English introduction to the response. ", count: 8)
+        let bengali = String(repeating: "এই উত্তরের মূল অংশ বাংলায় লেখা হয়েছে এবং তথ্য যাচাই করা প্রয়োজন। ", count: 40)
+        XCTAssertEqual(ResponseQualityValidator.detectDominantLanguageForMismatch(english + bengali, expectedLanguage: "en"), "bn")
+    }
+}
