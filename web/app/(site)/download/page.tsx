@@ -11,6 +11,7 @@ import { keywordsFor, pageMetadata } from "@/lib/seo";
 import { AppleIcon, WindowsIcon } from "@/components/ui/platform-icons";
 import { DownloadButton } from "@/components/site/download-button";
 import { LandingScrollReveal } from "@/components/landing-primary/LandingScrollReveal";
+import { SectionBadge } from "@/components/landing-primary/SectionBadge";
 import { SectionHeading } from "@/components/landing-primary/SectionHeading";
 import { getInstallerDownloadHref, detectPlatform, getReleases, type PlatformId } from "@/lib/downloads";
 
@@ -47,34 +48,38 @@ const platformRequirements: Record<PlatformId, { label: string; value: string }[
 
 const faqs = (windowsAvailable: boolean) => [
   {
-    q: "Is Meeting Flow free to download?",
-    a: "Yes. The app is free to install, and a free account includes enough credits to run a couple of real meetings. Paid plans only add more monthly AI credits and saved profiles — screen-share stealth is on every plan.",
+    q: "What does the free plan include?",
+    a: "Installing is free, and a free account includes enough credits to run a couple of real meetings. Paid plans add more monthly AI credits and saved profiles. Screen-share stealth is on every plan.",
   },
   {
-    q: "Is it safe to install?",
-    a: "Download Meeting Flow from this page. On Windows, open the installer; on macOS, move the app into Applications. Allow the audio permissions needed for the capture features you use.",
+    q: "Will other people see it when I share my screen?",
+    a: "The overlay is excluded from screen shares, recordings and screenshots using the operating system's own window-capture flag. Some conferencing tools handle this differently, so run one test share in your tool before an important call.",
   },
   {
-    q: "Does it run on Intel Macs?",
-    a: "Not yet. The macOS app requires Apple silicon (M1 or later) running macOS 14 Sonoma or newer.",
+    q: "Does it work with Zoom, Google Meet and Teams?",
+    a: "Yes. Meeting Flow listens to your computer's audio rather than joining the call, so it works with any app that plays sound, and nothing shows up in the participant list.",
   },
   {
-    q: "How do updates work?",
-    a: "Installed apps check for updates automatically. On Windows, updates download in the background and apply when you quit, so they do not interrupt a meeting. You can see release changes on the changelog.",
+    q: "What permissions does it ask for, and why?",
+    a: "Microphone access to hear you, and system audio access to hear the other side. It does not need camera access. Screen capture is only used when you choose to send a window to the AI.",
   },
   {
     q: "What leaves my computer?",
-    a: "Cloud transcription sends audio to a speech provider; on-device transcription keeps audio local. Relevant transcript text, your selected profile and any window image you choose to capture are sent to AI providers. Read our privacy policy for details.",
+    a: "Cloud transcription sends audio to a speech provider; on-device transcription keeps audio local. Relevant transcript text, your selected profile and any window image you choose to capture are sent to AI providers to write answers. See the privacy policy for the full list.",
   },
   {
-    q: "How do I download the Windows app?",
+    q: "Is the installer safe?",
+    a: "Only download from this page. The macOS app is signed with our Apple Developer ID and notarized by Apple, so Gatekeeper opens it without warnings. It checks for updates itself, so you never need to download it from anywhere else.",
+  },
+  {
+    q: "Which computers are supported?",
     a: windowsAvailable
-      ? "Choose Download for Windows on this page, then open the installer. Sign in with your Meeting Flow account; the same account and plan work on both platforms."
-      : "The Windows download is being prepared. It will appear on this page when it is available, and the same account and plan will work on both platforms.",
+      ? "Apple silicon Macs (M1 or later) on macOS 14 Sonoma or newer, and 64-bit Windows 10 (2004) or later. Intel Macs are not supported. The same account and plan work on both platforms."
+      : "Apple silicon Macs (M1 or later) on macOS 14 Sonoma or newer. Intel Macs are not supported. The Windows app is being prepared, and the same account and plan will work on both.",
   },
   {
-    q: "How do I uninstall it?",
-    a: "Quit Meeting Flow. On Windows, uninstall it from Settings → Apps. On macOS, drag it from Applications to the Trash. Your account and plan stay intact if you reinstall later.",
+    q: "How do updates and uninstalling work?",
+    a: "Updates download automatically and never interrupt a meeting; the changelog lists what changed. To uninstall, quit the app, then remove it from Settings → Apps on Windows or drag it to the Trash on macOS. Your account and plan stay intact if you reinstall.",
   },
 ];
 
@@ -161,23 +166,9 @@ export default async function DownloadPage({
 
         <div data-hero-copy className="mx-auto flex max-w-content flex-col items-center text-center">
           {/* Eyebrow badge (Single badge, adaptive state) */}
-          {autoStart ? (
-            <div
-              className="animate-rise inline-flex items-center gap-2 rounded-full border border-ok/25 bg-ok/10 px-3.5 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-ok backdrop-blur-md"
-              style={{ animationDelay: "40ms" }}
-            >
-              <span className="size-1.5 rounded-full bg-ok shadow-[0_0_8px_rgba(52,211,153,0.9)]" />
-              Download started
-            </div>
-          ) : (
-            <div
-              className="animate-rise inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-3.5 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-ink-secondary backdrop-blur-md"
-              style={{ animationDelay: "40ms" }}
-            >
-              <span className="size-1.5 rounded-full bg-brand-400 shadow-[0_0_8px_rgba(255,85,0,0.9)]" />
-              Official Desktop Client
-            </div>
-          )}
+          <div className="animate-rise" style={{ animationDelay: "40ms" }}>
+            <SectionBadge>{autoStart ? "Download started" : "Official desktop client"}</SectionBadge>
+          </div>
 
           {autoStart ? (
             <h1
