@@ -32,7 +32,7 @@ export function CTASection({
         <BorderBeam size="line" colorVariant="mono" theme="dark" strength={0.4}>
         <div className="relative isolate overflow-hidden rounded-3xl border border-white/10 bg-[#0b0b0d] p-6 sm:p-10 lg:p-12">
           <div aria-hidden="true" className="mf-aurora pointer-events-none absolute -top-32 -left-20 -z-10 h-72 w-[520px] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.16),transparent_65%)]" />
-        <div className="grid items-center gap-8 text-center lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:items-stretch lg:gap-14 lg:text-left">
+        <div className="grid items-center gap-8 text-center lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-stretch lg:gap-12 lg:text-left">
           <div className="min-w-0">
             <div className="mb-5 flex items-center justify-center gap-2.5 lg:mb-6 lg:justify-start">
               <Image src="/logo.svg" alt="" width={40} height={40} unoptimized className="size-10" />
@@ -51,14 +51,14 @@ export function CTASection({
             </ul>
           </div>
           <div className="flex min-w-0 flex-col justify-center border-t border-white/10 pt-7 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-12">
-            <p className="mb-4 hidden text-sm font-semibold text-white lg:block">Get Meeting Flow</p>
+            <p className="mb-4 hidden text-[13px] font-semibold tracking-[0.02em] text-ink-secondary lg:block">Get Meeting Flow</p>
             {mac?.status === "live" ? (
-              <Link href={getDownloadPageHref("mac")} className={`${downloadButtonClassName} min-h-11 sm:min-h-13 w-full sm:w-auto gap-2 px-5 sm:px-6 py-2.5 sm:py-3 text-[14px] sm:text-[15px] self-center lg:self-start`}><span aria-hidden="true" className="pointer-events-none absolute inset-0 -translate-x-full rounded-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-500 group-hover:translate-x-full" /><AppleIcon size={16} className="relative -top-0.5 sm:size-[18px]" /><span className="relative">Download for macOS</span><ArrowRight className="relative size-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" /></Link>
-            ) : <Link href="/download" className={`${downloadButtonClassName} min-h-11 sm:min-h-13 w-full sm:w-auto px-5 sm:px-6 py-2.5 sm:py-3 text-[14px] sm:text-[15px] self-center lg:self-start`}>See available builds</Link>}
-            {mac?.status === "live" && <p className="mt-3 text-xs leading-relaxed text-ink-secondary">{mac.requirement}</p>}
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-[13px] sm:text-sm lg:mt-4 lg:justify-between lg:border-t lg:border-white/[0.06] lg:pt-3">
-              {windows && <Link href={windows.status === "live" ? getDownloadPageHref("windows") : "/download#windows"} className="flex min-h-11 items-center gap-2 text-ink-secondary hover:text-white"><WindowsIcon size={15} />{windows.status === "live" ? "Download for Windows" : "Windows coming soon"}</Link>}
-              {showCompareLink && <Link href="/pricing" className="inline-flex min-h-11 items-center gap-1.5 font-medium text-brand-300 hover:text-brand-200">See paid plans<ArrowRight className="size-4" /></Link>}
+              <Link href={getDownloadPageHref("mac")} className={`${downloadButtonClassName} min-h-11 sm:min-h-13 w-full gap-2 px-5 sm:px-6 py-2.5 sm:py-3 text-[14px] sm:text-[15px]`}><span aria-hidden="true" className="pointer-events-none absolute inset-0 -translate-x-full rounded-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-500 group-hover:translate-x-full" /><AppleIcon size={16} className="relative -top-0.5 sm:size-[18px]" /><span className="relative">Download for macOS</span><ArrowRight className="relative size-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" /></Link>
+            ) : <Link href="/download" className={`${downloadButtonClassName} min-h-11 sm:min-h-13 w-full px-5 sm:px-6 py-2.5 sm:py-3 text-[14px] sm:text-[15px]`}>See available builds</Link>}
+            {mac?.status === "live" && <p className="mt-3 text-center text-xs leading-relaxed text-pretty text-ink-secondary lg:text-left">{mac.requirement}</p>}
+            <div className="mt-4 flex flex-col divide-y divide-white/[0.06] border-t border-white/[0.06] text-[13px] sm:text-sm lg:mt-5">
+              {windows && <Link href={windows.status === "live" ? getDownloadPageHref("windows") : "/download#windows"} className="flex min-h-11 items-center gap-2.5 text-ink-secondary transition-colors duration-150 hover:text-white"><WindowsIcon size={15} />{windows.status === "live" ? "Download for Windows" : "Windows coming soon"}</Link>}
+              {showCompareLink && <Link href="/pricing" className="group/plans flex min-h-11 items-center justify-between gap-1.5 font-medium text-brand-300 transition-colors duration-150 hover:text-brand-200">See paid plans<ArrowRight className="size-4 transition-transform duration-200 ease-out group-hover/plans:translate-x-0.5" /></Link>}
             </div>
           </div>
         </div>
