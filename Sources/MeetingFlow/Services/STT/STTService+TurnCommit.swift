@@ -54,8 +54,8 @@ extension STTService {
         )
         // Attribution is only a question for a microphone line, and gathering it stamps the
         // start of the wait, so it is asked for only once the turn can be committed.
-        let decision = TurnCommitPolicy.decide(facts, attribution: { [self] in
-            attributionContextIfNeeded(source: source, allowed: allowAttributionDeferral, turn: turn)
+        let decision = turn.requestCommit(facts, now: Date(), attribution: { [self] elapsed in
+            attributionContextIfNeeded(source: source, allowed: allowAttributionDeferral, turn: turn, elapsed: elapsed)
         })
 
         switch decision {
@@ -80,25 +80,23 @@ extension STTService {
 
     /// A new detector-only segment must not hold a completed answer hostage.
     /// Recognized continuation words and in-flight finals still defer it.
-    func speechBlocksTurnCommit(pipeline: STTPipelineState, turn: TurnAssembly) -> Bool {
+    func speechBlocksTurnCommit(pipeline: STTPipelineState, turn: TurnFinalization) -> Bool {
         guard pipeline === micPipeline, turn.hasConfirmedText else { return pipeline.isSpeechEffectivelyActive }
         return pipeline.isSpeechEffectivelyActive &&
             !pipeline.lastPartialText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    private func attributionContextIfNeeded(source: AudioSource, allowed: Bool, turn: TurnAssembly) -> CandidateAttributionDeferralContext? {
+    private func attributionContextIfNeeded(source: AudioSource, allowed: Bool, turn: TurnFinalization, elapsed: TimeInterval) -> CandidateAttributionDeferralContext? {
         guard source == .microphone, allowed else { return nil }
         // Batch finals carry their own audio interval. When that audio was
         // clear of playback, later VAD hangover/noise cannot make it echo.
         if turn.holdsSpeechClearOfSpeaker && !turn.holdsPossibleEcho { return nil }
-        return candidateAttributionContext(for: turn)
+        return candidateAttributionContext(for: turn, elapsed: elapsed)
     }
 
     /// Everything the attribution wait needs to know about the microphone line and the speaker
     /// lane. Stamps the start of the wait the first time it is asked.
-    private func candidateAttributionContext(for turn: TurnAssembly) -> CandidateAttributionDeferralContext {
-        let startedAt = candidateAttributionDeferralStartedAt ?? Date()
-        candidateAttributionDeferralStartedAt = startedAt
+    private func candidateAttributionContext(for turn: TurnFinalization, elapsed: TimeInterval) -> CandidateAttributionDeferralContext {
         return CandidateAttributionDeferralContext(
             systemAudioEnabled: isSystemAudioServiceRunning,
             hasSpeakerOverride: turn.speakerOverride != nil,
@@ -107,10 +105,10 @@ extension STTService {
                 systemAudioLevel: max(systemTurn.lastSegmentRMS, liveSystemAudioLevel)
             )),
             systemSpeechActive: systemPipeline.isSpeechDetected || isSpeakerSpeechActive,
-            systemFinalPending: !systemPipeline.finalProcessingTasks.isEmpty,
+            systemFinalPending: !systemPipeline.finalization.tasks.isEmpty,
             systemTranscribing: isSystemTranscribing || isSystemCloudTranscribing,
             recentSystemActivity: isSystemAudioRecentlyActiveForAttribution,
-            elapsed: Date().timeIntervalSince(startedAt),
+            elapsed: elapsed,
             startedDuringSystemAudioActivity: turn.startedDuringSystemAudioActivity,
             textDistinctFromSpeaker: !micTurnCouldBeSpeakerBleed || micTextIsDistinctFromSpeaker(),
             systemSpeechOverlapsTurn: attribution.speakerBurstOverlapsMicSpeech(at: Date()),
@@ -121,7 +119,7 @@ extension STTService {
     }
 
     /// The recognizer heard nothing worth a turn: close the segment without a bubble.
-    private func discardEmptySegment(source: AudioSource, turn: TurnAssembly, pipeline: STTPipelineState) {
+    private func discardEmptySegment(source: AudioSource, turn: TurnFinalization, pipeline: STTPipelineState) {
         endAttributionWait(for: source)
         turn.commitDeferredUntilFinalsComplete = false
         resetTurnTiming(turn)
@@ -155,7 +153,7 @@ extension STTService {
         isCandidateAttributionPending = false
     }
 
-    private func commitTurn(source: AudioSource, turn: TurnAssembly) {
+    private func commitTurn(source: AudioSource, turn: TurnFinalization) {
         endAttributionWait(for: source)
         turn.commitDeferredUntilFinalsComplete = false
         let text = textWithoutSpeakerBleedAfterHold(drainConfirmedTranscript(for: source), source: source, turn: turn)
@@ -177,7 +175,7 @@ extension STTService {
     /// The speaker's words can land only now, after the hold, on a lane that was slow to open.
     /// Their sentences go and the user's stay: suppressing the line whole lost the reply said
     /// over them.
-    private func textWithoutSpeakerBleedAfterHold(_ text: String, source: AudioSource, turn: TurnAssembly) -> String {
+    private func textWithoutSpeakerBleedAfterHold(_ text: String, source: AudioSource, turn: TurnFinalization) -> String {
         guard source == .microphone, isSystemAudioServiceRunning,
               micTurnCouldBeSpeakerBleed || turn.holdsPossibleEcho else { return text }
         let speakerTexts = liveSystemTranscriptCandidates()
@@ -191,11 +189,11 @@ extension STTService {
         return ownWords
     }
 
-    private func micTurnMayBeSpeakerEcho(_ turn: TurnAssembly) -> Bool {
+    private func micTurnMayBeSpeakerEcho(_ turn: TurnFinalization) -> Bool {
         micTurnCouldBeSpeakerBleed || turn.holdsPossibleEcho || micTurnHeardSpeakerEcho
     }
 
-    private func publishCommittedTurn(text: String, source: AudioSource, turn: TurnAssembly) {
+    private func publishCommittedTurn(text: String, source: AudioSource, turn: TurnFinalization) {
         let conversationTurn = buildConversationTurn(text: text, source: source, turn: turn)
         if source == .microphone, isSystemAudioServiceRunning, micTurnMayBeSpeakerEcho(turn) {
             echoSuspectTurnIDs.insert(conversationTurn.id)
@@ -223,15 +221,13 @@ extension STTService {
 
     func drainConfirmedTranscript(for source: AudioSource) -> String {
         if source == .microphone {
-            let text = confirmedMicTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
-            confirmedMicTranscript = ""
+            let text = micTurn.drainConfirmedText()
             turnCommitTask?.cancel()
             turnCommitTask = nil
             return text
         }
 
-        let text = confirmedSpeakerTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
-        confirmedSpeakerTranscript = ""
+        let text = systemTurn.drainConfirmedText()
         speakerTurnCommitTask?.cancel()
         speakerTurnCommitTask = nil
         return text
@@ -258,7 +254,7 @@ extension STTService {
     func suppressDuplicateMicTurnIfNeeded(
         text: String,
         source: AudioSource,
-        turn: TurnAssembly
+        turn: TurnFinalization
     ) -> Bool {
         guard source == .microphone else { return false }
 
@@ -308,7 +304,7 @@ extension STTService {
     func buildConversationTurn(
         text: String,
         source: AudioSource,
-        turn: TurnAssembly
+        turn: TurnFinalization
     ) -> ConversationTurn {
         let analysis = QuestionClassifier.shared.analyze(text)
         let category = analysis.category
@@ -367,7 +363,7 @@ extension STTService {
         }
     }
 
-    func finishCommittedTurn(source: AudioSource, turn: TurnAssembly) {
+    func finishCommittedTurn(source: AudioSource, turn: TurnFinalization) {
         if turn.providerFinalReady { setPartialTranscript("", for: source) }
         lastStreamedCommitAt[source] = Date()
         reconcileCandidateLiveTranscriptSuppression()
@@ -377,7 +373,7 @@ extension STTService {
         AppLogger.stt.debug("💬 Turn committed — live bubble handoff scheduled")
     }
 
-    func resetTurnTiming(_ turn: TurnAssembly) {
+    func resetTurnTiming(_ turn: TurnFinalization) {
         turn.providerFinalReady = false
         turn.startedAt = nil
         turn.evidenceStartedAt = nil

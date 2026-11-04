@@ -44,10 +44,10 @@ public sealed class OverlaySurfaceTests
     }
 
     [Theory]
-    [InlineData(0.2, true, 0.50)]
-    [InlineData(1.0, true, 0.80)]
-    [InlineData(0.2, false, 0.84)]
-    [InlineData(1.0, false, 0.96)]   // light mode is capped
+    [InlineData(0.2, true, 0.34)]
+    [InlineData(1.0, true, 0.74)]
+    [InlineData(0.2, false, 0.56)]
+    [InlineData(1.0, false, 0.88)]
     public void ReadingCardsKeepAFloorThatStaysLegible(double opacity, bool dark, double expected) =>
         Assert.Equal(expected, OverlaySurface.ReadingSurfaceAlpha(opacity, dark), 6);
 }

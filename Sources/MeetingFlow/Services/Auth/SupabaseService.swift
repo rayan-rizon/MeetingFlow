@@ -1043,6 +1043,7 @@ public final class SupabaseService: ObservableObject {
 public enum AccountDeletionError: LocalizedError, Sendable {
     case activeSubscription
     case adminAccount
+    case reauthenticationRequired
     case notAuthenticated
     case failed(statusCode: Int, detail: String)
 
@@ -1055,7 +1056,9 @@ public enum AccountDeletionError: LocalizedError, Sendable {
         let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
         let code = object?["code"] as? String
         let message = (object?["message"] as? String) ?? ""
-        if code == "P0004" || message.contains("cancel your subscription") {
+        if code == "PT403" || message == "recent authentication required" {
+            self = .reauthenticationRequired
+        } else if code == "P0004" || message.contains("cancel your subscription") {
             self = .activeSubscription
         } else if message.contains("admin role") {
             self = .adminAccount
@@ -1072,6 +1075,8 @@ public enum AccountDeletionError: LocalizedError, Sendable {
             return "Cancel your subscription first (Subscription → Manage), then delete the account."
         case .adminAccount:
             return "Admin accounts can't be deleted from the app. Remove the admin role first."
+        case .reauthenticationRequired:
+            return "Sign in again before deleting your account. Sign out and sign back in, then retry."
         case .notAuthenticated:
             return "Your session expired. Sign in again, then delete the account."
         case .failed:

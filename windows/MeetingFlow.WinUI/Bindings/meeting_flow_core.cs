@@ -1340,6 +1340,28 @@ static class _UniFFILib {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
         _UniFFILib.uniffiCheckApiChecksums();
@@ -1424,6 +1446,10 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_meeting_flow_core_fn_method_contextmanager_add_turn(IntPtr @ptr,RustBuffer @turn,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_method_contextmanager_build_focused_answer(IntPtr @ptr,RustBuffer @input,RustBuffer @context,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1967,6 +1993,22 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern sbyte uniffi_meeting_flow_core_fn_func_answer_has_fact_conflict(RustBuffer @input,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_answer_language_directive(RustBuffer @settings,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern double uniffi_meeting_flow_core_fn_func_answer_temperature(RustBuffer @meeting,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_apply_answer_language(RustBuffer @prompt,RustBuffer @settings,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_func_billing_catalogue_json(ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -2139,6 +2181,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_effective_answer_language(RustBuffer @settings,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_func_empty_writing_style_profile(ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -2180,6 +2226,18 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_func_fit_response_to_policy(RustBuffer @text,RustBuffer @turn,RustBuffer @profile,RustBuffer @policy,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern sbyte uniffi_meeting_flow_core_fn_func_focused_answer_is_valid(RustBuffer @result,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern sbyte uniffi_meeting_flow_core_fn_func_focused_response_is_usable(RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_focused_task_instruction(RustBuffer @task,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2399,6 +2457,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_profile_answer_context(RustBuffer @meetingContext,RustBuffer @extraContext,sbyte @isInterview,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern float uniffi_meeting_flow_core_fn_func_quality_adjusted_confidence(RustBuffer @score,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -2612,6 +2674,10 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_func_validate_response_quality(RustBuffer @responseText,RustBuffer @question,int @minWords,int @maxWords,RustBuffer @band,sbyte @isBrief,sbyte @isRolePlay,RustBuffer @expectedLanguage,RustBuffer @detectedResponseLanguage,float @baseConfidence,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_visual_answer_plan(RustBuffer @input,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2851,6 +2917,22 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_answer_has_fact_conflict(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_answer_language_directive(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_answer_temperature(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_apply_answer_language(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_billing_catalogue_json(
     );
 
@@ -3023,6 +3105,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_effective_answer_language(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_empty_writing_style_profile(
     );
 
@@ -3064,6 +3150,18 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_fit_response_to_policy(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_focused_answer_is_valid(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_focused_response_is_usable(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_focused_task_instruction(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -3283,6 +3381,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_profile_answer_context(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_quality_adjusted_confidence(
     );
 
@@ -3499,6 +3601,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_visual_answer_plan(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_method_acousticechoprocessor_process_capture(
     );
 
@@ -3540,6 +3646,10 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_method_contextmanager_add_turn(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_method_contextmanager_build_focused_answer(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -4003,6 +4113,30 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_answer_has_fact_conflict();
+            if (checksum != 10644) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_answer_has_fact_conflict` checksum `10644`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_answer_language_directive();
+            if (checksum != 65189) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_answer_language_directive` checksum `65189`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_answer_temperature();
+            if (checksum != 61304) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_answer_temperature` checksum `61304`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_apply_answer_language();
+            if (checksum != 48300) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_apply_answer_language` checksum `48300`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_billing_catalogue_json();
             if (checksum != 3136) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_billing_catalogue_json` checksum `3136`, library returned `{checksum}`");
@@ -4261,6 +4395,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_effective_answer_language();
+            if (checksum != 55680) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_effective_answer_language` checksum `55680`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_empty_writing_style_profile();
             if (checksum != 47136) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_empty_writing_style_profile` checksum `47136`, library returned `{checksum}`");
@@ -4324,6 +4464,24 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_fit_response_to_policy();
             if (checksum != 31185) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_fit_response_to_policy` checksum `31185`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_focused_answer_is_valid();
+            if (checksum != 12739) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_focused_answer_is_valid` checksum `12739`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_focused_response_is_usable();
+            if (checksum != 61897) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_focused_response_is_usable` checksum `61897`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_focused_task_instruction();
+            if (checksum != 54382) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_focused_task_instruction` checksum `54382`, library returned `{checksum}`");
             }
         }
         {
@@ -4651,6 +4809,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_profile_answer_context();
+            if (checksum != 36369) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_profile_answer_context` checksum `36369`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_quality_adjusted_confidence();
             if (checksum != 59075) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_quality_adjusted_confidence` checksum `59075`, library returned `{checksum}`");
@@ -4975,6 +5139,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_visual_answer_plan();
+            if (checksum != 45801) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_visual_answer_plan` checksum `45801`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_acousticechoprocessor_process_capture();
             if (checksum != 18693) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_acousticechoprocessor_process_capture` checksum `18693`, library returned `{checksum}`");
@@ -5038,6 +5208,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_contextmanager_add_turn();
             if (checksum != 22514) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_contextmanager_add_turn` checksum `22514`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_contextmanager_build_focused_answer();
+            if (checksum != 63848) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_contextmanager_build_focused_answer` checksum `63848`, library returned `{checksum}`");
             }
         }
         {
@@ -6332,6 +6508,10 @@ internal interface IContextManager {
     /// </summary>
     void AddTurn(ConversationTurn @turn);
     /// <summary>
+    /// Build a focused control with the same evidence selection as a normal answer.
+    /// </summary>
+    FocusedAnswerPlan BuildFocusedAnswer(FocusedAnswerInput @input, FocusedAnswerContext @context);
+    /// <summary>
     /// Build the user prompt for a given turn + resolved policy.
     /// </summary>
     string BuildPromptForTurn(ConversationTurn @turn, UserProfile @profile, List<ConversationTurn> @pinnedTurns, string @screenContext);
@@ -6496,6 +6676,17 @@ internal class ContextManager : IContextManager, IDisposable {
 ));
     }
 
+
+
+    /// <summary>
+    /// Build a focused control with the same evidence selection as a normal answer.
+    /// </summary>
+    public FocusedAnswerPlan BuildFocusedAnswer(FocusedAnswerInput @input, FocusedAnswerContext @context) {
+        return CallWithPointer(thisPtr => FfiConverterTypeFocusedAnswerPlan.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_method_contextmanager_build_focused_answer(thisPtr, FfiConverterTypeFocusedAnswerInput.INSTANCE.Lower(@input), FfiConverterTypeFocusedAnswerContext.INSTANCE.Lower(@context), ref _status)
+)));
+    }
 
 
     /// <summary>
@@ -10104,6 +10295,78 @@ class FfiConverterTypeAnswerDiagramSplit: FfiConverterRustBuffer<AnswerDiagramSp
 
 
 
+internal record AnswerFactInput (
+    string @text,
+    string @question,
+    UserProfile @profile,
+    string @meetingText
+) {
+}
+
+class FfiConverterTypeAnswerFactInput: FfiConverterRustBuffer<AnswerFactInput> {
+    public static FfiConverterTypeAnswerFactInput INSTANCE = new FfiConverterTypeAnswerFactInput();
+
+    public override AnswerFactInput Read(BigEndianStream stream) {
+        return new AnswerFactInput(
+            @text: FfiConverterString.INSTANCE.Read(stream),
+            @question: FfiConverterString.INSTANCE.Read(stream),
+            @profile: FfiConverterTypeUserProfile.INSTANCE.Read(stream),
+            @meetingText: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(AnswerFactInput value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@text)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@question)
+            + FfiConverterTypeUserProfile.INSTANCE.AllocationSize(value.@profile)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@meetingText);
+    }
+
+    public override void Write(AnswerFactInput value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@text, stream);
+            FfiConverterString.INSTANCE.Write(value.@question, stream);
+            FfiConverterTypeUserProfile.INSTANCE.Write(value.@profile, stream);
+            FfiConverterString.INSTANCE.Write(value.@meetingText, stream);
+    }
+}
+
+
+
+internal record AnswerLanguageSettings (
+    string @turnLanguage,
+    string @outputLanguage,
+    bool @followsQuestion
+) {
+}
+
+class FfiConverterTypeAnswerLanguageSettings: FfiConverterRustBuffer<AnswerLanguageSettings> {
+    public static FfiConverterTypeAnswerLanguageSettings INSTANCE = new FfiConverterTypeAnswerLanguageSettings();
+
+    public override AnswerLanguageSettings Read(BigEndianStream stream) {
+        return new AnswerLanguageSettings(
+            @turnLanguage: FfiConverterString.INSTANCE.Read(stream),
+            @outputLanguage: FfiConverterString.INSTANCE.Read(stream),
+            @followsQuestion: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(AnswerLanguageSettings value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@turnLanguage)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@outputLanguage)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@followsQuestion);
+    }
+
+    public override void Write(AnswerLanguageSettings value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@turnLanguage, stream);
+            FfiConverterString.INSTANCE.Write(value.@outputLanguage, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@followsQuestion, stream);
+    }
+}
+
+
+
 /// <summary>
 /// A chunk of raw audio samples ready for STT processing.
 /// </summary>
@@ -10837,6 +11100,202 @@ class FfiConverterTypeExportActionItem: FfiConverterRustBuffer<ExportActionItem>
             FfiConverterString.INSTANCE.Write(value.@owner, stream);
             FfiConverterString.INSTANCE.Write(value.@due, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@completed, stream);
+    }
+}
+
+
+
+internal record FocusedAnswerContext (
+    List<ConversationTurn> @pinnedTurns,
+    string @screenContext,
+    ReferenceLibrary? @references,
+    string? @referenceQueryVector,
+    bool @hasImage
+) : IDisposable {
+    public void Dispose() {
+    FFIObjectUtil.DisposeAll(
+            this.@pinnedTurns,
+            this.@screenContext,
+            this.@references,
+            this.@referenceQueryVector,
+            this.@hasImage);
+    }
+}
+
+class FfiConverterTypeFocusedAnswerContext: FfiConverterRustBuffer<FocusedAnswerContext> {
+    public static FfiConverterTypeFocusedAnswerContext INSTANCE = new FfiConverterTypeFocusedAnswerContext();
+
+    public override FocusedAnswerContext Read(BigEndianStream stream) {
+        return new FocusedAnswerContext(
+            @pinnedTurns: FfiConverterSequenceTypeConversationTurn.INSTANCE.Read(stream),
+            @screenContext: FfiConverterString.INSTANCE.Read(stream),
+            @references: FfiConverterOptionalTypeReferenceLibrary.INSTANCE.Read(stream),
+            @referenceQueryVector: FfiConverterOptionalString.INSTANCE.Read(stream),
+            @hasImage: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(FocusedAnswerContext value) {
+        return 0
+            + FfiConverterSequenceTypeConversationTurn.INSTANCE.AllocationSize(value.@pinnedTurns)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@screenContext)
+            + FfiConverterOptionalTypeReferenceLibrary.INSTANCE.AllocationSize(value.@references)
+            + FfiConverterOptionalString.INSTANCE.AllocationSize(value.@referenceQueryVector)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@hasImage);
+    }
+
+    public override void Write(FocusedAnswerContext value, BigEndianStream stream) {
+            FfiConverterSequenceTypeConversationTurn.INSTANCE.Write(value.@pinnedTurns, stream);
+            FfiConverterString.INSTANCE.Write(value.@screenContext, stream);
+            FfiConverterOptionalTypeReferenceLibrary.INSTANCE.Write(value.@references, stream);
+            FfiConverterOptionalString.INSTANCE.Write(value.@referenceQueryVector, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@hasImage, stream);
+    }
+}
+
+
+
+internal record FocusedAnswerInput (
+    string @task,
+    ConversationTurn @turn,
+    UserProfile @profile,
+    string @previousResponse,
+    string @note,
+    string? @noteLanguage,
+    string @answerLanguage
+) {
+}
+
+class FfiConverterTypeFocusedAnswerInput: FfiConverterRustBuffer<FocusedAnswerInput> {
+    public static FfiConverterTypeFocusedAnswerInput INSTANCE = new FfiConverterTypeFocusedAnswerInput();
+
+    public override FocusedAnswerInput Read(BigEndianStream stream) {
+        return new FocusedAnswerInput(
+            @task: FfiConverterString.INSTANCE.Read(stream),
+            @turn: FfiConverterTypeConversationTurn.INSTANCE.Read(stream),
+            @profile: FfiConverterTypeUserProfile.INSTANCE.Read(stream),
+            @previousResponse: FfiConverterString.INSTANCE.Read(stream),
+            @note: FfiConverterString.INSTANCE.Read(stream),
+            @noteLanguage: FfiConverterOptionalString.INSTANCE.Read(stream),
+            @answerLanguage: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(FocusedAnswerInput value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@task)
+            + FfiConverterTypeConversationTurn.INSTANCE.AllocationSize(value.@turn)
+            + FfiConverterTypeUserProfile.INSTANCE.AllocationSize(value.@profile)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@previousResponse)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@note)
+            + FfiConverterOptionalString.INSTANCE.AllocationSize(value.@noteLanguage)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@answerLanguage);
+    }
+
+    public override void Write(FocusedAnswerInput value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@task, stream);
+            FfiConverterTypeConversationTurn.INSTANCE.Write(value.@turn, stream);
+            FfiConverterTypeUserProfile.INSTANCE.Write(value.@profile, stream);
+            FfiConverterString.INSTANCE.Write(value.@previousResponse, stream);
+            FfiConverterString.INSTANCE.Write(value.@note, stream);
+            FfiConverterOptionalString.INSTANCE.Write(value.@noteLanguage, stream);
+            FfiConverterString.INSTANCE.Write(value.@answerLanguage, stream);
+    }
+}
+
+
+
+internal record FocusedAnswerPlan (
+    bool @hasImage,
+    string @task,
+    string @prompt,
+    string @systemInstruction,
+    uint @maxOutputTokens,
+    double @temperature,
+    string @answerLanguage,
+    List<string> @humanSources,
+    string @factContext
+) {
+}
+
+class FfiConverterTypeFocusedAnswerPlan: FfiConverterRustBuffer<FocusedAnswerPlan> {
+    public static FfiConverterTypeFocusedAnswerPlan INSTANCE = new FfiConverterTypeFocusedAnswerPlan();
+
+    public override FocusedAnswerPlan Read(BigEndianStream stream) {
+        return new FocusedAnswerPlan(
+            @hasImage: FfiConverterBoolean.INSTANCE.Read(stream),
+            @task: FfiConverterString.INSTANCE.Read(stream),
+            @prompt: FfiConverterString.INSTANCE.Read(stream),
+            @systemInstruction: FfiConverterString.INSTANCE.Read(stream),
+            @maxOutputTokens: FfiConverterUInt32.INSTANCE.Read(stream),
+            @temperature: FfiConverterDouble.INSTANCE.Read(stream),
+            @answerLanguage: FfiConverterString.INSTANCE.Read(stream),
+            @humanSources: FfiConverterSequenceString.INSTANCE.Read(stream),
+            @factContext: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(FocusedAnswerPlan value) {
+        return 0
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@hasImage)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@task)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@prompt)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@systemInstruction)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@maxOutputTokens)
+            + FfiConverterDouble.INSTANCE.AllocationSize(value.@temperature)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@answerLanguage)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@humanSources)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@factContext);
+    }
+
+    public override void Write(FocusedAnswerPlan value, BigEndianStream stream) {
+            FfiConverterBoolean.INSTANCE.Write(value.@hasImage, stream);
+            FfiConverterString.INSTANCE.Write(value.@task, stream);
+            FfiConverterString.INSTANCE.Write(value.@prompt, stream);
+            FfiConverterString.INSTANCE.Write(value.@systemInstruction, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@maxOutputTokens, stream);
+            FfiConverterDouble.INSTANCE.Write(value.@temperature, stream);
+            FfiConverterString.INSTANCE.Write(value.@answerLanguage, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.@humanSources, stream);
+            FfiConverterString.INSTANCE.Write(value.@factContext, stream);
+    }
+}
+
+
+
+internal record FocusedAnswerResult (
+    string @text,
+    FocusedAnswerPlan @plan,
+    UserProfile @profile,
+    string @question
+) {
+}
+
+class FfiConverterTypeFocusedAnswerResult: FfiConverterRustBuffer<FocusedAnswerResult> {
+    public static FfiConverterTypeFocusedAnswerResult INSTANCE = new FfiConverterTypeFocusedAnswerResult();
+
+    public override FocusedAnswerResult Read(BigEndianStream stream) {
+        return new FocusedAnswerResult(
+            @text: FfiConverterString.INSTANCE.Read(stream),
+            @plan: FfiConverterTypeFocusedAnswerPlan.INSTANCE.Read(stream),
+            @profile: FfiConverterTypeUserProfile.INSTANCE.Read(stream),
+            @question: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(FocusedAnswerResult value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@text)
+            + FfiConverterTypeFocusedAnswerPlan.INSTANCE.AllocationSize(value.@plan)
+            + FfiConverterTypeUserProfile.INSTANCE.AllocationSize(value.@profile)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@question);
+    }
+
+    public override void Write(FocusedAnswerResult value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@text, stream);
+            FfiConverterTypeFocusedAnswerPlan.INSTANCE.Write(value.@plan, stream);
+            FfiConverterTypeUserProfile.INSTANCE.Write(value.@profile, stream);
+            FfiConverterString.INSTANCE.Write(value.@question, stream);
     }
 }
 
@@ -12720,6 +13179,82 @@ class FfiConverterTypeVadDecision: FfiConverterRustBuffer<VadDecision> {
     public override void Write(VadDecision value, BigEndianStream stream) {
             FfiConverterBoolean.INSTANCE.Write(value.@isSpeech, stream);
             FfiConverterOptionalTypeVadEvent.INSTANCE.Write(value.@event, stream);
+    }
+}
+
+
+
+internal record VisualAnswerInput (
+    string @typedQuestion,
+    uint @imageCount,
+    string @recentConversation,
+    string? @languageDirective
+) {
+}
+
+class FfiConverterTypeVisualAnswerInput: FfiConverterRustBuffer<VisualAnswerInput> {
+    public static FfiConverterTypeVisualAnswerInput INSTANCE = new FfiConverterTypeVisualAnswerInput();
+
+    public override VisualAnswerInput Read(BigEndianStream stream) {
+        return new VisualAnswerInput(
+            @typedQuestion: FfiConverterString.INSTANCE.Read(stream),
+            @imageCount: FfiConverterUInt32.INSTANCE.Read(stream),
+            @recentConversation: FfiConverterString.INSTANCE.Read(stream),
+            @languageDirective: FfiConverterOptionalString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(VisualAnswerInput value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@typedQuestion)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@imageCount)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@recentConversation)
+            + FfiConverterOptionalString.INSTANCE.AllocationSize(value.@languageDirective);
+    }
+
+    public override void Write(VisualAnswerInput value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@typedQuestion, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@imageCount, stream);
+            FfiConverterString.INSTANCE.Write(value.@recentConversation, stream);
+            FfiConverterOptionalString.INSTANCE.Write(value.@languageDirective, stream);
+    }
+}
+
+
+
+internal record VisualAnswerPlan (
+    string @asked,
+    string @shown,
+    string @prompt,
+    string @systemSuffix
+) {
+}
+
+class FfiConverterTypeVisualAnswerPlan: FfiConverterRustBuffer<VisualAnswerPlan> {
+    public static FfiConverterTypeVisualAnswerPlan INSTANCE = new FfiConverterTypeVisualAnswerPlan();
+
+    public override VisualAnswerPlan Read(BigEndianStream stream) {
+        return new VisualAnswerPlan(
+            @asked: FfiConverterString.INSTANCE.Read(stream),
+            @shown: FfiConverterString.INSTANCE.Read(stream),
+            @prompt: FfiConverterString.INSTANCE.Read(stream),
+            @systemSuffix: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(VisualAnswerPlan value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@asked)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@shown)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@prompt)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@systemSuffix);
+    }
+
+    public override void Write(VisualAnswerPlan value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@asked, stream);
+            FfiConverterString.INSTANCE.Write(value.@shown, stream);
+            FfiConverterString.INSTANCE.Write(value.@prompt, stream);
+            FfiConverterString.INSTANCE.Write(value.@systemSuffix, stream);
     }
 }
 
@@ -16786,6 +17321,38 @@ internal static class MeetingFlowCoreMethods {
     }
 
 
+    public static bool AnswerHasFactConflict(AnswerFactInput @input) {
+        return FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_answer_has_fact_conflict(FfiConverterTypeAnswerFactInput.INSTANCE.Lower(@input), ref _status)
+));
+    }
+
+
+    public static string? AnswerLanguageDirective(AnswerLanguageSettings @settings) {
+        return FfiConverterOptionalString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_answer_language_directive(FfiConverterTypeAnswerLanguageSettings.INSTANCE.Lower(@settings), ref _status)
+));
+    }
+
+
+    public static double AnswerTemperature(MeetingType @meeting) {
+        return FfiConverterDouble.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_answer_temperature(FfiConverterTypeMeetingType.INSTANCE.Lower(@meeting), ref _status)
+));
+    }
+
+
+    public static string ApplyAnswerLanguage(string @prompt, AnswerLanguageSettings @settings) {
+        return FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_apply_answer_language(FfiConverterString.INSTANCE.Lower(@prompt), FfiConverterTypeAnswerLanguageSettings.INSTANCE.Lower(@settings), ref _status)
+));
+    }
+
+
     public static string BillingCatalogueJson() {
         return FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
@@ -17286,6 +17853,14 @@ internal static class MeetingFlowCoreMethods {
     }
 
 
+    public static string EffectiveAnswerLanguage(AnswerLanguageSettings @settings) {
+        return FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_effective_answer_language(FfiConverterTypeAnswerLanguageSettings.INSTANCE.Lower(@settings), ref _status)
+));
+    }
+
+
     public static WritingStyleProfile EmptyWritingStyleProfile() {
         return FfiConverterTypeWritingStyleProfile.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
@@ -17413,6 +17988,33 @@ internal static class MeetingFlowCoreMethods {
         return FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_func_fit_response_to_policy(FfiConverterString.INSTANCE.Lower(@text), FfiConverterTypeConversationTurn.INSTANCE.Lower(@turn), FfiConverterTypeUserProfile.INSTANCE.Lower(@profile), FfiConverterTypeAdaptiveResponsePolicy.INSTANCE.Lower(@policy), ref _status)
+));
+    }
+
+
+    public static bool FocusedAnswerIsValid(FocusedAnswerResult @result) {
+        return FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_focused_answer_is_valid(FfiConverterTypeFocusedAnswerResult.INSTANCE.Lower(@result), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// One completeness check for native delivery, including image answers.
+    /// </summary>
+    public static bool FocusedResponseIsUsable(string @text) {
+        return FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_focused_response_is_usable(FfiConverterString.INSTANCE.Lower(@text), ref _status)
+));
+    }
+
+
+    public static string FocusedTaskInstruction(string @task) {
+        return FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_focused_task_instruction(FfiConverterString.INSTANCE.Lower(@task), ref _status)
 ));
     }
 
@@ -18063,6 +18665,18 @@ internal static class MeetingFlowCoreMethods {
     }
 
 
+    /// <summary>
+    /// Reserve the established 2,000-character instruction allowance separately
+    /// from the four bounded meeting-context fields.
+    /// </summary>
+    public static string ProfileAnswerContext(string @meetingContext, string @extraContext, bool @isInterview) {
+        return FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_profile_answer_context(FfiConverterString.INSTANCE.Lower(@meetingContext), FfiConverterString.INSTANCE.Lower(@extraContext), FfiConverterBoolean.INSTANCE.Lower(@isInterview), ref _status)
+));
+    }
+
+
     public static float QualityAdjustedConfidence(ResponseQualityScore @score) {
         return FfiConverterFloat.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
@@ -18667,6 +19281,14 @@ internal static class MeetingFlowCoreMethods {
         return FfiConverterTypeResponseQualityScore.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_func_validate_response_quality(FfiConverterString.INSTANCE.Lower(@responseText), FfiConverterString.INSTANCE.Lower(@question), FfiConverterInt32.INSTANCE.Lower(@minWords), FfiConverterInt32.INSTANCE.Lower(@maxWords), FfiConverterTypeResponseBand.INSTANCE.Lower(@band), FfiConverterBoolean.INSTANCE.Lower(@isBrief), FfiConverterBoolean.INSTANCE.Lower(@isRolePlay), FfiConverterOptionalString.INSTANCE.Lower(@expectedLanguage), FfiConverterOptionalString.INSTANCE.Lower(@detectedResponseLanguage), FfiConverterFloat.INSTANCE.Lower(@baseConfidence), ref _status)
+));
+    }
+
+
+    public static VisualAnswerPlan VisualAnswerPlan(VisualAnswerInput @input) {
+        return FfiConverterTypeVisualAnswerPlan.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_visual_answer_plan(FfiConverterTypeVisualAnswerInput.INSTANCE.Lower(@input), ref _status)
 ));
     }
 

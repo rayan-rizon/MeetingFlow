@@ -4,26 +4,13 @@ import XCTest
 final class AppLifecycleTests: XCTestCase {
     func testMeetingStartBlocksWhenRequiredSpeakerPermissionIsMissing() {
         XCTAssertEqual(
-            MeetingPipeline.startBlocker(
-                systemAudioEnabled: true,
-                screenRecordingGranted: false
-            ),
+            MeetingPipeline.startBlocker(screenRecordingGranted: false),
             .screenRecordingPermission
         )
     }
 
     func testMeetingStartPassesWhenSpeakerPermissionIsReady() {
-        XCTAssertNil(MeetingPipeline.startBlocker(
-            systemAudioEnabled: true,
-            screenRecordingGranted: true
-        ))
-    }
-
-    func testExplicitMicrophoneOnlyModeDoesNotRequireScreenRecording() {
-        XCTAssertNil(MeetingPipeline.startBlocker(
-            systemAudioEnabled: false,
-            screenRecordingGranted: false
-        ))
+        XCTAssertNil(MeetingPipeline.startBlocker(screenRecordingGranted: true))
     }
 
     func testOnlyAServerRejectionEndsARestoredSession() {

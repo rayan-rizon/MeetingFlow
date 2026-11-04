@@ -10,6 +10,12 @@ private struct FollowUpSuggestionCacheEntry {
     }
 }
 
+private struct SilenceSuggestionCacheKey: Hashable {
+    let conversation: String
+    let profile: String
+    let maxResults: Int
+}
+
 private struct SilenceSuggestionCacheEntry {
     let suggestions: [SilenceSuggestion]
     let createdAt: Date
@@ -26,7 +32,7 @@ private enum SilenceSuggestionError: Error {
 // MARK: - PrefetchManager
 
 /// Orchestrates background pre-fetching of predicted follow-up answers.
-/// After each response delivery, uses `FollowUpPredictor` to anticipate
+/// After each response delivery, asks the model to generate
 /// the next questions and pre-populates the `ResponseCache`.
 ///
 /// Respects memory pressure and cancels in-flight prefetches on new questions.
@@ -42,9 +48,9 @@ public actor PrefetchManager {
     private var isPaused: Bool = false
     private var latestSuggestions: [String] = []
     private var latestSilenceSuggestions: [SilenceSuggestion] = []
-    private var latestFingerprint: String?
+    private var latestFingerprint: SilenceSuggestionCacheKey?
     private var suggestionCache: [String: FollowUpSuggestionCacheEntry] = [:]
-    private var silenceSuggestionCache: [String: SilenceSuggestionCacheEntry] = [:]
+    private var silenceSuggestionCache: [SilenceSuggestionCacheKey: SilenceSuggestionCacheEntry] = [:]
 
     // Hit rate tracking
     private var totalPrefetched: Int = 0
@@ -52,7 +58,6 @@ public actor PrefetchManager {
 
     // MARK: - Dependencies
 
-    private let predictor = FollowUpPredictor.shared
     private let cache = ResponseCache.shared
     private let transport: any AnswerTransport
 
@@ -72,14 +77,7 @@ public actor PrefetchManager {
         history: [ConversationTurn] = [],
         profile: UserProfile = .init()
     ) async {
-        let fallbackSuggestions = predictor.predict(
-            category: category,
-            history: history,
-            role: profile.role,
-            meetingType: profile.meetingType,
-            maxResults: AppConfig.prefetchMaxConcurrent
-        )
-        latestSuggestions = fallbackSuggestions
+        latestSuggestions = []
 
         guard !isPaused else {
             AppLogger.cache.debug("PrefetchManager: paused (memory pressure), skipping")
@@ -102,8 +100,7 @@ public actor PrefetchManager {
                 sourceQuestion: question,
                 category: category,
                 history: history,
-                profile: profile,
-                fallbackSuggestions: fallbackSuggestions
+                profile: profile
             )
         }
         activeTasks[taskID] = task
@@ -144,7 +141,7 @@ public actor PrefetchManager {
             return []
         }
 
-        let fingerprint = snapshot.fingerprint
+        let fingerprint = SilenceSuggestionCacheKey(conversation: snapshot.fingerprint, profile: profile.cacheFingerprintSource, maxResults: maxResults)
         latestFingerprint = fingerprint
 
         if let cached = silenceSuggestionCache[fingerprint], !cached.isExpired {
@@ -152,57 +149,22 @@ public actor PrefetchManager {
             return Array(cached.suggestions.prefix(maxResults))
         }
 
-        let fallback = predictor.predictSilenceSuggestions(
-            snapshot: snapshot,
-            role: profile.role,
-            meetingType: profile.meetingType,
-            maxResults: maxResults
-        )
         latestSilenceSuggestions = []
-
-        guard !isPaused, HardwareInfo.current.canPrefetch else {
-            latestSilenceSuggestions = fallback
-            return fallback
-        }
+        guard !isPaused, HardwareInfo.current.canPrefetch, maxResults > 0 else { return [] }
 
         do {
-            let generated = try await generateSilenceSuggestionsWithTimeout(
-                snapshot: snapshot,
-                profile: profile,
-                maxResults: maxResults
-            )
-
-            guard latestFingerprint == fingerprint else {
-                return []
+            let prompt = MeetingFlowCore.buildSilenceGenerationPrompt(
+                snapshot: snapshot.toRust(), profile: profile.toRust(), maxResults: UInt32(maxResults))
+            let result = try await generateSuggestions(prompt: prompt, profile: profile) {
+                MeetingFlowCore.parseGeneratedSilenceSuggestions(response: $0).map { $0.toSwift() }
             }
-
-            if !generated.isEmpty {
-                let aiSuggestions = Array(generated.prefix(maxResults))
-                latestSilenceSuggestions = aiSuggestions
-                silenceSuggestionCache[fingerprint] = SilenceSuggestionCacheEntry(suggestions: aiSuggestions, createdAt: Date())
-                return aiSuggestions
-            }
-
-            latestSilenceSuggestions = fallback
-            return fallback
-        } catch SilenceSuggestionError.timeout {
-            guard latestFingerprint == fingerprint else {
-                return []
-            }
-
-            latestSilenceSuggestions = fallback
-            return fallback
-        } catch is CancellationError {
-            return []
+            guard latestFingerprint == fingerprint else { return [] }
+            let suggestions = Array(result.items.prefix(maxResults))
+            latestSilenceSuggestions = suggestions
+            silenceSuggestionCache[fingerprint] = SilenceSuggestionCacheEntry(suggestions: suggestions, createdAt: Date())
+            return suggestions
         } catch {
-            AppLogger.logError(error, context: "PrefetchManager.suggestionsForSilence", logger: AppLogger.cache)
-
-            guard latestFingerprint == fingerprint else {
-                return []
-            }
-
-            latestSilenceSuggestions = fallback
-            return fallback
+            return []
         }
     }
 
@@ -265,8 +227,7 @@ public actor PrefetchManager {
         sourceQuestion: String,
         category: QuestionCategory,
         history: [ConversationTurn],
-        profile: UserProfile,
-        fallbackSuggestions: [String]
+        profile: UserProfile
     ) async {
         let start = Date()
         let snapshot = FollowUpContextAnalyzer.snapshot(from: history)
@@ -278,21 +239,11 @@ public actor PrefetchManager {
                 maxResults: UInt32(AppConfig.prefetchMaxConcurrent)
             )
 
-            let response = try await transport.generate(
-                prompt: prompt,
-                systemInstruction: MeetingFlowCore.followUpGenerationSystemInstruction(profile: profile.toRust()),
-                model: AppConfig.followUpGenerationModel,
-                temperature: 0.2,
-                maxOutputTokens: AppConfig.followUpGenerationMaxOutputTokens,
-                priority: .background
-            ).text
-
+            let result = try await generateSuggestions(prompt: prompt, profile: profile) {
+                MeetingFlowCore.parseGeneratedFollowUps(response: $0).map { (question: $0.question, answer: $0.answer) }
+            }
             try Task.checkCancellation()
-
-            let generated = MeetingFlowCore.parseGeneratedFollowUps(response: response)
-            let effectiveItems = generated.isEmpty
-                ? fallbackSuggestions.map { MeetingFlowCore.FollowUpGenerationItem(question: $0, answer: "") }
-                : Array(generated.prefix(AppConfig.prefetchMaxConcurrent))
+            let effectiveItems = Array(result.items.prefix(AppConfig.prefetchMaxConcurrent))
             latestSuggestions = effectiveItems.map(\.question)
 
             var storedCount = 0
@@ -315,7 +266,7 @@ public actor PrefetchManager {
                     category: predictedTurn.questionCategory,
                     policy: policy,
                     answer: prediction.answer,
-                    model: AppConfig.followUpGenerationModel,
+                    model: result.model,
                     confidence: 0.7,
                     storedCategory: predictedTurn.questionCategory
                 )
@@ -341,60 +292,46 @@ public actor PrefetchManager {
         activeTasks.removeValue(forKey: taskID)
     }
 
-    private func generateSilenceSuggestions(
-        snapshot: FollowUpContextSnapshot,
+    /// Retry the same context with another provider; never substitute local text.
+    private func generateSuggestions<Item: Sendable>(
+        prompt: String,
         profile: UserProfile,
-        maxResults: Int
-    ) async throws -> [SilenceSuggestion] {
-        let start = Date()
-        let prompt = MeetingFlowCore.buildSilenceGenerationPrompt(
-            snapshot: snapshot.toRust(),
-            profile: profile.toRust(),
-            maxResults: UInt32(maxResults)
-        )
-
-        let response = try await transport.generate(
-            prompt: prompt,
-            systemInstruction: MeetingFlowCore.followUpGenerationSystemInstruction(profile: profile.toRust()),
-            model: AppConfig.followUpGenerationModel,
-            temperature: 0.2,
-            maxOutputTokens: AppConfig.followUpGenerationMaxOutputTokens,
-            priority: .background
-        ).text
-
-        let generated = MeetingFlowCore.parseGeneratedSilenceSuggestions(response: response)
-            .map { $0.toSwift() }
-            .filter { !$0.text.isEmpty }
-
-        let elapsed = Int(Date().timeIntervalSince(start) * 1000)
-        await PerformanceProfiler.shared.record(.prefetchLatency, valueMs: Double(elapsed))
-        AppLogger.cache.info("PrefetchManager: generated \(generated.count, privacy: .public) silence-time follow-ups in \(elapsed, privacy: .public)ms")
-        return Array(generated.prefix(maxResults))
+        parse: @Sendable (String) -> [Item]
+    ) async throws -> (items: [Item], model: AIModel) {
+        for model in [AppConfig.followUpGenerationModel, AppConfig.fallbackAIModel] {
+            try Task.checkCancellation()
+            do {
+                let response = try await generateSuggestionResponse(prompt: prompt, profile: profile, model: model)
+                try Task.checkCancellation()
+                let items = parse(response)
+                if !items.isEmpty { return (items, model) }
+            } catch {
+                try Task.checkCancellation()
+                AppLogger.logError(error, context: "PrefetchManager.generateSuggestions", logger: AppLogger.cache)
+            }
+        }
+        return ([], AppConfig.fallbackAIModel)
     }
 
-    private func generateSilenceSuggestionsWithTimeout(
-        snapshot: FollowUpContextSnapshot,
-        profile: UserProfile,
-        maxResults: Int
-    ) async throws -> [SilenceSuggestion] {
-        try await withThrowingTaskGroup(of: [SilenceSuggestion].self) { group in
-            group.addTask {
-                try await self.generateSilenceSuggestions(
-                    snapshot: snapshot,
-                    profile: profile,
-                    maxResults: maxResults
-                )
+    private func generateSuggestionResponse(prompt: String, profile: UserProfile, model: AIModel) async throws -> String {
+        try await withThrowingTaskGroup(of: String.self) { group in
+            group.addTask { [transport] in
+                try await transport.generate(
+                    prompt: prompt,
+                    systemInstruction: MeetingFlowCore.followUpGenerationSystemInstruction(profile: profile.toRust()),
+                    model: model,
+                    temperature: 0.2,
+                    maxOutputTokens: AppConfig.followUpGenerationMaxOutputTokens,
+                    priority: .background
+                ).text
             }
             group.addTask {
                 let timeout = UInt64(AppConfig.followUpSuggestionAITimeoutSeconds * 1_000_000_000)
                 try await Task.sleep(nanoseconds: timeout)
                 throw SilenceSuggestionError.timeout
             }
-
             defer { group.cancelAll() }
-            guard let first = try await group.next() else {
-                return []
-            }
+            guard let first = try await group.next() else { return "" }
             return first
         }
     }

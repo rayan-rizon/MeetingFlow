@@ -814,20 +814,6 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     // ── Popover Settings ─────────────────────────────────────
 
-    public bool PopoverSystemAudioEnabled
-    {
-        get => AppPreferences.Shared.EnableSystemAudio;
-        set
-        {
-            AppPreferences.Shared.EnableSystemAudio = value;
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(SystemAudioEnabled));
-            NotifyStatusPresentationChanged();
-            NotifyPopoverRowsChanged();
-            // macOS starts or stops speaker capture the moment the switch moves.
-            _ = ApplySystemAudioSwitchAsync(value);
-        }
-    }
 
     /// <summary>Settings › Audio Sources › "Transcribe my voice", mirrored in the gear popover.</summary>
     public bool PopoverTranscribeMicrophone
@@ -865,8 +851,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     /// <summary>Speaker capture was requested but is not running while a meeting is.</summary>
     public bool PopoverSystemAudioNeedsAttention =>
-        AppPreferences.Shared.EnableSystemAudio
-        && App.Current?.IsSessionRunning == true
+        App.Current?.IsSessionRunning == true
         && !IsUserPaused
         && App.Current?.IsSystemAudioCapturing != true;
 
@@ -894,7 +879,6 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         get
         {
             var app = App.Current;
-            if (!AppPreferences.Shared.EnableSystemAudio) return "Off";
             if (app?.IsSystemAudioCapturing == true) return "Capturing speaker";
             if (app?.IsSystemAudioReconnecting == true) return "Reconnecting…";
             if (PopoverSystemAudioNeedsAttention) return "Capture failed";

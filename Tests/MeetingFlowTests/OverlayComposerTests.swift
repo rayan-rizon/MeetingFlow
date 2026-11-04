@@ -19,8 +19,12 @@ final class OverlayComposerTests: XCTestCase {
         XCTAssertLessThan(OverlaySurface.surfaceAlpha(0.2), 0.2)
         XCTAssertLessThan(OverlaySurface.surfaceAlpha(0.5), 0.5)
         XCTAssertGreaterThanOrEqual(OverlaySurface.surfaceAlpha(1.0), 0.7)
-        XCTAssertGreaterThanOrEqual(OverlaySurface.readingSurfaceAlpha(0.2), 0.5, "text stays readable at the lowest setting")
-        XCTAssertGreaterThanOrEqual(OverlaySurface.readingSurfaceAlpha(0.2, colorScheme: .light), 0.7)
+        XCTAssertGreaterThanOrEqual(OverlaySurface.readingSurfaceAlpha(0.2), 0.3, "text stays readable at the lowest setting")
+        XCTAssertGreaterThanOrEqual(OverlaySurface.readingSurfaceAlpha(0.2, colorScheme: .light), 0.55)
+        XCTAssertLessThan(OverlaySurface.readingSurfaceAlpha(0.2, colorScheme: .light), 0.7,
+                          "the lowest setting must look clearly lighter than before (it was 0.84)")
+        XCTAssertGreaterThan(OverlaySurface.readingBlurOpacity(0.2), OverlaySurface.readingBlurOpacity(1.0),
+                             "blur carries legibility where the tint is thinnest")
         XCTAssertLessThan(OverlaySurface.materialOpacity(0.5), OverlaySurface.materialOpacity(0.8))
         XCTAssertEqual(OverlaySurface.weight(0.05), 0, "values below the range clamp")
         XCTAssertEqual(OverlaySurface.weight(3), 1)

@@ -837,6 +837,7 @@
                                          CornerRadius="8"
                                          Background="{StaticResource CardBg}"
                                          BorderBrush="{StaticResource CardBorder}"/>
+                                <TextBlock Text="Only the first 2,000 characters are used. Meeting context is kept separately." TextWrapping="Wrap" Opacity="0.7" FontSize="11" />
                             </StackPanel>
 
                         </StackPanel>
@@ -897,24 +898,6 @@
                     <controls:ModernSettingsSection Title="Audio Sources" IconGlyph="waveform-mic">
                         <StackPanel Spacing="4">
 
-                            <!-- Laptop speakers echo the other side into the mic (macOS parity). -->
-                            <Grid Padding="10" ColumnSpacing="12" CornerRadius="10" Background="#0F7DD3FC" Margin="0,0,0,4"
-                                  AutomationProperties.Name="Use headphones. Speakers echo into your mic.">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <Border Grid.Column="0" Width="28" Height="28" CornerRadius="14"
-                                        Background="#1F7DD3FC" VerticalAlignment="Center">
-                                    <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7F6;" FontSize="14"
-                                              Foreground="{StaticResource AccentBlue}"/>
-                                </Border>
-                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                    <TextBlock Text="Use headphones" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Speakers echo into your mic." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
-                                </StackPanel>
-                            </Grid>
-
                             <!-- Actual microphone capture state -->
                             <Grid Padding="10" ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
@@ -931,10 +914,15 @@
                                     <TextBlock Text="Microphone" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                     <!-- Which input is in use: a wrong default device was invisible here. -->
                                     <!-- The device recording, as a compact pill menu (macOS microphonePicker). -->
-                                    <controls:RoundedComboBox x:Name="MicPickerBox" HorizontalAlignment="Left" Margin="-8,0,0,0"
-                                              FontSize="12" MinHeight="24" Padding="8,1,4,1" CornerRadius="12" MaxWidth="260"
-                                              SelectionChanged="MicPickerBox_SelectionChanged" DropDownOpened="MicPickerBox_DropDownOpened"
-                                              AutomationProperties.Name="Microphone" ToolTipService.ToolTip="Choose which microphone Meeting Flow records"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="-8,0,0,0">
+                                        <controls:RoundedComboBox x:Name="MicPickerBox" HorizontalAlignment="Left"
+                                                  FontSize="12" MinHeight="24" Padding="8,1,4,1" CornerRadius="12" MaxWidth="260"
+                                                  SelectionChanged="MicPickerBox_SelectionChanged" DropDownOpened="MicPickerBox_DropDownOpened"
+                                                  AutomationProperties.Name="Microphone" ToolTipService.ToolTip="Choose which microphone Meeting Flow records"/>
+                                        <!-- The headset is the selection; the built-in mic is what records, so the headset keeps its sound quality. -->
+                                        <TextBlock x:Name="MicRecordingNote" Text="using the built-in mic" FontSize="10.5" VerticalAlignment="Center"
+                                                   Foreground="{StaticResource TextMuted}" TextWrapping="NoWrap" Visibility="Collapsed"/>
+                                    </StackPanel>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                                 <!-- A short level check before a meeting (macOS parity). -->
@@ -954,6 +942,16 @@
                                 </StackPanel>
                             </Grid>
 
+
+                            <!-- One quiet line: what the headphones do for the meeting. Speakers echo the other side into the mic. -->
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="50,-6,0,2">
+                                <controls:AppIcon x:Name="HeadphonesHintIcon" FontFamily="Segoe Fluent Icons" Glyph="&#xE7F6;" FontSize="10"
+                                                  Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="HeadphonesAdviceText" Text="Use headphones: speakers echo into your mic" FontSize="11"
+                                           Foreground="{StaticResource TextMuted}"/>
+                                <TextBlock x:Name="HeadphonesConnectedText" Text="Headphones connected" FontSize="11"
+                                           Foreground="{StaticResource StatusSuccess}" Visibility="Collapsed"/>
+                            </StackPanel>
 
                             <!-- Some users only want the other side of the meeting on screen (macOS parity). -->
                             <Grid Padding="10" ColumnSpacing="12">
@@ -1043,9 +1041,6 @@
                                 <Button x:Name="SpeakerTestButton" Content="Test" Click="SpeakerTestButton_Click" CornerRadius="12" Padding="10,3" MinHeight="26" FontSize="11"
                                         AutomationProperties.Name="Test speaker audio" ToolTipService.ToolTip="Plays a short sound and checks Meeting Flow hears it"/>
                                 <TextBlock Text="{x:Bind ViewModel.SystemAudioStatus, Mode=OneWay}" FontSize="11" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
-                                <ToggleSwitch IsOn="{x:Bind ViewModel.EnableSystemAudio, Mode=TwoWay}"
-                                    AutomationProperties.Name="System audio capture"
-                                              OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Grid>
 
@@ -1146,7 +1141,7 @@
                             </Grid>
                             <StackPanel Visibility="{x:Bind ViewModel.ShowWhisperModelSelector, Mode=OneWay}"
                                         Spacing="8">
-                                <TextBlock Text="Local Whisper Model" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
+                                <TextBlock Text="Local Whisper" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
                                 <controls:RoundedComboBox x:Name="WhisperModelBox" ItemsSource="{x:Bind ViewModel.WhisperModelOptions}"
                                     AutomationProperties.Name="Local Whisper model"
                                           SelectionChanged="WhisperModelBox_SelectionChanged"

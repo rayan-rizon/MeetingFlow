@@ -114,7 +114,7 @@ final class LanguageHandlingTests: XCTestCase {
         profiles.saveProfile(german)
 
         let system = ConversationContextManager.shared.buildSystemInstruction()
-        XCTAssertTrue(system.contains("Respond in German. A LANGUAGE line on the latest question"), system)
+        XCTAssertTrue(system.contains("Respond in German. An explicit LANGUAGE directive"), system)
     }
 
     func testEachQuestionNamesItsOwnLanguage() {

@@ -154,8 +154,9 @@ final class SpeakerEchoTests: XCTestCase {
         XCTAssertEqual(service.micTurn.confirmedText, "Okay, thank you.")
     }
 
+    @MainActor
     func testRemoveTrailingSegmentReportsWhetherTheTextWasThere() {
-        let turn = TurnAssembly(source: .microphone)
+        let turn = TurnFinalization(source: .microphone)
         XCTAssertFalse(turn.removeTrailingSegment("Already committed."))
         turn.appendConfirmedText("First line. Second line.")
         XCTAssertFalse(turn.removeTrailingSegment("Already committed."))

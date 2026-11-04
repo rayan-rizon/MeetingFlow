@@ -206,11 +206,12 @@ public sealed class AppPreferences : INotifyPropertyChanged
         set => Update(d => d.AcousticEchoCancellationEnabled = value);
     }
 
-    public bool EnableSystemAudio
-    {
-        get => _data.EnableSystemAudio;
-        set => Update(d => d.EnableSystemAudio = value);
-    }
+    /// <summary>
+    /// Speaker capture is part of every meeting; the switch was removed (macOS
+    /// parity). Any stored value is ignored. Kept as a property so the speaker
+    /// lane code reads one place.
+    /// </summary>
+    public bool EnableSystemAudio => true;
 
     public bool TeleprompterMode
     {

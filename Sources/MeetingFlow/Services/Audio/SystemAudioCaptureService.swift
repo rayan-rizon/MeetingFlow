@@ -350,11 +350,15 @@ private final class SystemAudioOutputClock: @unchecked Sendable {
 }
 
 enum SystemAudioCaptureRetryPolicy {
-    static let maxAttempts = 3
+    /// Early attempts are quick so a normal headset switch costs little speaker
+    /// audio; later ones are spaced out for a Bluetooth output that takes
+    /// several seconds to settle. Three attempts (3.5s) gave up on exactly that.
+    static let delays: [TimeInterval] = [0.5, 1, 2, 4, 8, 15, 15, 15]
+    static var maxAttempts: Int { delays.count }
 
     static func delaySeconds(forAttempt attempt: Int) -> TimeInterval? {
-        guard attempt > 0, attempt <= maxAttempts else { return nil }
-        return pow(2.0, Double(attempt - 1)) * 0.5
+        guard attempt > 0, attempt <= delays.count else { return nil }
+        return delays[attempt - 1]
     }
 }
 

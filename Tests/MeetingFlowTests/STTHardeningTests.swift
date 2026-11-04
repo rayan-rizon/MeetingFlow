@@ -329,8 +329,9 @@ final class STTHardeningTests: XCTestCase {
         XCTAssertEqual(speaker, .interviewer)
     }
 
-    func testTurnAssemblyRollbackRemovesDuplicateMicSegment() {
-        let turn = TurnAssembly(source: .microphone)
+    @MainActor
+    func testTurnFinalizationRollbackRemovesDuplicateMicSegment() {
+        let turn = TurnFinalization(source: .microphone)
         turn.appendConfirmedText("Tell me about yourself")
         turn.appendConfirmedText("Tell me about yourself")
 
@@ -339,8 +340,9 @@ final class STTHardeningTests: XCTestCase {
         XCTAssertEqual(turn.confirmedText, "Tell me about yourself")
     }
 
-    func testTurnAssemblyRollbackRemovesDuplicateSystemSegment() {
-        let turn = TurnAssembly(source: .systemAudio)
+    @MainActor
+    func testTurnFinalizationRollbackRemovesDuplicateSystemSegment() {
+        let turn = TurnFinalization(source: .systemAudio)
         turn.appendConfirmedText("Design a scalable API")
         turn.appendConfirmedText("Design a scalable API")
 
@@ -727,7 +729,10 @@ final class STTHardeningTests: XCTestCase {
         XCTAssertEqual(SystemAudioCaptureRetryPolicy.delaySeconds(forAttempt: 1), 0.5)
         XCTAssertEqual(SystemAudioCaptureRetryPolicy.delaySeconds(forAttempt: 2), 1.0)
         XCTAssertEqual(SystemAudioCaptureRetryPolicy.delaySeconds(forAttempt: 3), 2.0)
-        XCTAssertNil(SystemAudioCaptureRetryPolicy.delaySeconds(forAttempt: 4))
+        XCTAssertEqual(SystemAudioCaptureRetryPolicy.delaySeconds(forAttempt: 4), 4.0)
+        XCTAssertEqual(SystemAudioCaptureRetryPolicy.delaySeconds(forAttempt: 8), 15.0)
+        XCTAssertNil(SystemAudioCaptureRetryPolicy.delaySeconds(forAttempt: 9))
+        XCTAssertNil(SystemAudioCaptureRetryPolicy.delaySeconds(forAttempt: 0))
     }
 
     /// Downsampling now low-passes before it decimates, so the assertions here
@@ -891,8 +896,9 @@ final class STTHardeningTests: XCTestCase {
         )
     }
 
+    @MainActor
     func testConfirmedMicDuplicateRollsBackWhenSpeakerLaterConfirmsIt() {
-        let turn = TurnAssembly(source: .microphone)
+        let turn = TurnFinalization(source: .microphone)
         turn.appendConfirmedText("to each interview question in the description")
 
         XCTAssertTrue(

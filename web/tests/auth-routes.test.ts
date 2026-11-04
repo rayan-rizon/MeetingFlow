@@ -148,6 +148,10 @@ test("account deletion requires same origin and a recent real sign-in", async ()
   assert.equal((await stale.json()).reauth_required, true);
   authState.claims = { sub: "test-user" };
   assert.equal((await deleteAccount(deleteRequest())).status, 403);
+  authState.claims = { sub: "test-user", amr: [{ method: "password", timestamp: now + 60 }] };
+  assert.equal((await deleteAccount(deleteRequest())).status, 403);
+  authState.claims = { sub: "test-user", amr: [{ method: "refresh_token", timestamp: now }] };
+  assert.equal((await deleteAccount(deleteRequest())).status, 403);
   authState.claims = { sub: "someone-else", amr: [{ method: "password", timestamp: now }] };
   assert.equal((await deleteAccount(deleteRequest())).status, 403);
   assert.equal(authState.calls.length, 0);
@@ -162,6 +166,10 @@ test("account deletion requires same origin and a recent real sign-in", async ()
   authState.calls = [];
   authState.rpcError = { code: "P0004", message: "live subscription" };
   assert.equal((await deleteAccount(deleteRequest())).status, 409);
+  authState.rpcError = { code: "PT403", message: "recent authentication required" };
+  const rpcRefusal = await deleteAccount(deleteRequest());
+  assert.equal(rpcRefusal.status, 403);
+  assert.equal((await rpcRefusal.json()).reauth_required, true);
   authState.rpcError = null;
 });
 

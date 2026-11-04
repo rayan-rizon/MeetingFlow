@@ -34,12 +34,6 @@ final class PrefetchTransportTests: XCTestCase {
         ])
     }
 
-    private func fallback(maxResults: Int) -> [SilenceSuggestion] {
-        let profile = interviewProfile
-        return FollowUpPredictor.shared.predictSilenceSuggestions(
-            snapshot: snapshot, role: profile.role, meetingType: profile.meetingType, maxResults: maxResults)
-    }
-
     private func requirePrefetching() throws {
         try XCTSkipUnless(HardwareInfo.current.canPrefetch, "this machine does not run background prefetching")
     }
@@ -63,27 +57,129 @@ final class PrefetchTransportTests: XCTestCase {
         XCTAssertEqual(request.model, AppConfig.followUpGenerationModel)
     }
 
-    func testSilenceSuggestionsFallBackToThePredictorWhenTheRequestFails() async throws {
+    func testSilenceSuggestionsWithholdUngroundedFallbackWhenTheRequestFails() async throws {
         try requirePrefetching()
         let transport = ScriptedAnswerTransport(generateError: AppError.requestFailed(statusCode: 500, body: "upstream"))
         let manager = PrefetchManager(transport: transport)
 
         let suggestions = await manager.suggestionsForSilence(snapshot: snapshot, profile: interviewProfile, maxResults: 3)
 
-        XCTAssertFalse(suggestions.isEmpty, "a failed request must not leave the speaker with nothing")
-        XCTAssertEqual(suggestions.map(\.text), fallback(maxResults: 3).map(\.text))
-        XCTAssertEqual(transport.count(.generate), 1)
+        XCTAssertTrue(suggestions.isEmpty, "an upstream failure is not evidence for a relevant next utterance")
+        XCTAssertEqual(transport.count(.generate), 2)
     }
 
-    func testSilenceSuggestionsFallBackWhenTheReplyCannotBeRead() async throws {
+    func testSilenceSuggestionsWithholdUngroundedFallbackWhenTheReplyCannotBeRead() async throws {
         try requirePrefetching()
         let transport = ScriptedAnswerTransport(generated: ["Sorry, I can't help with that."])
         let manager = PrefetchManager(transport: transport)
 
         let suggestions = await manager.suggestionsForSilence(snapshot: snapshot, profile: interviewProfile, maxResults: 3)
 
-        XCTAssertFalse(suggestions.isEmpty)
-        XCTAssertEqual(suggestions.map(\.text), fallback(maxResults: 3).map(\.text))
+        XCTAssertTrue(suggestions.isEmpty)
+    }
+
+
+    func testScreenshotConversationDoesNotBecomePlanningAdviceWhenGenerationIsUnavailable() async {
+        var profile = UserProfile()
+        profile.meetingType = .meeting
+        let history = [
+            ConversationTurn(speaker: .interviewer,
+                             text: "Hi, how have you been? What's your plan for tomorrow? I think I can't go with you.", confidence: 0.95),
+            ConversationTurn(speaker: .candidate, text: "Hi, can you hear me?", confidence: 0.95),
+        ]
+        let transport = ScriptedAnswerTransport(generated: [])
+        let manager = PrefetchManager(transport: transport)
+        await manager.pause()
+        let suggestions = await manager.suggestionsForSilence(
+            snapshot: FollowUpContextAnalyzer.snapshot(from: history), profile: profile)
+        XCTAssertTrue(suggestions.isEmpty, "silence must not turn a connection check into priority/timeline advice")
+        XCTAssertTrue(transport.requests.isEmpty)
+    }
+
+    func testModelAbstentionIsPreservedAndCached() async throws {
+        try requirePrefetching()
+        let transport = ScriptedAnswerTransport(generated: [#"{"suggestions":[]}"#, #"{"suggestions":[]}"#])
+        let manager = PrefetchManager(transport: transport)
+        let first = await manager.suggestionsForSilence(snapshot: snapshot, profile: interviewProfile)
+        let second = await manager.suggestionsForSilence(snapshot: snapshot, profile: interviewProfile)
+        XCTAssertTrue(first.isEmpty)
+        XCTAssertTrue(second.isEmpty)
+        XCTAssertEqual(transport.count(.generate), 2, "both models abstain once, then the empty result is cached")
+    }
+
+    func testPausedFollowUpPrefetchDoesNotPublishQuestionBankItems() async {
+        let manager = PrefetchManager(transport: ScriptedAnswerTransport(generated: []))
+        await manager.pause()
+        await manager.prefetchFollowUps(for: "Can you hear me?", category: .unknown, history: snapshot.recentTurns)
+        let suggestions = await manager.getLatestSuggestions()
+        XCTAssertTrue(suggestions.isEmpty)
+    }
+
+    func testUnreadablePrimaryResponseUsesADifferentModelWithTheSameConversation() async throws {
+        try requirePrefetching()
+        let transport = ScriptedAnswerTransport(generated: [
+            "not valid JSON",
+            #"{"suggestions":[{"text":"What made the mapping step difficult?","kind":"question"}]}"#,
+        ])
+        let manager = PrefetchManager(transport: transport)
+        let suggestions = await manager.suggestionsForSilence(snapshot: snapshot, profile: interviewProfile)
+        XCTAssertEqual(suggestions.map(\.text), ["What made the mapping step difficult?"])
+        XCTAssertEqual(transport.requests.count, 2)
+        guard transport.requests.count == 2 else { return }
+        XCTAssertNotEqual(transport.requests[0].model, transport.requests[1].model)
+        XCTAssertEqual(transport.requests[0].prompt, transport.requests[1].prompt)
+    }
+
+    func testDifferentProfilesDoNotReuseSuggestionsForTheSameTranscript() async throws {
+        try requirePrefetching()
+        let transport = ScriptedAnswerTransport(generated: [
+            #"{"suggestions":[{"text":"What would the interviewer want clarified?","kind":"question"}]}"#,
+            #"{"suggestions":[{"text":"Which exercise should we practice?","kind":"question"}]}"#,
+        ])
+        let manager = PrefetchManager(transport: transport)
+        _ = await manager.suggestionsForSilence(snapshot: snapshot, profile: interviewProfile)
+        var profile = interviewProfile
+        profile.meetingType = .presentation
+        let result = await manager.suggestionsForSilence(snapshot: snapshot, profile: profile)
+        XCTAssertEqual(result.map(\.text), ["Which exercise should we practice?"])
+        XCTAssertEqual(transport.count(.generate), 2)
+    }
+
+    func testCancellationDoesNotStartTheFallbackModel() async throws {
+        try requirePrefetching()
+        let transport = ScriptedAnswerTransport(generated: ["invalid"], beforeGenerate: {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+        })
+        let manager = PrefetchManager(transport: transport)
+        let task = Task { await manager.suggestionsForSilence(snapshot: snapshot, profile: interviewProfile) }
+        while transport.requests.isEmpty { await Task.yield() }
+        task.cancel()
+        let result = await task.value
+        XCTAssertTrue(result.isEmpty)
+        XCTAssertEqual(transport.count(.generate), 1)
+    }
+
+    private actor GenerationAttempts {
+        var count = 0
+        func next() -> Int { count += 1; return count }
+    }
+
+    func testPrimaryTimeoutUsesTheSecondModel() async throws {
+        try requirePrefetching()
+        let attempts = GenerationAttempts()
+        let transport = ScriptedAnswerTransport(generated: [
+            "unreadable primary",
+            #"{"suggestions":[{"text":"Which friction point mattered most?","kind":"question"}]}"#,
+        ], beforeGenerate: {
+            if await attempts.next() == 1 {
+                try? await Task.sleep(nanoseconds: 10_000_000_000)
+            }
+        })
+        let manager = PrefetchManager(transport: transport)
+        let result = await manager.suggestionsForSilence(snapshot: snapshot, profile: interviewProfile)
+        XCTAssertEqual(result.map(\.text), ["Which friction point mattered most?"])
+        XCTAssertEqual(transport.count(.generate), 2)
+        XCTAssertEqual(transport.requests.last?.model, AppConfig.fallbackAIModel)
     }
 
     func testNothingIsRequestedUntilTheCandidateHasSpoken() async {

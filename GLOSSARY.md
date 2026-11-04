@@ -53,3 +53,22 @@ but has stopped delivering audio; *recovery* rebuilds it, three tries at most.
 checkpoint, then one outcome. *Settled* charges what was used, *refunded*
 charges nothing, *unknown* keeps the hold because the provider may have charged
 us (`MeteredCall`). A streaming lane's version is a *lease* (`MeteredLease`).
+
+**Answer lifecycle** — one turn's answer from generation through recovery,
+refinement and delivery. It retains its identity and supporting evidence until
+superseded or stopped, and shares one quality retry across its checks.
+
+**Metered request** — one admitted paid request, including model selection,
+screening, its metered call and the provider result. It controls when paid work
+starts and output is released, and records settlement, refund or uncertainty
+(`MeteredRequest`). Provider transports and the SQL ledger remain adapters.
+
+**Turn finalization** — one audio lane's confirmed words, ordered final jobs and
+bounded attribution wait, ending in one commit and retirement of its live draft
+(`TurnFinalization`). A reset retires old work before a new lane/session can use
+its text. Capture, recognition and echo evidence remain native adapters.
+
+**Relay session** — one desktop lane's admitted WebSocket lifetime through the
+metered relay: provider preconnect, ordered audio, readiness, transcript replay,
+renewal/drain and terminal cleanup (`RelaySession`). Provider protocol adapters
+translate frames; the metered lease owns durable credit accounting.

@@ -101,8 +101,17 @@ final class DesktopWindowLayoutTests: XCTestCase {
         let standardFrame = window.windowWillUseStandardFrame(window,
             defaultFrame: NSRect(x: 0, y: 0, width: 1800, height: 1100))
         let standardContent = window.contentRect(forFrameRect: standardFrame).size
-        XCTAssertEqual(standardContent.width, DesktopWindowLayout.settingsPreferred.width, accuracy: 1)
-        XCTAssertEqual(standardContent.height, DesktopWindowLayout.settingsPreferred.height, accuracy: 1)
+        XCTAssertLessThanOrEqual(standardContent.width, DesktopWindowLayout.settingsPreferred.width + 1)
+        XCTAssertLessThanOrEqual(standardContent.height, DesktopWindowLayout.settingsPreferred.height + 1)
+        if let screen = window.screen ?? NSScreen.main {
+            XCTAssertTrue(screen.visibleFrame.contains(standardFrame), "zoom must fit the available desktop")
+            let preferredFrame = window.frameRect(forContentRect: NSRect(origin: .zero, size: DesktopWindowLayout.settingsPreferred))
+            let available = screen.visibleFrame.insetBy(dx: DesktopWindowLayout.margin, dy: DesktopWindowLayout.margin)
+            if preferredFrame.width <= available.width && preferredFrame.height <= available.height {
+                XCTAssertEqual(standardContent.width, DesktopWindowLayout.settingsPreferred.width, accuracy: 1)
+                XCTAssertEqual(standardContent.height, DesktopWindowLayout.settingsPreferred.height, accuracy: 1)
+            }
+        }
         for proposed in [NSSize(width: 300, height: 200), NSSize(width: 2000, height: 1500)] {
             let frame = window.windowWillResize(window, to: proposed)
             let content = window.contentRect(forFrameRect: NSRect(origin: .zero, size: frame)).size

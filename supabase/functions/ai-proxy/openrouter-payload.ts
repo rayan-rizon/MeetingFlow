@@ -30,6 +30,7 @@ export function toGeminiCompatibleOpenRouterPayload(data: any): Record<string, u
   const usage = data?.usage;
   const result: Record<string, unknown> = {
     candidates: text ? [{ content: { parts: [{ text }] } }] : [],
+    ...responseMetadata(data),
   };
   if (usage) {
     result.usageMetadata = {
@@ -40,4 +41,10 @@ export function toGeminiCompatibleOpenRouterPayload(data: any): Record<string, u
   }
   if (data?.error) result.error = data.error;
   return result;
+}
+
+/** Metadata describes the response received, never the model requested. */
+function responseMetadata(data: any): Record<string, unknown> {
+  const reported = { model: data?.model, provider: data?.provider, finishReason: firstChoice(data)?.finish_reason };
+  return Object.fromEntries(Object.entries(reported).filter(([, value]) => typeof value === "string"));
 }

@@ -11,7 +11,7 @@ using WinUiServices = MeetingFlow.WinUI.Services;
 
 namespace MeetingFlow.Tests;
 
-public sealed class WinUiParityTests
+public sealed class WinUiParityTests : IClassFixture<WindowsAppRuntimeFixture>
 {
     [Fact]
     public void ConverterReversePaths_ReturnUnsetValueInsteadOfThrowing()

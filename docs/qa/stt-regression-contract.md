@@ -9,6 +9,9 @@ git log -1 --format='%h %s' -- docs/qa/stt-regression-contract.md
 bash scripts/verify-stt.sh
 ```
 
+The script also runs an isolated optimized-core neural cold-start regression;
+debug inference may correctly fail open within its processing budget.
+
 Run the script after changing capture, resampling, routing, VAD, streaming,
 attribution, turn commit, transcript UI, generated bindings, or native libraries.
 It stops at the first failed gate and writes logs under ignored
@@ -53,11 +56,16 @@ or an extra LLM transcript-cleanup request.
 | Contract | macOS | Windows / shared |
 | --- | --- | --- |
 | Live draft survives reference gap; actual echo retracts | `DoubleTalkReliabilityTests`, actual `TranscriptPanelView.candidateSuppressed` | `LiveTranscriptLaneTests`, `SttFinalizationRegressionTests`; `CommitFluxTurn` publishes remaining confirmed text |
-| Completed answer commits without another utterance | `DoubleTalkReliabilityTests`, `EchoOnlyTurnTests` | `TranscriptTurnCoordinator.RequestCommit`, `SttFinalizationRegressionTests`; pipeline supplies detector-only evidence |
+| Completed answer commits without another utterance | `DoubleTalkReliabilityTests`, `EchoOnlyTurnTests`, `TurnFinalization` | `TurnFinalization.RequestCommit`, `SttFinalizationRegressionTests`; pipeline supplies detector-only evidence |
 | Old speaker burst no longer overlaps new reply | `AttributionArbiterTests` | `SpeakerAttributionPolicy.SpeakerBurstOverlapsMicrophone` and regression cases |
 | Quiet overlap / source identity / echo | STT hardening and double-talk tests | `SpeakerAttributionPolicyTests`, `SpeakerEchoAttributionTests`, `EchoOwnVoiceTests`, shared turn admission tests |
 | Samples, timestamps, early reference | `SystemAudioResamplingTests`, `AudioChunkTimingTests`, `AcousticEchoFrontEndTests` | `StreamingResamplerTests`, `AudioCaptureTimingTests`, `MeetingEchoFrontEndTests`, Rust acoustic/resampler suites |
 | Native loading / recovery | bundled Swift FFI | portable C# tests call actual Rust FFI; `MeetingFlow.RecoveryTests` tests recovery boundaries |
+
+The finalization extraction adds a shared timeline fixture, reset-safe queued
+jobs and an attribution hold that retains confirmed text without drain/restore.
+See [turn-finalization-contract.md](turn-finalization-contract.md). The historical
+verification counts below describe the earlier maintenance baseline.
 
 Windows uses the same Rust echo/resampling core and generated binding API as
 macOS, with native OS capture and UI adapters. Identical source files, devices,

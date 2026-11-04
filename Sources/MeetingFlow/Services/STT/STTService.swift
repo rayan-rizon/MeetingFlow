@@ -101,8 +101,8 @@ public final class STTService: ObservableObject {
 
     // MARK: - Per-Source Turn Assembly
 
-    var micTurn = TurnAssembly(source: .microphone)
-    var systemTurn = TurnAssembly(source: .systemAudio)
+    var micTurn: TurnFinalization { micPipeline.finalization }
+    var systemTurn: TurnFinalization { systemPipeline.finalization }
 
     /// Confirmed text from completed VAD segments in the current speaking turn.
     /// Accumulates across pauses until the turn commit timer fires.
@@ -121,7 +121,10 @@ public final class STTService: ObservableObject {
     var turnCommitTask: Task<Void, Never>?
     var speakerTurnCommitTask: Task<Void, Never>?
     var preloadTask: Task<Void, Never>?
-    var candidateAttributionDeferralStartedAt: Date?
+    var candidateAttributionDeferralStartedAt: Date? {
+        get { micTurn.attributionWaitStartedAt }
+        set { micTurn.attributionWaitStartedAt = newValue }
+    }
 
     static let streamingUnavailableWarning =
         "Live transcription is unavailable. Choose another transcription model in Settings → Audio & Models."
@@ -541,7 +544,7 @@ public final class STTService: ObservableObject {
         // queues, so a `reset()` through the pipeline and a `process()` on the
         // source queue act on the same state machine.
         micPipeline = STTPipelineState(vad: vads.microphone)
-        systemPipeline = STTPipelineState(vad: vads.systemAudio)
+        systemPipeline = STTPipelineState(vad: vads.systemAudio, source: .systemAudio)
     }
 
     // MARK: - Lifecycle
@@ -863,6 +866,9 @@ extension STTService: SegmentTranscriptionHost {
 extension STTService: LaneSuspensionHost {
     var lanesAreShuttingDown: Bool { isFluxShutdownInProgress }
     var engineDetectsEndOfTurn: Bool { currentTranscriptionEngine().detectsEndOfTurn }
+    // Soniox recognizes a follow-up more accurately in the original session.
+    // Keep its speaker context through candidate speech; genuine silence still suspends.
+    var preservesConversationContext: Bool { activeStreamingKind == .soniox }
 
     func turnIsOpen(on source: AudioSource) -> Bool {
         turnAssembly(for: source).isTurnOpen

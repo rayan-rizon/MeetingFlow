@@ -77,6 +77,11 @@ extension STTService {
 
         pipeline(for: source).chunkCount += 1
         handleVADDecision(decision, source: source)
+        // Smart Saver's local mic has no socket, but its speech is still part
+        // of the conversation. Record activity without opening/uploading a lane.
+        if source == .microphone, decision.isSpeech, !lanes.required.contains(.microphone) {
+            _ = lanes.hearSpeech(on: source, at: Date())
+        }
         if source == .microphone {
             let level = Self.level(of: chunk.samples, precomputed: precomputedRMS)
             publishMicLevel(level)
@@ -86,7 +91,7 @@ extension STTService {
 
     /// A quiet chunk on the batch path: it may end the segment in progress, and
     /// it waits as the pre-roll that opens the next one.
-    private func handleSilence(_ chunk: AudioChunk, pipeline: STTPipelineState, turn: TurnAssembly, source: AudioSource) {
+    private func handleSilence(_ chunk: AudioChunk, pipeline: STTPipelineState, turn: TurnFinalization, source: AudioSource) {
         switch Self.speechEndAction(
             isSpeechDetected: pipeline.isSpeechDetected,
             hasBufferedSpeech: !pipeline.speechFrames.isEmpty
@@ -144,7 +149,7 @@ extension STTService {
     /// Flux bypasses entirely — so it sat at zero, every microphone turn looked
     /// silent next to the speaker, and the candidate's own speech was relabelled
     /// as the other person. Track the loudest speech frame of the turn here.
-    func noteStreamingSpeech(level: Float, pipeline: STTPipelineState, turn: TurnAssembly, source: AudioSource) {
+    func noteStreamingSpeech(level: Float, pipeline: STTPipelineState, turn: TurnFinalization, source: AudioSource) {
         turn.lastSegmentRMS = max(turn.lastSegmentRMS, level)
 
         guard !pipeline.isSpeechDetected else { return }
@@ -225,7 +230,7 @@ extension STTService {
     func handleSpeechChunk(
         _ chunk: AudioChunk,
         pipeline: STTPipelineState,
-        turn: TurnAssembly,
+        turn: TurnFinalization,
         source: AudioSource
     ) {
         if !pipeline.isSpeechDetected {
@@ -352,7 +357,6 @@ extension STTService {
         }
 
         let generation = pipeline.beginFinalGeneration()
-        if !hypothesis.isEmpty { pipeline.pendingSplitHeadText[generation] = hypothesis }
         let srcName = source == .microphone ? "🎤" : "🔊"
         AppLogger.stt.info(
             "✂️ \(srcName, privacy: .public) long segment cut at \(String(format: "%.1f", Double(head.count) / AppConfig.audioSampleRate), privacy: .public)s — transcribing it while speech continues"
@@ -366,7 +370,8 @@ extension STTService {
                 capturedAt: Date().addingTimeInterval(-Double(pipeline.speechFrames.count) / AppConfig.audioSampleRate)
             ),
             pipeline: pipeline,
-            source: source
+            source: source,
+            pendingHead: hypothesis
         )
     }
 
@@ -387,8 +392,8 @@ extension STTService {
 
     /// Confirmed text plus the hypotheses of segment heads still being
     /// transcribed, ready to prefix the live hypothesis of the newest audio.
-    func liveTextPrefix(source: AudioSource, turn: TurnAssembly) -> String {
-        let pending = pipeline(for: source).pendingSplitHeadText.sorted { $0.key < $1.key }.map(\.value)
+    func liveTextPrefix(source: AudioSource, turn: TurnFinalization) -> String {
+        let pending = pipeline(for: source).finalization.pendingHeads
         let parts = ([turn.confirmedText] + pending).filter { !$0.isEmpty }
         return parts.isEmpty ? "" : parts.joined(separator: " ") + " "
     }
@@ -407,7 +412,7 @@ extension STTService {
         Task { await engine.endStreamingSegment() }
     }
 
-    func finishSpeechSegment(pipeline: STTPipelineState, turn: TurnAssembly, source: AudioSource) {
+    func finishSpeechSegment(pipeline: STTPipelineState, turn: TurnFinalization, source: AudioSource) {
         let durationSec = Double(pipeline.speechFrames.count) / AppConfig.audioSampleRate
         let srcName = source == .microphone ? "🎤 Mic" : "🔊 System"
         AppLogger.stt.debug("\(srcName): Speech END — \(String(format: "%.2f", durationSec))s → Whisper")
@@ -464,9 +469,9 @@ extension STTService {
     /// commit was scheduled, and a commit that had already fired and deferred
     /// itself for "speech still active" was never looked at again. The answer
     /// sat as confirmed text, shown and then cleared, and was never committed.
-    func finishFullyCutSpeechSegment(pipeline: STTPipelineState, turn: TurnAssembly, source: AudioSource) {
+    func finishFullyCutSpeechSegment(pipeline: STTPipelineState, turn: TurnFinalization, source: AudioSource) {
         let srcName = source == .microphone ? "🎤 Mic" : "🔊 System"
-        AppLogger.stt.debug("\(srcName): Speech END — segment already cut, \(pipeline.finalProcessingTasks.count) final(s) pending")
+        AppLogger.stt.debug("\(srcName): Speech END — segment already cut, \(pipeline.finalization.tasks.count) final(s) pending")
 
         endLocalDraftSession(source: source)
         markSpeechSegmentEnded(pipeline: pipeline, source: source)
@@ -476,7 +481,7 @@ extension STTService {
         pipeline.partialProcessingTask = nil
         pipeline.partialRefreshQueued = false
 
-        if !pipeline.finalProcessingTasks.isEmpty { turn.finalState = .transcribingFinal }
+        if !pipeline.finalization.tasks.isEmpty { turn.finalState = .transcribingFinal }
         // A deferred commit was waiting on this speech to end; the finals it was
         // also waiting on may all have landed already.
         finishDeferredCommitIfReady(source: source)
@@ -500,28 +505,24 @@ extension STTService {
 
     /// Queue a final behind the one before it, so the pieces of a long answer
     /// land in order.
-    func startFinalTranscriptionTask(_ segment: FinalSegment, pipeline: STTPipelineState, source: AudioSource) {
+    func startFinalTranscriptionTask(_ segment: FinalSegment, pipeline: STTPipelineState, source: AudioSource,
+                                     pendingHead: String? = nil) {
         let segment = source == .microphone ? trimmingLeadingSpeakerEcho(segment) : segment
-        let previousTask = pipeline.latestFinalProcessingTask
-        let task = Task { @MainActor [weak self] in
-            await previousTask?.value
+        let finals = pipeline.finalization
+        finals.submit(id: segment.generation, head: pendingHead, operation: { [weak self] ticket in
             guard let self else { return }
-
-            if !Task.isCancelled {
-                await self.transcribe(
+            await self.transcribe(
                     samples: segment.samples,
                     isFinal: true,
                     source: source,
                     generation: segment.generation,
                     fallbackText: segment.fallbackText,
-                    capturedAt: segment.capturedAt
+                    capturedAt: segment.capturedAt,
+                    isCurrentFinal: { finals.isCurrent(ticket) }
                 )
-            }
-            self.finalizeTranscriptionTask(source: source, generation: segment.generation)
-        }
-        pipeline.finalProcessingTasks[segment.generation] = task
-        pipeline.latestFinalProcessingTask = task
-        pipeline.latestFinalGeneration = segment.generation
+        }, completed: { [weak self] in
+            self?.finalizeTranscriptionTask(source: source)
+        })
         setTranscribingFlag(true, for: source)
     }
 
@@ -588,34 +589,9 @@ extension STTService {
         if source == .microphone { refreshVoiceDeliveryState() }
     }
 
-    func finalizeTranscriptionTask(source: AudioSource, generation: Int) {
-        if source == .microphone {
-            finalizeMicTranscriptionTask(generation: generation)
-        } else {
-            finalizeSystemTranscriptionTask(generation: generation)
-        }
-    }
-
-    func finalizeMicTranscriptionTask(generation: Int) {
-        micPipeline.finalProcessingTasks[generation] = nil
-        micPipeline.pendingSplitHeadText[generation] = nil
-        if micPipeline.latestFinalGeneration == generation {
-            micPipeline.latestFinalProcessingTask = nil
-            micPipeline.latestFinalGeneration = nil
-        }
-        isMicTranscribing = !micPipeline.finalProcessingTasks.isEmpty
-        finishDeferredCommitIfReady(source: .microphone)
-    }
-
-    func finalizeSystemTranscriptionTask(generation: Int) {
-        systemPipeline.finalProcessingTasks[generation] = nil
-        systemPipeline.pendingSplitHeadText[generation] = nil
-        if systemPipeline.latestFinalGeneration == generation {
-            systemPipeline.latestFinalProcessingTask = nil
-            systemPipeline.latestFinalGeneration = nil
-        }
-        isSystemTranscribing = !systemPipeline.finalProcessingTasks.isEmpty
-        finishDeferredCommitIfReady(source: .systemAudio)
+    func finalizeTranscriptionTask(source: AudioSource) {
+        setTranscribingFlag(pipeline(for: source).finalization.pendingCount > 0, for: source)
+        finishDeferredCommitIfReady(source: source)
     }
 
     func finishDeferredCommitIfReady(source: AudioSource) {
@@ -652,7 +628,7 @@ extension STTService {
     func discardUnusableDeferredTurn(
         source: AudioSource,
         pipeline: STTPipelineState,
-        turn: TurnAssembly
+        turn: TurnFinalization
     ) {
         setPartialTranscript("", for: source)
         pipeline.beginSegment()

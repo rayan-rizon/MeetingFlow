@@ -9,9 +9,8 @@ using CoreTurn = uniffi.meeting_flow_core.ConversationTurn;
 namespace MeetingFlow.WinUI.Services;
 
 /// <summary>
-/// Predicts contextually relevant follow-up questions from the candidate's
-/// perspective. Thin façade over the shared Rust core (follow_up_predictor.rs
-/// + follow_up_context.rs) — the rule engine is identical on macOS.
+/// Compatibility facade for the former local predictor. The shared core
+/// abstains; live suggestions are AI-generated with a second provider on failure.
 /// </summary>
 public sealed class FollowUpPredictor
 {

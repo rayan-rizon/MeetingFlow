@@ -1,0 +1,38 @@
+[
+  {
+    "name": "sound answer needs no retry",
+    "text": "We should ship the migration on Friday because the rollback plan is already tested and the on-call team has signed off on the checklist before the release window opens.",
+    "penalty": 0,
+    "spent": false,
+    "retry": null,
+    "expected": "We should ship the migration on Friday because the rollback plan is already tested and the on-call team has signed off on the checklist before the release window opens.",
+    "flags": []
+  },
+  {
+    "name": "profile fact gets the one retry before low quality",
+    "text": "The migration reduced incidents by 59% because we tested the rollback plan and checked every release window with the team before we committed to the change.",
+    "penalty": 0.9,
+    "spent": false,
+    "retry": "The migration reduced incidents by 35% because we tested the rollback plan and checked every release window with the team before we committed to the change.",
+    "expected": "The migration reduced incidents by 35% because we tested the rollback plan and checked every release window with the team before we committed to the change.",
+    "flags": [true, false, true, false, true]
+  },
+  {
+    "name": "a retry that retains the invented fact is withheld",
+    "text": "The migration reduced incidents by 59% because we tested the rollback plan and checked every release window with the team before we committed to the change.",
+    "penalty": 0,
+    "spent": false,
+    "retry": "The migration reduced incidents by 59% because we tested the rollback plan and checked every release window with the team before we committed to the change.",
+    "expected": null,
+    "flags": [true, false, true, false, true]
+  },
+  {
+    "name": "recovery already spent the retry so bad fact is withheld",
+    "text": "The migration reduced incidents by 59% because we tested the rollback plan and checked every release window with the team before we committed to the change.",
+    "penalty": 0,
+    "spent": true,
+    "retry": null,
+    "expected": null,
+    "flags": []
+  }
+]

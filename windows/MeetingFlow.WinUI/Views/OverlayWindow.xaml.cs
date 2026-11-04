@@ -80,8 +80,52 @@ public sealed partial class OverlayWindow : Window
         // Answer now is the primary action when nothing is answered on its own,
         // or when the last speech was just skipped.
         bool primary = mode == ReplyMode.OnRequest || _hasReplyNotice;
-        AnswerNowButton.Background = new SolidColorBrush(primary ? Color.FromArgb(0xFF, 0x7D, 0xD3, 0xFC) : Color.FromArgb(0x24, 0x7D, 0xD3, 0xFC));
-        AnswerNowButton.Foreground = new SolidColorBrush(primary ? Color.FromArgb(0xFF, 0x0B, 0x12, 0x1A) : Color.FromArgb(0xFF, 0x7D, 0xD3, 0xFC));
+        var rest = primary ? Color.FromArgb(0xFF, 0x7D, 0xD3, 0xFC) : Color.FromArgb(0x24, 0x7D, 0xD3, 0xFC);
+        var ink = primary ? Color.FromArgb(0xFF, 0x0B, 0x12, 0x1A) : Color.FromArgb(0xFF, 0x7D, 0xD3, 0xFC);
+        AnswerNowButton.Background = new SolidColorBrush(rest);
+        AnswerNowButton.Foreground = new SolidColorBrush(ink);
+        SetButtonPalette(AnswerNowButton, rest, ink,
+            hover: primary ? Color.FromArgb(0xFF, 0x95, 0xDC, 0xFD) : Color.FromArgb(0x3D, 0x7D, 0xD3, 0xFC),
+            pressed: primary ? Color.FromArgb(0xFF, 0x6B, 0xBC, 0xE6) : Color.FromArgb(0x2E, 0x7D, 0xD3, 0xFC));
+    }
+
+    /// <summary>
+    /// A button's hover, press and disabled looks. WinUI draws those from the template's theme resources, and a
+    /// <c>Background</c> set on the button does not change them, so a custom-filled button otherwise flips to the
+    /// default grey on hover. Disabled keeps the button's own look at 45%, as the macOS composer does.
+    /// </summary>
+    private static void SetButtonPalette(Button button, Color rest, Color ink, Color hover, Color pressed, Color? edge = null, Color? disabledFill = null, Color? disabledInk = null)
+    {
+        static Color Dim(Color c) => Color.FromArgb((byte)(c.A * 0.45), c.R, c.G, c.B);
+        static SolidColorBrush Solid(Color c) => new(c);
+        var line = edge ?? Color.FromArgb(0, 0, 0, 0);
+        var resources = button.Resources;
+        resources["ButtonBackgroundPointerOver"] = Solid(hover);
+        resources["ButtonBackgroundPressed"] = Solid(pressed);
+        resources["ButtonBackgroundDisabled"] = Solid(disabledFill ?? Dim(rest));
+        resources["ButtonForeground"] = Solid(ink);
+        resources["ButtonForegroundPointerOver"] = Solid(ink);
+        resources["ButtonForegroundPressed"] = Solid(ink);
+        resources["ButtonForegroundDisabled"] = Solid(disabledInk ?? Dim(ink));
+        resources["ButtonBorderBrushPointerOver"] = Solid(line);
+        resources["ButtonBorderBrushPressed"] = Solid(line);
+        resources["ButtonBorderBrushDisabled"] = Solid(line);
+    }
+
+    /// <summary>The composer's buttons (macOS ComposerPill / ComposerRoundButton): quiet until hovered, solid blue when Send is ready.</summary>
+    private void StyleComposerButtons()
+    {
+        var text = Color.FromArgb(0xFF, 0xF2, 0xF2, 0xF2);
+        var quiet = Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF);
+        var edge = Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF);
+        SetButtonPalette(SelectAreaButton, quiet, text,
+            hover: Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF), pressed: Color.FromArgb(0x1C, 0xFF, 0xFF, 0xFF), edge: edge);
+        SetButtonPalette(QuickSettingsButton, Color.FromArgb(0, 0, 0, 0), text,
+            hover: Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF), pressed: Color.FromArgb(0x0D, 0xFF, 0xFF, 0xFF));
+        // Send is a quiet disc until there is something to send, then the accent.
+        SetButtonPalette(AnswerNoteSend, Color.FromArgb(0xFF, 0x7D, 0xD3, 0xFC), Color.FromArgb(0xFF, 0x0B, 0x12, 0x1A),
+            hover: Color.FromArgb(0xFF, 0x95, 0xDC, 0xFD), pressed: Color.FromArgb(0xFF, 0x6B, 0xBC, 0xE6),
+            disabledFill: quiet, disabledInk: Color.FromArgb(0x80, 0xFF, 0xFF, 0xFF));
     }
     private async void NameSpeaker_Click(object sender, RoutedEventArgs e) {
         if (sender is not Button { Tag: TranscriptItem item }) return;
@@ -480,8 +524,18 @@ public sealed partial class OverlayWindow : Window
 
     private void AnswerNoteBox_TextChanged(object sender, TextChangedEventArgs e) => UpdateComposer();
 
+    /// <summary>The composer lifts and takes the accent line while it is being typed in (macOS AnswerComposer).</summary>
+    private void SetComposerFocused(bool focused)
+    {
+        AnswerNoteBorder.BorderBrush = new SolidColorBrush(focused ? Color.FromArgb(0xBF, 0x7D, 0xD3, 0xFC) : Color.FromArgb(0x2B, 0xFF, 0xFF, 0xFF));
+        AnswerNoteBorder.Background = new SolidColorBrush(Color.FromArgb(focused ? (byte)0x14 : (byte)0x0E, 0xFF, 0xFF, 0xFF));
+    }
+
+    private void AnswerNoteBox_GotFocus(object sender, RoutedEventArgs e) => SetComposerFocused(true);
+
     private void AnswerNoteBox_LostFocus(object sender, RoutedEventArgs e)
     {
+        SetComposerFocused(false);
         if (string.IsNullOrWhiteSpace(AnswerNoteBox.Text) && AreaCaptureService.Shared.AttachmentJpeg is null) ViewModel.EndComposingNote();
     }
 
@@ -661,6 +715,7 @@ public sealed partial class OverlayWindow : Window
         ViewModel = new OverlayViewModel();
         _screenCapture = ScreenCaptureViewModel.Shared;
         this.InitializeComponent();
+        StyleComposerButtons();
         MainContainer.SizeChanged += (_, _) =>
         {
             if (!_isAnimatingHeight && Math.Abs(MainContainer.ActualHeight - AppWindow.Size.Height / RasterizationScale) < SurfaceSettleTolerance)
@@ -1959,8 +2014,9 @@ public sealed partial class OverlayWindow : Window
             "Microphone" when check.State == InterviewPreflightState.NeedsAttention =>
                 ("Open Settings", () => _ = Windows.System.Launcher.LaunchUriAsync(new Uri(
                     check.Detail.Contains("Privacy") ? "ms-settings:privacy-microphone" : "ms-settings:sound"))),
-            "Speaker audio" when !AppPreferences.Shared.EnableSystemAudio =>
-                ("Turn On", () => { AppPreferences.Shared.EnableSystemAudio = true; refresh(); }),
+            // No playback device to capture: Windows Sound settings is where it is fixed.
+            "Speaker audio" when check.State == InterviewPreflightState.NeedsAttention =>
+                ("Open Settings", () => _ = Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:sound"))),
             "AI access" when !SupabaseService.Shared.IsAuthenticated =>
                 ("Sign In", () => { closePreflight(); EventBus.Shared.PublishOpenAuthRequested(); }),
             "AI access" =>
@@ -2875,6 +2931,13 @@ public sealed partial class OverlayWindow : Window
             // strength at 100% (OverlaySurface.materialOpacity). Below that the panel is clear tinted glass.
             if (hasBlur) WindowHelper.SetShapedBackdropStrength(this, OverlaySurface.MaterialOpacity(clamped));
 
+            // The transcript and answer cards follow the slider too (macOS OverlayReadingSurface).
+            // They were fixed theme brushes, so at 20% the cards stayed as opaque as at 100%.
+            var readingAlpha = (byte)Math.Round(OverlaySurface.ReadingSurfaceAlpha(clamped, isDark) * 255.0);
+            var readingColor = isDark ? Color.FromArgb(readingAlpha, 0, 0, 0) : Color.FromArgb(readingAlpha, 255, 255, 255);
+            TranscriptPanel.Background = new SolidColorBrush(readingColor);
+            ResponsePanel.Background = new SolidColorBrush(readingColor);
+
             MainContainer.Opacity = 1.0;
         }
         catch { /* non-critical */ }
@@ -3016,6 +3079,8 @@ public sealed partial class OverlayWindow : Window
         // overlay gets there without having to know the composited backdrop, and keeps the chip
         // reading as raised rather than as a hole punched in the bar.
         SetLocalBrush("GlassCapsuleFill", isDark ? Color.FromArgb(38, 255, 255, 255) : Color.FromArgb(204, 255, 255, 255));
+        SetLocalBrush("StatusPillFill", isDark ? Color.FromArgb(0, 255, 255, 255) : Color.FromArgb(140, 255, 255, 255));
+        SetLocalBrush("StatusPillStroke", isDark ? Color.FromArgb(0, 255, 255, 255) : Color.FromArgb(31, 17, 24, 39));
         SetLocalBrush("GlassCapsuleFillHover", isDark ? Color.FromArgb(64, 255, 255, 255) : Color.FromArgb(235, 255, 255, 255));
         SetLocalBrush("ControlBarDivider", isDark ? Color.FromArgb(51, 255, 255, 255) : Color.FromArgb(40, 17, 24, 39));
         SetLocalBrush("ControlBarKeycapFill", isDark ? Color.FromArgb(13, 255, 255, 255) : Color.FromArgb(18, 17, 24, 39));

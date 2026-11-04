@@ -55,6 +55,7 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
     /// </summary>
     private string _lastLanguageHint = "en";
     private string _engine = "deepgram_flux";
+    internal bool PreservesConversationContext => _engine == "soniox";
     private bool? _diarizeSpeakers;
 
     /// <summary>

@@ -1,5 +1,5 @@
 export interface RateLimiter {
-  limit(options: { key: string }): Promise<{ success: boolean }>;
+  limit(options: { key: string; }): Promise<{ success: boolean; }>;
 }
 
 export interface SecurityBindings {
@@ -9,7 +9,7 @@ export interface SecurityBindings {
   BILLING_RATE_LIMITER: RateLimiter;
   TURNSTILE_SITE_KEY: string;
   TURNSTILE_SECRET_KEY: string;
-  CF_VERSION_METADATA: { id: string };
+  CF_VERSION_METADATA: { id: string; };
 }
 
 export interface EdgeCache {
@@ -55,18 +55,23 @@ export async function digest(value: string) {
   return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export function publicCacheTtl(request: Request) {
+const PRIVATE_REQUEST_HEADERS = [
+  "cookie", "authorization", "rsc", "next-router-state-tree",
+  "next-router-prefetch", "next-router-segment-prefetch", "x-nextjs-data",
+  "next-url", "range", "next-action",
+];
+
+function isPublicHtmlRequest(request: Request) {
   const url = new URL(request.url);
-  const headers = request.headers;
-  if (request.method !== "GET" || url.hostname !== "www.meetingflowapp.com" ||
-      url.search || !headers.get("accept")?.includes("text/html") ||
-      headers.has("cookie") || headers.has("authorization") ||
-      headers.has("rsc") || headers.has("next-router-state-tree") ||
-      headers.has("next-router-prefetch") || headers.has("next-router-segment-prefetch") ||
-      headers.has("x-nextjs-data") || headers.has("next-url") ||
-      headers.has("range") || headers.has("next-action") ||
-      /no-cache|no-store/i.test(headers.get("cache-control") ?? "")) return 0;
-  return PUBLIC_TTL[url.pathname] ?? 0;
+  return request.method === "GET" && url.hostname === "www.meetingflowapp.com" &&
+    !url.search && Boolean(request.headers.get("accept")?.includes("text/html"));
+}
+
+export function publicCacheTtl(request: Request) {
+  if (!isPublicHtmlRequest(request)) return 0;
+  if (PRIVATE_REQUEST_HEADERS.some((header) => request.headers.has(header))) return 0;
+  if (/no-cache|no-store/i.test(request.headers.get("cache-control") ?? "")) return 0;
+  return PUBLIC_TTL[new URL(request.url).pathname] ?? 0;
 }
 
 function privateResponse(response: Response, cacheStatus: string) {
@@ -76,52 +81,69 @@ function privateResponse(response: Response, cacheStatus: string) {
   return result;
 }
 
-export async function handleEdgeRequest(
-  request: Request,
-  env: SecurityBindings,
-  ctx: { waitUntil(promise: Promise<unknown>): void },
-  origin: (request: Request) => Promise<Response>,
-  cache: EdgeCache,
-) {
+type EdgeOrigin = (request: Request) => Promise<Response>;
+type EdgeContext = { waitUntil(promise: Promise<unknown>): void; };
+
+function mutationBudget(request: Request): "auth" | "billing" | undefined {
+  if (request.method !== "POST") return;
   const pathname = new URL(request.url).pathname;
-  const isAuth = /^\/api\/auth\/(signin|signup|reset)$/.test(pathname) || pathname === "/api/account/reset-password";
-  const isBilling = /^\/api\/billing\/(checkout|portal|change)$/.test(pathname);
-  if (request.method === "POST" && (isAuth || isBilling)) {
-    if (!isSameOriginMutation(request)) return securityResponse("Request origin is not allowed.", 403);
-    const ip = request.headers.get("cf-connecting-ip");
-    if (!ip) return securityResponse("Request verification is temporarily unavailable.", 503);
-    try {
-      const limiter = isAuth ? env.AUTH_RATE_LIMITER : env.BILLING_IP_RATE_LIMITER;
-      // One auth budget across modes: switching modes cannot multiply it.
-      const { success } = await limiter.limit({ key: `${isAuth ? "auth" : "billing"}:${ip}` });
-      if (!success) return securityResponse("Too many attempts. Please wait a minute and try again.", 429, 60);
-    } catch {
-      console.error("Cloudflare request rate limiter unavailable");
-      return securityResponse("Request verification is temporarily unavailable. Please try again.", 503);
-    }
-  }
+  if (/^\/api\/auth\/(signin|signup|reset)$/.test(pathname)) return "auth";
+  if (pathname === "/api/account/reset-password") return "auth";
+  if (/^\/api\/billing\/(checkout|portal|change)$/.test(pathname)) return "billing";
+}
 
-  const ttl = publicCacheTtl(request);
-  if (!ttl || !env.CF_VERSION_METADATA?.id) {
-    const response = await origin(request);
-    return PUBLIC_TTL[pathname] || pathname.startsWith("/api/") || pathname.startsWith("/auth/") ||
-      pathname.startsWith("/admin") || pathname.startsWith("/dashboard") || pathname.startsWith("/billing/") ||
-      pathname === "/auth" || pathname === "/login" || pathname === "/sign-in" || pathname === "/reset-password"
-      ? privateResponse(response, "BYPASS")
-      : response;
-  }
-
-  // Preserve exact UA variation (download CTA and crawler metadata), isolate
-  // deployments, and discard untrusted forwarding/Next headers before render.
-  const keyUrl = new URL(request.url);
-  keyUrl.pathname = `/__mf_public_cache/${env.CF_VERSION_METADATA.id}/${await digest(request.headers.get("user-agent") ?? "")}${keyUrl.pathname}`;
-  const key = new Request(keyUrl);
+async function verifyMutation(request: Request, env: SecurityBindings) {
+  const budget = mutationBudget(request);
+  if (!budget) return;
+  if (!isSameOriginMutation(request)) return securityResponse("Request origin is not allowed.", 403);
+  const ip = request.headers.get("cf-connecting-ip");
+  if (!ip) return securityResponse("Request verification is temporarily unavailable.", 503);
   try {
-    const hit = await cache.match(key);
-    if (hit) return privateResponse(hit, "HIT");
+    const limiter = budget === "auth" ? env.AUTH_RATE_LIMITER : env.BILLING_IP_RATE_LIMITER;
+    // One auth budget across modes: switching modes cannot multiply it.
+    const { success } = await limiter.limit({ key: `${budget}:${ip}` });
+    if (!success) return securityResponse("Too many attempts. Please wait a minute and try again.", 429, 60);
+  } catch {
+    console.error("Cloudflare request rate limiter unavailable");
+    return securityResponse("Request verification is temporarily unavailable. Please try again.", 503);
+  }
+}
+
+function needsPrivateResponse(pathname: string) {
+  if (PUBLIC_TTL[pathname]) return true;
+  if (["/api/", "/auth/", "/admin", "/dashboard", "/billing/"].some((prefix) => pathname.startsWith(prefix))) return true;
+  return ["/auth", "/login", "/sign-in", "/reset-password"].includes(pathname);
+}
+
+function canStoreResponse(response: Response) {
+  return response.status === 200 && !response.headers.has("set-cookie") &&
+    Boolean(response.headers.get("content-type")?.includes("text/html")) &&
+    response.headers.get("vary") !== "*";
+}
+
+async function readPublicCache(cache: EdgeCache, key: Request) {
+  try {
+    return await cache.match(key);
   } catch {
     console.warn("Cloudflare public cache read failed");
   }
+}
+
+async function servePublicHtml({ request, version, ctx, origin, cache, ttl }: {
+  request: Request;
+  version: string;
+  ctx: EdgeContext;
+  origin: EdgeOrigin;
+  cache: EdgeCache;
+  ttl: number;
+}) {
+  // Preserve exact UA variation (download CTA and crawler metadata), isolate
+  // deployments, and discard untrusted forwarding/Next headers before render.
+  const keyUrl = new URL(request.url);
+  keyUrl.pathname = `/__mf_public_cache/${version}/${await digest(request.headers.get("user-agent") ?? "")}${keyUrl.pathname}`;
+  const key = new Request(keyUrl);
+  const hit = await readPublicCache(cache, key);
+  if (hit) return privateResponse(hit, "HIT");
   const cleanRequest = new Request(request, {
     headers: {
       Accept: "text/html",
@@ -129,9 +151,7 @@ export async function handleEdgeRequest(
     },
   });
   const response = await origin(cleanRequest);
-  if (response.status !== 200 || response.headers.has("set-cookie") ||
-      !response.headers.get("content-type")?.includes("text/html") ||
-      response.headers.get("vary") === "*") return privateResponse(response, "BYPASS");
+  if (!canStoreResponse(response)) return privateResponse(response, "BYPASS");
 
   const stored = new Response(response.clone().body, response);
   stored.headers.set("Cache-Control", `public, max-age=${ttl}`);
@@ -145,4 +165,23 @@ export async function handleEdgeRequest(
   // Edge storage has its own TTL. Browsers and intermediary caches must not
   // retain this HTML across a subsequent sign-in or sign-out.
   return privateResponse(response, "MISS");
+}
+
+export async function handleEdgeRequest(
+  request: Request,
+  env: SecurityBindings,
+  ctx: EdgeContext,
+  origin: EdgeOrigin,
+  cache: EdgeCache,
+) {
+  const denied = await verifyMutation(request, env);
+  if (denied) return denied;
+  const ttl = publicCacheTtl(request);
+  const version = env.CF_VERSION_METADATA?.id;
+  if (ttl && version) return servePublicHtml({ request, version, ctx, origin, cache, ttl });
+
+  const response = await origin(request);
+  return needsPrivateResponse(new URL(request.url).pathname)
+    ? privateResponse(response, "BYPASS")
+    : response;
 }

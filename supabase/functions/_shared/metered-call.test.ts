@@ -51,6 +51,15 @@ Deno.test("an unverified account is told to confirm its email, not to upgrade", 
   assert.equal(call.isOpen, false);
 });
 
+Deno.test("a concurrently exhausted capture quota returns a plan refusal before dispatch", async () => {
+  const { call, writes } = ledger({ reserve_ai_usage: { data: null, error: { code: "P0005", message: "quota" } } });
+  const refused = await call.hold(5) as Response;
+  assert.equal(refused.status, 403);
+  assert.equal((await refused.json()).code, "capture_limit");
+  assert.equal(call.isOpen, false);
+  assert.deepEqual(writes.map((w) => w.name), ["reserve_ai_usage"]);
+});
+
 Deno.test("a spent account gets the paywall marker", async () => {
   const { call } = ledger({
     reserve_ai_usage: { data: [{ allowed: false, credits_used: 100, credit_limit: 100, plan_id: "pro" }], error: null },

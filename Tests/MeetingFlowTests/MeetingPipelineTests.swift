@@ -139,7 +139,6 @@ final class MeetingPipelineTests: XCTestCase {
         status = SystemAudioStatus(screenRecordingGranted: { [unowned self] in self.screenRecordingGranted })
         defaultsSuite = "MeetingPipelineTests.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: defaultsSuite)
-        defaults.set(true, forKey: "enableSystemAudio")
     }
 
     override func tearDown() async throws {
@@ -238,18 +237,16 @@ final class MeetingPipelineTests: XCTestCase {
         XCTAssertFalse(transcription.isListening)
     }
 
-    func testMicrophoneOnlyMeetingWarnsAndStartsWithoutATap() async {
-        defaults.set(false, forKey: "enableSystemAudio")
+    func testAMeetingNeverStartsWithoutSpeakerPermission() async {
         screenRecordingGranted = false
         let pipeline = makePipeline()
 
         let started = await pipeline.start()
 
-        XCTAssertTrue(started)
+        XCTAssertFalse(started, "there is no mic-only mode: the speaker is half of the meeting")
         XCTAssertTrue(taps.isEmpty)
-        XCTAssertEqual(status.state, .disabled)
-        XCTAssertNotNil(transcription.warningMessage)
-        XCTAssertTrue(transcription.isListening)
+        XCTAssertEqual(status.state, .permissionRequired)
+        XCTAssertFalse(transcription.isListening)
     }
 
     func testFailedTapRollsTheMicrophoneBack() async {
@@ -411,7 +408,7 @@ final class MeetingPipelineTests: XCTestCase {
         XCTAssertEqual(transcription.deactivations, 0)
     }
 
-    func testRecoveryGivesUpAfterThreeBackedOffTries() async {
+    func testRecoveryKeepsTryingThroughASlowHeadsetSwitchThenGivesUp() async {
         _ = await startedPipeline()
         let tap = taps[0]
         nextTapStartError = CaptureFailure()
@@ -419,12 +416,14 @@ final class MeetingPipelineTests: XCTestCase {
         tap.onUnexpectedStop(CaptureFailure())
         await settle()
 
-        for delay in [0.5, 1.0, 2.0] {
+        // A Bluetooth output can take several seconds to settle; three quick
+        // tries (3.5s) used to give up on exactly that.
+        for delay in SystemAudioCaptureRetryPolicy.delays {
             XCTAssertEqual(clock.pendingDelays.last, delay)
             await clock.advance(by: delay)
         }
 
-        XCTAssertEqual(taps.count, 4)
+        XCTAssertEqual(taps.count, 1 + SystemAudioCaptureRetryPolicy.maxAttempts)
         XCTAssertTrue(clock.pendingDelays.isEmpty)
         XCTAssertEqual(transcription.warningMessage, "⚠️ System audio stopped. Toggle System Audio in Settings to retry.")
     }
@@ -442,23 +441,10 @@ final class MeetingPipelineTests: XCTestCase {
         XCTAssertEqual(status.state, .idle)
     }
 
-    func testRecoveryIsNotScheduledWithSpeakerCaptureSwitchedOff() async {
-        _ = await startedPipeline()
-        defaults.set(false, forKey: "enableSystemAudio")
-        taps[0].isCapturing = false
-
-        taps[0].onUnexpectedStop(CaptureFailure())
-        await clock.advance(by: 5)
-
-        XCTAssertEqual(taps.count, 1)
-    }
-
     // MARK: - Permission Retry
 
     func testGrantingScreenRecordingMidMeetingStartsTheTap() async {
-        defaults.set(false, forKey: "enableSystemAudio")
         let pipeline = await startedPipeline()
-        defaults.set(true, forKey: "enableSystemAudio")
         status.setFailure(AppError.audioPermissionDenied)
         transcription.warningMessage = "permission banner"
 
@@ -508,13 +494,12 @@ final class MeetingPipelineTests: XCTestCase {
         XCTAssertFalse(transcription.isListening)
     }
 
-    func testStopRestsAtDisabledWhenSpeakerCaptureIsOff() async {
+    func testStopRestsAtIdle() async {
         let pipeline = await startedPipeline()
-        defaults.set(false, forKey: "enableSystemAudio")
 
         pipeline.stop()
 
-        XCTAssertEqual(status.state, .disabled)
+        XCTAssertEqual(status.state, .idle)
     }
 
     func testStartAfterStopBuildsFreshSources() async {

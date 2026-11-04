@@ -264,16 +264,19 @@ struct SessionHistoryView: View {
         if showsRecentlyDeleted {
             RecentlyDeletedView(onRestore: restore)
                 .transition(.opacity)
-        } else if let session = selectedSession, session.id == selectedID {
+        } else if let session = selectedSession {
+            // While the next meeting loads, the one on screen stays: blanking the
+            // pane for the read (even a one-frame spinner) is what made switching
+            // flash. `select` replaces it in one step when the next is ready, and
+            // that swap is not animated: moving through meetings is a frequent,
+            // often keyboard-driven action, and a fade would dip to empty between.
             MeetingDetailView(session: session) {
                 delete(session.id)
             }
             .id(session.id)
             .transition(.opacity)
         } else if isLoadingSelection {
-            ProgressView()
-                .controlSize(.small)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            DelayedProgress()
         } else if selectedID != nil {
             HistoryEmptyState(
                 icon: "exclamationmark.triangle",
@@ -301,16 +304,22 @@ struct SessionHistoryView: View {
         showsRecentlyDeleted = false
         guard selectedID != summary.id || selectedSession == nil else { return }
         selectedID = summary.id
+        // Already in memory: swap in this same frame. Going through the async
+        // load below always costs at least one frame with nothing to show.
+        if let cached = store.sessions.first(where: { $0.id == summary.id }) {
+            selectedSession = cached
+            isLoadingSelection = false
+            return
+        }
         isLoadingSelection = true
         // Reading the session is off-main, so a slower load for an earlier
-        // click must not overwrite a later selection.
+        // click must not overwrite a later selection. The previous meeting
+        // stays on screen until this one replaces it (see `detail`).
         Task {
             let loaded = await store.loadFullSession(id: summary.id)
             guard selectedID == summary.id else { return }
-            withAnimation(.easeOut(duration: 0.15)) {
-                selectedSession = loaded
-                isLoadingSelection = false
-            }
+            selectedSession = loaded
+            isLoadingSelection = false
         }
     }
 
@@ -654,6 +663,25 @@ struct HistoryEmptyState: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(28)
+    }
+}
+
+// MARK: - Delayed spinner
+
+/// A spinner for a wait with nothing else to show. It stays invisible for the
+/// first moments, so a load that finishes quickly never flashes one.
+private struct DelayedProgress: View {
+    @State private var visible = false
+
+    var body: some View {
+        ProgressView()
+            .controlSize(.small)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .opacity(visible ? 1 : 0)
+            .task {
+                try? await Task.sleep(for: .milliseconds(350))
+                withAnimation(.easeOut(duration: 0.2)) { visible = true }
+            }
     }
 }
 

@@ -1,0 +1,8 @@
+[
+  {"task":"action","text":"Action: Send the proposal\nOwner: Mina\nDue: Friday\nEvidence: \"Mina: I will send the proposal on Friday.\"","valid":true},
+  {"task":"action","text":"Action: Send the proposal\nOwner: Alex\nDue: Monday\nEvidence: \"Mina: I will send the proposal on Friday.\"","valid":false},
+  {"task":"decision","text":"Decision: Approved $399.\nEvidence: \"Everyone approved $399.\"","valid":false},
+  {"task":"decision","text":"No decision captured.","valid":true},
+  {"task":"recap","text":"The price is $199.","valid":true},
+  {"task":"recap","text":"The price is $399.","valid":false}
+]

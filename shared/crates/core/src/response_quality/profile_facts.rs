@@ -62,24 +62,73 @@ const OWN_WORK_CUES: &[&str] = &[
 ];
 /// Words after "I" or "we" that give advice or a habit, not something done.
 const ADVICE_WORDS: &[&str] = &[
-    "would", "should", "could", "might", "may", "can", "will", "recommend", "suggest", "aim",
-    "target", "usually", "typically", "generally", "often", "tend", "want", "need", "think",
-    "expect", "prefer",
+    "would",
+    "should",
+    "could",
+    "might",
+    "may",
+    "can",
+    "will",
+    "recommend",
+    "suggest",
+    "aim",
+    "target",
+    "usually",
+    "typically",
+    "generally",
+    "often",
+    "tend",
+    "want",
+    "need",
+    "think",
+    "expect",
+    "prefer",
 ];
 
 static SENTENCE_END: Lazy<Regex> = Lazy::new(|| Regex::new(r"[.!?。！？।]\s+|\n+").unwrap());
 static FIRST_PERSON: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"(?i)\b(?:i|we)(?:['’](?:ve|m|re))?\s+(\w+)").unwrap());
 static OWN_WORK_SUBJECT: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(r"(?i)\b(?:my|our|(?:the|that|this)\s+(?:project|migration|rollout|work|change|team))\b")
-        .unwrap()
+    Regex::new(
+        r"(?i)\b(?:my|our|(?:the|that|this)\s+(?:project|migration|rollout|work|change|team))\b",
+    )
+    .unwrap()
 });
 
 fn is_claim_about_the_user(sentence: &str) -> bool {
-    OWN_WORK_SUBJECT.is_match(sentence)
-        || FIRST_PERSON.captures_iter(sentence).any(|capture| {
-            !ADVICE_WORDS.contains(&capture[1].to_lowercase().as_str())
-        })
+    let personal_subject = sentence.split(|c: char| !c.is_alphabetic()).any(|word| {
+        matches!(
+            word.to_lowercase().as_str(),
+            "আমি"
+                | "আমরা"
+                | "আমার"
+                | "আমাদের"
+                | "मैं"
+                | "हम"
+                | "मेरा"
+                | "हमारा"
+                | "yo"
+                | "nosotros"
+                | "je"
+                | "nous"
+                | "ich"
+                | "wir"
+                | "私"
+                | "저는"
+                | "제가"
+                | "我"
+                | "我们"
+                | "أنا"
+                | "نحن"
+                | "я"
+                | "мы"
+        )
+    });
+    personal_subject
+        || OWN_WORK_SUBJECT.is_match(sentence)
+        || FIRST_PERSON
+            .captures_iter(sentence)
+            .any(|capture| !ADVICE_WORDS.contains(&capture[1].to_lowercase().as_str()))
 }
 
 /// The sentences of `text` that claim something about the user.
@@ -179,13 +228,13 @@ pub fn has_profile_fact_conflict_in_meeting(
     extra_context: String,
     meeting_text: String,
 ) -> bool {
-    let context = format!("{resume_text}\n{extra_context}");
+    let response_text = super::fact_numbers::normalize_digits(&response_text);
+    let question = super::fact_numbers::normalize_digits(&question);
+    let meeting_text = super::fact_numbers::normalize_digits(&meeting_text);
+    let context = super::fact_numbers::normalize_digits(&format!("{resume_text}\n{extra_context}"));
     let context_percentages = values(&PERCENT, &context);
     let context_multipliers = values(&MULTIPLIER, &context);
     let context_facts = facts(&context, &context_percentages, &context_multipliers);
-    if context_facts.is_empty() {
-        return false;
-    }
     let question = question.to_lowercase();
     let asks_for_own_metric = METRIC_CUES.iter().any(|cue| question.contains(cue))
         && OWN_WORK_CUES.iter().any(|cue| question.contains(cue));
@@ -194,6 +243,14 @@ pub fn has_profile_fact_conflict_in_meeting(
     } else {
         claims_about_the_user(&response_text)
     };
+    let factual_context = if asks_for_own_metric {
+        context.clone()
+    } else {
+        format!("{context}\n{meeting_text}")
+    };
+    if unsupported_personal_claim(&judged_text, &factual_context) {
+        return true;
+    }
     let response_percentages = values(&PERCENT, &judged_text);
     let response_multipliers = values(&MULTIPLIER, &judged_text);
     let mut known_percentages = context_percentages.clone();
@@ -211,7 +268,40 @@ pub fn has_profile_fact_conflict_in_meeting(
         return false;
     }
     let response_facts = facts(&judged_text, &response_percentages, &response_multipliers);
-    !response_facts.is_subset(&context_facts) || response_facts.is_disjoint(&context_facts)
+    contradicts_known_facts(&response_facts, &context_facts)
+}
+
+fn contradicts_known_facts(response: &HashSet<String>, context: &HashSet<String>) -> bool {
+    !response.is_subset(context) || (!context.is_empty() && response.is_disjoint(context))
+}
+
+// Name recall is not a biography parser: weekdays and sentence openings can
+// also be capitalised. Inspect names only inside an explicit personal-history
+// claim; a proposed approach must remain usable without an invented resume.
+static PERSONAL_HISTORY: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(
+        r"(?i)\b(?:i|we)\s+(?:work(?:ed)?|joined|founded|studied|graduated|led|managed)\b[^.!?\n]*",
+    )
+    .unwrap()
+});
+
+fn unsupported_personal_claim(claims: &str, context: &str) -> bool {
+    use crate::live_facts::{extract_live_facts, LiveFactKind};
+    let known = context.to_lowercase();
+    let missing_name = PERSONAL_HISTORY.find_iter(claims).any(|claim| {
+        extract_live_facts(claim.as_str().into(), 100)
+            .iter()
+            .any(|fact| {
+                fact.kind == LiveFactKind::Name && !known.contains(&fact.text.to_lowercase())
+            })
+    });
+    let calculations = super::grounded_currency_calculations(claims, context);
+    let grounded = format!("{context}\n{}", calculations.join("\n"));
+    let invented_money = extract_live_facts(claims.into(), 100).iter().any(|fact| {
+        fact.text.starts_with(['$', '£', '€', '₹', '৳'])
+            && !super::ungrounded_figures(fact.text.clone(), grounded.clone()).is_empty()
+    });
+    missing_name || invented_money
 }
 
 #[cfg(test)]
@@ -230,8 +320,16 @@ mod tests {
         };
         let slide = "Slide: churn was 3.1%.";
 
-        assert!(!meeting_conflict("We lost 3.1% of customers in Q3.", "And the churn there?", slide));
-        assert!(meeting_conflict("We lost 4.8% of customers in Q3.", "And the churn there?", slide));
+        assert!(!meeting_conflict(
+            "We lost 3.1% of customers in Q3.",
+            "And the churn there?",
+            slide
+        ));
+        assert!(meeting_conflict(
+            "We lost 4.8% of customers in Q3.",
+            "And the churn there?",
+            slide
+        ));
         // The speaker's figure does not vouch for the user's own result.
         assert!(meeting_conflict(
             "I reduced latency by 60%.",
@@ -277,14 +375,26 @@ mod tests {
     #[test]
     fn a_figure_that_is_not_a_claim_about_the_user_is_left_alone() {
         let cases = [
-            ("10% is 234 and 7% is 163.8, so 17% of 2,340 is 397.8.", "What is 17% of 2,340?"),
+            (
+                "10% is 234 and 7% is 163.8, so 17% of 2,340 is 397.8.",
+                "What is 17% of 2,340?",
+            ),
             (
                 "A payment API should target 99.99% uptime.",
                 "What uptime should a payment API target, as a percentage?",
             ),
-            ("I'd aim for a 90% hit rate.", "What is a good cache hit rate?"),
-            ("We would target 95% for reads.", "What is a good cache hit rate?"),
-            ("Add a cache and measure it.", "How would you improve API performance?"),
+            (
+                "I'd aim for a 90% hit rate.",
+                "What is a good cache hit rate?",
+            ),
+            (
+                "We would target 95% for reads.",
+                "What is a good cache hit rate?",
+            ),
+            (
+                "Add a cache and measure it.",
+                "How would you improve API performance?",
+            ),
         ];
         for (answer, question) in cases {
             assert!(!conflict(answer, question, PROFILE, ""), "{answer}");
@@ -302,9 +412,17 @@ mod tests {
             "A 99% hit rate is typical. We reached 59%.",
         ];
         for answer in cases {
-            assert!(conflict(answer, "How did that go?", PROFILE, ""), "{answer}");
+            assert!(
+                conflict(answer, "How did that go?", PROFILE, ""),
+                "{answer}"
+            );
         }
-        assert!(!conflict("We cut latency by 35%.", "How did that go?", PROFILE, ""));
+        assert!(!conflict(
+            "We cut latency by 35%.",
+            "How did that go?",
+            PROFILE,
+            ""
+        ));
     }
 
     #[test]
@@ -353,7 +471,7 @@ mod tests {
             "Software engineer.",
             ""
         ));
-        assert!(!conflict(
+        assert!(conflict(
             "I improved it by 50%.",
             "What were the results?",
             "",

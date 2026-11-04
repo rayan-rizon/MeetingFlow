@@ -7,6 +7,14 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../MeetingFlow.WinUI/Services/CoreMappings.Meetings.cs" Link="CoreMappings.Meetings.cs" />
+    <Content Include="../../shared/test-fixtures/focused-answer-contract.json" Link="focused-answer-contract.json" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../MeetingFlow.WinUI/Services/AI/AnswerStreamRecovery.cs" Link="AnswerStreamRecovery.cs" />
+    <Content Include="../../shared/test-fixtures/answer-stream-recovery.json" Link="answer-stream-recovery.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../shared/test-fixtures/answer-lifecycle.json" Link="answer-lifecycle.json" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../MeetingFlow.WinUI/Services/AI/AnswerLifecycle.cs" Link="AnswerLifecycle.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/AI/AnswerConnectivityRetry.cs" Link="AnswerConnectivityRetry.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/Infrastructure/ConnectivityNotices.cs" Link="ConnectivityNotices.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/MeetingEchoFrontEnd.cs" Link="MeetingEchoFrontEnd.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/AudioChunk.cs" Link="AudioChunk.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/AudioCaptureTiming.cs" Link="AudioCaptureTiming.cs" />
@@ -59,12 +67,14 @@
     <Compile Include="../MeetingFlow.WinUI/Models/ResponseStyleSample.cs" Link="ResponseStyleSample.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Config/ReplyModePolicy.cs" Link="ReplyModePolicy.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/MicrophoneRoutingPolicy.cs" Link="MicrophoneRoutingPolicy.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/Audio/MicrophoneRecoveryPolicy.cs" Link="MicrophoneRecoveryPolicy.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/ComparisonTokens.cs" Link="ComparisonTokens.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/SpeakerAttributionPolicy.cs" Link="SpeakerAttributionPolicy.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/AttributionArbiter.cs" Link="AttributionArbiter.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/StreamClock.cs" Link="StreamClock.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/StreamedDraftWatchdog.cs" Link="StreamedDraftWatchdog.cs" />
-    <Compile Include="../MeetingFlow.WinUI/Services/Audio/TranscriptTurnCoordinator.cs" Link="TranscriptTurnCoordinator.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/Audio/TurnFinalization.cs" Link="TurnFinalization.cs" />
+    <Content Include="../../shared/test-fixtures/turn-finalization.json" Link="turn-finalization.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/SpeechSegmentPolicy.cs" Link="SpeechSegmentPolicy.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Config/AppConfig.cs" Link="AppConfig.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Platform/CompanionCommandProtocol.cs" Link="CompanionCommandProtocol.cs" />

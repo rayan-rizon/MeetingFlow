@@ -59,6 +59,20 @@ public final class AudioCaptureService: ObservableObject {
     /// here rather than beside its handler because `stopCapture` cancels it.
     private var reconfigurationTask: Task<Void, Never>?
     private var restartLimiter = MicrophoneRestartLimiter()
+    /// What the running capture is recording from; nil when stopped or stubbed.
+    private var activeInput: MicrophoneRouting.ActiveInput?
+    /// Set while a recovery is closing and reopening the microphone, so route
+    /// events that arrive meanwhile do not start a second one. The recovery
+    /// ends by checking the route once more.
+    private var isRecovering = false
+    private let routeWatcher = InputRouteWatcher()
+    private var watchdogTask: Task<Void, Never>?
+    /// A microphone that delivers no buffers at all for this long has lost its
+    /// device (digital silence still delivers buffers).
+    static let staleInputSeconds: TimeInterval = 5
+    /// Wait after a route event before acting, so the burst of events a
+    /// connecting headset produces is handled once.
+    static let settleSeconds: TimeInterval = 1
     private let processingState = ProcessingState(
         chunkSize: Int(AppConfig.audioSampleRate * AppConfig.audioChunkDuration)
     )
@@ -168,25 +182,32 @@ public final class AudioCaptureService: ObservableObject {
         }
 
         switch started {
-        case .device(let capture, let name):
+        case .device(let capture, let name, let uid):
             deviceCapture = capture
+            activeInput = .pinned(uid: uid)
+            capture.onFailure = { [weak self] in
+                Task { @MainActor in self?.scheduleRecovery(because: .inputFailed) }
+            }
             AppLogger.audio.info("Audio capture started — \(name, privacy: .public) via capture session → 16kHz")
-        case .engine(let engine, let input, let hardwareRate):
+        case .engine(let engine, let input, let hardwareRate, let defaultUID):
             audioEngine = engine
             inputNode = input
+            activeInput = .followingDefault(uid: defaultUID)
             AppLogger.audio.info("Audio capture started — hardware: \(hardwareRate, privacy: .public)Hz → 16kHz")
         case .stub(let stop):
             stubStop = stop
         }
         isCapturing = true
+        processingState.noteFrame()
+        beginMonitoringRoute()
     }
 
     /// Hardware a start produced, handed from `captureQueue` back to the main
     /// actor. Not `Sendable` by type; safe because exactly one side holds it at
     /// a time and the queue never touches it again after returning it.
     enum StartedCapture: @unchecked Sendable {
-        case device(DeviceMicrophoneCapture, name: String)
-        case engine(AVAudioEngine, AVAudioInputNode, hardwareRate: Double)
+        case device(DeviceMicrophoneCapture, name: String, uid: String)
+        case engine(AVAudioEngine, AVAudioInputNode, hardwareRate: Double, defaultUID: String)
         /// Stands in for hardware in tests; `stop` runs when it is torn down.
         case stub(stop: @Sendable () -> Void)
     }
@@ -204,9 +225,12 @@ public final class AudioCaptureService: ObservableObject {
                                  channelCount: channels, sampleRate: rate, captureEndTimestamp: captureEnd))
            }) {
             capture.start()
-            return .device(capture, name: device.name)
+            return .device(capture, name: device.name, uid: device.uid)
         }
 
+        // Read before the engine opens: if the default moves while it opens, the
+        // recorded value is the stale one and the next route check reopens.
+        let defaultUID = MicrophoneRouting.defaultInputDevice()?.uid ?? ""
         let engine = AVAudioEngine()
         let input = engine.inputNode
         let hardwareFormat = input.outputFormat(forBus: 0)
@@ -243,7 +267,7 @@ public final class AudioCaptureService: ObservableObject {
             AppLogger.audio.error("Audio engine start failed: \(error.localizedDescription, privacy: .public)")
             throw AppError.audioInputUnavailable
         }
-        return .engine(engine, input, hardwareRate: hardwareFormat.sampleRate)
+        return .engine(engine, input, hardwareRate: hardwareFormat.sampleRate, defaultUID: defaultUID)
     }
 
     /// Stops hardware off the main actor. `AVAudioEngine.stop` and
@@ -253,9 +277,9 @@ public final class AudioCaptureService: ObservableObject {
     private func tearDown(_ started: StartedCapture) {
         captureQueue.async {
             switch started {
-            case .device(let capture, _):
+            case .device(let capture, _, _):
                 capture.stop()
-            case .engine(let engine, let input, _):
+            case .engine(let engine, let input, _, _):
                 input.removeTap(onBus: 0)
                 engine.stop()
             case .stub(let stop):
@@ -268,6 +292,7 @@ public final class AudioCaptureService: ObservableObject {
     /// capture thread. Shared by the engine tap and `DeviceMicrophoneCapture`.
     nonisolated private func process(_ rawFrames: RawFrames, targetFormat: AVAudioFormat, converters: ConverterCache) {
         let processingState = self.processingState
+        processingState.noteFrame()
         processingQueue.async { [weak self] in
             guard let self else { return }
             let samples = self.convertFrames(rawFrames, targetFormat: targetFormat, converters: converters)
@@ -302,18 +327,29 @@ public final class AudioCaptureService: ObservableObject {
         // and tears itself down instead of switching the microphone on after
         // the user asked for it to be off.
         captureGeneration &+= 1
-        guard isCapturing else { return }
-        // A route-change recovery may be sitting in its 2-second debounce. It
-        // ends by calling `startCapture()`, so leaving it pending means the
-        // microphone switches itself back on after the user has stopped it.
-        // The recovery path clears this handle before it calls `stopCapture`,
-        // so cancelling here never cancels the recovery in progress.
+        // A route-change recovery may be sitting in its settle delay, or in
+        // the middle of retrying after a failed reopen. It ends by calling
+        // `startCapture()`, so leaving it pending means the microphone
+        // switches itself back on after the user has stopped it. Recovery
+        // never calls this method: it releases the hardware directly, so
+        // cancelling here never cancels the recovery in progress.
         reconfigurationTask?.cancel()
         reconfigurationTask = nil
+        isRecovering = false
+        watchdogTask?.cancel()
+        watchdogTask = nil
+        routeWatcher.stop()
+        guard isCapturing else { return }
+        releaseHardware()
+    }
+
+    /// Closes the microphone and resets the pipeline. Shared by a user stop and
+    /// by recovery, which must not cancel itself on the way.
+    private func releaseHardware() {
         if let deviceCapture {
-            tearDown(.device(deviceCapture, name: ""))
+            tearDown(.device(deviceCapture, name: "", uid: ""))
         } else if let audioEngine, let inputNode {
-            tearDown(.engine(audioEngine, inputNode, hardwareRate: 0))
+            tearDown(.engine(audioEngine, inputNode, hardwareRate: 0, defaultUID: ""))
         } else if let stubStop {
             tearDown(.stub(stop: stubStop))
         }
@@ -321,6 +357,7 @@ public final class AudioCaptureService: ObservableObject {
         deviceCapture = nil
         audioEngine = nil
         inputNode   = nil
+        activeInput = nil
         isCapturing = false
         let processingQueue = self.processingQueue
         let processingState = self.processingState
@@ -492,13 +529,38 @@ public final class AudioCaptureService: ObservableObject {
         return outputBuffer
     }
 
-    // MARK: - System Notifications
+    // MARK: - Route changes
+
+    enum RecoveryReason: String {
+        /// `AVAudioEngine` reconfigured itself and has already stopped.
+        case engineChanged
+        /// The default or available microphones changed; reopen only if the
+        /// right one is not already open.
+        case routeChanged
+        /// Settings picked another microphone.
+        case pickedChanged
+        /// The capture session reported its device gone or failed.
+        case inputFailed
+        /// No buffers have arrived for `staleInputSeconds`.
+        case stalled
+
+        /// Whether the microphone has to be reopened without asking whether the
+        /// route still matches: the capture is already broken or was told to.
+        var isForced: Bool { self != .routeChanged }
+    }
 
     private func setupNotifications() {
         NotificationCenter.default.publisher(for: .AVAudioEngineConfigurationChange)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                Task { @MainActor in self?.handleEngineReconfiguration() }
+            .sink { [weak self] note in
+                // Only our own engine: the Settings level meter and speech
+                // playback run engines too, and their reconfiguration says
+                // nothing about this microphone.
+                let source = (note.object as AnyObject?).map(ObjectIdentifier.init)
+                Task { @MainActor in
+                    guard let self, let engine = self.audioEngine, source == ObjectIdentifier(engine) else { return }
+                    self.scheduleRecovery(because: .engineChanged)
+                }
             }
             .store(in: &cancellables)
         // A microphone picked in Settings mid-meeting is opened the same way a
@@ -506,49 +568,114 @@ public final class AudioCaptureService: ObservableObject {
         NotificationCenter.default.publisher(for: MicrophoneRouting.pickedMicrophoneChanged)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                Task { @MainActor in self?.handleEngineReconfiguration() }
+                Task { @MainActor in self?.scheduleRecovery(because: .pickedChanged) }
             }
             .store(in: &cancellables)
     }
 
-    private func handleEngineReconfiguration() {
-        guard isCapturing else { return }
-        AppLogger.audio.warning("Audio engine reconfigured — triggered restart with debounce")
-        
-        // Repeated route changes back off instead of restarting every two
-        // seconds: each restart is an audible gap in whatever else is playing.
-        let settleSeconds: UInt64 = restartLimiter.allowRestart() ? 2 : 10
-        reconfigurationTask?.cancel()
-        reconfigurationTask = Task {
-            // Wait for system audio route to settle (headphone plug-in can fire multiple times)
-            // 2 seconds is safer for slower Bluetooth/Headset switches
-            try? await Task.sleep(nanoseconds: settleSeconds * 1_000_000_000)
-            guard !Task.isCancelled else { return }
-            
-            // Hand off ownership before stopping: `stopCapture` cancels
-            // `reconfigurationTask`, which is this task. Clearing it first
-            // makes that a no-op instead of a self-cancellation.
-            self.reconfigurationTask = nil
-
-            // Re-check rather than trusting the entry guard from two seconds
-            // ago — capture may have been stopped while this was debouncing,
-            // and recovery must not resurrect it.
-            guard self.isCapturing else {
-                AppLogger.audio.info("Audio reconfiguration recovery abandoned — capture was stopped while debouncing.")
-                return
-            }
-
-            self.stopCapture()
-            do {
-                // Re-request permission check just in case
-                try await self.startCapture()
-                AppLogger.audio.info("Audio capture successfully recovered after reconfiguration")
-            } catch {
-                AppLogger.audio.error("Audio capture failed to recover: \(error.localizedDescription, privacy: .public)")
-                // Notify user if recovery failed after multiple attempts
-                EventBus.shared.publish(.errorOccurred(.audioInputUnavailable))
+    /// Watches the system's microphones and the capture's own delivery for as
+    /// long as the microphone is open. A stubbed capture has neither.
+    private func beginMonitoringRoute() {
+        guard activeInput != nil else { return }
+        if !routeWatcher.isWatching {
+            routeWatcher.start { [weak self] in
+                Task { @MainActor in self?.scheduleRecovery(because: .routeChanged) }
             }
         }
+        if watchdogTask == nil {
+            watchdogTask = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                    guard !Task.isCancelled, let self else { return }
+                    guard self.isCapturing, !self.isRecovering, self.activeInput != nil,
+                          self.processingState.secondsSinceLastFrame > Self.staleInputSeconds else { continue }
+                    AppLogger.audio.warning("Microphone delivered nothing for \(Self.staleInputSeconds, privacy: .public)s — reopening")
+                    self.scheduleRecovery(because: .stalled)
+                }
+            }
+        }
+        // A route event that arrived while the hardware was opening was not
+        // being watched yet.
+        scheduleRecovery(because: .routeChanged)
+    }
+
+    private func scheduleRecovery(because reason: RecoveryReason) {
+        guard isCapturing, !isRecovering else { return }
+        AppLogger.audio.warning("Microphone route event (\(reason.rawValue, privacy: .public)) — checking after it settles")
+
+        // A burst of events collapses into one check: the latest wins.
+        reconfigurationTask?.cancel()
+        reconfigurationTask = Task { [weak self] in
+            // Headphone plug-in and Bluetooth switches fire several times.
+            try? await Task.sleep(nanoseconds: UInt64(Self.settleSeconds * 1_000_000_000))
+            guard !Task.isCancelled, let self else { return }
+            // Recovery runs inside this task, so `stopCapture` cancelling
+            // `reconfigurationTask` reaches it, including mid-retry.
+            guard self.isCapturing else {
+                AppLogger.audio.info("Audio reconfiguration abandoned — capture was stopped while settling.")
+                return
+            }
+            if !reason.isForced, !(await self.routeIsStale()) {
+                AppLogger.audio.info("Microphone route changed but the right microphone is already open")
+                return
+            }
+            await self.recover(reason)
+        }
+    }
+
+    private func routeIsStale() async -> Bool {
+        guard let active = activeInput else { return false }
+        return await withCheckedContinuation { continuation in
+            captureQueue.async { continuation.resume(returning: MicrophoneRouting.isStale(active)) }
+        }
+    }
+
+    /// Closes the microphone and opens it on the current route, retrying with
+    /// backoff: a headset that is still switching profiles refuses the first
+    /// attempt, and giving up there left the meeting without a microphone.
+    private func recover(_ reason: RecoveryReason) async {
+        isRecovering = true
+        // Repeated recoveries back off instead of restarting every second:
+        // each one is an audible gap in whatever else is playing.
+        if !restartLimiter.allowRestart() {
+            AppLogger.audio.warning("Microphone restarting repeatedly — backing off")
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+        }
+        guard !Task.isCancelled, isCapturing else { isRecovering = false; return }
+
+        releaseHardware()
+        var failures = 0
+        while !Task.isCancelled {
+            do {
+                try await startCapture()
+                guard !Task.isCancelled else { break }
+                isRecovering = false
+                AppLogger.audio.info("Audio capture recovered after \(reason.rawValue, privacy: .public)")
+                // Route events that arrived while reopening were ignored; make
+                // sure what was just opened is still the right microphone.
+                scheduleRecovery(because: .routeChanged)
+                return
+            } catch {
+                // Permission was withdrawn: `startCapture` already reported it,
+                // and retrying would only repeat that report every attempt.
+                if case AppError.audioPermissionDenied? = error as? AppError {
+                    isRecovering = false
+                    return
+                }
+                failures += 1
+                AppLogger.audio.error("Audio capture failed to recover (attempt \(failures, privacy: .public)): \(error.localizedDescription, privacy: .public)")
+                if failures == MicrophoneRecoveryPolicy.failuresBeforeWarning {
+                    EventBus.shared.publish(.errorOccurred(.audioInputUnavailable))
+                }
+                guard let delay = MicrophoneRecoveryPolicy.delay(forAttempt: failures) else {
+                    EventBus.shared.publish(.errorOccurred(.audioInputUnavailable))
+                    isRecovering = false
+                    return
+                }
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            }
+        }
+        // Cancelled: the user stopped the meeting. `stopCapture` owns the cleanup.
     }
 }
 
@@ -587,6 +714,12 @@ private final class ProcessingState: @unchecked Sendable {
     }
 
     var remainingSamples: Int { chunkBuffer.sampleCount }
+
+    private let frameLock = NSLock()
+    private var lastFrame = Date()
+    /// Records that the hardware delivered something, whatever it contained.
+    func noteFrame() { frameLock.withLock { lastFrame = Date() } }
+    var secondsSinceLastFrame: TimeInterval { frameLock.withLock { Date().timeIntervalSince(lastFrame) } }
 
     func process(samples: [Float]) -> AudioProcessingResult {
         guard !samples.isEmpty else {

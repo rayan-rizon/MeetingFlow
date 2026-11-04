@@ -5,52 +5,19 @@ import MeetingFlowCore   // Shared Rust core — refinement plan
 ///
 /// The core decides which gate gets the turn's retry and whether the result can
 /// be shown (`response_refinement`). This type measures the facts only the app
-/// can (the word tokenizer and the profile check) and runs the retry it asks for.
+/// can (the word tokenizer and the profile check). AnswerLifecycle runs its plan.
 @MainActor
 struct ResponseRefinement {
     let turn: ConversationTurn
     let profile: UserProfile
     let policy: AdaptiveResponsePolicy
+    let meetingText: String
 
-    /// Spends the retry on the first gate that fails. Returns the text to carry
-    /// forward, or nil when the answer must be withheld.
-    func retryFailingGate(
-        _ text: String,
-        quality: ResponseQualityScore,
-        canRetry: Bool,
-        retry: @MainActor (QualityRetryFlags) async -> String?
-    ) async -> String? {
-        let plan = MeetingFlowCore.planRefinement(
-            answer: answer(text, quality: quality),
-            turn: refinementTurn,
-            canRetry: canRetry
-        )
-
-        switch plan {
-        case .proceed:
-            return text
-        case .withhold:
-            AppLogger.ai.warning("Response quality too low and no retry left; withholding.")
-            return nil
-        case .retry(let gate, let flags):
-            AppLogger.ai.warning("Response failed the \(String(describing: gate), privacy: .public) gate. Attempting quality retry.")
-            let retried = await retry(flags).map {
-                RefinementRetry(text: $0, hasProfileFactConflict: hasProfileFactConflict($0))
-            }
-            switch MeetingFlowCore.resolveRefinementRetry(
-                gate: gate,
-                original: text,
-                retried: retried,
-                turn: refinementTurn
-            ) {
-            case .keepOriginal:
-                return text
-            case .useRetried(let retriedText):
-                return retriedText
-            case .withhold:
-                return nil
-            }
-        }
+    init(turn: ConversationTurn, profile: UserProfile, policy: AdaptiveResponsePolicy, meetingText: String = "") {
+        self.turn = turn
+        self.profile = profile
+        self.policy = policy
+        self.meetingText = meetingText
     }
 
     /// The trimmed text if it can be shown. A retry has already had its chance,
@@ -73,7 +40,7 @@ struct ResponseRefinement {
         }
     }
 
-    private var refinementTurn: RefinementTurn {
+    var refinementTurn: RefinementTurn {
         RefinementTurn(
             question: turn.text,
             expectedLanguage: turn.expectedAnswerLanguage,
@@ -85,7 +52,7 @@ struct ResponseRefinement {
         )
     }
 
-    private func answer(_ text: String, quality: ResponseQualityScore) -> RefinementAnswer {
+    func answer(_ text: String, quality: ResponseQualityScore) -> RefinementAnswer {
         RefinementAnswer(
             text: text,
             quality: quality.toRust(),
@@ -94,12 +61,26 @@ struct ResponseRefinement {
         )
     }
 
+    func assess(_ text: String) -> RefinementAnswer {
+        answer(text, quality: ResponseQualityValidator.validate(text, question: turn.text,
+            policy: policy, expectedLanguage: turn.expectedAnswerLanguage))
+    }
+
+    func initialAnswer(_ text: String, timedOut: Bool, groundingContext: String, recentResponses: [String]) -> RefinementAnswer {
+        var assessed = answer(text, quality: ResponseQualityValidator.validate(text, question: turn.text,
+            policy: policy, expectedLanguage: turn.expectedAnswerLanguage, baseConfidence: timedOut ? 0.70 : 0.85))
+        let coherence = ResponseQualityValidator.checkSessionCoherence(newResponse: text, previousResponses: recentResponses)
+        if coherence > 0 { assessed.quality.coherencePenalty = coherence }
+        assessed.quality.substancePenalty += MeetingFlowCore.groundingPenalty(responseText: text, contextText: groundingContext)
+        return assessed
+    }
+
     private func hasProfileFactConflict(_ text: String) -> Bool {
         ResponseQualityValidator.hasProfileFactConflict(
             responseText: text,
             question: turn.text,
             profile: profile,
-            meetingText: ConversationContextManager.shared.humanGroundingContext
+            meetingText: meetingText
         )
     }
 }

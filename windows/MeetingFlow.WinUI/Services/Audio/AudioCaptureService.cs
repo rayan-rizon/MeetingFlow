@@ -34,17 +34,30 @@ public sealed class AudioCaptureService : IDisposable
 
     public bool IsCapturing { get; private set; }
 
+    // ── Recovery state ──────────────────────────────────────
+    // The caller asked for the microphone and has not stopped it. Recovery keeps
+    // this true while IsCapturing is briefly false between close and reopen.
+    private volatile bool _wanted;
+    private readonly object _gate = new();
+    private ActiveMicrophone? _active;
+    private MicrophoneRouteWatcher? _routeWatcher;
+    private Timer? _watchdog;
+    private CancellationTokenSource? _recoveryCts;
+    private int _recovering;
+    private long _lastDataTicks;
+    private readonly MicrophoneRestartLimiter _restartLimiter = new();
+
+    private enum RecoveryReason { RouteChanged, PickedChanged, InputFailed, Stalled }
+
     public AudioCaptureService()
     {
-        // A microphone picked in Settings mid-meeting is reopened at once (macOS
-        // pickedMicrophoneChanged).
+        // A microphone picked in Settings mid-meeting is reopened (macOS
+        // pickedMicrophoneChanged), through the same settle-and-retry recovery.
         AppPreferences.Shared.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName != nameof(AppPreferences.PickedMicrophoneId) || !IsCapturing) return;
+            if (e.PropertyName != nameof(AppPreferences.PickedMicrophoneId) || !_wanted) return;
             AppLogger.Audio.Info("Picked microphone changed; reopening capture");
-            Stop();
-            try { _ = StartAsync(); }
-            catch (Exception ex) { AppLogger.Audio.Warning($"Reopening the microphone failed: {ex.Message}"); }
+            ScheduleRecovery(RecoveryReason.PickedChanged);
         };
     }
 
@@ -58,87 +71,263 @@ public sealed class AudioCaptureService : IDisposable
     {
         if (IsCapturing) return Task.CompletedTask;
 
-        IWaveIn? capture = null;
+        _wanted = true;
         try
         {
-            try
-            {
-                // A Bluetooth headset's mic would drop its playback into call mode.
-                using (var enumerator = new MMDeviceEnumerator())
-                {
-                    var preferred = MicrophoneRouting.PreferredCaptureDevice(enumerator);
-                    capture = preferred is null ? new WasapiCapture() : new WasapiCapture(preferred);
-                }
-                AppLogger.Audio.Info($"Using WASAPI microphone capture (format: {capture.WaveFormat})");
-            }
-            catch (Exception wasapiException) when (WaveIn.DeviceCount > 0)
-            {
-                AppLogger.Audio.Warning($"WASAPI microphone unavailable, falling back to WaveIn: {wasapiException.Message}");
-                capture = new WaveInEvent
-                {
-                    DeviceNumber = 0,
-                    WaveFormat = new WaveFormat(SampleRate, 16, 1),
-                    BufferMilliseconds = ChunkMs
-                };
-            }
-
-            _buffer = new BufferedWaveProvider(capture.WaveFormat)
-            {
-                DiscardOnBufferOverflow = true
-            };
-
-            capture.DataAvailable += OnDataAvailable;
-            capture.RecordingStopped += OnRecordingStopped;
-            capture.StartRecording();
-
-            _capture = capture;
-            _cts = new CancellationTokenSource();
-            _ = DeliverChunksAsync(_cts.Token);
-
-            IsCapturing = true;
-            AppLogger.Audio.Info("Microphone capture started");
+            OpenMicrophone();
         }
-        catch (Exception ex)
+        catch
         {
-            if (capture is not null)
-            {
-                capture.DataAvailable -= OnDataAvailable;
-                capture.RecordingStopped -= OnRecordingStopped;
-                capture.Dispose();
-            }
-            _buffer = null;
-            AppLogger.Audio.Error("Microphone start failed", ex);
-            OnError?.Invoke($"Microphone start failed: {ex.Message}");
+            _wanted = false;
             throw; // Re-throw so upstream can handle UI state changes
         }
-
+        BeginMonitoring();
         return Task.CompletedTask;
     }
 
     /// <summary>Stop microphone capture.</summary>
     public void Stop()
     {
-        var capture = _capture;
-        _capture = null;
-        IsCapturing = false;
+        _wanted = false;
+        Interlocked.Exchange(ref _recoveryCts, null)?.Cancel();
+        EndMonitoring();
+        ReleaseHardware();
+    }
 
-        // DeliverChunksAsync owns the token for its full lifetime. Cancelling
-        // wakes the wait; disposing it here can race its cancellation callback.
-        _cts?.Cancel();
-        _bufferSignal.Release();
-        _cts = null;
+    // ── Opening and closing the hardware ────────────────────
 
-        if (capture is not null)
+    private void OpenMicrophone()
+    {
+        lock (_gate)
         {
-            capture.DataAvailable -= OnDataAvailable;
-            capture.RecordingStopped -= OnRecordingStopped;
-            try { capture.StopRecording(); }
-            catch (Exception ex) { AppLogger.Audio.Warning($"Microphone stop warning: {ex.Message}"); }
-            capture.Dispose();
-        }
+            if (IsCapturing) return;
+            IWaveIn? capture = null;
+            try
+            {
+                ActiveMicrophone active;
+                try
+                {
+                    // A Bluetooth headset's mic would drop its playback into call mode.
+                    using var enumerator = new MMDeviceEnumerator();
+                    // Read before opening: if the default moves while it opens, the
+                    // recorded value is the stale one and the next route check reopens.
+                    var defaultId = MicrophoneRouting.DefaultCaptureId(enumerator);
+                    var preferred = MicrophoneRouting.PreferredCaptureDevice(enumerator);
+                    capture = preferred is null ? new WasapiCapture() : new WasapiCapture(preferred);
+                    active = preferred is not null
+                        ? ActiveMicrophone.PinnedTo(preferred.ID)
+                        : ActiveMicrophone.FollowingDefault(defaultId ?? "");
+                    AppLogger.Audio.Info($"Using WASAPI microphone capture (format: {capture.WaveFormat})");
+                }
+                catch (Exception wasapiException) when (WaveIn.DeviceCount > 0)
+                {
+                    AppLogger.Audio.Warning($"WASAPI microphone unavailable, falling back to WaveIn: {wasapiException.Message}");
+                    capture = new WaveInEvent
+                    {
+                        DeviceNumber = 0,
+                        WaveFormat = new WaveFormat(SampleRate, 16, 1),
+                        BufferMilliseconds = ChunkMs
+                    };
+                    active = ActiveMicrophone.FollowingDefault("");
+                }
 
-        _buffer = null;
-        AppLogger.Audio.Info("Microphone capture stopped");
+                _buffer = new BufferedWaveProvider(capture.WaveFormat)
+                {
+                    DiscardOnBufferOverflow = true
+                };
+
+                capture.DataAvailable += OnDataAvailable;
+                capture.RecordingStopped += OnRecordingStopped;
+                Interlocked.Exchange(ref _lastDataTicks, Environment.TickCount64);
+                capture.StartRecording();
+
+                _capture = capture;
+                _active = active;
+                _cts = new CancellationTokenSource();
+                _ = DeliverChunksAsync(_cts.Token);
+
+                IsCapturing = true;
+                AppLogger.Audio.Info("Microphone capture started");
+            }
+            catch (Exception ex)
+            {
+                if (capture is not null)
+                {
+                    capture.DataAvailable -= OnDataAvailable;
+                    capture.RecordingStopped -= OnRecordingStopped;
+                    capture.Dispose();
+                }
+                _buffer = null;
+                _active = null;
+                AppLogger.Audio.Error("Microphone start failed", ex);
+                OnError?.Invoke($"Microphone start failed: {ex.Message}");
+                throw;
+            }
+        }
+    }
+
+    private void ReleaseHardware()
+    {
+        lock (_gate)
+        {
+            var capture = _capture;
+            _capture = null;
+            _active = null;
+            IsCapturing = false;
+
+            // DeliverChunksAsync owns the token for its full lifetime. Cancelling
+            // wakes the wait; disposing it here can race its cancellation callback.
+            _cts?.Cancel();
+            _bufferSignal.Release();
+            _cts = null;
+
+            if (capture is not null)
+            {
+                capture.DataAvailable -= OnDataAvailable;
+                capture.RecordingStopped -= OnRecordingStopped;
+                try { capture.StopRecording(); }
+                catch (Exception ex) { AppLogger.Audio.Warning($"Microphone stop warning: {ex.Message}"); }
+                capture.Dispose();
+            }
+
+            _buffer = null;
+            AppLogger.Audio.Info("Microphone capture stopped");
+        }
+    }
+
+    // ── Route changes ───────────────────────────────────────
+
+    /// <summary>Watches the system's microphones and the capture's own delivery while it is open.</summary>
+    private void BeginMonitoring()
+    {
+        if (_routeWatcher is null)
+        {
+            try { _routeWatcher = new MicrophoneRouteWatcher(() => ScheduleRecovery(RecoveryReason.RouteChanged)); }
+            catch (Exception ex)
+            {
+                // Without it the microphone still records; it just cannot follow a headset.
+                AppLogger.Audio.Warning($"Microphone route tracking unavailable: {ex.Message}");
+            }
+        }
+        _watchdog ??= new Timer(_ => CheckForStall(), null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
+        // A route event that arrived while the hardware was opening was not being watched yet.
+        ScheduleRecovery(RecoveryReason.RouteChanged);
+    }
+
+    private void EndMonitoring()
+    {
+        _routeWatcher?.Dispose();
+        _routeWatcher = null;
+        _watchdog?.Dispose();
+        _watchdog = null;
+    }
+
+    private void CheckForStall()
+    {
+        if (!_wanted || !IsCapturing || Volatile.Read(ref _recovering) != 0) return;
+        var silentSeconds = (Environment.TickCount64 - Interlocked.Read(ref _lastDataTicks)) / 1000.0;
+        if (silentSeconds <= MicrophoneRecoveryPolicy.StaleInputSeconds) return;
+        AppLogger.Audio.Warning($"Microphone delivered nothing for {MicrophoneRecoveryPolicy.StaleInputSeconds:0}s; reopening");
+        ScheduleRecovery(RecoveryReason.Stalled);
+    }
+
+    private void ScheduleRecovery(RecoveryReason reason)
+    {
+        if (!_wanted || Volatile.Read(ref _recovering) != 0) return;
+        AppLogger.Audio.Warning($"Microphone route event ({reason}); checking after it settles");
+
+        // A burst of events collapses into one check: the latest wins.
+        var cts = new CancellationTokenSource();
+        Interlocked.Exchange(ref _recoveryCts, cts)?.Cancel();
+        _ = RunRecoveryAsync(reason, cts.Token);
+    }
+
+    private async Task RunRecoveryAsync(RecoveryReason reason, CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(MicrophoneRecoveryPolicy.SettleSeconds), ct).ConfigureAwait(false);
+            if (!_wanted) return;
+
+            // A route event only matters if the right microphone is not already open.
+            if (reason == RecoveryReason.RouteChanged)
+            {
+                var active = _active;
+                if (active is null || !await Task.Run(() => MicrophoneRouting.IsStale(active), ct).ConfigureAwait(false))
+                {
+                    return;
+                }
+            }
+
+            if (Interlocked.Exchange(ref _recovering, 1) != 0) return;
+            bool recovered = false;
+            try
+            {
+                recovered = await ReopenWithBackoffAsync(reason, ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _recovering, 0);
+            }
+            // Route events that arrived while reopening were ignored; make sure
+            // what was just opened is still the right microphone.
+            if (recovered && !ct.IsCancellationRequested) ScheduleRecovery(RecoveryReason.RouteChanged);
+        }
+        catch (OperationCanceledException)
+        {
+            // Stopped, or a newer event replaced this one.
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Audio.Warning($"Microphone recovery failed: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Closes the microphone and opens it on the current route, retrying with
+    /// backoff: a headset still switching profiles refuses the first attempt, and
+    /// giving up there left the meeting without a microphone.
+    /// </summary>
+    private async Task<bool> ReopenWithBackoffAsync(RecoveryReason reason, CancellationToken ct)
+    {
+        // Repeated recoveries back off instead of restarting every second:
+        // each one is an audible gap in whatever else is playing.
+        if (!_restartLimiter.AllowRestart())
+        {
+            AppLogger.Audio.Warning("Microphone restarting repeatedly; backing off");
+            await Task.Delay(TimeSpan.FromSeconds(4), ct).ConfigureAwait(false);
+        }
+        if (!_wanted) return false;
+
+        ReleaseHardware();
+        int failures = 0;
+        while (!ct.IsCancellationRequested && _wanted)
+        {
+            try
+            {
+                OpenMicrophone();
+                AppLogger.Audio.Info($"Microphone capture recovered after {reason}");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                // Windows privacy access was turned off: retrying only repeats it.
+                if (MicrophoneRecoveryPolicy.IsPermanentFailure(ex))
+                {
+                    AppLogger.Audio.Error($"Microphone recovery stopped: {ex.Message}");
+                    return false;
+                }
+                failures++;
+                AppLogger.Audio.Error($"Microphone failed to recover (attempt {failures}): {ex.Message}");
+                if (MicrophoneRecoveryPolicy.DelaySeconds(failures) is not { } delay)
+                {
+                    OnError?.Invoke("Microphone unavailable. Reconnect it and check Windows microphone access.");
+                    return false;
+                }
+                await Task.Delay(TimeSpan.FromSeconds(delay), ct).ConfigureAwait(false);
+            }
+        }
+        return false;
     }
 
     // ── Private Helpers ─────────────────────────────────────
@@ -148,18 +337,21 @@ public sealed class AudioCaptureService : IDisposable
     private void OnDataAvailable(object? sender, WaveInEventArgs e)
     {
         Interlocked.Exchange(ref _lastCaptureEndMs, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        Interlocked.Exchange(ref _lastDataTicks, Environment.TickCount64);
         _buffer?.AddSamples(e.Buffer, 0, e.BytesRecorded);
         _bufferSignal.Release();
     }
 
     private void OnRecordingStopped(object? sender, StoppedEventArgs e)
     {
+        // Not a user stop (those detach this handler first): the device went away
+        // or the driver failed, e.g. the headset was switched off.
         if (e.Exception is not null)
         {
             AppLogger.Audio.Error("Mic recording stopped unexpectedly", e.Exception);
-            OnError?.Invoke("Microphone recording stopped. Reconnect your microphone and check Windows microphone access, then retry.");
         }
         IsCapturing = false;
+        ScheduleRecovery(RecoveryReason.InputFailed);
     }
 
     /// <summary>Reads from the shared buffer and delivers float32 chunks with RMS energy.</summary>

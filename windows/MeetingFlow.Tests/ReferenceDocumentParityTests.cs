@@ -44,7 +44,7 @@ public sealed class ReferenceDocumentParityTests
     [Fact]
     public void Answers_GetOnlyThePassagesTheQuestionIsAbout()
     {
-        var library = new ReferenceLibrary(new()
+        using var library = new ReferenceLibrary(new System.Collections.Generic.List<ReferenceDocument>()
         {
             new ReferenceDocument("pricing.pdf", "The Growth plan costs $199 per month and includes SSO."),
             new ReferenceDocument("security.pdf", "Data is encrypted at rest with AES-256 and stored in Frankfurt."),

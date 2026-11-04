@@ -8,20 +8,15 @@ import CoreGraphics
 
 /// Observable truth about system-audio (speaker) capture.
 ///
-/// The `enableSystemAudio` default only records what the user *asked for*. It
-/// stays on across a failed start so a transient error doesn't force the user to
-/// re-toggle it. That made the settings switch read "on" while nothing was being
-/// captured, so the UI now renders this status instead of inferring state from
-/// the preference.
+/// Speaker capture is part of every meeting; there is no switch for it. The
+/// UI renders this status so a failed start never reads as if audio were live.
 @MainActor
 public final class SystemAudioStatus: ObservableObject {
 
     public static let shared = SystemAudioStatus()
 
     public enum State: Equatable {
-        /// The user turned speaker capture off.
-        case disabled
-        /// Enabled, but no meeting is running so there is nothing to capture yet.
+        /// No meeting is running, so there is nothing to capture yet.
         case idle
         /// A start attempt is in flight.
         case starting
@@ -49,7 +44,6 @@ public final class SystemAudioStatus: ObservableObject {
     /// Short label for the status pill next to the toggle.
     public var shortLabel: String {
         switch state {
-        case .disabled:           return "Off"
         case .idle:               return "Ready"
         case .starting:           return "Starting…"
         case .active:             return "Active"
@@ -62,7 +56,7 @@ public final class SystemAudioStatus: ObservableObject {
     /// Longer explanation shown under the row when something needs attention.
     public var detailMessage: String? {
         switch state {
-        case .disabled, .idle, .starting, .active:
+        case .idle, .starting, .active:
             return nil
         case .permissionRequired:
             return "Meeting Flow needs Screen & System Audio Recording permission to hear the other speaker. Allow it once in System Settings, then start the meeting."
@@ -85,7 +79,6 @@ public final class SystemAudioStatus: ObservableObject {
 
     // MARK: - Transitions
 
-    public func setDisabled()  { state = .disabled }
     public func setIdle()      { state = .idle }
     public func setStarting()  { state = .starting }
     public func setActive()    { state = .active }
@@ -117,12 +110,46 @@ public final class SystemAudioStatus: ObservableObject {
         #endif
     }
 
-    /// Asks macOS to show its own Screen Recording prompt exactly once.
-    /// Returns `true` if permission is already granted.
+    /// What pressing "Grant Access" should do.
+    enum AccessAction: Equatable {
+        case alreadyGranted
+        /// macOS shows its own prompt, and only once.
+        case showSystemPrompt
+        /// The prompt was shown before. macOS never shows it again, so a button
+        /// that asked again did nothing; the user has to flip the switch in System Settings.
+        case openSystemSettings
+
+        static func choose(granted: Bool, promptShown: Bool) -> Self {
+            if granted { return .alreadyGranted }
+            return promptShown ? .openSystemSettings : .showSystemPrompt
+        }
+    }
+
+    private static let promptShownKey = "screenRecordingPromptShown"
+
+    /// The label for the grant button: it opens System Settings once the system
+    /// prompt has been used up.
+    public static var grantButtonTitle: String {
+        let action = AccessAction.choose(granted: hasScreenRecordingPermission(),
+                                         promptShown: UserDefaults.standard.bool(forKey: promptShownKey))
+        return action == .openSystemSettings ? "Open Settings" : "Grant Access"
+    }
+
+    /// Gets the permission, the one way macOS allows: its prompt the first time,
+    /// System Settings after that. Returns `true` if permission is already granted.
     @discardableResult
     public static func requestScreenRecordingPermission() -> Bool {
         #if canImport(AppKit)
-        if CGPreflightScreenCaptureAccess() { return true }
+        switch AccessAction.choose(granted: CGPreflightScreenCaptureAccess(),
+                                   promptShown: UserDefaults.standard.bool(forKey: promptShownKey)) {
+        case .alreadyGranted:
+            return true
+        case .openSystemSettings:
+            openScreenRecordingSettings()
+            return false
+        case .showSystemPrompt:
+            UserDefaults.standard.set(true, forKey: promptShownKey)
+        }
         // The app's panel floats above normal windows. Hide it while macOS owns
         // the permission decision so the system prompt is never obscured by the
         // meeting controls.

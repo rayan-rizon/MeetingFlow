@@ -1,7 +1,7 @@
 import Foundation
 
 extension STTService {
-    func turnAssembly(for source: AudioSource) -> TurnAssembly {
+    func turnAssembly(for source: AudioSource) -> TurnFinalization {
         source == .microphone ? micTurn : systemTurn
     }
 

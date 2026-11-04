@@ -148,7 +148,7 @@ extension STTService {
         turn.finalState = .streaming
     }
 
-    private func markStreamedTurnOnset(_ turn: TurnAssembly, source: AudioSource) {
+    private func markStreamedTurnOnset(_ turn: TurnFinalization, source: AudioSource) {
         turn.startedAt = attribution.streamedTurnOnset(
             for: source,
             lastCommitAt: source == .microphone
@@ -193,9 +193,10 @@ extension STTService {
             return
         }
         AppLogger.stt.info("⏳ provider end-of-turn waits for \(earlier.count, privacy: .public) batch transcription(s) on this lane")
-        Task { @MainActor [weak self] in
-            for task in earlier { await task.value }
-            self?.finishStreamingTurn(end, source: source, now: now)
+        let epoch = listeningEpoch
+        pipeline(for: source).finalization.afterPending(earlier) { [weak self] in
+            guard let self, self.listeningEpoch == epoch else { return }
+            self.finishStreamingTurn(end, source: source, now: now)
         }
     }
 
@@ -329,7 +330,7 @@ extension STTService {
     /// dead socket, and what the lane heard while it reconnected.
     func batchTranscriptionsInFlight(for source: AudioSource) -> [Task<Void, Never>] {
         let pipeline = source == .microphone ? micPipeline : systemPipeline
-        return Array(pipeline.finalProcessingTasks.values)
+        return Array(pipeline.finalization.tasks.values)
             + lostSpeechRecoveryTasks.values.filter { $0.source == source }.map(\.task)
     }
 
@@ -380,7 +381,7 @@ extension STTService {
     /// clock; microphone speech keeps a plausible local onset while rejecting stale
     /// bursts held open by noise. Confirmed earlier segments retain their onset.
     func restrainStreamedOnset(
-        of turn: TurnAssembly,
+        of turn: TurnFinalization,
         source: AudioSource,
         window: ClosedRange<Double>,
         endedAt: Date
@@ -489,7 +490,7 @@ extension STTService {
     }
 
     /// Who spoke and when the lane's turn ended, recorded whatever becomes of the turn.
-    private func stampStreamedTurnEnd(_ result: StreamingTurnEnd, source: AudioSource, turn: TurnAssembly, now: Date) {
+    private func stampStreamedTurnEnd(_ result: StreamingTurnEnd, source: AudioSource, turn: TurnFinalization, now: Date) {
         // Diarization labels other people. With the meeting's audio captured, the
         // microphone lane is the candidate themself: a provider "speaker 1" there
         // is their own voice, not a stranger, and must stay "You".
@@ -776,7 +777,7 @@ extension STTService {
         !lanes.connected.isEmpty
     }
 
-    func handleVADSpeechStart(pipeline: STTPipelineState, turn: TurnAssembly, source: AudioSource) {
+    func handleVADSpeechStart(pipeline: STTPipelineState, turn: TurnFinalization, source: AudioSource) {
         let srcName = source == .microphone ? "🎤 Mic" : "🔊 System"
         AppLogger.stt.debug("\(srcName): Speech START (chunk #\(pipeline.chunkCount))")
         pipeline.speechStartTime = Date()

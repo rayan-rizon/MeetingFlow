@@ -44,7 +44,9 @@ struct Keycap: View {
     /// `hint` / `hintOnAccent` are the keycap while ⌥⌘ is held: the same cap, same
     /// size, lit in brand orange (white on an accent button) so the key reads at a
     /// glance without anything drawn over the label.
-    enum Tone { case neutral, onAccent, hint, hintOnAccent }
+    /// `onBrightAccent` is for a light accent fill (the dark-mode info blue),
+    /// where the cap needs dark ink instead of white.
+    enum Tone { case neutral, onAccent, onBrightAccent, hint, hintOnAccent }
 
     let label: String
     var tone: Tone = .neutral
@@ -59,6 +61,7 @@ struct Keycap: View {
     private var ink: Color {
         switch tone {
         case .onAccent: return .white.opacity(0.92)
+        case .onBrightAccent: return Color(red: 0.03, green: 0.15, blue: 0.26).opacity(0.82)
         case .neutral: return .primary.opacity(0.62)
         case .hint: return .white
         case .hintOnAccent: return Color.brandOrange
@@ -68,6 +71,7 @@ struct Keycap: View {
     private var fill: Color {
         switch tone {
         case .onAccent: return .white.opacity(0.18)
+        case .onBrightAccent: return .black.opacity(0.09)
         case .neutral: return .primary.opacity(colorScheme == .dark ? 0.08 : 0.06)
         case .hint: return Color.brandOrange
         case .hintOnAccent: return .white
@@ -77,6 +81,7 @@ struct Keycap: View {
     private var edge: Color {
         switch tone {
         case .onAccent: return .white.opacity(0.28)
+        case .onBrightAccent: return .black.opacity(0.14)
         case .neutral: return .primary.opacity(0.14)
         case .hint, .hintOnAccent: return .white.opacity(0.45)
         }

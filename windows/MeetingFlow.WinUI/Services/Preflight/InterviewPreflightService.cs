@@ -117,11 +117,6 @@ public static class InterviewPreflightService
 
     private static InterviewPreflightCheck InterviewAudioCheck()
     {
-        if (!AppPreferences.Shared.EnableSystemAudio)
-        {
-            return new("Speaker audio", "System-audio capture is off", InterviewPreflightState.Limited);
-        }
-
         return ActiveEndpointCount(NAudio.CoreAudioApi.DataFlow.Render) == 0
             ? new("Speaker audio", "No speaker output is available to capture the other speaker", InterviewPreflightState.NeedsAttention)
             : new("Speaker audio", "System audio can be captured", InterviewPreflightState.Ready);

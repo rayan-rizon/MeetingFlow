@@ -45,6 +45,89 @@ def dispatch(n, request):
 def used(n):
     return float(sql(f"select coalesce(sum(total_credits),0) from usage_summaries where user_id='{uid(n)}';"))
 
+def prepare_security_fixture():
+    # Apply the current security boundary migration to the real ledger fixture.
+    sql("""
+      alter table auth.users add column banned_until timestamptz;
+      alter table subscription_plans add column monthly_capture_limit integer default -1;
+      update subscription_plans set monthly_capture_limit=5 where id='free';
+      alter table user_subscriptions add column stripe_subscription_id text, add column cancel_at_period_end boolean;
+      create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;
+      create function is_admin(uuid) returns boolean language sql as $$select false$$;
+      create function account_is_suspended(uuid) returns boolean language sql as $$select exists(select 1 from auth.users where id=$1 and banned_until>now())$$;
+      grant usage on schema auth to authenticated;
+      grant execute on function auth.uid(),auth.jwt() to authenticated;
+    """)
+    sql(source('*_security_admission_capture_and_deletion.sql'))
+    for n in range(40, 55):
+        sql(f"insert into auth.users(id,email_confirmed_at) values('{uid(n)}',now()); insert into profiles values('{uid(n)}','USD');")
+
+def check_capture_security():
+    # Independent concurrent holds claim five slots, not five per worker.
+    def capture(i):
+        request=str(uuid.uuid4())
+        try:
+            row=json.loads(sql(f"select to_jsonb(r) from reserve_ai_usage('{request}','{uid(40)}','openrouter_vision','test-model',5) r;"))
+            return request if row['allowed'] else None
+        except RuntimeError as error:
+            assert 'Monthly screen capture limit' in str(error),error
+            return None
+    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
+        captures=[r for r in pool.map(capture,range(30)) if r]
+    assert len(captures)==5,captures
+    assert used(40)==25
+    key=captures[0]
+    # An idempotent retry keeps its slot; an explicit refund releases it.
+    row=json.loads(sql(f"select to_jsonb(r) from reserve_ai_usage('{key}','{uid(40)}','openrouter_vision','test-model',5) r;"))
+    assert row['allowed'] and used(40)==25
+    complete(40,key,0,'refunded',0)
+    assert capture(31)
+    for key in captures[1:]:dispatch(40,key);complete(40,key,3)
+    assert capture(32) is None
+    # Legacy completed rows with no idempotency key count separately.
+    sql(f"insert into usage_logs(user_id,request_type) select '{uid(41)}','openrouter_vision' from generate_series(1,5);")
+    sql(f"select reserve_ai_usage('{uuid.uuid4()}','{uid(41)}','openrouter_vision','test-model',5);",fails=True)
+    print('PASS capture quota: concurrent claims / replay / refund / settlement / legacy rows')
+
+
+def check_embedding_security():
+    def embed(n,kind='query'):
+        return json.loads(sql(f"select admit_ai_request('{uid(n)}','openrouter_embed_{kind}','interactive',null,'device',null);"))
+    assert embed(42)['allowed'] and embed(42,'document')['allowed']
+    assert sql(f"select count(*) from saved_profile_slots where user_id='{uid(42)}';")=='0'
+    sql(f"update auth.users set banned_until=now()+interval '1 day' where id='{uid(43)}';")
+    assert embed(43)['reason']=='suspended'
+    sql(f"update auth.users set email_confirmed_at=null where id='{uid(44)}';")
+    assert embed(44)['reason']=='verification'
+    reserve(45,100)
+    assert embed(45)['reason']=='credits'
+    sql(f"create or replace function admit_free_usage(uuid,text) returns text language sql as $$select case when $1='{uid(46)}'::uuid then 'duplicate_email' end$$;")
+    assert embed(46)['reason']=='free'
+    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
+        replies=list(pool.map(lambda _:embed(47),range(30)))
+    assert sum(r['allowed'] for r in replies)==12,replies
+    assert all(r['allowed'] or r['reason']=='budget' for r in replies)
+    print('PASS embedding admission: suspension / verification / credits / Free eligibility / shared burst / no profile slot')
+
+
+def check_deletion_security():
+    # The directly callable authority must enforce recent authentication itself.
+    def delete(n,claims,fails=False):
+        return sql(f"begin;set local role authenticated;set local request.jwt.claim.sub='{uid(n)}';set local request.jwt.claims='{json.dumps(claims)}';select delete_own_account();commit;",fails=fails)
+    now=float(sql('select extract(epoch from now());'))
+    for claims in [{},{'amr':[]},{'amr':'bad'},{'amr':[{'method':'password','timestamp':now-901}]},
+                   {'amr':[{'method':'password','timestamp':now+60}]},{'amr':[{'method':'refresh_token','timestamp':now}]},
+                   {'amr':[{'method':'password','timestamp':'invalid'}]}]:
+        assert 'recent authentication' in delete(48,claims,True)
+        assert sql(f"select count(*) from auth.users where id='{uid(48)}';")=='1'
+    delete(48,{'amr':[{'method':'password','timestamp':now-30}]})
+    assert sql(f"select count(*) from auth.users where id='{uid(48)}';")=='0'
+    delete(49,{'amr':[{'method':'password','timestamp':now-3600},{'method':'oauth','timestamp':now-30}]})
+    sql(f"insert into user_subscriptions(user_id,plan_id,status,stripe_subscription_id,cancel_at_period_end) values('{uid(50)}','pro','active','sub_fixture',false);")
+    assert 'cancel your subscription' in delete(50,{'amr':[{'method':'password','timestamp':now-30}]},True)
+    assert sql("select has_function_privilege('anon','has_recent_authentication()','execute');")=='f'
+    print('PASS deletion direct RPC: stale / missing / malformed / future / refresh claims refused; recent password/OAuth accepted; subscription guard retained')
+
 sql(f'create database {DB};', 'postgres')
 try:
     sql('''
@@ -212,5 +295,10 @@ try:
         assert sql(f"select has_function_privilege('anon','{fn}','execute') or has_function_privilege('authenticated','{fn}','execute');")=='f',fn
     assert sql("select has_table_privilege('authenticated','ai_usage_reservations','select');")=='f'
     print('PASS service-only ledger and mutation privileges')
+    prepare_security_fixture()
+    check_capture_security()
+    check_embedding_security()
+    check_deletion_security()
+
 finally:
     sql(f'drop database {DB} with (force);','postgres')

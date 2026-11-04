@@ -210,3 +210,37 @@ Final live-text clearing can still cause a short gap before pending
 attribution commits a bubble. Preserve the diagnostic distinction between
 a transient interim/final handoff and a candidate answer absent from final
 history; neither is demonstrated by one screenshot alone.
+
+
+## Startup fragment admission (2026-11-04)
+
+Fresh native replays isolated a provider-independent startup leak: the first
+300 ms microphone chunk bypassed AEC while subsequent chunks were processed.
+Nova transcribed the leaked prefix as “Are my”; AssemblyAI Pro and English
+also admitted variants on You. The full speaker sentence did not match that
+fragment, so text deduplication could not repair its source. Sending only the
+frozen recording's first 300 ms of raw mic, followed by silence, reproduced
+“Are my” independently with Nova. This is not a keyword-specific defect.
+
+Two startup boundaries required correction. An unset worker-readiness flag
+previously returned raw mic immediately, without the existing bounded reference
+wait. Removing that shortcut alone fixed Nova but left AssemblyAI failures:
+its first capture missed the worker deadline during cold neural initialization
+(about 25 ms including FFI overhead), while later captures processed in 8–11 ms.
+The selected backend now prepares on its worker when enabled/reset, and neural
+selection can prepare its cached model while capture remains disabled. Both
+native adapters select the saved preview during construction, before listening.
+Capture's 20 ms result budget, reference wait, PCM clocks, disabled passthrough,
+missing-reference/deadline fail-open behavior and preview defaults are unchanged.
+
+`first_capture_waits_for_a_reference_arriving_within_the_startup_budget` covers
+first-capture/reference ordering through the public shared processor. The cold
+neural test also asserts that preparing a selected model does not enable capture.
+Its first-frame processing assertion runs against the optimized core: debug
+inference is permitted to miss the deadline and must preserve the original mic.
+`bash scripts/verify-stt.sh` now launches that release cold-start case separately
+so another neural test cannot prewarm its process-wide model cache first.
+
+Provider replays remain separate from deterministic/native-FFI gates. This
+correction does not establish accuracy for every room, hardware route, accent,
+quiet overlapping voice or native Windows capture. AEC remains off by default.

@@ -460,8 +460,8 @@ public class UserProfileModel
     public string InterviewLanguage { get; set; } = "en";
     public MeetingContextData? MeetingContext { get; set; }
     [System.Text.Json.Serialization.JsonIgnore]
-    public string EffectiveExtraContext => MeetingModePolicy.IsInterview(MeetingType) ? ExtraContext
-        : string.Join("\n\n", new[] { MeetingContext?.PromptText ?? "", ExtraContext.Length > 300 ? ExtraContext[..300] : ExtraContext }.Where(s => s.Length > 0));
+    public string EffectiveExtraContext => uniffi.meeting_flow_core.MeetingFlowCoreMethods.ProfileAnswerContext(
+        MeetingContext?.PromptText ?? "", ExtraContext, MeetingModePolicy.IsInterview(MeetingType));
 
     /// <summary>
     /// The profile a scope starts with when it has none saved. Its ID is derived

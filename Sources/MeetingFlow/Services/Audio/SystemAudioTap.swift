@@ -102,6 +102,14 @@ final class SystemAudioTapSession: @unchecked Sendable {
     }
 
     private var outputListener: AudioObjectPropertyListenerBlock?
+    /// The output device the tap was built against. A tap is silent once the
+    /// default output moves away from it, whatever the heartbeat reports.
+    private var boundOutputDevice = AudioObjectID(kAudioObjectUnknown)
+    private var reportedRouteChange = false
+    private var heartbeatTicks = 0
+    private static let outputSelectors: [AudioObjectPropertySelector] = [
+        kAudioHardwarePropertyDefaultSystemOutputDevice, kAudioHardwarePropertyDefaultOutputDevice,
+    ]
 
     private var tapID = AudioObjectID(kAudioObjectUnknown)
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
@@ -121,14 +129,18 @@ final class SystemAudioTapSession: @unchecked Sendable {
     /// `hearsOwnAudio` is for the Settings speaker test, which plays its own
     /// sound and must hear it; a meeting always excludes the app's output.
     private let hearsOwnAudio: Bool
+    /// Where the current default output comes from; replaced in tests.
+    private let currentOutputDevice: @Sendable () -> AudioObjectID
 
     init(
         hearsOwnAudio: Bool = false,
+        currentOutputDevice: @escaping @Sendable () -> AudioObjectID = SystemAudioTapSession.defaultOutputDevice,
         onSamples: @escaping @Sendable ([Float], Date?) -> Void,
         onOutput: @escaping @Sendable () -> Void,
         onInterrupted: @escaping @Sendable () -> Void
     ) {
         self.hearsOwnAudio = hearsOwnAudio
+        self.currentOutputDevice = currentOutputDevice
         self.onSamples = onSamples
         self.onOutput = onOutput
         self.onInterrupted = onInterrupted
@@ -140,6 +152,11 @@ final class SystemAudioTapSession: @unchecked Sendable {
 
     func start() throws {
         do {
+            // Read before building: a change during the build must show up as
+            // a difference afterwards, not be absorbed into the new baseline.
+            boundOutputDevice = currentOutputDevice()
+            reportedRouteChange = false
+            heartbeatTicks = 0
             try createTap()
             let sampleRate = try tapSampleRate()
             try createAggregateDevice()
@@ -147,6 +164,10 @@ final class SystemAudioTapSession: @unchecked Sendable {
             isActive = true
             startHeartbeat(sampleRate: sampleRate)
             observeOutputDeviceChange()
+            // A headset connecting fires several output changes in a row, and
+            // one landing while the previous tap was being rebuilt happened
+            // before the listener above existed. It cannot be heard, so look.
+            queue.async { [weak self] in self?.reportOutputChangeIfAny() }
         } catch {
             stop()
             throw error
@@ -293,8 +314,13 @@ final class SystemAudioTapSession: @unchecked Sendable {
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + Self.heartbeatInterval, repeating: Self.heartbeatInterval)
         timer.setEventHandler { [weak self] in
-            guard let self, self.isActive,
-                  Date().timeIntervalSince(self.lastCallback) >= Self.heartbeatInterval * 1.5 else { return }
+            guard let self, self.isActive else { return }
+            // The heartbeat marks output as flowing, so the pipeline's stall
+            // monitor can never see a tap whose device has gone away. Check
+            // the route directly, about once a second.
+            self.heartbeatTicks += 1
+            if self.heartbeatTicks % 10 == 0 { self.reportOutputChangeIfAny() }
+            guard Date().timeIntervalSince(self.lastCallback) >= Self.heartbeatInterval * 1.5 else { return }
             onOutput()
             onSamples(silence, Date())
         }
@@ -303,29 +329,48 @@ final class SystemAudioTapSession: @unchecked Sendable {
     }
 
     private func observeOutputDeviceChange() {
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultSystemOutputDevice,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
         let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-            guard let self, self.isActive else { return }
-            AppLogger.audio.info("🔊 Tap: default output changed; rebuilding speaker capture")
-            self.onInterrupted()
+            self?.reportOutputChangeIfAny()
         }
         outputListener = listener
-        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, queue, listener)
+        for selector in Self.outputSelectors {
+            var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
+                                                     mElement: kAudioObjectPropertyElementMain)
+            AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, queue, listener)
+        }
     }
 
     private func stopObservingOutputDeviceChange() {
         guard let listener = outputListener else { return }
+        for selector in Self.outputSelectors {
+            var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
+                                                     mElement: kAudioObjectPropertyElementMain)
+            AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, queue, listener)
+        }
+        outputListener = nil
+    }
+
+    /// Asks for a rebuild, once, if the default output is no longer the device
+    /// this tap was built against.
+    private func reportOutputChangeIfAny() {
+        guard isActive, !reportedRouteChange else { return }
+        let current = currentOutputDevice()
+        guard current != boundOutputDevice else { return }
+        reportedRouteChange = true
+        AppLogger.audio.info("🔊 Tap: default output changed (\(self.boundOutputDevice, privacy: .public) → \(current, privacy: .public)); rebuilding speaker capture")
+        onInterrupted()
+    }
+
+    static func defaultOutputDevice() -> AudioObjectID {
         var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultSystemOutputDevice,
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
             mScope: kAudioObjectPropertyScopeGlobal,
             mElement: kAudioObjectPropertyElementMain
         )
-        AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, queue, listener)
-        outputListener = nil
+        var id = AudioObjectID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &id)
+        return id
     }
 
     // MARK: Core Audio lookups

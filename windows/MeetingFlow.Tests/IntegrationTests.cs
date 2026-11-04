@@ -372,7 +372,7 @@ public sealed class ProfileManagerSaveTests
 /// Settings window when picking Tone/Length/Meeting Type.
 /// </summary>
 [Collection("ProfileState")]
-public sealed class SettingsViewModelSelectionTests
+public sealed class SettingsViewModelSelectionTests : IClassFixture<WindowsAppRuntimeFixture>
 {
     [Fact]
     public void SetTone_UpdatesActiveProfile_AndDoesNotThrow()

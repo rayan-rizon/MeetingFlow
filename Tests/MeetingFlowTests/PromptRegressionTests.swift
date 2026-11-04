@@ -127,8 +127,8 @@ final class ConversationContextSummaryRegressionTests: XCTestCase {
         let prompt = ConversationContextManager.shared.buildSystemInstruction()
 
         XCTAssertTrue(prompt.contains("exactly 35%"))
-        XCTAssertTrue(prompt.contains("copy it verbatim"))
-        XCTAssertTrue(prompt.contains("Never alter, round, or invent a metric"))
+        XCTAssertTrue(prompt.contains("Preserve supplied names, numbers, units, dates, negation and attribution exactly."))
+        XCTAssertTrue(prompt.contains("Do not invent or infer personal history"))
     }
 
     func testStreamingMarkdownSanitizerPadsIncompleteBulletMarker() {
@@ -239,8 +239,8 @@ final class ConversationContextSummaryRegressionTests: XCTestCase {
         for invitation in ["vivid micro-detail", "Slack channel", "non-round numbers", "round multiples of 5", "irregular values", "Vary your outcome metrics", "real number", "a project you worked on", "We shipped two weeks early"] {
             XCTAssertFalse(prompt.contains(invitation), invitation)
         }
-        XCTAssertTrue(prompt.contains("outranks every style, depth and length instruction"))
-        XCTAssertTrue(prompt.contains("Accuracy comes first:"))
+        XCTAssertTrue(prompt.contains("This rule outranks any length or detail guidance."))
+        XCTAssertTrue(prompt.contains("EVIDENCE AND ACCURACY:"))
     }
 
     @MainActor

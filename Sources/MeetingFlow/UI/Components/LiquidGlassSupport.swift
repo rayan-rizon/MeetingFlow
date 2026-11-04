@@ -94,13 +94,22 @@ enum OverlaySurface {
     /// stays readable over a busy page (a 14% backing at the low end left
     /// light-mode text mixed into the dashboard behind it).
     static func readingSurfaceAlpha(_ opacity: Double) -> Double {
-        0.50 + weight(opacity) * 0.30
+        0.34 + weight(opacity) * 0.40
     }
 
     /// Light mode needs more: dark text over a light, busy page has less
-    /// contrast to spare than light text over a dark one.
+    /// contrast to spare than light text over a dark one. The 0.84 floor made
+    /// the lowest settings look almost opaque, so the cards barely changed with
+    /// the slider; the blur from `readingBlurOpacity` now carries legibility.
     static func readingSurfaceAlpha(_ opacity: Double, colorScheme: ColorScheme) -> Double {
-        colorScheme == .dark ? readingSurfaceAlpha(opacity) : min(0.96, readingSurfaceAlpha(opacity) + 0.34)
+        colorScheme == .dark ? readingSurfaceAlpha(opacity) : min(0.92, 0.56 + weight(opacity) * 0.32)
+    }
+
+    /// A light blur behind the reading cards, strongest where the card is most
+    /// see-through: that is what keeps text readable over a busy page now that
+    /// the tint is thinner, and it fades out as the tint takes over.
+    static func readingBlurOpacity(_ opacity: Double) -> Double {
+        0.85 - weight(opacity) * 0.6
     }
 
     /// Cards drawn on the overlay (the post-meeting report). Mostly solid so the
@@ -238,5 +247,26 @@ extension View {
 
     func meetingFlowGlassButtonStyle(prominent: Bool = false) -> some View {
         modifier(MeetingFlowGlassButtonStyle(prominent: prominent))
+    }
+}
+
+
+/// The transcript and answer columns' own backing: a thin tint over a light
+/// blur whose strength follows the Window Opacity setting (see `OverlaySurface`).
+struct OverlayReadingSurface: View {
+    var cornerRadius: CGFloat = 12
+    @AppStorage("overlayOpacity") private var overlayOpacity = OverlaySurface.defaultOpacity
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let alpha = reduceTransparency ? 1 : OverlaySurface.readingSurfaceAlpha(overlayOpacity, colorScheme: colorScheme)
+        ZStack {
+            if !reduceTransparency {
+                shape.fill(.ultraThinMaterial).opacity(OverlaySurface.readingBlurOpacity(overlayOpacity))
+            }
+            shape.fill(colorScheme == .dark ? Color.black.opacity(alpha) : Color.white.opacity(alpha))
+        }
     }
 }

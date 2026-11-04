@@ -215,6 +215,17 @@ internal sealed class FluxLaneTracker
         }
     }
 
+    /// <summary>Local Smart Saver speech updates context, without opening a mic socket.</summary>
+    internal void NoteLocalMicrophoneSpeech()
+    {
+        lock (_gate)
+        {
+            if (_shutdownInProgress || !_required.Contains(SpeakerLabel.Interviewer)) return;
+            if (_required.Contains(SpeakerLabel.Candidate)) return;
+            _lastSpeechAt[SpeakerLabel.Candidate] = _clock();
+        }
+    }
+
     /// <summary>
     /// The lane's reopen attempt has finished, successfully or not. A lane that
     /// reopened counts as idle only from now: a resume the relay took 15s+ to admit
@@ -233,14 +244,14 @@ internal sealed class FluxLaneTracker
     }
 
     /// <summary>Connected lanes that have been quiet for at least <paramref name="threshold"/>.</summary>
-    internal IReadOnlyList<SpeakerLabel> IdleCandidates(TimeSpan threshold)
+    internal IReadOnlyList<SpeakerLabel> IdleCandidates(TimeSpan threshold, bool preserveSpeakerContext = false)
     {
         lock (_gate)
         {
             if (_shutdownInProgress) return [];
             var now = _clock();
             return _connected
-                .Where(lane => IsIdle(lane, now, threshold))
+                .Where(lane => IsIdle(lane, now, threshold, preserveSpeakerContext))
                 .ToList();
         }
     }
@@ -249,13 +260,13 @@ internal sealed class FluxLaneTracker
     /// Close the lane for idleness. Re-checks under the lock because speech may have
     /// arrived, or the lanes been torn down, since <see cref="IdleCandidates"/> ran.
     /// </summary>
-    internal bool TrySuspend(SpeakerLabel lane, TimeSpan threshold)
+    internal bool TrySuspend(SpeakerLabel lane, TimeSpan threshold, bool preserveSpeakerContext = false)
     {
         lock (_gate)
         {
             if (_shutdownInProgress || !_connected.Contains(lane)) return false;
             var now = _clock();
-            if (!IsIdle(lane, now, threshold)) return false;
+            if (!IsIdle(lane, now, threshold, preserveSpeakerContext)) return false;
             _suspended.Add(lane);
             _suspendedAt[lane] = now;
             return true;
@@ -279,11 +290,19 @@ internal sealed class FluxLaneTracker
         }
     }
 
-    private bool IsIdle(SpeakerLabel lane, DateTime now, TimeSpan threshold)
+    private bool IsIdle(SpeakerLabel lane, DateTime now, TimeSpan threshold, bool preserveSpeakerContext)
     {
         if (_suspended.Contains(lane) || _resuming.Contains(lane)) return false;
-        var lastSpeech = _lastSpeechAt.TryGetValue(lane, out var at) ? at : now;
+        var lastSpeech = LastContextSpeech(lane, now, preserveSpeakerContext);
         var idleSince = _liveSince.TryGetValue(lane, out var live) && live > lastSpeech ? live : lastSpeech;
         return now - idleSince >= threshold;
+    }
+
+    private DateTime LastContextSpeech(SpeakerLabel lane, DateTime now, bool preserveSpeakerContext)
+    {
+        var lastSpeech = _lastSpeechAt.GetValueOrDefault(lane, now);
+        if (!preserveSpeakerContext || lane != SpeakerLabel.Interviewer) return lastSpeech;
+        var candidateSpeech = _lastSpeechAt.GetValueOrDefault(SpeakerLabel.Candidate, lastSpeech);
+        return candidateSpeech > lastSpeech ? candidateSpeech : lastSpeech;
     }
 }

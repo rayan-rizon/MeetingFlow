@@ -24,10 +24,15 @@ internal sealed partial class WindowsResponseManager
 
     private void PublishCurrentResponse(CompletedResponse response)
     {
-        if (_answerEvidence is { } completed) ConversationContextManager.Shared.CompleteRequest(completed.Turn);
+        if (!_answerLifecycle.IsCurrent(response.Id)) return;
+        _answerLifecycle.CompleteRequest(response.Id);
         var superseded = UpdateAnswerHistory(response);
         AccumulateResponseUsage(response);
-        AttachResponseToLatestSpeakerTurn(response.Text, response.Category);
+        if (_visualAnswer?.ResponseId != response.Id)
+        {
+            _visualAnswer = null;
+            AttachResponseToLatestSpeakerTurn(response.Text, response.Category);
+        }
         ConversationContextManager.Shared.AddTurn(new ConversationTurn
         {
             Id = response.TurnId, Speaker = "ai", Text = response.Text, Confidence = 1.0f,
@@ -117,53 +122,42 @@ internal sealed partial class WindowsResponseManager
         var history = ConversationContextManager.Shared.History;
         var turn = history.LastOrDefault(t => t.Id == turnId)
             ?? history.LastOrDefault(t => t.Speaker == "interviewer" && t.Text == question);
-        lock (_requestLock)
-        {
-            _evidenceResponseId = responseId;
-            _answerEvidence = turn is null ? null : (turn, ConversationContextManager.Shared.AnswerSnapshot(turn));
-        }
+        if (turn is not null) _answerLifecycle.Refresh(responseId, LifecycleEvidence(turn));
     }
 
-    private bool AnswerEvidenceIsCurrent(Guid responseId)
+    private AnswerLifecycle.Evidence LifecycleEvidence(ConversationTurn turn)
     {
-        lock (_requestLock)
-        {
-            return responseId == _evidenceResponseId && (_answerEvidence is not { } evidence
-                || ConversationContextManager.Shared.IsCurrent(evidence.Turn, evidence.Snapshot));
-        }
+        var context = ConversationContextManager.Shared;
+        var snapshot = context.AnswerSnapshot(turn);
+        return new(snapshot.contextKey, () => context.IsCurrent(turn, snapshot),
+            () => LifecycleEvidence(turn), () => context.CompleteRequest(turn));
     }
+
+    private bool AnswerEvidenceIsCurrent(Guid responseId) => _answerLifecycle.IsCurrent(responseId);
 
     private void InvalidateAnswerForNewSpeech()
     {
         lock (_requestLock)
         {
             if (_activeGenerationCts is null) return;
+            _answerLifecycle.Invalidate();
             _activeGenerationCts.Cancel();
-            _evidenceResponseId = Guid.Empty;
             _lastAutomaticFingerprint = null;
         }
     }
 
     private void InvalidateAnswerForChangedEvidence()
     {
-        if (_answerEvidence is not { } evidence) return;
-        if (ConversationContextManager.Shared.IsCurrent(evidence.Turn, evidence.Snapshot)) return;
-        InvalidateAnswerForNewSpeech();
+        if (!_answerLifecycle.EvidenceIsCurrent) InvalidateAnswerForNewSpeech();
     }
 
     private void RefreshAnswerEvidence(Guid responseId)
     {
         InvalidateAnswerForChangedEvidence();
-        lock (_requestLock)
-        {
-            if (responseId != _evidenceResponseId) return;
-            if (_answerEvidence is not { } evidence) return;
-            _answerEvidence = (evidence.Turn, ConversationContextManager.Shared.AnswerSnapshot(evidence.Turn));
-        }
+        _answerLifecycle.Refresh(responseId);
     }
 
     private string CacheScopeForEvidence(PrimaryResponseContext context) =>
         BuildCacheScope(context.Profile, context.Analysis, context.DetectedLanguage)
-            + "|context:" + _answerEvidence?.Snapshot.contextKey;
-
+            + "|context:" + _answerLifecycle.ContextKey(context.ResponseId);
 }

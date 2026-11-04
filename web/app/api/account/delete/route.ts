@@ -40,6 +40,9 @@ export async function POST(request: Request) {
   const { error } = await supabase.rpc("delete_own_account");
 
   if (error) {
+    if (error.code === "PT403") {
+      return NextResponse.json({ error: "Sign in again before deleting your account.", reauth_required: true }, { status: 403 });
+    }
     if (error.code === "P0004") {
       // Deleting the account cannot cancel a live Stripe subscription, which
       // would then keep charging a card for an account that no longer exists.

@@ -128,7 +128,7 @@ struct TodayMeetingsStrip: View {
             case .meetings:
                 cards
             case .clear:
-                ClearTodayView(tomorrow: calendar.tomorrowMeetings)
+                ClearTodayView(tomorrow: calendar.tomorrowMeetings, canStart: !stt.isListening)
             case .unavailable:
                 unavailable
             }
@@ -367,22 +367,24 @@ private struct TodaySkeleton: View {
     }
 }
 
-/// Nothing left today. Says so warmly, and shows what tomorrow holds so the
-/// space is useful instead of blank.
+/// Nothing left today. A calm card that says so, offers the one useful thing to
+/// do with an empty calendar (start a meeting anyway), and shows what tomorrow
+/// holds so the space is never blank.
 private struct ClearTodayView: View {
     let tomorrow: [CalendarMeeting]
+    let canStart: Bool
 
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
-            Image(systemName: "checkmark")
-                .font(.system(size: 15, weight: .bold))
+            Image(systemName: "calendar.badge.checkmark")
+                .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(Color.statusSuccess)
-                .frame(width: 36, height: 36)
+                .frame(width: 40, height: 40)
                 .background(Circle().fill(Color.statusSuccess.opacity(0.14)))
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text("You're clear for the rest of today")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
                 Text(subtitle)
                     .font(.system(size: 12, weight: .medium, design: .rounded))
                     .foregroundStyle(Color.settingsSecondary)
@@ -390,14 +392,34 @@ private struct ClearTodayView: View {
             }
             Spacer(minLength: 16)
             if !tomorrow.isEmpty { TomorrowPeek(meetings: tomorrow) }
+            // The calendar has nothing, but a call can still happen: one
+            // button, the same start every other path uses.
+            Button {
+                NotificationCenter.default.post(name: .startMeetingRequested, object: nil)
+            } label: {
+                Label("Start a meeting", systemImage: "play.fill")
+                    .labelStyle(.titleAndIcon)
+            }
+            .buttonStyle(.pillProminent)
+            .disabled(!canStart)
+            .help(canStart ? "Start a meeting without a calendar event" : "A meeting is already running")
         }
-        .padding(.vertical, 4)
-        .accessibilityElement(children: .combine)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color(nsColor: .textBackgroundColor).opacity(0.6))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.07), lineWidth: 1)
+        )
+        .accessibilityElement(children: .contain)
     }
 
     private var subtitle: String {
         guard let first = tomorrow.first else {
-            return "Nothing on your calendar tomorrow either. New meetings appear here."
+            return "Nothing booked tomorrow either. New events appear here on their own."
         }
         return "Next up tomorrow at \(first.start.formatted(date: .omitted, time: .shortened))."
     }
@@ -874,6 +896,6 @@ private struct CalendarAIConsentSheet: View {
         .font(.system(size: 13, weight: .medium, design: .rounded))
         .padding(22)
         .frame(width: 430)
-        .followsStealthMode()
+        .followsStealthModeAsSheet()
     }
 }

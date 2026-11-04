@@ -122,12 +122,12 @@ public sealed class MeetingFollowThroughParityTests
     // ── Mute-aware microphone ─────────────────────────────────
 
     [Theory]
-    [InlineData("Unmute my audio", CoreCallMuteState.Muted)]
-    [InlineData("Mute my audio", CoreCallMuteState.Unmuted)]
-    [InlineData("Unmute (Ctrl+Shift+M)", CoreCallMuteState.Muted)]
-    [InlineData("Mute all", CoreCallMuteState.Unknown)]
-    public void MuteLabels_MatchMacOs(string label, CoreCallMuteState expected) =>
-        Assert.Equal(expected, CoreMethods.ResolveCallMuteState([label]));
+    [InlineData("Unmute my audio", (int)CoreCallMuteState.Muted)]
+    [InlineData("Mute my audio", (int)CoreCallMuteState.Unmuted)]
+    [InlineData("Unmute (Ctrl+Shift+M)", (int)CoreCallMuteState.Muted)]
+    [InlineData("Mute all", (int)CoreCallMuteState.Unknown)]
+    public void MuteLabels_MatchMacOs(string label, int expected) =>
+        Assert.Equal((CoreCallMuteState)expected, CoreMethods.ResolveCallMuteState([label]));
 
     [Fact]
     public void MuteTick_PausesOnlyAfterConfirmation_AndFailsOpen()

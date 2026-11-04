@@ -341,13 +341,30 @@ public sealed class TodayMeetingsStrip : UserControl
 
         var dialog = new ContentDialog
         {
-            Title = "Calendars",
             Content = content,
             PrimaryButtonText = "Done",
             DefaultButton = ContentDialogButton.Primary,
             XamlRoot = XamlRoot,
             RequestedTheme = ActualTheme,
         };
+        // A dialog has no window chrome, so the title row carries the close control (Esc closes too).
+        var close = new Button
+        {
+            Content = new AppIcon { FontFamily = new FontFamily("Segoe Fluent Icons"), Glyph = "\uE711", FontSize = 11, Foreground = _ink("TextSecondary") },
+            Width = 28, Height = 28, Padding = new Thickness(0), CornerRadius = new CornerRadius(14),
+            Background = Faded("TextPrimary", 0.06), BorderThickness = new Thickness(0), VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetName(close, "Close");
+        ToolTipService.SetToolTip(close, "Close");
+        close.Click += (_, _) => dialog.Hide();
+        var header = new Grid();
+        header.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        var title = Label("Calendars", 20, bold: true);
+        header.Children.Add(title);
+        Grid.SetColumn(close, 1);
+        header.Children.Add(close);
+        dialog.Title = header;
         try { await dialog.ShowAsync(); }
         finally
         {
@@ -1038,19 +1055,24 @@ public sealed class TodayMeetingsStrip : UserControl
         return label;
     }
 
+    /// <summary>
+    /// Nothing left today: a calm card that says so, offers the one useful thing to do with an empty
+    /// calendar (start a meeting anyway), and shows what tomorrow holds (macOS ClearTodayView).
+    /// </summary>
     private void BuildClear()
     {
-        var row = new Grid { ColumnSpacing = 14, Padding = new Thickness(0, 4, 0, 4) };
+        var row = new Grid { ColumnSpacing = 14 };
         row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        row.Children.Add(Disc(new AppIcon { Glyph = "ph:check", FontSize = 15, Foreground = _ink("AccentGreen") }, "AccentGreen"));
+        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        row.Children.Add(Disc(new AppIcon { FontFamily = new FontFamily("Segoe Fluent Icons"), Glyph = "\uE787", FontSize = 16, Foreground = _ink("AccentGreen") }, "AccentGreen", 40));
 
-        var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(Label("You're clear for the rest of today", 13, bold: true));
+        var text = new StackPanel { Spacing = 3, VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(Label("You're clear for the rest of today", 14, bold: true));
         var next = _calendar.Tomorrow.FirstOrDefault();
         text.Children.Add(Label(
-            next is null ? "Nothing on your calendar tomorrow either. New meetings appear here." : $"Next up tomorrow at {next.Start.ToLocalTime():t}.",
+            next is null ? "Nothing booked tomorrow either. New events appear here on their own." : $"Next up tomorrow at {next.Start.ToLocalTime():t}.",
             12, "TextSecondary"));
         Grid.SetColumn(text, 1);
         row.Children.Add(text);
@@ -1061,7 +1083,23 @@ public sealed class TodayMeetingsStrip : UserControl
             Grid.SetColumn(peek, 2);
             row.Children.Add(peek);
         }
-        _body.Children.Add(row);
+
+        // The calendar has nothing, but a call can still happen: one button, the same start every
+        // other path uses.
+        var canStart = !_calendar.IsMeetingActive;
+        var start = ProminentPill("Start a meeting", "Start a meeting without a calendar event",
+            () => EventBus.Shared.PublishCalendarMeetingStartRequested(), canStart);
+        ToolTipService.SetToolTip(start, canStart ? "Start a meeting without a calendar event" : "A meeting is already running");
+        start.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(start, 3);
+        row.Children.Add(start);
+
+        // The same quiet card the loading skeleton uses, so loading and empty do not jump.
+        _body.Children.Add(new Border
+        {
+            Padding = new Thickness(14), CornerRadius = new CornerRadius(14), Child = row,
+            Background = Faded("Bg", 0.6), BorderBrush = Faded("TextPrimary", 0.07), BorderThickness = new Thickness(1),
+        });
     }
 
     /// <summary>The first couple of meetings tomorrow, as compact rows.</summary>

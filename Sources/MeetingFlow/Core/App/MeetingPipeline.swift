@@ -83,7 +83,6 @@ final class MeetingPipeline {
     }
 
     static let stealthOnMeetingStartKey = "stealthOnMeetingStart"
-    private static let systemAudioEnabledKey = "enableSystemAudio"
 
     private let dependencies: Dependencies
     private var microphone: (any MicrophoneCapturing)?
@@ -94,17 +93,13 @@ final class MeetingPipeline {
 
     private var transcription: any MeetingTranscription { dependencies.transcription }
     private var status: SystemAudioStatus { dependencies.status }
-    private var systemAudioEnabled: Bool { dependencies.defaults.bool(forKey: Self.systemAudioEnabledKey) }
 
     init(dependencies: Dependencies) {
         self.dependencies = dependencies
     }
 
-    nonisolated static func startBlocker(
-        systemAudioEnabled: Bool,
-        screenRecordingGranted: Bool
-    ) -> StartBlocker? {
-        guard systemAudioEnabled, !screenRecordingGranted else { return nil }
+    nonisolated static func startBlocker(screenRecordingGranted: Bool) -> StartBlocker? {
+        guard !screenRecordingGranted else { return nil }
         return .screenRecordingPermission
     }
 
@@ -165,10 +160,7 @@ final class MeetingPipeline {
     /// source is blocked, so callers await the success result.
     @discardableResult
     func start() async -> Bool {
-        if Self.startBlocker(
-            systemAudioEnabled: systemAudioEnabled,
-            screenRecordingGranted: dependencies.screenRecordingGranted()
-        ) != nil {
+        if Self.startBlocker(screenRecordingGranted: dependencies.screenRecordingGranted()) != nil {
             status.setFailure(AppError.audioPermissionDenied)
             transcription.errorMessage = nil
             transcription.warningMessage = nil
@@ -261,14 +253,8 @@ final class MeetingPipeline {
     }
 
     private func startConfiguredSpeakerCapture() async -> Bool {
-        if systemAudioEnabled {
-            await startSpeakerCapture()
-            return status.isActive
-        } else {
-            status.setDisabled()
-            transcription.warningMessage = "Speaker capture is off. Microphone text is not attributed to you or the speaker; turn on System Audio for speaker transcripts and AI answers."
-            return true
-        }
+        await startSpeakerCapture()
+        return status.isActive
     }
 
     // MARK: - Stop
@@ -379,7 +365,6 @@ final class MeetingPipeline {
     func retrySpeakerCaptureIfPermissionGranted() {
         guard status.state == .permissionRequired else { return }
         guard dependencies.screenRecordingGranted() else { return }
-        guard systemAudioEnabled else { return }
 
         AppLogger.audio.info("🔓 Screen Recording granted — retrying speaker capture")
         transcription.clearSystemAudioWarning()
@@ -455,7 +440,7 @@ final class MeetingPipeline {
     }
 
     private func scheduleSpeakerRecovery() {
-        guard transcription.isListening, systemAudioEnabled else { return }
+        guard transcription.isListening else { return }
 
         speakerRestartAttempt += 1
         guard let delay = SystemAudioCaptureRetryPolicy.delaySeconds(forAttempt: speakerRestartAttempt) else {
@@ -468,7 +453,7 @@ final class MeetingPipeline {
         speakerRestartTask = Task { [weak self] in
             await self?.dependencies.sleep(.seconds(delay))
             guard !Task.isCancelled, let self else { return }
-            guard self.transcription.isListening, self.systemAudioEnabled else { return }
+            guard self.transcription.isListening else { return }
 
             await self.startSpeakerCapture()
             if self.speakerTap?.isCapturing != true {
@@ -486,13 +471,7 @@ final class MeetingPipeline {
         speakerRestartAttempt = 0
         speakerTap?.stopCapture()
         speakerTap = nil
-        // Ending a meeting is not the same as the user switching speaker capture
-        // off — the preference decides which resting state to show.
-        if systemAudioEnabled {
-            status.setIdle()
-        } else {
-            status.setDisabled()
-        }
+        status.setIdle()
         // Signal STTService to fall back to text-heuristic labeling.
         transcription.deactivateSystemAudioMode()
         AppLogger.audio.info("System audio capture stopped — dual-source mode OFF")

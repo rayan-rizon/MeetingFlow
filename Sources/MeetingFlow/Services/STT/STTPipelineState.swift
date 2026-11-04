@@ -26,7 +26,8 @@ final class STTPipelineState {
     /// state machine while this one was reset.
     let vad: VADProcessor
 
-    init(vad: VADProcessor = VADProcessor()) {
+    init(vad: VADProcessor = VADProcessor(), source: AudioSource = .microphone) {
+        finalization = TurnFinalization(source: source)
         self.vad = vad
     }
 
@@ -41,9 +42,7 @@ final class STTPipelineState {
     var isSpeechDetected: Bool = false
     var chunkCount: Int = 0
     var partialProcessingTask: Task<Void, Never>?
-    var finalProcessingTasks: [Int: Task<Void, Never>] = [:]
-    var latestFinalProcessingTask: Task<Void, Never>?
-    var latestFinalGeneration: Int?
+    let finalization: TurnFinalization
     var partialRefreshQueued: Bool = false
     /// Cloud HTTP captions are charged per request. Keep their per-segment
     /// count so selected-engine policy can enforce a bounded live cadence.
@@ -72,11 +71,6 @@ final class STTPipelineState {
     /// Per-chunk loudness of the segment in progress, with where each chunk
     /// ends in `speechFrames`. Finds the pause to cut a long segment at.
     var segmentChunkLevels: [(end: Int, rms: Float)] = []
-
-    /// Live hypotheses for segment heads that were cut off and are still being
-    /// transcribed, by final generation. They stay on the live row until each
-    /// head's final lands, so the opening words do not blink out meanwhile.
-    var pendingSplitHeadText: [Int: String] = [:]
 
     /// Loudest head cut off the segment in progress. Attribution compares how
     /// loud the microphone was against the speaker channel, and that figure was
@@ -211,10 +205,7 @@ final class STTPipelineState {
 
     /// Discard buffered speech without full VAD reset.
     func flushSpeech() {
-        finalProcessingTasks.values.forEach { $0.cancel() }
-        finalProcessingTasks.removeAll()
-        latestFinalProcessingTask = nil
-        latestFinalGeneration = nil
+        finalization.resetJobs()
         flushSpeechKeepingFinals()
     }
 
@@ -233,7 +224,7 @@ final class STTPipelineState {
         speechStartTime = nil
         partialPeakLength = 0
         partialPeakLastUpdateTime = nil
-        pendingSplitHeadText.removeAll()
+        finalization.clearHeads()
         beginSegment()
     }
 

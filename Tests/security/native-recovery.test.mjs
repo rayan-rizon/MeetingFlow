@@ -12,7 +12,7 @@ test('native UI error consumers avoid unchecked exception descriptions',()=>{
  assert.match(s,/response|RetryOfflineModelCommand/);
 });
 test('native account deletion never exposes diagnostic details or claims unconfirmed rollback',()=>{
- for(const p of ['Sources/MeetingFlow/Services/Auth/SupabaseService.swift','windows/MeetingFlow.WinUI/Services/Infrastructure/SupabaseService.cs','windows/MeetingFlow.WinUI/Views/SettingsWindow.xaml.cs']) {
+ for(const p of ['Sources/MeetingFlow/Services/Auth/SupabaseService.swift','windows/MeetingFlow.WinUI/Services/Infrastructure/AccountDeletionException.cs','windows/MeetingFlow.WinUI/Views/SettingsWindow.xaml.cs']) {
   const s=read(p);assert.doesNotMatch(s,/Nothing was removed/);
   assert.match(s,/Check your account before trying again/);
  }

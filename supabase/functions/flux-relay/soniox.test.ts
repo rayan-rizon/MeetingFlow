@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
-import { endsSentence, sonioxConfig, sonioxIncidentCode, sonioxProtocols, SonioxTurnTranslator, UNFINISHED_HOLD_MS } from "./soniox.ts";
+import { endsSentence, sonioxConfig, sonioxIncidentCode, sonioxProtocols, SonioxTurnTranslator, SONIOX_LEASE_MODEL, UNFINISHED_HOLD_MS } from "./soniox.ts";
 
 type Frame = { type: string; event: string; transcript: string; confidence?: number };
+
+Deno.test("Soniox uses the released v6 model and records its actual model in the lease", () => {
+  assert.equal(JSON.parse(sonioxConfig("en", true)).model, "stt-rt-v6");
+  assert.equal(SONIOX_LEASE_MODEL, "soniox/stt-rt-v6");
+});
 
 function replay(lines: string[]): Frame[] {
   // Frozen clock: keepalives are covered by their own test.

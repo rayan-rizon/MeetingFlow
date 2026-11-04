@@ -1,9 +1,9 @@
 {
   "hero": {
-    "desktop": "/media/hero.bc4b585b085afc25.mp4",
-    "mobile": "/media/hero-mobile.838bfa6b49e60b13.mp4",
-    "poster": "/media/hero.140960eb480b3c3f.webp",
-    "posterMobile": "/media/hero-mobile.1b6b2467ecb0ef0f.webp"
+    "desktop": "/media/hero.5597c8f07216fa81.mp4",
+    "mobile": "/media/hero-mobile.fad206d15320e069.mp4",
+    "poster": "/media/hero.fa0f4525af254609.webp",
+    "posterMobile": "/media/hero-mobile.16743115e02ab52c.webp"
   },
   "context": {
     "desktop": "/media/context.97d6d9b4e0e9e2cc.mp4",
@@ -30,27 +30,27 @@
     "posterMobile": "/media/report-mobile.f0108250c2c837e1.webp"
   },
   "invisible": {
-    "desktop": "/media/invisible.5d33fb3c9eb4779f.mp4",
-    "mobile": "/media/invisible-mobile.181b0a34d97526fe.mp4",
-    "poster": "/media/invisible.0dcc30d46876b655.webp",
-    "posterMobile": "/media/invisible-mobile.f9066c80abe35cbb.webp"
+    "desktop": "/media/invisible.a2b8d4bb5f48c9b8.mp4",
+    "mobile": "/media/invisible-mobile.d830f77a3a7426ba.mp4",
+    "poster": "/media/invisible.8040971b967c33b9.webp",
+    "posterMobile": "/media/invisible-mobile.9f05ab00d6166bf2.webp"
   },
   "refine": {
-    "desktop": "/media/refine.a4184649cec80f05.mp4",
-    "mobile": "/media/refine-mobile.9cb135bf8bd6aafb.mp4",
-    "poster": "/media/refine.a1ce601296036f8a.webp",
-    "posterMobile": "/media/refine-mobile.04945d11376278a5.webp"
+    "desktop": "/media/refine.c845215877490ed4.mp4",
+    "mobile": "/media/refine-mobile.ce0c390cce59f9aa.mp4",
+    "poster": "/media/refine.dd2e32783f860832.webp",
+    "posterMobile": "/media/refine-mobile.e22355bd92ce9f02.webp"
   },
   "screen": {
-    "desktop": "/media/screen.b6b933fd29dc75f6.mp4",
-    "mobile": "/media/screen-mobile.0836de7536e67b62.mp4",
-    "poster": "/media/screen.107dde1faed376bb.webp",
-    "posterMobile": "/media/screen-mobile.e5acaca700a538e2.webp"
+    "desktop": "/media/screen.f8f1ca7c20b624a8.mp4",
+    "mobile": "/media/screen-mobile.cbc39054dd902075.mp4",
+    "poster": "/media/screen.b40c54cdade93e54.webp",
+    "posterMobile": "/media/screen-mobile.5dd4f9200bc32400.webp"
   },
   "phone": {
-    "desktop": "/media/phone.13d8706f7cf01b5b.mp4",
-    "mobile": "/media/phone-mobile.15b7f284b39cf886.mp4",
-    "poster": "/media/phone.3625739bb1437a1b.webp",
-    "posterMobile": "/media/phone-mobile.754685a65013ba50.webp"
+    "desktop": "/media/phone.2d7d70011cc08061.mp4",
+    "mobile": "/media/phone-mobile.a61d58fcc5935e42.mp4",
+    "poster": "/media/phone.f9bbdf38a0e23de0.webp",
+    "posterMobile": "/media/phone-mobile.b84167bf83e0dcc1.webp"
   }
 }

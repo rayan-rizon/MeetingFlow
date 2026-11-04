@@ -563,10 +563,7 @@ struct TranscriptPanelView: View {
                 // panel — the overlay's own glass is user-dimmable and cannot be
                 // relied on to keep the transcript legible.
                 .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(colorScheme == .dark
-                      ? Color.black.opacity(OverlaySurface.readingSurfaceAlpha(overlayOpacity, colorScheme: colorScheme))
-                      : Color.white.opacity(OverlaySurface.readingSurfaceAlpha(overlayOpacity, colorScheme: colorScheme)))
+                    OverlayReadingSurface()
                 )
                 // Rows scrolled past the top end at the card's rounded edge
                 // instead of a hard cut under whatever sits above it.

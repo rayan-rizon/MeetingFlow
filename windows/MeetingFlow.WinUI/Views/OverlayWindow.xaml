@@ -137,6 +137,10 @@
                  gradient — which read as a hard outlined chip rather than glass. -->
             <SolidColorBrush x:Key="GlassCapsuleFill" Color="#1EFFFFFF"/>
             <SolidColorBrush x:Key="GlassCapsuleFillHover" Color="#33FFFFFF"/>
+            <!-- The status text's own capsule. Light mode only (ApplyAdaptiveThemeResources): dark text
+                 straight on a translucent light panel had little to stand on. Clear in dark. -->
+            <SolidColorBrush x:Key="StatusPillFill" Color="#00FFFFFF"/>
+            <SolidColorBrush x:Key="StatusPillStroke" Color="#00FFFFFF"/>
             <!-- Every compact-bar surface has a named adaptive brush.  Keeping these out
                  of hard-coded white-on-black values is what makes the bar legible in light
                  mode as well as dark mode. -->
@@ -1480,6 +1484,8 @@
                                          HorizontalAlignment="Center"
                                          VerticalAlignment="Center"/>
                             </Grid>
+                            <Border Background="{StaticResource StatusPillFill}" BorderBrush="{StaticResource StatusPillStroke}"
+                                    BorderThickness="0.75" CornerRadius="14" Padding="10,4" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                 <controls:AppIcon FontFamily="Segoe Fluent Icons"
                                           Glyph="{Binding StatusGlyph}"
@@ -1492,8 +1498,10 @@
                                            FontSize="11"
                                            FontWeight="Medium"
                                            FontFamily="{StaticResource RoundedFont}"
+                                           TextWrapping="NoWrap"
                                            VerticalAlignment="Center"/>
                             </StackPanel>
+                            </Border>
 
                             <!-- Whisper download chip (compact — macOS overlay parity) -->
                             <Border Visibility="{Binding Whisper.IsDownloading, Converter={StaticResource BoolToVisibilityConverter}}"
@@ -1592,8 +1600,8 @@
                                     VerticalAlignment="Center">
                             <!-- One flat capsule groups the controls (macOS parity): resting buttons
                                  carry no disc of their own, the capsule is the surface. -->
-                            <Border CornerRadius="18" Padding="5,4" Background="#12FFFFFF"
-                                    BorderBrush="#1FFFFFFF" BorderThickness="0.75">
+                            <Border CornerRadius="18" Padding="5,4" Background="{StaticResource GlassCapsuleFill}"
+                                    BorderBrush="{StaticResource GlassCapsuleEdge}" BorderThickness="0.75">
                             <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                             <!-- Focus Mode -->
                             <Button x:Name="FocusBtn"
@@ -1772,14 +1780,15 @@
                             <!-- Clear sits outside the capsule, set apart from Copy (macOS parity): as
                                  neighbours, a near-miss on Copy wiped the session. -->
                             <Button Style="{StaticResource CircleHoverButtonStyle}" Command="{Binding ClearHistoryCommand}" IsEnabled="{Binding CanClearSession}"
-                                    Width="28" Height="28"
+                                    Width="32" Height="32"
                                     Padding="0"
-                                    CornerRadius="14"
+                                    CornerRadius="16"
                                     Background="Transparent"
                                     BorderThickness="0"
                                     ToolTipService.ToolTip="Clear session (you can undo)" AutomationProperties.Name="Clear session">
-                                <Grid Width="28" Height="28">
-                                    <Ellipse Fill="#14FFFFFF"/>
+                                <Grid Width="32" Height="32">
+                                    <!-- The same glass circle as the settings gear above. -->
+                                    <Ellipse Fill="{StaticResource GlassCapsuleFill}" Stroke="{StaticResource GlassCapsuleEdge}" StrokeThickness="0.75"/>
                                     <controls:AppIcon FontFamily="Segoe Fluent Icons"
                                               Glyph="&#xE74D;"
                                               FontSize="13"
@@ -2527,8 +2536,8 @@
                                 <!-- The composer (macOS AnswerComposer): ask, or say what to change; answer the
                                      latest speech now; select an area of the screen to ask about. It replaced
                                      an "Answer now" bar above the transcript and a faint steering field here. -->
-                                <Border Grid.Row="2" x:Name="AnswerNoteBorder" CornerRadius="13" Padding="12,9,8,7"
-                                        BorderThickness="1" BorderBrush="#527DD3FC" Background="#127DD3FC"
+                                <Border Grid.Row="2" x:Name="AnswerNoteBorder" CornerRadius="16" Padding="14,12,10,10"
+                                        BorderThickness="1" BorderBrush="#2BFFFFFF" Background="#0EFFFFFF"
                                         Visibility="{Binding ShowAnswerNote, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <StackPanel Spacing="8">
                                         <TextBlock x:Name="ReplyRoutingNotice" FontSize="11" TextWrapping="Wrap"
@@ -2568,10 +2577,10 @@
                                                  PlaceholderText="Ask anything about the meeting or your screen"
                                                  AutomationProperties.Name="Ask AI, or tell it what to change in the answer"
                                                  IsEnabled="{Binding CanSendNote}"
-                                                 TextWrapping="Wrap" AcceptsReturn="False" MaxHeight="80" FontSize="13"
+                                                 TextWrapping="Wrap" AcceptsReturn="False" MaxHeight="80" FontSize="13.5"
                                                  BorderThickness="0" Background="Transparent" Padding="0,4"
                                                  KeyDown="AnswerNoteBox_KeyDown" TextChanged="AnswerNoteBox_TextChanged"
-                                                 LostFocus="AnswerNoteBox_LostFocus"/>
+                                                 GotFocus="AnswerNoteBox_GotFocus" LostFocus="AnswerNoteBox_LostFocus"/>
                                         <Grid ColumnSpacing="6">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/>
@@ -2580,11 +2589,11 @@
                                             <Button x:Name="AnswerNowButton" Click="AnswerNow_Click"
                                                     AutomationProperties.Name="Answer the latest speech now"
                                                     ToolTipService.ToolTip="Answer the latest thing said in the meeting (Ctrl+Alt+Enter). Uses AI credits."
-                                                    FontSize="11" FontWeight="SemiBold" Padding="10,4" MinHeight="0" CornerRadius="13"
+                                                    FontSize="11.5" FontWeight="SemiBold" Padding="11,0,8,0" Height="28" MinHeight="0" CornerRadius="14"
                                                     BorderThickness="0" Foreground="{StaticResource AccentBlue}" Background="#247DD3FC">
                                                 <StackPanel Orientation="Horizontal" Spacing="5">
                                                     <controls:AppIcon Glyph="ph:chat-text" FontSize="11" VerticalAlignment="Center"/>
-                                                    <TextBlock Text="Answer now"/>
+                                                    <TextBlock Text="Answer now" TextWrapping="NoWrap"/>
                                                     <Border Style="{StaticResource KeycapBorder}">
                                                         <TextBlock Style="{StaticResource KeycapText}" Text="{Binding AnswerNowKeyLabel}"/>
                                                     </Border>
@@ -2593,11 +2602,11 @@
                                             <Button Grid.Column="1" x:Name="SelectAreaButton" Click="SelectArea_Click"
                                                     AutomationProperties.Name="Add a screenshot to ask about"
                                                     ToolTipService.ToolTip="Drag an area, click a window, or press F for the whole screen. It waits here for your question (Ctrl+Alt+A)."
-                                                    FontSize="11" FontWeight="SemiBold" Padding="10,4" MinHeight="0" CornerRadius="13"
-                                                    BorderThickness="0.5" BorderBrush="#1AFFFFFF" Background="#14FFFFFF" Foreground="{StaticResource TextPrimary}">
+                                                    FontSize="11.5" FontWeight="SemiBold" Padding="11,0,8,0" Height="28" MinHeight="0" CornerRadius="14"
+                                                    BorderThickness="0.75" BorderBrush="#24FFFFFF" Background="#14FFFFFF" Foreground="{StaticResource TextPrimary}">
                                                 <StackPanel Orientation="Horizontal" Spacing="5">
                                                     <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE722;" FontSize="11" VerticalAlignment="Center"/>
-                                                    <TextBlock x:Name="SelectAreaLabel" Text="Add screenshot"/>
+                                                    <TextBlock x:Name="SelectAreaLabel" Text="Add screenshot" TextWrapping="NoWrap"/>
                                                     <Border Style="{StaticResource KeycapBorder}">
                                                         <TextBlock Style="{StaticResource KeycapText}" Text="{Binding SelectAreaKeyLabel}"/>
                                                     </Border>
@@ -2606,7 +2615,7 @@
                                             <Button Grid.Column="3" x:Name="QuickSettingsButton" AutomationProperties.Name="Quick settings"
                                                     ToolTipService.ToolTip="Quick settings"
                                                     Width="28" Height="28" Padding="0" MinWidth="0" MinHeight="0" CornerRadius="14"
-                                                    BorderThickness="0" Background="#0DFFFFFF">
+                                                    BorderThickness="0" Background="Transparent">
                                                 <controls:AppIcon Glyph="ph:sliders-horizontal" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
                                                 <Button.Flyout>
                                                     <Flyout x:Name="QuickSettingsFlyout" Placement="TopEdgeAlignedRight" Opening="QuickSettingsFlyout_Opening">
@@ -2621,7 +2630,7 @@
                                             <Button Grid.Column="4" x:Name="AnswerNoteSend" Click="AnswerNoteSend_Click" IsEnabled="False"
                                                     AutomationProperties.Name="Send" ToolTipService.ToolTip="Send (Enter)"
                                                     Width="28" Height="28" Padding="0" MinWidth="0" MinHeight="0" CornerRadius="14"
-                                                    BorderThickness="0" Foreground="White" Background="{StaticResource AccentBlue}">
+                                                    BorderThickness="0" Foreground="#FF0B121A" Background="{StaticResource AccentBlue}">
                                                 <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE74A;" FontSize="10"/>
                                             </Button>
                                         </Grid>
@@ -2683,13 +2692,20 @@
                                   Visibility="{Binding ShowLiveFacts, Converter={StaticResource BoolToVisibilityConverter}}">
                             <ItemsRepeater ItemsSource="{Binding LiveAssist.LiveFacts}">
                                 <ItemsRepeater.Layout>
-                                    <StackLayout Orientation="Horizontal" Spacing="5"/>
+                                    <StackLayout Orientation="Horizontal" Spacing="6"/>
                                 </ItemsRepeater.Layout>
                                 <ItemsRepeater.ItemTemplate>
                                     <DataTemplate                                   >
-                                        <Border CornerRadius="8" Padding="6,2">
-                                            <TextBlock Text="{Binding Text}" FontSize="10"
-                                                       Foreground="{StaticResource TextSecondary}"/>
+                                        <!-- Light mode: a real glass chip. A 8% tint sank into the panel. -->
+                                        <Border CornerRadius="14" Padding="9,4" BorderThickness="0.75"
+                                                Background="{StaticResource GlassCapsuleFill}"
+                                                BorderBrush="{StaticResource GlassCapsuleEdge}">
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="{Binding Glyph}" FontSize="9"
+                                                                  Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding Text}" FontSize="11" FontWeight="SemiBold"
+                                                           TextWrapping="NoWrap" Foreground="{StaticResource TextPrimary}"/>
+                                            </StackPanel>
                                         </Border>
                                     </DataTemplate>
                                 </ItemsRepeater.ItemTemplate>
@@ -2777,7 +2793,7 @@
                                           Foreground="{StaticResource AccentPurple}"/>
                                 <TextBlock Text="{Binding SilenceCoachHeading}"
                                            FontSize="10" FontWeight="Bold"
-                                           Foreground="{StaticResource AccentPurple}"
+                                           Foreground="{StaticResource TextSecondary}"
                                            CharacterSpacing="40"/>
                                 <ProgressRing Visibility="{Binding IsLoadingFollowUps, Converter={StaticResource BoolToVisibilityConverter}}"
                                               IsActive="{Binding IsLoadingFollowUps}"
@@ -2793,19 +2809,16 @@
                                     </ItemsRepeater.Layout>
                                     <ItemsRepeater.ItemTemplate>
                                         <DataTemplate                      >
-                                            <Border CornerRadius="12"
+                                            <!-- The control bar's glass capsule and lit edge: no orange outline. -->
+                                            <Border CornerRadius="15"
                                                     Padding="12,6"
-                                                    BorderThickness="1"
-                                                    MaxWidth="240">
-                                                <Border.Background>
-                                                    <SolidColorBrush Color="#FF9D5C" Opacity="0.08"/>
-                                                </Border.Background>
-                                                <Border.BorderBrush>
-                                                    <SolidColorBrush Color="#FF9D5C" Opacity="0.15"/>
-                                                </Border.BorderBrush>
-                                                <TextBlock Text="{Binding}" FontSize="11"
-                                                           TextWrapping="Wrap"
-                                                           Foreground="{StaticResource TextSecondary}"/>
+                                                    BorderThickness="0.75"
+                                                    MaxWidth="260"
+                                                    Background="{StaticResource GlassCapsuleFill}"
+                                                    BorderBrush="{StaticResource GlassCapsuleEdge}">
+                                                <TextBlock Text="{Binding}" FontSize="12" FontWeight="Medium"
+                                                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                                           Foreground="{StaticResource TextPrimary}"/>
                                             </Border>
                                         </DataTemplate>
                                     </ItemsRepeater.ItemTemplate>

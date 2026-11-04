@@ -136,7 +136,7 @@ extension STTService {
     /// A mic turn whose only words were the speaker's echo no longer starts
     /// when that echo did. The candidate's reply, said into the same turn,
     /// kept the echo's start and was filed above the question it answered.
-    func releaseEmptiedMicTurnStart(_ turn: TurnAssembly) {
+    func releaseEmptiedMicTurnStart(_ turn: TurnFinalization) {
         guard turn.confirmedText.isEmpty else { return }
         turn.startedAt = micPipeline.isSpeechDetected ? Date() : nil
         turn.startedDuringSystemAudioActivity = false
@@ -145,7 +145,7 @@ extension STTService {
     /// The words left of a live-lane mic line once the speaker's echo was cut
     /// from it begin when the echo ended. The turn kept the echo's start, so a
     /// reply the speaker's line had run into was filed above that line.
-    func startMicTurnAfterEcho(_ turn: TurnAssembly) {
+    func startMicTurnAfterEcho(_ turn: TurnFinalization) {
         guard let start = turn.startedAt else { return }
         turn.startedAt = attribution.onsetAfterEcho(turnStartedAt: start)
     }

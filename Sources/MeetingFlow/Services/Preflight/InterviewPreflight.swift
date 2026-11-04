@@ -61,7 +61,6 @@ public enum InterviewSpeechPermission: String, Equatable, Sendable {
 
 public struct InterviewPreflightInputs: Equatable, Sendable {
     public let microphone: InterviewMicrophonePermission
-    public let systemAudioEnabled: Bool
     public let screenRecordingGranted: Bool
     public let transcriptionEngine: TranscriptionEngine
     public let transcriptionReady: Bool
@@ -75,7 +74,6 @@ public struct InterviewPreflightInputs: Equatable, Sendable {
 
     public init(
         microphone: InterviewMicrophonePermission,
-        systemAudioEnabled: Bool,
         screenRecordingGranted: Bool,
         transcriptionEngine: TranscriptionEngine,
         transcriptionReady: Bool,
@@ -88,7 +86,6 @@ public struct InterviewPreflightInputs: Equatable, Sendable {
         screenContextAvailable: Bool
     ) {
         self.microphone = microphone
-        self.systemAudioEnabled = systemAudioEnabled
         self.screenRecordingGranted = screenRecordingGranted
         self.transcriptionEngine = transcriptionEngine
         self.transcriptionReady = transcriptionReady
@@ -115,9 +112,7 @@ public enum InterviewPreflightEngine {
             checks.append(check("microphone", "Microphone", "Allow access in System Settings", "mic.slash", .needsAttention))
         }
 
-        if !inputs.systemAudioEnabled {
-            checks.append(check("interview-audio", "Speaker audio", "System-audio capture is off", "speaker.slash.fill", .limited))
-        } else if inputs.screenRecordingGranted {
+        if inputs.screenRecordingGranted {
             checks.append(check("interview-audio", "Speaker audio", "System audio can be captured", "speaker.wave.2.fill", .ready))
         } else {
             checks.append(check("interview-audio", "Speaker audio", "Allow Screen Recording to hear the other speaker", "speaker.slash", .needsAttention))
@@ -264,12 +259,10 @@ public final class InterviewPreflightService: ObservableObject {
 
         let monitor = NetworkMonitorService.shared.currentSnapshot()
         let isScreenRecordingGranted = SystemAudioStatus.hasScreenRecordingPermission()
-        let systemAudioEnabled = UserDefaults.standard.object(forKey: "enableSystemAudio") as? Bool ?? true
         let aiReady = ResponseManager.shared.isOnline && SubscriptionService.shared.canStartBillableRequest
 
         return InterviewPreflightInputs(
             microphone: microphone,
-            systemAudioEnabled: systemAudioEnabled,
             screenRecordingGranted: isScreenRecordingGranted,
             transcriptionEngine: engine,
             transcriptionReady: engine == .whisper ? WhisperState.shared.isModelReady : true,

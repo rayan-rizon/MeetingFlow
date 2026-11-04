@@ -1,4 +1,5 @@
 import Foundation
+import MeetingFlowCore
 import NaturalLanguage
 
 extension ResponseManager {
@@ -49,22 +50,7 @@ extension ResponseManager {
     }
 
     nonisolated static func temperatureForMeetingType(_ meetingType: MeetingType) -> Double {
-        switch meetingType {
-        case .interview:
-            return 0.40
-        case .meeting:
-            return 0.40
-        case .clientCall:
-            return 0.35
-        case .presentation:
-            return 0.30
-        case .casual:
-            return 0.55
-        case .brainstorming:
-            return 0.65
-        case .unknown:
-            return 0.45
-        }
+        MeetingFlowCore.answerTemperature(meeting: meetingType.toRust())
     }
 
     static func responsePolicy(for turn: ConversationTurn, profile: UserProfile) -> AdaptiveResponsePolicy {
@@ -98,21 +84,12 @@ extension ResponseManager {
         // The core's verdict is the one definition. Asking for depth here as well
         // is what gives a complete one-liner its retry before it is accepted.
         (allowsBriefAnswer || !needsMoreResponseDepth(text, policy: policy)) &&
-            ResponseRefinement(turn: turn, profile: profile, policy: policy).deliverableText(text) != nil
+            ResponseRefinement(turn: turn, profile: profile, policy: policy,
+                meetingText: ConversationContextManager.shared.humanGroundingContext).deliverableText(text) != nil
     }
 
     nonisolated static func isUsableFocusedResponse(_ text: String) -> Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !ResponseTextProcessor.isInvalidGeneratedOutput(ResponseText(trimmed)) else { return false }
-        // Complete English questions and phrasal verbs can end in a preposition
-        // ("working with?", "lock that in."). The cutoff heuristic treats these as connectors.
-        let lastWord = trimmed.split(whereSeparator: { $0.isWhitespace }).last.map {
-            String($0).lowercased().trimmingCharacters(in: .punctuationCharacters)
-        } ?? ""
-        if let ending = trimmed.last, ".?!".contains(ending),
-           ["about", "at", "by", "for", "from", "in", "of", "on", "over", "through", "to", "with", "up", "out", "off"].contains(lastWord),
-           !ResponseQualityValidator.hasUnbalancedDelimiters(trimmed) { return true }
-        return !ResponseQualityValidator.isLikelyCutOff(trimmed, minimumWordsForSignal: 4)
+        MeetingFlowCore.focusedResponseIsUsable(text: text)
     }
 
     nonisolated static func canReuseSpeculativeResponse(

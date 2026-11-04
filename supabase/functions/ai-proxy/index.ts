@@ -2,7 +2,6 @@ import { classifyProviderFailure, providerErrorMessage, providerFailureSummary }
 import { estimateTokensForText } from "./token-estimate.ts";
 import {
   calculateReservationCredits,
-  creditsForBilledUSD,
   creditsForTokens,
   estimatedTextTokens,
   MAX_OUTPUT_TOKENS,
@@ -40,9 +39,8 @@ import { annotateResponseWithBudget } from "./response-budget.ts";
 import { DEVICE_ID_HEADER } from "../_shared/free-tier.ts";
 import { admitAIRequest } from "./admission.ts";
 import { userIdFromVerifiedJwt } from "./gateway-auth.ts";
-import { generateWhileScreening, screenAndReserve, settledValue } from "./screen-and-reserve.ts";
-import { MeteredCall, UsageAccounting, type UsageReservation } from "../_shared/metered-call.ts";
-import { settlementFor } from "./usage-settlement.ts";
+import { MeteredCall, UsageAccounting } from "../_shared/metered-call.ts";
+import { MeteredRequest, type MeteredEnvironment, type MeteredProviderResult } from "./metered-request.ts";
 import { parseWavDurationSeconds, wavDurationFloorSeconds } from "./wav-duration.ts";
 import {
   buildJevDecisionRequest,
@@ -54,7 +52,6 @@ import { type ModerationVerdict, ScreenedInstructionCache } from "./instruction-
 import {
   fetchWithDeadline,
   isOutboundRequestTimeout,
-  OutboundRequestTimeoutError,
 } from "../_shared/outbound-fetch.ts";
 import { jsonResponder, RFC_UUID } from "../_shared/http.ts";
 import { type PayloadProblem, validateGenerationPayload, validateVisionPayload } from "./payload-validation.ts";
@@ -255,12 +252,6 @@ function auditText(text: string, context: string): void {
   } catch {
     // Not running in the edge runtime (tests); the promise still settles.
   }
-}
-
-function tokenCountsTimeout(ms: number): Promise<TokenCounts> {
-  return new Promise((_resolve, reject) => {
-    setTimeout(() => reject(new OutboundRequestTimeoutError(ms)), ms);
-  });
 }
 
 /** The signed-in caller, from the gateway-verified access token (gateway-auth.ts). */
@@ -569,6 +560,24 @@ async function proxyOpenRouterSTT(
   };
 }
 
+function answerOptions(body: any, defaultTemperature: number): AnswerRequestOptions {
+  return { prompt: body.prompt, systemInstruction: body.system_instruction || body.systemInstruction || null,
+    temperature: body.temperature ?? defaultTemperature, topP: body.topP ?? 0.95, topK: body.topK ?? 40,
+    maxOutputTokens: resolveMaxOutputTokens(body) };
+}
+
+function meteredEnvironment(identity: { db: any; userId: string; requestType: string },
+  telemetry: Pick<MeteredEnvironment, "mark" | "health"> = {}): MeteredEnvironment {
+  return {
+    call: model => new MeteredCall(new UsageAccounting(identity.db, identity.userId, identity.requestType, model), jsonResponse),
+    unavailable: () => jsonResponse({ error: "Usage accounting unavailable" }, 503),
+    background: work => { (globalThis as any).EdgeRuntime?.waitUntil?.(work); },
+    lookupGeneration: id => lookupGenerationUsage(id, openRouterApiKey),
+    usageDeadlineMs: STREAM_DEADLINE_MS + 5_000,
+    ...telemetry,
+  };
+}
+
 const EMBED_QUERY_DEADLINE_MS = 4_000;
 const EMBED_DOCUMENT_DEADLINE_MS = 30_000;
 const embedQueryLimit = new QueryRateLimit();
@@ -590,11 +599,9 @@ async function fetchEmbeddings(request: EmbeddingRequest): Promise<EmbeddingResu
 }
 
 /**
- * `openrouter_embed`. A `query` never touches the database: admission and
- * credit holds are database transactions that stall for seconds on this
- * instance, and a question's embedding runs on the live path. A `document`
- * batch is metered: credit hold (which also enforces balance and email
- * verification), dispatch, then settlement on the billed cost.
+ * Both embedding shapes pass shared account, Free eligibility and request
+ * budgets before provider work. Queries remain free; document batches also
+ * reserve credits and settle on measured usage.
  */
 async function handleEmbedding(req: Request, userId: string, model: string, startedAt: number): Promise<Response> {
   if (model !== EMBEDDING_MODEL) return jsonResponse({ error: "Unsupported embedding model" }, 403);
@@ -602,12 +609,19 @@ async function handleEmbedding(req: Request, userId: string, model: string, star
   const request = validateEmbeddingPayload(await req.json().catch(() => null));
   if (typeof request === "string") return jsonResponse({ error: request }, 400);
 
-  return request.inputType === "query"
-    ? await handleQueryEmbedding(request, userId, model, startedAt)
-    : await handleDocumentEmbedding(request, userId, model, startedAt);
+  const db = createClient(supabaseUrl, supabaseServiceKey);
+  const admit = () => admitAIRequest(db, userId, `openrouter_embed_${request.inputType}`,
+    "interactive", null, req.headers.get(DEVICE_ID_HEADER), null, corsHeaders);
+  if (request.inputType === "document") {
+    const metered = await MeteredRequest.admit({ model, admission: admit, resolveModel: model => model },
+      meteredEnvironment({ db, userId, requestType: "openrouter_embed" }));
+    return metered instanceof Response ? metered : await handleDocumentEmbedding(request, metered, startedAt);
+  }
+  const admission = await admit();
+  return admission instanceof Response ? admission : await handleQueryEmbedding(request, userId, model, startedAt);
 }
 
-/** One short question: no database, only a per-user limit held in memory. */
+/** One short question, free after shared admission; a local limiter also sheds bursts. */
 async function handleQueryEmbedding(
   request: EmbeddingRequest,
   userId: string,
@@ -626,33 +640,25 @@ async function handleQueryEmbedding(
 }
 
 /** A batch of reference-document passages: credit hold, dispatch, then settle on the billed cost. */
-async function handleDocumentEmbedding(
-  request: EmbeddingRequest,
-  userId: string,
-  model: string,
-  startedAt: number,
-): Promise<Response> {
-  const supabase = createClient(supabaseUrl, supabaseServiceKey);
-  const call = new MeteredCall(new UsageAccounting(supabase, userId, "openrouter_embed", model), jsonResponse);
+async function handleDocumentEmbedding(request: EmbeddingRequest, metered: MeteredRequest, startedAt: number): Promise<Response> {
+  const model = metered.model;
   const inputTokens = estimateTokensForText(request.inputs.join("\n"));
-  const reservation = await call.hold(creditsForTokens(model, inputTokens, 0));
-  if (reservation instanceof Response) return reservation;
   try {
-    await call.dispatch();
+    const result = await metered.execute({
+      credits: creditsForTokens(model, inputTokens, 0), waitForSettlement: true,
+      generate: async () => {
+        const embedded = await fetchEmbeddings(request);
+        if (!embedded.ok) return { response: jsonResponse({ error: embedded.error }, embedded.status), usage: { tokensIn: 0, tokensOut: 0 } };
+        const usage = { tokensIn: embedded.tokens || inputTokens, tokensOut: 0, costUSD: embedded.costUSD };
+        const credits = measuredCredits(model, usage);
+        console.log(`timing openrouter_embed document inputs=${request.inputs.length} dur=${Math.round(performance.now() - startedAt)} credits=${credits}`);
+        return { response: jsonResponse({ model, vectors: embedded.vectors, credits }, 200), usage };
+      },
+    });
+    return result instanceof Response ? result : result.response;
   } catch {
-    await call.refund(model);
     return jsonResponse({ error: "Usage accounting unavailable" }, 503);
   }
-  const result = await fetchEmbeddings(request);
-  const durationSeconds = (performance.now() - startedAt) / 1000;
-  if (!result.ok) {
-    await call.refund(model, durationSeconds);
-    return jsonResponse({ error: result.error }, result.status);
-  }
-  const credits = measuredCredits(model, { tokensIn: result.tokens || inputTokens, tokensOut: 0, costUSD: result.costUSD });
-  await call.settle({ model, credits, tokensIn: result.tokens || inputTokens, tokensOut: 0, durationSeconds });
-  console.log(`timing openrouter_embed document inputs=${request.inputs.length} dur=${Math.round(durationSeconds * 1000)} credits=${credits}`);
-  return jsonResponse({ model, vectors: result.vectors, credits }, 200);
 }
 
 Deno.serve(async (req: Request) => {
@@ -705,20 +711,13 @@ Deno.serve(async (req: Request) => {
 
   // A live answer's input screening is an OpenAI round trip (~0.5-1 s from
   // Singapore). It starts here, before admission, so it overlaps the database
-  // work instead of following it; the model still starts only once it passes.
+  // work; output is released only after a clean screening verdict.
   let liveAnswer: { body: any; options: AnswerRequestOptions; screening: Promise<Response | null> } | null = null;
   if (requestType === "openrouter_stream") {
     const body = await req.json().catch(() => null);
     const payloadProblem = validateGenerationPayload(body);
     if (payloadProblem) return problemResponse(payloadProblem);
-    const options = {
-      prompt: body.prompt,
-      systemInstruction: body.system_instruction || body.systemInstruction || null,
-      temperature: body.temperature ?? 0.7,
-      topP: body.topP ?? 0.95,
-      topK: body.topK ?? 40,
-      maxOutputTokens: resolveMaxOutputTokens(body),
-    };
+    const options = answerOptions(body, 0.7);
     const screening = moderateOpenRouterInput(options)
       .catch(() => jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503))
       .finally(() => mark("moderated"));
@@ -730,59 +729,23 @@ Deno.serve(async (req: Request) => {
   if (!STT_REQUEST_TYPES.has(requestType) && profileId !== LEGACY_PROFILE_ID && !RFC_UUID.test(profileId)) {
     return jsonResponse({ error: "Invalid profile identifier" }, 400);
   }
-  // A live answer's credit hold runs beside admission instead of after it:
-  // each is a database transaction, and on this instance either can stall for
-  // a second or more, so waiting for them in turn added the stalls together.
-  // They cannot deadlock: admission locks the per-user advisory key and the
-  // `request_budgets` row; the hold locks a per-request key and the
-  // `usage_summaries` / `credit_pack_balances` rows. A hold taken for a request
-  // admission then refuses is refunded at once, so it never costs credits.
-  // Background requests (prefetch) keep the sequential order: admission sheds
-  // them most often, and a hold-then-refund would be two extra writes on a
-  // database short of disk I/O, for a request nobody is waiting on.
   const priority = req.headers.get("x-request-priority") === "background" ? "background" : "interactive";
-  const meteredCall = (type: string, model: string) =>
-    new MeteredCall(new UsageAccounting(supabase, user.id, type, model), jsonResponse);
-  let liveHold: { call: MeteredCall; result: Promise<UsageReservation | Response> } | null = null;
-  if (liveAnswer && priority === "interactive") {
-    const call = meteredCall(requestType, requestedModel);
-    const credits = calculateReservationCredits(requestType, requestedModel, null, liveAnswer.body);
-    const result = call.hold(credits)
-      .catch((error) => {
-        console.error("reserve_ai_usage call failed:", error instanceof Error ? error.message : error);
-        return jsonResponse({ error: "Usage accounting unavailable" }, 503);
-      })
-      .finally(() => mark("reserved"));
-    liveHold = { call, result };
-  }
-
-  const admission = await admitAIRequest(supabase, user.id, requestType, priority,
-    STT_REQUEST_TYPES.has(requestType) ? null : profileId.toLowerCase(),
-    req.headers.get(DEVICE_ID_HEADER), requestedCapability, corsHeaders);
-  mark("admission");
-  if (admission instanceof Response) {
-    // Admission's refusal (credits, verification, Free limits, rate budget)
-    // is the one the client acts on, as when it ran first.
-    await liveHold?.call.refund(requestedModel);
-    return admission;
-  }
-  const { plan, budget: requestBudget } = admission;
-  // Premium models are served only to plans that include them; everyone else
-  // gets the primary model at its price (see `modelForPlan`).
-  const planModel = modelForPlan(requestedModel, plan.planId,
-    VISION_REQUEST_TYPES.has(requestType) ? VISION_MODEL : PRIMARY_ANSWER_MODEL);
-  if (planModel !== requestedModel) {
-    console.log(`model ${requestedModel} not on plan ${plan.planId}; serving ${planModel}`);
-    requestedModel = planModel;
-    // The hold was sized for the premium model. A granted one stays (it only
-    // over-holds; settlement charges the served model's billed cost); a refused
-    // one must not read as "out of credits" when the cheaper model would fit,
-    // so the request reserves again at the served model's price.
-    if (liveHold && (await liveHold.result) instanceof Response) liveHold = null;
-  }
+  const metered = await MeteredRequest.admit({
+    model: requestedModel,
+    earlyCredits: liveAnswer && priority === "interactive"
+      ? calculateReservationCredits(requestType, requestedModel, null, liveAnswer.body) : undefined,
+    admission: () => admitAIRequest(supabase, user.id, requestType, priority,
+      STT_REQUEST_TYPES.has(requestType) ? null : profileId.toLowerCase(),
+      req.headers.get(DEVICE_ID_HEADER), requestedCapability, corsHeaders),
+    resolveModel: (model, admitted) => requestType === "openrouter_warmup" ? PRIMARY_ANSWER_MODEL
+      : modelForPlan(model, admitted.plan.planId, VISION_REQUEST_TYPES.has(requestType) ? VISION_MODEL : PRIMARY_ANSWER_MODEL),
+  }, meteredEnvironment({ db: supabase, userId: user.id,
+    requestType: requestType === "openrouter_warmup" ? "openrouter_generate" : requestType },
+    { mark, health: requestType === "openrouter_warmup" ? undefined : (status, failure) => recordHealth(status, failure) }));
+  if (metered instanceof Response) return metered;
+  requestedModel = metered.model;
+  const { plan, budget: requestBudget } = metered.admission;
   const startTime = Date.now();
-  const call = liveHold?.call ?? meteredCall(
-    requestType === "openrouter_warmup" ? "openrouter_generate" : requestType, requestedModel);
 
   // Warmups are paid provider work and use the same atomic credit boundary.
   if (requestType === "openrouter_warmup") {
@@ -800,33 +763,26 @@ Deno.serve(async (req: Request) => {
     if (openRouterApiKey && systemInstruction) {
       const options = { prompt: "Reply with OK.", systemInstruction, temperature: 0, topP: 1, topK: 1, maxOutputTokens: 1 };
       const reserved = calculateReservationCredits("openrouter_generate", PRIMARY_ANSWER_MODEL, null, options);
-      const admission = await call.hold(reserved);
-      if (admission instanceof Response) return admission;
       const modelStart = performance.now();
-      const elapsedSeconds = () => (performance.now() - modelStart) / 1000;
       try {
-        await call.dispatch();
-        const warm = await fetchWithDeadline("https://openrouter.ai/api/v1/chat/completions", {
-          method: "POST",
-          headers: { "Authorization": `Bearer ${openRouterApiKey}`, "Content-Type": "application/json" },
-          body: JSON.stringify(openRouterRequestBody(PRIMARY_ANSWER_MODEL, options, false)),
-        }, WARMUP_DEADLINE_MS);
-        if (!warm.ok) {
-          await warm.body?.cancel();
-          await call.refund(PRIMARY_ANSWER_MODEL, elapsedSeconds());
-        } else {
-          const result = await warm.json();
-          const counts = { tokensIn: result.usage?.prompt_tokens ?? 0, tokensOut: result.usage?.completion_tokens ?? 0, costUSD: reportedCostUSD(result.usage) };
-          const measured = counts.tokensIn > 0 || counts.tokensOut > 0 || counts.costUSD !== undefined;
-          modelMs = Math.round(performance.now() - modelStart);
-          await call.settle({ model: PRIMARY_ANSWER_MODEL, credits: measured ? measuredCredits(PRIMARY_ANSWER_MODEL, counts) : reserved,
-            tokensIn: counts.tokensIn, tokensOut: counts.tokensOut, durationSeconds: elapsedSeconds() });
-        }
-      } catch {
-        // Dispatch may have incurred input cost even if transport/usage failed.
-        // Keep the admitted hold; no caller-controlled retry gets a free warmup.
-        await call.abandon(PRIMARY_ANSWER_MODEL, elapsedSeconds());
-      }
+        const outcome = await metered.execute({ credits: reserved, waitForSettlement: true,
+          generate: async () => {
+            const warm = await fetchWithDeadline("https://openrouter.ai/api/v1/chat/completions", {
+              method: "POST", headers: { "Authorization": `Bearer ${openRouterApiKey}`, "Content-Type": "application/json" },
+              body: JSON.stringify(openRouterRequestBody(PRIMARY_ANSWER_MODEL, options, false)),
+            }, WARMUP_DEADLINE_MS);
+            if (!warm.ok) {
+              await warm.body?.cancel();
+              return { response: warm, usage: { tokensIn: 0, tokensOut: 0 } };
+            }
+            const result = await warm.json();
+            modelMs = Math.round(performance.now() - modelStart);
+            return { response: warm, usage: { tokensIn: result.usage?.prompt_tokens ?? 0,
+              tokensOut: result.usage?.completion_tokens ?? 0, costUSD: reportedCostUSD(result.usage) } };
+          },
+        });
+        if (outcome instanceof Response) return outcome;
+      } catch { /* The lifecycle recorded pre-dispatch refund or post-dispatch uncertainty. */ }
     }
     mark("warmup");
     const { data: pack } = await supabase.from("credit_pack_balances")
@@ -852,306 +808,155 @@ Deno.serve(async (req: Request) => {
     (globalThis as any).EdgeRuntime?.waitUntil?.(write);
   };
 
-  // Input-token estimate behind a stream's reservation, kept for settling a
-  // stream that ends before its usage chunk.
-  let streamInputTokens = 0;
-  // The model that actually produced the response. Diverges from the requested
-  // model only when the batch STT lane falls back, and the usage log must carry
-  // the served one so the cost views price the row against what was paid.
-  let servedModel = requestedModel;
+  const providerFailure = async (response: Response): Promise<Response> => {
+    // Read the body to classify the failure, then hand the client an
+    // equivalent response — `Response` bodies are single-use, so the original
+    // cannot be forwarded once it has been consumed.
+    const failureBody = await response.clone().text().catch(() => "");
+    const code = classifyProviderFailure(response.status, failureBody);
+    recordHealth("error", code);
+    if (code === "PROVIDER_OUT_OF_CREDIT" || code === "PROVIDER_AUTH_FAILED") {
+      // Loud, because this one does not resolve on its own. The provider's
+      // own words say which account or limit it means: a 402 from OpenRouter
+      // can be the balance, a key's credit limit or a per-model restriction,
+      // and answers kept working while MAI-Transcribe was refused.
+      console.error(
+        `PROVIDER INCIDENT ${code} — ${health.provider} / ${requestedModel}: ${providerFailureSummary(failureBody)}`,
+      );
+    }
+
+    // Never hand the provider's own response back to the client.
+    //
+    // Forwarding it verbatim meant an upstream 429 — the provider throttling
+    // *us* — arrived at the app indistinguishable from this function's own
+    // quota and rate-limit refusals, which are also 429. The client could
+    // only read the status, so it told the user "Monthly AI credits
+    // exhausted. Upgrade your plan" while their credits were barely touched.
+    // That is a false upsell caused by our own supplier.
+    //
+    // A provider rate limit is a transient capacity problem on our side of
+    // the contract, so it is reported as 503: the client already treats
+    // 500-503 as `modelOverloaded` ("AI model is busy"), which is both true
+    // and the state its retry logic is built for. `upgrade_required` is
+    // always false here — nothing the user buys fixes our supplier.
+    const providerStatus = code === "PROVIDER_RATE_LIMITED" ? 503 : response.status;
+    const retryAfter = response.headers.get("retry-after");
+    return new Response(
+      JSON.stringify({
+        error: providerErrorMessage(code),
+        provider_error: code,
+        upgrade_required: false,
+      }),
+      {
+        status: providerStatus,
+        headers: {
+          ...corsHeaders,
+          "Content-Type": "application/json",
+          ...(retryAfter ? { "Retry-After": retryAfter } : {}),
+        },
+      },
+    );
+  };
 
   try {
-    let response: Response;
-    let providerAccepted = false;
-    let finalTokenCounts: TokenCounts = { tokensIn: 0, tokensOut: 0 };
-    let tokenCountsPromise: Promise<TokenCounts> | null = null;
-
+    let outcome: MeteredProviderResult | Response;
     if (STT_REQUEST_TYPES.has(requestType)) {
       const audioData = new Uint8Array(await req.arrayBuffer());
-      if (audioData.byteLength > MAX_STT_AUDIO_BYTES) {
-        return jsonResponse({ error: "Audio payload too large" }, 413);
-      }
-      // An unparseable header is not a one-second clip. Bill the shortest
-      // duration the payload could possibly encode rather than the old `?? 1`
-      // fallback, which let a caller drop the `fmt ` chunk to buy minutes of
-      // transcription for the price of a second.
-      trustedAudioDurationSeconds = parseWavDurationSeconds(audioData)
-        ?? wavDurationFloorSeconds(audioData.byteLength);
-      // Reject before reserving or calling the provider: an over-long clip is a
-      // forged or non-client payload, never something the desktop produces.
-      if (trustedAudioDurationSeconds > MAX_STT_AUDIO_SECONDS) {
-        return jsonResponse({ error: "Audio clip too long" }, 413);
-      }
-      const reserveResult = await call.hold(calculateReservationCredits(requestType, requestedModel, trustedAudioDurationSeconds));
-      if (reserveResult instanceof Response) return reserveResult;
-      await call.dispatch();
-      const stt = await proxyOpenRouterSTT(audioData, requestedModel, req.headers.get("x-language"));
-      response = stt.response;
-      servedModel = stt.servedModel;
-      if (stt.maskedFailure) {
-        // Filed against the failing model, not the one that rescued the
-        // request, so the incident view attributes it correctly.
-        recordHealth("error", stt.maskedFailure.code, stt.maskedFailure.model);
-        if (
-          stt.maskedFailure.code === "PROVIDER_OUT_OF_CREDIT" ||
-          stt.maskedFailure.code === "PROVIDER_AUTH_FAILED"
-        ) {
-          console.error(
-            `PROVIDER INCIDENT ${stt.maskedFailure.code} — ${health.provider} / ${stt.maskedFailure.model} (masked by fallback)`,
-          );
-        }
-      }
-      if (servedModel !== requestedModel) {
-        // The fallback is dearer than the model the hold was sized for, so
-        // settle up. STT rows are otherwise logged at the reserved figure.
-        call.resize(calculateReservationCredits(requestType, servedModel, trustedAudioDurationSeconds));
-      }
+      if (audioData.byteLength > MAX_STT_AUDIO_BYTES) return jsonResponse({ error: "Audio payload too large" }, 413);
+      trustedAudioDurationSeconds = parseWavDurationSeconds(audioData) ?? wavDurationFloorSeconds(audioData.byteLength);
+      if (trustedAudioDurationSeconds > MAX_STT_AUDIO_SECONDS) return jsonResponse({ error: "Audio clip too long" }, 413);
+      const duration = trustedAudioDurationSeconds;
+      outcome = await metered.execute({ credits: calculateReservationCredits(requestType, requestedModel, duration),
+        fixedPrice: true, durationSeconds: Math.max(1, duration), providerFailure,
+        generate: async () => {
+          const stt = await proxyOpenRouterSTT(audioData, requestedModel, req.headers.get("x-language"));
+          if (stt.maskedFailure) {
+            recordHealth("error", stt.maskedFailure.code, stt.maskedFailure.model);
+            if (stt.maskedFailure.code === "PROVIDER_OUT_OF_CREDIT" || stt.maskedFailure.code === "PROVIDER_AUTH_FAILED") {
+              console.error(`PROVIDER INCIDENT ${stt.maskedFailure.code} — ${health.provider} / ${stt.maskedFailure.model} (masked by fallback)`);
+            }
+          }
+          return { response: stt.response, usage: { tokensIn: 0, tokensOut: 0 }, servedModel: stt.servedModel,
+            servedCredits: stt.servedModel === requestedModel ? undefined
+              : calculateReservationCredits(requestType, stt.servedModel, duration) };
+        },
+      });
     } else if (requestType === "openrouter_decision") {
       const body = await req.json();
-      const payloadError = validateLiveTurnDecisionPayload(body);
-      if (payloadError) return jsonResponse({ error: payloadError }, 400);
-      const reserveResult = await call.hold(calculateReservationCredits(requestType, requestedModel, null, body));
-      mark("reserve");
-      if (reserveResult instanceof Response) return reserveResult;
-      if (!openRouterApiKey) {
-        response = jsonResponse({ error: "OpenRouter not configured" }, 503);
-      } else {
-        await call.dispatch();
-        const upstream = await fetchWithDeadline("https://openrouter.ai/api/alpha/decisions", {
-          method: "POST",
-          headers: {
-            "Authorization": `Bearer ${openRouterApiKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(buildJevDecisionRequest(body)),
-        }, DECISION_DEADLINE_MS);
-        const rawText = await upstream.text();
-        mark("jev");
-        console.log(`timing openrouter_decision ${timingMarks.join(",")}`);
-        let raw: unknown = null;
-        try { raw = JSON.parse(rawText); } catch { /* classified below as malformed */ }
-        if (!upstream.ok) {
-          response = new Response(rawText || JSON.stringify({ error: "OpenRouter decision failed" }), {
-            status: upstream.status,
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
-          });
-        } else {
+      const problem = validateLiveTurnDecisionPayload(body);
+      if (problem) return jsonResponse({ error: problem }, 400);
+      outcome = await metered.execute({ credits: calculateReservationCredits(requestType, requestedModel, null, body), providerFailure,
+        generate: async () => {
+          if (!openRouterApiKey) return { response: jsonResponse({ error: "OpenRouter not configured" }, 503), usage: { tokensIn: 0, tokensOut: 0 } };
+          const upstream = await fetchWithDeadline("https://openrouter.ai/api/alpha/decisions", {
+            method: "POST", headers: { "Authorization": `Bearer ${openRouterApiKey}`, "Content-Type": "application/json" },
+            body: JSON.stringify(buildJevDecisionRequest(body)),
+          }, DECISION_DEADLINE_MS);
+          const rawText = await upstream.text();
+          mark("jev");
+          let raw: unknown = null;
+          try { raw = JSON.parse(rawText); } catch { /* The normalizer classifies malformed output. */ }
+          if (!upstream.ok) return { response: new Response(rawText || JSON.stringify({ error: "OpenRouter decision failed" }), {
+            status: upstream.status, headers: { ...corsHeaders, "Content-Type": "application/json" },
+          }), usage: { tokensIn: 0, tokensOut: 0 } };
           const normalized = normalizeJevDecisionResponse(raw);
-          response = jsonResponse(normalized.body, 200);
-          finalTokenCounts = { tokensIn: normalized.tokensIn, tokensOut: normalized.tokensOut };
-        }
-      }
+          return { response: jsonResponse(normalized.body, 200), usage: { tokensIn: normalized.tokensIn, tokensOut: normalized.tokensOut } };
+        },
+      });
     } else if (VISION_REQUEST_TYPES.has(requestType)) {
-      // Vision (multimodal) — screen capture analysis
       const body = await req.json();
       const vision = validateVisionPayload(body);
       if ("error" in vision) return problemResponse(vision);
-      const imageMimeType = vision.mimeType;
-      const systemInstruction = body.system_instruction || body.systemInstruction || null;
-      const safetyError = await moderateOpenRouterInput({
-        prompt: body.prompt, systemInstruction, temperature: 0, topP: 1, topK: 1, maxOutputTokens: null,
-      }).catch(() => jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503));
-      if (safetyError) return safetyError;
-      const reserveResult = await call.hold(calculateReservationCredits(requestType, requestedModel, null, body));
-      if (reserveResult instanceof Response) return reserveResult;
-      const topP = body.topP ?? 0.95;
-      const topK = body.topK ?? 40;
-      const maxOutputTokens = resolveMaxOutputTokens(body);
-      const visionOptions = {
-        prompt: body.prompt,
-        systemInstruction,
-        inlineData: { mimeType: imageMimeType, data: body.image_base64 },
-        temperature: body.temperature ?? 0.2,
-        topP,
-        topK,
-        maxOutputTokens,
-      };
-      await call.dispatch();
-      // `resolveAnswerRoute` already chose a vision-capable model.
-      const result = await proxyOpenRouterVision(requestedModel, visionOptions);
-      response = result.response;
-      finalTokenCounts = result.tokenCounts;
-      providerAccepted = result.providerAccepted === true;
+      const options = answerOptions(body, 0.2);
+      outcome = await metered.execute({ credits: calculateReservationCredits(requestType, requestedModel, null, body), providerFailure,
+        screening: { mode: "before", check: () => moderateOpenRouterInput(options)
+          .catch(() => jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503)) },
+        generate: async () => {
+          const result = await proxyOpenRouterVision(requestedModel, { ...options,
+            inlineData: { mimeType: vision.mimeType, data: body.image_base64 } });
+          return { response: result.response, usage: result.tokenCounts, providerAccepted: result.providerAccepted };
+        },
+      });
     } else if (requestType === "openrouter_generate") {
       const body = await req.json();
-      const payloadProblem = validateGenerationPayload(body);
-      if (payloadProblem) return problemResponse(payloadProblem);
-      const systemInstruction = body.system_instruction || body.systemInstruction || null;
-      const topP = body.topP ?? 0.95;
-      const topK = body.topK ?? 40;
-      const maxOutputTokens = resolveMaxOutputTokens(body);
-      const options = {
-        prompt: body.prompt,
-        systemInstruction,
-        temperature: body.temperature ?? 0.7,
-        topP,
-        topK,
-        maxOutputTokens,
-      };
-      const credits = calculateReservationCredits(requestType, requestedModel, null, body);
-      const reserveResult = await screenAndReserve(
-        () => moderateOpenRouterInput(options)
-          .catch(() => jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503)),
-        () => call.hold(credits),
-        () => call.refund(requestedModel),
-      );
-      if (reserveResult instanceof Response) return reserveResult;
-      await call.dispatch();
-      const result = await fetchOpenRouter(requestedModel, options);
-      response = result.response;
-      finalTokenCounts = result.tokenCounts;
+      const problem = validateGenerationPayload(body);
+      if (problem) return problemResponse(problem);
+      const options = answerOptions(body, 0.7);
+      outcome = await metered.execute({ credits: calculateReservationCredits(requestType, requestedModel, null, body), providerFailure,
+        screening: { mode: "parallelHold", check: () => moderateOpenRouterInput(options)
+          .catch(() => jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503)) },
+        generate: async () => {
+          const result = await fetchOpenRouter(requestedModel, options);
+          return { response: result.response, usage: result.tokenCounts };
+        },
+      });
     } else {
-      // The closed request-type validation above means this branch is
-      // openrouter_stream, parsed and already being screened before admission.
       const { body, options, screening } = liveAnswer!;
-      // Admission, profile authorization and the credit hold precede paid
-      // work; screening and the hold started beside admission. Input safety
-      // no longer delays the model: it starts once the hold is in place, and
-      // its output is released only after screening passes (see
-      // `generateWhileScreening`).
-      streamInputTokens = estimatedTextTokens(body);
-      const reserveResult = await (liveHold?.result ??
-        call.hold(calculateReservationCredits(requestType, requestedModel, null, body)).finally(() => mark("reserved")));
-      mark("reserve");
-      // A refusal already known costs no provider work. When both refuse, the
-      // safety refusal wins, as before.
-      const earlyRefusal = reserveResult instanceof Response ? await screening : await settledValue(screening);
-      if (earlyRefusal) {
-        await call.refund(requestedModel);
-        return earlyRefusal;
-      }
-      if (reserveResult instanceof Response) return reserveResult;
-      await call.dispatch();
-      mark("dispatch");
-      // The stream buffers provider text while screening runs, so text is
-      // released to the client only once it is both written and screened.
-      let textBuffered = false;
-      let screenPassed = false;
-      let releaseLogged = false;
-      const writtenAndScreened = () => textBuffered && screenPassed;
+      let textBuffered = false, screenPassed = false, releaseLogged = false;
       const logFirstRelease = () => {
-        if (releaseLogged || !writtenAndScreened()) return;
+        if (releaseLogged) return;
+        if (!textBuffered || !screenPassed) return;
         releaseLogged = true;
         mark("first_release");
         console.log(`timing ${requestType} ${requestedModel} ${timingMarks.join(",")}`);
       };
-      const screened = await generateWhileScreening(
-        screening,
-        (signal) => proxyOpenRouterStream(requestedModel, options, signal, {
-          onFirstText: () => mark("first_text"),
-          onFirstRelease: () => {
-            textBuffered = true;
-            logFirstRelease();
-          },
-        }),
-        async (generation) => {
-          const { response: discarded, tokenCounts } = await generation;
-          tokenCounts.catch(() => undefined);
-          await discarded.body?.cancel("Input refused by moderation").catch(() => undefined);
+      outcome = await metered.execute({ credits: calculateReservationCredits(requestType, requestedModel, null, body),
+        estimatedInputTokens: estimatedTextTokens(body), providerFailure,
+        screening: { mode: "overlap", check: () => screening },
+        generate: async signal => {
+          const result = await proxyOpenRouterStream(requestedModel, options, signal, {
+            onFirstText: () => mark("first_text"),
+            onFirstRelease: () => { textBuffered = true; logFirstRelease(); },
+          });
+          return { response: result.response, usage: result.tokenCounts };
         },
-      );
+      });
       mark("upstream");
-      if ("blocked" in screened) {
-        // The provider already started; that cost is ours. The user is refunded.
-        console.warn(`SCREENED_AFTER_DISPATCH ${requestedModel} status=${screened.blocked.status}`);
-        await call.refund(requestedModel);
-        return screened.blocked;
-      }
-      screenPassed = true;
+      screenPassed = !(outcome instanceof Response);
       logFirstRelease();
-      const result = screened.result;
-      response = result.response;
-      if (response.ok) response.headers.set("Server-Timing", timingMarks.join(", "));
-      tokenCountsPromise = result.tokenCounts;
+      if (!(outcome instanceof Response) && outcome.response.ok) outcome.response.headers.set("Server-Timing", timingMarks.join(", "));
     }
-
-    // Provider errors deliver no billable value to the user. Release the
-    // reservation instead of consuming monthly credits for a 4xx/5xx response.
-    if (!response.ok && call.isOpen && !providerAccepted) {
-      // Read the body to classify the failure, then hand the client an
-      // equivalent response — `Response` bodies are single-use, so the original
-      // cannot be forwarded once it has been consumed.
-      const failureBody = await response.clone().text().catch(() => "");
-      const code = classifyProviderFailure(response.status, failureBody);
-      recordHealth("error", code);
-      if (code === "PROVIDER_OUT_OF_CREDIT" || code === "PROVIDER_AUTH_FAILED") {
-        // Loud, because this one does not resolve on its own. The provider's
-        // own words say which account or limit it means: a 402 from OpenRouter
-        // can be the balance, a key's credit limit or a per-model restriction,
-        // and answers kept working while MAI-Transcribe was refused.
-        console.error(
-          `PROVIDER INCIDENT ${code} — ${health.provider} / ${requestedModel}: ${providerFailureSummary(failureBody)}`,
-        );
-      }
-      await call.refund(servedModel);
-
-      // Never hand the provider's own response back to the client.
-      //
-      // Forwarding it verbatim meant an upstream 429 — the provider throttling
-      // *us* — arrived at the app indistinguishable from this function's own
-      // quota and rate-limit refusals, which are also 429. The client could
-      // only read the status, so it told the user "Monthly AI credits
-      // exhausted. Upgrade your plan" while their credits were barely touched.
-      // That is a false upsell caused by our own supplier.
-      //
-      // A provider rate limit is a transient capacity problem on our side of
-      // the contract, so it is reported as 503: the client already treats
-      // 500-503 as `modelOverloaded` ("AI model is busy"), which is both true
-      // and the state its retry logic is built for. `upgrade_required` is
-      // always false here — nothing the user buys fixes our supplier.
-      const providerStatus = code === "PROVIDER_RATE_LIMITED" ? 503 : response.status;
-      const retryAfter = response.headers.get("retry-after");
-      return new Response(
-        JSON.stringify({
-          error: providerErrorMessage(code),
-          provider_error: code,
-          upgrade_required: false,
-        }),
-        {
-          status: providerStatus,
-          headers: {
-            ...corsHeaders,
-            "Content-Type": "application/json",
-            ...(retryAfter ? { "Retry-After": retryAfter } : {}),
-          },
-        },
-      );
-    }
-
-    // 5. LOG USAGE (fire-and-forget, don't block response)
-    const elapsedSeconds = (Date.now() - startTime) / 1000;
-    recordHealth("ok");
-    const durationSeconds = STT_REQUEST_TYPES.has(requestType)
-      ? Math.max(1, trustedAudioDurationSeconds ?? elapsedSeconds)
-      : elapsedSeconds;
-    const doLog = async () => {
-      const settlement = await settlementFor(
-        tokenCountsPromise
-          ? Promise.race([tokenCountsPromise, tokenCountsTimeout(STREAM_DEADLINE_MS + 5_000)])
-          : Promise.resolve(finalTokenCounts),
-        {
-          pricedModel: requestedModel,
-          fixedPrice: STT_REQUEST_TYPES.has(requestType),
-          heldCredits: call.heldCredits,
-          estimatedInputTokens: streamInputTokens,
-          lookupGeneration: (id) => lookupGenerationUsage(id, openRouterApiKey),
-        },
-      );
-      if (settlement.outcome === "settled") {
-        const { credits, tokensIn, tokensOut } = settlement;
-        await call.settle({ model: servedModel, credits, tokensIn, tokensOut, durationSeconds });
-      } else {
-        await call.markUnknown(servedModel, durationSeconds);
-      }
-      if (settlement.healthFailure) recordHealth("error", settlement.healthFailure);
-    };
-    const logPromise = doLog().catch((err: Error) => console.error("Usage log error:", err));
-    (globalThis as any).EdgeRuntime?.waitUntil?.(logPromise);
-
-    // Tell the desktop how much burst headroom is left so it can stand down
-    // speculation and prefetch *before* they start being rejected. A client that
-    // learns about pressure only from 429s has already spent the round trip.
-    return annotateResponseWithBudget(response, requestBudget);
+    return outcome instanceof Response ? outcome : annotateResponseWithBudget(outcome.response, requestBudget);
   } catch (err) {
     recordHealth(
       "error",
@@ -1159,7 +964,6 @@ Deno.serve(async (req: Request) => {
         ? "PROVIDER_TIMEOUT"
         : err instanceof Error ? err.name : "PROXY_ERROR",
     );
-    await call.abandon(servedModel, trustedAudioDurationSeconds ?? (Date.now() - startTime) / 1000);
     console.error("Proxy error:", err);
     return new Response(JSON.stringify({
       error: isOutboundRequestTimeout(err)

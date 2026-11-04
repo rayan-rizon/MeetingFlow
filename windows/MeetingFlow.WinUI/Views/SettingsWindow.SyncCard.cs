@@ -25,6 +25,11 @@ public sealed partial class SettingsWindow
     /// <summary>How long "Syncing…" stays up at least, so a fast sync is still seen as an answer to the click.</summary>
     private const long MinimumSyncingMilliseconds = 700;
 
+    /// <summary>The user pressed Sync now and the run has not returned yet.</summary>
+    private bool _syncByUser;
+    /// <summary>A sync has completed in this session, so later background runs stay out of sight.</summary>
+    private bool _syncConfirmed;
+
     private SyncVisual? _syncShown;
     private string? _syncShownTitle;
     private long? _syncBeganAt;
@@ -58,10 +63,15 @@ public sealed partial class SettingsWindow
     private void UpdateSyncCard(bool animate)
     {
         var paid = Sync.IsPaid;
-        var syncing = paid && Sync.IsSyncing;
         var review = Sync.HasConflicts;
         var status = Sync.Status;
         var now = Environment.TickCount64;
+
+        // Only a sync the user started shows progress. The app also syncs on its own every time it becomes
+        // active, which is every time Settings opens; playing "Syncing…" then "Synced" for that made the card
+        // flash on each visit. The first run of a session is the exception, since nothing is confirmed yet.
+        if (status.StartsWith("Synced", StringComparison.Ordinal)) _syncConfirmed = true;
+        var syncing = paid && Sync.IsSyncing && (_syncByUser || !_syncConfirmed);
 
         if (syncing) _syncBeganAt ??= now;
         if (!syncing && _syncShown == SyncVisual.Syncing && _syncBeganAt is { } began && now - began < MinimumSyncingMilliseconds)

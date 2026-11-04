@@ -30,6 +30,10 @@ pub mod dead_letter_queue;
 pub mod event_bus;
 pub mod follow_up_context;
 pub mod foundation_text;
+pub mod focused_answer;
+pub mod answer_visual;
+mod focused_answer_tasks;
+mod focused_answer_validation;
 pub mod follow_up_email;
 pub mod follow_up_predictor;
 pub mod gemini_client;
@@ -102,3 +106,6 @@ mod live_interview_guidance_tests;
 
 #[cfg(test)]
 mod conversation_evidence_tests;
+
+#[cfg(test)]
+mod answer_contract_tests;

@@ -1,0 +1,74 @@
+[
+  {
+    "name": "clean answer",
+    "text": "We shipped the migration after testing the rollback plan with every team. The release was stable and we monitored it throughout the window.",
+    "clean": true,
+    "timeout": false,
+    "degenerate": false,
+    "ordinary": null,
+    "retry": null,
+    "expected": "We shipped the migration after testing the rollback plan with every team. The release was stable and we monitored it throughout the window.",
+    "ordinaryCalls": 0,
+    "retryCalls": 0
+  },
+  {
+    "name": "timeout retains whole sentence",
+    "text": "We shipped the migration after testing the rollback plan with every team. And then we started to",
+    "clean": false,
+    "timeout": true,
+    "degenerate": false,
+    "ordinary": null,
+    "retry": null,
+    "expected": "We shipped the migration after testing the rollback plan with every team.",
+    "ordinaryCalls": 0,
+    "retryCalls": 0
+  },
+  {
+    "name": "cutoff recovers ordinarily",
+    "text": "We started to",
+    "clean": false,
+    "timeout": true,
+    "degenerate": false,
+    "ordinary": "We shipped the migration after testing the rollback plan with every team. The release was stable and we monitored it throughout the window.",
+    "retry": null,
+    "expected": "We shipped the migration after testing the rollback plan with every team. The release was stable and we monitored it throughout the window.",
+    "ordinaryCalls": 1,
+    "retryCalls": 0
+  },
+  {
+    "name": "short degenerate stream spends quality retry",
+    "text": "Well I think we.",
+    "clean": true,
+    "timeout": false,
+    "degenerate": true,
+    "ordinary": null,
+    "retry": "We shipped the migration after testing the rollback plan with every team. The release was stable and we monitored it throughout the window.",
+    "expected": "We shipped the migration after testing the rollback plan with every team. The release was stable and we monitored it throughout the window.",
+    "ordinaryCalls": 0,
+    "retryCalls": 1
+  },
+  {
+    "name": "complete unmarked stream is retained",
+    "text": "We shipped the migration after testing the rollback plan with every team. The release was stable and we monitored it throughout the window.",
+    "clean": false,
+    "timeout": false,
+    "degenerate": false,
+    "ordinary": null,
+    "retry": null,
+    "expected": "We shipped the migration after testing the rollback plan with every team. The release was stable and we monitored it throughout the window.",
+    "ordinaryCalls": 0,
+    "retryCalls": 0
+  },
+  {
+    "name": "ordinary cutoff can use the one quality retry",
+    "text": "We started to",
+    "clean": false,
+    "timeout": true,
+    "degenerate": false,
+    "ordinary": "I led the migration of our billing system last year and then we started to",
+    "retry": "We shipped the migration after testing the rollback plan with every team. The release was stable and we monitored it throughout the window.",
+    "expected": "We shipped the migration after testing the rollback plan with every team. The release was stable and we monitored it throughout the window.",
+    "ordinaryCalls": 1,
+    "retryCalls": 1
+  }
+]

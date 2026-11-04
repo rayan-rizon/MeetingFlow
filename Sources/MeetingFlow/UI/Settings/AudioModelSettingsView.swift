@@ -11,6 +11,7 @@ public struct AudioModelSettingsView: View {
     @State private var retrySpin: Double = 0
     @State private var shakeCount = 0
     @State private var retryResult: RetryResult?
+    @State private var grantTitle = SystemAudioStatus.grantButtonTitle
     private enum RetryResult { case stillBlocked }
     @ObservedObject private var sttService = STTService.shared
     @StateObject private var whisperState = WhisperState.shared
@@ -20,12 +21,14 @@ public struct AudioModelSettingsView: View {
     @StateObject private var liveSpeakerLevel = LiveLevelMeter()
     @State private var inputDevices: [MicrophoneRouting.Device] = []
     @State private var pickedMicrophone = MicrophoneRouting.pickedUID ?? ""
+    /// Bumps when a microphone or the output changes, so the labels follow a
+    /// headset connecting while Settings is open.
+    @StateObject private var routeObserver = AudioRouteObserver()
 
     // Transcription & Audio settings
     @AppStorage("transcriptionEngine")    private var transcriptionEngine = TranscriptionEngine.whisper.rawValue
     @AppStorage("transcriptionRoutingMode") private var transcriptionRoutingMode = TranscriptionRoutingMode.smartSaver.rawValue
     @AppStorage("selectedWhisper")        private var selectedWhisper = WhisperModelResolver.resolvedModel().rawValue
-    @AppStorage("enableSystemAudio")      private var enableSystemAudio: Bool = true
     @AppStorage(MicrophoneRouting.avoidBluetoothKey) private var avoidBluetoothMicrophone = true
     @AppStorage(STTService.transcribeMicrophoneKey) private var transcribeMicrophone = true
     @AppStorage(MeetingDetectionService.autoDetectKey) private var autoDetectMeetings = true
@@ -46,31 +49,6 @@ public struct AudioModelSettingsView: View {
             // --- SECTION 1: AUDIO SOURCES ---
             ModernSettingsSection("Audio Sources", icon: "waveform.badge.mic") {
                 VStack(alignment: .leading, spacing: 4) {
-                    // Laptop speakers echo the other side into the mic, and no
-                    // transcriber can fully tell that echo from the user's voice.
-                    HStack(spacing: 12) {
-                        Image(systemName: "headphones")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(Color.statusInfo)
-                            .frame(width: 28, height: 28)
-                            .background(Color.statusInfo.opacity(0.12), in: Circle())
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Use headphones")
-                                .font(.system(size: 13, weight: .semibold))
-                            Text("Speakers echo into your mic.")
-                                .font(.system(size: 11))
-                                .foregroundStyle(Color.settingsSecondary)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(10)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(Color.statusInfo.opacity(0.06))
-                    )
-                    .accessibilityElement(children: .combine)
-                    .padding(.bottom, 4)
-
                     // Microphone row
                     HStack(spacing: 12) {
                         Image(systemName: microphoneGranted ? "mic.fill" : "mic.slash.fill")
@@ -101,6 +79,8 @@ public struct AudioModelSettingsView: View {
                         )
                     }
                     .padding(10)
+
+                    headphonesHint
 
                     // Some users only want the other side of the meeting on screen.
                     HStack(spacing: 12) {
@@ -219,28 +199,19 @@ public struct AudioModelSettingsView: View {
                         }
                         Spacer()
 
-                        // The pill reports what capture is actually doing; the switch
-                        // records what the user asked for. Showing only the switch
-                        // made a failed start read as if speaker audio were live.
-                        if enableSystemAudio {
-                            speakerLevelControl
-                        }
+                        // The pill reports what capture is actually doing.
+                        speakerLevelControl
                         statusPill(
                             text: systemAudioStatus.shortLabel,
                             color: systemAudioAccent,
                             filled: systemAudioStatus.isActive
                         )
-
-                        Toggle("", isOn: $enableSystemAudio)
-                            .toggleStyle(.switch)
-                            .labelsHidden()
-                            .controlSize(.small)
-                            .accessibilityLabel("Capture system audio")
-                            .onChange(of: enableSystemAudio) { _, newValue in
-                                handleSystemAudioChange(newValue)
-                            }
                     }
                     .padding(10)
+                    .onAppear { refreshPermissionState() }
+                    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                        refreshPermissionState()
+                    }
 
                     // Inline attention banner — replaces the modal alerts that used
                     // to stack on top of the macOS permission prompt.
@@ -264,7 +235,7 @@ public struct AudioModelSettingsView: View {
                                         Button {
                                             requestScreenRecordingAccess()
                                         } label: {
-                                            Label("Grant Access", systemImage: "checkmark.shield.fill")
+                                            Label(grantTitle, systemImage: "checkmark.shield.fill")
                                         }
                                         .buttonStyle(.pillProminent)
                                     }
@@ -363,8 +334,8 @@ public struct AudioModelSettingsView: View {
                     if activeRoutingMode == .smartSaver {
                         HStack(spacing: 10) {
                             Label(
-                                transcribeMicrophone || !enableSystemAudio ? "You: transcribed on this Mac" : "You: not transcribed",
-                                systemImage: transcribeMicrophone || !enableSystemAudio ? "mic.fill" : "mic.slash.fill"
+                                transcribeMicrophone ? "You: transcribed on this Mac" : "You: not transcribed",
+                                systemImage: transcribeMicrophone ? "mic.fill" : "mic.slash.fill"
                             )
                             Spacer()
                             Label("Other side: live cloud captions", systemImage: "cloud.fill")
@@ -602,31 +573,41 @@ public struct AudioModelSettingsView: View {
         }
     }
 
+    /// Looks at speaker capture again: starts it when a meeting is running,
+    /// otherwise just settles the permission state shown in this row.
     @discardableResult
-    private func handleSystemAudioChange(_ enabled: Bool) -> Task<Void, Never> {
+    private func recheckSystemAudio() -> Task<Void, Never> {
         Task { @MainActor in
             #if canImport(AppKit)
             guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
-            guard enabled else {
-                appDelegate.meetingPipeline.stopSpeakerCapture()
-                SystemAudioStatus.shared.setDisabled()
-                return
-            }
 
             // Outside a meeting there is nothing to capture yet, so don't spin up a
-            // ScreenCaptureKit stream. Resolve permission here instead, while the
-            // user is looking at the setting rather than mid-interview.
+            // capture. Resolve permission here instead, while the user is looking
+            // at the setting rather than mid-interview.
             guard STTService.shared.isListening else {
-                if SystemAudioStatus.hasScreenRecordingPermission() {
-                    SystemAudioStatus.shared.setIdle()
-                } else {
-                    SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)
-                }
+                refreshPermissionState()
                 return
             }
 
             await appDelegate.meetingPipeline.startSpeakerCapture()
             #endif
+        }
+    }
+
+    /// With no switch to read, the row must say whether the permission is there:
+    /// "Ready" with the grant missing would be a lie. Also clears the warning the
+    /// moment the user comes back from System Settings with the switch flipped.
+    private func refreshPermissionState() {
+        grantTitle = SystemAudioStatus.grantButtonTitle
+        guard !STTService.shared.isListening else { return }
+        let granted = SystemAudioStatus.hasScreenRecordingPermission()
+        switch systemAudioStatus.state {
+        case .idle where !granted, .failed where !granted:
+            SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)
+        case .permissionRequired where granted:
+            SystemAudioStatus.shared.setIdle()
+        default:
+            break
         }
     }
 
@@ -643,7 +624,7 @@ public struct AudioModelSettingsView: View {
         retryResult = nil
         withAnimation(.easeInOut(duration: 0.8)) { retrySpin += 360 }
         Task { @MainActor in
-            let work = handleSystemAudioChange(true)
+            let work = recheckSystemAudio()
             try? await Task.sleep(nanoseconds: 800_000_000)
             await work.value
             isRetrying = false
@@ -662,6 +643,8 @@ public struct AudioModelSettingsView: View {
         } else {
             SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)
         }
+        // The system prompt is used up after the first press; the button then opens Settings.
+        grantTitle = SystemAudioStatus.grantButtonTitle
     }
 
     // MARK: - Microphone Presentation
@@ -704,8 +687,7 @@ public struct AudioModelSettingsView: View {
         case .active:                                 return .statusSuccess
         case .starting:                               return .statusInfo
         case .permissionRequired, .failed, .degraded: return .statusWarning
-        case .idle:                                   return enableSystemAudio ? .statusSuccess : .secondary
-        case .disabled:                               return .secondary
+        case .idle:                                   return .statusSuccess
         }
     }
 
@@ -761,9 +743,7 @@ public struct AudioModelSettingsView: View {
 
     private var transcribeMicrophoneDetail: String {
         if transcribeMicrophone { return "Turn off to show only the other side." }
-        return enableSystemAudio
-            ? "Only the other side is transcribed."
-            : "Needs System Audio on to take effect."
+        return "Only the other side is transcribed."
     }
 
     private var pauseMicDetail: String {
@@ -775,7 +755,6 @@ public struct AudioModelSettingsView: View {
     private var systemAudioIconName: String {
         switch systemAudioStatus.state {
         case .permissionRequired, .failed, .degraded: return "speaker.slash.fill"
-        case .disabled:                    return "speaker.fill"
         default:                           return "speaker.wave.3.fill"
         }
     }
@@ -971,6 +950,35 @@ public struct AudioModelSettingsView: View {
         }
     }
 
+    private var inputAccessibilityValue: String {
+        guard let summary = inputSummary else { return "" }
+        return summary.recordingInstead == nil ? summary.selected : "\(summary.selected), using the Mac mic"
+    }
+
+    private var inputSummary: MicrophoneRouting.InputSummary? {
+        _ = routeObserver.revision
+        return MicrophoneRouting.liveSummary()
+    }
+
+    /// One quiet line under the microphone: what the headphones are doing for
+    /// the meeting. Speakers echo the other side into the mic, and no
+    /// transcriber can fully tell that echo from the user's voice.
+    @ViewBuilder
+    private var headphonesHint: some View {
+        let connected = { _ = routeObserver.revision; return OutputRouting.defaultOutputIsHeadphones() }()
+        HStack(spacing: 6) {
+            Image(systemName: "headphones")
+                .font(.system(size: 10, weight: .semibold))
+            Text(connected ? "Headphones connected" : "Use headphones: speakers echo into your mic")
+                .font(.system(size: 11))
+        }
+        .foregroundStyle(connected ? Color.statusSuccess : Color.settingsSecondary)
+        .padding(.leading, 50)
+        .padding(.top, -6)
+        .padding(.bottom, 2)
+        .accessibilityElement(children: .combine)
+    }
+
     /// The device recording, as a compact menu in the Microphone row: the
     /// system default or a picked microphone.
     private var microphonePicker: some View {
@@ -985,8 +993,18 @@ public struct AudioModelSettingsView: View {
             }
             .pickerStyle(.inline)
         } label: {
-            MicrophoneMenuLabel(name: MicrophoneTestMeter.currentInputName ?? "Choose microphone")
-                .id(pickedMicrophone)
+            HStack(spacing: 8) {
+                MicrophoneMenuLabel(name: inputSummary?.selected ?? "Choose microphone")
+                if inputSummary?.recordingInstead != nil {
+                    // The headset is selected; the Mac mic is what is recorded
+                    // (see `MicrophoneRouting.InputSummary`).
+                    Text("using the Mac mic")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(Color.settingsSecondary)
+                        .lineLimit(1)
+                }
+            }
+            .id("\(pickedMicrophone)-\(routeObserver.revision)")
         }
         // `.button` + `.plain` draws the label exactly as written; borderless
         // menus restyle it and put the arrow first (see PillPicker).
@@ -996,8 +1014,9 @@ public struct AudioModelSettingsView: View {
         .fixedSize()
         .help("Choose which microphone Meeting Flow records")
         .accessibilityLabel("Microphone")
-        .accessibilityValue(MicrophoneTestMeter.currentInputName ?? "")
+        .accessibilityValue(inputAccessibilityValue)
         .onAppear { inputDevices = MicrophoneRouting.inputDevices() }
+        .onChange(of: routeObserver.revision) { _, _ in inputDevices = MicrophoneRouting.inputDevices() }
         .onChange(of: pickedMicrophone) { _, uid in
             MicrophoneRouting.pickedUID = uid.isEmpty ? nil : uid
             if micTest.isRunning {
@@ -1262,4 +1281,31 @@ private struct MicrophoneMenuLabel: View {
         .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.12), value: isHovered)
     }
+}
+
+
+/// Tells the audio settings that a microphone or the output device changed.
+@MainActor
+private final class AudioRouteObserver: ObservableObject {
+    @Published private(set) var revision = 0
+    private let watcher = InputRouteWatcher(includesOutput: true)
+    private var pending: Task<Void, Never>?
+
+    init() {
+        watcher.start { [weak self] in
+            Task { @MainActor in self?.changed() }
+        }
+    }
+
+    private func changed() {
+        // A connecting headset reports several changes in a row.
+        pending?.cancel()
+        pending = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard !Task.isCancelled else { return }
+            self?.revision += 1
+        }
+    }
+
+    deinit { watcher.stop() }
 }

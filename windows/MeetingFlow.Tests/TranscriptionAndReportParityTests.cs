@@ -53,12 +53,12 @@ public sealed class VadReliabilityTests
     }
 }
 
-public sealed class TranscriptTurnCoordinatorTests
+public sealed class TurnFinalizationTests
 {
     [Fact]
     public void OverlappingFinals_AreAppliedAndCommittedInCaptureOrder()
     {
-        var coordinator = new TranscriptTurnCoordinator();
+        var coordinator = new TurnFinalization();
         long first = coordinator.BeginFinal();
         long second = coordinator.BeginFinal();
 
@@ -79,7 +79,7 @@ public sealed class TranscriptTurnCoordinatorTests
     [Fact]
     public void DeferredPriorSentence_IsNotDiscardedWhenNewSpeechBegins()
     {
-        var coordinator = new TranscriptTurnCoordinator();
+        var coordinator = new TurnFinalization();
         long first = coordinator.BeginFinal();
         coordinator.SetSpeechActive(true);
         coordinator.CompleteFinal(first, new FinalTranscriptResult("prior sentence", 0.9f, "en"));
@@ -97,7 +97,7 @@ public sealed class TranscriptTurnCoordinatorTests
     [Fact]
     public void DeferredPriorSentence_CommitsWhenNewSpeechEndsWithoutAUsableFinal()
     {
-        var coordinator = new TranscriptTurnCoordinator();
+        var coordinator = new TurnFinalization();
         long sequence = coordinator.BeginFinal();
         coordinator.CompleteFinal(sequence, new FinalTranscriptResult("prior sentence", 0.9f, "en"));
 

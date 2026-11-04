@@ -286,58 +286,14 @@ public sealed class WindowsSpeechPipelineRescueTests
 
 public sealed class WindowsSilenceSuggestionTests
 {
-    [Fact]
-    public void PredictSilence_ReturnsEmptyUntilCandidateHasSpoken()
+    [Theory]
+    [InlineData("Interview", "interviewer", "We'll practice some sentences together.")]
+    [InlineData("Interview", "candidate", "I usually start by mapping the workflow.")]
+    [InlineData("Training / Workshop", "candidate", "Practicing aloud helps with confidence and recall.")]
+    public void LocalPredictionNeverSuppliesCannedSuggestions(string meetingType, string speaker, string text)
     {
-        var history = new List<ConversationTurn>
-        {
-            new() { Speaker = "interviewer", Text = "We'll practice 10 sentences together." },
-            new() { Speaker = "interviewer", Text = "That is also a wonderful way to practice." }
-        };
-
-        var suggestions = FollowUpPredictor.Shared.PredictSilence(
-            history,
-            role: "Software Engineer",
-            meetingType: "Interview");
-
+        var history = new List<ConversationTurn> { new() { Speaker = speaker, Text = text } };
+        var suggestions = FollowUpPredictor.Shared.PredictSilence(history, "Software Engineer", meetingType);
         Assert.Empty(suggestions);
-    }
-
-    [Fact]
-    public void PredictSilence_ForInterviewReturnsQuestionsOnly()
-    {
-        var history = new List<ConversationTurn>
-        {
-            new() { Speaker = "interviewer", Text = "Tell me about a time you improved a process." },
-            new() { Speaker = "candidate", Text = "I usually start by mapping the workflow and the main friction points first." }
-        };
-
-        var suggestions = FollowUpPredictor.Shared.PredictSilence(
-            history,
-            role: "Software Engineer",
-            meetingType: "Interview");
-
-        Assert.NotEmpty(suggestions);
-        Assert.All(suggestions, item => Assert.Equal(FollowUpPredictor.SilenceSuggestionKind.Question, item.Kind));
-    }
-
-    [Fact]
-    public void PredictSilence_ForTrainingCanReturnReplyOrClarification()
-    {
-        var history = new List<ConversationTurn>
-        {
-            new() { Speaker = "candidate", Text = "I think practicing aloud helps with confidence and recall." },
-            new() { Speaker = "interviewer", Text = "That makes sense. Which part of the exercise feels most useful right now?" }
-        };
-
-        var suggestions = FollowUpPredictor.Shared.PredictSilence(
-            history,
-            role: "Language Learner",
-            meetingType: "Training / Workshop");
-
-        Assert.NotEmpty(suggestions);
-        Assert.Contains(suggestions, item =>
-            item.Kind == FollowUpPredictor.SilenceSuggestionKind.Reply ||
-            item.Kind == FollowUpPredictor.SilenceSuggestionKind.Clarification);
     }
 }

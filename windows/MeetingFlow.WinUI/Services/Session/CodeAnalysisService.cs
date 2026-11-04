@@ -350,16 +350,19 @@ public sealed class CodeAnalysisService
     /// A question about an area of the screen the user selected (macOS ResponseManager.askAboutImage):
     /// the same vision route as screen reading, with the meeting's system instruction.
     /// </summary>
-    internal static Task<string> AskAboutImageAsync(string prompt, string systemInstruction, string imageBase64, CancellationToken ct)
+    internal sealed record ImageQuestionRequest(string Prompt, string SystemInstruction, string ImageBase64,
+        double Temperature = 0.3, int MaxOutputTokens = 900);
+
+    internal static Task<string> AskAboutImageAsync(ImageQuestionRequest request, CancellationToken ct)
     {
         var body = new
         {
-            prompt,
-            system_instruction = systemInstruction,
-            image_base64 = imageBase64,
+            prompt = request.Prompt,
+            system_instruction = request.SystemInstruction,
+            image_base64 = request.ImageBase64,
             image_mime_type = "image/jpeg",
-            temperature = 0.3,
-            max_output_tokens = 900
+            temperature = request.Temperature,
+            max_output_tokens = request.MaxOutputTokens
         };
         return SendProxyRequestAsync("openrouter_vision", VisionModel, JsonSerializer.Serialize(body), ct, requestedModel: false);
     }

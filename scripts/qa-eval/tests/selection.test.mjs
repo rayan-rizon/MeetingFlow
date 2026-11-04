@@ -28,3 +28,9 @@ test("reject silently misspelled IDs, unsafe counts and unjudged/partial release
   for (const argv of [["--repeat", "0"], ["--concurrency", "-1"], ["--max-tokens", "NaN"], ["--unknown"], [], ["--tier", "release", "--mechanical-only"], ["--tier", "release", "--judge", "other", "--only", "dr-01"], ["--replay", "x", "--judge", "other"]]) assert.throws(() => parseArgs(argv));
   assert.throws(() => loadScenarios(parseArgs(["--dry", "--only", "dr-01,typo"])));
 });
+
+test("settings comparisons place shared facts in an active field in every meeting mode", () => {
+  for (const scenario of englishSettingsScenarios()) {
+    assert.match(scenario.profile.extra_context, /900 milliseconds to 120 milliseconds/);
+  }
+});

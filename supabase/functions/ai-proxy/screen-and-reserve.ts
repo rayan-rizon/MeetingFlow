@@ -47,7 +47,13 @@ export async function generateWhileScreening<T>(
   const generation = generate(controller.signal);
   // A refusal may arrive first; the generation's failure is then nobody's.
   generation.catch(() => undefined);
-  const refusal = await screening;
+  let refusal: Response | null;
+  try { refusal = await screening; }
+  catch (error) {
+    controller.abort();
+    await discard(generation).catch(() => undefined);
+    throw error;
+  }
   if (refusal) {
     controller.abort();
     await discard(generation).catch(() => undefined);

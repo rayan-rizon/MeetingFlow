@@ -18,7 +18,7 @@ public actor StreamingLaneEngine {
     public enum StreamKind: Sendable, Equatable {
         case flux
         case nova3
-        /// Soniox stt-rt-v5. The relay translates its tokens into Flux
+        /// Soniox stt-rt-v6. The relay translates its tokens into Flux
         /// `TurnInfo` frames, so the lane is parsed exactly like Flux.
         case soniox
         /// AssemblyAI Universal-3.6 Pro Realtime, translated by the relay into
@@ -953,33 +953,6 @@ public actor StreamingLaneEngine {
               let end = (words.last?["end"] as? NSNumber)?.doubleValue,
               start <= end else { return nil }
         return start...end
-    }
-
-    /// Stateless Nova parser used as the protocol seam in tests. The actor's
-    /// live handler additionally assembles multiple stable result segments.
-    nonisolated static func parseNova(_ data: Data) -> Event? {
-        guard
-            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-            let type = json["type"] as? String
-        else { return nil }
-
-        switch type {
-        case "Connected":
-            return .connected(json["source"] as? String == "relay" ? .relay : .provider)
-        case "Metadata":
-            return .connected(.provider)
-        case "SpeechStarted":
-            return .turnStarted
-        case "Results":
-            let text = novaTranscript(from: json)
-            guard !text.isEmpty else { return nil }
-            if json["speech_final"] as? Bool == true {
-                return .turnEnded(text: text, confidence: novaConfidence(from: json))
-            }
-            return .draft(text)
-        default:
-            return nil
-        }
     }
 
     nonisolated private static func novaTranscript(from json: [String: Any]) -> String {

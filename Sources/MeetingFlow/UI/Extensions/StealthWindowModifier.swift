@@ -51,6 +51,24 @@ public extension View {
     func followsStealthMode() -> some View {
         modifier(FollowsStealthMode())
     }
+
+    /// For a `.sheet`: hidden from capture like everything else, but its window
+    /// is left alone. A sheet hangs off its parent window; `followsStealthMode`
+    /// also raises the window to pop-up level, lets it join every Space and
+    /// orders it front on every update, which is meant for the overlay's
+    /// free-floating popovers. On a sheet that made the window jump (a flash at
+    /// the screen's bottom-left) as it opened.
+    func followsStealthModeAsSheet() -> some View {
+        modifier(FollowsStealthModeAsSheet())
+    }
+}
+
+private struct FollowsStealthModeAsSheet: ViewModifier {
+    @AppStorage("isStealthMode") private var isStealthMode = true
+
+    func body(content: Content) -> some View {
+        content.stealthModeWindow(isStealthMode: isStealthMode)
+    }
 }
 
 private struct FollowsStealthMode: ViewModifier {

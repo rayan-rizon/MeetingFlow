@@ -81,65 +81,9 @@ export default async function HelpFixPage({ params }: { params: Promise<Params> 
             <p className="mt-1.5 text-[15.5px] leading-[1.65] text-pretty text-ink-secondary">{entry.cause}</p>
           </section>
 
-          <section aria-labelledby="fix" className="mt-10">
-            <h2 id="fix" className="font-display text-[clamp(1.35rem,3vw,1.7rem)] font-extrabold tracking-[-0.03em] text-white">
-              How to fix it
-            </h2>
-            <ol className="mt-5 space-y-3">
-              {entry.steps.map((step, index) => (
-                <li
-                  key={step}
-                  className="flex gap-4 rounded-2xl border border-white/[0.08] bg-gradient-to-b from-[#0b0b0f] to-[#060608] px-5 py-4"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full border border-brand-400/30 bg-brand-400/10 font-display text-[13px] font-bold text-brand-300 tabular-nums"
-                  >
-                    {index + 1}
-                  </span>
-                  <p className="text-[15.5px] leading-[1.6] text-pretty text-white/90">{step}</p>
-                </li>
-              ))}
-            </ol>
-            {entry.link ? (
-              <Link
-                href={entry.link.href}
-                className="mt-5 inline-flex min-h-11 items-center gap-1.5 rounded-full border border-white/10 bg-gradient-to-b from-white/[0.1] to-white/[0.03] px-5 text-[14px] font-semibold text-white shadow-btn-3d-dark transition-[transform,border-color] duration-150 ease-out active:scale-[0.97] [@media(hover:hover)]:hover:-translate-y-0.5 [@media(hover:hover)]:hover:border-white/20"
-              >
-                {entry.link.label}
-                <ArrowUpRight className="size-4 text-brand-300" aria-hidden="true" />
-              </Link>
-            ) : null}
-          </section>
+          <FixSteps entry={entry} />
 
-          <section aria-labelledby="related" className="mt-14">
-            <h2 id="related" className="font-display text-[1.15rem] font-bold tracking-[-0.02em] text-white">
-              Related fixes
-            </h2>
-            <ul className="mt-4 divide-y divide-white/[0.06] overflow-hidden rounded-[20px] border border-white/[0.08] bg-[#07070a]">
-              {related.map((other) => (
-                <li key={other.slug}>
-                  <Link
-                    href={`/help/${other.slug}`}
-                    className="group flex min-h-14 items-center justify-between gap-4 px-5 py-3.5 transition-colors duration-150 ease-out [@media(hover:hover)]:hover:bg-white/[0.03]"
-                  >
-                    <span className="text-[14.5px] font-semibold text-white">{other.symptom}</span>
-                    <ArrowUpRight
-                      className="size-4 shrink-0 text-ink-tertiary transition-[color,transform] duration-150 ease-out group-hover:-translate-y-px group-hover:translate-x-px group-hover:text-brand-300"
-                      aria-hidden="true"
-                    />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-            <Link
-              href="/help"
-              className="mt-5 inline-flex min-h-11 items-center gap-2 text-[14px] font-semibold text-brand-300 transition-colors duration-150 hover:text-brand-200"
-            >
-              <ArrowLeft className="size-4" aria-hidden="true" />
-              Search the help center
-            </Link>
-          </section>
+          <RelatedFixes related={related} />
 
           <aside className="mt-12 flex flex-col items-start gap-3 rounded-[22px] border border-brand-400/25 bg-gradient-to-b from-brand-500/[0.08] to-[#060608] p-6 sm:p-7">
             <h2 className="font-display text-[18px] font-bold tracking-[-0.015em] text-white">Still stuck?</h2>
@@ -158,5 +102,73 @@ export default async function HelpFixPage({ params }: { params: Promise<Params> 
         </div>
       </article>
     </>
+  );
+}
+
+function FixSteps({ entry }: { entry: NonNullable<ReturnType<typeof findHelpEntry>> }) {
+  return (
+    <section aria-labelledby="fix" className="mt-10">
+      <h2 id="fix" className="font-display text-[clamp(1.35rem,3vw,1.7rem)] font-extrabold tracking-[-0.03em] text-white">
+        How to fix it
+      </h2>
+      <ol className="mt-5 space-y-3">
+        {entry.steps.map((step, index) => (
+          <li
+            key={step}
+            className="flex gap-4 rounded-2xl border border-white/[0.08] bg-gradient-to-b from-[#0b0b0f] to-[#060608] px-5 py-4"
+          >
+            <span
+              aria-hidden="true"
+              className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full border border-brand-400/30 bg-brand-400/10 font-display text-[13px] font-bold text-brand-300 tabular-nums"
+            >
+              {index + 1}
+            </span>
+            <p className="text-[15.5px] leading-[1.6] text-pretty text-white/90">{step}</p>
+          </li>
+        ))}
+      </ol>
+      {entry.link ? (
+        <Link
+          href={entry.link.href}
+          className="mt-5 inline-flex min-h-11 items-center gap-1.5 rounded-full border border-white/10 bg-gradient-to-b from-white/[0.1] to-white/[0.03] px-5 text-[14px] font-semibold text-white shadow-btn-3d-dark transition-[transform,border-color] duration-150 ease-out active:scale-[0.97] [@media(hover:hover)]:hover:-translate-y-0.5 [@media(hover:hover)]:hover:border-white/20"
+        >
+          {entry.link.label}
+          <ArrowUpRight className="size-4 text-brand-300" aria-hidden="true" />
+        </Link>
+      ) : null}
+    </section>
+  );
+}
+
+function RelatedFixes({ related }: { related: ReturnType<typeof allHelpEntries> }) {
+  return (
+    <section aria-labelledby="related" className="mt-14">
+      <h2 id="related" className="font-display text-[1.15rem] font-bold tracking-[-0.02em] text-white">
+        Related fixes
+      </h2>
+      <ul className="mt-4 divide-y divide-white/[0.06] overflow-hidden rounded-[20px] border border-white/[0.08] bg-[#07070a]">
+        {related.map((other) => (
+          <li key={other.slug}>
+            <Link
+              href={`/help/${other.slug}`}
+              className="group flex min-h-14 items-center justify-between gap-4 px-5 py-3.5 transition-colors duration-150 ease-out [@media(hover:hover)]:hover:bg-white/[0.03]"
+            >
+              <span className="text-[14.5px] font-semibold text-white">{other.symptom}</span>
+              <ArrowUpRight
+                className="size-4 shrink-0 text-ink-tertiary transition-[color,transform] duration-150 ease-out group-hover:-translate-y-px group-hover:translate-x-px group-hover:text-brand-300"
+                aria-hidden="true"
+              />
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <Link
+        href="/help"
+        className="mt-5 inline-flex min-h-11 items-center gap-2 text-[14px] font-semibold text-brand-300 transition-colors duration-150 hover:text-brand-200"
+      >
+        <ArrowLeft className="size-4" aria-hidden="true" />
+        Search the help center
+      </Link>
+    </section>
   );
 }

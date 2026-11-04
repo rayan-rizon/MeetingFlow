@@ -5,7 +5,6 @@ final class InterviewPreflightTests: XCTestCase {
     func testReadySnapshotShowsAllCriticalChecksReady() {
         let snapshot = InterviewPreflightEngine.snapshot(for: InterviewPreflightInputs(
             microphone: .authorized,
-            systemAudioEnabled: true,
             screenRecordingGranted: true,
             transcriptionEngine: .whisper,
             transcriptionReady: true,
@@ -26,7 +25,6 @@ final class InterviewPreflightTests: XCTestCase {
     func testMissingScreenPermissionIsActionableButDoesNotHideOtherChecks() {
         let snapshot = InterviewPreflightEngine.snapshot(for: InterviewPreflightInputs(
             microphone: .authorized,
-            systemAudioEnabled: true,
             screenRecordingGranted: false,
             transcriptionEngine: .whisper,
             transcriptionReady: true,
@@ -45,7 +43,6 @@ final class InterviewPreflightTests: XCTestCase {
     func testCloudTranscriptionDisclosesCreditsWithoutMakingAHealthRequest() {
         let snapshot = InterviewPreflightEngine.snapshot(for: InterviewPreflightInputs(
             microphone: .authorized,
-            systemAudioEnabled: false,
             screenRecordingGranted: false,
             transcriptionEngine: .deepgramFlux,
             transcriptionReady: false,
@@ -71,7 +68,6 @@ final class InterviewPreflightTests: XCTestCase {
     func testUnmeasuredLatencyDoesNotRaiseAFalseWarningBeforeAnInterview() {
         let snapshot = InterviewPreflightEngine.snapshot(for: InterviewPreflightInputs(
             microphone: .authorized,
-            systemAudioEnabled: true,
             screenRecordingGranted: true,
             transcriptionEngine: .whisper,
             transcriptionReady: true,
@@ -96,7 +92,6 @@ final class InterviewPreflightTests: XCTestCase {
     func testAMeasuredSlowConnectionStillWarns() {
         let snapshot = InterviewPreflightEngine.snapshot(for: InterviewPreflightInputs(
             microphone: .authorized,
-            systemAudioEnabled: true,
             screenRecordingGranted: true,
             transcriptionEngine: .whisper,
             transcriptionReady: true,
@@ -115,7 +110,6 @@ final class InterviewPreflightTests: XCTestCase {
     func testFreeTranscriptionSaysItCostsNothingRatherThanThatYouHaveNothing() {
         let snapshot = InterviewPreflightEngine.snapshot(for: InterviewPreflightInputs(
             microphone: .authorized,
-            systemAudioEnabled: true,
             screenRecordingGranted: true,
             transcriptionEngine: .whisper,
             transcriptionReady: true,
@@ -132,7 +126,6 @@ final class InterviewPreflightTests: XCTestCase {
     func testDeniedMicrophoneIsTheOnlyBlockingPermissionSignal() {
         let snapshot = InterviewPreflightEngine.snapshot(for: InterviewPreflightInputs(
             microphone: .denied,
-            systemAudioEnabled: false,
             screenRecordingGranted: false,
             transcriptionEngine: .whisper,
             transcriptionReady: true,
@@ -151,7 +144,6 @@ final class InterviewPreflightTests: XCTestCase {
     func testAppleDictationIsExplicitlyFreeAndHonorsSpeechPermission() {
         let snapshot = InterviewPreflightEngine.snapshot(for: InterviewPreflightInputs(
             microphone: .authorized,
-            systemAudioEnabled: false,
             screenRecordingGranted: false,
             transcriptionEngine: .appleDictation,
             transcriptionReady: true,
@@ -165,5 +157,25 @@ final class InterviewPreflightTests: XCTestCase {
         XCTAssertEqual(transcription?.state, .needsAttention)
         XCTAssertEqual(transcription?.detail, "Allow Speech Recognition in System Settings")
         XCTAssertEqual(snapshot.checks.first(where: { $0.id == "network" })?.state, .needsAttention)
+    }
+
+    // MARK: Granting speaker access
+
+    func testGrantUsesTheSystemPromptOnceThenSendsTheUserToSettings() {
+        typealias Action = SystemAudioStatus.AccessAction
+        XCTAssertEqual(Action.choose(granted: true, promptShown: false), .alreadyGranted)
+        XCTAssertEqual(Action.choose(granted: true, promptShown: true), .alreadyGranted)
+        XCTAssertEqual(Action.choose(granted: false, promptShown: false), .showSystemPrompt)
+        // macOS never shows its prompt twice: a second press must open System Settings,
+        // or someone who dismissed the prompt could never grant the access.
+        XCTAssertEqual(Action.choose(granted: false, promptShown: true), .openSystemSettings)
+    }
+
+    func testMissingSpeakerPermissionNeedsAttentionAndHasNoOffState() {
+        let snapshot = InterviewPreflightEngine.snapshot(for: InterviewPreflightInputs(
+            microphone: .authorized, screenRecordingGranted: false, transcriptionEngine: .whisper,
+            transcriptionReady: true, networkOnline: true, aiReady: true, screenContextAvailable: false))
+        let speaker = snapshot.checks.first { $0.id == "interview-audio" }
+        XCTAssertEqual(speaker?.state, .needsAttention)
     }
 }

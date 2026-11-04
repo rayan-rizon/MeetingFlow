@@ -284,15 +284,7 @@ extension UserProfile {
 
 extension MeetingType {
     func toRust() -> MeetingFlowCore.MeetingType {
-        switch self {
-        case .interview:     return .interview
-        case .meeting:       return .businessMeeting
-        case .clientCall:    return .salesCall
-        case .presentation:  return .presentation
-        case .casual:        return .casual
-        case .brainstorming: return .brainstorming
-        case .unknown:       return .unknown
-        }
+        MeetingFlowCore.parseMeetingTypeLabel(label: displayName)
     }
 }
 

@@ -3,7 +3,7 @@ using Xunit;
 
 namespace MeetingFlow.Tests;
 
-public sealed class PlanBillingTransitionTests
+public sealed class PlanBillingTransitionTests : IClassFixture<WindowsAppRuntimeFixture>
 {
     [Fact]
     public void BillingSwitchPreservesCardsAndRestoresMonthlyPrice()

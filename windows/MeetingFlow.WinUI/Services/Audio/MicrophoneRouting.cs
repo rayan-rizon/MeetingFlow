@@ -43,6 +43,90 @@ public static class MicrophoneRouting
         }
     }
 
+    /// <summary>
+    /// The endpoint an unpinned WASAPI capture opens (the Console default), or null
+    /// when Windows has no capture device at the moment, as mid-switch.
+    /// </summary>
+    public static string? DefaultCaptureId(MMDeviceEnumerator enumerator)
+    {
+        try
+        {
+            using var current = enumerator.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Console);
+            return current.ID;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Whether a running capture should be reopened given what the system would
+    /// choose now (macOS <c>MicrophoneRouting.isStale</c>). Blocking; call it off the UI thread.
+    /// </summary>
+    public static bool IsStale(ActiveMicrophone active)
+    {
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            var defaultId = DefaultCaptureId(enumerator);
+            using var preferred = PreferredCaptureDevice(enumerator);
+            return MicrophoneRecoveryPolicy.ShouldReopen(active, defaultId, preferred?.ID);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Audio.Warning($"Microphone route check skipped: {ex.Message}");
+            return false;
+        }
+    }
+
+    // PKEY_AudioEndpoint_FormFactor: how Windows classifies the endpoint (headphones, speakers, ...).
+    private static readonly PropertyKey FormFactorKey =
+        new(new Guid("1da5d803-d492-4edd-8c23-e0c0ffee7f0e"), 0);
+
+    /// <summary>Whether sound is going to headphones, which decides if speakers can echo into the mic.</summary>
+    public static bool DefaultOutputIsHeadphones()
+    {
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            using var output = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+            uint? formFactor = null;
+            string? bus = null;
+            try
+            {
+                if (output.Properties.Contains(FormFactorKey) && output.Properties[FormFactorKey].Value is uint value)
+                    formFactor = value;
+                if (output.Properties.Contains(EnumeratorNameKey))
+                    bus = output.Properties[EnumeratorNameKey].Value as string;
+            }
+            catch
+            {
+                // Some drivers refuse property reads; treat the output as speakers.
+            }
+            return AudioRouteSummaryPolicy.IsHeadphones(formFactor, MicrophoneRoutingPolicy.IsBluetoothEnumerator(bus));
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The id of the microphone the meeting records instead of the selection, or null.</summary>
+    public static string? RecordingInsteadId()
+    {
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            using var preferred = PreferredCaptureDevice(enumerator);
+            return preferred?.ID;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     /// <summary>The microphone name Settings shows.</summary>
     public static string? EffectiveInputName()
     {

@@ -188,15 +188,9 @@ pub fn build_follow_up_snapshot(
 }
 
 fn is_useful_turn(turn: &ConversationTurn) -> bool {
-    let trimmed = turn.text.trim();
-    if trimmed.chars().count() < 8 {
-        return false;
-    }
-    let words = trimmed
-        .split(|c: char| c.is_whitespace() || c.is_ascii_punctuation())
-        .filter(|w| !w.is_empty())
-        .count();
-    words >= 3 || trimmed.contains('?')
+    // A short refusal, correction, or acknowledgement can change the next move.
+    // Length is not evidence of conversational relevance.
+    turn.text.chars().any(char::is_alphanumeric)
 }
 
 fn infer_direction(turns: &[ConversationTurn]) -> ConversationDirection {
@@ -315,13 +309,11 @@ fn detect_intents(
     intents
 }
 
-static NON_ALNUM_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"[^a-z0-9\s]").expect("static regex"));
 static MULTI_SPACE_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s+").expect("static regex"));
 
 fn normalized_fingerprint_text(text: &str) -> String {
     let lowered = text.to_lowercase();
-    let stripped = NON_ALNUM_RE.replace_all(&lowered, "");
-    MULTI_SPACE_RE.replace_all(&stripped, " ").trim().to_string()
+    MULTI_SPACE_RE.replace_all(&lowered, " ").trim().to_string()
 }
 
 // ─────────────────────────────────────────────
@@ -343,7 +335,7 @@ mod tests {
     fn snapshot_windows_and_filters_history() {
         let history = vec![
             turn(SpeakerLabel::Ai, "AI response that should be excluded from context"),
-            turn(SpeakerLabel::Interviewer, "hi"), // too short → filtered
+            turn(SpeakerLabel::Interviewer, "  "), // empty → filtered
             turn(SpeakerLabel::Interviewer, "What is your plan for the migration project timeline?"),
             turn(SpeakerLabel::Candidate, "I would start with the database schema and then move the API layer."),
         ];
@@ -390,7 +382,35 @@ mod tests {
         let snapshot = build_follow_up_snapshot(history.clone(), 0);
         let again = build_follow_up_snapshot(history, 0);
         assert_eq!(snapshot.fingerprint, again.fingerprint);
-        assert!(snapshot.fingerprint.contains("whats the plan exactly"));
+        assert!(snapshot.fingerprint.contains("what's the plan, exactly?!"));
+    }
+
+    #[test]
+    fn brief_replies_remain_the_focus_across_conversation_types() {
+        for text in ["No.", "Why?", "At six.", "হ্যাঁ", "可以"] {
+            let snapshot = build_follow_up_snapshot(vec![
+                turn(SpeakerLabel::Interviewer, "Can we agree on this proposal for the next meeting?"),
+                turn(SpeakerLabel::Candidate, text),
+            ], 0);
+            assert_eq!(snapshot.focus_turn.unwrap().text, text);
+            assert!(snapshot.recent_turns.iter().any(|t| t.speaker == SpeakerLabel::Candidate));
+        }
+    }
+
+    #[test]
+    fn different_non_english_conversations_have_different_cache_keys() {
+        let first = build_follow_up_snapshot(vec![turn(SpeakerLabel::Candidate, "আগামীকাল দেখা হবে")], 0);
+        let second = build_follow_up_snapshot(vec![turn(SpeakerLabel::Candidate, "আজ দেখা হবে না")], 0);
+        assert_ne!(first.fingerprint, second.fingerprint);
+    }
+
+    #[test]
+    fn punctuation_and_unicode_marks_are_part_of_the_conversation_identity() {
+        for (a, b) in [("We can go.", "We can go?"), ("দিন", "দেন")] {
+            let first = build_follow_up_snapshot(vec![turn(SpeakerLabel::Candidate, a)], 0);
+            let second = build_follow_up_snapshot(vec![turn(SpeakerLabel::Candidate, b)], 0);
+            assert_ne!(first.fingerprint, second.fingerprint);
+        }
     }
 
     #[test]

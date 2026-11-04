@@ -4,6 +4,16 @@ on:
   # Keep CI available for release/manual validation without spending minutes
   # on every pull request or push while the project is pre-release.
   workflow_dispatch:
+    inputs:
+      validation_scope:
+        description: 'Platforms to validate'
+        type: choice
+        options: [all, windows]
+        default: all
+      include_arm64:
+        description: 'Also cross-build Windows arm64 on this branch'
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -45,6 +55,8 @@ jobs:
               - '.github/workflows/ci.yml'
             edge:
               - 'supabase/**'
+              - 'Tests/database/**'
+              - 'deno.lock'
               - '.github/workflows/ci.yml'
             windows:
               - 'windows/**'
@@ -54,7 +66,7 @@ jobs:
   rust:
     name: Rust Core Tests (Linux)
     needs: changes
-    if: github.ref == 'refs/heads/main' || needs.changes.outputs.rust == 'true'
+    if: inputs.validation_scope != 'windows' && (github.ref == 'refs/heads/main' || needs.changes.outputs.rust == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -73,7 +85,7 @@ jobs:
   macos:
     name: macOS & Swift Tests
     needs: changes
-    if: github.ref == 'refs/heads/main' || needs.changes.outputs.macos == 'true'
+    if: inputs.validation_scope != 'windows' && (github.ref == 'refs/heads/main' || needs.changes.outputs.macos == 'true')
     # Package.swift declares swift-tools-version 6.4, which ships with Xcode 27.
     # macos-15/macos-26 top out at Xcode 26 (Swift 6.2); `xcode-27` is the
     # runner image that carries it.
@@ -138,7 +150,7 @@ jobs:
   web:
     name: Web App CI
     needs: changes
-    if: github.ref == 'refs/heads/main' || needs.changes.outputs.web == 'true'
+    if: inputs.validation_scope != 'windows' && (github.ref == 'refs/heads/main' || needs.changes.outputs.web == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # lib/config.ts refuses to build without these. Both are the public
@@ -157,7 +169,9 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - run: npm ci
+      - run: npm ci --ignore-scripts
+      - name: Reject high and critical npm advisories
+        run: npm audit --audit-level=high
       - run: npm run lint
       - name: Usage dashboard render regressions
         run: node --test ../Tests/security/usage-dashboard-render.test.mjs
@@ -171,7 +185,7 @@ jobs:
   edge-functions:
     name: Supabase Edge Functions
     needs: changes
-    if: github.ref == 'refs/heads/main' || needs.changes.outputs.edge == 'true'
+    if: inputs.validation_scope != 'windows' && (github.ref == 'refs/heads/main' || needs.changes.outputs.edge == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
@@ -197,6 +211,10 @@ jobs:
         # Read: the relay source and the shared billing catalogue, plus the temp dir
         # the relay lifecycle tests write their rewritten copy to and import back.
         run: deno test --node-modules-dir=none --allow-env --allow-read=supabase/functions/flux-relay,shared/crates/core/src/billing_catalogue.json,${TMPDIR:-/tmp} --allow-write=${TMPDIR:-/tmp} --import-map=Tests/security/deno.import-map.json Tests/security/edge-boundaries.test.ts Tests/security/lifecycle-email-edge.test.ts supabase/functions/ai-proxy supabase/functions/flux-relay supabase/functions/_shared
+      - name: Native relay WebSocket lifecycle
+        run: deno test --node-modules-dir=none --allow-net=127.0.0.1 Tests/security/relay-session-native.test.ts
+      - name: Conditional worker dispatch regressions
+        run: deno test --no-config --node-modules-dir=none --allow-read --allow-env Tests/database/conditional-worker-calls.test.ts
       - name: PostgreSQL billing, recovery and dashboard regressions
         env:
           PGHOST: localhost
@@ -229,6 +247,7 @@ jobs:
           workspaces: shared -> target
           # Keeps the pinned uniffi-bindgen-cs in ~/.cargo/bin between runs.
           cache-bin: true
+          cache-on-failure: true
       # No `cache: true`: it needs packages.lock.json, which this repo does not
       # keep, and setup-dotnet fails before anything compiles.
       - uses: actions/setup-dotnet@v4
@@ -257,12 +276,13 @@ jobs:
       - name: Test STT portable policies with native Windows core
         run: dotnet test windows/MeetingFlow.PolicyTests/MeetingFlow.PolicyTests.csproj --configuration Release
       - name: Test shared Windows logic
+        if: ${{ !cancelled() }}
         timeout-minutes: 15
-        # Installing the runtime alone did not stop discovery hanging, so the
-        # test build also leaves out the WinUI bootstrap module initializer:
-        # these are logic tests and never start the XAML runtime.
+        # The fixture bootstraps WinUI-dependent tests after discovery. The
+        # generated module initializer stalls discovery in this test host.
         run: >-
           dotnet test windows/MeetingFlow.Tests/MeetingFlow.Tests.csproj --configuration Release
+          --runtime win-x64
           -p:WindowsAppSdkBootstrapInitialize=false
           --logger "console;verbosity=normal"
           --blame-hang-timeout 3m --blame-hang-dump-type none
@@ -274,16 +294,18 @@ jobs:
           name: windows-vstest-diagnostics
           path: ${{ runner.temp }}/vstest-diag
       - name: Build WinUI x64
+        if: ${{ !cancelled() }}
         run: dotnet build windows/MeetingFlow.WinUI/MeetingFlow.WinUI.csproj --configuration Release --runtime win-x64
       - name: Build Rust core (arm64)
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || inputs.include_arm64
         shell: pwsh
         run: windows/scripts/sync-rust-core.ps1 -RustTarget aarch64-pc-windows-msvc
-      - name: Build WinUI arm64 (main branch only)
-        if: github.ref == 'refs/heads/main'
+      - name: Build WinUI arm64
+        if: github.ref == 'refs/heads/main' || inputs.include_arm64
         run: dotnet build windows/MeetingFlow.WinUI/MeetingFlow.WinUI.csproj --configuration Release --runtime win-arm64
       # The bindings are checked in. If regenerating them from the current Rust
       # core changes them, the committed C# no longer matches the DLL's FFI.
       - name: Checked-in C# bindings match the Rust core
+        if: ${{ !cancelled() }}
         shell: bash
         run: git diff --exit-code --stat -- shared/bindings/csharp windows/MeetingFlow.Core/meeting_flow_core.cs windows/MeetingFlow.WinUI/Bindings

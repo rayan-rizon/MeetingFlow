@@ -15,7 +15,7 @@
 // - During silence it still answers about once a second, with no tokens.
 
 export const SONIOX_URL = "wss://stt-rt.soniox.com/transcribe-websocket";
-export const SONIOX_MODEL = "stt-rt-v5";
+export const SONIOX_MODEL = "stt-rt-v6";
 export const SONIOX_LEASE_MODEL = `soniox/${SONIOX_MODEL}`;
 
 // Benchmarked at 500 and 1000: turn-end latency was indistinguishable (median

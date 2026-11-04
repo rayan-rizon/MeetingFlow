@@ -31,6 +31,98 @@ final class MicrophoneRoutingTests: XCTestCase {
         XCTAssertTrue(limiter.allowRestart(now: start.addingTimeInterval(61)))
     }
 
+    // MARK: Reopen decision
+
+    private func device(_ id: UInt32, _ uid: String, _ transport: UInt32) -> MicrophoneRouting.Device {
+        MicrophoneRouting.Device(id: id, name: uid, transport: transport, uid: uid)
+    }
+
+    func testAHeadsetConnectingWhileFollowingTheDefaultReopensOnTheBuiltInMic() {
+        let builtInDevice = device(3, "builtin", kAudioDeviceTransportTypeBuiltIn)
+        let headset = device(7, "headset", kAudioDeviceTransportTypeBluetooth)
+        let chosen = MicrophoneRouting.preferredInput(default: headset, available: [headset, builtInDevice], avoidBluetooth: true)
+        XCTAssertTrue(MicrophoneRouting.shouldReopen(.followingDefault(uid: "builtin"), default: headset, chosen: chosen))
+    }
+
+    func testAHeadsetComingAndGoingLeavesTheBuiltInMicAlone() {
+        let builtInDevice = device(3, "builtin", kAudioDeviceTransportTypeBuiltIn)
+        let headset = device(7, "headset", kAudioDeviceTransportTypeBluetooth)
+        // Pinned to the built-in mic: the default flipping either way changes nothing.
+        XCTAssertFalse(MicrophoneRouting.shouldReopen(.pinned(uid: "builtin"), default: headset, chosen: builtInDevice))
+        // Headset gone: the default is the built-in mic again, which is open already.
+        XCTAssertFalse(MicrophoneRouting.shouldReopen(.pinned(uid: "builtin"), default: builtInDevice, chosen: nil))
+    }
+
+    func testAWiredHeadsetPluggedInWhilePinnedToTheBuiltInMicIsPickedUp() {
+        let wired = device(9, "wired", kAudioDeviceTransportTypeUSB)
+        XCTAssertTrue(MicrophoneRouting.shouldReopen(.pinned(uid: "builtin"), default: wired, chosen: nil))
+        XCTAssertFalse(MicrophoneRouting.shouldReopen(.followingDefault(uid: "wired"), default: wired, chosen: nil))
+    }
+
+    func testAPickedMicrophoneBeingUnpluggedOrReplugged() {
+        let usbDevice = device(9, "usb", kAudioDeviceTransportTypeUSB)
+        let builtInDevice = device(3, "builtin", kAudioDeviceTransportTypeBuiltIn)
+        // Unplugged: the choice falls back to the default, which is not what is open.
+        XCTAssertTrue(MicrophoneRouting.shouldReopen(.pinned(uid: "usb"), default: builtInDevice, chosen: nil))
+        // Plugged back in mid-meeting: the picked mic is chosen again.
+        XCTAssertTrue(MicrophoneRouting.shouldReopen(.followingDefault(uid: "builtin"), default: builtInDevice, chosen: usbDevice))
+        XCTAssertFalse(MicrophoneRouting.shouldReopen(.pinned(uid: "usb"), default: builtInDevice, chosen: usbDevice))
+    }
+
+    func testNoDefaultInputMidSwitchDoesNotTriggerAReopen() {
+        XCTAssertFalse(MicrophoneRouting.shouldReopen(.followingDefault(uid: "builtin"), default: nil, chosen: nil))
+    }
+
+    func testLostPermissionNeverOpensAnAlertWhileStealthIsOn() {
+        XCTAssertEqual(MicrophonePermissionNotice.style(stealth: true), .overlayBanner)
+        XCTAssertEqual(MicrophonePermissionNotice.style(stealth: false), .systemAlert)
+    }
+
+    func testStealthDefaultsToOnWhenNeverSet() {
+        let key = "isStealthMode"
+        let saved = UserDefaults.standard.object(forKey: key)
+        defer { saved.map { UserDefaults.standard.set($0, forKey: key) } ?? UserDefaults.standard.removeObject(forKey: key) }
+        UserDefaults.standard.removeObject(forKey: key)
+        XCTAssertTrue(MicrophonePermissionNotice.isStealthOn)
+        UserDefaults.standard.set(false, forKey: key)
+        XCTAssertFalse(MicrophonePermissionNotice.isStealthOn)
+    }
+
+    // MARK: Settings label
+
+    func testConnectedHeadsetStaysSelectedWhileTheMacMicRecords() {
+        let builtInDevice = device(3, "MacBook Pro Microphone", kAudioDeviceTransportTypeBuiltIn)
+        let headset = device(7, "Oraimo AirBuds 4", kAudioDeviceTransportTypeBluetooth)
+        let chosen = MicrophoneRouting.preferredInput(default: headset, available: [headset, builtInDevice], avoidBluetooth: true)
+        let summary = MicrophoneRouting.summary(default: headset, available: [headset, builtInDevice], chosen: chosen, pickedUID: nil)
+        XCTAssertEqual(summary, .init(selected: "Oraimo AirBuds 4", recordingInstead: "MacBook Pro Microphone"))
+    }
+
+    func testNoNoteWhenTheSelectedMicrophoneIsTheOneRecording() {
+        let builtInDevice = device(3, "MacBook Pro Microphone", kAudioDeviceTransportTypeBuiltIn)
+        let usbDevice = device(9, "USB Mic", kAudioDeviceTransportTypeUSB)
+        XCTAssertEqual(MicrophoneRouting.summary(default: builtInDevice, available: [builtInDevice], chosen: nil, pickedUID: nil),
+                       .init(selected: "MacBook Pro Microphone", recordingInstead: nil))
+        XCTAssertEqual(MicrophoneRouting.summary(default: builtInDevice, available: [builtInDevice, usbDevice], chosen: usbDevice, pickedUID: "USB Mic"),
+                       .init(selected: "USB Mic", recordingInstead: nil), "a picked mic is selected and recorded")
+    }
+
+    func testHeadphonesAreBluetoothOrTheJackSource() {
+        XCTAssertTrue(OutputRouting.isHeadphones(transport: kAudioDeviceTransportTypeBluetooth, dataSource: nil))
+        XCTAssertTrue(OutputRouting.isHeadphones(transport: kAudioDeviceTransportTypeBuiltIn, dataSource: OutputRouting.headphonesDataSource))
+        XCTAssertFalse(OutputRouting.isHeadphones(transport: kAudioDeviceTransportTypeBuiltIn, dataSource: 0x7370_6B72 /* 'spkr' */))
+        XCTAssertFalse(OutputRouting.isHeadphones(transport: kAudioDeviceTransportTypeBuiltIn, dataSource: nil))
+        XCTAssertFalse(OutputRouting.isHeadphones(transport: kAudioDeviceTransportTypeUSB, dataSource: nil))
+    }
+
+    func testRecoveryRetriesQuicklyThenSlowlyThenStops() {
+        XCTAssertEqual(MicrophoneRecoveryPolicy.delay(forAttempt: 1), 1)
+        XCTAssertEqual(MicrophoneRecoveryPolicy.delay(forAttempt: 4), 8)
+        XCTAssertEqual(MicrophoneRecoveryPolicy.delay(forAttempt: 10), 15)
+        XCTAssertNil(MicrophoneRecoveryPolicy.delay(forAttempt: 11))
+        XCTAssertNil(MicrophoneRecoveryPolicy.delay(forAttempt: 0))
+    }
+
     func testDeviceListingReadsRealHardware() {
         // No audio is opened; this only checks the Core Audio queries.
         let devices = MicrophoneRouting.inputDevices()
