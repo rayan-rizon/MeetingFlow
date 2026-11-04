@@ -67,38 +67,20 @@ public sealed class WindowsResponseManagerPromptTests
         Assert.Equal(expected, WindowsResponseManager.DetectIntentLabel(text));
     }
 
-    [Fact]
-    public void BuildPromptForTesting_UsesBriefReplyCueForSchedulingTurns()
+    [Theory]
+    [InlineData("Business Meeting", "Okay, then we can start from next week.", "Scheduling", "Your brief reply:")]
+    [InlineData("Team Sync / Standup", "We already shipped the first pass yesterday.", "Statement", "Your natural reply:")]
+    public void BuildPromptForTesting_PreservesCanonicalIntentAndReplyCue(
+        string meetingType, string utterance, string intent, string replyCue)
     {
         var profile = UserProfileModel.CreateDefault();
-        profile.MeetingType = "Business Meeting";
-
-        string prompt = WindowsResponseManager.BuildPromptForTesting(
-            [],
-            "Okay, then we can start from next week.",
-            "Scheduling",
-            profile);
-
-        Assert.Contains("Treat the latest turn as a **scheduling**", prompt);
-        Assert.Contains("Your brief reply:", prompt);
+        profile.MeetingType = meetingType;
+        string prompt = WindowsResponseManager.BuildPromptForTesting([], utterance, intent, profile);
+        Assert.Contains($"Treat the latest turn as a **{intent.ToLowerInvariant()}**", prompt);
+        Assert.Contains(replyCue, prompt);
         Assert.DoesNotContain("Your answer:", prompt);
     }
 
-    [Fact]
-    public void BuildPromptForTesting_UsesNaturalReplyCueForStatements()
-    {
-        var profile = UserProfileModel.CreateDefault();
-        profile.MeetingType = "Team Sync / Standup";
-
-        string prompt = WindowsResponseManager.BuildPromptForTesting(
-            [],
-            "We already shipped the first pass yesterday.",
-            "Statement",
-            profile);
-
-        Assert.Contains("Treat the latest turn as a **statement**", prompt);
-        Assert.Contains("Your natural reply:", prompt);
-    }
 }
 
 public sealed class OverlayTranscriptVisibilityTests
