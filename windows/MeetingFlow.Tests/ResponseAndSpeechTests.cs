@@ -79,7 +79,7 @@ public sealed class WindowsResponseManagerPromptTests
             "Scheduling",
             profile);
 
-        Assert.Contains("Turn Intent: Scheduling", prompt);
+        Assert.Contains("Treat the latest turn as a **scheduling**", prompt);
         Assert.Contains("Your brief reply:", prompt);
         Assert.DoesNotContain("Your answer:", prompt);
     }
@@ -96,7 +96,7 @@ public sealed class WindowsResponseManagerPromptTests
             "Statement",
             profile);
 
-        Assert.Contains("Turn Intent: Statement", prompt);
+        Assert.Contains("Treat the latest turn as a **statement**", prompt);
         Assert.Contains("Your natural reply:", prompt);
     }
 }
