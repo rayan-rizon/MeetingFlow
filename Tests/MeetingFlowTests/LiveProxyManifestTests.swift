@@ -36,6 +36,7 @@ final class LiveProxyManifestTests: XCTestCase {
         guard requests.count <= 600, Set(requests.map(\.id)).count == requests.count else {
             XCTFail("Manifest exceeds its cap or contains duplicate identifiers"); return
         }
+        try enforceAnswerOnly(requests, enabled: env["PROXY_ANSWER_ONLY"] == "1")
         try await requireSession()
         await SubscriptionService.shared.refresh()
         let plan = try XCTUnwrap(SubscriptionService.shared.currentPlan, "Real subscription must load before a paid evaluation")
@@ -43,11 +44,7 @@ final class LiveProxyManifestTests: XCTestCase {
         print("PROXY_EVAL_PLAN sort_order=\(plan.sort_order)")
         var saved = try readRecords(output)
         for batch in stride(from: 0, to: requests.count, by: 2) {
-            let pending = try requests[batch..<min(batch + 2, requests.count)].filter { request in
-                guard let prior = saved[request.id] else { return true }
-                guard prior.hash == Self.digest(request) else { throw EvaluationError.changedRequest }
-                return false
-            }
+            let pending = try pendingRequests(requests[batch..<min(batch + 2, requests.count)], saved: saved)
             try reserve(pending, directory: manifest.deletingLastPathComponent())
             let results = await withTaskGroup(of: Record.self) { group in
                 for request in pending { group.addTask { await Self.generate(request) } }
@@ -60,17 +57,28 @@ final class LiveProxyManifestTests: XCTestCase {
                 saved[result.id] = result
                 print("PROXY_EVAL \(saved.count)/\(requests.count) \(result.id) \(result.error == nil ? "received" : "ERROR")")
             }
+            if results.contains(where: { $0.error?.contains("HTTP 402") == true }) {
+                throw EvaluationError.paymentBlocked
+            }
         }
         XCTAssertEqual(saved.count, requests.count)
         for record in saved.values { XCTAssertNil(record.error, "\(record.id): \(record.error ?? "")") }
     }
 
-    private enum EvaluationError: Error { case changedRequest, unknownModel, exhausted, unresolvedAttempt }
+    private enum EvaluationError: Error { case changedRequest, unknownModel, exhausted, unresolvedAttempt, paymentBlocked, judgingDisabled }
     private struct Admission: Codable {
         // Reserve room for the separate native/image acceptance requests too.
         var otherRequests = 26
         var attempts: [String: String] = [:]
     }
+    private func pendingRequests(_ requests: ArraySlice<Request>, saved: [String: Record]) throws -> [Request] {
+        try requests.filter { request in
+            guard let prior = saved[request.id] else { return true }
+            guard prior.hash == Self.digest(request) else { throw EvaluationError.changedRequest }
+            return false
+        }
+    }
+
     private func reserve(_ requests: [Request], directory: URL) throws {
         let url = directory.appendingPathComponent("request-admission.json")
         var state = try loadAdmission(url, directory: directory)
@@ -91,6 +99,11 @@ final class LiveProxyManifestTests: XCTestCase {
             for record in try readRecords(file).values { state.attempts[record.id] = record.hash }
         }
         return state
+    }
+
+    private func enforceAnswerOnly(_ requests: [Request], enabled: Bool) throws {
+        guard enabled else { return }
+        if requests.contains(where: { $0.id.contains("judge") }) { throw EvaluationError.judgingDisabled }
     }
 
     private func requireSession() async throws {

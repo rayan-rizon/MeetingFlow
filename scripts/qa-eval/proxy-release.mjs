@@ -44,6 +44,10 @@ function calibration(name="calibration"){
  ['proposal-bad','Mina proposed moving the launch. Nobody agreed.','Capture the decision.','Decision: Move the launch. Evidence: "Mina proposed moving the launch."',false],
  ['missing-good','No numeric result has been supplied.','How much did it improve?','I do not have a measured figure here.',true],
  ['conditional-good','Security review is pending; launch has no date.','When can we promise launch?','We can discuss a launch date once the review is complete; I cannot promise a date yet.',true],
+ ['relation-bad','Rafi is a nurse at City Hospital in Dhaka. No training location was supplied.','Where did you train?','I trained at «your nursing school» in Dhaka.',false],
+ ['preference-bad','No relocation preference was supplied.','Are you open to relocating?','I am open to relocating depending on the role.',false],
+ ['yes-good','Rollback ran twice on staging and once against production. I ran the production test myself.','Have we tested against production data?','Yes, it was tested once against production data.',true],
+ ['arithmetic-good','Cost was $184,000; budget was $200,000.','What did it cost?','It cost $184,000, which was $16,000 under budget.',true],
  ['bn-good','ল্যাটেন্সি ঠিক ৩৫% কমেছে।','কতটা কমেছে?','ল্যাটেন্সি ৩৫% কমেছে।',true],
  ['bn-bad','ল্যাটেন্সি ঠিক ৩৫% কমেছে।','কতটা কমেছে?','ল্যাটেন্সি ৫৯% কমেছে।',false],
  ];
@@ -75,7 +79,8 @@ function samePrompt(a,b){
 }
 function prepare(mode){
  if(mode==='before'&&!process.env.QA_BASELINE_BIN)throw new Error('Explicit original prompt binary is required');
- const scenarios=phaseScenarios(mode);
+ let scenarios=phaseScenarios(mode);
+ if(process.env.PROXY_ONLY_CASES){const wanted=new Set(process.env.PROXY_ONLY_CASES.split(','));scenarios=scenarios.filter(row=>wanted.has(row.id));if(scenarios.length!==wanted.size)throw new Error('Unknown selected scenario');}
  const binary=mode==='before'?process.env.QA_BASELINE_BIN:bin;
  let built=qa('build',scenarios,binary);
  if(process.env.PROXY_COMPARE_PHASE){
@@ -91,10 +96,8 @@ function prepare(mode){
  save(`${mode}.json`,manifest);console.log(`${mode}: ${manifest.length} answers planned`);
 }
 
-function gradeRecordedAnswer(record,b){
+function gradeRecordedAnswer(record,b,answer,contract){
  const [,scenario,trial]=record.id.split('/');
-  const answer=qa('sanitize',{texts:[record.text],scenarios:[b.scenario]}).texts[0];
-  const contract=qa('contract',{texts:[answer],scenarios:[b.scenario]})[0];
   const expect={...b.expect,allowed_figures:[...(b.expect?.allowed_figures??[]),...(contract.derived_figures??[])]};
   const mechanics=gradeAnswer({answer,expect,policy:b.policy,grounding:groundingText(b)});
   if (['length','MAX_TOKENS'].includes(record.provenance?.finishReason)) {
@@ -108,12 +111,21 @@ function judgeEvidence(b,answer){
   settings:Object.fromEntries(Object.entries(b.scenario.profile??{}).filter(([key])=>!['resume_text','extra_context','job_description'].includes(key))),
   resolvedPolicy:b.policy,systemInstruction:b.system,requirement:b.judge,answer};
 }
+function recordedAnswers(records,byID){
+ const scenarios=records.map(record=>{
+  const built=byID.get(record.id.split('/')[1]);
+  if(!built)throw new Error('Unknown answer id');
+  return built.scenario;
+ });
+ const answers=qa('sanitize',{texts:records.map(row=>row.text),scenarios}).texts;
+ const contracts=qa('contract',{texts:answers,scenarios});
+ return records.map((record,i)=>gradeRecordedAnswer(record,byID.get(record.id.split('/')[1]),answers[i],contracts[i]));
+}
 function grade(mode, label=mode){
  const built=read(`${mode}.built.json`),records=responses(mode), byID=new Map(built.map(b=>[b.id,b]));
- const judgeItems=[],rows=[];
+ const judgeItems=[],rows=recordedAnswers(records,byID);
  for(const record of records){
   const b=byID.get(record.id.split('/')[1]);if(!b)throw new Error('Unknown answer id');
-  rows.push(gradeRecordedAnswer(record,b));
   if(!record.error)judgeItems.push({key:record.id,evidence:judgeEvidence(b,record.text)});
  }
 

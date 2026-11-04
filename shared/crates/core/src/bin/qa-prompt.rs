@@ -620,6 +620,7 @@ fn main() {
                     .into_iter()
                     .enumerate()
                     .map(|(i, text)| match request.scenarios.get(i) {
+                        Some(sc) if sc.control.is_some() => text,
                         Some(sc) => finalize_response_text(
                             text,
                             build_turn(&sc.turn, sc.history.len()),

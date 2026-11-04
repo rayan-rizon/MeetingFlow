@@ -385,7 +385,7 @@ public final class ResponseTestHarness {
             utteranceIntent: utteranceIntent
         )
         
-        let responseManager = ResponseManager.shared
+        let responseManager = self.responseManager
         let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: profile)
         let priorSubstantiveAnswer = responseManager.responseHistory
             .reversed()
@@ -425,7 +425,8 @@ public final class ResponseTestHarness {
             for attempt in 1...maxRetries {
                 let previousResponseId = responseManager.currentResponse?.id
                 await throttleRequestsIfNeeded()
-                await responseManager.generateResponse(for: turn)
+                ConversationContextManager.shared.addTurn(turn)
+                await responseManager.generateResponse(for: turn, explicitlyRequested: true)
 
                 if let response = await waitForResponse(
                     question: question,

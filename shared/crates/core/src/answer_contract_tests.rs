@@ -207,3 +207,40 @@ fn compressed_history_and_pinned_drafts_preserve_ai_attribution() {
     assert!(!prompt.contains("[You] I personally signed"), "{prompt}");
     assert!(prompt.contains("AI draft (not human evidence)"), "{prompt}");
 }
+
+#[test]
+fn bullet_setting_formats_supplied_prose_without_changing_its_facts() {
+    let mut profile = UserProfile::default();
+    profile.meeting_type = MeetingType::BusinessMeeting;
+    profile.length = ResponseLength::Comprehensive;
+    profile.use_bullet_points = true;
+    let turn = question("Give the reasons and steps for planning the release.");
+    let output = crate::response_text_processor::finalize_response_text(
+        "The budget is $2.4 million. Review is still pending; no launch date was agreed.".into(),
+        turn, profile, None);
+    assert_eq!(output, "- The budget is $2.4 million.\n- Review is still pending; no launch date was agreed.");
+}
+
+#[test]
+fn ai_drafts_do_not_appear_inside_the_human_conversation_section() {
+    let manager = ContextManager::new();
+    manager.set_history_snapshot(vec![
+        question("Explain the tradeoff."),
+        ConversationTurn::new(SpeakerLabel::Ai, "We completed the rollout yesterday.".into(), 1.0),
+    ], None);
+    let prompt = manager.build_prompt_for_turn(question("And?"), &UserProfile::default(), vec![], String::new());
+    let human = prompt.split("=== Prior AI Draft").next().unwrap();
+    assert!(!human.contains("We completed the rollout yesterday."), "{prompt}");
+    assert!(prompt.contains("We completed the rollout yesterday."), "Continuity must remain available");
+}
+
+#[test]
+fn brainstorming_does_not_append_a_question_to_a_factual_status_answer() {
+    let profile = UserProfile { meeting_type: MeetingType::Brainstorming, ..UserProfile::default() };
+    let turn = question("What is the review status?");
+    let answer = "The security review is still pending.";
+    let text = crate::response_text_processor::finalize_response_text(answer.into(), turn.clone(), profile.clone(), None);
+    let policy = crate::resolve_adaptive_policy(turn.clone(), profile.clone(), "en".into());
+    assert_eq!(text, answer);
+    assert_eq!(crate::response_text_processor::fit_response_to_policy(text, turn, profile, policy), answer);
+}
