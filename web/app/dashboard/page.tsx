@@ -29,6 +29,7 @@ import {
   subscriptionTone,
   type SessionRow,
 } from "@/lib/account";
+import { creditRunway } from "@/lib/credit-runway";
 import { GETTING_STARTED_COOKIE } from "@/lib/dismissed-cards";
 import { getDownloadCta } from "@/lib/platform";
 import { formatMoney } from "@/lib/plans";
@@ -112,7 +113,10 @@ export default async function DashboardOverviewPage() {
     plan?.credit_limit ?? 0;
 
   const usedShare = creditLimit > 0 ? creditsUsed / creditLimit : 0;
-  const nearLimit = creditLimit > 0 && usedShare >= 0.8;
+  // Judged on everything the customer can still spend (allowance plus pack),
+  // the same rule as the gauge, sidebar, Billing and the apps.
+  const creditsLeft = Math.max(0, creditLimit - creditsUsed) + packCredits;
+  const nearLimit = creditLimit > 0 && creditRunway(creditsLeft, creditLimit) !== "normal";
   // The server's window end: monthly even on annual billing, and the
   // calendar month on Free. Same source as the Billing page.
   const resetsAt = credit?.resets_at ?? subscription?.current_period_end ?? null;
@@ -322,8 +326,9 @@ export default async function DashboardOverviewPage() {
         {nearLimit ? (
           <div className="mt-5 flex flex-col gap-3 rounded-xl border border-warn/25 bg-warn-dim p-3.5 sm:mt-6 sm:flex-row sm:items-center sm:justify-between sm:p-4">
             <p className="text-xs leading-relaxed text-warn sm:text-[13px]">
-              You have used {Math.round(usedShare * 100)}% of your credits.
-              Sessions stop when the allowance runs out.
+              You have {Math.round(creditsLeft).toLocaleString()} credits left
+              {packCredits > 0 ? " including pack credits" : ""}.
+              Sessions stop when they run out.
             </p>
             <Link
               href="/dashboard/billing"

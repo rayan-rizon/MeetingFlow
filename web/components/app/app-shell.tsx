@@ -39,6 +39,7 @@ export type ShellPlan = {
   isPaid: boolean;
   creditsUsed: number;
   creditLimit: number;
+  packCredits: number;
 };
 
 type NavItem = {
@@ -318,6 +319,7 @@ function SidebarContent({
                 label="Credits"
                 used={plan.creditsUsed}
                 limit={plan.creditLimit}
+                packCredits={plan.packCredits}
               />
             </div>
           </div>
@@ -337,13 +339,14 @@ function SidebarContent({
                 label="Credits"
                 used={plan.creditsUsed}
                 limit={plan.creditLimit}
+                packCredits={plan.packCredits}
               />
             </div>
 
             {/* Upgrade prompt & CTA */}
             <div className="mt-2 space-y-2">
               <p className="text-[11px] leading-snug text-ink-secondary">
-                {plan.creditLimit > 0 && plan.creditsUsed >= plan.creditLimit
+                {plan.creditLimit > 0 && plan.creditsUsed >= plan.creditLimit && plan.packCredits <= 0
                   ? `You've used all ${plan.creditLimit.toLocaleString()} credits. Upgrade for more credits and live assistance.`
                   : "Unlock unlimited screen capture, more AI models & more credits."}
               </p>

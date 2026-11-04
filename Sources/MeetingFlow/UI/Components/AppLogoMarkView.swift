@@ -40,7 +40,11 @@ struct AppLogoMarkView: View {
                         .foregroundStyle(markColor)
                 }
             }
-            .frame(width: size + 2, height: size + 2)
+            // The line-art runs to the corners of its square (ink reaches 1.31x the
+            // half-side), so it must sit inside the backplate with air around it.
+            // At `size + 2` the outer strokes landed ~1 pt from the rim and read
+            // as cropped; 0.62 of the backplate leaves ~4 pt on the 36 pt bar logo.
+            .frame(width: (size + 12) * 0.62, height: (size + 12) * 0.62)
         }
         .frame(width: size + 12, height: size + 12)
         .accessibilityLabel("Meeting Flow")

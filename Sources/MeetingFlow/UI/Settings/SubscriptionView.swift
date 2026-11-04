@@ -335,7 +335,8 @@ struct SubscriptionView: View {
     private var heroStatusCard: some View {
         let used = Int(subscriptionService.creditsUsed + subscriptionService.pendingLocalCredits)
         let limit = subscriptionService.creditLimit
-        let remaining = limit == -1 ? nil : max(0, limit - used)
+        // Allowance plus Boost: the same "credits left" as the web dashboard.
+        let remaining = limit == -1 ? nil : max(0, limit - used) + Int(subscriptionService.packCreditsAvailable)
         let level = runwayLevel
         let levelColor = level.color
 
@@ -389,7 +390,7 @@ struct SubscriptionView: View {
                     Spacer(minLength: 8)
 
                     if let remaining,
-                       let time = MeetingCreditEstimate.approximateMeetingTime(credits: Double(remaining) + subscriptionService.packCreditsAvailable) {
+                       let time = MeetingCreditEstimate.approximateMeetingTime(credits: Double(remaining)) {
                         Label("\(time) of meetings", systemImage: "clock")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(levelColor ?? .primary.opacity(0.85))

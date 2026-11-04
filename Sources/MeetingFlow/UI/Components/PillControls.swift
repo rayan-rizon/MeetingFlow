@@ -161,6 +161,8 @@ extension ButtonStyle where Self == PillButtonStyle {
 /// a hand-built menu otherwise loses.
 struct PillPicker<Value: Hashable>: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHovered = false
 
     let options: [Value]
     @Binding var selection: Value
@@ -220,9 +222,60 @@ struct PillPicker<Value: Hashable>: View {
         .padding(.vertical, PillChrome.verticalPadding)
         .frame(width: width, alignment: .leading)
         .background(PillChrome.fill(colorScheme), in: Capsule())
+        .overlay(Capsule().fill(Color.primary.opacity(isHovered ? 0.05 : 0)))
         .overlay {
-            Capsule().stroke(PillChrome.stroke(colorScheme), lineWidth: 0.8)
+            Capsule().stroke(isHovered ? Color.primary.opacity(0.26) : PillChrome.stroke(colorScheme), lineWidth: 0.8)
         }
         .contentShape(Capsule())
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
+        .onHover { isHovered = $0 }
+    }
+}
+
+// MARK: - Text field chrome
+
+/// Fill and border shared by every text field and text area.
+///
+/// Deliberately quiet. The field keeps its resting hairline and only the
+/// surface changes: a faint top-lit sheen that brightens on hover and a little
+/// more on focus, like a pane of glass catching light. No colour, no extra
+/// stroke. Short ease-outs, dropped under Reduce Motion.
+private struct FieldChrome<S: InsettableShape>: ViewModifier {
+    let shape: S
+    let isFocused: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHovered = false
+
+    private var lift: Double { isFocused ? 0.06 : (isHovered ? 0.03 : 0) }
+
+    func body(content: Content) -> some View {
+        content
+            .background(
+                ZStack {
+                    shape.fill(Color.primary.opacity(0.06 + lift))
+                    shape.fill(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.05 + lift), .clear],
+                            startPoint: .top,
+                            endPoint: .center
+                        )
+                    )
+                }
+            )
+            .overlay(
+                shape.strokeBorder(Color.primary.opacity(isFocused ? 0.2 : 0.14), lineWidth: 1)
+            )
+            .contentShape(shape)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: isFocused)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
+            .onHover { isHovered = $0 }
+    }
+}
+
+extension View {
+    /// Field surface with hover and focus states. Pass the field's own focus.
+    func fieldChrome<S: InsettableShape>(_ shape: S, isFocused: Bool) -> some View {
+        modifier(FieldChrome(shape: shape, isFocused: isFocused))
     }
 }

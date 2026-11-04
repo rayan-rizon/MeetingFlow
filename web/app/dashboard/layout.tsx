@@ -65,6 +65,7 @@ export default async function DashboardLayout({
         isPaid: (plan?.price_usd_cents ?? 0) > 0,
         creditsUsed,
         creditLimit: effectiveCreditLimit,
+        packCredits,
       }}
       isAdmin={isAdmin}
       downloadCta={downloadCta}

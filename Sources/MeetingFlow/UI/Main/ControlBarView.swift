@@ -715,7 +715,14 @@ struct ControlBarView: View {
                         // chip with dead space and widening the gap in the middle of
                         // the bar. The cap is what actually keeps an unusually long
                         // name from pushing the trailing controls off the panel.
-                        .frame(maxWidth: 140, alignment: .leading)
+                        //
+                        // With keycaps showing, the idle bar is already within a few
+                        // points of the 880pt panel; a 140pt name pushed it over, and
+                        // overflow is centred, so BOTH ends (logo and collapse button)
+                        // were clipped. The name takes a smaller cap then, and the
+                        // lowest priority so it gives way before any button does.
+                        .frame(maxWidth: showsKeycaps ? 96 : 140, alignment: .leading)
+                        .layoutPriority(-1)
                 }
 
                 Image(systemName: "chevron.down")

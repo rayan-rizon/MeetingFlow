@@ -123,6 +123,7 @@ export function Meter({
   label,
   used,
   limit,
+  packCredits = 0,
   unit,
   icon: Icon,
   className,
@@ -130,6 +131,8 @@ export function Meter({
   label: string;
   used: number;
   limit: number;
+  /** Add-on credits: they keep the meter out of the warning colours and are listed under it. */
+  packCredits?: number;
   unit?: string;
   icon?: LucideIcon;
   className?: string;
@@ -142,7 +145,7 @@ export function Meter({
       : 0;
 
   // Brand orange, red only when almost out (lib/credit-runway).
-  const tone = unlimited ? RUNWAY_BAR.normal : RUNWAY_BAR[creditRunway(Math.max(0, limit - used), limit)];
+  const tone = unlimited ? RUNWAY_BAR.normal : RUNWAY_BAR[creditRunway(Math.max(0, limit - used) + packCredits, limit)];
 
   // Whole credits: "353.0 / 5,000" read as a different unit from the limit.
   const format = (n: number) => Math.round(n).toLocaleString();
@@ -176,6 +179,12 @@ export function Meter({
           style={{ width: `${unlimited ? 100 : pct}%` }}
         />
       </div>
+      {packCredits > 0 ? (
+        <p className="tabular text-[11px] text-ink-tertiary">
+          + {format(packCredits)} pack credits ·{" "}
+          <span className="text-ink-secondary">{format(Math.max(0, limit - used) + packCredits)} left</span>
+        </p>
+      ) : null}
     </div>
   );
 }

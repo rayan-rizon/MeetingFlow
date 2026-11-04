@@ -332,14 +332,21 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     public string VisionTier => CurrentPlan?.VisionTier ?? "none";
     public bool CanUseVision => !string.Equals(VisionTier, "none", StringComparison.OrdinalIgnoreCase);
 
-    public double UsagePercent
+    /// <summary>
+    /// Share of everything the account can spend that is gone (0–1): the monthly
+    /// allowance plus Boost packs, the same pool the web dashboard and macOS count.
+    /// Allowance-only showed "98% used" on an account holding thousands of pack credits.
+    /// </summary>
+    public double UsagePercent => UsageShare(CreditsUsed + PendingLocalCredits, CreditLimit, PackCreditsAvailable);
+
+    public static double UsageShare(double used, int limit, double packCredits)
     {
-        get
-        {
-            if (CreditLimit < 0) return 0;
-            if (CreditLimit == 0) return 1;
-            return Math.Min(1.0, (CreditsUsed + PendingLocalCredits) / CreditLimit);
-        }
+        if (limit < 0) return 0;
+        if (limit == 0) return 1;
+        var pack = Math.Max(0, packCredits);
+        if (pack <= 0) return Math.Min(1.0, used / limit);
+        var remaining = Math.Max(0, limit - used) + pack;
+        return Math.Clamp(1 - remaining / (limit + pack), 0, 1);
     }
 
     public List<string> AllowedModels => CurrentPlan?.AllowedModels ?? [.. AppConfig.PlanAnswerModels];
