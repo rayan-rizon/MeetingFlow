@@ -14,7 +14,8 @@ public class SharedAnswerContractTests
             ResponseTone.Balanced, ResponseLength.Detailed, false, false, "", "", "", "", "", "en");
         foreach (var sample in doc.RootElement.EnumerateArray())
         {
-            var plan = new FocusedAnswerPlan(false, sample.GetProperty("task").GetString()!, "", "", 384, 0.4, "en",
+            string language = sample.TryGetProperty("language", out var value) ? value.GetString()! : "en";
+            var plan = new FocusedAnswerPlan(false, sample.GetProperty("task").GetString()!, "", "", 384, 0.4, language,
                 ["Mina: I will send the proposal on Friday."], "Price is $199.");
             Assert.Equal(sample.GetProperty("valid").GetBoolean(), MeetingFlowCoreMethods.FocusedAnswerIsValid(
                 new(sample.GetProperty("text").GetString()!, plan, profile, "What next?")));

@@ -237,7 +237,8 @@ fn statements_from_turns(turns: &[ConversationTurn]) -> Vec<String> {
 fn summary_speaker(speaker: SpeakerLabel) -> &'static str {
     match speaker {
         SpeakerLabel::Interviewer => "Other speaker",
-        SpeakerLabel::Candidate | SpeakerLabel::Ai => "You",
+        SpeakerLabel::Candidate => "You",
+        SpeakerLabel::Ai => "AI draft (not human evidence)",
         SpeakerLabel::Unknown => "Unknown speaker",
     }
 }
@@ -323,7 +324,7 @@ fn prompt_representation(turn: &ConversationTurn) -> String {
     let role = match turn.speaker {
         SpeakerLabel::Interviewer => "Interviewer",
         SpeakerLabel::Candidate => "You",
-        SpeakerLabel::Ai => "AI Assistant",
+        SpeakerLabel::Ai => "AI draft (not human evidence)",
         SpeakerLabel::Unknown => "Unknown",
     };
     format!(
@@ -345,7 +346,8 @@ fn compress_turn_for_prompt(turn: &ConversationTurn, meeting_type: PromptMeeting
     );
     let role = match turn.speaker {
         SpeakerLabel::Interviewer => interviewer_name(meeting_type),
-        SpeakerLabel::Candidate | SpeakerLabel::Ai => "You",
+        SpeakerLabel::Candidate => "You",
+        SpeakerLabel::Ai => "AI draft (not human evidence)",
         SpeakerLabel::Unknown => "Unknown",
     };
     format!("[{}] {}", role, compressed)

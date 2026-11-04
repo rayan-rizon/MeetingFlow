@@ -638,14 +638,16 @@ fn main() {
                 let context = scenario_context(scenario);
                 let profile = &context.profile;
                 let turn = &context.turn;
-                let facts = [scenario.history.iter().filter(|t| t.speaker != "ai").map(|t| t.text.clone()).collect::<Vec<_>>().join("\n"), scenario.screen_context.clone(), scenario.summary.clone().unwrap_or_default()].join("\n");
+                let facts = [context.manager.recent_turns(i32::MAX).iter().chain(context.pinned.iter())
+                    .filter(|t| matches!(t.speaker, SpeakerLabel::Candidate | SpeakerLabel::Interviewer))
+                    .map(|t| t.text.clone()).collect::<Vec<_>>().join("\n"), scenario.screen_context.clone(), scenario.summary.clone().unwrap_or_default()].join("\n");
                 let fact_conflict = meeting_flow_core::response_quality::answer_has_fact_conflict(
-                    meeting_flow_core::response_quality::AnswerFactInput { text: text.clone(), question: turn.text.clone(), profile: profile.clone(), meeting_text: facts });
+                    meeting_flow_core::response_quality::AnswerFactInput { text: text.clone(), question: turn.text.clone(), profile: profile.clone(), meeting_text: facts.clone() });
                 let accepted = if scenario.control.is_some() {
                     let plan = build_control(scenario, &context);
                     meeting_flow_core::focused_answer::focused_answer_is_valid(meeting_flow_core::focused_answer::FocusedAnswerResult { text: text.clone(), plan, profile:profile.clone(), question: turn.text.clone() })
                 } else { !fact_conflict && !meeting_flow_core::response_text_processor::is_invalid_generated_output(text.clone()) };
-                serde_json::json!({"id":scenario.id,"accepted":accepted,"fact_conflict":fact_conflict,"derived_figures":meeting_flow_core::response_quality::grounded_currency_calculations(&text, &scenario.history.iter().map(|t|t.text.clone()).collect::<Vec<_>>().join("\n"))})
+                serde_json::json!({"id":scenario.id,"accepted":accepted,"fact_conflict":fact_conflict,"derived_figures":meeting_flow_core::response_quality::grounded_currency_calculations(&text, &format!("{}\n{}\n{}", facts, profile.extra_context, if profile.meeting_type == MeetingType::Interview {profile.resume_text.as_str()}else{""}))})
             }).collect();
             serde_json::to_string_pretty(&rows).unwrap()
         }

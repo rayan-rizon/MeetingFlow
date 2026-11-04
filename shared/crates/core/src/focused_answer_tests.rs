@@ -147,3 +147,17 @@ fn a_supported_budget_difference_is_not_an_invented_personal_claim() {
 fn extraction_localization_preserves_the_literal_attribution_contract() {
     assert!(focused_task_instruction("action".into()).contains("Owner and Due values verbatim"));
 }
+
+#[test]
+fn focused_recap_rejects_the_observed_wrong_script_without_rejecting_quoted_sources() {
+    let mut source = plan("recap");
+    source.answer_language = "bn".into();
+    for (text, expected) in [
+        ("- **Decision:** Launch date पर कोई सहमति नहीं हुई है।\n- **स्थिति:** सुरक्षा समीक्षा लंबित है।", false),
+        ("- লঞ্চের তারিখ ঠিক হয়নি; নিরাপত্তা পর্যালোচনা বাকি আছে।", true),
+    ] {
+        assert_eq!(focused_answer_is_valid(FocusedAnswerResult {
+            text: text.into(), plan: source.clone(), profile: UserProfile::default(), question: "Recap?".into()
+        }), expected);
+    }
+}

@@ -9,6 +9,9 @@ pub(crate) fn validate(result: &FocusedAnswerResult) -> bool {
     if !usable || !known_task {
         return false;
     }
+    if crate::focused_answer::wrong_script(result) {
+        return false;
+    }
     if !plan.has_image && has_text_fact_conflict(result) {
         return false;
     }

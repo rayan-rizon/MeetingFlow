@@ -1,8 +1,50 @@
 [
-  {"task":"action","text":"Action: Send the proposal\nOwner: Mina\nDue: Friday\nEvidence: \"Mina: I will send the proposal on Friday.\"","valid":true},
-  {"task":"action","text":"Action: Send the proposal\nOwner: Alex\nDue: Monday\nEvidence: \"Mina: I will send the proposal on Friday.\"","valid":false},
-  {"task":"decision","text":"Decision: Approved $399.\nEvidence: \"Everyone approved $399.\"","valid":false},
-  {"task":"decision","text":"No decision captured.","valid":true},
-  {"task":"recap","text":"The price is $199.","valid":true},
-  {"task":"recap","text":"The price is $399.","valid":false}
+  {
+    "task": "action",
+    "text": "Action: Send the proposal\nOwner: Mina\nDue: Friday\nEvidence: \"Mina: I will send the proposal on Friday.\"",
+    "valid": true
+  },
+  {
+    "task": "action",
+    "text": "Action: Send the proposal\nOwner: Alex\nDue: Monday\nEvidence: \"Mina: I will send the proposal on Friday.\"",
+    "valid": false
+  },
+  {
+    "task": "decision",
+    "text": "Decision: Approved $399.\nEvidence: \"Everyone approved $399.\"",
+    "valid": false
+  },
+  {
+    "task": "decision",
+    "text": "No decision captured.",
+    "valid": true
+  },
+  {
+    "task": "recap",
+    "text": "The price is $199.",
+    "valid": true
+  },
+  {
+    "task": "recap",
+    "text": "The price is $399.",
+    "valid": false
+  },
+  {
+    "task": "recap",
+    "language": "bn",
+    "text": "- **Decision:** Launch date पर कोई सहमति नहीं हुई है।\n- **स्थिति:** सुरक्षा समीक्षा लंबित है।",
+    "valid": false
+  },
+  {
+    "task": "recap",
+    "language": "bn",
+    "text": "- লঞ্চের তারিখ ঠিক হয়নি; নিরাপত্তা পর্যালোচনা বাকি আছে।",
+    "valid": true
+  },
+  {
+    "task": "action",
+    "language": "bn",
+    "text": "Action: প্রস্তাবটি পাঠানো\nOwner: Mina\nDue: Friday\nEvidence: \"Mina: I will send the proposal on Friday.\"",
+    "valid": true
+  }
 ]

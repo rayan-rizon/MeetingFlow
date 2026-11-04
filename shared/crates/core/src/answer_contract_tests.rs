@@ -193,3 +193,17 @@ fn personal_employer_and_money_are_not_invented() {
         String::new()
     ));
 }
+
+#[test]
+fn compressed_history_and_pinned_drafts_preserve_ai_attribution() {
+    let context = ContextManager::new();
+    let ai = ConversationTurn::new(SpeakerLabel::Ai, "I personally signed the $39,000 renewal.".into(), 1.0);
+    let mut history = vec![ai.clone()];
+    for i in 0..12 {
+        history.push(ConversationTurn::new(SpeakerLabel::Interviewer, format!("Please discuss agenda item {i}."), 1.0));
+    }
+    context.set_history_snapshot(history, None);
+    let prompt = context.build_prompt_for_turn(question("Who signed the renewal?"), &UserProfile::default(), vec![ai], String::new());
+    assert!(!prompt.contains("[You] I personally signed"), "{prompt}");
+    assert!(prompt.contains("AI draft (not human evidence)"), "{prompt}");
+}

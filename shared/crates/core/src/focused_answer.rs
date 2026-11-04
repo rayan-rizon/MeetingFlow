@@ -75,7 +75,8 @@ pub(crate) fn build_plan(
     let note_language_instruction = note_language_instruction(&input);
     let mut profile = input.profile;
     profile.interview_language = input.answer_language.clone();
-    let system_instruction = format!("{}\n\nLIVE CONTROL: The current task overrides the normal answer format and length, never evidence or confidentiality. Respond in the language with code: {}.{note_language_instruction}", crate::context_manager::build_system_prompt(&profile), input.answer_language);
+    let language_name = crate::context_manager::language_name(&input.answer_language).unwrap_or(&input.answer_language);
+    let system_instruction = format!("{}\n\nLIVE CONTROL: The current task overrides the normal answer format and length, never evidence or confidentiality. Write the result in {language_name} ({}), preserving only verbatim source quotes, names and required field labels in their original language.{note_language_instruction}", crate::context_manager::build_system_prompt(&profile), input.answer_language);
     let non_english = input.answer_language != "en" || input.note_language.is_some();
     let multiplier = if non_english { 2 } else { 1 };
     let budget = match task.as_str() {
@@ -204,3 +205,18 @@ fn note_language_instruction(input: &FocusedAnswerInput) -> String {
         format!("\nThe note is written in {language}. If the note is a new question, answer it in {language}. Otherwise retain the effective answer language."))
         .unwrap_or_default()
 }
+
+// Literal source quotes may use a different language from the answer. Notes can
+// explicitly ask a new question in their own language, so that task resolves its
+// language through the note directive instead of the original answer setting.
+pub(crate) fn wrong_script(result: &FocusedAnswerResult) -> bool {
+    if result.plan.task == "note" {
+        return false;
+    }
+    let prose = result.text.lines()
+        .filter(|line| !line.trim_start().starts_with("Evidence:"))
+        .collect::<Vec<_>>().join("\n");
+    crate::transcript_language_policy::transcript_script_mismatch(
+        result.plan.answer_language.clone(), prose)
+}
+

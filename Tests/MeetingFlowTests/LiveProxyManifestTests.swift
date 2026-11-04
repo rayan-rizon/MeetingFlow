@@ -37,6 +37,10 @@ final class LiveProxyManifestTests: XCTestCase {
             XCTFail("Manifest exceeds its cap or contains duplicate identifiers"); return
         }
         try await requireSession()
+        await SubscriptionService.shared.refresh()
+        let plan = try XCTUnwrap(SubscriptionService.shared.currentPlan, "Real subscription must load before a paid evaluation")
+        await AIProxyClient.shared.syncBurstLimitToSubscription()
+        print("PROXY_EVAL_PLAN sort_order=\(plan.sort_order)")
         var saved = try readRecords(output)
         for batch in stride(from: 0, to: requests.count, by: 2) {
             let pending = try requests[batch..<min(batch + 2, requests.count)].filter { request in
@@ -69,21 +73,24 @@ final class LiveProxyManifestTests: XCTestCase {
     }
     private func reserve(_ requests: [Request], directory: URL) throws {
         let url = directory.appendingPathComponent("request-admission.json")
-        var state: Admission
-        if FileManager.default.fileExists(atPath: url.path) {
-            state = try JSONDecoder().decode(Admission.self, from: Data(contentsOf: url))
-        } else {
-            state = Admission()
-            for file in try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) where file.lastPathComponent.hasSuffix(".responses.jsonl") {
-                for record in try readRecords(file).values { state.attempts[record.id] = record.hash }
-            }
-        }
+        var state = try loadAdmission(url, directory: directory)
         guard state.attempts.count + state.otherRequests + requests.count <= 750 else { throw EvaluationError.exhausted }
         for request in requests {
             guard state.attempts[request.id] == nil else { throw EvaluationError.unresolvedAttempt }
             state.attempts[request.id] = Self.digest(request)
         }
         try JSONEncoder().encode(state).write(to: url, options: .atomic)
+    }
+
+    private func loadAdmission(_ url: URL, directory: URL) throws -> Admission {
+        if FileManager.default.fileExists(atPath: url.path) {
+            return try JSONDecoder().decode(Admission.self, from: Data(contentsOf: url))
+        }
+        var state = Admission()
+        for file in try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) where file.lastPathComponent.hasSuffix(".responses.jsonl") {
+            for record in try readRecords(file).values { state.attempts[record.id] = record.hash }
+        }
+        return state
     }
 
     private func requireSession() async throws {

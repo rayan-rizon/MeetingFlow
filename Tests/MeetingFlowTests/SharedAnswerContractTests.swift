@@ -31,7 +31,7 @@ final class SharedAnswerContractTests: XCTestCase {
             let text = try XCTUnwrap(sample["text"] as? String)
             let expected = try XCTUnwrap(sample["valid"] as? Bool)
             let plan = MeetingFlowCore.FocusedAnswerPlan(hasImage: false, task: key, prompt: "", systemInstruction: "", maxOutputTokens: 384,
-                temperature: 0.4, answerLanguage: "en", humanSources: ["Mina: I will send the proposal on Friday."], factContext: "Price is $199.")
+                temperature: 0.4, answerLanguage: sample["language"] as? String ?? "en", humanSources: ["Mina: I will send the proposal on Friday."], factContext: "Price is $199.")
             XCTAssertEqual(MeetingFlowCore.focusedAnswerIsValid(result: .init(text: text, plan: plan, profile: UserProfile().toRust(), question: "What next?")), expected, text)
         }
     }

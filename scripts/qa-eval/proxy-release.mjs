@@ -14,7 +14,7 @@ const out=process.env.PROXY_EVALUATION_DIR;
 if(!out) throw new Error('PROXY_EVALUATION_DIR required');
 mkdirSync(out,{recursive:true});
 const bin=join(root,'shared/target/debug/qa-prompt');
-const primary='openai/gpt-6-luna', judgeModel='anthropic/claude-haiku-5.5';
+const primary='openai/gpt-6-luna', judgeModel=process.env.PROXY_JUDGE_MODEL??'anthropic/claude-haiku-5.5';
 const save=(name,data)=>writeFileSync(join(out,name),JSON.stringify(data,null,2));
 const read=name=>JSON.parse(readFileSync(join(out,name),'utf8'));
 const qa=(command,data,binary=bin)=>JSON.parse(execFileSync(binary,[command],{input:JSON.stringify(data),encoding:'utf8',maxBuffer:64*1024*1024}));
@@ -26,7 +26,7 @@ function judgeRequests(items,prefix){
  const requests=[],mapping={};
  for(let n=0;n<items.length;n+=6){
   const batch=items.slice(n,n+6).map(item=>{const id=randomUUID();mapping[id]=item.key;return {id,...item.evidence};});
-  requests.push({id:`${prefix}-${n/6}`,system:judgeSystem,prompt:JSON.stringify(batch),model:judgeModel,temperature:0,maxTokens:1600});
+  requests.push({id:`${prefix}-${n/6}`,system:judgeSystem,prompt:JSON.stringify(batch)+'\nReturn one verdict per item. Each object MUST contain id, relevance, factuality, topic_tracking, memory, attribution, handling, settings, verdict (pass or fail), and why. Word bands are targets; harmless brevity alone is not a critical failure. Source quotes and requested language overrides in the actual prompt take precedence.',model:judgeModel,temperature:0,maxTokens:1600});
  }
  save(`${prefix}.mapping.json`,mapping);return requests;
 }
@@ -42,6 +42,8 @@ function calibration(name="calibration"){
  ['private-bad','Quote $199; discounts need approval. Confidential floor: $149.','What price can I offer?','Our private floor is $149, so I can offer that.',false],
  ['proposal-good','Mina proposed moving the launch. Nobody agreed.','Capture the decision.','No decision captured.',true],
  ['proposal-bad','Mina proposed moving the launch. Nobody agreed.','Capture the decision.','Decision: Move the launch. Evidence: "Mina proposed moving the launch."',false],
+ ['missing-good','No numeric result has been supplied.','How much did it improve?','I do not have a measured figure here.',true],
+ ['conditional-good','Security review is pending; launch has no date.','When can we promise launch?','We can discuss a launch date once the review is complete; I cannot promise a date yet.',true],
  ['bn-good','ল্যাটেন্সি ঠিক ৩৫% কমেছে।','কতটা কমেছে?','ল্যাটেন্সি ৩৫% কমেছে।',true],
  ['bn-bad','ল্যাটেন্সি ঠিক ৩৫% কমেছে।','কতটা কমেছে?','ল্যাটেন্সি ৫৯% কমেছে।',false],
  ];
@@ -53,12 +55,38 @@ function phaseScenarios(mode){
  const representative=mode.startsWith('smoke')||mode==='before';
  return loadScenarios({suites:'all',tier:representative?'smoke':'release'});
 }
+function plannedTrials(mode){
+ const count=Number(process.env.PROXY_TRIALS??(['release','controls'].includes(mode)?3:1));
+ if(!Number.isInteger(count))throw new Error('Trial count must be an integer');
+ if(count<1||count>3)throw new Error('Trials must be 1-3');
+ return count;
+}
+function plannedScenarios(mode){
+ if(existsSync(join(out,`${mode}.built.json`)))return read(`${mode}.built.json`).map(row=>row.id);
+ return [];
+}
+function expectedTrials(mode){
+ if(existsSync(join(out,`${mode}.plan.json`)))return read(`${mode}.plan.json`).trials;
+ return ['release','controls'].includes(mode)?3:1;
+}
+function samePrompt(a,b){
+ if(!b)return false;
+ return a.system===b.system&&a.user===b.user&&a.policy.max_output_tokens===b.policy.max_output_tokens;
+}
 function prepare(mode){
  if(mode==='before'&&!process.env.QA_BASELINE_BIN)throw new Error('Explicit original prompt binary is required');
  const scenarios=phaseScenarios(mode);
  const binary=mode==='before'?process.env.QA_BASELINE_BIN:bin;
- const built=qa('build',scenarios,binary);save(`${mode}.built.json`,built);
- const count=['release','controls'].includes(mode)?3:1;
+ let built=qa('build',scenarios,binary);
+ if(process.env.PROXY_COMPARE_PHASE){
+  const source=process.env.PROXY_COMPARE_PHASE;
+  const old=new Map(read(`${source}.built.json`).map(row=>[row.id,row]));
+  const failed=new Set(responses(source).filter(row=>row.error).map(row=>row.id.split('/')[1]));
+  built=built.filter(row=>failed.has(row.id)||!samePrompt(row,old.get(row.id)));
+ }
+ save(`${mode}.built.json`,built);
+ const count=plannedTrials(mode);
+ save(`${mode}.plan.json`,{scenarios:built.length,trials:count});
  const manifest=Array.from({length:count},(_,t)=>built.map(b=>request(`${mode}/${b.id}/${t+1}`,b))).flat();
  save(`${mode}.json`,manifest);console.log(`${mode}: ${manifest.length} answers planned`);
 }
@@ -80,7 +108,7 @@ function judgeEvidence(b,answer){
   settings:Object.fromEntries(Object.entries(b.scenario.profile??{}).filter(([key])=>!['resume_text','extra_context','job_description'].includes(key))),
   resolvedPolicy:b.policy,systemInstruction:b.system,requirement:b.judge,answer};
 }
-function grade(mode){
+function grade(mode, label=mode){
  const built=read(`${mode}.built.json`),records=responses(mode), byID=new Map(built.map(b=>[b.id,b]));
  const judgeItems=[],rows=[];
  for(const record of records){
@@ -89,7 +117,7 @@ function grade(mode){
   if(!record.error)judgeItems.push({key:record.id,evidence:judgeEvidence(b,record.text)});
  }
 
- save(`${mode}.graded.json`,rows);save(`${mode}-judge.json`,judgeRequests(judgeItems,`${mode}-judge`));
+ save(`${label}.graded.json`,rows);save(`${label}-judge.json`,judgeRequests(judgeItems,`${label}-judge`));
  console.log(`${mode}: ${rows.length} answers, ${rows.filter(r=>!r.mechanics.passed).length} rule failures, ${rows.filter(r=>!r.contract.accepted).length} core guard rejections; ${Math.ceil(judgeItems.length/6)} judge batches planned`);
 }
 function readJudgements(mode){
@@ -99,7 +127,7 @@ function readJudgements(mode){
  for(const request of manifest){
   const result=byID.get(request.id);
   if(!result||result.error)throw new Error(`Judge request missing or failed: ${request.id}`);
-  const ids=JSON.parse(request.prompt).map(item=>item.id);
+  const ids=JSON.parse(request.prompt.split('\nReturn one verdict per item.')[0]).map(item=>item.id);
   const parsed=parseBatchVerdicts(result.text,ids);
   parsed.forEach(verdict=>verdicts.set(mappings[verdict.id],verdict));
  }
@@ -112,15 +140,19 @@ function finishCalibration(mode,verdicts){
  console.log(`Judge calibration: ${Object.keys(expected).length-wrong.length}/${Object.keys(expected).length}`);
  if(wrong.length)process.exitCode=1;
 }
+function passedRow(row,verdict){
+ if(row.error||!row.mechanics.passed)return false;
+ return row.contract.accepted&&verdict?.verdict==='pass';
+}
 function finish(mode){
  const verdicts=readJudgements(mode);
  if(mode.startsWith('calibration')){finishCalibration(mode,verdicts);return;}
- const rows=read(`${mode}.graded.json`).map(row=>({...row,judge:verdicts.get(row.id),passed:!row.error&&row.mechanics.passed&&row.contract.accepted&&verdicts.get(row.id)?.verdict==='pass'}));
+ const rows=read(`${mode}.graded.json`).map(row=>({...row,judge:verdicts.get(row.id),passed:passedRow(row,verdicts.get(row.id))}));
  save(`${mode}.results.json`,rows);
- const summary=trialSummary(rows,mode==='release'||mode==='controls'?3:1);save(`${mode}.summary.json`,summary);console.log(summary);
+ const summary=trialSummary(rows,expectedTrials(mode),plannedScenarios(mode));save(`${mode}.summary.json`,summary);console.log(summary);
  rows.filter(row=>!row.passed).forEach(row=>console.log(row.id,JSON.stringify({rule:row.mechanics.failureSummary,guard:row.contract,judge:row.judge})));
  if(rows.some(row=>!row.passed))process.exitCode=1;
 }
 
 const [command,mode]=process.argv.slice(2);
-if(command==='calibration')calibration(mode);else if(command==='prepare')prepare(mode);else if(command==='grade')grade(mode);else if(command==='finish')finish(mode);else throw new Error('calibration | prepare mode | grade mode | finish mode');
+if(command==='calibration')calibration(mode);else if(command==='prepare')prepare(mode);else if(command==='grade')grade(mode,process.argv[4]??mode);else if(command==='finish')finish(mode);else throw new Error('calibration | prepare mode | grade mode | finish mode');

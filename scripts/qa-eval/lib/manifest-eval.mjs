@@ -12,9 +12,10 @@ export function parseBatchVerdicts(text, identifiers) {
   });
 }
 
-export function trialSummary(rows, expectedTrials) {
+export function trialSummary(rows, expectedTrials, expectedScenarios=[]) {
   const groups=Map.groupBy(rows,row=>row.scenario);
-  const complete=group=>group.length===expectedTrials;
+  for(const id of expectedScenarios)if(!groups.has(id))groups.set(id,[]);
+  const complete=group=>group.length===expectedTrials&&new Set(group.map(row=>row.trial)).size===expectedTrials;
   return {total:rows.length,trialPasses:rows.filter(row=>row.passed).length,
     scenarios:groups.size,allTrialsPassed:[...groups.values()].filter(group=>complete(group)&&group.every(row=>row.passed)).length,
     incomplete:[...groups.values()].filter(group=>!complete(group)).length};

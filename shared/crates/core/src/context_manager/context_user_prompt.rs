@@ -103,10 +103,11 @@ fn build_pinned_section(pinned_turns: &[ConversationTurn]) -> String {
     let pinned_text = pinned_turns
         .iter()
         .map(|turn| {
-            let role = if turn.speaker == SpeakerLabel::Interviewer {
-                "Interviewer"
-            } else {
-                "You"
+            let role = match turn.speaker {
+                SpeakerLabel::Interviewer => "Interviewer",
+                SpeakerLabel::Candidate => "You",
+                SpeakerLabel::Ai => "AI draft (not human evidence)",
+                SpeakerLabel::Unknown => "Unknown",
             };
             format!("[{}] {}", role, turn.text)
         })
