@@ -90,7 +90,8 @@ public sealed class TurnFinalizationTests
         coordinator.CompleteFinal(second, new FinalTranscriptResult("new sentence", 0.8f, "en"));
         coordinator.SetSpeechActive(false);
 
-        var commit = coordinator.CommitDeferredIfReady();
+        Assert.True(coordinator.DeferredCommitReady);
+        var commit = coordinator.RequestCommit();
         Assert.Equal("prior sentence new sentence", commit.Text);
     }
 
@@ -105,7 +106,8 @@ public sealed class TurnFinalizationTests
         Assert.True(coordinator.RequestCommit().WasDeferred);
         coordinator.SetSpeechActive(false);
 
-        var commit = coordinator.CommitDeferredIfReady();
+        Assert.True(coordinator.DeferredCommitReady);
+        var commit = coordinator.RequestCommit();
         Assert.Equal("prior sentence", commit.Text);
     }
 }

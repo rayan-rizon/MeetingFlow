@@ -33,9 +33,7 @@ final class LiveProxyManifestTests: XCTestCase {
         let manifest = URL(fileURLWithPath: path)
         let output = manifest.deletingPathExtension().appendingPathExtension("responses.jsonl")
         let requests = try JSONDecoder().decode([Request].self, from: Data(contentsOf: manifest))
-        guard requests.count <= 600, Set(requests.map(\.id)).count == requests.count else {
-            XCTFail("Manifest exceeds its cap or contains duplicate identifiers"); return
-        }
+        try validateManifest(requests)
         try enforceAnswerOnly(requests, enabled: env["PROXY_ANSWER_ONLY"] == "1")
         try await requireSession()
         await SubscriptionService.shared.refresh()
@@ -46,12 +44,7 @@ final class LiveProxyManifestTests: XCTestCase {
         for batch in stride(from: 0, to: requests.count, by: 2) {
             let pending = try pendingRequests(requests[batch..<min(batch + 2, requests.count)], saved: saved)
             try reserve(pending, directory: manifest.deletingLastPathComponent())
-            let results = await withTaskGroup(of: Record.self) { group in
-                for request in pending { group.addTask { await Self.generate(request) } }
-                var results: [Record] = []
-                for await result in group { results.append(result) }
-                return results
-            }
+            let results = await generateBatch(pending)
             for result in results {
                 try append(result, to: output)
                 saved[result.id] = result
@@ -65,12 +58,26 @@ final class LiveProxyManifestTests: XCTestCase {
         for record in saved.values { XCTAssertNil(record.error, "\(record.id): \(record.error ?? "")") }
     }
 
-    private enum EvaluationError: Error { case changedRequest, unknownModel, exhausted, unresolvedAttempt, paymentBlocked, judgingDisabled }
+    private enum EvaluationError: Error { case changedRequest, unknownModel, exhausted, unresolvedAttempt, paymentBlocked, judgingDisabled, invalidManifest }
     private struct Admission: Codable {
         // Reserve room for the separate native/image acceptance requests too.
         var otherRequests = 26
         var attempts: [String: String] = [:]
     }
+    private func generateBatch(_ pending: [Request]) async -> [Record] {
+        await withTaskGroup(of: Record.self) { group in
+                for request in pending { group.addTask { await Self.generate(request) } }
+                var results: [Record] = []
+                for await result in group { results.append(result) }
+                return results
+            }
+    }
+
+    private func validateManifest(_ requests: [Request]) throws {
+        guard requests.count <= 600 else { throw EvaluationError.invalidManifest }
+        guard Set(requests.map(\.id)).count == requests.count else { throw EvaluationError.invalidManifest }
+    }
+
     private func pendingRequests(_ requests: ArraySlice<Request>, saved: [String: Record]) throws -> [Request] {
         try requests.filter { request in
             guard let prior = saved[request.id] else { return true }
