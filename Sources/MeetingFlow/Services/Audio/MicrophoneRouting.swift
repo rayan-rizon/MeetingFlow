@@ -80,6 +80,69 @@ enum MicrophoneRouting {
         return available.first { $0.uid == uid }
     }
 
+    /// What a running capture is recording from.
+    enum ActiveInput: Equatable {
+        /// `AVAudioEngine`, which follows whatever the system default input is.
+        case followingDefault(uid: String)
+        /// A capture session opened on one specific microphone.
+        case pinned(uid: String)
+    }
+
+    /// Whether a capture that is already running should be reopened, given
+    /// what the system would choose right now. Pure, so every plug / unplug
+    /// case can be tested without hardware.
+    ///
+    /// Comparing against the live choice rather than reacting to every route
+    /// event is what keeps a headset that connects, disconnects and reconnects
+    /// from restarting the microphone each time: each restart is a gap in the
+    /// transcript, and most events leave the right microphone already open.
+    static func shouldReopen(_ active: ActiveInput, default current: Device?, chosen: Device?) -> Bool {
+        if let chosen { return active != .pinned(uid: chosen.uid) }
+        // No default input at all (mid-switch): nothing better to open yet.
+        guard let current else { return false }
+        // Pinned to the microphone that has become the default: already right.
+        // Reopening to "follow the default" would only be a gap in the transcript.
+        if active == .pinned(uid: current.uid) { return false }
+        return active != .followingDefault(uid: current.uid)
+    }
+
+    /// `shouldReopen` against the live Core Audio state. Blocking; call it off
+    /// the main actor.
+    static func isStale(_ active: ActiveInput) -> Bool {
+        let current = defaultInputDevice()
+        let chosen = chosenDevice(default: current, available: inputDevices()).flatMap { $0.uid.isEmpty ? nil : $0 }
+        return shouldReopen(active, default: current, chosen: chosen)
+    }
+
+    /// What Settings says about the microphone: the device the user sees as
+    /// selected, and, when the meeting records another one on purpose, which.
+    ///
+    /// Showing only the recording device read as a bug: with AirBuds connected
+    /// and "System default (AirBuds)" ticked in the menu, the label said
+    /// "MacBook Pro Microphone". The headset is the selection; the Mac mic is
+    /// what the Bluetooth swap records so the headset keeps playing in high quality.
+    struct InputSummary: Equatable {
+        let selected: String
+        /// Set only when the meeting records a different microphone than `selected`.
+        let recordingInstead: String?
+    }
+
+    static func summary(default current: Device?, available: [Device], chosen: Device?, pickedUID: String?) -> InputSummary? {
+        let picked = pickedUID.flatMap { uid in available.first { $0.uid == uid } }
+        guard let selected = (picked ?? current)?.name else {
+            return chosen.map { InputSummary(selected: $0.name, recordingInstead: nil) }
+        }
+        guard let chosen, chosen.name != selected else { return InputSummary(selected: selected, recordingInstead: nil) }
+        return InputSummary(selected: selected, recordingInstead: chosen.name)
+    }
+
+    static func liveSummary() -> InputSummary? {
+        let current = defaultInputDevice()
+        let available = inputDevices()
+        return summary(default: current, available: available,
+                       chosen: chosenDevice(default: current, available: available), pickedUID: pickedUID)
+    }
+
     /// What Settings shows as the microphone in use.
     static var effectiveInputName: String? {
         let current = defaultInputDevice()
@@ -179,6 +242,137 @@ struct MicrophoneRestartLimiter {
     }
 
     mutating func reset() { restarts.removeAll() }
+}
+
+/// How long to wait before each attempt to bring a lost microphone back.
+///
+/// A headset switching profiles can refuse the microphone for several seconds;
+/// one attempt followed by giving up left the rest of the meeting without a
+/// microphone. Early attempts are quick so a short switch costs little speech;
+/// later ones are spaced out so a genuinely missing microphone is not hammered.
+enum MicrophoneRecoveryPolicy {
+    static let delays: [TimeInterval] = [1, 2, 4, 8, 15, 15, 15, 15, 15, 15]
+    /// Failures in a row before the user is told. A short blip stays silent.
+    static let failuresBeforeWarning = 3
+
+    static func delay(forAttempt attempt: Int) -> TimeInterval? {
+        guard attempt >= 1, attempt <= delays.count else { return nil }
+        return delays[attempt - 1]
+    }
+}
+
+/// Whether sound is going to headphones, which decides if the speakers can echo
+/// into the microphone.
+enum OutputRouting {
+    /// Bluetooth output, or the Mac's own jack with something plugged in
+    /// (its data source is "headphones" rather than "speakers").
+    static func defaultOutputIsHeadphones() -> Bool {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+                                                 mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var id = AudioDeviceID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &id) == noErr,
+              id != kAudioObjectUnknown else { return false }
+        return isHeadphones(transport: transport(of: id), dataSource: dataSource(of: id))
+    }
+
+    /// Pure, so the rule is tested without hardware.
+    static func isHeadphones(transport: UInt32, dataSource: UInt32?) -> Bool {
+        if MicrophoneRouting.isBluetooth(transport: transport) { return true }
+        return transport == kAudioDeviceTransportTypeBuiltIn && dataSource == headphonesDataSource
+    }
+
+    /// `'hdpn'`: the data source Core Audio reports for the Mac's headphone jack.
+    static let headphonesDataSource: UInt32 = 0x6864_706E
+
+    private static func transport(of id: AudioDeviceID) -> UInt32 {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyTransportType,
+                                                 mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        return AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value) == noErr ? value : 0
+    }
+
+    private static func dataSource(of id: AudioDeviceID) -> UInt32? {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDataSource,
+                                                 mScope: kAudioDevicePropertyScopeOutput,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        return AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value) == noErr ? value : nil
+    }
+}
+
+/// How a lost microphone permission is reported.
+///
+/// The system alert is a modal window of its own that also pulls the app to the
+/// front, which is exactly what must not happen while Stealth Mode is keeping
+/// the app out of a shared screen. In stealth the notice goes into the overlay
+/// banner instead, a window stealth already excludes from capture.
+enum MicrophonePermissionNotice: Equatable {
+    case systemAlert
+    case overlayBanner
+
+    static func style(stealth: Bool) -> Self { stealth ? .overlayBanner : .systemAlert }
+
+    /// Stealth defaults to on, as the Settings switch does when never touched.
+    static var isStealthOn: Bool {
+        UserDefaults.standard.object(forKey: "isStealthMode") as? Bool ?? true
+    }
+
+    static let bannerText = "⚠️ Microphone access is off. Turn it on in System Settings → Privacy & Security → Microphone."
+}
+
+/// Calls back when the default microphone changes, or a microphone is added or
+/// removed: a headset connecting, a USB or wired mic plugged in or pulled out.
+///
+/// `AVAudioEngineConfigurationChange` only reaches a capture that is using
+/// `AVAudioEngine`. The capture session used while a Bluetooth headset is the
+/// default gets no such signal, so a wired headset plugged in later, or a
+/// picked microphone pulled out, went unnoticed.
+final class InputRouteWatcher: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "com.interviewai.audio.route-watch", qos: .utility)
+    private var listener: AudioObjectPropertyListenerBlock?
+    private let selectors: [AudioObjectPropertySelector]
+
+    /// `includesOutput` also reports a change of the default output, for a
+    /// screen that shows whether headphones are on.
+    init(includesOutput: Bool = false) {
+        selectors = [kAudioHardwarePropertyDefaultInputDevice, kAudioHardwarePropertyDevices]
+            + (includesOutput ? [kAudioHardwarePropertyDefaultOutputDevice] : [])
+    }
+
+    var isWatching: Bool { queue.sync { listener != nil } }
+
+    /// `onChange` runs on the watcher's own queue; hop before touching UI state.
+    func start(_ onChange: @escaping @Sendable () -> Void) {
+        queue.sync {
+            guard listener == nil else { return }
+            let block: AudioObjectPropertyListenerBlock = { _, _ in onChange() }
+            listener = block
+            for selector in selectors {
+                var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
+                                                         mElement: kAudioObjectPropertyElementMain)
+                AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, queue, block)
+            }
+        }
+    }
+
+    func stop() {
+        queue.sync {
+            guard let block = listener else { return }
+            for selector in selectors {
+                var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
+                                                         mElement: kAudioObjectPropertyElementMain)
+                AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, queue, block)
+            }
+            listener = nil
+        }
+    }
+
+    deinit { stop() }
 }
 
 /// Picks which channel of a multi-channel microphone to use.

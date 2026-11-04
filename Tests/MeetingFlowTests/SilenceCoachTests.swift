@@ -38,7 +38,7 @@ final class SilenceCoachTests: XCTestCase {
         XCTAssertTrue(suggestions.isEmpty)
     }
 
-    func testInterviewSilenceSuggestionsStayQuestionOnlyAfterCandidateSpeaks() {
+    func testLocalInterviewPredictorDoesNotSupplyCannedQuestions() {
         let history = [
             ConversationTurn(
                 speaker: .interviewer,
@@ -62,11 +62,10 @@ final class SilenceCoachTests: XCTestCase {
             maxResults: 3
         )
 
-        XCTAssertFalse(suggestions.isEmpty)
-        XCTAssertTrue(suggestions.allSatisfy { $0.kind == .question })
+        XCTAssertTrue(suggestions.isEmpty)
     }
 
-    func testTrainingSilenceSuggestionsCanReturnRepliesOrClarifications() {
+    func testLocalTrainingPredictorDoesNotSupplyCannedReplies() {
         let history = [
             ConversationTurn(
                 speaker: .candidate,
@@ -90,7 +89,6 @@ final class SilenceCoachTests: XCTestCase {
             maxResults: 3
         )
 
-        XCTAssertFalse(suggestions.isEmpty)
-        XCTAssertTrue(suggestions.contains { $0.kind == .reply || $0.kind == .clarification })
+        XCTAssertTrue(suggestions.isEmpty)
     }
 }

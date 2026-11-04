@@ -205,13 +205,13 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .whisper: return "Local Whisper Model"
-        case .appleDictation: return "Apple System Dictation"
+        case .whisper: return "Local Whisper"
+        case .appleDictation: return "Apple Dictation"
         case .nova3: return "Deepgram Nova-3"
-        case .deepgramFlux: return "Deepgram Flux (Live)"
-        case .soniox: return "Soniox (Live)"
-        case .assemblyAI: return "AssemblyAI Universal-3.6 Pro (Live)"
-        case .assemblyAIEnglish: return "AssemblyAI Universal-Streaming English (Live)"
+        case .deepgramFlux: return "Deepgram Flux"
+        case .soniox: return "Soniox"
+        case .assemblyAI: return "AssemblyAI Pro"
+        case .assemblyAIEnglish: return "AssemblyAI English"
         }
     }
 

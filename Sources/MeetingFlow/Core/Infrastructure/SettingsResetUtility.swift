@@ -83,7 +83,8 @@ public enum SettingsResetUtility {
         // --- Transcription & AI Settings ---
         defaults.set("whisper", forKey: "transcriptionEngine")
         defaults.removeObject(forKey: "selectedWhisper")
-        defaults.set(true, forKey: "enableSystemAudio")
+        // Speaker capture has no setting any more; drop the old one.
+        defaults.removeObject(forKey: "enableSystemAudio")
         defaults.set(true, forKey: STTService.transcribeMicrophoneKey)
         defaults.set(AppConfig.primaryAIModel.rawValue, forKey: "selectedModel")
         defaults.set(false, forKey: "adaptiveModelSelection")

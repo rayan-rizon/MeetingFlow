@@ -11,9 +11,13 @@ struct CalendarSourcesSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Calendars")
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
-                    .accessibilityAddTraits(.isHeader)
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Calendars")
+                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    SheetCloseButton { dismiss() }
+                }
                 Text("Meeting Flow only reads your events. It never changes, shares or stores them, and you can disconnect any time.")
                     .font(.system(size: 12, weight: .medium, design: .rounded))
                     .foregroundStyle(Color.settingsSecondary)
@@ -78,7 +82,7 @@ struct CalendarSourcesSheet: View {
         }
         // A sheet is a window of its own, so the Settings window's stealth does
         // not cover it.
-        .followsStealthMode()
+        .followsStealthModeAsSheet()
     }
 
     // MARK: Rows
@@ -150,5 +154,28 @@ struct CalendarSourcesSheet: View {
                 .buttonStyle(.pillDestructive)
                 .disabled(cloud.isBusy)
         }
+    }
+}
+
+/// The close control a sheet has no window chrome for. Escape closes it too.
+struct SheetCloseButton: View {
+    let action: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(Color.primary.opacity(isHovered ? 0.8 : 0.55))
+                .frame(width: 24, height: 24)
+                .background(Circle().fill(Color.primary.opacity(isHovered ? 0.1 : 0.06)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut(.cancelAction)
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.12), value: isHovered)
+        .help("Close")
+        .accessibilityLabel("Close")
     }
 }

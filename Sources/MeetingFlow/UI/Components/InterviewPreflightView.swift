@@ -145,12 +145,8 @@ struct InterviewPreflightView: View {
                 Self.openPrivacyPane("Privacy_Microphone")
             }
         case "interview-audio":
-            if UserDefaults.standard.object(forKey: "enableSystemAudio") as? Bool == false {
-                return PreflightFix(title: "Turn On") {
-                    UserDefaults.standard.set(true, forKey: "enableSystemAudio")
-                }
-            }
-            return PreflightFix(title: "Allow") {
+            // Opens System Settings once macOS has used up its one prompt.
+            return PreflightFix(title: SystemAudioStatus.grantButtonTitle == "Open Settings" ? "Open Settings" : "Allow") {
                 _ = SystemAudioStatus.requestScreenRecordingPermission()
             }
         case "transcription" where check.state == .needsAttention && check.detail.contains("Speech Recognition"):

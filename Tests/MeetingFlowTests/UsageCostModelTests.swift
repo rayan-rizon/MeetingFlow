@@ -71,8 +71,8 @@ final class UsageCostModelTests: XCTestCase {
     }
 
     func testAssemblyAIModelsAreNamedAfterWhatTheRelayRuns() {
-        XCTAssertEqual(TranscriptionEngine.assemblyAI.displayName, "AssemblyAI Universal-3.6 Pro (Live)")
-        XCTAssertEqual(TranscriptionEngine.assemblyAIEnglish.displayName, "AssemblyAI Universal-Streaming English (Live)")
+        XCTAssertEqual(TranscriptionEngine.assemblyAI.displayName, "AssemblyAI Pro")
+        XCTAssertEqual(TranscriptionEngine.assemblyAIEnglish.displayName, "AssemblyAI English")
     }
 
     func testSonioxLaneRateMatchesTheServerLeaseTable() {

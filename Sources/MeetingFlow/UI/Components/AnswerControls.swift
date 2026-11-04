@@ -475,8 +475,12 @@ private struct ComposerPill: View {
             HStack(spacing: 6) {
                 Image(systemName: icon)
                     .font(.system(size: 11, weight: .semibold))
+                // One line at its natural width: in a narrow panel the label
+                // wrapped ("Answer / now") and stretched the capsule.
                 Text(title)
                     .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                 if let hint {
                     Keycap(hint, tone: keycapTone)
                 }

@@ -1,5 +1,5 @@
 import Foundation
-import MeetingFlowCore   // Shared Rust core — prediction rules and question tables
+import MeetingFlowCore   // Shared Rust core — compatibility API and wire types
 
 // MARK: - FollowUpPredictor
 
@@ -19,12 +19,9 @@ public struct SilenceSuggestion: Codable, Hashable, Sendable {
     }
 }
 
-/// Predicts contextually relevant follow-up questions **from the candidate's
-/// perspective**.
-///
-/// The full rule engine (context-aware generation, role/category fallbacks,
-/// topic tables) lives in the shared Rust core (follow_up_predictor.rs);
-/// this class is a thin façade that converts types.
+/// Compatibility facade for callers of the former local predictor.
+/// The shared core abstains: live suggestions come from AI generation in
+/// `PrefetchManager`, with a second model on failure and no canned fallback.
 public final class FollowUpPredictor: Sendable {
 
     // MARK: - Singleton

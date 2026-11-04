@@ -519,7 +519,7 @@ struct OverlayView: View {
         // seven outlines reads as noise next to the one pill that groups them.
         headerActionsBody
         .captureStackDecorations(captureVM)
-        .opacity(hovering ? 1.0 : 0.88)
+        .opacity(hovering ? 1.0 : 0.96)
     }
 
     private var headerActionsBody: some View {
@@ -766,6 +766,16 @@ struct OverlayView: View {
                 .transition(.textSwap)
         }
         .animation(OverlayMotion.swap(OverlayMotion.fast), value: statusKey)
+        // Dark text straight on a translucent light panel has little to stand on;
+        // a soft capsule gives the status a surface of its own. Dark mode is unchanged.
+        .padding(.horizontal, colorScheme == .light ? 10 : 0)
+        .padding(.vertical, colorScheme == .light ? 4 : 0)
+        .background {
+            if colorScheme == .light {
+                Capsule().fill(Color.white.opacity(0.55))
+                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.75))
+            }
+        }
     }
 
     @ViewBuilder
@@ -1042,10 +1052,7 @@ struct OverlayView: View {
         // The same flat reading surface as the transcript side: no blur, no
         // tinted outline, so the two halves read as one calm panel.
         .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(colorScheme == .dark
-                      ? Color.black.opacity(OverlaySurface.readingSurfaceAlpha(overlayOpacity, colorScheme: colorScheme))
-                      : Color.white.opacity(OverlaySurface.readingSurfaceAlpha(overlayOpacity, colorScheme: colorScheme)))
+            OverlayReadingSurface()
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
         )
@@ -1331,7 +1338,7 @@ struct OverlayView: View {
                         .foregroundStyle(.brandOrangeSoft)
                     Text(silenceCoachHeading)
                         .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .foregroundStyle(.secondary.opacity(0.9))
+                        .foregroundStyle(colorScheme == .light ? Color.primary.opacity(0.62) : Color.secondary.opacity(0.9))
                         .tracking(1.2)
                     Spacer()
                 }
@@ -1356,43 +1363,15 @@ struct OverlayView: View {
                             ForEach(cachedFollowUps, id: \.self) { suggestion in
                                 Text(suggestion.text)
                                     .font(.system(size: 12, weight: .medium, design: .rounded))
-                                    .foregroundStyle(.primary.opacity(0.85))
+                                    .foregroundStyle(.primary.opacity(colorScheme == .light ? 0.92 : 0.85))
                                     .lineLimit(1)
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 5)
-                                    .background(
-                                        ZStack {
-                                            Capsule()
-                                                .fill(Color.primary.opacity(0.08))
-                                            Capsule()
-                                                .fill(Color.primary.opacity(colorScheme == .light ? 0.03 : 0.05))
-                                        }
-                                    )
-                                    .overlay(
-                                        ZStack {
-                                            // Specular highlight on the top edge
-                                            Capsule()
-                                                .stroke(
-                                                    LinearGradient(
-                                                        colors: [
-                                                            .white.opacity(colorScheme == .light ? 0.4 : 0.2),
-                                                            .clear,
-                                                            .brandOrangeSoft.opacity(0.2)
-                                                        ],
-                                                        startPoint: .topLeading,
-                                                        endPoint: .bottomTrailing
-                                                    ),
-                                                    lineWidth: 0.5
-                                                )
-                                            
-                                            // Subtle color border
-                                            Capsule()
-                                                .strokeBorder(
-                                                    Color.brandOrangeSoft.opacity(colorScheme == .light ? 0.15 : 0.1),
-                                                    lineWidth: 0.4
-                                                )
-                                        }
-                                    )
+                                    // The control bar's own glass capsule and top-lit edge: no
+                                    // orange outline. A tint of the text colour sank into the
+                                    // panel in light mode, and the orange edge read as an error.
+                                    .meetingFlowCapsuleGlass(isInteractive: false)
+                                    .topLitEdge(Capsule())
                                     .shadow(color: Color.black.opacity(0.03), radius: 2, x: 0, y: 1)
                             }
                         }
@@ -1405,7 +1384,9 @@ struct OverlayView: View {
                 ZStack {
                     // "Liquid" glass effect: heavier material but lower contrast
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color.primary.opacity(0.06))
+                        .fill(colorScheme == .light ? Color.white.opacity(0.5) : Color.primary.opacity(0.06))
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(colorScheme == .light ? 0.12 : 0), lineWidth: 0.75)
                     
                     // Very faint organic purple tint (almost gray/neutral)
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -1765,12 +1746,40 @@ struct TranscriptActionButtonStyle: ButtonStyle {
 struct HeaderActionCapsule<Content: View>: View {
     @ViewBuilder var content: Content
 
+    /// The same surface as the control bar above it (the profile pill, the
+    /// Hide Transcript pill): its glass and its top-lit edge. A separate flat
+    /// fill here read as a different object sitting under the bar.
     var body: some View {
         HStack(spacing: 2) { content }
             .padding(.horizontal, 5)
             .padding(.vertical, 4)
-            .background(Capsule().fill(Color.primary.opacity(0.07)))
-            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.75))
+            .meetingFlowCapsuleGlass(isInteractive: false)
+            .topLitEdge(Capsule())
+    }
+}
+
+extension View {
+    /// A button outside the capsule gets the control bar's own circle surface.
+    @ViewBuilder
+    func standaloneSurface(_ isOn: Bool, isHovered: Bool) -> some View {
+        if isOn {
+            meetingFlowCircleGlass(isInteractive: false).topLitEdge(Circle(), isHovered: isHovered)
+        } else {
+            self
+        }
+    }
+
+    /// The control bar's hairline: catches light along the top, fades below.
+    func topLitEdge<S: InsettableShape>(_ shape: S, isHovered: Bool = false) -> some View {
+        overlay {
+            shape
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [Color.white.opacity(isHovered ? 0.34 : 0.22), Color.white.opacity(0.04)],
+                        startPoint: .top, endPoint: .bottom),
+                    lineWidth: 0.75)
+                .allowsHitTesting(false)
+        }
     }
 }
 
@@ -1778,7 +1787,7 @@ struct HeaderActionCapsule<Content: View>: View {
 struct ActionDivider: View {
     var body: some View {
         Rectangle()
-            .fill(Color.primary.opacity(0.16))
+            .fill(Color.primary.opacity(0.24))
             .frame(width: 1, height: 14)
             .padding(.horizontal, 5)
             .accessibilityHidden(true)
@@ -1809,7 +1818,7 @@ struct TranscriptActionButton: View {
         isNeutral ? (colorScheme == .dark ? .white : .black) : color
     }
     private var restingIcon: Color {
-        colorScheme == .dark ? Color.white.opacity(0.7) : Color.black.opacity(0.6)
+        colorScheme == .dark ? Color.white.opacity(0.7) : Color.black.opacity(0.75)
     }
     private var hoverIcon: Color {
         isNeutral ? (colorScheme == .dark ? Color.white.opacity(0.98) : Color.black.opacity(0.88)) : color
@@ -1820,12 +1829,12 @@ struct TranscriptActionButton: View {
     private var disc: Color {
         if isActive { return color.opacity(0.22) }
         if isHovered { return accent.opacity(isNeutral ? 0.10 : 0.16) }
-        return isStandalone ? accent.opacity(0.06) : .clear
+        return .clear
     }
 
     private var ring: Color {
         if isActive { return color.opacity(0.4) }
-        return isStandalone ? accent.opacity(isHovered ? 0.28 : 0.10) : .clear
+        return .clear
     }
 
     var body: some View {
@@ -1849,7 +1858,8 @@ struct TranscriptActionButton: View {
                         .offset(x: 9, y: 8)
                 }
             }
-            .frame(width: 28, height: 28)
+            .frame(width: isStandalone ? 32 : 28, height: isStandalone ? 32 : 28)
+            .standaloneSurface(isStandalone, isHovered: isHovered)
         }
         .buttonStyle(TranscriptActionButtonStyle(color: color, isHovered: isHovered, isActive: isActive))
         .contentShape(Circle())
@@ -1911,6 +1921,7 @@ struct GlanceBulletsView: View {
 /// nothing: they are extracted from the transcript that already exists.
 struct LiveFactsStrip: View {
     let facts: [LiveAssistService.LiveFactItem]
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -1918,20 +1929,23 @@ struct LiveFactsStrip: View {
                 ForEach(facts) { fact in
                     HStack(spacing: 4) {
                         Image(systemName: fact.kind.iconName)
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(colorScheme == .light ? Color.primary.opacity(0.62) : Color.secondary)
                         Text(fact.text)
                             .font(.system(size: 11, weight: .semibold, design: .rounded))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
                     }
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, 9)
                     .padding(.vertical, 4)
+                    // Light mode: a real white chip with a firmer edge. An 8% tint
+                    // of the text colour sank into the translucent panel.
                     .background(
-                        Capsule().fill(Color.primary.opacity(0.08))
+                        Capsule().fill(colorScheme == .light ? Color.white.opacity(0.78) : Color.primary.opacity(0.08))
                     )
                     .overlay(
-                        Capsule().strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5)
+                        Capsule().strokeBorder(Color.primary.opacity(colorScheme == .light ? 0.18 : 0.10),
+                                               lineWidth: colorScheme == .light ? 0.75 : 0.5)
                     )
                     .textSelection(.enabled)
                 }

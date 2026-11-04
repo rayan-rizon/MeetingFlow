@@ -21,6 +21,17 @@ final class DeviceMicrophoneCapture: NSObject, AVCaptureAudioDataOutputSampleBuf
     private var buffersSeen = 0
     private var peakSeen: Float = 0
 
+    /// Called when the microphone is unplugged or the session dies underneath
+    /// us. Nothing else tells a capture session that its device is gone: it
+    /// simply stops delivering buffers.
+    var onFailure: (@Sendable () -> Void)? {
+        get { failureLock.withLock { _onFailure } }
+        set { failureLock.withLock { _onFailure = newValue } }
+    }
+    private let failureLock = NSLock()
+    private var _onFailure: (@Sendable () -> Void)?
+    private var observers: [NSObjectProtocol] = []
+
     init?(deviceUID: String, handler: @escaping Handler) {
         guard let device = AVCaptureDevice(uniqueID: deviceUID),
               let input = try? AVCaptureDeviceInput(device: device) else { return nil }
@@ -44,10 +55,28 @@ final class DeviceMicrophoneCapture: NSObject, AVCaptureAudioDataOutputSampleBuf
         session.addInput(input)
         session.addOutput(output)
         session.commitConfiguration()
+        observeFailures(of: device)
+    }
+
+    deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+
+    private func observeFailures(of device: AVCaptureDevice) {
+        let center = NotificationCenter.default
+        let failed: @Sendable (Notification) -> Void = { [weak self] note in
+            AppLogger.audio.warning("Microphone capture lost: \(note.name.rawValue, privacy: .public)")
+            self?.onFailure?()
+        }
+        observers = [
+            center.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: session, queue: nil, using: failed),
+            center.addObserver(forName: AVCaptureDevice.wasDisconnectedNotification, object: device, queue: nil, using: failed),
+        ]
     }
 
     func start() { session.startRunning() }
-    func stop() { session.stopRunning() }
+    func stop() {
+        onFailure = nil
+        session.stopRunning()
+    }
     var isRunning: Bool { session.isRunning }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {

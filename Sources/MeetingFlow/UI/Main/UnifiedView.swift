@@ -72,7 +72,7 @@ struct UnifiedView: View {
                 WarningBannerView(
                     message: "Screen Recording access is required before the meeting can start, so Meeting Flow can hear the other speaker.",
                     isError: false,
-                    actionTitle: "Grant Access",
+                    actionTitle: SystemAudioStatus.grantButtonTitle,
                     action: {
                         if SystemAudioStatus.requestScreenRecordingPermission() {
                             SystemAudioStatus.shared.setIdle()

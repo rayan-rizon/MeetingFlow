@@ -51,7 +51,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             "isStealthMode": true,
             MeetingPipeline.stealthOnMeetingStartKey: true,
             "isClickThrough": false,
-            "enableSystemAudio": true,
             STTService.transcribeMicrophoneKey: true
         ])
         SettingsResetUtility.migrateLegacySettings()
@@ -531,7 +530,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 AppLogger.app.error("Global Error: \(error.localizedDescription)")
                 if case .audioPermissionDenied = error {
                     Task { @MainActor [weak self] in
-                        self?.showPermissionAlert()
+                        switch MicrophonePermissionNotice.style(stealth: MicrophonePermissionNotice.isStealthOn) {
+                        case .systemAlert:
+                            self?.showPermissionAlert()
+                        case .overlayBanner:
+                            // No alert and no app activation while stealth is on.
+                            STTService.shared.warningMessage = MicrophonePermissionNotice.bannerText
+                        }
                     }
                 }
             }

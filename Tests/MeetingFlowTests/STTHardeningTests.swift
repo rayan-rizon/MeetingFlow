@@ -729,7 +729,10 @@ final class STTHardeningTests: XCTestCase {
         XCTAssertEqual(SystemAudioCaptureRetryPolicy.delaySeconds(forAttempt: 1), 0.5)
         XCTAssertEqual(SystemAudioCaptureRetryPolicy.delaySeconds(forAttempt: 2), 1.0)
         XCTAssertEqual(SystemAudioCaptureRetryPolicy.delaySeconds(forAttempt: 3), 2.0)
-        XCTAssertNil(SystemAudioCaptureRetryPolicy.delaySeconds(forAttempt: 4))
+        XCTAssertEqual(SystemAudioCaptureRetryPolicy.delaySeconds(forAttempt: 4), 4.0)
+        XCTAssertEqual(SystemAudioCaptureRetryPolicy.delaySeconds(forAttempt: 8), 15.0)
+        XCTAssertNil(SystemAudioCaptureRetryPolicy.delaySeconds(forAttempt: 9))
+        XCTAssertNil(SystemAudioCaptureRetryPolicy.delaySeconds(forAttempt: 0))
     }
 
     /// Downsampling now low-passes before it decimates, so the assertions here

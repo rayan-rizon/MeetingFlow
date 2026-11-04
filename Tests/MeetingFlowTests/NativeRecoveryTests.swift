@@ -54,7 +54,7 @@ final class NativeRecoveryTests: XCTestCase {
     }
     func testUnavailablePreflightNeverClaimsLoadingUnlessActuallyLoading() {
         func detail(loading: Bool, failure: String? = nil) -> String {
-            let inputs = InterviewPreflightInputs(microphone: .authorized, systemAudioEnabled: false, screenRecordingGranted: false, transcriptionEngine: .whisper, transcriptionReady: false, transcriptionDetail: failure, transcriptionLoading: loading, networkOnline: true, aiReady: true, screenContextAvailable: false)
+            let inputs = InterviewPreflightInputs(microphone: .authorized, screenRecordingGranted: false, transcriptionEngine: .whisper, transcriptionReady: false, transcriptionDetail: failure, transcriptionLoading: loading, networkOnline: true, aiReady: true, screenContextAvailable: false)
             return InterviewPreflightEngine.snapshot(for: inputs).checks.first { $0.id == "transcription" }!.detail
         }
         XCTAssertFalse(detail(loading: false).contains("loading"))
