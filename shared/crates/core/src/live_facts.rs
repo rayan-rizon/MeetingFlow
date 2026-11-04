@@ -37,7 +37,7 @@ pub struct LiveFact {
 // Ordered most-specific first: a match consumes its span, so "$1.2 million"
 // must be tried before a bare number would claim the "1.2".
 static MONEY: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(r"(?i)[$£€₹৳]\s?\d[\d,]*(?:\.\d+)?\s*(?:million|billion|thousand|bn|k|m|b)?")
+    Regex::new(r"(?i)[$£€₹৳]\s?\d[\d,]*(?:\.\d+)?\s*(?:(?:million|billion|thousand|bn|k|m|b)\b)?")
         .expect("static money regex")
 });
 
@@ -380,5 +380,16 @@ mod tests {
     fn zero_cap_is_treated_as_one() {
         let facts = extract_live_facts("Revenue is 42% up.".to_string(), 0);
         assert_eq!(facts.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod currency_unit_boundary_tests {
+    use super::*;
+    #[test]
+    fn an_ordinary_word_after_money_is_not_a_billion_suffix() {
+        let facts = extract_live_facts("The $200,000 budget was approved.".into(), 10);
+        assert!(facts.iter().any(|fact| fact.text == "$200,000"), "{facts:?}");
+        assert!(!facts.iter().any(|fact| fact.text == "$200,000 b"));
     }
 }

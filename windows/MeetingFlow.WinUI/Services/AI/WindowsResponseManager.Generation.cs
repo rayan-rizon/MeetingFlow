@@ -26,10 +26,8 @@ internal sealed partial class WindowsResponseManager
         // macOS order: judge the stored text as stored (too shallow for this turn's
         // budget, or not model output at all), then sanitize it before finalizing.
         var cachePolicy = AdaptiveResponsePolicy.Resolve(
-            context.Question,
-            context.Analysis.Intent.ToString(),
-            context.Category,
-            context.Profile);
+            new ConversationTurn { Text = context.Question, UtteranceIntent = context.Analysis.Intent.ToString(),
+                Category = context.Category, DetectedLanguage = context.DetectedLanguage }, context.Profile);
         string? cachedText = NeedsMoreResponseDepth(cached.Text, cachePolicy) ||
                              MeetingFlowCoreMethods.IsInvalidGeneratedOutput(cached.Text)
             ? null
@@ -264,10 +262,8 @@ internal sealed partial class WindowsResponseManager
     {
         RefreshAnswerEvidence(context.ResponseId);
         var policy = AdaptiveResponsePolicy.Resolve(
-            context.Question,
-            context.Analysis.Intent.ToString(),
-            context.Category,
-            context.Profile);
+            new ConversationTurn { Text = context.Question, UtteranceIntent = context.Analysis.Intent.ToString(),
+                Category = context.Category, DetectedLanguage = context.DetectedLanguage }, context.Profile);
         var systemPrompt = BuildSystemPrompt(context.Profile, context.DetectedLanguage, context.Analysis);
         var prompt = BuildPrompt(
             context.Question,

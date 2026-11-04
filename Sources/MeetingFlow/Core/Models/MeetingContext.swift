@@ -1,4 +1,5 @@
 import Foundation
+import MeetingFlowCore
 
 /// Separate from résumé/JD so changing a meeting mode never overwrites interview material.
 public struct MeetingContext: Codable, Equatable, Hashable, Sendable {
@@ -76,8 +77,7 @@ public extension MeetingType {
 public extension UserProfile {
     /// Bound the mode context before crossing the shared-core prompt boundary.
     var effectiveExtraContext: String {
-        guard meetingType != .interview else { return extraContext }
-        return [meetingContext?.promptText ?? "", String(extraContext.prefix(300))]
-            .filter { !$0.isEmpty }.joined(separator: "\n\n")
+        MeetingFlowCore.profileAnswerContext(meetingContext: meetingContext?.promptText ?? "",
+            extraContext: extraContext, isInterview: meetingType == .interview)
     }
 }

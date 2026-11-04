@@ -62,8 +62,11 @@ internal sealed partial class WindowsResponseManager
         PrimaryResponseContext context, LiveGenerationPlan plan, RetryDirective directive, CancellationToken token) =>
         (await QualityRetryAsync(context, plan, token, directive))?.Text;
 
+    private static string ExpectedAnswerLanguage(PrimaryResponseContext context) =>
+        MeetingFlowCoreMethods.EffectiveAnswerLanguage(new(context.DetectedLanguage, context.Profile.InterviewLanguage, SpokenText.FollowsQuestion(WhisperService.GetCurrentLanguageCode())));
+
     private static RefinementTurn CoreRefinementTurn(PrimaryResponseContext context, AdaptiveResponsePolicy policy) =>
-        new(context.Question, context.DetectedLanguage, context.Profile.ToCoreProfile().meetingType,
+        new(context.Question, ExpectedAnswerLanguage(context), context.Profile.ToCoreProfile().meetingType,
             ToCoreTurn(context).utteranceIntent, CoreMappings.ParseQuestionCategory(context.Category),
             policy.Core.band, (uint)policy.MinWords);
 
@@ -74,13 +77,13 @@ internal sealed partial class WindowsResponseManager
         var context = evidence.Response;
         var policy = evidence.Policy;
         var meetingText = evidence.MeetingText;
-        var quality = initial ?? ResponseQualityValidator.Validate(text, context.Question, policy, context.DetectedLanguage);
+        var quality = initial ?? ResponseQualityValidator.Validate(text, context.Question, policy, ExpectedAnswerLanguage(context));
         return new(text, new uniffi.meeting_flow_core.ResponseQualityScore(
             quality.BaseConfidence, quality.LengthAdherencePenalty, quality.FillerPenalty, quality.PlaceholderPenalty,
             quality.QuestionEchoPenalty, quality.SubstancePenalty, quality.LanguageMismatchPenalty,
             quality.CoherencePenalty, quality.TruncationPenalty), NeedsMoreResponseDepth(text, policy),
-            MeetingFlowCoreMethods.HasProfileFactConflictInMeeting(text, context.Question,
-                context.Profile.ResumeText, context.Profile.ExtraContext, meetingText));
+            MeetingFlowCoreMethods.AnswerHasFactConflict(new(text, context.Question,
+                context.Profile.ToCoreProfile(), meetingText)));
     }
 
     private static string AutoFixQualityIssues(string current, ResponseQualityScore quality)
@@ -162,7 +165,7 @@ internal sealed partial class WindowsResponseManager
             trimmed,
             context.Question,
             policy,
-            context.DetectedLanguage,
+            ExpectedAnswerLanguage(context),
             baseConfidence: 0.75f);
         if (!IsAcceptableQualityRetry(trimmed, quality, context, directive)) return null;
         return result with { Text = AutoFixQualityIssues(trimmed, quality) };
@@ -178,7 +181,7 @@ internal sealed partial class WindowsResponseManager
         if (ResponseQualityValidator.IsLikelyGenericOffTopic(
                 text,
                 context.Question,
-                context.DetectedLanguage)) return false;
+                ExpectedAnswerLanguage(context))) return false;
         if (directive.ForcePlainLanguage && !IsValidClientCallReplacement(text, context.Question)) return false;
         return !directive.ForceTextCleanup || !ResponseQualityValidator.HasTextIntegrityIssues(text);
     }
@@ -205,7 +208,7 @@ internal sealed partial class WindowsResponseManager
             finalized,
             context.Question,
             policy,
-            context.DetectedLanguage);
+            ExpectedAnswerLanguage(context));
         bool unusable = MeetingFlowCoreMethods.RefinementVerdict(
             AssessCoreAnswer(finalized, new(context, policy, ConversationContextManager.Shared.HumanGroundingContext), quality),
             CoreRefinementTurn(context, policy)) is not RefinementVerdict.Deliver;
@@ -217,9 +220,8 @@ internal sealed partial class WindowsResponseManager
     }
 
     private static bool HasProfileFactConflict(string text, PrimaryResponseContext context) =>
-        MeetingFlowCoreMethods.HasProfileFactConflictInMeeting(text, context.Question,
-            context.Profile.ResumeText, context.Profile.ExtraContext,
-            ConversationContextManager.Shared.HumanGroundingContext);
+        MeetingFlowCoreMethods.AnswerHasFactConflict(new(text, context.Question,
+            context.Profile.ToCoreProfile(), ConversationContextManager.Shared.HumanGroundingContext));
 
     private ResponseQualityScore ValidateWithSessionCoherence(
         string text,
@@ -231,7 +233,7 @@ internal sealed partial class WindowsResponseManager
             text,
             context.Question,
             policy,
-            context.DetectedLanguage,
+            ExpectedAnswerLanguage(context),
             baseConfidence);
         float coherence = ResponseQualityValidator.CheckSessionCoherence(
             text,
@@ -287,7 +289,7 @@ internal sealed partial class WindowsResponseManager
             context.Question,
             SpeakerLabel.Interviewer,
             confidence: 1.0f,
-            detectedLanguage: context.DetectedLanguage,
+            detectedLanguage: ExpectedAnswerLanguage(context),
             category: context.Category,
             intent: IntentToString(context.Analysis.Intent));
 

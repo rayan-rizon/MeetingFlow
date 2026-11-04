@@ -600,7 +600,7 @@ fn short_prompt_what_prefix_rule() {
 }
 
 #[test]
-fn closed_questions_about_the_user_are_not_padded_to_interview_depth() {
+fn personal_questions_use_the_selected_budget_with_an_accuracy_override() {
     // The interview style gives every question Standard depth, so "What's your
     // name?" demanded 50-115 words; an unknown fact was then invented to fill it.
     for q in [
@@ -613,7 +613,7 @@ fn closed_questions_about_the_user_are_not_padded_to_interview_depth() {
         "can i get your phone number",
     ] {
         let policy = resolve(q, UtteranceIntent::Question, QuestionCategory::Unknown, profile());
-        assert_eq!(policy.band, ResponseBand::Micro, "{q}");
+        assert_eq!(policy.band, ResponseBand::Standard, "{q}");
     }
 }
 
@@ -632,7 +632,7 @@ fn open_questions_that_mention_the_user_keep_interview_depth() {
 }
 
 #[test]
-fn paraphrased_questions_about_the_user_are_still_closed_lookups() {
+fn personal_question_paraphrases_keep_the_same_policy() {
     for q in [
         "pleasure to meet you, who am i speaking with",
         "and what is it you do for work",
@@ -641,14 +641,14 @@ fn paraphrased_questions_about_the_user_are_still_closed_lookups() {
         "what was your last job",
     ] {
         let policy = resolve(q, UtteranceIntent::Question, QuestionCategory::Unknown, profile());
-        assert_eq!(policy.band, ResponseBand::Micro, "{q}");
+        assert_eq!(policy.band, ResponseBand::Standard, "{q}");
     }
 }
 
 #[test]
-fn intro_prompt_is_a_one_line_frame_only_when_there_is_no_background_to_draw_on() {
+fn an_intro_does_not_get_a_language_specific_depth_override() {
     let bare = resolve("tell me about yourself", UtteranceIntent::Question, QuestionCategory::Competency, profile());
-    assert_eq!(bare.band, ResponseBand::Micro);
+    assert_eq!(bare.band, ResponseBand::Standard);
 
     let mut with_cv = profile();
     with_cv.resume_text = "Amina Rahman, backend engineer.".to_string();

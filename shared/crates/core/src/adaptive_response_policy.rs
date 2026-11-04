@@ -233,7 +233,7 @@ pub fn resolve_adaptive_policy(
     cache_variant_parts.extend(language_part);
     let cache_variant_key = cache_variant_parts.join("|");
 
-    let asks_self = unknown_self_band(&context).is_some();
+
 
     AdaptiveResponsePolicy {
         utterance_intent: context.intent,
@@ -246,7 +246,7 @@ pub fn resolve_adaptive_policy(
         prefers_bullets,
         allows_multiple_paragraphs: band == ResponseBand::Expanded,
         should_lead_with_direct_answer: should_lead_directly(context.intent, context.category),
-        speakability_hint: if asks_self && matches!(context.intent, UtteranceIntent::Question | UtteranceIntent::Unknown) {
+        speakability_hint: if matches!(context.intent, UtteranceIntent::Question | UtteranceIntent::Unknown) {
             SELF_FACT_HINT.to_string()
         } else {
             speakability_hint(band, context.category, context.intent).to_string()
@@ -307,9 +307,7 @@ fn resolved_band(context: &PolicyContext) -> ResponseBand {
         // A fact about the user is not a substantive answer: padding it to the
         // style's depth is how a missing fact becomes an invented one.
         if matches!(context.intent, UtteranceIntent::Question | UtteranceIntent::Unknown) {
-            if let Some(band) = unknown_self_band(context) {
-                return band;
-            }
+
             // Asking what was said earlier ("what volume did I say we handle?")
             // is answered in one line; padding it to interview depth got the
             // correct short answer rejected as "below the resolved depth".
@@ -370,9 +368,7 @@ fn band_after_prompt_length(band: ResponseBand, context: &PolicyContext) -> Resp
     if is_micro_prompt(&context.lowered, context.word_count, context.category) {
         return ResponseBand::Micro;
     }
-    if let Some(self_band) = unknown_self_band(context) {
-        return self_band;
-    }
+
     if is_short_prompt(&context.lowered, context.word_count, context.category) {
         return band_min(band, ResponseBand::Short);
     }
@@ -754,22 +750,12 @@ fn contains_word_phrase(text: &str, phrase: &str) -> bool {
 /// It names the user's own words in the conversation as a source, as the system
 /// prompt's rule 6 does: "profile only" made models blank out a position the
 /// user had stated two lines earlier.
-const SELF_FACT_HINT: &str = "This asks for a fact about you. State only what your profile or your own earlier words in this conversation give; any other part is a «your …» cue, never an invented fact.";
+const SELF_FACT_HINT: &str = "If this asks for a fact about you, use only your profile or your own earlier words; leave unknown facts as a «your …» cue. For a general explanation, use general knowledge without inventing personal history. Accuracy may require a shorter answer than the target budget.";
 
 /// The question asks the user for something about themselves. A closed fact (name,
 /// age, school...) is one line; so is an intro ("tell me about yourself") with no CV
 /// or notes behind it: a single fill-in-the-blanks sentence. Full interview depth
 /// for either can only be filled with invention.
-fn unknown_self_band(context: &PolicyContext) -> Option<ResponseBand> {
-    if is_self_fact_lookup(&context.lowered, context.word_count) {
-        return Some(ResponseBand::Micro);
-    }
-    let no_background = context.profile.resume_text.trim().is_empty()
-        && context.profile.extra_context.trim().is_empty();
-    (no_background && is_self_intro(&context.lowered, context.word_count))
-        .then_some(ResponseBand::Micro)
-}
-
 /// The question is about the conversation itself: what a speaker said or
 /// mentioned earlier. Only the speech act counts ("did I say", "did you
 /// mention"); "you mentioned X, what was the hardest part?" is a probe that
@@ -904,7 +890,7 @@ fn should_use_bullets(text: &str, band: ResponseBand, category: QuestionCategory
     const LIST_SIGNALS: [&str; 8] = [
         "top", "list", "steps", "ways", "reasons", "approach", "framework", "plan",
     ];
-    LIST_SIGNALS.iter().any(|s| text.contains(s))
+    LIST_SIGNALS.iter().any(|s| contains_word_phrase(text, s))
 }
 
 /// Counted per script: a whole Japanese, Chinese or Thai sentence has no

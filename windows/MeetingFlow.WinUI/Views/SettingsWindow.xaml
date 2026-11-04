@@ -837,6 +837,7 @@
                                          CornerRadius="8"
                                          Background="{StaticResource CardBg}"
                                          BorderBrush="{StaticResource CardBorder}"/>
+                                <TextBlock Text="Only the first 2,000 characters are used. Meeting context is kept separately." TextWrapping="Wrap" Opacity="0.7" FontSize="11" />
                             </StackPanel>
 
                         </StackPanel>

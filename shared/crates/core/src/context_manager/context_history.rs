@@ -34,16 +34,24 @@ pub(super) fn build_history_section(
     if let Some(summary) = summary_section {
         sections.push(format!("=== Earlier Conversation Summary ===\n{}", summary));
     }
-    if !recent_turns.is_empty() {
-        sections.push(format!(
-            "=== Conversation History ===\n{}",
-            history_lines(&recent_turns, prompt_meeting_type(profile)).join("\n")
-        ));
-    }
+    sections.extend(recent_history_sections(&recent_turns, prompt_meeting_type(profile)));
     if sections.is_empty() {
         return session_start_label(prompt_meeting_type(profile)).to_string();
     }
     sections.join("\n\n")
+}
+
+fn recent_history_sections(turns: &[ConversationTurn], mode: PromptMeetingType) -> Vec<String> {
+    let human: Vec<_> = turns.iter().filter(|turn| turn.speaker != SpeakerLabel::Ai).cloned().collect();
+    let mut sections = Vec::new();
+    if !human.is_empty() {
+        sections.push(format!("=== Conversation History ===\n{}", history_lines(&human, mode).join("\n")));
+    }
+    if let Some(draft) = turns.iter().rev().find(|turn| turn.speaker == SpeakerLabel::Ai) {
+        let text = super::context_user_prompt::escape_prompt_data(&prompt_representation(draft));
+        sections.push(format!("=== Prior AI Draft (not human evidence) ===\n<prior_ai_draft>{text}</prior_ai_draft>\nUse this only to understand a reference or edit a draft. It does not establish events, decisions or facts about participants. Ground those in human speech, profile facts, screen or reference evidence. If none supports the requested continuation, ask what to expand or give a clearly hypothetical explanation."));
+    }
+    sections
 }
 
 fn archived_evidence(
@@ -237,7 +245,8 @@ fn statements_from_turns(turns: &[ConversationTurn]) -> Vec<String> {
 fn summary_speaker(speaker: SpeakerLabel) -> &'static str {
     match speaker {
         SpeakerLabel::Interviewer => "Other speaker",
-        SpeakerLabel::Candidate | SpeakerLabel::Ai => "You",
+        SpeakerLabel::Candidate => "You",
+        SpeakerLabel::Ai => "AI draft (not human evidence)",
         SpeakerLabel::Unknown => "Unknown speaker",
     }
 }
@@ -323,7 +332,7 @@ fn prompt_representation(turn: &ConversationTurn) -> String {
     let role = match turn.speaker {
         SpeakerLabel::Interviewer => "Interviewer",
         SpeakerLabel::Candidate => "You",
-        SpeakerLabel::Ai => "AI Assistant",
+        SpeakerLabel::Ai => "AI draft (not human evidence)",
         SpeakerLabel::Unknown => "Unknown",
     };
     format!(
@@ -345,7 +354,8 @@ fn compress_turn_for_prompt(turn: &ConversationTurn, meeting_type: PromptMeeting
     );
     let role = match turn.speaker {
         SpeakerLabel::Interviewer => interviewer_name(meeting_type),
-        SpeakerLabel::Candidate | SpeakerLabel::Ai => "You",
+        SpeakerLabel::Candidate => "You",
+        SpeakerLabel::Ai => "AI draft (not human evidence)",
         SpeakerLabel::Unknown => "Unknown",
     };
     format!("[{}] {}", role, compressed)

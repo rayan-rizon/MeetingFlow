@@ -15,13 +15,19 @@ final class SpeculativeAnswersTests: XCTestCase {
     private let question = "Can you walk me through how you would design a rate limiter for a public API that serves millions of users?"
 
     private var billing: BillableSubscription!
+    private var savedReplyMode: Any?
 
     override func setUp() async throws {
         billing = BillableSubscription()
+        savedReplyMode = UserDefaults.standard.object(forKey: ReplyMode.defaultsKey)
+        // These scenarios exercise automatic speculation, regardless of the
+        // real user's saved "Only when I ask" preference.
+        UserDefaults.standard.set(ReplyMode.questions.rawValue, forKey: ReplyMode.defaultsKey)
     }
 
     override func tearDown() async throws {
         billing.restore()
+        UserDefaults.standard.set(savedReplyMode, forKey: ReplyMode.defaultsKey)
     }
 
     private func make(reply: String = ResponseTransportSeamTests.rollbackAnswer) -> (SpeculativeAnswers, ScriptedAnswerTransport) {

@@ -28,7 +28,11 @@ internal sealed partial class WindowsResponseManager
         _answerLifecycle.CompleteRequest(response.Id);
         var superseded = UpdateAnswerHistory(response);
         AccumulateResponseUsage(response);
-        AttachResponseToLatestSpeakerTurn(response.Text, response.Category);
+        if (_visualAnswer?.ResponseId != response.Id)
+        {
+            _visualAnswer = null;
+            AttachResponseToLatestSpeakerTurn(response.Text, response.Category);
+        }
         ConversationContextManager.Shared.AddTurn(new ConversationTurn
         {
             Id = response.TurnId, Speaker = "ai", Text = response.Text, Confidence = 1.0f,

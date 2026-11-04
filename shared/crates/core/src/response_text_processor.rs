@@ -23,9 +23,11 @@ pub fn finalize_response_text(
     profile: UserProfile,
     prior_response: Option<String>,
 ) -> String {
+    let policy = crate::resolve_adaptive_policy(turn.clone(), profile.clone(), turn.detected_language.clone());
+    let list = policy.prefers_bullets && meeting_group(profile.meeting_type) != MeetingGroup::ClientCall;
     // A closing diagram is carried through untouched; the rules below are for prose.
     crate::answer_diagram::with_prose(&generated_text, |prose| {
-        finalize_prose(prose, turn, profile, prior_response)
+        crate::answer_format::bullet_prose(finalize_prose(prose, turn, profile, prior_response), list)
     })
 }
 
@@ -330,13 +332,7 @@ fn ensure_meeting_type_footprint(
                 trimmed
             }
         }
-        MeetingGroup::Brainstorming => {
-            if trimmed.ends_with('?') {
-                trimmed
-            } else {
-                format!("{trimmed} Which option should we test first?")
-            }
-        }
+        MeetingGroup::Brainstorming => trimmed,
         MeetingGroup::Interview | MeetingGroup::ClientCall | MeetingGroup::Unknown => trimmed,
     }
 }
@@ -411,16 +407,8 @@ fn compact_to_target(text: &str, max_words: usize, minimum_words: usize) -> Stri
 
 
 
-fn ensure_post_policy_footprint(text: &str, profile: &UserProfile) -> String {
-    if meeting_group(profile.meeting_type) != MeetingGroup::Brainstorming {
-        return text.to_string();
-    }
-    let trimmed = text.trim();
-    if trimmed.ends_with('?') {
-        trimmed.to_string()
-    } else {
-        format!("{trimmed} Which option should we test first?")
-    }
+fn ensure_post_policy_footprint(text: &str, _profile: &UserProfile) -> String {
+    text.trim().to_string()
 }
 
 // ─────────────────────────────────────────────
@@ -737,7 +725,7 @@ holding the whole request context and scoped the entries down.";
     }
 
     #[test]
-    fn brainstorming_footprint_appends_question() {
+    fn brainstorming_policy_preserves_supplied_content() {
         let profile = UserProfile {
             meeting_type: MeetingType::Brainstorming,
             ..UserProfile::default()
@@ -753,7 +741,7 @@ holding the whole request context and scoped the entries down.";
             profile,
             policy,
         );
-        assert!(fitted.ends_with('?'));
+        assert!(!fitted.contains("Which option should we test first?"));
     }
 }
 

@@ -1,5 +1,4 @@
 import Foundation
-import NaturalLanguage
 import MeetingFlowCore
 
 // MARK: - ResponseQualityValidator
@@ -145,23 +144,20 @@ public enum ResponseQualityValidator {
     }
 
     static func detectDominantLanguageForMismatch(_ responseText: String, expectedLanguage: String?) -> String? {
-        detectDominantLanguage(responseText, expectedLanguage: expectedLanguage, prefixLength: 200)
+        detectDominantLanguage(responseText, expectedLanguage: expectedLanguage, prefixLength: nil)
     }
 
-    /// Language detection stays on the Mac (`NLLanguageRecognizer`). The result
-    /// goes into the shared heuristics as a language code.
+    /// Match Windows: shared offline detection sees the full completed answer;
+    /// streaming checkpoints use the same bounded sample as their native peer.
     private static func detectDominantLanguage(
         _ responseText: String,
         expectedLanguage: String?,
-        prefixLength: Int
+        prefixLength: Int?
     ) -> String? {
         guard let expected = expectedLanguage, !expected.isEmpty, expected != "auto" else {
             return nil
         }
-        let recognizer = NLLanguageRecognizer()
-        recognizer.processString(String(responseText.prefix(prefixLength)))
-        guard let (language, confidence) = recognizer.languageHypotheses(withMaximum: 1).first,
-              confidence >= SpokenLanguageDetector.minimumConfidence else { return nil }
-        return SpokenLanguageDetector.baseCode(of: language)
+        let sample = prefixLength.map { String(responseText.prefix($0)) } ?? responseText
+        return MeetingFlowCore.detectSpokenLanguage(text: sample, fallback: expected)
     }
 }

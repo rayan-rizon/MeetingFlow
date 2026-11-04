@@ -102,9 +102,9 @@ final class ReleaseSettingsDeterministicMatrixTests: XCTestCase {
 
     private func lengthMarker(for length: ResponseLength) -> String {
         switch length {
-        case .concise: return "every substantive interview answer"
-        case .detailed: return "3–5 complete sentences regardless"
-        case .comprehensive: return "minimum 300 words"
+        case .concise: return "Your selected style is concise"
+        case .detailed: return "Your selected style is detailed"
+        case .comprehensive: return "Your selected style is comprehensive"
         }
     }
 }

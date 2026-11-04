@@ -22,9 +22,19 @@ test("smoke covers each current meeting mode; full release includes every suite"
   assert.ok(smoke.length <= 20);
   for (const type of SETTINGS.meeting_type) assert.ok(smoke.some((s) => s.profile.meeting_type === type));
   const release = loadScenarios(parseArgs(["--dry", "--tier", "release"]));
-  assert.equal(release.length, 145);
+  const ids = new Set(release.map((s) => s.id));
+  for (const id of [...smoke.map((s) => s.id), "pf-e01", "ae-01", "ae-02", "ae-07", "ae-09", "ae-10", "ae-12"]) {
+    assert.ok(ids.has(id), `Full release omitted ${id}`);
+  }
+  assert.equal(ids.size, release.length, "Each scenario must be selected once");
 });
 test("reject silently misspelled IDs, unsafe counts and unjudged/partial releases", () => {
   for (const argv of [["--repeat", "0"], ["--concurrency", "-1"], ["--max-tokens", "NaN"], ["--unknown"], [], ["--tier", "release", "--mechanical-only"], ["--tier", "release", "--judge", "other", "--only", "dr-01"], ["--replay", "x", "--judge", "other"]]) assert.throws(() => parseArgs(argv));
   assert.throws(() => loadScenarios(parseArgs(["--dry", "--only", "dr-01,typo"])));
+});
+
+test("settings comparisons place shared facts in an active field in every meeting mode", () => {
+  for (const scenario of englishSettingsScenarios()) {
+    assert.match(scenario.profile.extra_context, /900 milliseconds to 120 milliseconds/);
+  }
 });

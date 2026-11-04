@@ -10,12 +10,7 @@ extension ResponseQualityValidator {
         profile: UserProfile,
         meetingText: String = ""
     ) -> Bool {
-        MeetingFlowCore.hasProfileFactConflictInMeeting(
-            responseText: responseText,
-            question: question,
-            resumeText: profile.resumeText,
-            extraContext: profile.extraContext,
-            meetingText: meetingText
-        )
+        MeetingFlowCore.answerHasFactConflict(input: .init(
+            text: responseText, question: question, profile: profile.toRust(), meetingText: meetingText))
     }
 }

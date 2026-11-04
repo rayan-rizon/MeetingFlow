@@ -55,6 +55,8 @@ impl AppConfig {
     pub const FALLBACK_GEMINI_MODEL: GeminiModel = GeminiModel::DeepSeekV4Flash;
     /// Max output tokens per response.
     pub const MAX_OUTPUT_TOKENS: i32 = 1024;
+    /// Admission limit enforced by ai-proxy/credit-pricing.ts for all models.
+    pub const PROXY_MAX_OUTPUT_TOKENS: u32 = 2_048;
     /// Default generation temperature.
     pub const GENERATION_TEMPERATURE: f64 = 0.4;
     /// Maximum conversation history tokens sent to Gemini. (AppConfig.swift)
@@ -91,7 +93,7 @@ impl AppConfig {
     /// user held no certifications they actually had (qa-eval `pc-01`/`pc-02`).
     pub const PROMPT_JOB_DESCRIPTION_MAX_CHARACTERS: usize = 2_500;
     pub const PROMPT_RESUME_MAX_CHARACTERS: usize = 6_000;
-    pub const PROMPT_EXTRA_CONTEXT_MAX_CHARACTERS: usize = 2_000;
+    pub const PROMPT_EXTRA_CONTEXT_MAX_CHARACTERS: usize = 4_000;
 
     // ── Rate Limiting ─────────────────────────────────────────
     /// Per-minute burst caps indexed by plan sort_order [free, starter, pro, premium].

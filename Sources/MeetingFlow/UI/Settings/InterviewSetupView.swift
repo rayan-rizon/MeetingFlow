@@ -224,6 +224,9 @@ public struct InterviewSetupView: View {
 
                         VStack(alignment: .leading, spacing: 6) {
                             label("Extra Context / Instructions")
+                            Text("\(profileManager.activeProfile.extraContext.count)/2,000 characters. Only the first 2,000 are used.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(Color.settingsSecondary)
                             fieldEditor(
                                 text: profileBinding(\.extraContext),
                                 placeholder: "Anything else the assistant should know…",

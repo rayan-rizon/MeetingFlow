@@ -45,3 +45,11 @@ Deno.test("no text means no candidates, missing counts are zero, and an error is
   assert.deepEqual(toGeminiCompatibleOpenRouterPayload({ error }), { candidates: [], error });
   assert.deepEqual(toGeminiCompatibleOpenRouterPayload(null), { candidates: [] });
 });
+
+Deno.test("normalization retains actual provider identity and truncation status", () => {
+  const result = toGeminiCompatibleOpenRouterPayload({model:"served-model", provider:"served-endpoint",
+    choices:[{finish_reason:"length", message:{content:"partial"}}]});
+  assert.equal(result.model, "served-model");
+  assert.equal(result.provider, "served-endpoint");
+  assert.equal(result.finishReason, "length");
+});

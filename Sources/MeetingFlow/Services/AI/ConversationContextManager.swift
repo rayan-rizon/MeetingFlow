@@ -363,6 +363,30 @@ public final class ConversationContextManager: ObservableObject {
             + buildLiveRecoverySection(for: turn)
     }
 
+    struct FocusedControl {
+        let task: String
+        var note: String = ""
+        var hasImage: Bool = false
+    }
+
+    func buildFocusedAnswer(control: FocusedControl, turn: ConversationTurn, previousResponse: String) -> MeetingFlowCore.FocusedAnswerPlan {
+        rustContext.setHistorySnapshot(history: history.map { $0.toRust() }, summary: historicalSummary)
+        let profile = ProfileManager.shared.activeProfile
+        let references = ReferenceDocumentStore.shared.library
+        let vector = references == nil ? nil : ReferenceQueryEmbedder.shared.cachedVector(
+            for: rustContext.referenceQueryForTurn(turn: turn.toRust()))
+        let language = Self.answerLanguage(.init(turnLanguage: turn.detectedLanguage,
+            outputLanguage: profile.interviewLanguage,
+            followsQuestion: WhisperModelResolver.currentLanguageCode() == WhisperModelResolver.automaticLanguageCode))
+        return rustContext.buildFocusedAnswer(input: .init(task: control.task, turn: turn.toRust(), profile: profile.toRust(),
+            previousResponse: previousResponse, note: control.note,
+            noteLanguage: ResponseManager.steeringNoteLanguage(note: control.note, answerLanguage: language,
+                followsQuestion: WhisperModelResolver.currentLanguageCode() == WhisperModelResolver.automaticLanguageCode),
+            answerLanguage: language),
+            context: .init(pinnedTurns: pinnedTurns.map { $0.toRust() }, screenContext: screenContext,
+            references: references, referenceQueryVector: vector, hasImage: control.hasImage))
+    }
+
     /// Adds deterministic follow-up handling to the shared-core prompt.
     private func buildLiveRecoverySection(for turn: ConversationTurn) -> String {
         let guidanceHistory = history.last?.id == turn.id ? history : history + [turn]
@@ -508,22 +532,14 @@ public final class ConversationContextManager: ObservableObject {
     /// still gets the Bengali answer that was chosen. Only Auto-detect, where
     /// speakers may change languages, follows the question.
     nonisolated static func languageDirective(turnLanguage: String, outputLanguage: String, followsQuestion: Bool = true) -> String? {
-        guard turnLanguage != outputLanguage,
-              turnLanguage != WhisperModelResolver.automaticLanguageCode,
-              let spoken = SupportedLanguage.all.first(where: { $0.code == turnLanguage }) else {
-            return nil
-        }
-        let outputName = SupportedLanguage.all.first { $0.code == outputLanguage }?.displayName ?? outputLanguage
-        if !followsQuestion {
-            return "The question above is in \(spoken.displayName), but answer in \(outputName), the language chosen for answers."
-        }
-        return "The question above is in \(spoken.displayName). Answer in \(spoken.displayName), not \(outputName)."
+        MeetingFlowCore.answerLanguageDirective(settings: .init(
+            turnLanguage: turnLanguage, outputLanguage: outputLanguage, followsQuestion: followsQuestion))
     }
 
     /// The language an answer to this question should be in: the question's own
     /// only when speakers may switch (Auto-detect), else the Answer Language.
-    nonisolated static func answerLanguage(turnLanguage: String, outputLanguage: String, followsQuestion: Bool) -> String {
-        followsQuestion ? turnLanguage : outputLanguage
+    nonisolated static func answerLanguage(_ settings: MeetingFlowCore.AnswerLanguageSettings) -> String {
+        MeetingFlowCore.effectiveAnswerLanguage(settings: settings)
     }
 
     /// `prompt` with the shared core's trailing `LANGUAGE:` line swapped for `directive`.
@@ -541,192 +557,6 @@ public final class ConversationContextManager: ObservableObject {
             followsQuestion: WhisperModelResolver.currentLanguageCode() == WhisperModelResolver.automaticLanguageCode
         ) else { return "" }
         return "\n\nLANGUAGE: \(directive)"
-    }
-
-
-    // MARK: - Adaptive Response Guidance
-
-    private static let followUpPatterns = [
-        "elaborate", "tell me more", "expand on", "more about that", "more detail", "go deeper",
-        "can you explain that", "what do you mean", "what happened next", "and then what",
-        "what about the other thing", "what about the other", "and the other thing"
-    ]
-
-    public func buildAdaptiveResponseGuidance(for turn: ConversationTurn, policy: AdaptiveResponsePolicy) -> String {
-        let leadInstruction = policy.shouldLeadWithDirectAnswer
-            ? "Lead with the direct answer in the first sentence, then add context if it helps."
-            : "Answer naturally, but surface the main point early and clearly."
-        let structureInstruction = policy.prefersBullets
-            ? "The speech asks for several distinct points: give one direct opening line, then 2–4 short bullets, one point each."
-            : "Keep the answer in prose unless structure would clearly improve clarity."
-        // "One compact paragraph" beside a bullet instruction reads as "use prose".
-        let paragraphInstruction = policy.allowsMultipleParagraphs
-            ? "Use at most two short paragraphs if the answer genuinely shifts ideas."
-            : policy.prefersBullets
-                ? "Keep the opening line and each bullet short."
-                : "Keep it to one compact paragraph."
-
-        let intentInstruction = resolveIntentInstruction(for: turn)
-        let categoryInstruction = categoryGuidance(for: turn)
-
-        // Per-turn adaptive guidance — tightly scoped to what changes turn-to-turn.
-        // Meeting-type briefing lives exclusively in the system prompt; duplicating it
-        // here would waste 50-300 tokens per request with no accuracy benefit.
-        return """
-        This turn is a **\(policy.band.displayName)** for a live spoken conversation.
-        - Target about \(policy.minSentences)-\(policy.maxSentences) sentences and roughly \(policy.minWords)-\(policy.maxWords) words.
-        - Treat the latest turn as a **\(turn.utteranceIntent.displayName.lowercased())**.
-        - \(intentInstruction)
-        - \(leadInstruction)
-        - \(policy.speakabilityHint)
-        - \(structureInstruction)
-        - \(paragraphInstruction)
-        - \(categoryInstruction)
-        - Keep truly small talk, acknowledgements, and scheduling replies brief.
-        - For substantive questions, answer fully instead of returning a fragment or placeholder.
-        - Stay focused on helping the user reply to the actual speech in this meeting.
-        """
-    }
-
-    /// Determines the intent-specific instruction for a turn, handling ultra-short
-    /// ambiguous inputs and follow-up expansions as special cases.
-    private func resolveIntentInstruction(for turn: ConversationTurn) -> String {
-        let lowered = turn.text.lowercased()
-        let turnWordCount = turn.text.split(separator: " ").count
-
-        // Ultra-short ambiguous inputs (1-2 words like "And?", "So?", "Really?")
-        if let ultraShort = ultraShortAmbiguousGuidance(for: turn, lowered: lowered, wordCount: turnWordCount) {
-            return ultraShort
-        }
-
-        // Follow-up questions that should expand the previous answer
-        if let followUp = followUpGuidance(for: turn, lowered: lowered, wordCount: turnWordCount) {
-            return followUp
-        }
-
-        if turn.utteranceIntent == .instruction,
-           turn.questionCategory != .unknown, turn.questionCategory != .smallTalk {
-            return "Fulfil the requested explanation or task directly, with one concrete supporting detail. Do not merely signal readiness."
-        }
-        return intentGuidance(for: turn.utteranceIntent)
-    }
-
-    /// Returns guidance for ultra-short (1-2 word) ambiguous question inputs, or nil if not applicable.
-    private func ultraShortAmbiguousGuidance(for turn: ConversationTurn, lowered: String, wordCount: Int) -> String? {
-        guard wordCount <= 2, turn.utteranceIntent == .question else { return nil }
-
-        let lastSubstantive = history
-            .filter { $0.speaker == .ai && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-                ![UtteranceIntent.acknowledgement, .checkIn, .scheduling, .filler].contains($0.utteranceIntent) }
-            .last
-            .map { String($0.text.prefix(200)) }
-
-        if let prior = lastSubstantive {
-            return "The speaker said '\(turn.text)' — this is a brief continuation prompt. Add ONE more detail the profile sections or this conversation support to your previous answer about: \"\(prior)\". Keep it to 1-3 sentences. Do NOT explain what you are assuming or expose any reasoning process."
-        }
-        return "The speaker said '\(turn.text)' — a very brief prompt. If you have context from the conversation, add one more relevant detail naturally. If you truly have no context, ask a single short clarifying question like 'Could you clarify what you'd like me to expand on?'. NEVER explain your assumptions or reasoning process in the response."
-    }
-
-    private func isFollowUpRequest(intent: UtteranceIntent, wordCount: Int, lowered: String) -> Bool {
-        return intent == .question
-            && wordCount <= 16
-            && Self.followUpPatterns.contains(where: { lowered.contains($0) })
-    }
-
-    private func isAmbiguousFollowUpRequest(intent: UtteranceIntent, category: QuestionCategory, wordCount: Int, lowered: String) -> Bool {
-        return intent == .question
-            && category == .unknown
-            && wordCount <= 8
-            && (
-                lowered.contains("other thing") ||
-                lowered.contains("what about") ||
-                lowered.contains("and what") ||
-                lowered == "and?" ||
-                lowered == "so?"
-            )
-    }
-
-    /// Returns guidance for follow-up/expansion requests, or nil if not applicable.
-    private func followUpGuidance(for turn: ConversationTurn, lowered: String, wordCount: Int) -> String? {
-        let isFollowUp = isFollowUpRequest(intent: turn.utteranceIntent, wordCount: wordCount, lowered: lowered)
-        let isAmbiguousFollowUp = isAmbiguousFollowUpRequest(intent: turn.utteranceIntent, category: turn.questionCategory, wordCount: wordCount, lowered: lowered)
-
-        guard isFollowUp || isAmbiguousFollowUp else { return nil }
-
-        let previousSubstantialText = history
-            .filter { $0.speaker == .ai && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-                ![UtteranceIntent.acknowledgement, .checkIn, .scheduling, .filler].contains($0.utteranceIntent) }
-            .last
-            .map { String($0.text.prefix(350)) } ?? ""
-
-        let anchor = previousSubstantialText.isEmpty
-            ? "your previous answer"
-            : "your previous answer — specifically: \"\(previousSubstantialText)\(previousSubstantialText.count >= 350 ? "..." : "")\""
-        return "The speaker wants you to expand on \(anchor). Stay with the same situation and story — add one or two more details the profile sections or this conversation support, or explain your reasoning further. Do not introduce a new example or story. If the prompt is vague (like 'what about the other thing'), infer the most likely missing piece from the immediately prior answer and continue naturally."
-    }
-
-    private static let intentGuidanceByIntent: [UtteranceIntent: String] = [
-        .question: "Answer the actual question directly and do not drift into unrelated background.",
-        .checkIn: "Reply with a quick confirmation, correction, or very short clarification.",
-        .acknowledgement: """
-            Respond naturally based on the tone of what was said. \
-            CRITICAL: NEVER mirror their exact words back. NEVER give the same acknowledgement twice — every acknowledgement must be UNIQUELY PHRASED with no repeated sentence stems. \
-            • SIMPLE acknowledgement ("Got it", "Okay", "Sure", "Hmm interesting"): Reply with 1-3 varied words. \
-            Rotate through these — pick the one you have NOT used in this conversation: \
-            'Sounds good.', 'Got it.', 'Makes sense.', 'Noted.', 'Understood.', 'Appreciate that.', 'Fair enough.', 'Perfect.' \
-            • POSITIVE FEEDBACK or warmth ("That's interesting", "Thanks for sharing", "Great point", \
-            "That's exactly what we're looking for"): Respond with 1-2 warm sentences. \
-            You MUST reference ONE SPECIFIC noun, event, or outcome from the immediately prior substantive answer — \
-            identify the most important thing you just said and connect to it directly. \
-            BANNED PHRASES — never use these: "Glad that came through", "Happy to go deeper", "turning point", \
-            "that really resonated", "I appreciate that", "Thanks for noticing". \
-            BANNED PATTERNS — never use any sentence structure you already used this session. \
-            If you referenced 'the migration' before, reference something else entirely from the answer. \
-            Each acknowledgement must feel genuinely different — different topic reference, different phrasing, different sentence structure.
-            """,
-        .instruction: "Signal readiness only — do NOT start answering the topic they named. Give a brief, varied response (1 sentence max). FORBIDDEN: Never say 'Fire away' — this phrase is BANNED. Vary your phrasing each time from these options (pick one you haven't used): 'Absolutely — go ahead.', 'Ready when you are.', 'Sure, let's do it.', 'Happy to — ask away.', 'I'm all yours.', 'Of course.', 'Go right ahead.', 'Let's dig in.', 'I'm with you — go for it.' Naturally reference what they just mentioned if possible: e.g., 'Happy to talk through the technical side — go ahead.' Never repeat a phrase you used earlier in the session.",
-        .scheduling: "Confirm the timing, availability, or next step in one short reply.",
-        .statement: "Reply to the point they made, not as if it were an interview question.",
-        .filler: "Keep the reply minimal and grounded in the immediate moment. Vary your phrasing — do not repeat the same phrase twice in a conversation. Options: 'Got it.', 'Makes sense.', 'Noted.', 'Understood.', 'Sure thing.'",
-        .unknown: "Keep the reply minimal and grounded in the immediate moment. Vary your phrasing — do not repeat the same phrase twice in a conversation. Options: 'Got it.', 'Makes sense.', 'Noted.', 'Understood.', 'Sure thing.'"
-    ]
-
-    private func intentGuidance(for intent: UtteranceIntent) -> String {
-        Self.intentGuidanceByIntent[intent] ?? Self.intentGuidanceByIntent[.unknown]!
-    }
-
-    private func categoryGuidance(for turn: ConversationTurn) -> String {
-        if turn.questionCategory == .behavioral {
-            return behavioralCategoryGuidance(intent: turn.utteranceIntent)
-        }
-        if turn.questionCategory == .competency || turn.questionCategory == .cultureFit {
-            return competencyCategoryGuidance()
-        }
-        return Self.fixedCategoryGuidance[turn.questionCategory] ?? Self.fixedCategoryGuidance[.unknown]!
-    }
-
-    private static let fixedCategoryGuidance: [QuestionCategory: String] = [
-        .technical: "If the speaker is asking for explanation, stay concrete and practical. If they ask you to write, implement, solve or design something, do that task yourself: state the approach in plain spoken sentences (data structure, steps, time and space cost) and add a short code snippet only when they ask for code. Never hand it to another team or describe project-management steps.",
-        .systemDesign: "If depth is needed, focus on high-level architecture, constraints, and trade-offs. If asked about metrics or success criteria, reference the specific system you just described — not generic career metrics. Use only figures the profile sections or this conversation state.",
-        .smallTalk: "Keep it light and short.",
-        .situational: "Focus on the immediate scenario and the practical reply that fits it.",
-        .caseStudy: "Focus on the immediate scenario and the practical reply that fits it.",
-        .roleplay: "Focus on the immediate scenario and the practical reply that fits it.",
-        .unknown: "Follow the wording and tone of the latest speech rather than inventing a bigger question."
-    ]
-
-    private func behavioralCategoryGuidance(intent: UtteranceIntent) -> String {
-        intent == .question
-            ? "If depth is needed, tell a real story from the profile sections with the outcome they state. If they hold no such story, follow HARD RULE 6."
-            : "Do not force a behavioral story unless the speaker clearly asked for one."
-    }
-
-    private func competencyCategoryGuidance() -> String {
-        let profile = ProfileManager.shared.activeProfile
-        let needsDepth = profile.length == .detailed || profile.length == .comprehensive
-        return needsDepth
-            ? "Stay grounded and natural. Include at least one example or outcome the profile sections state, or your general approach if they state none — minimum ~100 words. Do not give a vague one-liner."
-            : "Stay grounded and natural rather than sounding rehearsed."
     }
 
 
@@ -1006,11 +836,10 @@ public final class ConversationContextManager: ObservableObject {
 extension ConversationTurn {
     /// What the answer validators should expect this turn's answer to be written in.
     nonisolated func expectedAnswerLanguage(outputLanguage: String) -> String {
-        ConversationContextManager.answerLanguage(
+        ConversationContextManager.answerLanguage(.init(
             turnLanguage: detectedLanguage,
             outputLanguage: outputLanguage,
-            followsQuestion: WhisperModelResolver.currentLanguageCode() == WhisperModelResolver.automaticLanguageCode
-        )
+            followsQuestion: WhisperModelResolver.currentLanguageCode() == WhisperModelResolver.automaticLanguageCode))
     }
 
     @MainActor var expectedAnswerLanguage: String {

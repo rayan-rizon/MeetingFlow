@@ -954,6 +954,11 @@ public protocol ContextManagerProtocol : AnyObject {
     func addTurn(turn: ConversationTurn)
 
     /**
+     * Build a focused control with the same evidence selection as a normal answer.
+     */
+    func buildFocusedAnswer(input: FocusedAnswerInput, context: FocusedAnswerContext)  -> FocusedAnswerPlan
+
+    /**
      * Build the user prompt for a given turn + resolved policy.
      */
     func buildPromptForTurn(turn: ConversationTurn, profile: UserProfile, pinnedTurns: [ConversationTurn], screenContext: String)  -> String
@@ -1095,6 +1100,18 @@ open func addTurn(turn: ConversationTurn) {try! rustCall() {
         FfiConverterTypeConversationTurn.lower(turn),$0
     )
 }
+}
+
+    /**
+     * Build a focused control with the same evidence selection as a normal answer.
+     */
+open func buildFocusedAnswer(input: FocusedAnswerInput, context: FocusedAnswerContext) -> FocusedAnswerPlan {
+    return try!  FfiConverterTypeFocusedAnswerPlan.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_contextmanager_build_focused_answer(self.uniffiClonePointer(),
+        FfiConverterTypeFocusedAnswerInput.lower(input),
+        FfiConverterTypeFocusedAnswerContext.lower(context),$0
+    )
+})
 }
 
     /**
@@ -4981,6 +4998,162 @@ public func FfiConverterTypeAnswerDiagramSplit_lower(_ value: AnswerDiagramSplit
 }
 
 
+public struct AnswerFactInput {
+    public var text: String
+    public var question: String
+    public var profile: UserProfile
+    public var meetingText: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(text: String, question: String, profile: UserProfile, meetingText: String) {
+        self.text = text
+        self.question = question
+        self.profile = profile
+        self.meetingText = meetingText
+    }
+}
+
+
+
+extension AnswerFactInput: Equatable, Hashable {
+    public static func ==(lhs: AnswerFactInput, rhs: AnswerFactInput) -> Bool {
+        if lhs.text != rhs.text {
+            return false
+        }
+        if lhs.question != rhs.question {
+            return false
+        }
+        if lhs.profile != rhs.profile {
+            return false
+        }
+        if lhs.meetingText != rhs.meetingText {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(text)
+        hasher.combine(question)
+        hasher.combine(profile)
+        hasher.combine(meetingText)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAnswerFactInput: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AnswerFactInput {
+        return
+            try AnswerFactInput(
+                text: FfiConverterString.read(from: &buf),
+                question: FfiConverterString.read(from: &buf),
+                profile: FfiConverterTypeUserProfile.read(from: &buf),
+                meetingText: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AnswerFactInput, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterString.write(value.question, into: &buf)
+        FfiConverterTypeUserProfile.write(value.profile, into: &buf)
+        FfiConverterString.write(value.meetingText, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAnswerFactInput_lift(_ buf: RustBuffer) throws -> AnswerFactInput {
+    return try FfiConverterTypeAnswerFactInput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAnswerFactInput_lower(_ value: AnswerFactInput) -> RustBuffer {
+    return FfiConverterTypeAnswerFactInput.lower(value)
+}
+
+
+public struct AnswerLanguageSettings {
+    public var turnLanguage: String
+    public var outputLanguage: String
+    public var followsQuestion: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(turnLanguage: String, outputLanguage: String, followsQuestion: Bool) {
+        self.turnLanguage = turnLanguage
+        self.outputLanguage = outputLanguage
+        self.followsQuestion = followsQuestion
+    }
+}
+
+
+
+extension AnswerLanguageSettings: Equatable, Hashable {
+    public static func ==(lhs: AnswerLanguageSettings, rhs: AnswerLanguageSettings) -> Bool {
+        if lhs.turnLanguage != rhs.turnLanguage {
+            return false
+        }
+        if lhs.outputLanguage != rhs.outputLanguage {
+            return false
+        }
+        if lhs.followsQuestion != rhs.followsQuestion {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(turnLanguage)
+        hasher.combine(outputLanguage)
+        hasher.combine(followsQuestion)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAnswerLanguageSettings: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AnswerLanguageSettings {
+        return
+            try AnswerLanguageSettings(
+                turnLanguage: FfiConverterString.read(from: &buf),
+                outputLanguage: FfiConverterString.read(from: &buf),
+                followsQuestion: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AnswerLanguageSettings, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.turnLanguage, into: &buf)
+        FfiConverterString.write(value.outputLanguage, into: &buf)
+        FfiConverterBool.write(value.followsQuestion, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAnswerLanguageSettings_lift(_ buf: RustBuffer) throws -> AnswerLanguageSettings {
+    return try FfiConverterTypeAnswerLanguageSettings.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAnswerLanguageSettings_lower(_ value: AnswerLanguageSettings) -> RustBuffer {
+    return FfiConverterTypeAnswerLanguageSettings.lower(value)
+}
+
+
 /**
  * A chunk of raw audio samples ready for STT processing.
  */
@@ -6440,6 +6613,376 @@ public func FfiConverterTypeExportActionItem_lift(_ buf: RustBuffer) throws -> E
 #endif
 public func FfiConverterTypeExportActionItem_lower(_ value: ExportActionItem) -> RustBuffer {
     return FfiConverterTypeExportActionItem.lower(value)
+}
+
+
+public struct FocusedAnswerContext {
+    public var pinnedTurns: [ConversationTurn]
+    public var screenContext: String
+    public var references: ReferenceLibrary?
+    public var referenceQueryVector: String?
+    public var hasImage: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(pinnedTurns: [ConversationTurn], screenContext: String, references: ReferenceLibrary?, referenceQueryVector: String?, hasImage: Bool) {
+        self.pinnedTurns = pinnedTurns
+        self.screenContext = screenContext
+        self.references = references
+        self.referenceQueryVector = referenceQueryVector
+        self.hasImage = hasImage
+    }
+}
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFocusedAnswerContext: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FocusedAnswerContext {
+        return
+            try FocusedAnswerContext(
+                pinnedTurns: FfiConverterSequenceTypeConversationTurn.read(from: &buf),
+                screenContext: FfiConverterString.read(from: &buf),
+                references: FfiConverterOptionTypeReferenceLibrary.read(from: &buf),
+                referenceQueryVector: FfiConverterOptionString.read(from: &buf),
+                hasImage: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FocusedAnswerContext, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeConversationTurn.write(value.pinnedTurns, into: &buf)
+        FfiConverterString.write(value.screenContext, into: &buf)
+        FfiConverterOptionTypeReferenceLibrary.write(value.references, into: &buf)
+        FfiConverterOptionString.write(value.referenceQueryVector, into: &buf)
+        FfiConverterBool.write(value.hasImage, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFocusedAnswerContext_lift(_ buf: RustBuffer) throws -> FocusedAnswerContext {
+    return try FfiConverterTypeFocusedAnswerContext.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFocusedAnswerContext_lower(_ value: FocusedAnswerContext) -> RustBuffer {
+    return FfiConverterTypeFocusedAnswerContext.lower(value)
+}
+
+
+public struct FocusedAnswerInput {
+    public var task: String
+    public var turn: ConversationTurn
+    public var profile: UserProfile
+    public var previousResponse: String
+    public var note: String
+    public var noteLanguage: String?
+    public var answerLanguage: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(task: String, turn: ConversationTurn, profile: UserProfile, previousResponse: String, note: String, noteLanguage: String?, answerLanguage: String) {
+        self.task = task
+        self.turn = turn
+        self.profile = profile
+        self.previousResponse = previousResponse
+        self.note = note
+        self.noteLanguage = noteLanguage
+        self.answerLanguage = answerLanguage
+    }
+}
+
+
+
+extension FocusedAnswerInput: Equatable, Hashable {
+    public static func ==(lhs: FocusedAnswerInput, rhs: FocusedAnswerInput) -> Bool {
+        if lhs.task != rhs.task {
+            return false
+        }
+        if lhs.turn != rhs.turn {
+            return false
+        }
+        if lhs.profile != rhs.profile {
+            return false
+        }
+        if lhs.previousResponse != rhs.previousResponse {
+            return false
+        }
+        if lhs.note != rhs.note {
+            return false
+        }
+        if lhs.noteLanguage != rhs.noteLanguage {
+            return false
+        }
+        if lhs.answerLanguage != rhs.answerLanguage {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(task)
+        hasher.combine(turn)
+        hasher.combine(profile)
+        hasher.combine(previousResponse)
+        hasher.combine(note)
+        hasher.combine(noteLanguage)
+        hasher.combine(answerLanguage)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFocusedAnswerInput: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FocusedAnswerInput {
+        return
+            try FocusedAnswerInput(
+                task: FfiConverterString.read(from: &buf),
+                turn: FfiConverterTypeConversationTurn.read(from: &buf),
+                profile: FfiConverterTypeUserProfile.read(from: &buf),
+                previousResponse: FfiConverterString.read(from: &buf),
+                note: FfiConverterString.read(from: &buf),
+                noteLanguage: FfiConverterOptionString.read(from: &buf),
+                answerLanguage: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FocusedAnswerInput, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.task, into: &buf)
+        FfiConverterTypeConversationTurn.write(value.turn, into: &buf)
+        FfiConverterTypeUserProfile.write(value.profile, into: &buf)
+        FfiConverterString.write(value.previousResponse, into: &buf)
+        FfiConverterString.write(value.note, into: &buf)
+        FfiConverterOptionString.write(value.noteLanguage, into: &buf)
+        FfiConverterString.write(value.answerLanguage, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFocusedAnswerInput_lift(_ buf: RustBuffer) throws -> FocusedAnswerInput {
+    return try FfiConverterTypeFocusedAnswerInput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFocusedAnswerInput_lower(_ value: FocusedAnswerInput) -> RustBuffer {
+    return FfiConverterTypeFocusedAnswerInput.lower(value)
+}
+
+
+public struct FocusedAnswerPlan {
+    public var hasImage: Bool
+    public var task: String
+    public var prompt: String
+    public var systemInstruction: String
+    public var maxOutputTokens: UInt32
+    public var temperature: Double
+    public var answerLanguage: String
+    public var humanSources: [String]
+    public var factContext: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(hasImage: Bool, task: String, prompt: String, systemInstruction: String, maxOutputTokens: UInt32, temperature: Double, answerLanguage: String, humanSources: [String], factContext: String) {
+        self.hasImage = hasImage
+        self.task = task
+        self.prompt = prompt
+        self.systemInstruction = systemInstruction
+        self.maxOutputTokens = maxOutputTokens
+        self.temperature = temperature
+        self.answerLanguage = answerLanguage
+        self.humanSources = humanSources
+        self.factContext = factContext
+    }
+}
+
+
+
+extension FocusedAnswerPlan: Equatable, Hashable {
+    public static func ==(lhs: FocusedAnswerPlan, rhs: FocusedAnswerPlan) -> Bool {
+        if lhs.hasImage != rhs.hasImage {
+            return false
+        }
+        if lhs.task != rhs.task {
+            return false
+        }
+        if lhs.prompt != rhs.prompt {
+            return false
+        }
+        if lhs.systemInstruction != rhs.systemInstruction {
+            return false
+        }
+        if lhs.maxOutputTokens != rhs.maxOutputTokens {
+            return false
+        }
+        if lhs.temperature != rhs.temperature {
+            return false
+        }
+        if lhs.answerLanguage != rhs.answerLanguage {
+            return false
+        }
+        if lhs.humanSources != rhs.humanSources {
+            return false
+        }
+        if lhs.factContext != rhs.factContext {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(hasImage)
+        hasher.combine(task)
+        hasher.combine(prompt)
+        hasher.combine(systemInstruction)
+        hasher.combine(maxOutputTokens)
+        hasher.combine(temperature)
+        hasher.combine(answerLanguage)
+        hasher.combine(humanSources)
+        hasher.combine(factContext)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFocusedAnswerPlan: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FocusedAnswerPlan {
+        return
+            try FocusedAnswerPlan(
+                hasImage: FfiConverterBool.read(from: &buf),
+                task: FfiConverterString.read(from: &buf),
+                prompt: FfiConverterString.read(from: &buf),
+                systemInstruction: FfiConverterString.read(from: &buf),
+                maxOutputTokens: FfiConverterUInt32.read(from: &buf),
+                temperature: FfiConverterDouble.read(from: &buf),
+                answerLanguage: FfiConverterString.read(from: &buf),
+                humanSources: FfiConverterSequenceString.read(from: &buf),
+                factContext: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FocusedAnswerPlan, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.hasImage, into: &buf)
+        FfiConverterString.write(value.task, into: &buf)
+        FfiConverterString.write(value.prompt, into: &buf)
+        FfiConverterString.write(value.systemInstruction, into: &buf)
+        FfiConverterUInt32.write(value.maxOutputTokens, into: &buf)
+        FfiConverterDouble.write(value.temperature, into: &buf)
+        FfiConverterString.write(value.answerLanguage, into: &buf)
+        FfiConverterSequenceString.write(value.humanSources, into: &buf)
+        FfiConverterString.write(value.factContext, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFocusedAnswerPlan_lift(_ buf: RustBuffer) throws -> FocusedAnswerPlan {
+    return try FfiConverterTypeFocusedAnswerPlan.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFocusedAnswerPlan_lower(_ value: FocusedAnswerPlan) -> RustBuffer {
+    return FfiConverterTypeFocusedAnswerPlan.lower(value)
+}
+
+
+public struct FocusedAnswerResult {
+    public var text: String
+    public var plan: FocusedAnswerPlan
+    public var profile: UserProfile
+    public var question: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(text: String, plan: FocusedAnswerPlan, profile: UserProfile, question: String) {
+        self.text = text
+        self.plan = plan
+        self.profile = profile
+        self.question = question
+    }
+}
+
+
+
+extension FocusedAnswerResult: Equatable, Hashable {
+    public static func ==(lhs: FocusedAnswerResult, rhs: FocusedAnswerResult) -> Bool {
+        if lhs.text != rhs.text {
+            return false
+        }
+        if lhs.plan != rhs.plan {
+            return false
+        }
+        if lhs.profile != rhs.profile {
+            return false
+        }
+        if lhs.question != rhs.question {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(text)
+        hasher.combine(plan)
+        hasher.combine(profile)
+        hasher.combine(question)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFocusedAnswerResult: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FocusedAnswerResult {
+        return
+            try FocusedAnswerResult(
+                text: FfiConverterString.read(from: &buf),
+                plan: FfiConverterTypeFocusedAnswerPlan.read(from: &buf),
+                profile: FfiConverterTypeUserProfile.read(from: &buf),
+                question: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FocusedAnswerResult, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterTypeFocusedAnswerPlan.write(value.plan, into: &buf)
+        FfiConverterTypeUserProfile.write(value.profile, into: &buf)
+        FfiConverterString.write(value.question, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFocusedAnswerResult_lift(_ buf: RustBuffer) throws -> FocusedAnswerResult {
+    return try FfiConverterTypeFocusedAnswerResult.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFocusedAnswerResult_lower(_ value: FocusedAnswerResult) -> RustBuffer {
+    return FfiConverterTypeFocusedAnswerResult.lower(value)
 }
 
 
@@ -10145,6 +10688,170 @@ public func FfiConverterTypeVadDecision_lift(_ buf: RustBuffer) throws -> VadDec
 #endif
 public func FfiConverterTypeVadDecision_lower(_ value: VadDecision) -> RustBuffer {
     return FfiConverterTypeVadDecision.lower(value)
+}
+
+
+public struct VisualAnswerInput {
+    public var typedQuestion: String
+    public var imageCount: UInt32
+    public var recentConversation: String
+    public var languageDirective: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(typedQuestion: String, imageCount: UInt32, recentConversation: String, languageDirective: String?) {
+        self.typedQuestion = typedQuestion
+        self.imageCount = imageCount
+        self.recentConversation = recentConversation
+        self.languageDirective = languageDirective
+    }
+}
+
+
+
+extension VisualAnswerInput: Equatable, Hashable {
+    public static func ==(lhs: VisualAnswerInput, rhs: VisualAnswerInput) -> Bool {
+        if lhs.typedQuestion != rhs.typedQuestion {
+            return false
+        }
+        if lhs.imageCount != rhs.imageCount {
+            return false
+        }
+        if lhs.recentConversation != rhs.recentConversation {
+            return false
+        }
+        if lhs.languageDirective != rhs.languageDirective {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(typedQuestion)
+        hasher.combine(imageCount)
+        hasher.combine(recentConversation)
+        hasher.combine(languageDirective)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVisualAnswerInput: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VisualAnswerInput {
+        return
+            try VisualAnswerInput(
+                typedQuestion: FfiConverterString.read(from: &buf),
+                imageCount: FfiConverterUInt32.read(from: &buf),
+                recentConversation: FfiConverterString.read(from: &buf),
+                languageDirective: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VisualAnswerInput, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.typedQuestion, into: &buf)
+        FfiConverterUInt32.write(value.imageCount, into: &buf)
+        FfiConverterString.write(value.recentConversation, into: &buf)
+        FfiConverterOptionString.write(value.languageDirective, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVisualAnswerInput_lift(_ buf: RustBuffer) throws -> VisualAnswerInput {
+    return try FfiConverterTypeVisualAnswerInput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVisualAnswerInput_lower(_ value: VisualAnswerInput) -> RustBuffer {
+    return FfiConverterTypeVisualAnswerInput.lower(value)
+}
+
+
+public struct VisualAnswerPlan {
+    public var asked: String
+    public var shown: String
+    public var prompt: String
+    public var systemSuffix: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(asked: String, shown: String, prompt: String, systemSuffix: String) {
+        self.asked = asked
+        self.shown = shown
+        self.prompt = prompt
+        self.systemSuffix = systemSuffix
+    }
+}
+
+
+
+extension VisualAnswerPlan: Equatable, Hashable {
+    public static func ==(lhs: VisualAnswerPlan, rhs: VisualAnswerPlan) -> Bool {
+        if lhs.asked != rhs.asked {
+            return false
+        }
+        if lhs.shown != rhs.shown {
+            return false
+        }
+        if lhs.prompt != rhs.prompt {
+            return false
+        }
+        if lhs.systemSuffix != rhs.systemSuffix {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(asked)
+        hasher.combine(shown)
+        hasher.combine(prompt)
+        hasher.combine(systemSuffix)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVisualAnswerPlan: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VisualAnswerPlan {
+        return
+            try VisualAnswerPlan(
+                asked: FfiConverterString.read(from: &buf),
+                shown: FfiConverterString.read(from: &buf),
+                prompt: FfiConverterString.read(from: &buf),
+                systemSuffix: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VisualAnswerPlan, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.asked, into: &buf)
+        FfiConverterString.write(value.shown, into: &buf)
+        FfiConverterString.write(value.prompt, into: &buf)
+        FfiConverterString.write(value.systemSuffix, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVisualAnswerPlan_lift(_ buf: RustBuffer) throws -> VisualAnswerPlan {
+    return try FfiConverterTypeVisualAnswerPlan.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVisualAnswerPlan_lower(_ value: VisualAnswerPlan) -> RustBuffer {
+    return FfiConverterTypeVisualAnswerPlan.lower(value)
 }
 
 
@@ -15093,6 +15800,35 @@ public func admitTurn(history: [AdmissionTurn], incoming: AdmissionTurn, lastSam
     )
 })
 }
+public func answerHasFactConflict(input: AnswerFactInput) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_answer_has_fact_conflict(
+        FfiConverterTypeAnswerFactInput.lower(input),$0
+    )
+})
+}
+public func answerLanguageDirective(settings: AnswerLanguageSettings) -> String? {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_answer_language_directive(
+        FfiConverterTypeAnswerLanguageSettings.lower(settings),$0
+    )
+})
+}
+public func answerTemperature(meeting: MeetingType) -> Double {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_answer_temperature(
+        FfiConverterTypeMeetingType.lower(meeting),$0
+    )
+})
+}
+public func applyAnswerLanguage(prompt: String, settings: AnswerLanguageSettings) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_apply_answer_language(
+        FfiConverterString.lower(prompt),
+        FfiConverterTypeAnswerLanguageSettings.lower(settings),$0
+    )
+})
+}
 public func billingCatalogueJson() -> String {
     return try!  FfiConverterString.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_billing_catalogue_json($0
@@ -15577,6 +16313,13 @@ public func detectSpokenLanguage(text: String, fallback: String) -> String {
     )
 })
 }
+public func effectiveAnswerLanguage(settings: AnswerLanguageSettings) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_effective_answer_language(
+        FfiConverterTypeAnswerLanguageSettings.lower(settings),$0
+    )
+})
+}
 public func emptyWritingStyleProfile() -> WritingStyleProfile {
     return try!  FfiConverterTypeWritingStyleProfile.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_empty_writing_style_profile($0
@@ -15705,6 +16448,30 @@ public func fitResponseToPolicy(text: String, turn: ConversationTurn, profile: U
         FfiConverterTypeConversationTurn.lower(turn),
         FfiConverterTypeUserProfile.lower(profile),
         FfiConverterTypeAdaptiveResponsePolicy.lower(policy),$0
+    )
+})
+}
+public func focusedAnswerIsValid(result: FocusedAnswerResult) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_focused_answer_is_valid(
+        FfiConverterTypeFocusedAnswerResult.lower(result),$0
+    )
+})
+}
+/**
+ * One completeness check for native delivery, including image answers.
+ */
+public func focusedResponseIsUsable(text: String) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_focused_response_is_usable(
+        FfiConverterString.lower(text),$0
+    )
+})
+}
+public func focusedTaskInstruction(task: String) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_focused_task_instruction(
+        FfiConverterString.lower(task),$0
     )
 })
 }
@@ -16336,6 +17103,19 @@ public func predictSilenceSuggestions(snapshot: FollowUpContextSnapshot, role: S
     )
 })
 }
+/**
+ * Reserve the established 2,000-character instruction allowance separately
+ * from the four bounded meeting-context fields.
+ */
+public func profileAnswerContext(meetingContext: String, extraContext: String, isInterview: Bool) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_profile_answer_context(
+        FfiConverterString.lower(meetingContext),
+        FfiConverterString.lower(extraContext),
+        FfiConverterBool.lower(isInterview),$0
+    )
+})
+}
 public func qualityAdjustedConfidence(score: ResponseQualityScore) -> Float {
     return try!  FfiConverterFloat.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_quality_adjusted_confidence(
@@ -16937,6 +17717,13 @@ public func validateResponseQuality(responseText: String, question: String, minW
     )
 })
 }
+public func visualAnswerPlan(input: VisualAnswerInput) -> VisualAnswerPlan {
+    return try!  FfiConverterTypeVisualAnswerPlan.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_visual_answer_plan(
+        FfiConverterTypeVisualAnswerInput.lower(input),$0
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -16960,6 +17747,18 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_admit_turn() != 33403) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_answer_has_fact_conflict() != 10644) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_answer_language_directive() != 65189) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_answer_temperature() != 61304) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_apply_answer_language() != 48300) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_billing_catalogue_json() != 3136) {
@@ -17091,6 +17890,9 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_detect_spoken_language() != 58610) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_effective_answer_language() != 55680) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_empty_writing_style_profile() != 47136) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -17122,6 +17924,15 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_fit_response_to_policy() != 31185) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_focused_answer_is_valid() != 12739) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_focused_response_is_usable() != 61897) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_focused_task_instruction() != 54382) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_follow_up_generation_system_instruction() != 59265) {
@@ -17286,6 +18097,9 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_predict_silence_suggestions() != 27597) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_profile_answer_context() != 36369) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_quality_adjusted_confidence() != 59075) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -17448,6 +18262,9 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_validate_response_quality() != 46426) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_visual_answer_plan() != 45801) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_method_acousticechoprocessor_process_capture() != 18693) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -17479,6 +18296,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_method_contextmanager_add_turn() != 22514) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_contextmanager_build_focused_answer() != 63848) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_method_contextmanager_build_prompt_for_turn() != 26633) {

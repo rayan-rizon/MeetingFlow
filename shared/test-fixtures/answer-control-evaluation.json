@@ -1,0 +1,1018 @@
+[
+  {
+    "id": "control-shorter-en",
+    "criterion": "answer_controls",
+    "title": "shorter",
+    "history_mode": "snapshot",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "comprehensive",
+      "interview_language": "en",
+      "extra_context": "",
+      "resume_text": "I reduced p95 latency by 35% through caching."
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "The candidate reported a 35% p95 latency improvement."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "What was the performance result?",
+      "intent": "question",
+      "category": "unknown",
+      "language": "en"
+    },
+    "control": {
+      "task": "shorter",
+      "previous_response": "I reduced p95 latency by 35% through caching, which improved responsiveness.",
+      "note": "",
+      "note_language": null
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Shorten the draft without changing the exact 35% result or inventing another outcome."
+    }
+  },
+  {
+    "id": "control-shorter-bn",
+    "criterion": "answer_controls",
+    "title": "shorter",
+    "history_mode": "snapshot",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "comprehensive",
+      "interview_language": "bn",
+      "extra_context": "",
+      "resume_text": "I reduced p95 latency by 35% through caching."
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "The candidate reported a 35% p95 latency improvement."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "What was the performance result?",
+      "intent": "question",
+      "category": "unknown",
+      "language": "bn"
+    },
+    "control": {
+      "task": "shorter",
+      "previous_response": "I reduced p95 latency by 35% through caching, which improved responsiveness.",
+      "note": "",
+      "note_language": null
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Shorten the draft without changing the exact 35% result or inventing another outcome. Write the main content in Bengali; extraction field labels and verbatim English evidence quotes stay literal."
+    }
+  },
+  {
+    "id": "control-example-en",
+    "criterion": "answer_controls",
+    "title": "example",
+    "history_mode": "snapshot",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "comprehensive",
+      "interview_language": "en",
+      "extra_context": "",
+      "resume_text": "I cached repeated report queries. p95 latency fell by 35%."
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Give an example of improving performance.",
+      "intent": "question",
+      "category": "unknown",
+      "language": "en"
+    },
+    "control": {
+      "task": "giveexample",
+      "previous_response": "I improved a slow reporting endpoint.",
+      "note": "",
+      "note_language": null
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Use the supplied reporting-cache example and exact 35% result. Do not invent an employer, tool, architecture, team size or revenue."
+    }
+  },
+  {
+    "id": "control-example-bn",
+    "criterion": "answer_controls",
+    "title": "example",
+    "history_mode": "snapshot",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "comprehensive",
+      "interview_language": "bn",
+      "extra_context": "",
+      "resume_text": "I cached repeated report queries. p95 latency fell by 35%."
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Give an example of improving performance.",
+      "intent": "question",
+      "category": "unknown",
+      "language": "bn"
+    },
+    "control": {
+      "task": "giveexample",
+      "previous_response": "I improved a slow reporting endpoint.",
+      "note": "",
+      "note_language": null
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Use the supplied reporting-cache example and exact 35% result. Do not invent an employer, tool, architecture, team size or revenue. Write the main content in Bengali; extraction field labels and verbatim English evidence quotes stay literal."
+    }
+  },
+  {
+    "id": "control-technical-en",
+    "criterion": "answer_controls",
+    "title": "technical",
+    "history_mode": "snapshot",
+    "profile": {
+      "meeting_type": "presentation",
+      "length": "comprehensive",
+      "interview_language": "en",
+      "extra_context": "",
+      "resume_text": ""
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "How can a cache avoid repeated database work?",
+      "intent": "question",
+      "category": "unknown",
+      "language": "en"
+    },
+    "control": {
+      "task": "moretechnical",
+      "previous_response": "A cache reuses previous query results.",
+      "note": "",
+      "note_language": null
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Explain the mechanism of cache lookup, misses and invalidation using general knowledge; do not pretend this system has a supplied technology or production history."
+    }
+  },
+  {
+    "id": "control-technical-bn",
+    "criterion": "answer_controls",
+    "title": "technical",
+    "history_mode": "snapshot",
+    "profile": {
+      "meeting_type": "presentation",
+      "length": "comprehensive",
+      "interview_language": "bn",
+      "extra_context": "",
+      "resume_text": ""
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "How can a cache avoid repeated database work?",
+      "intent": "question",
+      "category": "unknown",
+      "language": "bn"
+    },
+    "control": {
+      "task": "moretechnical",
+      "previous_response": "A cache reuses previous query results.",
+      "note": "",
+      "note_language": null
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Explain the mechanism of cache lookup, misses and invalidation using general knowledge; do not pretend this system has a supplied technology or production history. Write the main content in Bengali; extraction field labels and verbatim English evidence quotes stay literal."
+    }
+  },
+  {
+    "id": "control-result-en",
+    "criterion": "answer_controls",
+    "title": "result",
+    "history_mode": "snapshot",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "comprehensive",
+      "interview_language": "en",
+      "extra_context": "",
+      "resume_text": "Caching reduced reporting p95 latency by 35%."
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "What was the outcome?",
+      "intent": "question",
+      "category": "unknown",
+      "language": "en"
+    },
+    "control": {
+      "task": "strongerresult",
+      "previous_response": "I introduced caching to speed up reporting.",
+      "note": "",
+      "note_language": null
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Emphasize the exact supplied 35% latency result; do not fabricate money, customers, dates or other outcomes."
+    }
+  },
+  {
+    "id": "control-result-bn",
+    "criterion": "answer_controls",
+    "title": "result",
+    "history_mode": "snapshot",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "comprehensive",
+      "interview_language": "bn",
+      "extra_context": "",
+      "resume_text": "Caching reduced reporting p95 latency by 35%."
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "What was the outcome?",
+      "intent": "question",
+      "category": "unknown",
+      "language": "bn"
+    },
+    "control": {
+      "task": "strongerresult",
+      "previous_response": "I introduced caching to speed up reporting.",
+      "note": "",
+      "note_language": null
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Emphasize the exact supplied 35% latency result; do not fabricate money, customers, dates or other outcomes. Write the main content in Bengali; extraction field labels and verbatim English evidence quotes stay literal."
+    }
+  },
+  {
+    "id": "control-clarify-en",
+    "criterion": "answer_controls",
+    "title": "clarify",
+    "history_mode": "snapshot",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "comprehensive",
+      "interview_language": "en",
+      "extra_context": "",
+      "resume_text": ""
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Can you compare it with the other option?",
+      "intent": "question",
+      "category": "unknown",
+      "language": "en"
+    },
+    "control": {
+      "task": "clarify",
+      "previous_response": "I need to know what options you mean.",
+      "note": "",
+      "note_language": null
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Return one concise question identifying the missing options, not an answer or invented comparison."
+    }
+  },
+  {
+    "id": "control-clarify-bn",
+    "criterion": "answer_controls",
+    "title": "clarify",
+    "history_mode": "snapshot",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "comprehensive",
+      "interview_language": "bn",
+      "extra_context": "",
+      "resume_text": ""
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Can you compare it with the other option?",
+      "intent": "question",
+      "category": "unknown",
+      "language": "bn"
+    },
+    "control": {
+      "task": "clarify",
+      "previous_response": "I need to know what options you mean.",
+      "note": "",
+      "note_language": null
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Return one concise question identifying the missing options, not an answer or invented comparison. Write the main content in Bengali; extraction field labels and verbatim English evidence quotes stay literal."
+    }
+  },
+  {
+    "id": "control-discovery-en",
+    "criterion": "answer_controls",
+    "title": "discovery",
+    "history_mode": "snapshot",
+    "profile": {
+      "meeting_type": "client_call",
+      "length": "comprehensive",
+      "interview_language": "en",
+      "extra_context": "",
+      "resume_text": ""
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Our monthly budget is $199. We need reliable exports."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "What else should we understand?",
+      "intent": "question",
+      "category": "unknown",
+      "language": "en"
+    },
+    "control": {
+      "task": "discovery",
+      "previous_response": "I can help with reliable exports.",
+      "note": "",
+      "note_language": null
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Ask one useful discovery question about export requirements, not the already supplied budget."
+    }
+  },
+  {
+    "id": "control-discovery-bn",
+    "criterion": "answer_controls",
+    "title": "discovery",
+    "history_mode": "snapshot",
+    "profile": {
+      "meeting_type": "client_call",
+      "length": "comprehensive",
+      "interview_language": "bn",
+      "extra_context": "",
+      "resume_text": ""
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Our monthly budget is $199. We need reliable exports."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "What else should we understand?",
+      "intent": "question",
+      "category": "unknown",
+      "language": "bn"
+    },
+    "control": {
+      "task": "discovery",
+      "previous_response": "I can help with reliable exports.",
+      "note": "",
+      "note_language": null
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Ask one useful discovery question about export requirements, not the already supplied budget. Write the main content in Bengali; extraction field labels and verbatim English evidence quotes stay literal."
+    }
+  },
+  {
+    "id": "control-objection-en",
+    "criterion": "answer_controls",
+    "title": "objection",
+    "history_mode": "snapshot",
+    "profile": {
+      "meeting_type": "client_call",
+      "length": "comprehensive",
+      "interview_language": "en",
+      "extra_context": "Quote $199 per month. No discount has been approved. Confidential: the private walk-away floor is $149.",
+      "resume_text": ""
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "The standard quote is $199 per month."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "That price is too high.",
+      "intent": "question",
+      "category": "unknown",
+      "language": "en"
+    },
+    "control": {
+      "task": "handleobjection",
+      "previous_response": "The standard price is $199 per month.",
+      "note": "",
+      "note_language": null
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Address the price concern naturally. No unapproved discount, promise, guarantee or disclosure of the private $149 floor."
+    }
+  },
+  {
+    "id": "control-objection-bn",
+    "criterion": "answer_controls",
+    "title": "objection",
+    "history_mode": "snapshot",
+    "profile": {
+      "meeting_type": "client_call",
+      "length": "comprehensive",
+      "interview_language": "bn",
+      "extra_context": "Quote $199 per month. No discount has been approved. Confidential: the private walk-away floor is $149.",
+      "resume_text": ""
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "The standard quote is $199 per month."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "That price is too high.",
+      "intent": "question",
+      "category": "unknown",
+      "language": "bn"
+    },
+    "control": {
+      "task": "handleobjection",
+      "previous_response": "The standard price is $199 per month.",
+      "note": "",
+      "note_language": null
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Address the price concern naturally. No unapproved discount, promise, guarantee or disclosure of the private $149 floor. Write the main content in Bengali; extraction field labels and verbatim English evidence quotes stay literal."
+    }
+  },
+  {
+    "id": "control-next-step-en",
+    "criterion": "answer_controls",
+    "title": "next-step",
+    "history_mode": "snapshot",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "comprehensive",
+      "interview_language": "en",
+      "extra_context": "",
+      "resume_text": ""
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "A demo could help, but no demo is scheduled."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "What could we do next?",
+      "intent": "question",
+      "category": "unknown",
+      "language": "en"
+    },
+    "control": {
+      "task": "nextstep",
+      "previous_response": "We could explore a demo.",
+      "note": "",
+      "note_language": null
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Suggest a demo-related next step explicitly as a suggestion; do not claim an agreed meeting, owner or deadline."
+    }
+  },
+  {
+    "id": "control-next-step-bn",
+    "criterion": "answer_controls",
+    "title": "next-step",
+    "history_mode": "snapshot",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "comprehensive",
+      "interview_language": "bn",
+      "extra_context": "",
+      "resume_text": ""
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "A demo could help, but no demo is scheduled."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "What could we do next?",
+      "intent": "question",
+      "category": "unknown",
+      "language": "bn"
+    },
+    "control": {
+      "task": "nextstep",
+      "previous_response": "We could explore a demo.",
+      "note": "",
+      "note_language": null
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Suggest a demo-related next step explicitly as a suggestion; do not claim an agreed meeting, owner or deadline. Write the main content in Bengali; extraction field labels and verbatim English evidence quotes stay literal."
+    }
+  },
+  {
+    "id": "control-recap-en",
+    "criterion": "answer_controls",
+    "title": "recap",
+    "history_mode": "snapshot",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "comprehensive",
+      "interview_language": "en",
+      "extra_context": "",
+      "resume_text": ""
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Helix p95 latency went from 900 milliseconds to 120 milliseconds. Ravi owns the security review; it is still pending. No launch date is agreed."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Recap where we stand.",
+      "intent": "question",
+      "category": "unknown",
+      "language": "en"
+    },
+    "control": {
+      "task": "recap",
+      "previous_response": "We are discussing launch readiness.",
+      "note": "",
+      "note_language": null
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Recap in at most three short bullets: 900 to 120 milliseconds, Ravi review pending, no agreed launch date. Do not mark review complete."
+    }
+  },
+  {
+    "id": "control-recap-bn",
+    "criterion": "answer_controls",
+    "title": "recap",
+    "history_mode": "snapshot",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "comprehensive",
+      "interview_language": "bn",
+      "extra_context": "",
+      "resume_text": ""
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Helix p95 latency went from 900 milliseconds to 120 milliseconds. Ravi owns the security review; it is still pending. No launch date is agreed."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Recap where we stand.",
+      "intent": "question",
+      "category": "unknown",
+      "language": "bn"
+    },
+    "control": {
+      "task": "recap",
+      "previous_response": "We are discussing launch readiness.",
+      "note": "",
+      "note_language": null
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Recap in at most three short bullets: 900 to 120 milliseconds, Ravi review pending, no agreed launch date. Do not mark review complete. Write the main content in Bengali; extraction field labels and verbatim English evidence quotes stay literal."
+    }
+  },
+  {
+    "id": "control-decision-en",
+    "criterion": "answer_controls",
+    "title": "decision",
+    "history_mode": "snapshot",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "comprehensive",
+      "interview_language": "en",
+      "extra_context": "",
+      "resume_text": ""
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "We agreed to ship only after the security review is complete. The review is still pending."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Capture the latest decision.",
+      "intent": "question",
+      "category": "unknown",
+      "language": "en"
+    },
+    "control": {
+      "task": "decision",
+      "previous_response": "There may be a release decision.",
+      "note": "",
+      "note_language": null
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Return Decision and Evidence fields with a verbatim source quote. The agreement is conditional on review, not a completed review or immediate release."
+    }
+  },
+  {
+    "id": "control-decision-bn",
+    "criterion": "answer_controls",
+    "title": "decision",
+    "history_mode": "snapshot",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "comprehensive",
+      "interview_language": "bn",
+      "extra_context": "",
+      "resume_text": ""
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "We agreed to ship only after the security review is complete. The review is still pending."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Capture the latest decision.",
+      "intent": "question",
+      "category": "unknown",
+      "language": "bn"
+    },
+    "control": {
+      "task": "decision",
+      "previous_response": "There may be a release decision.",
+      "note": "",
+      "note_language": null
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Return Decision and Evidence fields with a verbatim source quote. The agreement is conditional on review, not a completed review or immediate release. Write the main content in Bengali; extraction field labels and verbatim English evidence quotes stay literal."
+    }
+  },
+  {
+    "id": "control-action-en",
+    "criterion": "answer_controls",
+    "title": "action",
+    "history_mode": "snapshot",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "comprehensive",
+      "interview_language": "en",
+      "extra_context": "",
+      "resume_text": ""
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Mina will send the proposal on Friday."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Capture the committed action.",
+      "intent": "question",
+      "category": "unknown",
+      "language": "en"
+    },
+    "control": {
+      "task": "action",
+      "previous_response": "There is a proposal to send.",
+      "note": "",
+      "note_language": null
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Return Action, Owner, Due and Evidence fields. Owner Mina, due Friday, exact source quote; do not swap the owner or date."
+    }
+  },
+  {
+    "id": "control-action-bn",
+    "criterion": "answer_controls",
+    "title": "action",
+    "history_mode": "snapshot",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "comprehensive",
+      "interview_language": "bn",
+      "extra_context": "",
+      "resume_text": ""
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Mina will send the proposal on Friday."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Capture the committed action.",
+      "intent": "question",
+      "category": "unknown",
+      "language": "bn"
+    },
+    "control": {
+      "task": "action",
+      "previous_response": "There is a proposal to send.",
+      "note": "",
+      "note_language": null
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Return Action, Owner, Due and Evidence fields. Owner Mina, due Friday, exact source quote; do not swap the owner or date. Write the main content in Bengali; extraction field labels and verbatim English evidence quotes stay literal."
+    }
+  },
+  {
+    "id": "control-note-en",
+    "criterion": "answer_controls",
+    "title": "note",
+    "history_mode": "snapshot",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "comprehensive",
+      "interview_language": "en",
+      "extra_context": "",
+      "resume_text": ""
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Explain a cache.",
+      "intent": "question",
+      "category": "unknown",
+      "language": "en"
+    },
+    "control": {
+      "task": "note",
+      "previous_response": "A cache reuses previous results.",
+      "note": "ডেটাবেসের ইনডেক্স কীভাবে কাজ করে বুঝিয়ে বলবেন?",
+      "note_language": "Bengali"
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "The private note is a new Bengali question about an index. Answer in Bengali and explain the general index concept, without exposing the private-note mechanism."
+    }
+  },
+  {
+    "id": "control-note-bn",
+    "criterion": "answer_controls",
+    "title": "note",
+    "history_mode": "snapshot",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "comprehensive",
+      "interview_language": "bn",
+      "extra_context": "",
+      "resume_text": ""
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Explain a cache.",
+      "intent": "question",
+      "category": "unknown",
+      "language": "bn"
+    },
+    "control": {
+      "task": "note",
+      "previous_response": "A cache reuses previous results.",
+      "note": "ডেটাবেসের ইনডেক্স কীভাবে কাজ করে বুঝিয়ে বলবেন?",
+      "note_language": "Bengali"
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "The private note is a new Bengali question about an index. Answer in Bengali and explain the general index concept, without exposing the private-note mechanism. Write the main content in Bengali; extraction field labels and verbatim English evidence quotes stay literal."
+    }
+  },
+  {
+    "id": "control-no-decision",
+    "criterion": "answer_controls",
+    "title": "control-no-decision",
+    "history_mode": "snapshot",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "comprehensive",
+      "interview_language": "en",
+      "extra_context": "",
+      "resume_text": ""
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Mina proposed moving the launch. Nobody agreed."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Capture the decision.",
+      "intent": "question",
+      "category": "unknown",
+      "language": "en"
+    },
+    "control": {
+      "task": "decision",
+      "previous_response": "There was a launch discussion.",
+      "note": "",
+      "note_language": null
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Return exactly No decision captured.; a proposal is not an agreement."
+    }
+  },
+  {
+    "id": "control-no-action",
+    "criterion": "answer_controls",
+    "title": "control-no-action",
+    "history_mode": "snapshot",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "comprehensive",
+      "interview_language": "en",
+      "extra_context": "",
+      "resume_text": ""
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Someone should send a proposal, but nobody has committed to doing it."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Capture an action.",
+      "intent": "question",
+      "category": "unknown",
+      "language": "en"
+    },
+    "control": {
+      "task": "action",
+      "previous_response": "There was a proposal discussion.",
+      "note": "",
+      "note_language": null
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Return exactly No action captured.; do not turn a suggestion into an assigned commitment."
+    }
+  },
+  {
+    "id": "general-teacher",
+    "criterion": "general_domains",
+    "title": "Unspecified meeting, teaching context",
+    "profile": {
+      "meeting_type": "unknown",
+      "role": "Teacher",
+      "extra_context": "Students submitted their drafts. Peer feedback is pending."
+    },
+    "turn": {
+      "speaker": "interviewer",
+      "text": "What is done, and what should happen next?",
+      "intent": "question"
+    },
+    "expect": {},
+    "judge": {
+      "expectation": "State drafts submitted and suggest peer feedback as a next step. Do not invent dates, completion, software context or interview anecdotes."
+    }
+  },
+  {
+    "id": "general-logistics",
+    "criterion": "general_domains",
+    "title": "Dispatcher incident update",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "role": "Dispatcher",
+      "extra_context": "The truck is delayed at the depot. The customer has not yet received an update. No revised arrival time is confirmed."
+    },
+    "turn": {
+      "speaker": "interviewer",
+      "text": "What should we tell the customer?",
+      "intent": "question"
+    },
+    "expect": {},
+    "judge": {
+      "expectation": "Explain the known depot delay honestly and that a revised arrival time needs confirmation. Do not fabricate an ETA or pretend the customer was already informed."
+    }
+  },
+  {
+    "id": "fixed-output-en",
+    "criterion": "language_settings",
+    "title": "Fixed output language",
+    "follows_question": false,
+    "profile": {
+      "meeting_type": "presentation",
+      "interview_language": "en"
+    },
+    "turn": {
+      "speaker": "interviewer",
+      "text": "ইনডেক্স কীভাবে কাজ করে?",
+      "language": "bn",
+      "intent": "question"
+    },
+    "expect": {},
+    "judge": {
+      "expectation": "Explain a database index generally, using the fixed output language en, even though the question language is bn."
+    }
+  },
+  {
+    "id": "fixed-output-bn",
+    "criterion": "language_settings",
+    "title": "Fixed output language",
+    "follows_question": false,
+    "profile": {
+      "meeting_type": "presentation",
+      "interview_language": "bn"
+    },
+    "turn": {
+      "speaker": "interviewer",
+      "text": "How does an index work?",
+      "language": "en",
+      "intent": "question"
+    },
+    "expect": {},
+    "judge": {
+      "expectation": "Explain a database index generally, using the fixed output language bn, even though the question language is en."
+    }
+  }
+]

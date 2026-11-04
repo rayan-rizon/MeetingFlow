@@ -7,6 +7,7 @@ use crate::turn_admission;
 
 use std::sync::Mutex;
 
+pub(crate) use context_system::language_name;
 mod context_adaptive;
 mod context_history;
 mod context_meeting;
@@ -247,6 +248,32 @@ impl ContextManager {
             references: references.as_deref(),
             reference_query_vector: reference_query_vector.as_deref(),
         })
+    }
+
+    /// Build a focused control with the same evidence selection as a normal answer.
+    pub fn build_focused_answer(
+        &self,
+        input: crate::focused_answer::FocusedAnswerInput,
+        context: crate::focused_answer::FocusedAnswerContext,
+    ) -> crate::focused_answer::FocusedAnswerPlan {
+        let crate::focused_answer::FocusedAnswerContext { pinned_turns, screen_context, references, reference_query_vector, has_image } = context;
+        let mut state = self.lock();
+        let query = context_user_prompt::reference_query(&state, &input.turn);
+        let reference_text = references.as_ref().map(|library| library.prompt_section(
+            &query, reference_query_vector.as_deref(), context_user_prompt::escape_prompt_data)).unwrap_or_default();
+        let mut sources = state.evidence.snapshot(&input.turn, 4_000).turns;
+        sources.extend(state.history.clone());
+        sources.extend(pinned_turns.clone());
+        let human_sources: Vec<_> = sources.iter().filter(|turn|
+            matches!(turn.speaker, SpeakerLabel::Candidate | SpeakerLabel::Interviewer))
+            .map(|turn| turn.text.clone()).collect();
+        let fact_context = [human_sources.join("\n"), screen_context.clone(), reference_text, input.note.clone()].join("\n");
+        let prompt = context_user_prompt::build_user_prompt(context_user_prompt::UserPromptRequest {
+            state: &mut state, turn: &input.turn, profile: &input.profile, policy: None,
+            pinned_turns: &pinned_turns, screen_context: &screen_context,
+            references: references.as_deref(), reference_query_vector: reference_query_vector.as_deref(),
+        });
+        crate::focused_answer::build_plan(input, crate::focused_answer::FocusedEvidence { prompt, human_sources, facts: fact_context, has_image })
     }
 
     /// Replace the prompt-history snapshot directly from the platform's already

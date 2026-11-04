@@ -81,10 +81,14 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
     // core's derivations by construction.
 
     public static func resolve(for turn: ConversationTurn, profile: UserProfile) -> AdaptiveResponsePolicy {
+        var effectiveProfile = profile.toRust()
+        effectiveProfile.interviewLanguage = ConversationContextManager.answerLanguage(.init(
+            turnLanguage: turn.detectedLanguage, outputLanguage: profile.interviewLanguage,
+            followsQuestion: WhisperModelResolver.currentLanguageCode() == WhisperModelResolver.automaticLanguageCode))
         let core = MeetingFlowCore.resolveAdaptivePolicy(
             turn: turn.toRust(),
-            profile: profile.toRust(),
-            speechLanguageCode: WhisperModelResolver.currentLanguageCode()
+            profile: effectiveProfile,
+            speechLanguageCode: effectiveProfile.interviewLanguage
         )
         return AdaptiveResponsePolicy(
             utteranceIntent: core.utteranceIntent.toSwift(),

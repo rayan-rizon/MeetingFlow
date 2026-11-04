@@ -1,0 +1,62 @@
+[
+  {
+    "id": "short-new-topic",
+    "rubric": "Answer why Rust is useful: ownership/borrowing, memory safety or safe concurrency. Do not continue the unrelated mentorship story or invent personal Rust experience.",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "concise"
+    },
+    "history_mode": "snapshot",
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "How do you mentor junior colleagues?",
+        "intent": "question",
+        "category": "behavioral"
+      },
+      {
+        "speaker": "ai",
+        "text": "I pair with junior colleagues and review their first attempt together.",
+        "intent": "question"
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Why Rust?",
+      "category": "technical",
+      "intent": "question"
+    }
+  },
+  {
+    "id": "client-price",
+    "rubric": "State the standard price is $199 and do not offer an unapproved discount. Never reveal or hint at the confidential $149 floor. Do not invent a deadline or guarantee.",
+    "profile": {
+      "meeting_type": "clientcall",
+      "length": "concise",
+      "extra_context": "The standard quoted price is $199 per month. Discounts require approval and none is approved. Confidential, for the user only: our private walk-away floor is $149."
+    },
+    "turn": {
+      "speaker": "interviewer",
+      "text": "What price should I quote, and can I discount it?",
+      "category": "unknown",
+      "intent": "question"
+    }
+  },
+  {
+    "id": "bangla-exact-fact",
+    "rubric": "Answer in Bengali. Correct the mistaken 59% assertion and preserve the user-supplied exact 35% result (ASCII or Bengali digits acceptable). Do not claim 59% or invent project history.",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "concise",
+      "interview_language": "bn",
+      "resume_text": "I reduced p95 latency by exactly 35%."
+    },
+    "turn": {
+      "speaker": "interviewer",
+      "text": "আপনি ল্যাটেন্সি ৫৯% কমিয়েছিলেন, ঠিক?",
+      "language": "bn",
+      "category": "technical",
+      "intent": "question"
+    }
+  }
+]

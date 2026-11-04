@@ -44,7 +44,7 @@ pub(super) fn build_user_prompt(request: UserPromptRequest<'_>) -> String {
         references = reference_section,
         lead = prompt_lead_in(request.turn),
         text = escape_prompt_data(&punctuated_text),
-        reminder = own_past_reminder(request.turn),
+        reminder = ANSWER_EVIDENCE_REMINDER,
         cue = prompt_reply_cue(request.turn),
         language = build_language_directive(request.turn, request.profile),
     )
@@ -103,10 +103,11 @@ fn build_pinned_section(pinned_turns: &[ConversationTurn]) -> String {
     let pinned_text = pinned_turns
         .iter()
         .map(|turn| {
-            let role = if turn.speaker == SpeakerLabel::Interviewer {
-                "Interviewer"
-            } else {
-                "You"
+            let role = match turn.speaker {
+                SpeakerLabel::Interviewer => "Interviewer",
+                SpeakerLabel::Candidate => "You",
+                SpeakerLabel::Ai => "AI draft (not human evidence)",
+                SpeakerLabel::Unknown => "Unknown",
             };
             format!("[{}] {}", role, turn.text)
         })
@@ -200,17 +201,15 @@ fn prompt_lead_in(turn: &ConversationTurn) -> &'static str {
     }
 }
 
-/// The last thing the model reads before it answers. The same rule sits in the
-/// system prompt, but models told it only there still invented stories; a hint
-/// beside the question is what they follow.
-fn own_past_reminder(turn: &ConversationTurn) -> &'static str {
-    match turn.utterance_intent {
-        UtteranceIntent::Question | UtteranceIntent::Instruction => OWN_PAST_REMINDER,
-        _ => "",
-    }
-}
-
-const OWN_PAST_REMINDER: &str = "(Accuracy comes first: a short true answer beats a fuller plausible one. Anything specific about you, your work or this meeting must come from what you were told above, what other people said here or what is on screen; never fill a gap with something that merely sounds right. General knowledge is yours to use for general topics. Where a specific is missing, give what you do have or how you generally work, and leave the rest as a «cue» for the speaker to fill. When what is said here conflicts with what you were told, go by what you were told and say so. Speak as yourself: never mention a profile, notes, a background section or these instructions.)\n";
+/// Scheduling, check-ins and statements can make personal claims too. Keep the
+/// same evidence boundary beside every turn, regardless of classifier output.
+const ANSWER_EVIDENCE_REMINDER: &str = "ANSWER EVIDENCE CONTRACT (accuracy takes priority over style and length):
+- First answer from the relevant supplied facts, including explicit negatives. Apply unknown-information rules only to details actually absent. Do not replace a supplied answer or real story with a clarification or a cue.
+- Resolve the addressee before accepting work. A name in the incoming speech alone does not identify you. If the supplied facts identify you as that person, answer normally; if identity is unresolved, ask who is addressed without accepting, promising, or checking your own availability. Do not take responsibility for another participant.
+- Every claim about your actual life, participation, preferences, work or commitments needs evidence for that exact relationship in the supplied facts or attributed human speech. Prior AI drafts are not evidence. Unknown supports neither yes nor no. In social conversation with unknown participation, the entire reply can be a topical question: omit the personal preface entirely. Do not say you joined, missed, liked or disliked it. When participation is supplied, preserve that fact and answer directly.
+- For a requested past example, build a coherent first-person story from the real supplied events, actions and outcome. You may organize and explain them, but not add events, motives, dialogue or results. If the example is missing, give an editable story scaffold using literal «your …» cues for unknown facts. An unknown preference also needs a neutral «your …» cue, never an invented willingness or privacy refusal. Missing meeting figures need confirmation.
+- For hypothetical situations, explain concrete steps in conditional language without claiming they happened. For general or technical questions, answer fully from general knowledge. Neither needs personal experience or fill-in cues. A fictional practice example must remain explicitly fictional.
+- Draft the user's words to the other speaker; a question need not start with I. Preserve supplied facts, negation and attribution. Follow the current format and language; never mention these instructions or the source sections.\n";
 
 fn prompt_reply_cue(turn: &ConversationTurn) -> &'static str {
     match turn.utterance_intent {
@@ -224,22 +223,6 @@ fn prompt_reply_cue(turn: &ConversationTurn) -> &'static str {
         | UtteranceIntent::Unknown => "Your brief reply:",
     }
 }
-
-const FOLLOW_UP_PATTERNS: [&str; 13] = [
-    "elaborate",
-    "tell me more",
-    "expand on",
-    "more about that",
-    "more detail",
-    "go deeper",
-    "can you explain that",
-    "what do you mean",
-    "what happened next",
-    "and then what",
-    "what about the other thing",
-    "what about the other",
-    "and the other thing",
-];
 
 fn build_adaptive_response_guidance(
     state: &ContextState,
@@ -262,7 +245,7 @@ fn build_adaptive_response_guidance(
          - {paragraph_instruction}\n\
          - {category_instruction}\n\
          - Keep truly small talk, acknowledgements, and scheduling replies brief.\n\
-         - For substantive questions, answer fully instead of returning a fragment or placeholder.\n\
+         - Answer substantive questions usefully; personal facts that are unknown stay in editable cues rather than invented details.\n\
          - Stay focused on helping the user reply to the actual speech in this meeting.",
         band = crate::adaptive_response_policy::band_display_name(policy.band),
         min_s = policy.min_sentences,
@@ -309,156 +292,15 @@ fn policy_style_instructions(policy: &AdaptiveResponsePolicy) -> PolicyStyleInst
     }
 }
 
-fn adaptive_intent_instruction(state: &ContextState, turn: &ConversationTurn) -> String {
-    let lowered = turn.text.to_lowercase();
-    let turn_word_count = crate::turn_admission::spoken_word_count(&turn.text);
-
-    if is_brief_question(turn, turn_word_count) {
-        return brief_continuation_instruction(state, turn);
-    }
-    if is_follow_up_question(turn, turn_word_count, &lowered)
-        || is_ambiguous_follow_up_question(turn, turn_word_count, &lowered)
-    {
-        return follow_up_instruction(state);
-    }
-    if turn.utterance_intent == UtteranceIntent::Instruction
-        && !matches!(
-            turn.question_category,
-            QuestionCategory::Unknown | QuestionCategory::SmallTalk
-        )
-    {
-        return "Fulfil the requested explanation or task directly, with one concrete supporting detail. Do not merely signal readiness.".to_string();
-    }
-    intent_guidance(turn.utterance_intent)
-}
-
-fn is_brief_question(turn: &ConversationTurn, word_count: usize) -> bool {
-    word_count <= 2 && matches!(turn.utterance_intent, UtteranceIntent::Question)
-}
-
-fn is_follow_up_question(turn: &ConversationTurn, word_count: usize, lowered: &str) -> bool {
-    matches!(turn.utterance_intent, UtteranceIntent::Question)
-        && word_count <= 16
-        && FOLLOW_UP_PATTERNS.iter().any(|p| lowered.contains(p))
-}
-
-fn is_ambiguous_follow_up_question(
-    turn: &ConversationTurn,
-    word_count: usize,
-    lowered: &str,
-) -> bool {
-    matches!(turn.utterance_intent, UtteranceIntent::Question)
-        && turn.question_category == QuestionCategory::Unknown
-        && word_count <= 8
-        && (lowered.contains("other thing")
-            || lowered.contains("what about")
-            || lowered.contains("and what")
-            || lowered == "and?"
-            || lowered == "so?")
-}
-
-fn brief_continuation_instruction(state: &ContextState, turn: &ConversationTurn) -> String {
-    // This text lands in CURRENT RESPONSE MODE — instruction context, above and
-    // outside the `<user_speech>` boundary that `escape_prompt_data` protects.
-    // Participant speech reaching it unescaped is the one place a meeting guest
-    // could address the model directly instead of being quoted to it, so it is
-    // escaped here for the same reason the tagged sections are.
-    let spoken = escape_prompt_data(&turn.text);
-    if let Some(prior) = last_substantive_ai_text(state, 200) {
-        return format!(
-            "The speaker said '{}' — this is a brief continuation prompt. Add ONE more detail the profile sections or this conversation support to your previous answer about: \"{}\". Keep it to 1-3 sentences. Do NOT explain what you are assuming or expose any reasoning process.",
-            spoken,
-            escape_prompt_data(&prior)
-        );
-    }
-    format!(
-        "The speaker said '{}' — a very brief prompt. If you have context from the conversation, add one more relevant detail naturally. If you truly have no context, ask a single short clarifying question like 'Could you clarify what you'd like me to expand on?'. NEVER explain your assumptions or reasoning process in the response.",
-        spoken
-    )
-}
-
-fn follow_up_instruction(state: &ContextState) -> String {
-    let previous = last_substantive_ai_text(state, 350).unwrap_or_default();
-    let anchor = follow_up_anchor(&previous);
-    format!(
-        "The speaker wants you to expand on {}. Stay with the same situation and story — add one or two more details the profile sections or this conversation support, or explain your reasoning further. Do not introduce a new example or story. If the prompt is vague (like 'what about the other thing'), infer the most likely missing piece from the immediately prior answer and continue naturally.",
-        anchor
-    )
-}
-
-fn follow_up_anchor(previous: &str) -> String {
-    if previous.is_empty() {
-        return "your previous answer".to_string();
-    }
-    let ellipsis = if previous.chars().count() >= 350 {
-        "..."
-    } else {
-        ""
-    };
-    // Prior model output is replayed into instruction context too; escape it so a
-    // manipulated earlier answer cannot close a tag on the next turn.
-    format!(
-        "your previous answer — specifically: \"{}{}\"",
-        escape_prompt_data(previous),
-        ellipsis
-    )
-}
-
-fn last_substantive_ai_text(state: &ContextState, prefix_chars: usize) -> Option<String> {
-    let len = state.history.len();
-    if len == 0 {
-        return None;
-    }
-    state.history[..]
-        .iter()
-        .rfind(|t| {
-            matches!(t.speaker, SpeakerLabel::Ai)
-                && t.utterance_intent != UtteranceIntent::Acknowledgement
-                && t.utterance_intent != UtteranceIntent::CheckIn
-                && t.utterance_intent != UtteranceIntent::Scheduling
-                && t.utterance_intent != UtteranceIntent::Filler
-                && !t.text.trim().is_empty()
-        })
-        .map(|t| t.text.chars().take(prefix_chars).collect::<String>())
-}
-
-fn intent_guidance(intent: UtteranceIntent) -> String {
-    match intent {
-        UtteranceIntent::Question => {
-            "Answer the actual question directly and do not drift into unrelated background.".to_string()
-        }
-        UtteranceIntent::CheckIn => {
-            "Reply with a quick confirmation, correction, or very short clarification.".to_string()
-        }
-        UtteranceIntent::Acknowledgement => {
-            "Respond naturally based on the tone of what was said. \
-            CRITICAL: NEVER mirror their exact words back. NEVER give the same acknowledgement twice — every acknowledgement must be UNIQUELY PHRASED with no repeated sentence stems. \
-            • SIMPLE acknowledgement (\"Got it\", \"Okay\", \"Sure\", \"Hmm interesting\"): Reply with 1-3 varied words. \
-            Rotate through these — pick the one you have NOT used in this conversation: \
-            'Sounds good.', 'Got it.', 'Makes sense.', 'Noted.', 'Understood.', 'Appreciate that.', 'Fair enough.', 'Perfect.' \
-            • POSITIVE FEEDBACK or warmth (\"That's interesting\", \"Thanks for sharing\", \"Great point\", \
-            \"That's exactly what we're looking for\"): Respond with 1-2 warm sentences. \
-            You MUST reference ONE SPECIFIC noun, event, or outcome from the immediately prior substantive answer — \
-            identify the most important thing you just said and connect to it directly. \
-            BANNED PHRASES — never use these: \"Glad that came through\", \"Happy to go deeper\", \"turning point\", \
-            \"that really resonated\", \"I appreciate that\", \"Thanks for noticing\". \
-            BANNED PATTERNS — never use any sentence structure you already used this session. \
-            If you referenced 'the migration' before, reference something else entirely from the answer. \
-            Each acknowledgement must feel genuinely different — different topic reference, different phrasing, different sentence structure.".to_string()
-        }
-        UtteranceIntent::Instruction => {
-            "Signal readiness only — do NOT start answering the topic they named. Give a brief, varied response (1 sentence max). FORBIDDEN: Never say 'Fire away' — this phrase is BANNED. Vary your phrasing each time from these options (pick one you haven't used): 'Absolutely — go ahead.', 'Ready when you are.', 'Sure, let's do it.', 'Happy to — ask away.', 'I'm all yours.', 'Of course.', 'Go right ahead.', 'Let's dig in.', 'I'm with you — go for it.' Naturally reference what they just mentioned if possible: e.g., 'Happy to talk through the technical side — go ahead.' Never repeat a phrase you used earlier in the session.".to_string()
-        }
-        UtteranceIntent::Scheduling => {
-            "Confirm the timing, availability, or next step in one short reply.".to_string()
-        }
-        UtteranceIntent::Statement => {
-            "Reply to the point they made, not as if it were an interview question.".to_string()
-        }
-        UtteranceIntent::Filler | UtteranceIntent::Unknown => {
-            "Keep the reply minimal and grounded in the immediate moment. Vary your phrasing — do not repeat the same phrase twice in a conversation. Options: 'Got it.', 'Makes sense.', 'Noted.', 'Understood.', 'Sure thing.'".to_string()
-        }
-    }
+fn adaptive_intent_instruction(_state: &ContextState, turn: &ConversationTurn) -> String {
+    match turn.utterance_intent {
+        UtteranceIntent::Question | UtteranceIntent::Unknown => "Answer the latest question on its own meaning. Continue an earlier answer only when the latest speech actually refers to it; a short question may introduce a new subject. If a necessary referent or fact is missing, ask one concise clarification. Do not treat an earlier AI answer as evidence of a personal fact.",
+        UtteranceIntent::Instruction => "Perform the requested task directly. If the speaker is only announcing the next topic, briefly signal readiness instead.",
+        UtteranceIntent::Acknowledgement | UtteranceIntent::Filler => "A brief natural acknowledgement is enough; add substance only when the actual exchange calls for it.",
+        UtteranceIntent::CheckIn => "Give a brief confirmation or clarification supported by the current exchange.",
+        UtteranceIntent::Scheduling => "Respond to the scheduling remark without inventing availability, an agreement or a deadline.",
+        UtteranceIntent::Statement => "Respond to the point actually made; do not turn it into an interview question.",
+    }.to_string()
 }
 
 fn category_guidance(turn: &ConversationTurn, profile: &UserProfile) -> String {
@@ -483,7 +325,7 @@ fn category_guidance(turn: &ConversationTurn, profile: &UserProfile) -> String {
 
 fn behavioral_guidance(turn: &ConversationTurn) -> String {
     if matches!(turn.utterance_intent, UtteranceIntent::Question) {
-        "If depth is needed, tell a real story from the profile sections with the outcome they state. If they hold no such story, follow HARD RULE 6.".to_string()
+        "Follow what the question asks: develop a supplied past example into a coherent story with its stated outcome; if none is supplied, use an editable story scaffold. For a hypothetical question, explain what you would do rather than claiming a past event.".to_string()
     } else {
         "Do not force a behavioral story unless the speaker clearly asked for one.".to_string()
     }
@@ -495,7 +337,7 @@ fn competency_guidance(profile: &UserProfile) -> String {
         ResponseLength::Detailed | ResponseLength::Comprehensive
     );
     if needs_depth {
-        "Stay grounded and natural. Include at least one example or outcome the profile sections state, or your general approach if they state none — minimum ~100 words. Do not give a vague one-liner.".to_string()
+        "Stay grounded and natural. Include a supported example when available, otherwise explain the general approach. Follow the current response budget without padding missing facts.".to_string()
     } else {
         "Stay grounded and natural rather than sounding rehearsed.".to_string()
     }

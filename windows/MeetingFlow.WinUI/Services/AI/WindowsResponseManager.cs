@@ -1633,8 +1633,11 @@ internal sealed partial class WindowsResponseManager : IDisposable
 
     internal static string BuildPromptForTesting(IReadOnlyList<ConversationTurn> turns, string utterance, string category, UserProfileModel profile)
     {
-        var analysis = AnalyzeTurn(utterance, category);
-        return BuildPromptText(BuildHistorySectionForPrompt(turns, utterance), utterance, category, profile, analysis);
+        using var core = new uniffi.meeting_flow_core.ContextManager();
+        core.SetHistorySnapshot(turns.Select(ConversationContextManager.ToCoreTurn).ToList(), null);
+        var turn = new ConversationTurn { Speaker = "interviewer", Text = utterance, Category = category,
+            UtteranceIntent = IntentToString(AnalyzeTurn(utterance, category).Intent), DetectedLanguage = profile.InterviewLanguage };
+        return core.BuildPromptForTurn(ConversationContextManager.ToCoreTurn(turn), profile.ToCoreProfile(), [], string.Empty);
     }
 
     private string BuildFollowUpPrompt(
@@ -1813,212 +1816,20 @@ Recent Conversation:
         return ConversationContextManager.Shared.BuildSystemInstruction(profile);
     }
 
-    private int GetMaxTokensForResponseLength(string length, string detectedLanguage)
-    {
-        var isNonEnglish = !string.Equals(detectedLanguage, "en", StringComparison.OrdinalIgnoreCase);
-        var multiplier = isNonEnglish ? 2 : 1;
+    private double GetTemperatureForMeetingType(string meetingType) =>
+        uniffi.meeting_flow_core.MeetingFlowCoreMethods.AnswerTemperature(CoreMappings.ParseMeetingType(meetingType));
 
-        return ((length?.ToLowerInvariant() ?? "") switch
-        {
-            "concise & direct" or "concise" => 256,
-            "comprehensive" => 1024,
-            _ => 512
-        }) * multiplier;
-    }
-
-    private int GetMaxTokensForTurn(string length, string detectedLanguage, string utterance, string category, UtteranceIntent intent)
-    {
-        if (intent == UtteranceIntent.Question)
-        {
-            var isNonEnglish = !string.Equals(detectedLanguage, "en", StringComparison.OrdinalIgnoreCase);
-            var multiplier = isNonEnglish ? 2 : 1;
-            return GetQuestionTokenBudget(length, utterance, category) * multiplier;
-        }
-
-        return IntentTokenBudgets.TryGetValue(intent, out var budget) ? budget : 96;
-    }
-
-    private double GetTemperatureForMeetingType(string meetingType)
-    {
-        // Route via the canonical meeting-type key so every macOS picker label maps to a
-        // tuned temperature instead of silently falling through to the default. Values are
-        // WinUI's own scale (it layers per-turn offsets in GetTemperatureForTurn that macOS
-        // does not), grouped to the 7 canonical meeting types.
-        var key = MeetingTypeNormalizer.ToKey(meetingType);
-        return MeetingTypeTemperatures.TryGetValue(key, out var temperature) ? temperature : 0.82;
-    }
-
-    private double GetTemperatureForTurn(string meetingType, UtteranceIntent intent)
-    {
-        var baseline = GetTemperatureForMeetingType(meetingType);
-
-        return intent switch
-        {
-            UtteranceIntent.Acknowledgement or UtteranceIntent.CheckIn or UtteranceIntent.Filler => Math.Max(0.58, baseline - 0.18),
-            UtteranceIntent.Scheduling => Math.Max(0.60, baseline - 0.16),
-            UtteranceIntent.Instruction => Math.Max(0.62, baseline - 0.12),
-            UtteranceIntent.Statement => Math.Max(0.66, baseline - 0.08),
-            _ => baseline,
-        };
-    }
-
-    private static TurnAnalysis AnalyzeTurn(string text, string questionCategory)
-    {
-        var normalized = NormalizeIntentText(text);
-        if (string.IsNullOrWhiteSpace(normalized))
-        {
-            return new TurnAnalysis(UtteranceIntent.Filler, "Quick Reply");
-        }
-
-        var intent = ClassifyIntent(normalized, text, questionCategory);
-        var category = intent == UtteranceIntent.Question
-            ? NormalizeQuestionCategory(questionCategory)
-            : IntentCategoryLabels.TryGetValue(intent, out var label) ? label : "General";
-
-        return new TurnAnalysis(intent, category);
-    }
-
-    private static UtteranceIntent ClassifyIntent(string normalized, string original, string questionCategory)
-    {
-        if (IsFiller(normalized))
-        {
-            return UtteranceIntent.Filler;
-        }
-
-        if (IsAcknowledgement(normalized))
-        {
-            return UtteranceIntent.Acknowledgement;
-        }
-
-        if (IsScheduling(normalized))
-        {
-            return UtteranceIntent.Scheduling;
-        }
-
-        if (IsCheckIn(normalized))
-        {
-            return UtteranceIntent.CheckIn;
-        }
-
-        if (IsInstruction(normalized))
-        {
-            return UtteranceIntent.Instruction;
-        }
-
-        if (LooksLikeQuestion(original, normalized, questionCategory))
-        {
-            return UtteranceIntent.Question;
-        }
-
-        return normalized.Length > 0 ? UtteranceIntent.Statement : UtteranceIntent.Unknown;
-    }
-
-    private static string NormalizeIntentText(string text)
-        => Regex.Replace((text ?? string.Empty).Trim().ToLowerInvariant(), @"\s+", " ");
-
-    private static bool IsFiller(string normalized)
-        => normalized.Length <= 4 || normalized is "uh" or "um" or "hmm" or "mm" or "mm-hmm" or "mhm" or "right";
-
-    private static bool IsAcknowledgement(string normalized)
-        => Regex.IsMatch(normalized, @"^(ok|okay|alright|all right|sounds good|got it|understood|makes sense|fair enough|cool|great|nice|perfect|excellent|well done|good job|thanks|thank you)([.!]|$)");
-
-    private static bool IsCheckIn(string normalized)
-        => Regex.IsMatch(normalized, @"\b(does that make sense|are you with me|you with me|good with that|ok with|okay with|all good|sound good|sounds good\?|follow me|ready to move on|ready for the next part)\b")
-            || Regex.IsMatch(normalized, @"\b(right|okay|ok)\?");
-
-    private static bool IsInstruction(string normalized)
-        => Regex.IsMatch(normalized, @"^(please|let'?s|lets|go ahead|walk me through|talk me through|show me|share|send|open|pause|continue|start|stop|focus on|take a moment|bring up|give me)\b")
-            || Regex.IsMatch(normalized, @"\b(let me know|in the comments|comment below|hold on|keep going)\b");
-
-    private static bool IsScheduling(string normalized)
-        => Regex.IsMatch(normalized, @"\b(next week|next month|tomorrow|today|this afternoon|this morning|monday|tuesday|wednesday|thursday|friday|weekend|schedule|reschedule|calendar|follow up|circle back|eod|end of day|deadline|start from|kick off|later today)\b");
-
-    private static bool LooksLikeQuestion(string original, string normalized, string questionCategory)
-    {
-        if ((original ?? string.Empty).Contains('?'))
-        {
-            return true;
-        }
-
-        if (Regex.IsMatch(normalized, @"^(what|why|how|when|where|who|which|can|could|would|will|do|does|did|is|are|was|were|tell me|explain|walk me through|talk me through|help me understand)\b"))
-        {
-            return true;
-        }
-
-        return !string.Equals(questionCategory, "General", StringComparison.OrdinalIgnoreCase)
-            && Regex.IsMatch(normalized, @"^(share|describe|tell|explain|walk|talk|give|help)\b");
-    }
+    private double GetTemperatureForTurn(string meetingType, UtteranceIntent intent) =>
+        GetTemperatureForMeetingType(meetingType);
 
     private static string NormalizeQuestionCategory(string category)
         => string.IsNullOrWhiteSpace(category) ? "General" : category;
 
-    private static string BuildPromptText(string historySection, string utterance, string category, UserProfileModel profile, TurnAnalysis analysis, AdaptiveResponsePolicy? policy = null)
-    {
-        policy ??= AdaptiveResponsePolicy.Resolve(utterance, analysis.Intent.ToString(), category, profile);
-
-        var prompt = new StringBuilder();
-        prompt.Append(historySection);
-
-        // Inject pinned turns (user-selected key moments)
-        var pinnedSection = ViewModels.WinUIPinnedTurnsBridge.BuildPinnedSection();
-        if (!string.IsNullOrEmpty(pinnedSection))
-        {
-            prompt.Append(pinnedSection);
-        }
-
-        prompt.AppendLine();
-        prompt.AppendLine();
-        prompt.AppendLine($"{ResolveConversationPartnerLabel(profile.MeetingType)} just said: {utterance}");
-        prompt.AppendLine($"Turn Intent: {ToIntentDisplay(analysis.Intent)}");
-
-        if (analysis.Intent == UtteranceIntent.Question)
-        {
-            prompt.AppendLine($"Question Category: {category}");
-        }
-
-        prompt.AppendLine($"Reply Guidance: {BuildPromptIntentGuidance(analysis.Intent, category)}");
-        prompt.AppendLine($"Response Band: {policy.Band} ({policy.MinWords}-{policy.MaxWords} words, {policy.MinSentences}-{policy.MaxSentences} sentences)");
-        prompt.AppendLine($"Speakability: {policy.SpeakabilityHint}");
-        if (policy.PrefersBullets)
-            prompt.AppendLine("Format: Use bullet points for clarity.");
-        if (policy.ShouldLeadWithDirectAnswer)
-            prompt.AppendLine("Lead with the direct answer first.");
-        prompt.Append(BuildReplyCue(analysis.Intent));
-        prompt.Append(':');
-        return prompt.ToString();
-    }
-
-    private static string ResolveConversationPartnerLabel(string meetingType)
-        => MeetingTypeNormalizer.IsInterview(meetingType) ? "Interviewer" : "Other person";
-
     private static string ToIntentDisplay(UtteranceIntent intent)
         => IntentDisplayLabels.TryGetValue(intent, out var label) ? label : "Unknown";
 
-    private static string BuildReplyCue(UtteranceIntent intent)
-        => intent switch
-        {
-            UtteranceIntent.Question => "Your answer",
-            UtteranceIntent.Statement => "Your natural reply",
-            _ => "Your brief reply",
-        };
-
-    /// <summary>Maps internal UtteranceIntent to the string keys used by ConversationContextManager / AdaptiveResponsePolicy.</summary>
     private static string IntentToString(UtteranceIntent intent)
         => IntentKeys.TryGetValue(intent, out var key) ? key : "unknown";
-
-    private static string BuildPromptIntentGuidance(UtteranceIntent intent, string category)
-    {
-        if (intent == UtteranceIntent.Question)
-        {
-            return ExtendedAnswerCategories.Contains(category ?? string.Empty)
-                ? TechnicalQuestionPromptGuidance
-                : DefaultQuestionPromptGuidance;
-        }
-
-        return PromptIntentGuidance.TryGetValue(intent, out var guidance)
-            ? guidance
-            : "Keep the reply brief, natural, and easy to say aloud.";
-    }
 
     private static bool ShouldGenerateFollowUps(UtteranceIntent intent)
         => intent is UtteranceIntent.Question or UtteranceIntent.Statement;
@@ -2026,46 +1837,14 @@ Recent Conversation:
     private static bool ShouldGenerateAlternatives(UtteranceIntent intent)
         => intent is UtteranceIntent.Question or UtteranceIntent.Statement;
 
-    private static int GetQuestionTokenBudget(string length, string utterance, string category)
+    private static TurnAnalysis AnalyzeTurn(string text, string questionCategory)
     {
-        var normalizedLength = (length ?? string.Empty).ToLowerInvariant();
-        var wordCount = Regex.Matches(utterance ?? string.Empty, @"\b\w+\b").Count;
-        var baseTokens = ApplyQuestionLengthCap(BaseQuestionTokenBudget(normalizedLength), wordCount);
-        if (ExtendedAnswerCategories.Contains(category ?? string.Empty))
-        {
-            baseTokens += 96;
-        }
-
-        var upperBound = normalizedLength == "comprehensive" ? 1024 : 512;
-        return Math.Clamp(baseTokens, 96, upperBound);
-    }
-
-    private static int BaseQuestionTokenBudget(string normalizedLength)
-        => normalizedLength switch
-        {
-            "concise & direct" or "concise" => 224,
-            "comprehensive" => 768,
-            _ => 384,
-        };
-
-    private static int ApplyQuestionLengthCap(int baseTokens, int wordCount)
-    {
-        if (wordCount <= 6)
-        {
-            return Math.Min(baseTokens, 144);
-        }
-
-        if (wordCount <= 14)
-        {
-            return Math.Min(baseTokens, 192);
-        }
-
-        if (wordCount <= 24)
-        {
-            return Math.Min(baseTokens, 288);
-        }
-
-        return baseTokens;
+        var coreIntent = MeetingFlowCoreMethods.ClassifyIntent(text, CoreMappings.ParseQuestionCategory(questionCategory));
+        var intent = Enum.Parse<UtteranceIntent>(coreIntent.ToString(), ignoreCase: true);
+        var category = intent is UtteranceIntent.Question or UtteranceIntent.Instruction
+            ? (string.IsNullOrWhiteSpace(questionCategory) ? "General" : questionCategory)
+            : IntentCategoryLabels.TryGetValue(intent, out var label) ? label : "General";
+        return new TurnAnalysis(intent, category);
     }
 
     private static string BuildCacheScope(UserProfileModel profile, TurnAnalysis analysis, string detectedLanguage)

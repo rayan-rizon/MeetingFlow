@@ -76,26 +76,20 @@ public sealed class AdaptiveResponsePolicy
     /// <summary>
     /// Resolve the adaptive response policy for a given turn and profile.
     /// </summary>
-    public static AdaptiveResponsePolicy Resolve(
-        string text,
-        string intent,
-        string category,
-        UserProfileModel profile)
+    public static AdaptiveResponsePolicy Resolve(string text, string intent, string category, UserProfileModel profile) =>
+        Resolve(new ConversationTurn { Text = text, UtteranceIntent = intent, Category = category,
+            DetectedLanguage = profile.InterviewLanguage }, profile);
+
+    public static AdaptiveResponsePolicy Resolve(ConversationTurn request, UserProfileModel profile)
     {
-        var turn = CoreMappings.ToCoreTurn(
-            text,
-            SpeakerLabel.Interviewer,
-            confidence: 1.0f,
-            detectedLanguage: profile.InterviewLanguage ?? "en",
-            category: category,
-            intent: intent);
-
-        var corePolicy = CoreMethods.ResolveAdaptivePolicy(
-            turn,
-            profile.ToCoreProfile(),
-            WhisperService.GetCurrentLanguageCode());
-
-        return new AdaptiveResponsePolicy(intent, corePolicy);
+        string answerLanguage = CoreMethods.EffectiveAnswerLanguage(new(request.DetectedLanguage,
+            profile.InterviewLanguage, SpokenText.FollowsQuestion(WhisperService.GetCurrentLanguageCode())));
+        var coreProfile = profile.ToCoreProfile() with { interviewLanguage = answerLanguage };
+        // Keep the spoken language in the cache identity, as macOS does.
+        // Output-language settings affect the budget, not the captured question.
+        var turn = ConversationContextManager.ToCoreTurn(request);
+        return new AdaptiveResponsePolicy(request.UtteranceIntent,
+            CoreMethods.ResolveAdaptivePolicy(turn, coreProfile, answerLanguage));
     }
 
     private static AdaptiveResponseBand ToAdaptiveBand(CoreResponseBand band) => band switch

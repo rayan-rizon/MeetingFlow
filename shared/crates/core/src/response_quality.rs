@@ -4,6 +4,11 @@
 //! Language detection remains native. The caller passes already-detected
 //! dominant language codes into the Rust heuristics.
 
+mod currency_calculation;
+pub use currency_calculation::grounded_currency_calculations;
+mod answer_facts;
+mod fact_numbers;
+pub use answer_facts::{answer_has_fact_conflict, AnswerFactInput};
 mod coherence;
 mod constants;
 mod cutoff;

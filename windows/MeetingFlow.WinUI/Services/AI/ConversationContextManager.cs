@@ -644,7 +644,26 @@ public sealed class ConversationContextManager
                 queryVector);
 
             // The core prompt already ends with the per-question language line.
-            return prompt + BuildLiveRecoverySection(turn);
+            return uniffi.meeting_flow_core.MeetingFlowCoreMethods.ApplyAnswerLanguage(prompt,
+                new(turn.DetectedLanguage, ProfileManager.Shared.ActiveProfile.InterviewLanguage,
+                SpokenText.FollowsQuestion(WhisperService.GetCurrentLanguageCode()))) + BuildLiveRecoverySection(turn);
+        }
+    }
+
+    internal sealed record FocusedControl(string Task, string Note = "", bool HasImage = false);
+
+    internal uniffi.meeting_flow_core.FocusedAnswerPlan BuildFocusedAnswer(FocusedControl control, ConversationTurn turn, string previousResponse)
+    {
+        lock (_lock)
+        {
+            _core.SetHistorySnapshot(_history.Select(ToCoreTurn).ToList(), _historicalSummary);
+            var profile = ProfileManager.Shared.ActiveProfile;
+            var references = ReferenceDocumentStore.Shared.Library;
+            var vector = references is null ? null : ReferenceQueryEmbedder.Shared.CachedVector(_core.ReferenceQueryForTurn(ToCoreTurn(turn)));
+            var language = uniffi.meeting_flow_core.MeetingFlowCoreMethods.EffectiveAnswerLanguage(new(turn.DetectedLanguage, profile.InterviewLanguage, SpokenText.FollowsQuestion(WhisperService.GetCurrentLanguageCode())));
+            return _core.BuildFocusedAnswer(new(control.Task, ToCoreTurn(turn), profile.ToCoreProfile(), previousResponse, control.Note,
+                SpokenText.SteeringNoteLanguage(control.Note, language, WhisperService.GetCurrentLanguageCode()), language),
+                new(_history.Where(t => _pinnedTurnIds.Contains(t.Id)).Select(ToCoreTurn).ToList(), _screenContext ?? string.Empty, references, vector, control.HasImage));
         }
     }
 

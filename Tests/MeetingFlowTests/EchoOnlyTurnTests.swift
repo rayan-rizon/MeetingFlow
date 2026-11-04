@@ -23,6 +23,8 @@ final class EchoOnlyTurnTests: XCTestCase {
 
     @MainActor
     private func withEcho(userSpeaks: Bool, _ body: (STTService, Committed, Date) async throws -> Void) async rethrows {
+        ProfileManager.shared.debugOverrideActiveProfile(UserProfile())
+        defer { ProfileManager.shared.debugOverrideActiveProfile(nil) }
         let service = STTService.shared
         let wasRunning = service.isSystemAudioServiceRunning
         service.cancelTurnCommitTimers()

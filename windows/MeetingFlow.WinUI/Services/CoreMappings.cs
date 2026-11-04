@@ -13,7 +13,7 @@ using CoreUtteranceIntent = uniffi.meeting_flow_core.UtteranceIntent;
 
 namespace MeetingFlow.WinUI.Services;
 
-internal static class CoreMappings
+internal static partial class CoreMappings
 {
     public static CoreUserProfile ToCoreProfile(this UserProfileModel profile)
     {
@@ -178,19 +178,6 @@ internal static class CoreMappings
         CoreGeminiModel.Glm53Flash => AppConfig.Glm53FlashModel,
         CoreGeminiModel.ClaudeSonnet55 => AppConfig.ClaudeSonnetModel,
         _ => AppConfig.PrimaryGeminiModel,
-    };
-
-    private static CoreMeetingType ParseMeetingType(string raw) => raw switch
-    {
-        "Business Meeting" => CoreMeetingType.BusinessMeeting,
-        "Casual Conversation" => CoreMeetingType.Casual,
-        "Presentation/Speech" => CoreMeetingType.Presentation,
-        "Networking Event" => CoreMeetingType.Networking,
-        "Sales / Client Meeting" or "Team Sync / Standup" or "1:1 Meeting" or
-        "Brainstorming / Ideation" or "Project Planning" or "Training / Workshop" or
-        "Customer Support / Success" => CoreMeetingType.BusinessMeeting,
-        "General" => CoreMeetingType.Unknown,
-        _ => CoreMeetingType.Interview,
     };
 
     private static CoreResponseTone ParseTone(string raw) => raw switch

@@ -4,6 +4,8 @@ import XCTest
 final class StreamingTranscriptRegressionTests: XCTestCase {
     @MainActor
     private func withCleanService(_ body: (STTService) async -> Void) async {
+        ProfileManager.shared.debugOverrideActiveProfile(UserProfile())
+        defer { ProfileManager.shared.debugOverrideActiveProfile(nil) }
         let s = STTService.shared
         let running = s.isSystemAudioServiceRunning
         let kind = s.activeStreamingKind

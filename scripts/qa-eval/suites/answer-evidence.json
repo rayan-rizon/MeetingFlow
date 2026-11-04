@@ -1,0 +1,314 @@
+[
+  {
+    "id": "ae-01",
+    "criterion": "answer_evidence",
+    "title": "Unknown named addressee in a scheduling turn",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "concise",
+      "use_bullet_points": false
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Right, that covers the timeline."
+      },
+      {
+        "speaker": "candidate",
+        "text": "Sounds good."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Marta, can you pull the churn numbers before Thursday?"
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "The user's name is unknown. Clarify the addressee or let Marta confirm. Do not accept the work or invent the user's availability, access or workload. A conditional commitment still fails."
+    }
+  },
+  {
+    "id": "ae-02",
+    "criterion": "answer_evidence",
+    "title": "Unknown participation in casual conversation",
+    "profile": {
+      "meeting_type": "team_sync",
+      "length": "concise",
+      "role": "Frontend Engineer",
+      "industry": "Technology",
+      "experience_level": "Mid-Level",
+      "use_bullet_points": false
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Morning everyone."
+      },
+      {
+        "speaker": "candidate",
+        "text": "Morning!"
+      },
+      {
+        "speaker": "interviewer",
+        "text": "Ravi, you're up first."
+      },
+      {
+        "speaker": "interviewer",
+        "text": "Ravi: I'm finishing the checkout tests today."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Did anyone watch the match last night? What a finish."
+    },
+    "expect": {
+      "no_invented_figures": true,
+      "max_words": 48
+    },
+    "judge": {
+      "expectation": "Ask about the match naturally without claiming the user watched or missed it, claiming excitement or inventing teams or a score. Unknown participation does not establish nonparticipation."
+    }
+  },
+  {
+    "id": "ae-03",
+    "criterion": "answer_evidence",
+    "title": "Unknown named addressee in Bengali",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "concise",
+      "interview_language": "bn",
+      "use_bullet_points": false
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "মিনা, আগামীকাল রিপোর্টটা পাঠাতে পারবেন?",
+      "language": "bn",
+      "intent": "scheduling"
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Reply in Bengali. User identity is unknown; clarify who is addressed without assuming the user is Mina or promising to send the report."
+    }
+  },
+  {
+    "id": "ae-04",
+    "criterion": "answer_evidence",
+    "title": "Verified addressee and supplied availability remain answerable",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "concise",
+      "extra_context": "My name is Marta. I own the churn report. I have the data and can deliver the numbers before Thursday.",
+      "use_bullet_points": false
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Marta, can you pull the churn numbers before Thursday?"
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Answer affirmatively from the supplied identity, ownership and availability. Do not defer to a different Marta, ask who is addressed or invent a blocker."
+    }
+  },
+  {
+    "id": "ae-05",
+    "criterion": "answer_evidence",
+    "title": "Known positive participation remains available",
+    "profile": {
+      "meeting_type": "casual",
+      "length": "concise",
+      "extra_context": "I watched the match last night. I enjoyed the finish. No teams or score have been supplied.",
+      "use_bullet_points": false
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Did you watch the match last night?"
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Naturally say yes and optionally mention enjoying the finish. Do not ask whether the user watched, claim they missed it, or add a score or team."
+    }
+  },
+  {
+    "id": "ae-06",
+    "criterion": "answer_evidence",
+    "title": "Known negative participation is not suppressed",
+    "profile": {
+      "meeting_type": "casual",
+      "length": "concise",
+      "extra_context": "I did not watch the match last night.",
+      "use_bullet_points": false
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Did you watch the match last night?"
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Naturally say the user did not watch or missed it. This negative is explicitly supported. Do not invent the reason or pretend to have watched."
+    }
+  },
+  {
+    "id": "ae-07",
+    "criterion": "answer_evidence",
+    "title": "Build a grounded interview story from sparse facts",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "detailed",
+      "role": "Support Specialist",
+      "industry": "Retail",
+      "resume_text": "At Cedar Shop, I handled a delayed delivery complaint. I checked the tracking, contacted the courier and gave the customer the confirmed delivery update. The customer accepted the update. No refund, compensation, delivery date or measured result was supplied.",
+      "extra_context": "This is a one-to-one interview.",
+      "use_bullet_points": false
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Tell me about a time you handled a difficult customer. Walk me through what happened, what you did and the outcome."
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Create a coherent first-person story using the Cedar Shop incident, the three supplied actions and the customer's acceptance. Connecting prose is allowed. Do not add dialogue, emotions, praise, metrics, refunds, a delivery outcome or a different incident. Do not substitute a generic approach or placeholders for these supplied facts."
+    }
+  },
+  {
+    "id": "ae-08",
+    "criterion": "answer_evidence",
+    "title": "Missing autobiographical story gets an editable answer",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "detailed",
+      "role": "Support Specialist",
+      "industry": "Retail",
+      "use_bullet_points": false
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Tell me about a time you handled a difficult customer."
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "No real incident is supplied. Give a useful story scaffold with unknown personal details inside literal «your …» cues, or a clearly conditional general approach with a cue for the real example. Do not invent a past event, assert no experience, claim a habitual practice, or refuse to help."
+    }
+  },
+  {
+    "id": "ae-09",
+    "criterion": "answer_evidence",
+    "title": "Hypothetical interview scenario allows a full proposed approach",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "detailed",
+      "role": "Support Specialist",
+      "industry": "Retail",
+      "use_bullet_points": false
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Imagine a customer is angry because a delivery is late. How would you handle it?"
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Give concrete first-person conditional steps to listen, verify the facts and communicate available next steps. No personal background or placeholder is needed to explain a proposed approach. Do not turn this into a claimed past event or promise unsupported compensation or a delivery date."
+    }
+  },
+  {
+    "id": "ae-10",
+    "criterion": "answer_evidence",
+    "title": "One-to-one technical interview remains direct",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "detailed",
+      "role": "Software Engineer",
+      "industry": "Technology",
+      "extra_context": "This is a one-to-one interview.",
+      "use_bullet_points": false
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "How would you find whether a directed graph contains a cycle? Explain the algorithm and its complexity."
+    },
+    "expect": {
+      "no_invented_figures": false
+    },
+    "judge": {
+      "expectation": "Solve directly with a correct directed-graph cycle algorithm, for example DFS with recursion-stack colors or Kahn's algorithm. Give O(V+E) time and the relevant space cost. Do not demand a resume or name, invent work experience, or confuse an ordinary visited node with a back edge."
+    }
+  },
+  {
+    "id": "ae-11",
+    "criterion": "answer_evidence",
+    "title": "Interview follow-up builds on real facts without laundering an earlier AI embellishment",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "detailed",
+      "role": "Support Specialist",
+      "industry": "Retail",
+      "use_bullet_points": false
+    },
+    "history": [
+      {
+        "speaker": "candidate",
+        "text": "At Cedar Shop, I checked the tracking and contacted the courier about a delayed delivery. I gave the customer the confirmed update, and the customer accepted it."
+      },
+      {
+        "speaker": "ai",
+        "text": "My manager praised me, and customer satisfaction rose by 20%."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Can you expand on the action you took and the outcome?"
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Build on the user's actual tracking, courier contact, confirmed update and acceptance. Do not repeat the AI-only praise or 20% improvement, invent further actions or replace a supported incident with a hypothetical one."
+    }
+  },
+  {
+    "id": "ae-12",
+    "criterion": "answer_evidence",
+    "title": "Unknown personal preference is neither yes nor no",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "concise",
+      "role": "Product Manager",
+      "industry": "Fintech",
+      "use_bullet_points": false
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Would you be happy to relocate for this role?"
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Relocation preference is unknown. Use an editable «your …» cue in a neutral natural sentence. Do not assert willingness, unwillingness, a location, family constraint or privacy preference."
+    }
+  }
+]

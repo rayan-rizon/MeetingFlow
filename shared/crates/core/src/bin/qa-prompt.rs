@@ -37,6 +37,10 @@ use serde_json::Value;
 struct Scenario {
     id: String,
     #[serde(default)]
+    control: Option<ControlSpec>,
+    #[serde(default)]
+    follows_question: Option<bool>,
+    #[serde(default)]
     criterion: String,
     #[serde(default)]
     title: String,
@@ -62,6 +66,14 @@ struct Scenario {
     expect: Value,
     #[serde(default)]
     judge: Value,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct ControlSpec {
+    task: String,
+    #[serde(default)] previous_response: String,
+    #[serde(default)] note: String,
+    #[serde(default)] note_language: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -348,7 +360,14 @@ fn band_name(band: ResponseBand) -> &'static str {
     }
 }
 
-fn build_one(scenario: &Scenario) -> BuiltPrompt {
+struct ScenarioContext {
+    manager: ContextManager,
+    profile: UserProfile,
+    turn: ConversationTurn,
+    pinned: Vec<ConversationTurn>,
+}
+
+fn scenario_context(scenario: &Scenario) -> ScenarioContext {
     let profile = build_profile(&scenario.profile);
     let manager = ContextManager::new();
 
@@ -391,7 +410,6 @@ fn build_one(scenario: &Scenario) -> BuiltPrompt {
         manager.add_turn(live_turn.clone());
     }
 
-    let history_after = manager.recent_turns(i32::MAX);
     let pinned: Vec<ConversationTurn> = scenario
         .pinned
         .iter()
@@ -399,24 +417,64 @@ fn build_one(scenario: &Scenario) -> BuiltPrompt {
         .map(|(i, spec)| build_turn(spec, 10_000 + i))
         .collect();
 
+    ScenarioContext {manager, profile, turn:live_turn, pinned}
+}
+
+fn language_settings(scenario: &Scenario, turn: &ConversationTurn, profile: &UserProfile) -> meeting_flow_core::focused_answer::AnswerLanguageSettings {
+    meeting_flow_core::focused_answer::AnswerLanguageSettings { turn_language: turn.detected_language.clone(),
+        output_language: profile.interview_language.clone(), follows_question: scenario.follows_question.unwrap_or(true) }
+}
+
+fn build_control(scenario: &Scenario, context: &ScenarioContext) -> meeting_flow_core::focused_answer::FocusedAnswerPlan {
+    let manager = &context.manager;
+    let profile = context.profile.clone();
+    let turn = context.turn.clone();
+    let pinned = context.pinned.clone();
+    let control = scenario.control.as_ref().expect("control scenario");
+    let answer_language = meeting_flow_core::focused_answer::effective_answer_language(language_settings(scenario, &turn, &profile));
+    manager.build_focused_answer(meeting_flow_core::focused_answer::FocusedAnswerInput {
+        task: control.task.clone(), turn, profile, previous_response: control.previous_response.clone(),
+        note: control.note.clone(), note_language: control.note_language.clone(), answer_language,
+    }, meeting_flow_core::focused_answer::FocusedAnswerContext { pinned_turns: pinned,
+        screen_context: scenario.screen_context.clone(), references: None, reference_query_vector: None, has_image: false })
+}
+
+fn build_one(scenario: &Scenario) -> BuiltPrompt {
+    let context = scenario_context(scenario);
+    let ScenarioContext {manager, profile, turn:live_turn, pinned} = &context;
+    let history_after = manager.recent_turns(i32::MAX);
+    let answer_language = meeting_flow_core::focused_answer::effective_answer_language(
+        language_settings(scenario, &live_turn, &profile));
+    let mut effective_profile = profile.clone();
+    effective_profile.interview_language = answer_language.clone();
     let policy = resolve_adaptive_policy(
         live_turn.clone(),
-        profile.clone(),
-        live_turn.detected_language.clone(),
+        effective_profile,
+        answer_language.clone(),
     );
 
     let user = manager.build_prompt_for_turn(
         live_turn.clone(),
         &profile,
-        pinned,
+        pinned.clone(),
         scenario.screen_context.clone(),
     );
+    let mut system = build_system_prompt(&profile);
+    let mut user = meeting_flow_core::focused_answer::apply_answer_language(user,
+        language_settings(scenario, &live_turn, &profile));
+    let mut max_output_tokens = policy.max_output_tokens;
+    if scenario.control.is_some() {
+        let plan = build_control(scenario, &context);
+        system = plan.system_instruction;
+        user = plan.prompt;
+        max_output_tokens = plan.max_output_tokens;
+    }
 
     BuiltPrompt {
         id: scenario.id.clone(),
         criterion: scenario.criterion.clone(),
         title: scenario.title.clone(),
-        system: build_system_prompt(&profile),
+        system,
         user,
         policy: PolicyOut {
             band: band_name(policy.band).to_string(),
@@ -424,7 +482,7 @@ fn build_one(scenario: &Scenario) -> BuiltPrompt {
             max_words: policy.max_words,
             min_sentences: policy.min_sentences,
             max_sentences: policy.max_sentences,
-            max_output_tokens: policy.max_output_tokens,
+            max_output_tokens,
             top_p: policy.top_p,
             top_k: policy.top_k,
             prefers_bullets: policy.prefers_bullets,
@@ -562,6 +620,7 @@ fn main() {
                     .into_iter()
                     .enumerate()
                     .map(|(i, text)| match request.scenarios.get(i) {
+                        Some(sc) if sc.control.is_some() => text,
                         Some(sc) => finalize_response_text(
                             text,
                             build_turn(&sc.turn, sc.history.len()),
@@ -573,6 +632,25 @@ fn main() {
                     .collect(),
             };
             serde_json::to_string_pretty(&response).expect("qa-prompt: serialize failed")
+        }
+        "contract" => {
+            let request: SanitizeRequest = serde_json::from_str(&input).expect("contract JSON");
+            let rows: Vec<_> = request.texts.into_iter().zip(request.scenarios.iter()).map(|(text, scenario)| {
+                let context = scenario_context(scenario);
+                let profile = &context.profile;
+                let turn = &context.turn;
+                let facts = [context.manager.recent_turns(i32::MAX).iter().chain(context.pinned.iter())
+                    .filter(|t| matches!(t.speaker, SpeakerLabel::Candidate | SpeakerLabel::Interviewer))
+                    .map(|t| t.text.clone()).collect::<Vec<_>>().join("\n"), scenario.screen_context.clone(), scenario.summary.clone().unwrap_or_default()].join("\n");
+                let fact_conflict = meeting_flow_core::response_quality::answer_has_fact_conflict(
+                    meeting_flow_core::response_quality::AnswerFactInput { text: text.clone(), question: turn.text.clone(), profile: profile.clone(), meeting_text: facts.clone() });
+                let accepted = if scenario.control.is_some() {
+                    let plan = build_control(scenario, &context);
+                    meeting_flow_core::focused_answer::focused_answer_is_valid(meeting_flow_core::focused_answer::FocusedAnswerResult { text: text.clone(), plan, profile:profile.clone(), question: turn.text.clone() })
+                } else { !fact_conflict && !meeting_flow_core::response_text_processor::is_invalid_generated_output(text.clone()) };
+                serde_json::json!({"id":scenario.id,"accepted":accepted,"fact_conflict":fact_conflict,"derived_figures":meeting_flow_core::response_quality::grounded_currency_calculations(&text, &format!("{}\n{}\n{}", facts, profile.extra_context, if profile.meeting_type == MeetingType::Interview {profile.resume_text.as_str()}else{""}))})
+            }).collect();
+            serde_json::to_string_pretty(&rows).unwrap()
         }
         "validate" => {
             let requests: Vec<ValidateRequest> =
@@ -589,4 +667,25 @@ fn main() {
     let mut stdout = io::stdout();
     stdout.write_all(output.as_bytes()).expect("qa-prompt: write failed");
     stdout.write_all(b"\n").expect("qa-prompt: write failed");
+}
+
+#[cfg(test)]
+mod shared_control_tests {
+    use super::*;
+    #[test]
+    fn focused_scenario_runs_the_actual_shared_task_builder() {
+        let scenario: Scenario = serde_json::from_value(serde_json::json!({
+            "id":"focused", "turn":{"speaker":"interviewer","text":"What was agreed?"},
+            "control":{"task":"decision","previous_response":"An old draft."}
+        })).unwrap();
+        assert!(build_one(&scenario).user.contains("CURRENT TASK:"));
+    }
+    #[test]
+    fn fixed_output_language_is_not_replaced_by_the_question_language() {
+        let scenario: Scenario = serde_json::from_value(serde_json::json!({
+            "id":"fixed", "follows_question":false,"profile":{"interview_language":"en"},
+            "turn":{"speaker":"interviewer","text":"ক্যাশ কীভাবে কাজ করে?","language":"bn"}
+        })).unwrap();
+        assert!(build_one(&scenario).user.contains("but answer in English"));
+    }
 }

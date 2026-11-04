@@ -21,6 +21,8 @@ enum ResponseTransientRecoveryPolicy {
 @MainActor
 public final class ResponseManager: ObservableObject {
 
+    private var currentAnswerImage: String?
+
     // MARK: - Published State
 
     @Published public private(set) var currentResponse: AIResponse?
@@ -551,6 +553,7 @@ public final class ResponseManager: ObservableObject {
                                     detectedLanguage: language ?? "en",
                                     utteranceIntent: .question, transcriptSource: .microphone)
         beginImageQuestion(turn: turn, shownQuestion: wording.shown, responseId: responseId)
+        currentAnswerImage = imageBase64
 
         let systemInstruction = context.buildSystemInstruction() + "\n\n" + ResponsePrompts.screenshotInstruction
         let languageLine = language.flatMap {
@@ -811,6 +814,7 @@ public final class ResponseManager: ObservableObject {
     }
 
     private func startGeneration(for routedTurn: ConversationTurn) {
+        currentAnswerImage = nil
         generationTask?.cancel()
         clearStreamingTask?.cancel()
         clearStreamingTask = nil
@@ -1758,13 +1762,7 @@ public final class ResponseManager: ObservableObject {
     /// Reshape the current answer using a focused, user-selected control.
     /// Uses the existing server-metered refinement path and replaces the displayed response.
     public func generateIntentResponse(intent: InteractionIntent) {
-        runFocusedTask(
-            instruction: intent.promptInstruction,
-            systemOverride: intent.systemInstructionOverride,
-            outputTokenLimit: intent.outputTokenLimit,
-            allowsBriefAnswer: intent == .shorter,
-            checksProfileFacts: [.shorter, .giveExample, .moreTechnical, .strongerResult].contains(intent)
-        )
+        runFocusedTask(.init(task: intent.rawValue.lowercased()))
     }
 
     /// The question the active answer is for, when the user can still correct it.
@@ -1824,17 +1822,7 @@ public final class ResponseManager: ObservableObject {
         let clean = String(note.trimmingCharacters(in: .whitespacesAndNewlines).prefix(600))
         guard !clean.isEmpty, canSendNote else { return }
         if noteSteersCurrentAnswer {
-            let noteLanguage = Self.steeringNoteLanguage(
-                note: clean,
-                answerLanguage: latestInterviewerTurn?.detectedLanguage ?? "en",
-                followsQuestion: WhisperModelResolver.currentLanguageCode() == WhisperModelResolver.automaticLanguageCode)
-            runFocusedTask(
-                instruction: Self.steeringInstruction(for: clean, noteLanguage: noteLanguage),
-                systemOverride: "LIVE CONTROL: The user typed a private note about the answer on screen. Follow it instead of answering the original question from scratch. Never break the supplied facts or constraints. Return only the answer the user will say, without an introduction or meta commentary.",
-                outputTokenLimit: nil,
-                allowsBriefAnswer: true,
-                checksProfileFacts: true
-            )
+            runFocusedTask(.init(task: "note", note: clean))
         } else {
             guard SubscriptionService.shared.canPerformAction("explicitReply") else { return }
             SubscriptionService.shared.recordAction("explicitReply")
@@ -1848,13 +1836,7 @@ public final class ResponseManager: ObservableObject {
 
 
 
-    private func runFocusedTask(
-        instruction: String,
-        systemOverride: String,
-        outputTokenLimit: Int?,
-        allowsBriefAnswer: Bool,
-        checksProfileFacts: Bool
-    ) {
+    private func runFocusedTask(_ requestedControl: ConversationContextManager.FocusedControl) {
         guard let (lastResponse, lastTurn) = focusedTaskTarget() else { return }
 
         isGeneratingIntent = true
@@ -1870,24 +1852,10 @@ public final class ResponseManager: ObservableObject {
         answerLifecycle.begin(responseId, evidence: lifecycleEvidence(for: lastTurn))
         let profile = ProfileManager.shared.activeProfile
         let policy = Self.responsePolicy(for: lastTurn, profile: profile)
-        let task = FocusedTask(
-            responseId: responseId,
-            turn: lastTurn,
-            profile: profile,
-            policy: policy,
-            prompt: ResponsePrompts.focusedTask(
-                instruction: instruction,
-                context: .init(
-                    guidance: context.buildAdaptiveResponseGuidance(for: lastTurn, policy: policy),
-                    originalQuestion: lastTurn.text,
-                    previousResponse: lastResponse.text,
-                    recent: ResponsePrompts.recentConversation(context.history, turns: 12, characters: 800))),
-            systemInstruction: context.buildSystemInstruction() + "\n\n" + systemOverride,
-            temperature: Self.temperatureForMeetingType(profile.meetingType),
-            outputTokenLimit: outputTokenLimit,
-            allowsBriefAnswer: allowsBriefAnswer,
-            checksProfileFacts: checksProfileFacts
-        )
+        var control = requestedControl
+        control.hasImage = currentAnswerImage != nil
+        let plan = context.buildFocusedAnswer(control: control, turn: lastTurn, previousResponse: lastResponse.text)
+        let task = FocusedTask(responseId: responseId, turn: lastTurn, profile: profile, policy: policy, plan: plan, imageBase64: currentAnswerImage)
         EventBus.shared.publish(.responseGenerationStarted(responseId: responseId))
 
         generationTask = Task { [weak self] in
@@ -1903,12 +1871,8 @@ public final class ResponseManager: ObservableObject {
         let turn: ConversationTurn
         let profile: UserProfile
         let policy: AdaptiveResponsePolicy
-        let prompt: String
-        let systemInstruction: String
-        let temperature: Double
-        let outputTokenLimit: Int?
-        let allowsBriefAnswer: Bool
-        let checksProfileFacts: Bool
+        let plan: MeetingFlowCore.FocusedAnswerPlan
+        let imageBase64: String?
     }
 
     /// The answer on screen and the question it answers, when a focused task can start.
@@ -1927,22 +1891,28 @@ public final class ResponseManager: ObservableObject {
         // The model the user picked for answers, so a refinement reads as the answer it reshapes.
         let model = selectedPrimaryModel()
         do {
-            let generated = try await transport.generate(
-                prompt: task.prompt,
-                systemInstruction: task.systemInstruction,
+            let generated: AIGenerationResult
+            if let image = task.imageBase64 {
+                let text = try await transport.generateWithImage(prompt: task.plan.prompt, imageBase64: image,
+                    systemInstruction: task.plan.systemInstruction, temperature: task.plan.temperature,
+                    maxOutputTokens: Int(task.plan.maxOutputTokens))
+                generated = AIGenerationResult(text: text, usage: nil, ttftMs: nil)
+            } else {
+                generated = try await transport.generate(
+                prompt: task.plan.prompt,
+                systemInstruction: task.plan.systemInstruction,
                 model: model,
-                temperature: min(task.temperature + 0.05, 1.0),
-                maxOutputTokens: min(task.policy.maxOutputTokens, task.outputTokenLimit ?? task.policy.maxOutputTokens)
+                temperature: task.plan.temperature,
+                maxOutputTokens: Int(task.plan.maxOutputTokens)
             )
+            }
             let inputTokens = generated.usage?.promptTokenCount ?? 0
             let outputTokens = generated.usage?.candidatesTokenCount ?? 0
             inputTokensThisSession += inputTokens
             outputTokensThisSession += outputTokens
 
-            if task.checksProfileFacts,
-               ResponseQualityValidator.hasProfileFactConflict(
-                   responseText: generated.text, question: task.turn.text, profile: task.profile,
-                   meetingText: context.humanGroundingContext) {
+            guard MeetingFlowCore.focusedAnswerIsValid(result: .init(text: generated.text, plan: task.plan,
+                profile: task.profile.toRust(), question: task.turn.text)) else {
                 throw AppError.apiResponseMalformed
             }
 
@@ -1958,7 +1928,7 @@ public final class ResponseManager: ObservableObject {
                 latencyMs: Int(Date().timeIntervalSince(start) * 1000)
             )
             await deliver(response: response, streaming: false, turn: task.turn,
-                          allowsBriefAnswer: task.allowsBriefAnswer, focusedTask: true)
+                          allowsBriefAnswer: true, focusedTask: true)
         } catch is CancellationError {
             // Normal cancellation — user spoke or new question arrived
         } catch {

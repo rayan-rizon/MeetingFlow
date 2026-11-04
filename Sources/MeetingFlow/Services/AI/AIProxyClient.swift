@@ -54,6 +54,14 @@ public struct AIGenerationResult: Sendable {
     public let text: String
     public let usage: AITokenUsage?
     public let ttftMs: Int?
+    public let provenance: AIResponseProvenance?
+
+    public init(text: String, usage: AITokenUsage?, ttftMs: Int?, provenance: AIResponseProvenance? = nil) {
+        self.text = text
+        self.usage = usage
+        self.ttftMs = ttftMs
+        self.provenance = provenance
+    }
 }
 
 struct AIParsedChunk: Sendable {
@@ -546,7 +554,8 @@ public actor AIProxyClient {
             return AIGenerationResult(
                 text: parsed.text,
                 usage: parsed.usage,
-                ttftMs: Int(Date().timeIntervalSince(startedAt) * 1000)
+                ttftMs: Int(Date().timeIntervalSince(startedAt) * 1000),
+                provenance: AIResponseProvenance.parse(data, usedClientFallback: false)
             )
         } catch let appError as AppError {
             let fallback = Self.compatibilityFallbackModel(for: model)
@@ -584,7 +593,8 @@ public actor AIProxyClient {
                 return AIGenerationResult(
                     text: parsed.text,
                     usage: parsed.usage,
-                    ttftMs: Int(Date().timeIntervalSince(startedAt) * 1000)
+                    ttftMs: Int(Date().timeIntervalSince(startedAt) * 1000),
+                    provenance: AIResponseProvenance.parse(fallbackData, usedClientFallback: true)
                 )
             }
             throw appError

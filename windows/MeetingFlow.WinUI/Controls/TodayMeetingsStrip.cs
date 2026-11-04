@@ -357,14 +357,14 @@ public sealed class TodayMeetingsStrip : UserControl
         AutomationProperties.SetName(close, "Close");
         ToolTipService.SetToolTip(close, "Close");
         close.Click += (_, _) => dialog.Hide();
-        var header = new Grid();
-        header.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
-        header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        var titleRow = new Grid();
+        titleRow.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+        titleRow.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         var title = Label("Calendars", 20, bold: true);
-        header.Children.Add(title);
+        titleRow.Children.Add(title);
         Grid.SetColumn(close, 1);
-        header.Children.Add(close);
-        dialog.Title = header;
+        titleRow.Children.Add(close);
+        dialog.Title = titleRow;
         try { await dialog.ShowAsync(); }
         finally
         {
