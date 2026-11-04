@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using MeetingFlow.WinUI.Models;
 using NAudio.Wave;
@@ -34,6 +35,12 @@ public sealed class SystemAudioService : IDisposable
 
     private IWaveIn? _loopback;
     private DefaultRenderDeviceWatcher? _deviceWatcher;
+    // The playback endpoint the loopback was built against. Loopback is bound to
+    // one endpoint and hears nothing once the default moves away, whatever the
+    // silence timer below keeps emitting.
+    private string? _boundRenderId;
+    private int _routeChangeReported;
+    private int _silenceTicks;
     private const int TargetChunkSamples = AppConfig.AudioSampleRate * 3 / 10;
     private static readonly TimeSpan ChunkDuration = TimeSpan.FromMilliseconds(300);
     private static readonly TimeSpan IdleThreshold = TimeSpan.FromMilliseconds(250);
@@ -68,6 +75,11 @@ public sealed class SystemAudioService : IDisposable
         {
             ClearPendingSamples();
             _resampler.Reset();
+            // Read before building: a change during the build must show up as a
+            // difference afterwards, not be absorbed into the new baseline.
+            _boundRenderId = DefaultRenderId();
+            Interlocked.Exchange(ref _routeChangeReported, 0);
+            _silenceTicks = 0;
             _loopback = new WasapiLoopbackCapture();
             _loopback.DataAvailable += OnDataAvailable;
             _loopback.RecordingStopped += OnRecordingStopped;
@@ -77,6 +89,10 @@ public sealed class SystemAudioService : IDisposable
             _silenceTimer = new System.Threading.Timer(
                 _ => EmitSilenceWhileIdle(), null, 100, 100);
             StartDeviceWatcher();
+            // A headset connecting changes the output more than once, and one that
+            // landed while the previous capture was being rebuilt happened before the
+            // watcher existed. It cannot be heard, so look.
+            _ = Task.Run(ReportRenderChangeIfAny);
             AppLogger.Audio.Info($"System audio capture started (format: {_loopback.WaveFormat})");
         }
         catch (Exception ex)
@@ -123,19 +139,42 @@ public sealed class SystemAudioService : IDisposable
         _deviceWatcher = null;
     }
 
-    private void HandleDefaultRenderDeviceChanged()
+    private static string? DefaultRenderId()
     {
-        if (!IsCapturing) return;
+        try
+        {
+            using var enumerator = new NAudio.CoreAudioApi.MMDeviceEnumerator();
+            using var current = enumerator.GetDefaultAudioEndpoint(
+                NAudio.CoreAudioApi.DataFlow.Render, NAudio.CoreAudioApi.Role.Console);
+            return current.ID;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Asks for a rebuild, once, if the default playback endpoint is no longer the
+    /// one this capture was built against. Driven by the watcher, by the silence
+    /// timer (about once a second) and right after each start.
+    /// </summary>
+    private void ReportRenderChangeIfAny()
+    {
+        if (!IsCapturing || Volatile.Read(ref _routeChangeReported) != 0) return;
+        if (!SystemAudioRecoveryPolicy.OutputChanged(_boundRenderId, DefaultRenderId())) return;
+        if (Interlocked.Exchange(ref _routeChangeReported, 1) != 0) return;
         AppLogger.Audio.Info("Default speaker changed; system audio capture needs to be rebuilt");
         OnUnexpectedStop?.Invoke("The default speaker changed");
     }
+
+    private void HandleDefaultRenderDeviceChanged() => ReportRenderChangeIfAny();
 
     /// <summary>Notifies when Windows switches the default output device.</summary>
     private sealed class DefaultRenderDeviceWatcher : NAudio.CoreAudioApi.Interfaces.IMMNotificationClient, IDisposable
     {
         private readonly NAudio.CoreAudioApi.MMDeviceEnumerator _enumerator = new();
         private readonly Action _changed;
-        private DateTime _lastNotification = DateTime.MinValue;
         private bool _disposed;
 
         public DefaultRenderDeviceWatcher(Action changed)
@@ -146,15 +185,10 @@ public sealed class SystemAudioService : IDisposable
 
         public void OnDefaultDeviceChanged(NAudio.CoreAudioApi.DataFlow flow, NAudio.CoreAudioApi.Role role, string defaultDeviceId)
         {
-            if (_disposed || flow != NAudio.CoreAudioApi.DataFlow.Render || role != NAudio.CoreAudioApi.Role.Multimedia) return;
-
-            // Windows announces each role separately and sometimes repeats it.
-            var now = DateTime.UtcNow;
-            lock (this)
-            {
-                if (now - _lastNotification < TimeSpan.FromSeconds(1)) return;
-                _lastNotification = now;
-            }
+            if (_disposed || flow != NAudio.CoreAudioApi.DataFlow.Render) return;
+            // Windows announces each role separately and repeats itself; the owner
+            // compares the endpoint with the one it was built against, so repeats
+            // are harmless and a second change inside a debounce window is not lost.
             _changed();
         }
 
@@ -277,6 +311,11 @@ public sealed class SystemAudioService : IDisposable
     private void EmitSilenceWhileIdle()
     {
         if (!IsCapturing) return;
+
+        // The silence below keeps the pipeline's stall monitor satisfied, so a
+        // capture whose endpoint has gone away would look healthy forever. Check
+        // the route itself, about once a second (the timer ticks every 100 ms).
+        if (Interlocked.Increment(ref _silenceTicks) % 10 == 0) ReportRenderChangeIfAny();
 
         var now = DateTime.UtcNow;
         if (now - _lastRealDataAt < IdleThreshold) return;

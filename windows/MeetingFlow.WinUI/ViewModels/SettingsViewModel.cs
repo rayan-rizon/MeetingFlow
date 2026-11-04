@@ -126,7 +126,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public string MicrophoneStatus => App.Current?.IsMicrophoneCapturing == true ? "Listening"
         : App.Current?.IsSessionRunning == true ? "Unavailable" : "Idle";
     public string SystemAudioStatus => App.Current?.IsSystemAudioCapturing == true ? "Capturing"
-        : !EnableSystemAudio ? "Off"
         : App.Current?.IsSystemAudioReconnecting == true ? "Reconnecting…"
         : App.Current?.IsSessionRunning == true ? "Unavailable" : "Idle";
 
@@ -836,10 +835,10 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
             : ["soniox", "assemblyai", "assemblyai_english", "nova_3", "deepgram_flux"];
 
     public List<string> AvailableSTTEngineDisplayOptions => IsSmartSaverRouting
-        ? ["Local Whisper Model"]
+        ? ["Local Whisper"]
         : AppPreferences.Shared.TranscriptionRoutingMode == "local_privacy"
-            ? ["Local Whisper Model"]
-            : ["Soniox (Live)", "AssemblyAI Universal-3.6 Pro (Live)", "AssemblyAI Universal-Streaming English (Live)", "Deepgram Nova-3", "Deepgram Flux (Live)"];
+            ? ["Local Whisper"]
+            : ["Soniox", "AssemblyAI Pro", "AssemblyAI English", "Deepgram Nova-3", "Deepgram Flux"];
 
     public void SetTranscriptionRoutingMode(string? value)
     {
@@ -886,7 +885,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     public List<string> STTEngineDisplayOptions { get; } =
     [
-        "Local Whisper Model", "Deepgram Nova-3", "Deepgram Flux (Live)", "Soniox (Live)", "AssemblyAI Universal-3.6 Pro (Live)", "AssemblyAI Universal-Streaming English (Live)"
+        "Local Whisper", "Deepgram Nova-3", "Deepgram Flux", "Soniox", "AssemblyAI Pro", "AssemblyAI English"
     ];
 
     /// <summary>
@@ -1011,12 +1010,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
 
     // ── Audio ─────────────────────────────────────────────────
-    public bool EnableSystemAudio
-    {
-        get => AppPreferences.Shared.EnableSystemAudio;
-        set { AppPreferences.Shared.EnableSystemAudio = value; OnPropertyChanged(); OnPropertyChanged(nameof(SystemAudioStatus)); OnPropertyChanged(nameof(TranscribeMicrophoneDetail)); }
-    }
-
     /// <summary>Settings › Audio: offer to start when a call begins (macOS autoDetectMeetings).</summary>
     public bool AutoDetectMeetings
     {
@@ -1047,8 +1040,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     public string TranscribeMicrophoneDetail =>
         TranscribeMicrophone ? "Turn off to show only the other side."
-        : EnableSystemAudio ? "Only the other side is transcribed."
-        : "Needs System Audio on to take effect.";
+        : "Only the other side is transcribed.";
 
     public bool TeleprompterMode
     {

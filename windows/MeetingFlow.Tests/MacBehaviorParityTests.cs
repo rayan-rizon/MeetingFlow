@@ -396,12 +396,16 @@ public sealed class MacBehaviorParityTests
     [InlineData(1, 0.5)]
     [InlineData(2, 1.0)]
     [InlineData(3, 2.0)]
+    [InlineData(4, 4.0)]
+    [InlineData(5, 8.0)]
+    [InlineData(6, 15.0)]
+    [InlineData(8, 15.0)]
     public void SystemAudioRecovery_UsesTheBoundedMacSchedule(int attempt, double seconds) =>
         Assert.Equal(seconds, WindowsSpeechPipeline.SystemAudioRecoveryDelaySeconds(attempt));
 
     [Theory]
     [InlineData(0)]
-    [InlineData(4)]
-    public void SystemAudioRecovery_GivesUpAfterThreeAttempts(int attempt) =>
+    [InlineData(9)]
+    public void SystemAudioRecovery_GivesUpAfterEightAttempts(int attempt) =>
         Assert.Null(WindowsSpeechPipeline.SystemAudioRecoveryDelaySeconds(attempt));
 }

@@ -1,3 +1,5 @@
+using System.Threading;
+using System.Threading.Tasks;
 using System;
 using System.ComponentModel;
 using System.Linq;
@@ -283,7 +285,8 @@ public sealed partial class SettingsWindow : Window
         ReferenceDocumentStore.Shared.Changed += OnReferenceDocumentsChanged;
         Closed += (_, _) => ReferenceDocumentStore.Shared.Changed -= OnReferenceDocumentsChanged;
         RootGrid.Loaded += (_, _) => RenderReferenceDocuments();
-        RootGrid.Loaded += (_, _) => FillMicPicker();
+        RootGrid.Loaded += (_, _) => { FillMicPicker(); RefreshAudioRouteLabels(); StartAudioRouteWatcher(); };
+        Closed += (_, _) => { _audioRouteWatcher?.Dispose(); _audioRouteWatcher = null; };
         Closed += (_, _) => { StopMicTest(); StopSpeakerTest(); };
         RootGrid.Loaded += (_, _) => PlayEntrance();
         // Phone Companion: the card opens in one motion and the code arrives in place
@@ -896,6 +899,45 @@ public sealed partial class SettingsWindow : Window
         {
             _fillingMicPicker = false;
         }
+    }
+
+    private MicrophoneRouteWatcher? _audioRouteWatcher;
+    private int _audioRouteRefreshPending;
+
+    /// <summary>Follows a headset connecting while Settings is open (macOS AudioRouteObserver).</summary>
+    private void StartAudioRouteWatcher()
+    {
+        if (_audioRouteWatcher is not null) return;
+        try
+        {
+            _audioRouteWatcher = new MicrophoneRouteWatcher(() =>
+            {
+                // A connecting headset reports several changes in a row: refresh once.
+                if (Interlocked.Exchange(ref _audioRouteRefreshPending, 1) != 0) return;
+                _ = Task.Delay(400).ContinueWith(_ => DispatcherQueue.TryEnqueue(() =>
+                {
+                    Interlocked.Exchange(ref _audioRouteRefreshPending, 0);
+                    FillMicPicker();
+                    RefreshAudioRouteLabels();
+                }));
+            }, includesOutput: true);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Audio.Warning($"Audio route tracking unavailable in Settings: {ex.Message}");
+        }
+    }
+
+    /// <summary>The "using the built-in mic" note and the headphones line.</summary>
+    private void RefreshAudioRouteLabels()
+    {
+        var recordingId = MicrophoneRouting.RecordingInsteadId();
+        MicRecordingNote.Visibility = AudioRouteSummaryPolicy.RecordsAnotherMicrophone(AppPreferences.Shared.PickedMicrophoneId, recordingId)
+            ? Visibility.Visible : Visibility.Collapsed;
+
+        bool headphones = MicrophoneRouting.DefaultOutputIsHeadphones();
+        HeadphonesConnectedText.Visibility = headphones ? Visibility.Visible : Visibility.Collapsed;
+        HeadphonesAdviceText.Visibility = headphones ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void MicPickerBox_DropDownOpened(object? sender, object e)

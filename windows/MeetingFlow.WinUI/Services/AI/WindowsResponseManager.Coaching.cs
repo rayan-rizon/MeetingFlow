@@ -174,42 +174,56 @@ internal sealed partial class WindowsResponseManager
         }
 
         var profile = ProfileManager.Shared.ActiveProfile;
-        var fallback = FollowUpPredictor.Shared.PredictSilence(
-                history,
-                profile.Role,
-                profile.MeetingType,
-                AppConfig.PrefetchMaxConcurrent)
-            .Select(suggestion => suggestion.Text)
-            .ToList();
-
         if (!CanGenerateBillableSilenceSuggestions())
         {
-            PublishSilenceSuggestions(fallback);
+            PublishSilenceSuggestions([]);
             ReleaseSilenceSuggestionsOwner(owner);
             return;
         }
 
         try
         {
-            var generated = await GenerateSilenceSuggestionsViaAiAsync(history, profile, owner.Token);
-            PublishSilenceSuggestions(generated.Count > 0 ? generated : fallback);
+            var generated = await GenerateSilenceSuggestionsWithFallbackAsync(history, profile, owner.Token);
+            PublishSilenceSuggestions(generated);
         }
         catch (OperationCanceledException) when (!owner.Token.IsCancellationRequested)
         {
-            PublishSilenceSuggestions(fallback);
+            PublishSilenceSuggestions([]);
         }
         catch (OperationCanceledException)
         {
         }
         catch (Exception ex)
         {
-            AppLogger.AI.Warning($"Silence suggestions fell back to local policy: {ex.Message}");
-            PublishSilenceSuggestions(fallback);
+            AppLogger.AI.Warning($"Silence suggestion generation failed: {ex.Message}");
+            PublishSilenceSuggestions([]);
         }
         finally
         {
             ReleaseSilenceSuggestionsOwner(owner);
         }
+    }
+
+    private async Task<System.Collections.Generic.List<string>> GenerateSilenceSuggestionsWithFallbackAsync(
+        System.Collections.Generic.IReadOnlyList<ConversationTurn> history,
+        UserProfileModel profile,
+        CancellationToken cancellationToken)
+    {
+        foreach (var model in new[] { AppConfig.FollowUpGenerationModel, AppConfig.FallbackGeminiModel })
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                var generated = await GenerateSilenceSuggestionsViaAiAsync(history, profile, model, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (generated.Count > 0) return generated;
+            }
+            catch (Exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                // Retry with the other provider using the identical conversation.
+            }
+        }
+        return [];
     }
 
     private static bool HasCandidateParticipation(System.Collections.Generic.IEnumerable<ConversationTurn> history) =>
@@ -227,6 +241,7 @@ internal sealed partial class WindowsResponseManager
     private async Task<System.Collections.Generic.List<string>> GenerateSilenceSuggestionsViaAiAsync(
         System.Collections.Generic.IReadOnlyList<ConversationTurn> history,
         UserProfileModel profile,
+        string model,
         CancellationToken ownerToken)
     {
         using var timeout = new CancellationTokenSource(
@@ -242,10 +257,10 @@ internal sealed partial class WindowsResponseManager
             maxResults: AppConfig.PrefetchMaxConcurrent);
         string systemPrompt = MeetingFlowCoreMethods.FollowUpGenerationSystemInstruction(coreProfile);
         var result = await GenerateViaProxyAsync(new ProxyRequestOptions(
-            RequestTypeForModel(AppConfig.FollowUpGenerationModel, streaming: false),
+            RequestTypeForModel(model, streaming: false),
             prompt,
             systemPrompt,
-            AppConfig.FollowUpGenerationModel,
+            model,
             0.2,
             AppConfig.FollowUpGenerationMaxOutputTokens,
             HttpCompletionOption.ResponseContentRead,

@@ -18,13 +18,11 @@ internal sealed partial class WindowsSpeechPipeline
     private int _systemAudioRestartAttempt;
     private volatile bool _systemAudioWanted;
 
-    /// <summary>Same bounded schedule as macOS: 0.5 s, 1 s, 2 s, then give up.</summary>
-    internal const int SystemAudioMaxRecoveryAttempts = 3;
+    /// <summary>Same schedule as macOS: 0.5 s up to 15 s, eight attempts, then give up.</summary>
+    internal static int SystemAudioMaxRecoveryAttempts => SystemAudioRecoveryPolicy.Delays.Count;
 
     internal static double? SystemAudioRecoveryDelaySeconds(int attempt) =>
-        attempt >= 1 && attempt <= SystemAudioMaxRecoveryAttempts
-            ? Math.Pow(2, attempt - 1) * 0.5
-            : null;
+        SystemAudioRecoveryPolicy.DelaySeconds(attempt);
 
     private void AttachSystemAudioRecovery()
     {

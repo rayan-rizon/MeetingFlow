@@ -2014,8 +2014,9 @@ public sealed partial class OverlayWindow : Window
             "Microphone" when check.State == InterviewPreflightState.NeedsAttention =>
                 ("Open Settings", () => _ = Windows.System.Launcher.LaunchUriAsync(new Uri(
                     check.Detail.Contains("Privacy") ? "ms-settings:privacy-microphone" : "ms-settings:sound"))),
-            "Speaker audio" when !AppPreferences.Shared.EnableSystemAudio =>
-                ("Turn On", () => { AppPreferences.Shared.EnableSystemAudio = true; refresh(); }),
+            // No playback device to capture: Windows Sound settings is where it is fixed.
+            "Speaker audio" when check.State == InterviewPreflightState.NeedsAttention =>
+                ("Open Settings", () => _ = Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:sound"))),
             "AI access" when !SupabaseService.Shared.IsAuthenticated =>
                 ("Sign In", () => { closePreflight(); EventBus.Shared.PublishOpenAuthRequested(); }),
             "AI access" =>
@@ -2930,6 +2931,13 @@ public sealed partial class OverlayWindow : Window
             // strength at 100% (OverlaySurface.materialOpacity). Below that the panel is clear tinted glass.
             if (hasBlur) WindowHelper.SetShapedBackdropStrength(this, OverlaySurface.MaterialOpacity(clamped));
 
+            // The transcript and answer cards follow the slider too (macOS OverlayReadingSurface).
+            // They were fixed theme brushes, so at 20% the cards stayed as opaque as at 100%.
+            var readingAlpha = (byte)Math.Round(OverlaySurface.ReadingSurfaceAlpha(clamped, isDark) * 255.0);
+            var readingColor = isDark ? Color.FromArgb(readingAlpha, 0, 0, 0) : Color.FromArgb(readingAlpha, 255, 255, 255);
+            TranscriptPanel.Background = new SolidColorBrush(readingColor);
+            ResponsePanel.Background = new SolidColorBrush(readingColor);
+
             MainContainer.Opacity = 1.0;
         }
         catch { /* non-critical */ }
@@ -3071,6 +3079,8 @@ public sealed partial class OverlayWindow : Window
         // overlay gets there without having to know the composited backdrop, and keeps the chip
         // reading as raised rather than as a hole punched in the bar.
         SetLocalBrush("GlassCapsuleFill", isDark ? Color.FromArgb(38, 255, 255, 255) : Color.FromArgb(204, 255, 255, 255));
+        SetLocalBrush("StatusPillFill", isDark ? Color.FromArgb(0, 255, 255, 255) : Color.FromArgb(140, 255, 255, 255));
+        SetLocalBrush("StatusPillStroke", isDark ? Color.FromArgb(0, 255, 255, 255) : Color.FromArgb(31, 17, 24, 39));
         SetLocalBrush("GlassCapsuleFillHover", isDark ? Color.FromArgb(64, 255, 255, 255) : Color.FromArgb(235, 255, 255, 255));
         SetLocalBrush("ControlBarDivider", isDark ? Color.FromArgb(51, 255, 255, 255) : Color.FromArgb(40, 17, 24, 39));
         SetLocalBrush("ControlBarKeycapFill", isDark ? Color.FromArgb(13, 255, 255, 255) : Color.FromArgb(18, 17, 24, 39));

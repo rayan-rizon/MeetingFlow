@@ -27,13 +27,11 @@ internal static class OverlaySurface
     public static double SurfaceAlpha(double opacity) => 0.08 + Weight(opacity) * 0.66;
 
     /// <summary>
-    /// The transcript and answer cards' own backing. The slider mostly changes the panel around them; the
-    /// text keeps a floor that stays readable over a busy page. Light mode needs more: dark text on a light,
-    /// busy page has less contrast to spare.
+    /// The transcript and answer cards' own backing (macOS <c>readingSurfaceAlpha</c>). The slider
+    /// changes the card as well as the panel around it: the light-mode floor used to be 0.84, which
+    /// made the lowest settings look nearly opaque. Light mode still needs more than dark: dark text on
+    /// a light, busy page has less contrast to spare.
     /// </summary>
-    public static double ReadingSurfaceAlpha(double opacity, bool isDark)
-    {
-        var alpha = 0.50 + Weight(opacity) * 0.30;
-        return isDark ? alpha : Math.Min(0.96, alpha + 0.34);
-    }
+    public static double ReadingSurfaceAlpha(double opacity, bool isDark) =>
+        isDark ? 0.34 + Weight(opacity) * 0.40 : Math.Min(0.92, 0.56 + Weight(opacity) * 0.32);
 }

@@ -330,7 +330,17 @@ public sealed class LiveAssistService : INotifyPropertyChanged, IDisposable
     }
 }
 
-public sealed record LiveFactItem(string Kind, string Text);
+public sealed record LiveFactItem(string Kind, string Text)
+{
+    /// <summary>The Segoe Fluent glyph for the fact's kind (macOS LiveFactItem.Kind.iconName).</summary>
+    public string Glyph => Kind.ToLowerInvariant() switch
+    {
+        "date" => "\uE787",     // Calendar
+        "name" => "\uE77B",     // Contact
+        "figure" => "\uE8EF",   // Calculator
+        _ => "\uE8D2",          // Font: a term
+    };
+}
 public sealed record GuidanceChecklistItem(string Id, string Text, bool IsCovered)
 {
     public string Marker => IsCovered ? "✓" : "◌";
