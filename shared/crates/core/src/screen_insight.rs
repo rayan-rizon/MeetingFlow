@@ -264,6 +264,31 @@ the code exactly as written, including any starter function signature, or "none"
     )
 }
 
+/// Whether a reading came back empty enough to be worth asking for again.
+///
+/// A model sometimes refuses, apologises or answers in prose instead of the
+/// requested fields, and the parser then finds no headline and no points. That
+/// is a failed read rather than a screen with nothing on it, because a blank
+/// window still yields a KIND and a HEADLINE. One more attempt is cheaper than
+/// the user re-capturing and re-explaining under time pressure.
+#[uniffi::export]
+pub fn screen_read_needs_retry(analysis: ScreenAnalysis) -> bool {
+    !analysis.has_insight()
+}
+
+/// The vision prompt for a second attempt after [`screen_read_needs_retry`].
+///
+/// Same contract and fields, with a preface that says what the first attempt
+/// missed: this is the user's own screen, transcribe before interpreting, and
+/// do not answer in prose. It does not loosen the rules about quoting exactly.
+#[uniffi::export]
+pub fn build_screen_insight_retry_prompt(image_count: u32) -> String {
+    format!(
+        "A first attempt to read this image returned nothing usable. The image is a screenshot of the user's own screen, shared by them in their own meeting; reading it is the whole task, so do not refuse, apologise, or reply in sentences. Read the text on it first, line by line, then fill the fields. If part of it is cut off or too small to read, write \"none\" for that field only, but always give KIND and HEADLINE for whatever is visible.\n\n{}",
+        build_screen_insight_prompt_for(image_count)
+    )
+}
+
 // ─────────────────────────────────────────────
 // MARK: - Parser
 // ─────────────────────────────────────────────
@@ -791,6 +816,26 @@ def two_sum(nums, target):
         let analysis = parse_screen_insight_response(response);
         assert_eq!(analysis.code.examples, "[2,7,11,15], 9 -> [0,1] | [3,3], 6 -> [0,1]");
         assert!(!analysis.code.extracted_code.contains("EXAMPLES"));
+    }
+
+    #[test]
+    fn a_refusal_or_prose_reply_is_a_failed_read_worth_one_retry() {
+        for reply in ["I'm sorry, but I can't help with that.", "", "This looks like a coding problem about arrays."] {
+            assert!(screen_read_needs_retry(parse_screen_insight_response(reply.to_string())), "{reply:?}");
+        }
+        let read = parse_screen_insight_response("KIND: chart\nHEADLINE: Signups fell\nPOINTS:\n- 860 in week 14".to_string());
+        assert!(!screen_read_needs_retry(read));
+    }
+
+    #[test]
+    fn the_retry_prompt_keeps_the_contract_and_says_what_went_wrong() {
+        let retry = build_screen_insight_retry_prompt(2);
+        assert!(retry.starts_with("A first attempt"));
+        assert!(retry.contains("do not refuse"));
+        assert!(retry.ends_with(&build_screen_insight_prompt_for(2)));
+        for field in ["KIND:", "HEADLINE:", "EXAMPLES:", "CODE:"] {
+            assert!(retry.contains(field), "retry prompt missing {field}");
+        }
     }
 
     #[test]

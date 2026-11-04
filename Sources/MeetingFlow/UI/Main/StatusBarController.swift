@@ -341,9 +341,9 @@ struct MenuHeaderView: View {
         let limit = ss.creditLimit
         if limit == -1 {
             return "\(used) cr / ∞"
-        } else {
-            return "\(used) / \(limit) cr"
         }
+        let pack = Int(ss.packCreditsAvailable)
+        return pack > 0 ? "\(used) / \(limit) cr +\(pack.formatted()) Boost" : "\(used) / \(limit) cr"
     }
 
     private var usageColor: Color {

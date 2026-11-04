@@ -27,6 +27,7 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     public CodePanelView()
     {
         this.InitializeComponent();
+        RunExamplesToggle.IsChecked = Services.AppPreferences.Shared.VerifySolutionsByRunning;
         ResizeGrip.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(ResizeGrip_PointerPressed), true);
         ResizeGrip.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(ResizeGrip_PointerMoved), true);
         ResizeGrip.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(ResizeGrip_PointerReleased), true);
@@ -38,15 +39,26 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
         {
             if (e.NewFocusedElement is not DependencyObject next || !IsInside(next)) DisarmKeyboard();
         };
+        // The panel is as tall as its content: measure it, and tell the overlay so the window can grow.
+        ContentStack.SizeChanged += (_, e) =>
+        {
+            if (Math.Abs(e.NewSize.Height - _fitHeight) < 1) return;
+            _fitHeight = e.NewSize.Height;
+            OnPropertyChanged(nameof(PanelContentHeight));
+            QueueWantedHeightChanged();
+        };
     }
 
     // ── Events ────────────────────────────────────────────────
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public event EventHandler? DismissRequested;
+    /// <summary>The height the body wants (its content, or what the user dragged it to) changed; the window grows to host it.</summary>
+    public event EventHandler? WantedHeightChanged;
     public event EventHandler? RetryRequested;
     public event EventHandler? RecaptureRequested;
     public event EventHandler? RegenerateRequested;
+    public event EventHandler? RerunExamplesRequested;
     public event EventHandler? StopRequested;
     public event EventHandler? TypingModeToggled;
     public event EventHandler? PreviousCaptureRequested;
@@ -100,7 +112,25 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     public string Changes { get; private set; } = "";
     public string ChecksText { get; private set; } = "";
     public string EdgeCasesText { get; private set; } = "";
-    public string ChecksSummary { get; private set; } = "";
+    // The badge, in plain words: "✓ Examples 2/2 passed" or "✕ Examples 1/2 passed" when the code
+    // was run, "Examples 2/2 by AI" when it is only the model's own trace, "Examples Running" while
+    // they run. Green is only ever used for code that ran.
+    private string _checksLabelCore = "Examples";
+    private string _checksSummaryCore = "";
+    private bool _isRunningExamples;
+    public string ChecksBadgeLabel => _isRunningExamples ? "Examples" : _checksLabelCore;
+    /// <summary>What the examples badge means, for its tooltip and screen readers.</summary>
+    public string ChecksBadgeHelp => _isRunningExamples ? "Running the code on the examples from the screen"
+        : _checksLabelCore == "Examples" ? "The AI worked through these examples by hand. The code was not run."
+        : _checksLabelCore.StartsWith('✓') ? "The code was run on the examples from the screen and every one matched."
+        : "The code was run on the examples from the screen and some did not match.";
+    public string ChecksSummary => _isRunningExamples ? "Running" : _checksSummaryCore;
+    /// <summary>"All 2 examples passed · Python 3.12", "1 of 2 failed · Python 3.12", or "Not run · the model's own trace".</summary>
+    public string ChecksHeading { get; private set; } = "Not run · the model's own trace";
+    /// <summary>Why the examples were not run when they could have been ("Not run — install Python 3 …").</summary>
+    public string ExamplesNote { get; private set; } = "";
+    public bool HasExamplesNote => !string.IsNullOrWhiteSpace(ExamplesNote);
+    public bool CanRerunExamples => !_isRunningExamples && !IsBusy && !string.IsNullOrEmpty(SolutionCode);
     public Brush ChecksBackground { get; private set; } = new SolidColorBrush(Windows.UI.Color.FromArgb(0x20, 0x34, 0xD3, 0x99));
     public string ChangedLinesText { get; private set; } = "";
     private bool _isStreaming;
@@ -111,12 +141,17 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     public bool HasTimeComplexity => !string.IsNullOrWhiteSpace(TimeComplexity);
     public bool HasSpaceComplexity => !string.IsNullOrWhiteSpace(SpaceComplexity);
     public bool HasChanges => !string.IsNullOrWhiteSpace(Changes);
-    public bool HasChecks => !string.IsNullOrWhiteSpace(ChecksText);
+    public bool HasChecks => !string.IsNullOrWhiteSpace(ChecksText) || _isRunningExamples;
     public bool HasEdgeCases => !string.IsNullOrWhiteSpace(EdgeCasesText);
-    public bool HasChecksOrEdgeCases => HasChecks || HasEdgeCases;
+    public bool HasChecksOrEdgeCases => HasChecks || HasEdgeCases || HasExamplesNote;
+    public bool HasChecksText => !string.IsNullOrWhiteSpace(ChecksText);
+    /// <summary>The examples card shows for a result, a run in progress, or a reason nothing ran.</summary>
+    public bool HasChecksOrNote => HasChecksText || _isRunningExamples || HasExamplesNote;
     public bool HasChangedLines => !string.IsNullOrEmpty(ChangedLinesText);
     public string SolutionTabTitle => _isDebugging ? "Fix" : "Solution";
-    public string SolutionCodeLabel => _isDebugging ? "━  FIXED CODE" : "━  SOLUTION";
+    // The tab is already called Solution; only a fix needs a name over its code.
+    public string SolutionCodeLabel => _isDebugging ? "━  FIXED CODE" : "";
+    public bool HasSolutionCodeLabel => _isDebugging;
 
     // ── Follow-ups, notes, history, typing ────────────────────
 
@@ -159,14 +194,63 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     public bool HasCaptureThumbnail => CaptureThumbnail is not null;
     private int _thumbnailVersion;
 
-    private double _contentHeight = double.IsFinite(Services.AppPreferences.Shared.CodePanelHeight)
-        ? Math.Clamp(Services.AppPreferences.Shared.CodePanelHeight, 200, 700) : 340;
-    public double PanelContentHeight => IsAnalyzing ? 0 : HasError && !HasProblem && string.IsNullOrEmpty(Headline) ? 120 : _contentHeight;
+    /// <summary>
+    /// Set only while the user has dragged the handle for this reading. Until then the body is as
+    /// tall as its content, up to the room the window has (macOS manualHeight).
+    /// </summary>
+    private double? _manualHeight;
+    private double _fitHeight;
+    private double _maximumContentHeight = double.PositiveInfinity;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _wantedTimer;
+
+    /// <summary>The room the window leaves for the body; set by the overlay as it sizes the window.</summary>
+    public double MaximumContentHeight
+    {
+        get => _maximumContentHeight;
+        set
+        {
+            if (Math.Abs(_maximumContentHeight - value) < 0.5) return;
+            _maximumContentHeight = value;
+            OnPropertyChanged(nameof(PanelContentHeight));
+        }
+    }
+
+    /// <summary>What the body wants: the user's drag if there is one, otherwise exactly what its content needs.</summary>
+    public double WantedHeight => _manualHeight
+        ?? (_fitHeight > 0 ? Math.Max(Services.OverlayLayoutPolicy.MinimumCodeBody, Math.Ceiling(_fitHeight)) : 340);
+
+    public double PanelContentHeight => IsAnalyzing ? 0
+        : HasError && !HasProblem && string.IsNullOrEmpty(Headline) ? 120
+        : Math.Max(130, Math.Min(WantedHeight, _maximumContentHeight));
+
+    /// <summary>
+    /// Streaming text changes the content several times a second; resizing the window for each
+    /// change would jitter, so the window hears about it after a short pause.
+    /// </summary>
+    private void QueueWantedHeightChanged()
+    {
+        if (_resizing) return;
+        _wantedTimer ??= DispatcherQueue.CreateTimer();
+        _wantedTimer.Interval = TimeSpan.FromMilliseconds(120);
+        _wantedTimer.IsRepeating = false;
+        _wantedTimer.Tick -= WantedTimer_Tick;
+        _wantedTimer.Tick += WantedTimer_Tick;
+        _wantedTimer.Stop();
+        _wantedTimer.Start();
+    }
+
+    private void WantedTimer_Tick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
+    {
+        sender.Stop();
+        WantedHeightChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     // ── Public API ────────────────────────────────────────────
 
     public void SetAnalysis(Services.CodeAnalysisResult analysis)
     {
+        // A height dragged for the last reading does not suit this one.
+        _manualHeight = null;
         ClearSolution();
         ErrorText = "";
         _isDebugging = analysis.IsDebugging;
@@ -194,7 +278,7 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
         });
         ExamplesText = string.Join("\n", (analysis.Examples ?? "").Split(" | ", StringSplitOptions.RemoveEmptyEntries));
         SetProblem(analysis.ProblemStatement, analysis.ExtractedCode, analysis.Language, analysis.Constraints);
-        ShowSolutionTab = analysis.WarrantsSolutionCall && analysis.ContainsCode;
+        ShowSolutionTab = Services.AppPreferences.Shared.CodingSupportEnabled && analysis.WarrantsSolutionCall && analysis.ContainsCode;
         Refresh();
     }
 
@@ -227,17 +311,60 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
         TimeComplexity = solution.TimeComplexity;
         SpaceComplexity = solution.SpaceComplexity;
         Changes = solution.Changes;
-        ChecksText = string.Join("\n", solution.Checks.Select(check => "• " + check));
         EdgeCasesText = string.Join("\n", solution.EdgeCases.Select(edge => "• " + edge));
-        bool allPass = solution.Checks.Count > 0 && solution.PassingChecks == solution.Checks.Count;
-        ChecksSummary = solution.Checks.Count > 0 ? $"{solution.PassingChecks}/{solution.Checks.Count} pass" : "";
-        ChecksBackground = new SolidColorBrush(allPass
-            ? Windows.UI.Color.FromArgb(0x20, 0x34, 0xD3, 0x99)
-            : Windows.UI.Color.FromArgb(0x20, 0xFB, 0xBF, 0x24));
+        SetExamples(solution);
         ChangedLinesText = changedLines.Count > 0 ? $"Changed lines: {string.Join(", ", changedLines)}" : "";
         _isStreaming = isStreaming;
         ShowSolutionTab = true;
         if (selectTab) IsProblemTab = false;
+        Refresh();
+    }
+
+    /// <summary>
+    /// What the examples card says: for a run, one quiet line per passing example and, for a
+    /// failing one, the call with what it returned next to what was expected; for the model's
+    /// own trace, its lines with a neutral colour and a heading that says nothing ran.
+    /// </summary>
+    private void SetExamples(Services.CodeSolution solution)
+    {
+        int total = solution.Checks.Count;
+        _checksSummaryCore = total == 0 ? "" : $"{solution.PassingChecks}/{total} " + (solution.WasRun ? "passed" : "by AI");
+        if (!solution.WasRun || solution.Core is not { } core)
+        {
+            _checksLabelCore = "Examples";
+            ChecksHeading = "Not run · the model's own trace";
+            ChecksText = string.Join("\n", solution.Checks.Select(check => "• " + check));
+            ChecksBackground = new SolidColorBrush(Windows.UI.Color.FromArgb(0x14, 0x80, 0x80, 0x80));
+            return;
+        }
+        var results = uniffi.meeting_flow_core.MeetingFlowCoreMethods.CodeSolutionExampleResults(core);
+        int failed = results.Count(r => r.outcome is uniffi.meeting_flow_core.ExampleOutcome.Failed or uniffi.meeting_flow_core.ExampleOutcome.Problem);
+        string toolchain = solution.VerifiedBy.Replace("Ran with ", "", StringComparison.Ordinal);
+        _checksLabelCore = failed == 0 ? "✓ Examples" : "✕ Examples";
+        ChecksHeading = (failed == 0
+            ? (results.Count == 1 ? "Example passed" : $"All {results.Count} examples passed")
+            : (results.Count == 1 ? "Example failed" : $"{failed} of {results.Count} failed")) + " · " + toolchain;
+        ChecksText = string.Join("\n", results.Select(ExampleLine));
+        ChecksBackground = new SolidColorBrush(failed == 0
+            ? Windows.UI.Color.FromArgb(0x20, 0x34, 0xD3, 0x99)
+            : Windows.UI.Color.FromArgb(0x24, 0xF8, 0x71, 0x71));
+    }
+
+    private static string ExampleLine(uniffi.meeting_flow_core.ExampleResult r) => r.outcome switch
+    {
+        uniffi.meeting_flow_core.ExampleOutcome.Passed => $"✓  {r.call}  →  {r.got}",
+        uniffi.meeting_flow_core.ExampleOutcome.Reordered =>
+            $"≈  {r.call}\n      got  {r.got}\n      expected  {r.expected}\n      Same items, different order — fine if any order is accepted.",
+        uniffi.meeting_flow_core.ExampleOutcome.Failed when !string.IsNullOrEmpty(r.detail) => $"✕  {r.call}\n      error  {r.detail}",
+        uniffi.meeting_flow_core.ExampleOutcome.Failed => $"✕  {r.call}\n      got  {r.got}\n      expected  {r.expected}",
+        _ => $"⚠  {r.detail}",
+    };
+
+    /// <summary>Running state and the reason examples were not run, pushed by the capture view model.</summary>
+    public void SetExamplesState(bool running, string? note)
+    {
+        _isRunningExamples = running;
+        ExamplesNote = note ?? "";
         Refresh();
     }
 
@@ -261,6 +388,7 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     {
         FollowUpChips.ItemsSource = labels.Select((label, index) => new FollowUpChip(index + 1, label)).ToList();
         HasFollowUps = labels.Count > 0;
+        _followUpCount = labels.Count;
         Refresh();
     }
 
@@ -370,7 +498,12 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     private void ClearSolution()
     {
         SolutionApproach = SolutionCode = SolutionLanguageLabel = SolutionExplanation = "";
-        TimeComplexity = SpaceComplexity = Changes = ChecksText = EdgeCasesText = ChecksSummary = ChangedLinesText = "";
+        TimeComplexity = SpaceComplexity = Changes = ChecksText = EdgeCasesText = ChangedLinesText = "";
+        _checksLabelCore = "Examples";
+        _checksSummaryCore = "";
+        _isRunningExamples = false;
+        ExamplesNote = "";
+        ChecksHeading = "Not run · the model's own trace";
         IsTypingMode = false;
         TypingPosition = TypingLineText = "";
         _isStreaming = false;
@@ -384,6 +517,15 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     /// for another app into commands — "1" sent a billable Optimize request.
     /// </summary>
     public bool KeyboardArmed { get; private set; }
+
+    /// <summary>
+    /// How to run the numbered chips: the digits are keys only once the panel holds the keyboard,
+    /// so say how to get there instead of leaving a bare number (macOS followUpChips).
+    /// </summary>
+    public string AskNextKeysHint => KeyboardArmed
+        ? $"press 1–{_followUpCount}"
+        : $"{Services.ShortcutCatalog.Label("panelTab")}, then 1–{_followUpCount}";
+    private int _followUpCount;
 
     public void ArmKeyboard() => ArmKeyboard(focus: true);
 
@@ -437,6 +579,7 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
             case VirtualKey.T or VirtualKey.Tab: CycleTab(); break;
             case VirtualKey.L: TypingModeToggled?.Invoke(this, EventArgs.Empty); break;
             case VirtualKey.R: if (CanRegenerate) RegenerateRequested?.Invoke(this, EventArgs.Empty); break;
+            case VirtualKey.E: if (CanRerunExamples) RerunExamplesRequested?.Invoke(this, EventArgs.Empty); break;
             case VirtualKey.C: CopyButton_Click(this, new RoutedEventArgs()); break;
             case VirtualKey.Left: PreviousCaptureRequested?.Invoke(this, EventArgs.Empty); break;
             case VirtualKey.Right: NextCaptureRequested?.Invoke(this, EventArgs.Empty); break;
@@ -496,8 +639,14 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     private void RetryButton_Click(object sender, RoutedEventArgs e) => RetryRequested?.Invoke(this, EventArgs.Empty);
     private void RecaptureButton_Click(object sender, RoutedEventArgs e) => RecaptureRequested?.Invoke(this, EventArgs.Empty);
     private void RegenerateButton_Click(object sender, RoutedEventArgs e) => RegenerateRequested?.Invoke(this, EventArgs.Empty);
+    private void RerunExamples_Click(object sender, RoutedEventArgs e)
+    {
+        if (CanRerunExamples) RerunExamplesRequested?.Invoke(this, EventArgs.Empty);
+    }
     private void StopButton_Click(object sender, RoutedEventArgs e) => StopRequested?.Invoke(this, EventArgs.Empty);
     private void TypingButton_Click(object sender, RoutedEventArgs e) => TypingModeToggled?.Invoke(this, EventArgs.Empty);
+    private void RunExamplesToggle_Click(object sender, RoutedEventArgs e) =>
+        Services.AppPreferences.Shared.VerifySolutionsByRunning = RunExamplesToggle.IsChecked == true;
     private void PreviousCapture_Click(object sender, RoutedEventArgs e) => PreviousCaptureRequested?.Invoke(this, EventArgs.Empty);
     private void NextCapture_Click(object sender, RoutedEventArgs e) => NextCaptureRequested?.Invoke(this, EventArgs.Empty);
 
@@ -531,8 +680,7 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
 
     private void SetContentHeight(double value)
     {
-        _contentHeight = Math.Clamp(value, 200, 700);
-        Services.AppPreferences.Shared.CodePanelHeight = _contentHeight;
+        _manualHeight = Math.Clamp(value, 200, 700);
         OnPropertyChanged(nameof(PanelContentHeight));
     }
 
@@ -541,7 +689,7 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         _resizing = ResizeGrip.CapturePointer(e.Pointer);
         _resizeStartY = e.GetCurrentPoint(null).Position.Y;
-        _resizeStartHeight = _contentHeight;
+        _resizeStartHeight = PanelContentHeight;
         e.Handled = true;
     }
 
@@ -556,12 +704,15 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     {
         _resizing = false;
         ResizeGrip.ReleasePointerCapture(e.Pointer);
+        // One report per gesture: the window grows (or shrinks) once, after the drag.
+        QueueWantedHeightChanged();
     }
 
     private void ResizeGrip_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key is not (VirtualKey.Up or VirtualKey.Down)) return;
-        SetContentHeight(_contentHeight + (e.Key == VirtualKey.Up ? 20 : -20));
+        SetContentHeight(PanelContentHeight + (e.Key == VirtualKey.Up ? 20 : -20));
+        QueueWantedHeightChanged();
         e.Handled = true;
     }
 

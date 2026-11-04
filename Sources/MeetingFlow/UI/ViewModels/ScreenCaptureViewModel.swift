@@ -21,6 +21,8 @@ public struct CaptureRecord: Identifiable {
     public var note: CaptureNote?
     /// Solutions this capture had before an Optimize / Brute force replaced them.
     public var earlierSolutions: [CodeSolution] = []
+    /// Why the examples were not run, when they could have been ("install Python 3…").
+    public var examplesNote: String?
 }
 
 /// A short answer to a follow-up, shown under the reading or the solution.
@@ -85,6 +87,8 @@ public final class ScreenCaptureViewModel: ObservableObject {
     @Published public private(set) var currentIndex: Int = 0
 
     @Published public var errorMessage: String?
+    /// The current solution's examples are being run.
+    @Published public var isRunningExamples = false
     @Published public var showCodePanel: Bool = false {
         didSet {
             if oldValue != showCodePanel {
@@ -93,6 +97,11 @@ public final class ScreenCaptureViewModel: ObservableObject {
         }
     }
     @Published public var selectedTab: CodeTab = .screen
+    /// How tall the panel's body wants to be to show everything without
+    /// scrolling (or the height the user dragged it to). The panel reports it
+    /// and the overlay window grows to host it, the way it grows for a long
+    /// answer. 0 until something has been measured.
+    @Published public var panelWantedHeight: CGFloat = 0
     @Published public var captureStatus: String = ""
 
     /// A refusal ("Start a meeting first"), not progress or a result: the bar
@@ -130,7 +139,7 @@ public final class ScreenCaptureViewModel: ObservableObject {
 
     /// Tabs to render for the current analysis.
     public var visibleTabs: [CodeTab] {
-        (screenAnalysis?.warrantsSolutionCall ?? false) ? [.screen, .solution] : [.screen]
+        (CodingSupport.isEnabled && screenAnalysis?.warrantsSolutionCall == true) ? [.screen, .solution] : [.screen]
     }
 
     /// What the answer model is told about the screen on display.
@@ -170,6 +179,10 @@ public final class ScreenCaptureViewModel: ObservableObject {
 
     public var stackCount: Int { area.attachments.count }
     public var canRecapture: Bool { lastSource != nil }
+    /// A reading from this meeting is kept but its panel is closed.
+    public var canReopen: Bool { !records.isEmpty && !showCodePanel }
+    /// Why the current solution's examples were not run, if they could have been.
+    public var examplesNote: String? { currentRecord?.examplesNote }
     public var hasPreviousCapture: Bool { currentIndex > 0 }
     public var hasNextCapture: Bool { currentIndex < records.count - 1 }
 
@@ -423,7 +436,8 @@ public final class ScreenCaptureViewModel: ObservableObject {
             let result: ScreenAnalysis
             do {
                 result = try await self.analysisService.analyzeScreenshot(
-                    imageBase64: base64, imageCount: images.count, precomputedSignature: signature
+                    imageBase64: base64, imageCount: images.count, precomputedSignature: signature,
+                    onRetry: { [weak self] in self?.captureStatus = "Couldn't read it the first time — trying once more…" }
                 )
             } catch is CancellationError {
                 self.isAnalyzing = false
@@ -439,7 +453,7 @@ public final class ScreenCaptureViewModel: ObservableObject {
             self.recordForReport(result, recordID: recordID)
             self.shareContext(result)
 
-            if result.warrantsSolutionCall {
+            if CodingSupport.isEnabled, result.warrantsSolutionCall {
                 await self.solve(recordID: recordID, analysis: result)
             }
             self.flashStatus(Self.completionStatus(for: result), seconds: 2.5)
@@ -462,12 +476,40 @@ public final class ScreenCaptureViewModel: ObservableObject {
                 self?.update(recordID) { $0.solution = partial }
             }
             update(recordID) { $0.solution = solution }
-            attachSolutionToReport(solution, recordID: recordID)
+            let checked = await runExamples(of: solution, recordID: recordID)
+            attachSolutionToReport(checked, recordID: recordID)
         } catch is CancellationError {
         } catch CodeAnalysisService.CaptureRequestError.nothingToSolve {
         } catch {
             errorMessage = Self.message(for: error, fallback: "Couldn't write a solution. Check your connection and try again.")
         }
+    }
+
+    /// Runs the solution's examples for real and puts the outcome on the record.
+    /// The code is already on screen by now, so this only changes the Examples
+    /// card from "traced by the model" to what ran. A solution that was
+    /// replaced while the run was going is left alone.
+    @discardableResult
+    private func runExamples(of solution: CodeSolution, recordID: UUID, force: Bool = false) async -> CodeSolution {
+        guard force || CodeVerifier.isEnabled else { return solution }
+        isRunningExamples = true
+        defer { isRunningExamples = false }
+        let result = await CodeVerifier.check(solution, force: force)
+        update(recordID) { record in
+            guard record.solution?.code == solution.code else { return }
+            record.examplesNote = result.note
+            if !result.solution.verifiedBy.isEmpty { record.solution = result.solution }
+        }
+        return result.solution.verifiedBy.isEmpty ? solution : result.solution
+    }
+
+    /// Runs the examples again on the solution on screen (E).
+    public func rerunExamples() {
+        guard let record = currentRecord, var solution = record.solution, !solution.code.isEmpty,
+              !isRunningExamples, !isSolving, !isRunningFollowUp else { return }
+        solution.verifiedBy = ""
+        let recordID = record.id
+        Task { await self.runExamples(of: solution, recordID: recordID, force: true) }
     }
 
     // MARK: - Solution actions
@@ -528,7 +570,8 @@ public final class ScreenCaptureViewModel: ObservableObject {
                 switch output {
                 case .solution(let solution):
                     self.update(recordID) { $0.solution = solution }
-                    self.attachSolutionToReport(solution, recordID: recordID)
+                    let checked = await self.runExamples(of: solution, recordID: recordID)
+                    self.attachSolutionToReport(checked, recordID: recordID)
                 case .note(let text):
                     self.update(recordID) { $0.note = CaptureNote(action: action, text: text, isStreaming: false) }
                 }
@@ -672,7 +715,7 @@ public final class ScreenCaptureViewModel: ObservableObject {
     /// could not read must not look the same as one it understood.
     static func completionStatus(for analysis: ScreenAnalysis) -> String {
         guard analysis.hasInsight else { return "Couldn't read that" }
-        if analysis.warrantsSolutionCall { return "Answer ready" }
+        if CodingSupport.isEnabled, analysis.warrantsSolutionCall { return "Answer ready" }
         return "\(analysis.kind.displayName) read"
     }
 
@@ -735,7 +778,9 @@ public final class ScreenCaptureViewModel: ObservableObject {
 
     // MARK: - Dismiss
 
-    /// Closes the panel. History stays for the meeting; ⌥⌘S brings it back.
+    /// Closes the panel. History stays for the meeting, and the shortcut that
+    /// brings it back is shown at once, because a closed panel gives no sign
+    /// that anything is still there.
     public func dismiss() {
         statusClearTask?.cancel()
         statusClearTask = nil
@@ -745,6 +790,21 @@ public final class ScreenCaptureViewModel: ObservableObject {
         errorMessage = nil
         captureStatus = ""
         captureService.clearCapture()
+        if !records.isEmpty {
+            ShortcutFeedback.shared.show("\(MeetingShortcut.lastCaptureLabel) to reopen", systemImage: "rectangle.on.rectangle")
+        }
+    }
+
+    /// Brings the last reading back without capturing again. Free: nothing is read twice.
+    public func reopenLast() {
+        guard !records.isEmpty else { return }
+        load(records[min(currentIndex, records.count - 1)])
+        showCodePanel = true
+    }
+
+    /// The shortcut: reopen when closed, close when open.
+    public func toggleLastReading() {
+        if showCodePanel { dismiss() } else { reopenLast() }
     }
 
     private func clearSensitiveCaptureState() {
@@ -785,6 +845,18 @@ public final class ScreenCaptureViewModel: ObservableObject {
         selection?.debugFinish(target)
     }
 
+    /// `meetingflow://debug/capture-image?path=…` — runs a saved image through
+    /// the real read → solve → run pipeline, with the live model, instead of
+    /// grabbing the desktop. For testing with a problem page and nothing else.
+    func debugReadImage(path: String) {
+        guard let image = NSImage(contentsOfFile: path),
+              let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            AppLogger.ui.info("capture-image: cannot load \(path, privacy: .public)")
+            return
+        }
+        Task { await self.read([cgImage], sourceName: "Debug image") }
+    }
+
     func debugLogState() {
         AppLogger.ui.info("CAPTURESTATE stack=\(self.area.attachments.count) records=\(self.records.count) selecting=\(self.area.isSelecting) recapture=\(self.canRecapture) error=\(self.area.errorMessage ?? self.errorMessage ?? "none", privacy: .public)")
     }
@@ -793,7 +865,7 @@ public final class ScreenCaptureViewModel: ObservableObject {
     /// in the panel without a screenshot or a request, for visual checks. The
     /// samples go through the real shared-core parsers, so they also show what
     /// a model response of that shape turns into.
-    func debugSeedSample(kind: String, typing: Bool, withNote: Bool) {
+    func debugSeedSample(kind: String, typing: Bool, withNote: Bool, verify: Bool = false) {
         let samples = DebugCaptureSamples.self
         let reading: String
         var solutionText: String?
@@ -803,6 +875,9 @@ public final class ScreenCaptureViewModel: ObservableObject {
         case "fix":
             reading = samples.fixReading
             solutionText = samples.fixSolution
+        case "wrong":
+            reading = samples.codeReading
+            solutionText = samples.codeWrongSolution
         case "chart":
             reading = samples.chartReading
             noteAction = .talkingPoints
@@ -833,6 +908,10 @@ public final class ScreenCaptureViewModel: ObservableObject {
         selectedTab = record.solution != nil ? .solution : .screen
         isTypingMode = typing && record.solution != nil
         typingLine = isTypingMode ? 2 : 0
+        if verify, let seeded = record.solution {
+            let recordID = record.id
+            Task { _ = await self.runExamples(of: seeded, recordID: recordID) }
+        }
     }
     #endif
 }

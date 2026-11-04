@@ -291,6 +291,7 @@ public sealed partial class OverlayWindow : Window
     {
         int count = AreaCaptureService.Shared.Attachments.Count;
         CaptureOptionRecapture.IsEnabled = _screenCapture.CanRecapture;
+        CaptureOptionLastReading.Visibility = _screenCapture.CanReopen ? Visibility.Visible : Visibility.Collapsed;
         CaptureOptionStackRows.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
         CaptureOptionReadStackLabel.Text = count > 1 ? $"Read {count} as one" : "Read as one";
     }
@@ -306,6 +307,8 @@ public sealed partial class OverlayWindow : Window
         RunCaptureOption(() => _ = _screenCapture.BeginCaptureAsync(stackOnly: false));
     private void CaptureOptionStack_Click(object sender, RoutedEventArgs e) =>
         RunCaptureOption(() => _ = _screenCapture.BeginCaptureAsync(stackOnly: true));
+    private void CaptureOptionLastReading_Click(object sender, RoutedEventArgs e) =>
+        RunCaptureOption(() => _screenCapture.ReopenLast());
     private void CaptureOptionRecapture_Click(object sender, RoutedEventArgs e) =>
         RunCaptureOption(() => _ = _screenCapture.RecaptureLastAsync());
     private void CaptureOptionReadStack_Click(object sender, RoutedEventArgs e) =>
@@ -590,8 +593,25 @@ public sealed partial class OverlayWindow : Window
         return Math.Max(_screenCapture.IsBusy ? 0 : _automaticExpandedHeight, OverlayLayoutPolicy.ContentHeight(
             AppPreferences.Shared.OverlayHeight, ViewModel.HasTranscriptContent, ViewModel.HasResponse,
             ViewModel.ShowCodePanel, !_screenCapture.IsBusy && (_screenCapture.HasScreenContext || _screenCapture.HasCodeResult),
-            AppPreferences.Shared.CodePanelHeight))
+            CodePanel?.WantedHeight ?? 0))
             + (ViewModel.ShowBanner ? OverlayLayoutPolicy.BannerHeight : 0);
+    }
+
+    /// <summary>
+    /// Sizes the window for the capture panel: tall enough to show everything the panel's body
+    /// wants (a long solution is no longer left half hidden behind a scroll bar), up to the
+    /// screen's limit, eased like the window growing for a long answer. Tells the panel how much
+    /// room it was given, so it never draws taller than the window.
+    /// </summary>
+    private void FitWindowToCodePanel()
+    {
+        if (_closed || CodePanel is null || !ViewModel.IsExpanded || !ViewModel.ShowCodePanel || _isResizing) return;
+        var area = GetLogicalWorkArea(AppWindow);
+        var width = (int)Math.Round(AppWindow.Size.Width / RasterizationScale);
+        var fitted = OverlayLayoutPolicy.Fit(width, Math.Min(OverlayLayoutPolicy.MaxHeight, ResolveExpandedHeight()), area.Width, area.Height);
+        var chrome = ViewModel.HasTranscriptContent ? OverlayLayoutPolicy.CodeWithTranscriptChrome : OverlayLayoutPolicy.CodeOnlyChrome;
+        CodePanel.MaximumContentHeight = Math.Max(130, fitted.Height - (ViewModel.ShowBanner ? OverlayLayoutPolicy.BannerHeight : 0) - chrome);
+        AnimateWindowHeight(fitted.Height, TimeSpan.FromMilliseconds(280));
     }
 
     private int _automaticExpandedHeight;
@@ -859,7 +879,11 @@ public sealed partial class OverlayWindow : Window
         _screenCapture.FocusRequested += FocusCapturePanel;
         _screenCapture.TabCycleRequested += CycleCapturePanelTab;
         _screenCapture.ScrollRequested += ScrollCapturePanel;
-        CodePanel.DismissRequested += (_, _) => _screenCapture.DismissCodePanel();
+        CodePanel.DismissRequested += (_, _) => _screenCapture.DismissCodePanel(announce: true);
+        CodePanel.WantedHeightChanged += (_, _) => FitWindowToCodePanel();
+        _screenCapture.ClosedWithReadingKept += () =>
+            ViewModel.ShowShortcutFeedback($"{ShortcutCatalog.Label("lastCapture")} to reopen", "\uE8A7");
+        CodePanel.RerunExamplesRequested += (_, _) => _ = _screenCapture.RerunExamplesAsync();
         CodePanel.RetryRequested += (_, _) => _ = _screenCapture.BeginCaptureAsync(stackOnly: false);
         CodePanel.RecaptureRequested += (_, _) => _ = _screenCapture.RecaptureLastAsync();
         CodePanel.RegenerateRequested += async (_, _) => await _screenCapture.RegenerateSolutionAsync();
@@ -2225,6 +2249,10 @@ public sealed partial class OverlayWindow : Window
             case nameof(ScreenCaptureViewModel.Note):
                 CodePanel?.SetNote(_screenCapture.Note);
                 break;
+            case nameof(ScreenCaptureViewModel.IsRunningExamples):
+            case nameof(ScreenCaptureViewModel.ExamplesNote):
+                CodePanel?.SetExamplesState(_screenCapture.IsRunningExamples, _screenCapture.ExamplesNote);
+                break;
             case nameof(ScreenCaptureViewModel.FollowUpLabels):
                 CodePanel?.SetFollowUps(_screenCapture.FollowUpLabels);
                 break;
@@ -2248,6 +2276,10 @@ public sealed partial class OverlayWindow : Window
                 else
                 {
                     ViewModel.IsExpanded = true;
+                    // Closing cleared what was drawn; reopening draws the kept reading again.
+                    ShowCaptureRecord();
+                    ShowCaptureSolution();
+                    CodePanel?.SetExamplesState(_screenCapture.IsRunningExamples, _screenCapture.ExamplesNote);
                 }
                 break;
         }
@@ -2275,7 +2307,7 @@ public sealed partial class OverlayWindow : Window
         ShowCaptureSolution();
         ViewModel.ShowCodePanel = true;
         ViewModel.IsExpanded = true;
-        if (ViewModel.IsExpanded) AnimateWindowHeight(ResolveExpandedHeight(), TimeSpan.FromMilliseconds(280));
+        if (ViewModel.IsExpanded) FitWindowToCodePanel();
     }
 
     private void ShowCaptureSolution()
@@ -2301,7 +2333,7 @@ public sealed partial class OverlayWindow : Window
         CodePanel.SetFollowUps(_screenCapture.FollowUpLabels);
         if (propertyName == nameof(ScreenCaptureViewModel.StatusText)) return;
         if (!ViewModel.IsExpanded || !ViewModel.ShowCodePanel) return;
-        AnimateWindowHeight(ResolveExpandedHeight(), TimeSpan.FromMilliseconds(280));
+        FitWindowToCodePanel();
     }
 
     /// <summary>Ctrl+Alt+T: give the capture panel the keyboard.</summary>

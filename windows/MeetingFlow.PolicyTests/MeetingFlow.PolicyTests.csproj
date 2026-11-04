@@ -73,6 +73,7 @@
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/AttributionArbiter.cs" Link="AttributionArbiter.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/StreamClock.cs" Link="StreamClock.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/SpeechPaceTracker.cs" Link="SpeechPaceTracker.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/Session/CodeVerifier.cs" Link="CodeVerifier.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/PipelineLagMonitor.cs" Link="PipelineLagMonitor.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/TranscriptDraftStabilizer.cs" Link="TranscriptDraftStabilizer.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/StreamedDraftWatchdog.cs" Link="StreamedDraftWatchdog.cs" />

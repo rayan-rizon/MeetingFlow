@@ -3,6 +3,8 @@ import UniformTypeIdentifiers
 import PDFKit
 
 public struct InterviewSetupView: View {
+    @FocusState private var companyFocused: Bool
+    @FocusState private var focusedCompact: String?
     @ObservedObject private var profileManager = ProfileManager.shared
 
     @State private var isParsing = false
@@ -19,6 +21,11 @@ public struct InterviewSetupView: View {
     // actually use when the user changes it in Audio & Models.
     @AppStorage("transcriptionRoutingMode") private var routingModeRaw: String = TranscriptionRoutingMode.smartSaver.rawValue
     @AppStorage("transcriptionEngine") private var selectedEngineRaw: String = TranscriptionEngine.whisper.rawValue
+    /// Shared with the capture panel's language menu (CodeVerifier.isEnabled).
+    @AppStorage(CodeVerifier.defaultsKey) private var runsCodeExamples = true
+    @AppStorage(CodingSupport.defaultsKey) private var codingSupport = true
+    /// Default language for solutions; "auto" follows the screen. Shared with the panel's language menu.
+    @AppStorage(CodingLanguagePreference.defaultsKey) private var codingLanguage = CodingLanguagePreference.auto
 
     public init() {}
 
@@ -52,7 +59,8 @@ public struct InterviewSetupView: View {
                                 // Short on purpose: the line above this section
                                 // already explains what to paste and why.
                                 placeholder: "Paste text here…",
-                                height: 72
+                                minHeight: 72,
+                                maxHeight: 280
                             )
 
                             if let error = parseError {
@@ -133,8 +141,8 @@ public struct InterviewSetupView: View {
                                     .font(PillChrome.labelFont)
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 6)
-                                    .background(Capsule().fill(Color.primary.opacity(0.06)))
-                                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.14), lineWidth: 1))
+                                    .focused($companyFocused)
+                                    .fieldChrome(Capsule(), isFocused: companyFocused)
                             }
 
                             VStack(alignment: .leading, spacing: 6) {
@@ -142,7 +150,7 @@ public struct InterviewSetupView: View {
                                 fieldEditor(
                                     text: profileBinding(\.jobDescription),
                                     placeholder: "Paste the job post, or a few lines about the role…",
-                                    height: 60
+                                    minHeight: 60
                                 )
                             }
 
@@ -230,8 +238,54 @@ public struct InterviewSetupView: View {
                             fieldEditor(
                                 text: profileBinding(\.extraContext),
                                 placeholder: "Anything else the assistant should know…",
-                                height: 60
+                                minHeight: 60
                             )
+                        }
+                    }
+                }
+
+                // --- CODING (interviews only: other meetings never solve code) ---
+                if profileManager.activeProfile.meetingType == .interview {
+                    ModernSettingsSection("Coding", icon: "chevron.left.forwardslash.chevron.right") {
+                        VStack(alignment: .leading, spacing: 14) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    label("Solve coding problems")
+                                    Spacer()
+                                    Toggle("", isOn: $codingSupport)
+                                        .toggleStyle(.switch).labelsHidden().controlSize(.small)
+                                        .accessibilityLabel("Solve coding problems")
+                                }
+                                Text("When a captured screen is a coding problem, write the solution. Off: the screen is only read.")
+                                    .font(.system(size: 11)).foregroundStyle(Color.settingsSecondary)
+                            }
+                            if codingSupport {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack {
+                                        label("Language")
+                                        Spacer()
+                                        PillPicker(
+                                            options: [CodingLanguagePreference.auto] + CodingLanguagePreference.choices,
+                                            selection: $codingLanguage,
+                                            title: { $0 == CodingLanguagePreference.auto ? "Match the screen" : $0 },
+                                            accessibilityName: "Solution language"
+                                        )
+                                    }
+                                    Text("Used unless the problem asks for a specific language.")
+                                        .font(.system(size: 11)).foregroundStyle(Color.settingsSecondary)
+                                }
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack {
+                                        label("Run code to check answers")
+                                        Spacer()
+                                        Toggle("", isOn: $runsCodeExamples)
+                                            .toggleStyle(.switch).labelsHidden().controlSize(.small)
+                                            .accessibilityLabel("Run code to check answers")
+                                    }
+                                    Text("Tests the solution on the problem's examples, so you know it works. Python and JavaScript only. Runs safely on this Mac.")
+                                        .font(.system(size: 11)).foregroundStyle(Color.settingsSecondary)
+                                }
+                            }
                         }
                     }
                 }
@@ -344,7 +398,7 @@ public struct InterviewSetupView: View {
                 context[keyPath: key] = String(value.prefix(400))
                 profile.meetingContext = context
                 profileManager.saveProfile(profile)
-            }), placeholder: placeholder, height: 54)
+            }), placeholder: placeholder, minHeight: 54)
             .accessibilityLabel(title)
         }
     }
@@ -444,53 +498,23 @@ public struct InterviewSetupView: View {
                 .font(.system(size: 12.5))
                 .padding(.horizontal, 13)
                 .padding(.vertical, 5)
-                .background(Capsule().fill(Color.primary.opacity(0.06)))
-                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.14), lineWidth: 1))
+                .focused($focusedCompact, equals: title)
+                .fieldChrome(Capsule(), isFocused: focusedCompact == title)
                 .accessibilityLabel(title)
         }
         .frame(maxWidth: .infinity)
     }
 
-    /// A `TextEditor` styled to read as a field.
-    ///
-    /// A bare `TextEditor` draws no border and no placeholder, so on this dark
-    /// card the Job Description, Extra Context and resume boxes were invisible:
-    /// a bare label with empty space under it, sitting directly below a Company
-    /// Name field that *is* bordered (`.roundedBorder`). Nothing told the user
-    /// those areas could be typed into. This gives them the same edge and the
-    /// same prompt text a `TextField` gets.
+    /// A multi-line field that grows with its content up to `maxHeight`, then
+    /// scrolls. See `GrowingFieldEditor`.
     private func fieldEditor(
         text: Binding<String>,
         placeholder: String,
-        height: CGFloat
+        minHeight: CGFloat,
+        maxHeight: CGFloat = 240
     ) -> some View {
-        TextEditor(text: text)
-            .font(.system(size: 13))
-            .scrollContentBackground(.hidden)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 6)
-            .frame(height: height)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(Color.primary.opacity(0.06))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1)
-            )
-            .overlay(alignment: .topLeading) {
-                // `TextEditor` has no prompt of its own. Hit-testing is disabled
-                // so the placeholder never swallows the click that focuses the
-                // editor underneath it.
-                if text.wrappedValue.isEmpty {
-                    Text(placeholder)
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary.opacity(0.6))
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 14)
-                        .allowsHitTesting(false)
-                }
-            }
+        GrowingFieldEditor(text: text, placeholder: placeholder,
+                           minHeight: minHeight, maxHeight: maxHeight)
     }
 
     private func profileBinding<T>(_ keyPath: WritableKeyPath<UserProfile, T>) -> Binding<T> {

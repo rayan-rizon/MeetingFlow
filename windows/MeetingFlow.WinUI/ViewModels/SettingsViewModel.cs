@@ -734,6 +734,35 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         set { UpdateActiveProfile(p => p.SimpleLanguage = value); OnPropertyChanged(); }
     }
 
+    /// <summary>Whether a captured coding problem gets a solution at all. Off: the screen is only read.</summary>
+    public bool CodingSupportEnabled
+    {
+        get => AppPreferences.Shared.CodingSupportEnabled;
+        set { AppPreferences.Shared.CodingSupportEnabled = value; OnPropertyChanged(); }
+    }
+
+    private const string MatchTheScreen = "Match the screen";
+    public IReadOnlyList<string> CodingLanguageOptions { get; } = [MatchTheScreen, .. ScreenCaptureViewModel.LanguageChoices];
+
+    /// <summary>Default language for solutions. Written straight to the preference: changing it here must not re-solve a reading.</summary>
+    public string CodingLanguageChoice
+    {
+        get => AppPreferences.Shared.CodingLanguage == "auto" ? MatchTheScreen : AppPreferences.Shared.CodingLanguage;
+        set
+        {
+            if (string.IsNullOrEmpty(value)) return;
+            AppPreferences.Shared.CodingLanguage = value == MatchTheScreen ? "auto" : value;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Whether a solved coding problem's Python or JavaScript is run on its examples. Shared with the capture panel's toggle.</summary>
+    public bool RunsCodeExamples
+    {
+        get => AppPreferences.Shared.VerifySolutionsByRunning;
+        set { AppPreferences.Shared.VerifySolutionsByRunning = value; OnPropertyChanged(); }
+    }
+
     // ── SelectionChanged-driven setters (no self-notify → no binding re-entrancy) ──
     public void SetSelectedModel(string? value)
     {
@@ -1708,7 +1737,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     // allowance underneath. The fine print sits behind an info icon's tooltip.
     public Visibility SubscriptionSubtitleVisibility => IsAuthenticated ? Visibility.Collapsed : Visibility.Visible;
     public string HeroCreditsLeftValue => Sub.CreditLimit < 0 ? "Unlimited"
-        : $"{Math.Max(0, Sub.CreditLimit - (int)Math.Round(Sub.CreditsUsed + Sub.PendingLocalCredits)):N0}";
+        : $"{Math.Max(0, Sub.CreditLimit - (int)Math.Round(Sub.CreditsUsed + Sub.PendingLocalCredits)) + (int)Sub.PackCreditsAvailable:N0}";
     public string HeroMeetingTimeText
     {
         get
@@ -1739,7 +1768,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public Visibility AnnualSavingsVisibility => string.IsNullOrEmpty(AnnualSavingsText) ? Visibility.Collapsed : Visibility.Visible;
     public string RequestsThisPeriodText => $"{Sub.UsageSummary?.TotalRequests ?? 0} requests this period";
     public string CreditsLeftText => Sub.CreditLimit < 0 ? "Credits left: unlimited" :
-        $"Credits left: {Math.Max(0, Sub.CreditLimit - (int)Math.Round(Sub.CreditsUsed + Sub.PendingLocalCredits)):N0}";
+        $"Credits left: {Math.Max(0, Sub.CreditLimit - (int)Math.Round(Sub.CreditsUsed + Sub.PendingLocalCredits)) + (int)Sub.PackCreditsAvailable:N0}";
     public bool HasPendingAIUsage => Sub.PendingAIRequests > 0;
     public string CreditUsageSummaryText
     {

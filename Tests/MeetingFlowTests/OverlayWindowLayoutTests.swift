@@ -16,6 +16,25 @@ final class OverlayWindowLayoutTests: XCTestCase {
         XCTAssertEqual(OverlayWindowLayout.codeOnlyHeight(contentHeight: 0), 520)
     }
 
+    func testThePanelFitsItsContentInsteadOfAFixedHeight() {
+        // A short reading is a compact card; a long solution gets all the room
+        // it needs, past the old 700 cap, for the window to grow into.
+        XCTAssertEqual(CodePanelResizeBehavior.fitted(60), CodePanelResizeBehavior.minimumFitHeight)
+        XCTAssertEqual(CodePanelResizeBehavior.fitted(612.4), 613)
+        XCTAssertGreaterThan(CodePanelResizeBehavior.fitted(820), CodePanelResizeBehavior.maximumHeight)
+    }
+
+    func testTheWindowGrowsToHostALongSolution() {
+        // No transcript: the body plus the toolbar and header around it.
+        XCTAssertEqual(OverlayWindowLayout.codeOnlyHeight(contentHeight: 600), 780)
+        XCTAssertEqual(OverlayWindowLayout.codeOnlyHeight(contentHeight: 100), 330,
+                       "a tiny reading still gets the compact minimum, not less")
+        // With a transcript the conversation keeps its room, and only a body
+        // that needs more than that grows the window.
+        XCTAssertEqual(OverlayWindowLayout.codeWithTranscriptHeight(contentHeight: 400), OverlayWindowLayout.codeExpandedHeight)
+        XCTAssertEqual(OverlayWindowLayout.codeWithTranscriptHeight(contentHeight: 700), 1_040)
+    }
+
     func testScreenInsightResizeTracksEveryDragPointAndClampsAtReadableBounds() {
         XCTAssertEqual(
             CodePanelResizeBehavior.height(startHeight: 420, verticalTranslation: 60),

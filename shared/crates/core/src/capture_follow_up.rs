@@ -212,6 +212,7 @@ pub fn build_capture_follow_up_prompt(
     if action.produces_code() {
         let language = if language.trim().is_empty() { "Python".to_string() } else { language };
         let tag = language.to_lowercase();
+        let tests_block = crate::code_verification::tests_prompt_block(&language);
         format!(
             r#"{screen}
 {task}
@@ -227,7 +228,7 @@ CODE:
 ```{tag}
 the complete solution
 ```
-CHECKS:
+{tests_block}CHECKS:
 - one line per example shown: what the code returns (expected ...) ✓ or ✗; "- none" if there are none
 EDGE_CASES:
 - 2 to 3 edge cases, max 14 words each

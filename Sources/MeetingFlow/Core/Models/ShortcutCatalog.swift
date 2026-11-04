@@ -84,6 +84,7 @@ enum ShortcutCatalog {
         "capture":    .optionCommand(MeetingShortcut.captureKeyCode, "S"),
         "selectArea": ShortcutBinding(keyCode: MeetingShortcut.selectAreaKeyCode, carbonModifiers: optionOnly, keyLabel: "⇥"),
         "recapture":  .optionCommand(MeetingShortcut.recaptureKeyCode, "R"),
+        "lastCapture": .optionCommand(MeetingShortcut.lastCaptureKeyCode, "V"),
         "clickThrough": .optionCommand(MeetingShortcut.clickThroughKeyCode, "P"),
         "cheatSheet": .optionCommand(MeetingShortcut.cheatSheetKeyCode, "/"),
         "toggleApp": .optionCommand(MeetingShortcut.toggleAppKeyCode, "O"),
@@ -133,6 +134,7 @@ enum ShortcutCatalog {
             // so these give their keys back while Meeting Flow is hidden.
             rebindable("capture", .onScreen, "Read the screen", hotKeyID: 7),
             rebindable("recapture", .onScreen, "Capture the last area again", hotKeyID: 21),
+            rebindable("lastCapture", .onScreen, "Show or hide the last screen reading", hotKeyID: 32),
             rebindable("clickThrough", .onScreen, "Let clicks pass through the overlay", hotKeyID: 8),
             fixed("move", .onScreen, "Move the overlay", keys: chord + ["Arrows"], codes: MeetingShortcut.moveKeyCodes),
 
@@ -155,6 +157,16 @@ enum ShortcutCatalog {
 
             fixed("panelTab", .capturePanel, "Switch tab and take the keyboard", keys: chord + ["T"],
                   codes: [MeetingShortcut.panelTabKeyCode]),
+            // Plain keys inside the panel, once it has the keyboard. Listed so they can be
+            // found; they hold no global key, so they cannot clash with anything.
+            fixed("panelAsk", .capturePanel, "Run a suggested follow-up", keys: ["1–6"], codes: []),
+            fixed("panelScroll", .capturePanel, "Scroll the panel", keys: ["J", "K"], codes: []),
+            fixed("panelRun", .capturePanel, "Run the examples again", keys: ["E"], codes: []),
+            fixed("panelRegenerate", .capturePanel, "Write a different solution", keys: ["R"], codes: []),
+            fixed("panelType", .capturePanel, "Typing mode: big code, line by line", keys: ["L"], codes: []),
+            fixed("panelCopy", .capturePanel, "Copy the code, or what to say", keys: ["C"], codes: []),
+            fixed("panelHistory", .capturePanel, "Earlier or later reading", keys: ["←", "→"], codes: []),
+            fixed("panelClose", .capturePanel, "Stop, or close the panel", keys: ["Esc"], codes: []),
         ]
         // Custom shortcuts sit at the end of the meeting group.
         guard let lastMeeting = builtIn.lastIndex(where: { $0.scope == .meeting }) else { return builtIn + custom }

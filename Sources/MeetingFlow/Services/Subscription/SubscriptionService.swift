@@ -124,10 +124,24 @@ public final class SubscriptionService: ObservableObject {
         return currentPlan.credit_limit
     }
 
-    /// Percentage of credit budget consumed (0.0–1.0).
+    /// Share of everything the account can spend that is gone (0.0–1.0): the
+    /// monthly allowance plus Boost packs, the same pool `creditsRemainingIncludingPacks`
+    /// and the web dashboard count. Allowance-only would show "98% used" and warn
+    /// about running out on an account holding thousands of pack credits.
     public var usagePercent: Double {
-        guard creditLimit > 0 else { return 0 }
-        return min(1.0, (creditsUsed + pendingLocalCredits) / Double(creditLimit))
+        Self.usageShare(
+            used: creditsUsed + pendingLocalCredits,
+            limit: creditLimit,
+            packCredits: packCreditsAvailable
+        )
+    }
+
+    nonisolated static func usageShare(used: Double, limit: Int, packCredits: Double) -> Double {
+        guard limit > 0 else { return 0 }
+        let pack = max(0, packCredits)
+        guard pack > 0 else { return min(1.0, used / Double(limit)) }
+        let remaining = max(0, Double(limit) - used) + pack
+        return min(1.0, max(0, 1 - remaining / (Double(limit) + pack)))
     }
 
     /// Models the user is allowed to use.
@@ -450,6 +464,10 @@ public final class SubscriptionService: ObservableObject {
         guard cooldown > 0, let last = lastCaptureTime else { return true }
         return Date().timeIntervalSince(last) >= cooldown
     }
+
+    /// Forgets the last capture so the next one is not held by the cooldown.
+    /// Tests use it so each case starts as a first capture.
+    func resetCaptureCooldown() { lastCaptureTime = nil }
 
     /// Record that a screen capture was performed.
     public func recordCapture() {

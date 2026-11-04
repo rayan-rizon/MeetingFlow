@@ -322,6 +322,7 @@ struct ShortcutRowIcon: View {
         case "capture":      return "text.viewfinder"
         case "selectArea":   return "rectangle.dashed"
         case "recapture":    return "arrow.counterclockwise"
+        case "lastCapture":  return "rectangle.on.rectangle"
         case "clickThrough": return "cursorarrow.click"
         case "move":         return "arrow.up.and.down.and.arrow.left.and.right"
         case "cheatSheet":   return "keyboard"

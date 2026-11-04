@@ -620,16 +620,16 @@
                         Visibility="{x:Bind VisibilityFor(ViewModel.ShowMeetingContext), Mode=OneWay}">
                         <StackPanel Spacing="14">
                             <TextBox Header="Goal" Text="{x:Bind ViewModel.MeetingGoal, Mode=TwoWay}" PlaceholderText="{x:Bind ViewModel.MeetingGoalPlaceholder, Mode=OneWay}" MaxLength="400"
-                                AcceptsReturn="True" Height="70" TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                AcceptsReturn="True" MinHeight="54" MaxHeight="160" TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto"
                                 AutomationProperties.Name="Goal" CornerRadius="8" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}"/>
                             <TextBox Header="Agenda / topics" Text="{x:Bind ViewModel.MeetingAgenda, Mode=TwoWay}" PlaceholderText="What do you need to cover?" MaxLength="400"
-                                AcceptsReturn="True" Height="70" TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                AcceptsReturn="True" MinHeight="54" MaxHeight="160" TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto"
                                 AutomationProperties.Name="Agenda / topics" CornerRadius="8" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}"/>
                             <TextBox Header="Reference facts" Text="{x:Bind ViewModel.MeetingReference, Mode=TwoWay}" PlaceholderText="{x:Bind ViewModel.MeetingReferencePlaceholder, Mode=OneWay}" MaxLength="400"
-                                AcceptsReturn="True" Height="70" TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                AcceptsReturn="True" MinHeight="54" MaxHeight="160" TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto"
                                 AutomationProperties.Name="Reference facts" CornerRadius="8" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}"/>
                             <TextBox Header="Constraints / commitments" Text="{x:Bind ViewModel.MeetingBoundaries, Mode=TwoWay}" PlaceholderText="Budget, scope, deadlines and anything you cannot promise…" MaxLength="400"
-                                AcceptsReturn="True" Height="70" TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                AcceptsReturn="True" MinHeight="54" MaxHeight="160" TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto"
                                 AutomationProperties.Name="Constraints / commitments" CornerRadius="8" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}"/>
                             <TextBlock Text="Up to 400 characters per field. Interview résumé and job details are kept separately." FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}"/>
                         </StackPanel>
@@ -665,7 +665,7 @@
                                      Text="{x:Bind ViewModel.ResumeText, Mode=TwoWay}"
                                      PlaceholderText="Paste your resume or LinkedIn profile here..."
                                      AcceptsReturn="True"
-                                     Height="72"
+                                     MinHeight="72" MaxHeight="280"
                                      TextWrapping="Wrap"
                                      ScrollViewer.VerticalScrollBarVisibility="Auto"
                                      CornerRadius="8"
@@ -761,7 +761,8 @@
                                 <TextBox Text="{x:Bind ViewModel.JobDescription, Mode=TwoWay}"
                                          PlaceholderText="Paste job description here..."
                                          AcceptsReturn="True"
-                                         Height="60"
+                                         MinHeight="60" MaxHeight="240"
+                                         ScrollViewer.VerticalScrollBarVisibility="Auto"
                                          TextWrapping="Wrap"
                                          CornerRadius="8"
                                          Background="{StaticResource CardBg}"
@@ -832,7 +833,8 @@
                                 <TextBox Text="{x:Bind ViewModel.ExtraContext, Mode=TwoWay}"
                                          PlaceholderText="Any extra instructions for the AI (e.g. emphasize leadership, avoid jargon)..."
                                          AcceptsReturn="True"
-                                         Height="60"
+                                         MinHeight="60" MaxHeight="240"
+                                         ScrollViewer.VerticalScrollBarVisibility="Auto"
                                          TextWrapping="Wrap"
                                          CornerRadius="8"
                                          Background="{StaticResource CardBg}"
@@ -840,6 +842,26 @@
                                 <TextBlock Text="Only the first 2,000 characters are used. Meeting context is kept separately." TextWrapping="Wrap" Opacity="0.7" FontSize="11" />
                             </StackPanel>
 
+                        </StackPanel>
+                    </controls:ModernSettingsSection>
+
+                    <!-- CODING (interviews only: other meetings never solve code) -->
+                    <controls:ModernSettingsSection Title="Coding" IconGlyph="&#xE943;" Visibility="{x:Bind VisibilityFor(ViewModel.IsInterviewSetup), Mode=OneWay}">
+                        <StackPanel Spacing="14">
+                            <StackPanel Spacing="4">
+                                <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Solve coding problems" FontSize="13" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/><ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.CodingSupportEnabled, Mode=TwoWay}" AutomationProperties.Name="Solve coding problems" OnContent="" OffContent=""/></Grid>
+                                <TextBlock Text="When a captured screen is a coding problem, write the solution. Off: the screen is only read." TextWrapping="Wrap" Opacity="0.7" FontSize="11"/>
+                            </StackPanel>
+                            <StackPanel Spacing="14" Visibility="{x:Bind VisibilityFor(ViewModel.CodingSupportEnabled), Mode=OneWay}">
+                                <StackPanel Spacing="4">
+                                    <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Language" FontSize="13" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/><ComboBox Grid.Column="1" MinWidth="170" ItemsSource="{x:Bind ViewModel.CodingLanguageOptions}" SelectedItem="{x:Bind ViewModel.CodingLanguageChoice, Mode=TwoWay}" AutomationProperties.Name="Solution language"/></Grid>
+                                    <TextBlock Text="Used unless the problem asks for a specific language." TextWrapping="Wrap" Opacity="0.7" FontSize="11"/>
+                                </StackPanel>
+                                <StackPanel Spacing="4">
+                                    <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Run code to check answers" FontSize="13" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/><ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.RunsCodeExamples, Mode=TwoWay}" AutomationProperties.Name="Run code to check answers" OnContent="" OffContent=""/></Grid>
+                                    <TextBlock Text="Tests the solution on the problem's examples, so you know it works. Python and JavaScript only. Runs safely on this PC." TextWrapping="Wrap" Opacity="0.7" FontSize="11"/>
+                                </StackPanel>
+                            </StackPanel>
                         </StackPanel>
                     </controls:ModernSettingsSection>
 

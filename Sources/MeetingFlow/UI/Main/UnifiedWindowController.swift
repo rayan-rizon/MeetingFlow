@@ -664,11 +664,13 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                     ? OverlayWindowLayout.codeLoadingWithTranscriptHeight
                     : OverlayWindowLayout.codeLoadingHeight
             } else {
+                // The panel reports what its content needs; the window grows
+                // to host all of it (up to the screen's limit) instead of
+                // leaving a long solution half hidden behind a scroll bar.
+                let wanted = Double(ScreenCaptureViewModel.shared.panelWantedHeight)
                 base = hasTranscriptContent
-                    ? OverlayWindowLayout.codeExpandedHeight
-                    : OverlayWindowLayout.codeOnlyHeight(
-                        contentHeight: UserDefaults.standard.double(forKey: "codePanelHeight")
-                    )
+                    ? OverlayWindowLayout.codeWithTranscriptHeight(contentHeight: wanted)
+                    : OverlayWindowLayout.codeOnlyHeight(contentHeight: wanted)
             }
         } else if hasResponseContent || hasTranscriptContent {
             // Start compact; `subscribeToContentSizeChanges` grows the panel as
@@ -1004,6 +1006,19 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             }
             .store(in: &cancellables)
 
+        // The panel grows with what it shows (a solution streaming in, a longer
+        // reading) the way the window grows for a long answer: eased, and
+        // after a short pause so streaming text does not resize it on every line.
+        ScreenCaptureViewModel.shared.$panelWantedHeight
+            .removeDuplicates()
+            .debounce(for: .milliseconds(120), scheduler: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let self, self.isCodePanelVisible, self.presentation.isTranscriptVisible,
+                      let panel = self.panel, !panel.inLiveResize else { return }
+                self.reconcilePanelFrame(animated: !self.prefersReducedMotion)
+            }
+            .store(in: &cancellables)
+
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
             .debounce(for: .milliseconds(100), scheduler: RunLoop.main)
             .sink { [weak self] _ in
@@ -1170,6 +1185,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         case 29: toggleGlanceFromShortcut()
         case 30: (NSApp.delegate as? AppDelegate)?.toggleAppVisibility()
         case 31: stopAnswerFromShortcut()
+        case 32: ScreenCaptureViewModel.shared.toggleLastReading()
         case let id where CustomShortcutStore.slot(forHotKeyID: id) != nil:
             runCustomShortcut(slot: CustomShortcutStore.slot(forHotKeyID: id) ?? 0)
         default: break
@@ -1677,7 +1693,16 @@ enum OverlayWindowLayout {
         let preferred = contentHeight > 0
             ? CGFloat(contentHeight)
             : CodePanelResizeBehavior.defaultHeight
-        return CodePanelResizeBehavior.clamped(preferred) + 180
+        return max(preferred, CodePanelResizeBehavior.minimumFitHeight) + codeOnlyChrome
+    }
+    /// Toolbar, handle and header around the panel body when there is no transcript.
+    static let codeOnlyChrome: CGFloat = 180
+    /// With a transcript above, the conversation keeps room for itself: the
+    /// window is at least `codeExpandedHeight`, and grows past it only when
+    /// the panel's content needs more than the room that leaves.
+    static let codeWithTranscriptChrome: CGFloat = 340
+    static func codeWithTranscriptHeight(contentHeight: Double) -> CGFloat {
+        max(codeExpandedHeight, CGFloat(contentHeight) + codeWithTranscriptChrome)
     }
     /// Below 900pt the toolbar keeps the primary action labelled and renders
     /// secondary actions as accessible icons. Content columns stack below 600pt.

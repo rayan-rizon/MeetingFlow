@@ -40,7 +40,7 @@ final class CapturePanelKeysTests: XCTestCase {
     func testTheLetterKeys() {
         let expected: [(String, CapturePanelAction)] = [
             ("j", .scroll(by: 1)), ("k", .scroll(by: -1)), ("t", .cycleTab), ("l", .toggleTypingMode),
-            ("r", .regenerateSolution), ("[", .showHistory(by: -1)), ("]", .showHistory(by: 1)), ("c", .copyFocusedText),
+            ("r", .regenerateSolution), ("e", .runExamples), ("[", .showHistory(by: -1)), ("]", .showHistory(by: 1)), ("c", .copyFocusedText),
         ]
         for (character, wanted) in expected {
             XCTAssertEqual(action(KeyEquivalent(Character(character)), character), wanted, character)
@@ -89,10 +89,10 @@ final class CapturePanelKeysTests: XCTestCase {
     /// the hint names must do something.
     func testEveryKeyTheHintNamesDoesSomething() {
         let hint = CapturePanelKeys.hint
-        for named in ["1–6", "J/K", "T", "L", "C", "←/→", "Esc"] {
+        for named in ["1–6", "J/K", "T", "L", "C", "E", "R", "←/→", "Esc"] {
             XCTAssertTrue(hint.contains(named), "the hint no longer names \(named)")
         }
-        for character in ["1", "2", "3", "4", "5", "6", "j", "k", "t", "l", "c"] {
+        for character in ["1", "2", "3", "4", "5", "6", "j", "k", "t", "l", "c", "e", "r"] {
             XCTAssertNotNil(action(KeyEquivalent(Character(character)), character), "the hint names \(character) but it does nothing")
         }
         XCTAssertNotNil(action(.leftArrow))

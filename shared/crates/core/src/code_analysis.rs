@@ -82,11 +82,24 @@ pub struct CodeSolution {
     /// For a debugging problem: what was changed in the user's code and why.
     #[uniffi(default = "")]
     pub changes: String,
+    /// Runnable checks the model wrote for the examples, each `CALL ==> EXPECTED`
+    /// (see [`crate::code_verification`]). Empty for languages that cannot be run.
+    #[uniffi(default = [])]
+    pub tests: Vec<String>,
+    /// Set once the code was actually run, to what ran it ("Python 3.12.4").
+    /// While empty, `checks` are only what the model says it traced by hand.
+    #[uniffi(default = "")]
+    pub verified_by: String,
 }
 
 impl CodeSolution {
-    /// Checks the model reported as matching the expected output.
+    /// Checks reported as matching the expected output. After a real run only a
+    /// line that starts with the check mark counts, so a call that happens to
+    /// contain the word "pass" can never raise the number.
     pub fn passing_check_count(&self) -> u32 {
+        if !self.verified_by.is_empty() {
+            return self.checks.iter().filter(|check| check.trim_start().starts_with('✓')).count() as u32;
+        }
         self.checks.iter().filter(|check| check_passed(check)).count() as u32
     }
 }
@@ -227,6 +240,8 @@ pub fn build_code_solution_prompt_with(
         "CHANGES: none"
     };
 
+    let tests_block = crate::code_verification::tests_prompt_block(&language);
+
     format!(
         r#"Solve the problem on the user's screen. They are live in a meeting: they will say your approach out loud and type your code.
 
@@ -244,7 +259,7 @@ CODE:
 ```{language_tag}
 the complete, correct solution
 ```
-CHECKS:
+{tests_block}CHECKS:
 - Example 1: input → what your code returns (expected ...) ✓ or ✗
 - one line per example shown on screen; write "- none" if there are none
 EDGE_CASES:
@@ -252,6 +267,7 @@ EDGE_CASES:
 - 2 to 4 lines
 EXPLANATION: the steps in 3-5 short lines"#,
         language_tag = language.to_lowercase(),
+        tests_block = tests_block,
     )
 }
 
@@ -327,12 +343,13 @@ pub fn parse_code_analysis_response(response: String) -> CodeAnalysisResult {
 
 /// Every header the solution format uses. A line that starts with one of these
 /// (outside a code fence) ends the section before it.
-const SOLUTION_HEADERS: [&str; 8] = [
+const SOLUTION_HEADERS: [&str; 9] = [
     "APPROACH",
     "TIME_COMPLEXITY",
     "SPACE_COMPLEXITY",
     "CHANGES",
     "CODE",
+    "TESTS",
     "CHECKS",
     "EDGE_CASES",
     "EXPLANATION",
@@ -364,6 +381,8 @@ pub fn parse_code_solution_response(response: String, language: String) -> CodeS
         edge_cases: bullet_lines(&solution_section(&response, "EDGE_CASES")),
         checks: bullet_lines(&solution_section(&response, "CHECKS")),
         changes: field("CHANGES"),
+        tests: bullet_lines(&solution_section(&response, "TESTS")),
+        verified_by: String::new(),
     }
 }
 

@@ -123,6 +123,26 @@ public sealed class AppPreferences : INotifyPropertyChanged
         set => Update(d => d.CodingLanguage = value);
     }
 
+    /// <summary>
+    /// Master switch for solving (macOS CodingSupport.isEnabled). Off: a capture is still read and
+    /// explained, but no solution is written, so no second request is made. On by default.
+    /// </summary>
+    public bool CodingSupportEnabled
+    {
+        get => _data.CodingSupportEnabled;
+        set => Update(d => d.CodingSupportEnabled = value);
+    }
+
+    /// <summary>
+    /// Run Python and JavaScript solutions against the on-screen examples (macOS
+    /// CodeVerifier.isEnabled). On by default.
+    /// </summary>
+    public bool VerifySolutionsByRunning
+    {
+        get => _data.VerifySolutionsByRunning;
+        set => Update(d => d.VerifySolutionsByRunning = value);
+    }
+
     public bool OverlayExpanded
     {
         get => _data.OverlayExpanded;
@@ -620,6 +640,8 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public string? ShortcutBindingsJson { get; set; }
         public double CodePanelHeight { get; set; } = 340;
         public string CodingLanguage { get; set; } = "auto";
+        public bool VerifySolutionsByRunning { get; set; } = true;
+        public bool CodingSupportEnabled { get; set; } = true;
         public bool OverlayExpanded { get; set; }
         public bool ControlBarMinimized { get; set; }
         // See-through by default and the standard 14 pt reading size (macOS OverlaySurface).

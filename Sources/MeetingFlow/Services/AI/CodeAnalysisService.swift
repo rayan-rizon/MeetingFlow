@@ -66,6 +66,11 @@ public struct CodeSolution: Sendable, Equatable {
     public var checks: [String] = []
     /// For a bug fix: what changed in the user's code and why.
     public var changes: String = ""
+    /// Runnable `CALL ==> EXPECTED` checks the model wrote for the examples.
+    public var tests: [String] = []
+    /// What actually ran the examples ("Ran with Python 3.12.4"). Empty means
+    /// `checks` are only what the model says it traced by hand.
+    public var verifiedBy: String = ""
 
     /// Checks the model reported as matching. Counted in the shared core so
     /// the badge means the same thing on macOS and Windows.
@@ -80,6 +85,17 @@ public struct CodeSolution: Sendable, Equatable {
 ///
 /// Stored as a plain string so the shared core's resolution rule
 /// (`resolveSolutionLanguage`) is the only place that interprets it.
+/// The master switch for solving. Off: a capture is still read and explained,
+/// but no solution is written, so no second request is made.
+public enum CodingSupport {
+    public static let defaultsKey = "codingSupportEnabled"
+
+    public static var isEnabled: Bool {
+        get { UserDefaults.standard.object(forKey: defaultsKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: defaultsKey) }
+    }
+}
+
 public enum CodingLanguagePreference {
     public static let defaultsKey = "codingLanguagePreference"
     public static let auto = "auto"
@@ -204,7 +220,8 @@ public final class CodeAnalysisService: ObservableObject {
     func analyzeScreenshot(
         imageBase64: String,
         imageCount: Int = 1,
-        precomputedSignature: CaptureSignature?
+        precomputedSignature: CaptureSignature?,
+        onRetry: @escaping @MainActor () -> Void = {}
     ) async throws -> ScreenAnalysis {
         let signature = precomputedSignature ?? CaptureSignature(base64JPEG: imageBase64)
         if let signature, let cached = readingCache.reading(for: signature) {
@@ -218,14 +235,31 @@ public final class CodeAnalysisService: ObservableObject {
         let metered = SubscriptionService.shared.beginMeteredAIRequest()
         defer { SubscriptionService.shared.finishMeteredAIRequest(metered) }
 
+        let count = UInt32(max(1, imageCount))
         let response = try await transport.generateWithImage(
-            prompt: MeetingFlowCore.buildScreenInsightPromptFor(imageCount: UInt32(max(1, imageCount))),
+            prompt: MeetingFlowCore.buildScreenInsightPromptFor(imageCount: count),
             imageBase64: imageBase64,
             systemInstruction: nil,
             temperature: 0.1,
             maxOutputTokens: Self.visionMaxOutputTokens
         )
-        let result = MeetingFlowCore.parseScreenInsightResponse(response: response).toSwift()
+        var result = MeetingFlowCore.parseScreenInsightResponse(response: response).toSwift()
+        // A refusal or a prose reply parses to nothing. Ask once more, with a
+        // prompt that says what was missed, before telling the user it failed.
+        if MeetingFlowCore.screenReadNeedsRetry(analysis: result.toRust()) {
+            AppLogger.ai.info("Screen analysis came back empty — retrying once")
+            onRetry()
+            try Task.checkCancellation()
+            let second = try await transport.generateWithImage(
+                prompt: MeetingFlowCore.buildScreenInsightRetryPrompt(imageCount: count),
+                imageBase64: imageBase64,
+                systemInstruction: nil,
+                temperature: 0.1,
+                maxOutputTokens: Self.visionMaxOutputTokens
+            )
+            let retried = MeetingFlowCore.parseScreenInsightResponse(response: second).toSwift()
+            if retried.hasInsight { result = retried }
+        }
         if let signature, result.hasInsight { readingCache.store(result, for: signature) }
         AppLogger.ai.info("Screen analysis: kind=\(result.kind.rawValue) points=\(result.keyPoints.count) solvable=\(result.warrantsSolutionCall) images=\(imageCount)")
         return result
@@ -442,7 +476,9 @@ extension MeetingFlowCore.CodeSolution {
             approach: approach,
             edgeCases: edgeCases,
             checks: checks,
-            changes: changes
+            changes: changes,
+            tests: tests,
+            verifiedBy: verifiedBy
         )
     }
 }
@@ -458,7 +494,9 @@ extension CodeSolution {
             approach: approach,
             edgeCases: edgeCases,
             checks: checks,
-            changes: changes
+            changes: changes,
+            tests: tests,
+            verifiedBy: verifiedBy
         )
     }
 }

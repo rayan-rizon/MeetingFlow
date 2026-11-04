@@ -10,6 +10,8 @@ final class CodeAnalysisTransportTests: XCTestCase {
 
     override func setUp() async throws {
         billing = BillableSubscription()
+        // Each test is its own first capture, not the second one inside a cooldown.
+        SubscriptionService.shared.resetCaptureCooldown()
     }
 
     override func tearDown() async throws {
@@ -34,6 +36,37 @@ final class CodeAnalysisTransportTests: XCTestCase {
         XCTAssertEqual(request.prompt, MeetingFlowCore.buildScreenInsightPromptFor(imageCount: 2), "stacked shots are read as one")
         XCTAssertEqual(request.imageBase64, "AAAA")
         XCTAssertEqual(request.maxOutputTokens, CodeAnalysisService.visionMaxOutputTokens)
+    }
+
+    func testAnEmptyReadingIsAskedForOnceMoreWithAPromptThatSaysWhatWentWrong() async throws {
+        let good = "KIND: chart\nHEADLINE: Signups fell after the pricing change\nPOINTS:\n- 860 in week 14"
+        let transport = ScriptedAnswerTransport(imageReplies: ["I'm sorry, but I can't help with that.", good])
+        let service = CodeAnalysisService(transport: transport)
+        var told = 0
+
+        let reading = try await service.analyzeScreenshot(imageBase64: "AAAA", precomputedSignature: nil, onRetry: { told += 1 })
+
+        XCTAssertEqual(reading.headline, "Signups fell after the pricing change")
+        XCTAssertEqual(transport.count(.image), 2)
+        XCTAssertEqual(transport.requests.last?.prompt, MeetingFlowCore.buildScreenInsightRetryPrompt(imageCount: 1))
+        XCTAssertEqual(told, 1, "the panel says it is trying again")
+    }
+
+    func testASecondEmptyReadingStopsThereInsteadOfLooping() async throws {
+        let transport = ScriptedAnswerTransport(imageReply: "I can't help with that.")
+        let service = CodeAnalysisService(transport: transport)
+
+        let reading = try await service.analyzeScreenshot(imageBase64: "AAAA", precomputedSignature: nil)
+
+        XCTAssertFalse(reading.hasInsight)
+        XCTAssertEqual(transport.count(.image), 2, "one retry, never more")
+    }
+
+    func testAGoodFirstReadingIsNeverRetried() async throws {
+        let transport = ScriptedAnswerTransport(imageReply: "KIND: code\nHEADLINE: Two sum\nPROBLEM: Find two numbers\nLANGUAGE: Python")
+        let service = CodeAnalysisService(transport: transport)
+        _ = try await service.analyzeScreenshot(imageBase64: "AAAA", precomputedSignature: nil)
+        XCTAssertEqual(transport.count(.image), 1)
     }
 
     func testNothingIsSentWhileThePlanCannotUseVision() async {

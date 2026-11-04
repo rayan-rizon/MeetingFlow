@@ -18,6 +18,16 @@ enum CodePanelResizeBehavior {
         min(max(height, minimumHeight), maximumHeight)
     }
 
+    /// Smallest body the panel fits itself to: a short reading is a compact
+    /// card, not a tall box with empty space under it.
+    static let minimumFitHeight: CGFloat = 150
+
+    /// The body height that shows `contentHeight` in full, without scrolling.
+    /// The window decides how much of it fits on the screen.
+    static func fitted(_ contentHeight: CGFloat) -> CGFloat {
+        max(minimumFitHeight, contentHeight.rounded(.up))
+    }
+
     /// SwiftUI's vertical drag translation is negative when the pointer moves
     /// upward. The panel grows upward from its top handle, hence the subtraction.
     static func height(startHeight: CGFloat, verticalTranslation: CGFloat) -> CGFloat {
@@ -38,9 +48,11 @@ struct CodePanelView: View {
     @State private var copiedProblem = CopyConfirmation()
     @State private var copiedSolution = CopyConfirmation()
     @State private var copiedSay = CopyConfirmation()
-    @AppStorage("codePanelHeight") private var savedCodePanelHeight: Double = 340
-    @State private var codePanelHeight: CGFloat = CodePanelResizeBehavior.defaultHeight
+    /// Set only while the user has dragged the handle for this reading. Until
+    /// then the panel is as tall as its content, up to the room there is.
+    @State private var manualHeight: CGFloat?
     @State private var resizeStartHeight: CGFloat?
+    @State private var solutionContentHeight: CGFloat = 0
     @State private var isResizeHovered = false
     @State private var anchorIndex = 0
     @FocusState private var hasKeyboard: Bool
@@ -58,6 +70,9 @@ struct CodePanelView: View {
     /// scrolls, but nothing on screen said so, so they read as missing.
     @State private var screenContentHeight: CGFloat = 0
     @State private var screenViewportHeight: CGFloat = 0
+
+    /// The panel holds the keyboard, so 1–6 run the chips.
+    private var keysArmed: Bool { hasKeyboard && keyboardArmed }
 
     private var screenTabOverflows: Bool {
         screenViewportHeight > 0 && screenContentHeight > screenViewportHeight + 1
@@ -84,6 +99,15 @@ struct CodePanelView: View {
                    minHeight: displayedContentHeight,
                    idealHeight: displayedContentHeight,
                    maxHeight: displayedContentHeight)
+            // The body eases to a new fit (a solution arriving, another tab)
+            // over the same time and curve as the window growing around it.
+            // Not while the handle is dragged, which tracks the pointer 1:1.
+            // When the window is what grows, `maximumContentHeight` moves
+            // frame by frame and the body rides along without this.
+            .animation(
+                reduceMotion || resizeStartHeight != nil ? nil : OverlayMotion.surface(OverlayWindowLayout.frameAnimationDuration),
+                value: wantedHeight
+            )
 
             if hasKeyboard && keyboardArmed {
                 Text(CapturePanelKeys.hint)
@@ -144,13 +168,41 @@ struct CodePanelView: View {
             viewModel.panelHasKeyboard = false
         }
         .onChange(of: viewModel.selectedTab) { _, _ in anchorIndex = 0 }
-        .onAppear {
-            codePanelHeight = CodePanelResizeBehavior.clamped(CGFloat(savedCodePanelHeight))
+        // A new reading starts fitted again; a height dragged for the last one
+        // does not suit this one.
+        .onChange(of: viewModel.currentIndex) { _, _ in manualHeight = nil }
+        .onChange(of: viewModel.records.count) { _, _ in manualHeight = nil }
+        .onAppear { publishWantedHeight() }
+        .onChange(of: wantedHeight) { _, _ in publishWantedHeight() }
+    }
+
+    // MARK: - Height
+
+    /// What the active tab's content needs, measured; 0 before the first layout.
+    private var contentFitHeight: CGFloat {
+        switch viewModel.selectedTab {
+        case .screen: screenContentHeight
+        case .solution: solutionContentHeight
         }
-        .onChange(of: savedCodePanelHeight) { _, newHeight in
-            guard resizeStartHeight == nil else { return }
-            codePanelHeight = CodePanelResizeBehavior.clamped(CGFloat(newHeight))
-        }
+    }
+
+    /// The height the body wants: the user's drag if there is one, otherwise
+    /// exactly what the content needs. A body that is not showing a result yet
+    /// stays a short card.
+    private var wantedHeight: CGFloat {
+        guard hasScrollableContent else { return 150 }
+        if let manualHeight { return manualHeight }
+        return contentFitHeight > 0
+            ? CodePanelResizeBehavior.fitted(contentFitHeight)
+            : CodePanelResizeBehavior.defaultHeight
+    }
+
+    /// Tells the overlay how tall the panel wants to be, so the window grows
+    /// for it. Not while the handle is being dragged: the window would resize
+    /// on every pointer move.
+    private func publishWantedHeight() {
+        guard resizeStartHeight == nil else { return }
+        if viewModel.panelWantedHeight != wantedHeight { viewModel.panelWantedHeight = wantedHeight }
     }
 
     // MARK: - Keyboard
@@ -174,7 +226,7 @@ struct CodePanelView: View {
         switch action {
         case .escape: cancelWorkOrDismiss()
         case .copyFocusedText: copyFocusedText()
-        case .scroll, .showHistory, .cycleTab, .followUp, .toggleTypingMode, .regenerateSolution:
+        case .scroll, .showHistory, .cycleTab, .followUp, .toggleTypingMode, .regenerateSolution, .runExamples:
             viewModel.perform(action)
         }
     }
@@ -239,11 +291,10 @@ struct CodePanelView: View {
 
     // MARK: - Content State
 
+    /// No animation of its own: the room (`maximumContentHeight`) follows the
+    /// window as it grows, and the panel rides along with it, frame for frame.
     private var displayedContentHeight: CGFloat {
-        CodePanelResizeBehavior.viewportHeight(
-            preferred: hasScrollableContent ? codePanelHeight : 150,
-            available: maximumContentHeight
-        )
+        CodePanelResizeBehavior.viewportHeight(preferred: wantedHeight, available: maximumContentHeight)
     }
 
     private var hasScrollableContent: Bool {
@@ -281,31 +332,31 @@ struct CodePanelView: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Resize screen insight")
-        .accessibilityValue("\(Int(codePanelHeight)) points high")
+        .accessibilityValue("\(Int(displayedContentHeight)) points high")
         .accessibilityHint("Drag up or down to resize the screen insight panel")
         .accessibilityAdjustableAction { direction in
             let step: CGFloat = 40
             switch direction {
             case .increment:
-                codePanelHeight = CodePanelResizeBehavior.clamped(codePanelHeight + step)
+                manualHeight = CodePanelResizeBehavior.clamped(displayedContentHeight + step)
             case .decrement:
-                codePanelHeight = CodePanelResizeBehavior.clamped(codePanelHeight - step)
+                manualHeight = CodePanelResizeBehavior.clamped(displayedContentHeight - step)
             @unknown default:
                 return
             }
-            savedCodePanelHeight = Double(codePanelHeight)
         }
         .help("Drag up or down to resize Screen insight")
         .animation(.easeInOut(duration: 0.12), value: isResizeHovered)
     }
 
     private func resizePanel(verticalTranslation: CGFloat) {
-        let startHeight = resizeStartHeight ?? codePanelHeight
+        // Start from what is on screen, not from the height the panel wanted.
+        let startHeight = resizeStartHeight ?? displayedContentHeight
         if resizeStartHeight == nil { resizeStartHeight = startHeight }
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
-            codePanelHeight = CodePanelResizeBehavior.height(
+            manualHeight = CodePanelResizeBehavior.height(
                 startHeight: startHeight,
                 verticalTranslation: verticalTranslation
             )
@@ -313,15 +364,14 @@ struct CodePanelView: View {
     }
 
     private func finishResizingPanel(verticalTranslation: CGFloat) {
-        let startHeight = resizeStartHeight ?? codePanelHeight
-        let finalHeight = CodePanelResizeBehavior.height(
+        let startHeight = resizeStartHeight ?? displayedContentHeight
+        manualHeight = CodePanelResizeBehavior.height(
             startHeight: startHeight,
             verticalTranslation: verticalTranslation
         )
-        codePanelHeight = finalHeight
         resizeStartHeight = nil
-        // One preference write per gesture; not one per pointer event.
-        savedCodePanelHeight = Double(finalHeight)
+        // One report per gesture: the window grows (or shrinks) once, after the drag.
+        publishWantedHeight()
     }
 
     // MARK: - Header
@@ -491,7 +541,7 @@ struct CodePanelView: View {
                         .id("screen-code")
                 }
                 // A solvable problem keeps its follow-ups on the solution tab.
-                if !analysis.warrantsSolutionCall {
+                if !viewModel.visibleTabs.contains(.solution) {
                     noteAndActions
                 }
             } else {
@@ -836,16 +886,23 @@ struct CodePanelView: View {
     /// screenshot is uploaded again.
     private var followUpChips: some View {
         VStack(alignment: .leading, spacing: 6) {
-            sectionLabel("ASK NEXT")
+            HStack(spacing: 8) {
+                sectionLabel("ASK NEXT")
+                // The numbers are keys only once the panel has the keyboard,
+                // so say how to get there instead of leaving a bare digit.
+                Text(keysArmed ? "press 1–\(viewModel.followUpActions.count)" : "\(MeetingShortcut.panelTabLabel), then 1–\(viewModel.followUpActions.count)")
+                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                    .foregroundStyle(keysArmed ? Color.statusInfo : Color.secondary.opacity(0.8))
+            }
             FlowLayout(spacing: 6) {
                 ForEach(Array(viewModel.followUpActions.enumerated()), id: \.offset) { index, action in
                     Button { viewModel.runFollowUp(action) } label: {
                         HStack(spacing: 5) {
                             Text("\(index + 1)")
                                 .font(.system(size: 9, weight: .bold, design: .monospaced))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(keysArmed ? Color.statusInfo : .secondary)
                                 .frame(width: 14, height: 14)
-                                .background(RoundedRectangle(cornerRadius: 3.5).fill(Color.primary.opacity(0.08)))
+                                .background(RoundedRectangle(cornerRadius: 3.5).fill(keysArmed ? Color.statusInfo.opacity(0.16) : Color.primary.opacity(0.08)))
                             Image(systemName: action.iconName)
                                 .font(.system(size: 9.5, weight: .semibold))
                             Text(action.label)
@@ -859,7 +916,7 @@ struct CodePanelView: View {
                         .overlay(Capsule().strokeBorder(Color.adaptiveStroke, lineWidth: 0.5))
                     }
                     .buttonStyle(.overlayPress)
-                    .help("\(action.label) — key \(index + 1). Uses AI credits.")
+                    .help("\(action.label) — press \(index + 1) (\(MeetingShortcut.panelTabLabel) first to give the panel the keyboard). Uses AI credits.")
                 }
             }
         }
@@ -894,7 +951,13 @@ struct CodePanelView: View {
                 .padding(.horizontal, 14)
                 .padding(.top, 4)
                 .padding(.bottom, 12)
+                .background(
+                    GeometryReader { geometry in
+                        Color.clear.preference(key: ScreenTabContentHeightKey.self, value: geometry.size.height)
+                    }
+                )
             }
+            .onPreferenceChange(ScreenTabContentHeightKey.self) { solutionContentHeight = $0 }
             .onReceive(viewModel.scrollRequests) { follow($0, with: proxy) }
         }
     }
@@ -908,6 +971,11 @@ struct CodePanelView: View {
                 ForEach(CodingLanguagePreference.choices, id: \.self) { language in
                     languageChoice(language, value: language)
                 }
+                Divider()
+                Toggle("Run Python / JavaScript examples to check the code", isOn: Binding(
+                    get: { CodeVerifier.isEnabled },
+                    set: { CodeVerifier.isEnabled = $0; viewModel.objectWillChange.send() }
+                ))
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "chevron.left.forwardslash.chevron.right")
@@ -926,7 +994,7 @@ struct CodePanelView: View {
             .disabled(viewModel.isDebugging || viewModel.isBusyOnCurrent)
             .help(viewModel.isDebugging ? "A fix stays in the code's own language" : "Solution language — changing it writes a new solution")
 
-            toolbarButton(viewModel.isTypingMode ? "Typing on" : "Typing mode", icon: "keyboard",
+            toolbarButton("Type", icon: "keyboard",
                           isOn: viewModel.isTypingMode, help: "Big numbered code, one line at a time with ⌥⌘J / ⌥⌘K (L)") {
                 viewModel.toggleTypingMode()
             }
@@ -1149,7 +1217,7 @@ struct CodePanelView: View {
     private func approachSection(_ sections: SolutionSections) -> some View {
         if let approach = sections.approach {
             VStack(alignment: .leading, spacing: 6) {
-                sectionLabel("SAY THIS", accent: solutionAccent)
+                sectionLabel("SAY", accent: solutionAccent)
                 Text(approach)
                     .font(.system(size: 13.5))
                     .foregroundStyle(.primary.opacity(0.92))
@@ -1163,9 +1231,22 @@ struct CodePanelView: View {
     private func badgesRow(_ sections: SolutionSections) -> some View {
         HStack(spacing: 8) {
             ForEach(sections.badges, id: \.label) { badge in
-                complexityBadge(label: badge.label, value: badge.value, color: badgeColor(badge.tone))
+                complexityBadge(badge, color: badgeColor(badge.tone))
+            }
+            if viewModel.isRunningExamples {
+                HStack(spacing: 5) {
+                    ProgressView().controlSize(.mini).scaleEffect(0.8)
+                    Text("Running")
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Color.primary.opacity(0.06)))
+                .transition(.opacity)
             }
         }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: viewModel.isRunningExamples)
     }
 
     private func badgeColor(_ tone: SolutionSections.Badge.Tone) -> Color {
@@ -1173,7 +1254,8 @@ struct CodePanelView: View {
         case .time: Color(red: 0.24, green: 0.80, blue: 0.55)
         case .space: Color(red: 0.36, green: 0.68, blue: 0.92)
         case .allPass: .statusSuccess
-        case .someFail: .statusWarning
+        case .someFail: .statusDanger
+        case .traced: Color.secondary
         }
     }
 
@@ -1189,14 +1271,16 @@ struct CodePanelView: View {
     private func solutionCodeSection(_ sections: SolutionSections) -> some View {
         if let code = sections.code {
             VStack(alignment: .leading, spacing: 8) {
-                sectionLabel(viewModel.isDebugging ? "FIXED CODE" : "SOLUTION", accent: solutionAccent)
+                // The tab is already called Solution; only a fix needs a name.
+                if viewModel.isDebugging { sectionLabel("FIXED CODE", accent: solutionAccent) }
                 SyntaxHighlightedCodeView(
                     code: code,
                     language: sections.language,
                     changedLines: viewModel.changedSolutionLines,
                     currentLine: viewModel.isTypingMode ? viewModel.typingLine + 1 : nil,
                     fontSize: viewModel.isTypingMode ? 15 : 12,
-                    isStreaming: sections.isStreaming
+                    isStreaming: sections.isStreaming,
+                    showsLanguageTag: false
                 )
                 .padding(.vertical, 2)
             }
@@ -1206,10 +1290,10 @@ struct CodePanelView: View {
 
     @ViewBuilder
     private func checksSection(_ sections: SolutionSections) -> some View {
-        if sections.showsChecks {
-            VStack(alignment: .leading, spacing: 10) {
-                if !sections.checks.isEmpty {
-                    bulletSection("CHECKED ON THE EXAMPLES", items: sections.checks, accent: solutionAccent)
+        if sections.showsChecks || viewModel.examplesNote != nil {
+            VStack(alignment: .leading, spacing: 12) {
+                if !sections.checks.isEmpty || viewModel.examplesNote != nil {
+                    examplesCard(sections)
                 }
                 if !sections.edgeCases.isEmpty {
                     bulletSection("EDGE CASES", items: sections.edgeCases, accent: solutionAccent)
@@ -1219,11 +1303,155 @@ struct CodePanelView: View {
         }
     }
 
+    /// The examples, as a card that says what happened. Passing rows are one
+    /// quiet line each. A failing row opens up into what the code returned next
+    /// to what the example expects, because that is the part someone needs
+    /// when it matters. Nothing here is green unless the code was run.
+    private func examplesCard(_ sections: SolutionSections) -> some View {
+        let ran = sections.verifiedBy != nil
+        let failed = sections.failedExampleCount
+        let tint: Color = !ran ? .secondary : (failed > 0 ? .statusDanger : .statusSuccess)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: ran ? (failed > 0 ? "xmark.circle.fill" : "checkmark.circle.fill") : "sparkles")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(tint)
+                Text(examplesHeadline(sections))
+                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.primary.opacity(0.9))
+                Spacer(minLength: 8)
+                if let toolchain = sections.toolchain {
+                    Text(toolchain)
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+                if ran || viewModel.examplesNote == nil && !sections.checks.isEmpty {
+                    Button { viewModel.rerunExamples() } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 20, height: 20)
+                            .background(Circle().fill(Color.primary.opacity(0.07)))
+                    }
+                    .buttonStyle(.overlayPress)
+                    .disabled(viewModel.isRunningExamples || viewModel.isBusyOnCurrent)
+                    .help("Run the examples again (E)")
+                    .accessibilityLabel("Run the examples again")
+                }
+            }
+
+            if ran {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(sections.examples.enumerated()), id: \.offset) { _, example in
+                        exampleRow(example)
+                    }
+                }
+            } else {
+                if let note = viewModel.examplesNote {
+                    Text(note)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(Array(sections.checks.enumerated()), id: \.offset) { _, line in
+                    Text(line)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.primary.opacity(0.75))
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 10)
+                .fill(tint.opacity(ran ? 0.07 : 0.04))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(tint.opacity(ran ? 0.2 : 0.1), lineWidth: 0.75))
+        )
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: sections.verifiedBy)
+    }
+
+    private func examplesHeadline(_ sections: SolutionSections) -> String {
+        guard sections.verifiedBy != nil else { return "Not run · the model's own trace" }
+        let total = sections.examples.count
+        let failed = sections.failedExampleCount
+        if failed == 0 { return total == 1 ? "Example passed" : "All \(total) examples passed" }
+        return total == 1 ? "Example failed" : "\(failed) of \(total) failed"
+    }
+
+    @ViewBuilder
+    private func exampleRow(_ example: MeetingFlowCore.ExampleResult) -> some View {
+        switch example.outcome {
+        case .passed:
+            exampleLine(mark: "checkmark", color: .statusSuccess, call: example.call, tail: example.got)
+        case .reordered:
+            VStack(alignment: .leading, spacing: 3) {
+                exampleLine(mark: "arrow.left.arrow.right", color: .statusWarning, call: example.call, tail: nil)
+                exampleValue("got", example.got, color: .statusWarning)
+                exampleValue("expected", example.expected, color: .secondary)
+                Text("Same items, different order — fine if any order is accepted.")
+                    .font(.system(size: 10.5)).foregroundStyle(.secondary).padding(.leading, 18)
+            }
+        case .failed:
+            VStack(alignment: .leading, spacing: 3) {
+                exampleLine(mark: "xmark", color: .statusDanger, call: example.call, tail: nil)
+                if example.detail.isEmpty {
+                    exampleValue("got", example.got, color: .statusDanger)
+                    exampleValue("expected", example.expected, color: .statusSuccess)
+                } else {
+                    exampleValue("error", example.detail, color: .statusDanger)
+                }
+            }
+        case .problem:
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 9.5, weight: .bold)).foregroundStyle(Color.statusWarning).frame(width: 11)
+                Text(example.detail)
+                    .font(.system(size: 11.5)).foregroundStyle(.primary.opacity(0.88))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func exampleLine(mark: String, color: Color, call: String, tail: String?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Image(systemName: mark)
+                .font(.system(size: 9.5, weight: .bold)).foregroundStyle(color).frame(width: 11)
+            Group {
+                if let tail {
+                    Text(call).foregroundStyle(.primary.opacity(0.7)) + Text("  →  ").foregroundStyle(.secondary) + Text(tail).foregroundStyle(.primary.opacity(0.92))
+                } else {
+                    Text(call).foregroundStyle(.primary.opacity(0.92))
+                }
+            }
+            .font(.system(size: 11.5, design: .monospaced))
+            .lineLimit(tail == nil ? 2 : 1)
+            .truncationMode(.middle)
+            .textSelection(.enabled)
+        }
+    }
+
+    private func exampleValue(_ label: String, _ value: String, color: Color) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(label)
+                .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                .foregroundStyle(.secondary)
+                .frame(width: 52, alignment: .trailing)
+            Text(value)
+                .font(.system(size: 11.5, design: .monospaced))
+                .foregroundStyle(color)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.leading, 11)
+    }
+
     @ViewBuilder
     private func explanationSection(_ sections: SolutionSections) -> some View {
         if let explanation = sections.explanation {
             VStack(alignment: .leading, spacing: 6) {
-                sectionLabel("HOW IT WORKS", accent: solutionAccent)
+                sectionLabel("STEPS", accent: solutionAccent)
                 Text(explanation)
                     .font(.system(size: 12, weight: .regular))
                     .foregroundStyle(.primary.opacity(0.85))
@@ -1312,23 +1540,40 @@ struct CodePanelView: View {
         .buttonStyle(.overlayPress)
     }
 
-    private func complexityBadge(label: String, value: String, color: Color) -> some View {
+    private func complexityBadge(_ badge: SolutionSections.Badge, color: Color) -> some View {
         HStack(spacing: 5) {
-            Text(label)
-                .font(.system(size: 8, weight: .black, design: .rounded))
-                .tracking(0.8)
+            if let symbol = badgeSymbol(badge.tone) {
+                Image(systemName: symbol)
+                    .font(.system(size: 8.5, weight: .bold))
+                    .foregroundStyle(color)
+            }
+            Text(badge.label)
+                .font(.system(size: 10.5, weight: .medium, design: .rounded))
                 .foregroundStyle(.secondary)
-            Text(value)
+            Text(badge.value)
                 .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                 .foregroundStyle(color)
         }
-        .padding(.horizontal, 9)
+        .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .background(
             Capsule()
                 .fill(color.opacity(0.12))
                 .overlay(Capsule().strokeBorder(color.opacity(0.25), lineWidth: 0.75))
         )
+        .help(badge.help)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(badge.label) \(badge.value)")
+        .accessibilityHint(badge.help)
+    }
+
+    private func badgeSymbol(_ tone: SolutionSections.Badge.Tone) -> String? {
+        switch tone {
+        case .time, .space: nil
+        case .allPass: "checkmark"
+        case .someFail: "xmark"
+        case .traced: "sparkles"
+        }
     }
 
     private func loadingView(text: String) -> some View {
@@ -1383,6 +1628,8 @@ struct SyntaxHighlightedCodeView: View {
     var currentLine: Int?
     var fontSize: CGFloat = 12
     var isStreaming: Bool = false
+    /// Off where the language is already named beside the code (the solution tab).
+    var showsLanguageTag: Bool = true
 
     var body: some View {
         let lines = CodeLines(code)
@@ -1400,7 +1647,7 @@ struct SyntaxHighlightedCodeView: View {
             .padding(.trailing, 12)
         }
         .overlay(alignment: .topTrailing) {
-            if !languageLabel.isEmpty {
+            if showsLanguageTag, !languageLabel.isEmpty {
                 Text(languageLabel)
                     .font(.system(size: 9, weight: .bold, design: .rounded))
                     .tracking(0.6)

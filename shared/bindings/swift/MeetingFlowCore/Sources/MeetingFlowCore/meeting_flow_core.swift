@@ -6236,6 +6236,16 @@ public struct CodeSolution {
      * For a debugging problem: what was changed in the user's code and why.
      */
     public var changes: String
+    /**
+     * Runnable checks the model wrote for the examples, each `CALL ==> EXPECTED`
+     * (see [`crate::code_verification`]). Empty for languages that cannot be run.
+     */
+    public var tests: [String]
+    /**
+     * Set once the code was actually run, to what ran it ("Python 3.12.4").
+     * While empty, `checks` are only what the model says it traced by hand.
+     */
+    public var verifiedBy: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -6248,7 +6258,15 @@ public struct CodeSolution {
          */checks: [String] = [],
         /**
          * For a debugging problem: what was changed in the user's code and why.
-         */changes: String = "") {
+         */changes: String = "",
+        /**
+         * Runnable checks the model wrote for the examples, each `CALL ==> EXPECTED`
+         * (see [`crate::code_verification`]). Empty for languages that cannot be run.
+         */tests: [String] = [],
+        /**
+         * Set once the code was actually run, to what ran it ("Python 3.12.4").
+         * While empty, `checks` are only what the model says it traced by hand.
+         */verifiedBy: String = "") {
         self.code = code
         self.language = language
         self.explanation = explanation
@@ -6258,6 +6276,8 @@ public struct CodeSolution {
         self.edgeCases = edgeCases
         self.checks = checks
         self.changes = changes
+        self.tests = tests
+        self.verifiedBy = verifiedBy
     }
 }
 
@@ -6292,6 +6312,12 @@ extension CodeSolution: Equatable, Hashable {
         if lhs.changes != rhs.changes {
             return false
         }
+        if lhs.tests != rhs.tests {
+            return false
+        }
+        if lhs.verifiedBy != rhs.verifiedBy {
+            return false
+        }
         return true
     }
 
@@ -6305,6 +6331,8 @@ extension CodeSolution: Equatable, Hashable {
         hasher.combine(edgeCases)
         hasher.combine(checks)
         hasher.combine(changes)
+        hasher.combine(tests)
+        hasher.combine(verifiedBy)
     }
 }
 
@@ -6324,7 +6352,9 @@ public struct FfiConverterTypeCodeSolution: FfiConverterRustBuffer {
                 approach: FfiConverterString.read(from: &buf),
                 edgeCases: FfiConverterSequenceString.read(from: &buf),
                 checks: FfiConverterSequenceString.read(from: &buf),
-                changes: FfiConverterString.read(from: &buf)
+                changes: FfiConverterString.read(from: &buf),
+                tests: FfiConverterSequenceString.read(from: &buf),
+                verifiedBy: FfiConverterString.read(from: &buf)
         )
     }
 
@@ -6338,6 +6368,8 @@ public struct FfiConverterTypeCodeSolution: FfiConverterRustBuffer {
         FfiConverterSequenceString.write(value.edgeCases, into: &buf)
         FfiConverterSequenceString.write(value.checks, into: &buf)
         FfiConverterString.write(value.changes, into: &buf)
+        FfiConverterSequenceString.write(value.tests, into: &buf)
+        FfiConverterString.write(value.verifiedBy, into: &buf)
     }
 }
 
@@ -7179,6 +7211,105 @@ public func FfiConverterTypeEchoResult_lift(_ buf: RustBuffer) throws -> EchoRes
 #endif
 public func FfiConverterTypeEchoResult_lower(_ value: EchoResult) -> RustBuffer {
     return FfiConverterTypeEchoResult.lower(value)
+}
+
+
+/**
+ * One example as the panel draws it: the call, what came back, what was expected.
+ */
+public struct ExampleResult {
+    public var outcome: ExampleOutcome
+    public var call: String
+    public var got: String
+    public var expected: String
+    /**
+     * An error message when the call raised, or the reason for a [`ExampleOutcome::Problem`].
+     */
+    public var detail: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(outcome: ExampleOutcome, call: String, got: String, expected: String,
+        /**
+         * An error message when the call raised, or the reason for a [`ExampleOutcome::Problem`].
+         */detail: String) {
+        self.outcome = outcome
+        self.call = call
+        self.got = got
+        self.expected = expected
+        self.detail = detail
+    }
+}
+
+
+
+extension ExampleResult: Equatable, Hashable {
+    public static func ==(lhs: ExampleResult, rhs: ExampleResult) -> Bool {
+        if lhs.outcome != rhs.outcome {
+            return false
+        }
+        if lhs.call != rhs.call {
+            return false
+        }
+        if lhs.got != rhs.got {
+            return false
+        }
+        if lhs.expected != rhs.expected {
+            return false
+        }
+        if lhs.detail != rhs.detail {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(outcome)
+        hasher.combine(call)
+        hasher.combine(got)
+        hasher.combine(expected)
+        hasher.combine(detail)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeExampleResult: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ExampleResult {
+        return
+            try ExampleResult(
+                outcome: FfiConverterTypeExampleOutcome.read(from: &buf),
+                call: FfiConverterString.read(from: &buf),
+                got: FfiConverterString.read(from: &buf),
+                expected: FfiConverterString.read(from: &buf),
+                detail: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ExampleResult, into buf: inout [UInt8]) {
+        FfiConverterTypeExampleOutcome.write(value.outcome, into: &buf)
+        FfiConverterString.write(value.call, into: &buf)
+        FfiConverterString.write(value.got, into: &buf)
+        FfiConverterString.write(value.expected, into: &buf)
+        FfiConverterString.write(value.detail, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeExampleResult_lift(_ buf: RustBuffer) throws -> ExampleResult {
+    return try FfiConverterTypeExampleResult.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeExampleResult_lower(_ value: ExampleResult) -> RustBuffer {
+    return FfiConverterTypeExampleResult.lower(value)
 }
 
 
@@ -11787,6 +11918,208 @@ public func FfiConverterTypeVadDecision_lower(_ value: VadDecision) -> RustBuffe
 }
 
 
+/**
+ * What an adapter should execute.
+ */
+public struct VerificationPlan {
+    /**
+     * `"python"` or `"node"`: which interpreter the adapter must find.
+     */
+    public var interpreter: String
+    /**
+     * Name to give the script inside the empty working folder.
+     */
+    public var fileName: String
+    /**
+     * The whole script, solution and checks included.
+     */
+    public var source: String
+    public var timeoutSecs: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * `"python"` or `"node"`: which interpreter the adapter must find.
+         */interpreter: String,
+        /**
+         * Name to give the script inside the empty working folder.
+         */fileName: String,
+        /**
+         * The whole script, solution and checks included.
+         */source: String, timeoutSecs: UInt32) {
+        self.interpreter = interpreter
+        self.fileName = fileName
+        self.source = source
+        self.timeoutSecs = timeoutSecs
+    }
+}
+
+
+
+extension VerificationPlan: Equatable, Hashable {
+    public static func ==(lhs: VerificationPlan, rhs: VerificationPlan) -> Bool {
+        if lhs.interpreter != rhs.interpreter {
+            return false
+        }
+        if lhs.fileName != rhs.fileName {
+            return false
+        }
+        if lhs.source != rhs.source {
+            return false
+        }
+        if lhs.timeoutSecs != rhs.timeoutSecs {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(interpreter)
+        hasher.combine(fileName)
+        hasher.combine(source)
+        hasher.combine(timeoutSecs)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVerificationPlan: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VerificationPlan {
+        return
+            try VerificationPlan(
+                interpreter: FfiConverterString.read(from: &buf),
+                fileName: FfiConverterString.read(from: &buf),
+                source: FfiConverterString.read(from: &buf),
+                timeoutSecs: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VerificationPlan, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.interpreter, into: &buf)
+        FfiConverterString.write(value.fileName, into: &buf)
+        FfiConverterString.write(value.source, into: &buf)
+        FfiConverterUInt32.write(value.timeoutSecs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVerificationPlan_lift(_ buf: RustBuffer) throws -> VerificationPlan {
+    return try FfiConverterTypeVerificationPlan.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVerificationPlan_lower(_ value: VerificationPlan) -> RustBuffer {
+    return FfiConverterTypeVerificationPlan.lower(value)
+}
+
+
+/**
+ * What happened when an adapter ran a [`VerificationPlan`].
+ */
+public struct VerificationRun {
+    /**
+     * What ran it, as the interpreter reports it ("Python 3.12.4").
+     */
+    public var toolchain: String
+    public var exitCode: Int32
+    public var stdout: String
+    public var stderr: String
+    public var timedOut: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * What ran it, as the interpreter reports it ("Python 3.12.4").
+         */toolchain: String, exitCode: Int32, stdout: String, stderr: String, timedOut: Bool) {
+        self.toolchain = toolchain
+        self.exitCode = exitCode
+        self.stdout = stdout
+        self.stderr = stderr
+        self.timedOut = timedOut
+    }
+}
+
+
+
+extension VerificationRun: Equatable, Hashable {
+    public static func ==(lhs: VerificationRun, rhs: VerificationRun) -> Bool {
+        if lhs.toolchain != rhs.toolchain {
+            return false
+        }
+        if lhs.exitCode != rhs.exitCode {
+            return false
+        }
+        if lhs.stdout != rhs.stdout {
+            return false
+        }
+        if lhs.stderr != rhs.stderr {
+            return false
+        }
+        if lhs.timedOut != rhs.timedOut {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(toolchain)
+        hasher.combine(exitCode)
+        hasher.combine(stdout)
+        hasher.combine(stderr)
+        hasher.combine(timedOut)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVerificationRun: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VerificationRun {
+        return
+            try VerificationRun(
+                toolchain: FfiConverterString.read(from: &buf),
+                exitCode: FfiConverterInt32.read(from: &buf),
+                stdout: FfiConverterString.read(from: &buf),
+                stderr: FfiConverterString.read(from: &buf),
+                timedOut: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VerificationRun, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.toolchain, into: &buf)
+        FfiConverterInt32.write(value.exitCode, into: &buf)
+        FfiConverterString.write(value.stdout, into: &buf)
+        FfiConverterString.write(value.stderr, into: &buf)
+        FfiConverterBool.write(value.timedOut, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVerificationRun_lift(_ buf: RustBuffer) throws -> VerificationRun {
+    return try FfiConverterTypeVerificationRun.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVerificationRun_lower(_ value: VerificationRun) -> RustBuffer {
+    return FfiConverterTypeVerificationRun.lower(value)
+}
+
+
 public struct VisualAnswerInput {
     public var typedQuestion: String
     public var imageCount: UInt32
@@ -13134,6 +13467,93 @@ public func FfiConverterTypeDiagramShape_lower(_ value: DiagramShape) -> RustBuf
 
 
 extension DiagramShape: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * How one example came out when the code was run.
+ */
+
+public enum ExampleOutcome {
+
+    case passed
+    case failed
+    /**
+     * Right items, different order: fine only if the problem accepts any order.
+     */
+    case reordered
+    /**
+     * The run itself went wrong (did not start, timed out), not one example.
+     */
+    case problem
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeExampleOutcome: FfiConverterRustBuffer {
+    typealias SwiftType = ExampleOutcome
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ExampleOutcome {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        case 1: return .passed
+
+        case 2: return .failed
+
+        case 3: return .reordered
+
+        case 4: return .problem
+
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ExampleOutcome, into buf: inout [UInt8]) {
+        switch value {
+
+
+        case .passed:
+            writeInt(&buf, Int32(1))
+
+
+        case .failed:
+            writeInt(&buf, Int32(2))
+
+
+        case .reordered:
+            writeInt(&buf, Int32(3))
+
+
+        case .problem:
+            writeInt(&buf, Int32(4))
+
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeExampleOutcome_lift(_ buf: RustBuffer) throws -> ExampleOutcome {
+    return try FfiConverterTypeExampleOutcome.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeExampleOutcome_lower(_ value: ExampleOutcome) -> RustBuffer {
+    return FfiConverterTypeExampleOutcome.lower(value)
+}
+
+
+
+extension ExampleOutcome: Equatable, Hashable {}
 
 
 
@@ -16302,6 +16722,30 @@ fileprivate struct FfiConverterOptionTypeTurnContinuation: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeVerificationPlan: FfiConverterRustBuffer {
+    typealias SwiftType = VerificationPlan?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeVerificationPlan.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeVerificationPlan.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoachTip: FfiConverterRustBuffer {
     typealias SwiftType = CoachTip?
 
@@ -16739,6 +17183,31 @@ fileprivate struct FfiConverterSequenceTypeDiagramNode: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeDiagramNode.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeExampleResult: FfiConverterRustBuffer {
+    typealias SwiftType = [ExampleResult]
+
+    public static func write(_ value: [ExampleResult], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeExampleResult.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ExampleResult] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ExampleResult]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeExampleResult.read(from: &buf))
         }
         return seq
     }
@@ -17582,6 +18051,20 @@ public func buildScreenInsightPromptFor(imageCount: UInt32) -> String {
 })
 }
 /**
+ * The vision prompt for a second attempt after [`screen_read_needs_retry`].
+ *
+ * Same contract and fields, with a preface that says what the first attempt
+ * missed: this is the user's own screen, transcribe before interpreting, and
+ * do not answer in prose. It does not loosen the rules about quoting exactly.
+ */
+public func buildScreenInsightRetryPrompt(imageCount: UInt32) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_build_screen_insight_retry_prompt(
+        FfiConverterUInt32.lower(imageCount),$0
+    )
+})
+}
+/**
  * Silence-time suggestion generation prompt.
  */
 public func buildSilenceGenerationPrompt(snapshot: FollowUpContextSnapshot, profile: UserProfile, maxResults: UInt32) -> String {
@@ -17833,6 +18316,17 @@ public func codeSolutionChangedLines(original: String, fixed: String) -> [UInt32
     )
 })
 }
+/**
+ * The lines of a run, split into parts so no client re-parses text. Empty when
+ * the solution was not run: its `checks` are then the model's own words.
+ */
+public func codeSolutionExampleResults(solution: CodeSolution) -> [ExampleResult] {
+    return try!  FfiConverterSequenceTypeExampleResult.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_code_solution_example_results(
+        FfiConverterTypeCodeSolution.lower(solution),$0
+    )
+})
+}
 public func codeSolutionPassingCheckCount(solution: CodeSolution) -> UInt32 {
     return try!  FfiConverterUInt32.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_code_solution_passing_check_count(
@@ -18057,6 +18551,21 @@ public func finalizeResponseText(generatedText: String, turn: ConversationTurn, 
         FfiConverterTypeConversationTurn.lower(turn),
         FfiConverterTypeUserProfile.lower(profile),
         FfiConverterOptionString.lower(priorResponse),$0
+    )
+})
+}
+/**
+ * Folds a run into the solution: `checks` become what actually happened and
+ * `verified_by` names the interpreter. Returns the solution unchanged when the
+ * run proves nothing (the interpreter crashed, the guard refused an import, or
+ * every check was itself malformed), so a harness problem never shows up as a
+ * failing solution.
+ */
+public func finishCodeVerification(solution: CodeSolution, run: VerificationRun) -> CodeSolution {
+    return try!  FfiConverterTypeCodeSolution.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_finish_code_verification(
+        FfiConverterTypeCodeSolution.lower(solution),
+        FfiConverterTypeVerificationRun.lower(run),$0
     )
 })
 }
@@ -18726,6 +19235,19 @@ public func parseSseChunk(jsonString: String) -> GeminiParsedChunk? {
 })
 }
 /**
+ * The script to run for this solution, or `None` when it cannot or must not be
+ * run: a language without an interpreter here, no runnable checks, or code
+ * that fails the safety scan. `None` leaves the model's hand-traced checks as
+ * they are.
+ */
+public func planCodeVerification(solution: CodeSolution) -> VerificationPlan? {
+    return try!  FfiConverterOptionTypeVerificationPlan.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_plan_code_verification(
+        FfiConverterTypeCodeSolution.lower(solution),$0
+    )
+})
+}
+/**
  * Decide whether this answer earns the turn's retry. `can_retry` is false when
  * an earlier recovery already spent it.
  */
@@ -19094,6 +19616,22 @@ public func screenKindIconName(kind: ScreenKind) -> String {
 })
 }
 /**
+ * Whether a reading came back empty enough to be worth asking for again.
+ *
+ * A model sometimes refuses, apologises or answers in prose instead of the
+ * requested fields, and the parser then finds no headline and no points. That
+ * is a failed read rather than a screen with nothing on it, because a blank
+ * window still yields a KIND and a HEADLINE. One more attempt is cheaper than
+ * the user re-capturing and re-explaining under time pressure.
+ */
+public func screenReadNeedsRetry(analysis: ScreenAnalysis) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_screen_read_needs_retry(
+        FfiConverterTypeScreenAnalysis.lower(analysis),$0
+    )
+})
+}
+/**
  * Pick the cached-content name out of a response's headers.
  *
  * Candidate header names are checked in priority order (matching the C#
@@ -19414,6 +19952,17 @@ public func validateResponseQuality(responseText: String, question: String, minW
     )
 })
 }
+/**
+ * What to tell the user when a plan could not run because its interpreter is
+ * not installed, so both apps say the same thing.
+ */
+public func verificationMissingInterpreterMessage(interpreter: String) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_verification_missing_interpreter_message(
+        FfiConverterString.lower(interpreter),$0
+    )
+})
+}
 public func visualAnswerPlan(input: VisualAnswerInput) -> VisualAnswerPlan {
     return try!  FfiConverterTypeVisualAnswerPlan.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_visual_answer_plan(
@@ -19536,6 +20085,9 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_build_screen_insight_prompt_for() != 24636) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_build_screen_insight_retry_prompt() != 7292) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_build_silence_generation_prompt() != 30826) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -19605,6 +20157,9 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_code_solution_changed_lines() != 43285) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_code_solution_example_results() != 44995) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_code_solution_passing_check_count() != 64018) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -19669,6 +20224,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_finalize_response_text() != 56281) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_finish_code_verification() != 50583) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_first_token_timeout_seconds() != 937) {
@@ -19845,6 +20403,9 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_parse_sse_chunk() != 4271) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_plan_code_verification() != 51632) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_plan_refinement() != 7937) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -19947,6 +20508,9 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_screen_kind_icon_name() != 42548) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_screen_read_needs_retry() != 47545) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_select_cached_content_header() != 58606) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -20026,6 +20590,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_validate_response_quality() != 46426) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_verification_missing_interpreter_message() != 48257) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_visual_answer_plan() != 45801) {

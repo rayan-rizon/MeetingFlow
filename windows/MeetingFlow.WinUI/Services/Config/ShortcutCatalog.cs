@@ -44,7 +44,7 @@ public sealed record ShortcutEntry(
     public ShortcutChord? Default { get; init; }
 
     /// <summary>Whether a key is on it. Built-ins always have one; a custom shortcut starts without.</summary>
-    public bool HasKey => VirtualKeys.Count > 0;
+    public bool HasKey => VirtualKeys.Count > 0 || Keys.Count > 0;
 }
 
 /// <summary>One scope with its entries, as Settings and the cheat sheet draw it.</summary>
@@ -68,7 +68,7 @@ public static class ShortcutCatalog
         public const uint Left = 0x25, Up = 0x26, Right = 0x27, Down = 0x28;
         public const uint D1 = 0x31;                       // D1…D5 are 0x31…0x35
         public const uint A = 0x41, B = 0x42, C = 0x43, G = 0x47, J = 0x4A, K = 0x4B, L = 0x4C,
-                          N = 0x4E, O = 0x4F, P = 0x50, R = 0x52, S = 0x53, T = 0x54;
+                          N = 0x4E, O = 0x4F, P = 0x50, R = 0x52, S = 0x53, T = 0x54, V = 0x56;
         public const uint Slash = 0xBF;                    // VK_OEM_2 on a US layout
         public const uint OpenBracket = 0xDB, CloseBracket = 0xDD;
     }
@@ -99,6 +99,7 @@ public static class ShortcutCatalog
         "capture" => new(ShortcutChord.CtrlAlt, Vk.S),
         "selectArea" => new(ShortcutChord.CtrlAlt, Vk.A),
         "recapture" => new(ShortcutChord.CtrlAlt, Vk.R),
+        "lastCapture" => new(ShortcutChord.CtrlAlt, Vk.V),
         "clickThrough" => new(ShortcutChord.CtrlAlt, Vk.P),
         "cheatSheet" => new(ShortcutChord.CtrlAlt, Vk.Slash),
         "toggleApp" => new(ShortcutChord.CtrlAlt, Vk.O),
@@ -153,6 +154,7 @@ public static class ShortcutCatalog
         // keys back while Meeting Flow is hidden (macOS ShortcutScope.onScreen).
         Bound("capture", ShortcutScope.OnScreen, "Read the screen", overlayShortcutId),
         Bound("recapture", ShortcutScope.OnScreen, "Capture the last area again", overlayShortcutId),
+        Bound("lastCapture", ShortcutScope.OnScreen, "Show or hide the last screen reading", overlayShortcutId),
         Bound("clickThrough", ShortcutScope.OnScreen, "Let clicks pass through the overlay", overlayShortcutId),
         new("move", ShortcutScope.OnScreen, "Move the overlay", Chorded("Arrows"), [Vk.Left, Vk.Right, Vk.Up, Vk.Down]),
 
@@ -175,6 +177,16 @@ public static class ShortcutCatalog
         Bound("stopAnswer", ShortcutScope.AnswerWriting, "Stop the answer", overlayShortcutId),
 
         new("panelTab", ShortcutScope.CapturePanel, "Switch tab and take the keyboard", Chorded("T"), [Vk.T]),
+        // Plain keys inside the panel, once it has the keyboard. Listed so they can be found; they hold
+        // no global key, so they cannot clash with anything.
+        new("panelAsk", ShortcutScope.CapturePanel, "Run a suggested follow-up", ["1–6"], []),
+        new("panelScroll", ShortcutScope.CapturePanel, "Scroll the panel", ["J", "K"], []),
+        new("panelRun", ShortcutScope.CapturePanel, "Run the examples again", ["E"], []),
+        new("panelRegenerate", ShortcutScope.CapturePanel, "Write a different solution", ["R"], []),
+        new("panelType", ShortcutScope.CapturePanel, "Typing mode: big code, line by line", ["L"], []),
+        new("panelCopy", ShortcutScope.CapturePanel, "Copy the code, or what to say", ["C"], []),
+        new("panelHistory", ShortcutScope.CapturePanel, "Earlier or later reading", ["←", "→"], []),
+        new("panelClose", ShortcutScope.CapturePanel, "Stop, or close the panel", ["Esc"], []),
     ];
 
     /// <summary>The catalog with the user's keys — for tooltips of keys that can move.</summary>

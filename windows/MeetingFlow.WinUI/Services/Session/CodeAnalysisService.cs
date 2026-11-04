@@ -64,6 +64,9 @@ public sealed class CodeSolution
     /// <summary>For a bug fix: what changed and why.</summary>
     public string Changes { get; init; } = string.Empty;
     public int PassingChecks { get; init; }
+    /// <summary>What actually ran the examples ("Ran with Python 3.12.4"); empty when <see cref="Checks"/> are only the model's own hand trace.</summary>
+    public string VerifiedBy { get; init; } = string.Empty;
+    public bool WasRun => !string.IsNullOrEmpty(VerifiedBy);
     internal uniffi.meeting_flow_core.CodeSolution? Core { get; init; }
 }
 
@@ -161,7 +164,8 @@ public sealed class CodeAnalysisService
         string imageBase64,
         CaptureSignature? signature,
         int imageCount,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        Action? onRetry = null)
     {
         if (imageCount <= 1) signature ??= CaptureSignature.FromBase64Jpeg(imageBase64);
         else signature = null;
@@ -184,6 +188,18 @@ public sealed class CodeAnalysisService
             // starter code short. Billing settles on what the model wrote.
             var raw = await CallVisionAsync(prompt, imageBase64, VisionModel, temperature: 0.1, maxTokens: VisionMaxOutputTokens, ct);
             var result = ParseAnalysisResponse(raw);
+            // A refusal or a prose reply parses to nothing. Ask once more, with a
+            // prompt that says what was missed, before telling the user it failed.
+            if (result.Core is { } first && uniffi.meeting_flow_core.MeetingFlowCoreMethods.ScreenReadNeedsRetry(first))
+            {
+                AppLogger.AI.Info("Screen analysis came back empty — retrying once");
+                onRetry?.Invoke();
+                ct.ThrowIfCancellationRequested();
+                var retryPrompt = uniffi.meeting_flow_core.MeetingFlowCoreMethods.BuildScreenInsightRetryPrompt((uint)Math.Max(1, imageCount));
+                var second = await CallVisionAsync(retryPrompt, imageBase64, VisionModel, temperature: 0.1, maxTokens: VisionMaxOutputTokens, ct);
+                var retried = ParseAnalysisResponse(second);
+                if (retried.HasInsight) result = retried;
+            }
             if (signature is not null && result.HasInsight) _readingCache.Store(result, signature);
             return result;
         }
@@ -483,9 +499,34 @@ public sealed class CodeAnalysisService
         };
     }
 
-    private static CodeSolution ParseSolutionResponse(string raw, string language)
+    private static CodeSolution ParseSolutionResponse(string raw, string language) =>
+        FromCore(uniffi.meeting_flow_core.MeetingFlowCoreMethods.ParseCodeSolutionResponse(raw, language));
+
+    /// <summary>
+    /// Runs the solution's examples for real (shared-core plan, local interpreter)
+    /// and returns the solution with the outcome on it. Returns the same solution
+    /// when nothing could be run: the setting is off, the language has no
+    /// interpreter here, or the code failed the safety scan.
+    /// </summary>
+    public static async Task<CodeSolution> VerifyAsync(CodeSolution solution, CancellationToken ct = default) =>
+        (await CheckAsync(solution, force: false, ct)).Solution;
+
+    /// <summary>
+    /// <see cref="VerifyAsync"/> with the reason when the examples could not be run
+    /// (no interpreter). <paramref name="force"/> is a deliberate request (the run-again key):
+    /// it ignores the setting and runs again even if the solution was already run.
+    /// </summary>
+    public static async Task<(CodeSolution Solution, string? Note)> CheckAsync(
+        CodeSolution solution, bool force, CancellationToken ct = default)
     {
-        var core = uniffi.meeting_flow_core.MeetingFlowCoreMethods.ParseCodeSolutionResponse(raw, language);
+        if ((!force && !AppPreferences.Shared.VerifySolutionsByRunning) || solution.Core is not { } core) return (solution, null);
+        if (force) core = core with { verifiedBy = "" };
+        var (verified, note) = await CodeVerifier.CheckAsync(core, message => AppLogger.AI.Info(message), ct);
+        return string.IsNullOrEmpty(verified.verifiedBy) ? (solution, note) : (FromCore(verified), null);
+    }
+
+    private static CodeSolution FromCore(uniffi.meeting_flow_core.CodeSolution core)
+    {
         return new CodeSolution
         {
             Code = core.code,
@@ -497,6 +538,7 @@ public sealed class CodeAnalysisService
             EdgeCases = core.edgeCases ?? new List<string>(),
             Checks = core.checks ?? new List<string>(),
             Changes = core.changes ?? string.Empty,
+            VerifiedBy = core.verifiedBy ?? string.Empty,
             PassingChecks = (int)uniffi.meeting_flow_core.MeetingFlowCoreMethods.CodeSolutionPassingCheckCount(core),
             Core = core,
         };

@@ -1802,6 +1802,12 @@
                                             <Border Width="220" CornerRadius="12" Padding="6" BorderThickness="0.75"
                                                     Background="{StaticResource GlassPopoverBg}" BorderBrush="{StaticResource CardBorder}">
                                                 <StackPanel Spacing="2">
+                                                    <Button x:Name="CaptureOptionLastReading" Click="CaptureOptionLastReading_Click" Style="{StaticResource CaptureOptionRowStyle}" Visibility="Collapsed" AutomationProperties.Name="Show the last reading">
+                                                        <Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8A7;" FontSize="12" Foreground="{StaticResource AccentOrange}"/>
+                                                            <TextBlock Grid.Column="1" Text="Show last reading" FontSize="12" FontWeight="SemiBold"/>
+                                                            <TextBlock Grid.Column="2" Text="Ctrl+Alt+V" FontSize="10.5" Foreground="{StaticResource TextSecondary}"/></Grid>
+                                                    </Button>
                                                     <Button Click="CaptureOptionRead_Click" Style="{StaticResource CaptureOptionRowStyle}" AutomationProperties.Name="Capture and read">
                                                         <Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                             <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE722;" FontSize="12"/>

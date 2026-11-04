@@ -17,6 +17,7 @@ final class SolutionSectionsTests: XCTestCase {
         var checks: [String] = []
         var edgeCases: [String] = []
         var changes = ""
+        var verifiedBy = ""
 
         var solution: CodeSolution {
             var solution = CodeSolution(
@@ -26,6 +27,7 @@ final class SolutionSectionsTests: XCTestCase {
             solution.checks = checks
             solution.edgeCases = edgeCases
             solution.changes = changes
+            solution.verifiedBy = verifiedBy
             return solution
         }
     }
@@ -48,7 +50,7 @@ final class SolutionSectionsTests: XCTestCase {
         XCTAssertEqual(full.checks, ["[2,7] → [0,1] ✓"])
         XCTAssertEqual(full.edgeCases, ["empty input"])
         XCTAssertEqual(full.explanation, "One pass.")
-        XCTAssertEqual(full.badges.map(\.label), ["TIME", "SPACE", "EXAMPLES"])
+        XCTAssertEqual(full.badges.map(\.label), ["Time", "Memory", "Examples"])
         XCTAssertTrue(full.showsChecks)
         XCTAssertFalse(full.isEmpty)
     }
@@ -73,26 +75,58 @@ final class SolutionSectionsTests: XCTestCase {
 
     // MARK: Badges
 
+    /// Label, value and tone: the words the panel shows, without the tooltip.
+    private func shown(_ badges: [SolutionSections.Badge]) -> [String] {
+        badges.map { "\($0.label)|\($0.value)|\($0.tone)" }
+    }
+
     func testTheComplexityBadgesAppearOnlyForTheOnesThatWereGiven() {
-        XCTAssertEqual(sections(Fixture(time: "O(n)")).badges, [.init(label: "TIME", value: "O(n)", tone: .time)])
-        XCTAssertEqual(sections(Fixture(space: "O(1)")).badges, [.init(label: "SPACE", value: "O(1)", tone: .space)])
+        XCTAssertEqual(shown(sections(Fixture(time: "O(n)")).badges), ["Time|O(n)|time"])
+        XCTAssertEqual(shown(sections(Fixture(space: "O(1)")).badges), ["Memory|O(1)|space"])
+    }
+
+    func testEveryBadgeExplainsItselfInPlainWords() {
+        let all = sections(Fixture(time: "O(n)", space: "O(1)", checks: ["a ✓"])).badges
+        XCTAssertEqual(all.count, 3)
+        XCTAssertTrue(all.allSatisfy { !$0.help.isEmpty }, "a badge nobody can read needs a tooltip")
+        XCTAssertTrue(all[0].help.contains("time"), all[0].help)
+        XCTAssertTrue(all[1].help.contains("memory"), all[1].help)
     }
 
     func testTheExamplesBadgeCountsTheChecksThatPassed() {
         let allPass = sections(Fixture(checks: ["a ✓", "b ✓"])).badges
-        XCTAssertEqual(allPass, [.init(label: "EXAMPLES", value: "2/2 pass", tone: .allPass)])
+        XCTAssertEqual(shown(allPass), ["Examples|2/2 by AI|traced"])
 
         let oneFails = sections(Fixture(checks: ["a ✓", "b ✗"])).badges
-        XCTAssertEqual(oneFails, [.init(label: "EXAMPLES", value: "1/2 pass", tone: .someFail)])
+        XCTAssertEqual(shown(oneFails), ["Examples|1/2 by AI|traced"])
 
         let noneSaid = sections(Fixture(checks: ["traced a to 3"])).badges
-        XCTAssertEqual(noneSaid, [.init(label: "EXAMPLES", value: "0/1 pass", tone: .someFail)],
+        XCTAssertEqual(shown(noneSaid), ["Examples|0/1 by AI|traced"],
                        "a line that does not say it matched is not counted as a pass")
     }
 
-    func testBadgesComeInTheOrderTimeSpaceExamples() {
+    func testExamplesThatWereRunSaySoAndTheOthersStayNeutral() {
+        let ran = sections(Fixture(checks: ["✓ f(1) → 3", "✗ f(2) → got 5, expected 4"], verifiedBy: "Ran with Python 3.12.4"))
+        XCTAssertEqual(shown(ran.badges), ["Examples|1/2 passed|someFail"])
+        XCTAssertEqual(ran.toolchain, "Python 3.12.4")
+        XCTAssertEqual(ran.examples.map(\.outcome), [.passed, .failed])
+        XCTAssertEqual(ran.examples[1].got, "5")
+        XCTAssertEqual(ran.examples[1].expected, "4")
+        XCTAssertEqual(ran.failedExampleCount, 1)
+
+        let allGood = sections(Fixture(checks: ["✓ f(1) → 3"], verifiedBy: "Ran with Node 22.1.0"))
+        XCTAssertEqual(shown(allGood.badges), ["Examples|1/1 passed|allPass"])
+
+        let traced = sections(Fixture(checks: ["f(1) → 3 ✓"]))
+        XCTAssertNil(traced.verifiedBy)
+        XCTAssertNil(traced.toolchain)
+        XCTAssertTrue(traced.examples.isEmpty, "a hand trace has no run results to split")
+        XCTAssertEqual(traced.badges.first?.tone, .traced, "green is reserved for code that actually ran")
+    }
+
+    func testBadgesComeInTheOrderTimeMemoryExamples() {
         let all = sections(Fixture(time: "O(n)", space: "O(1)", checks: ["a ✓"])).badges
-        XCTAssertEqual(all.map(\.label), ["TIME", "SPACE", "EXAMPLES"])
+        XCTAssertEqual(all.map(\.label), ["Time", "Memory", "Examples"])
     }
 
     // MARK: Checks and edge cases

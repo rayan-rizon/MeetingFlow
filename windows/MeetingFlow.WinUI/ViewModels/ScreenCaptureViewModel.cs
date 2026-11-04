@@ -23,6 +23,8 @@ public sealed class CaptureRecord
     public int ImageCount { get; init; } = 1;
     public Services.CodeAnalysisResult? Analysis { get; set; }
     public Services.CodeSolution? Solution { get; set; }
+    /// <summary>Why the examples were not run when they could have been ("install Python 3…").</summary>
+    public string? ExamplesNote { get; set; }
     public CaptureNote? Note { get; set; }
     /// <summary>Solutions this capture had before Optimize / Brute force replaced them.</summary>
     public List<Services.CodeSolution> EarlierSolutions { get; } = new();
@@ -115,6 +117,14 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
     public bool HasNextCapture => _currentIndex < _records.Count - 1;
     public string HistoryLabel => _records.Count > 1 ? $"{_currentIndex + 1}/{_records.Count}" : string.Empty;
     public bool CanRecapture => _lastSource is not null;
+    /// <summary>A reading from this meeting is kept but its panel is closed.</summary>
+    public bool CanReopen => !IsCodePanelVisible && _records.Count > 0;
+    /// <summary>The current solution's examples are being run.</summary>
+    public bool IsRunningExamples { get => _isRunningExamples; private set => SetField(ref _isRunningExamples, value); }
+    private bool _isRunningExamples;
+    public string? ExamplesNote => CurrentRecord?.ExamplesNote;
+    /// <summary>Raised when the panel is closed by the user while a reading is kept, so the overlay can say how to reopen it.</summary>
+    public event Action? ClosedWithReadingKept;
     public int StackCount => _area.Attachments.Count;
 
     public bool IsDebugging => AnalysisResult?.IsDebugging == true;
@@ -370,7 +380,8 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
 
         try
         {
-            var analysis = await CodeAnalysisService.Shared.AnalyzeScreenshotAsync(base64, signature, imageCount, ct);
+            var analysis = await CodeAnalysisService.Shared.AnalyzeScreenshotAsync(base64, signature, imageCount, ct,
+                onRetry: () => StatusText = "Couldn't read it the first time — trying once more…");
             ct.ThrowIfCancellationRequested();
             IsAnalyzing = false;
             Update(record.Id, r => r.Analysis = analysis);
@@ -379,11 +390,11 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
             EventBus.Shared.PublishScreenContextUpdated(analysis.ScreenContext);
             EventBus.Shared.PublishCodeAnalysisComplete(analysis.ContainsCode);
 
-            if (analysis.WarrantsSolutionCall && analysis.ContainsCode && !string.IsNullOrWhiteSpace(analysis.ProblemStatement))
+            if (AppPreferences.Shared.CodingSupportEnabled && analysis.WarrantsSolutionCall && analysis.ContainsCode && !string.IsNullOrWhiteSpace(analysis.ProblemStatement))
                 await SolveAsync(record, analysis, ct);
 
             StatusText = !analysis.HasInsight ? "Couldn't read that"
-                : analysis.WarrantsSolutionCall ? "Answer ready"
+                : AppPreferences.Shared.CodingSupportEnabled && analysis.WarrantsSolutionCall ? "Answer ready"
                 : $"{analysis.ScreenKind} read";
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -404,6 +415,33 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    /// <summary>
+    /// Runs the solution's examples for real and puts the outcome on the record.
+    /// The code is already on screen by now, so this only changes the Examples
+    /// line from "traced by the model" to "ran". A solution replaced while the
+    /// run was going is left alone (macOS runExamples).
+    /// </summary>
+    private async Task<Services.CodeSolution> RunExamplesAsync(CaptureRecord record, Services.CodeSolution solution, CancellationToken ct, bool force = false)
+    {
+        if (!force && !AppPreferences.Shared.VerifySolutionsByRunning) return solution;
+        IsRunningExamples = true;
+        try
+        {
+            var (verified, note) = await CodeAnalysisService.CheckAsync(solution, force, ct);
+            Update(record.Id, r =>
+            {
+                if (r.Solution?.Code != solution.Code) return;
+                r.ExamplesNote = note;
+                if (verified.WasRun) r.Solution = verified;
+            });
+            return verified.WasRun ? verified : solution;
+        }
+        finally
+        {
+            IsRunningExamples = false;
+        }
+    }
+
     /// <summary>Streams a solution into a record.</summary>
     private async Task SolveAsync(CaptureRecord record, Services.CodeAnalysisResult analysis, CancellationToken ct)
     {
@@ -417,7 +455,8 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
                 partial => Update(record.Id, r => r.Solution = partial), ct);
             if (solution is null) return;
             Update(record.Id, r => r.Solution = solution);
-            AttachSolutionToReport(record, solution);
+            var checkedSolution = await RunExamplesAsync(record, solution, ct);
+            AttachSolutionToReport(record, checkedSolution);
         }
         finally
         {
@@ -494,7 +533,8 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
             if (solution is not null)
             {
                 Update(record.Id, r => r.Solution = solution);
-                AttachSolutionToReport(record, solution);
+                var checkedSolution = await RunExamplesAsync(record, solution, ct);
+                AttachSolutionToReport(record, checkedSolution);
             }
             if (note is not null) Update(record.Id, r => r.Note = new CaptureNote(label, note, false));
             StatusText = $"{label} ready";
@@ -569,7 +609,7 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
                      nameof(SourceName), nameof(ScreenContext), nameof(HasScreenContext), nameof(HasCodeResult),
                      nameof(RecordCount), nameof(CurrentIndex), nameof(HasPreviousCapture), nameof(HasNextCapture),
                      nameof(HistoryLabel), nameof(IsDebugging), nameof(FollowUpLabels), nameof(ChangedSolutionLines),
-                     nameof(SolutionLanguage), nameof(IsBusyOnCurrent),
+                     nameof(SolutionLanguage), nameof(IsBusyOnCurrent), nameof(ExamplesNote),
                  })
             OnPropertyChanged(name);
         NotifyTyping();
@@ -642,14 +682,40 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
         ConversationContextManager.Shared.SetScreenContext(string.IsNullOrWhiteSpace(context) ? null : context);
     }
 
-    /// <summary>Closes the panel. History stays for the meeting; Ctrl+Alt+S brings it back.</summary>
-    public void DismissCodePanel()
+    /// <summary>
+    /// Closes the panel. History stays for the meeting, and <paramref name="announce"/> shows the
+    /// shortcut that brings it back, because a closed panel gives no sign that anything is still there.
+    /// </summary>
+    public void DismissCodePanel(bool announce = false)
     {
         CancelWork();
         IsTypingMode = false;
         IsCodePanelVisible = false;
         ErrorMessage = string.Empty;
         StatusText = string.Empty;
+        if (announce && _records.Count > 0) ClosedWithReadingKept?.Invoke();
+    }
+
+    /// <summary>Brings the last reading back without capturing again. Free: nothing is read twice.</summary>
+    public void ReopenLast()
+    {
+        if (_records.Count == 0) return;
+        NotifyRecord();
+        IsCodePanelVisible = true;
+    }
+
+    /// <summary>The shortcut: reopen when closed, close when open.</summary>
+    public void ToggleLastReading()
+    {
+        if (IsCodePanelVisible) DismissCodePanel(announce: true);
+        else ReopenLast();
+    }
+
+    /// <summary>Runs the examples again on the solution on screen (E).</summary>
+    public async Task RerunExamplesAsync()
+    {
+        if (CurrentRecord is not { Solution: { } solution } record || string.IsNullOrEmpty(solution.Code) || IsRunningExamples || IsBusy) return;
+        await RunExamplesAsync(record, solution, CancellationToken.None, force: true);
     }
 
     private void HandleSessionEvent(SessionEvent evt)

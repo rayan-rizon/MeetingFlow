@@ -147,7 +147,7 @@ public sealed class ShortcutCatalogTests
     [Fact]
     public void KeysOtherAppsUseAreHeldOnlyWhileTheyHaveSomethingToDo()
     {
-        foreach (var id in new[] { "capture", "recapture", "clickThrough", "move" })
+        foreach (var id in new[] { "capture", "recapture", "lastCapture", "clickThrough", "move" })
             Assert.Equal(ShortcutScope.OnScreen, Entry(id).Scope);
         Assert.Equal(ShortcutScope.Meeting, Entry("scroll").Scope);
         Assert.Equal(ShortcutScope.AnswerWriting, Entry("stopAnswer").Scope);

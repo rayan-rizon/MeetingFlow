@@ -43,6 +43,7 @@ public sealed class HotkeyService : IDisposable
     public const int HotkeyToggleApp     = 40;   // Ctrl+Alt+O — show or hide the whole app, any time
     public const int HotkeyStopAnswer    = 41;   // Esc — only while an answer is being written
     public const int HotkeyAlternates    = 42;   // Ctrl+Alt+6 — meeting-only, the number after the refine chips
+    public const int HotkeyLastCapture   = 43;   // Ctrl+Alt+V — show or hide the last screen reading; on-screen scope like Ctrl+Alt+R
     // 100…107 are the shortcuts the user made, meeting-only (see SetMeetingShortcutsEnabled).
     public const int HotkeyCustomFirst   = 100;
     public const int RefineShortcutCount = 5;
@@ -71,7 +72,7 @@ public sealed class HotkeyService : IDisposable
 
     private static readonly int[] OnScreenIds =
     [
-        HotkeyMoveLeft, HotkeyMoveRight, HotkeyMoveUp, HotkeyMoveDown, HotkeyCaptureScreen, HotkeyClickThrough, HotkeyRecapture,
+        HotkeyMoveLeft, HotkeyMoveRight, HotkeyMoveUp, HotkeyMoveDown, HotkeyCaptureScreen, HotkeyClickThrough, HotkeyRecapture, HotkeyLastCapture,
     ];
 
     private bool _meetingShortcutsOn;
@@ -154,6 +155,9 @@ public sealed class HotkeyService : IDisposable
         // Ctrl+Alt+R → take the last window or area again and read it, with no picker:
         // the fast loop when the problem on the same screen changes (macOS ⌥⌘R).
         RegisterBound("recapture", HotkeyRecapture, ModifierKeys.NoRepeat, () => OnRecaptureShortcut?.Invoke());
+
+        // Ctrl+Alt+V → bring the last reading back (or close it) without capturing again (macOS ⌥⌘V).
+        RegisterBound("lastCapture", HotkeyLastCapture, ModifierKeys.NoRepeat, () => OnLastCaptureShortcut?.Invoke());
         ReportRegistrationFailures();
     }
 
@@ -230,6 +234,7 @@ public sealed class HotkeyService : IDisposable
     public event Action? OnToggleAppShortcut;
     public event Action? OnSelectAreaShortcut;
     public event Action? OnRecaptureShortcut;
+    public event Action? OnLastCaptureShortcut;
     /// <summary>
     /// +1 scrolls down (Ctrl+Alt+J), −1 up (Ctrl+Alt+K): the capture panel while it is open, otherwise the answer.
     /// </summary>

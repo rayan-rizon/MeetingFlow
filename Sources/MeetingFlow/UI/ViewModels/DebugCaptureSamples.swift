@@ -44,6 +44,9 @@ enum DebugCaptureSamples {
                     merged.append([start, end])
             return merged
     ```
+    TESTS:
+    - Solution().merge([[1,3],[2,6],[8,10],[15,18]]) ==> [[1,6],[8,10],[15,18]]
+    - Solution().merge([[1,4],[4,5]]) ==> [[1,5]]
     CHECKS:
     - Example 1: [[1,3],[2,6],[8,10],[15,18]] → [[1,6],[8,10],[15,18]] (expected [[1,6],[8,10],[15,18]]) ✓
     - Example 2: [[1,4],[4,5]] → [[1,5]] (expected [[1,5]]) ✓
@@ -55,6 +58,13 @@ enum DebugCaptureSamples {
     One pass then either extends the last interval or appends a new one.
     Each interval is visited once after the sort.
     """
+
+    /// The sample solution with the classic bug (`<` where `<=` belongs). The
+    /// model's own checks still say ✓, which is exactly the case running the
+    /// examples exists to catch.
+    static var codeWrongSolution: String {
+        codeSolution.replacingOccurrences(of: "if start <= merged[-1][1]:", with: "if start < merged[-1][1]:")
+    }
 
     static let codeNote = """
     - sort → [[1,3],[2,6],[8,10],[15,18]]

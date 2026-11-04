@@ -141,4 +141,17 @@ public class MacPresentationContractTests
     [InlineData(true, false, true, true, 860)]
     public void ContentHeightFollowsMacIdleTranscriptAndCaptureStates(bool transcript, bool response, bool screen, bool ready, int expected) =>
         Assert.Equal(expected, OverlayLayoutPolicy.ContentHeight(0, transcript, response, screen, ready, 340));
+
+    [Fact]
+    public void TheWindowGrowsToHostALongSolutionInsteadOfCappingTheBodyAt700()
+    {
+        // No transcript: the body plus the toolbar and header around it.
+        Assert.Equal(780, OverlayLayoutPolicy.ContentHeight(0, false, false, true, true, 600));
+        Assert.Equal(900, OverlayLayoutPolicy.ContentHeight(0, false, false, true, true, 720));
+        Assert.Equal(330, OverlayLayoutPolicy.ContentHeight(0, false, false, true, true, 100));
+        // With a transcript the conversation keeps its room; only a body that
+        // needs more than that grows the window.
+        Assert.Equal(860, OverlayLayoutPolicy.ContentHeight(0, true, false, true, true, 400));
+        Assert.Equal(1040, OverlayLayoutPolicy.ContentHeight(0, true, false, true, true, 700));
+    }
 }

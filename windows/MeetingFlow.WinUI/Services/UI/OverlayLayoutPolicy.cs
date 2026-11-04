@@ -28,11 +28,24 @@ public static class OverlayLayoutPolicy
     public const int CodeLoadingWithTranscriptHeight = 540;
     public const int CodeExpandedHeight = 860;
 
+    /// <summary>Toolbar, handle and header around the panel body when there is no transcript (macOS codeOnlyChrome).</summary>
+    public const int CodeOnlyChrome = 180;
+    /// <summary>The same with a transcript above: the conversation keeps its room (macOS codeWithTranscriptChrome).</summary>
+    public const int CodeWithTranscriptChrome = 340;
+    /// <summary>Smallest body the panel fits itself to: a short reading is a compact card.</summary>
+    public const int MinimumCodeBody = 150;
+
+    /// <param name="codeHeight">
+    /// How tall the capture panel's body wants to be to show its content without scrolling (or
+    /// what the user dragged it to). The window grows to host it; the screen's limit is applied by
+    /// <see cref="Fit"/>, so a long solution is not cut at an arbitrary 700.
+    /// </param>
     public static int ContentHeight(double saved, bool hasTranscript, bool hasResponse,
         bool hasScreenInsight, bool screenReady, double codeHeight)
     {
+        var body = double.IsFinite(codeHeight) && codeHeight > 0 ? Math.Max(MinimumCodeBody, (int)Math.Ceiling(codeHeight)) : 340;
         var floor = hasScreenInsight
-            ? screenReady ? hasTranscript ? CodeExpandedHeight : (int)Math.Clamp(double.IsFinite(codeHeight) && codeHeight > 0 ? codeHeight : 340, 200, 700) + 180
+            ? screenReady ? hasTranscript ? Math.Max(CodeExpandedHeight, (int)body + CodeWithTranscriptChrome) : (int)body + CodeOnlyChrome
                 : hasTranscript ? CodeLoadingWithTranscriptHeight : CodeLoadingHeight
             : hasTranscript || hasResponse ? TranscriptOnlyHeight : IdleHeight;
         return Math.Max(MinHeight, Math.Max(floor,

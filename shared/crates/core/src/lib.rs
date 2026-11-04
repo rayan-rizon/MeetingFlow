@@ -25,6 +25,7 @@ pub mod capture_follow_up;
 pub mod capture_signature;
 pub mod circuit_breaker;
 pub mod code_analysis;
+pub mod code_verification;
 pub mod config;
 pub mod context_manager;
 pub mod conversation_evidence;

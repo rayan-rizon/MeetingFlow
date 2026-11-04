@@ -76,7 +76,7 @@ final class ShortcutCatalogTests: XCTestCase {
         let all = ShortcutCatalog.all(defaults: suite)
         func scope(_ id: String) -> ShortcutScope? { all.first { $0.id == id }?.scope }
         // ⌥⌘S is Save All in editors, ⌥⌘← → switch browser tabs.
-        for id in ["capture", "recapture", "clickThrough", "move"] {
+        for id in ["capture", "recapture", "lastCapture", "clickThrough", "move"] {
             XCTAssertEqual(scope(id), .onScreen, id)
         }
         XCTAssertEqual(scope("scroll"), .meeting)

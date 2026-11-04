@@ -10,6 +10,8 @@ enum CapturePanelAction: Equatable {
     case followUp(Int)
     case toggleTypingMode
     case regenerateSolution
+    /// Run the solution's examples again.
+    case runExamples
     case copyFocusedText
     /// Stops what is streaming, or, when nothing is, closes the panel.
     case escape
@@ -19,7 +21,7 @@ enum CapturePanelAction: Equatable {
 ///
 /// Kept as data so the hint row and the key handler cannot disagree.
 enum CapturePanelKeys {
-    static let hint = "1–6 follow-ups · J/K scroll · T tab · L typing · C copy · ←/→ history · Esc"
+    static let hint = "1–6 ask · J/K scroll · T tab · L type · C copy · E run · R redo · ←/→ history · Esc close"
 
     /// Keys that are not letters, whatever else is held down with them.
     private static let keyActions: [KeyEquivalent: CapturePanelAction] = [
@@ -38,6 +40,7 @@ enum CapturePanelKeys {
         "t": .cycleTab,
         "l": .toggleTypingMode,
         "r": .regenerateSolution,
+        "e": .runExamples,
         "[": .showHistory(by: -1),
         "]": .showHistory(by: 1),
         "c": .copyFocusedText,
@@ -71,6 +74,7 @@ extension ScreenCaptureViewModel {
         case .followUp(let position): runFollowUp(at: position)
         case .toggleTypingMode: toggleTypingMode()
         case .regenerateSolution: regenerateSolution()
+        case .runExamples: rerunExamples()
         case .copyFocusedText, .escape: break
         }
     }

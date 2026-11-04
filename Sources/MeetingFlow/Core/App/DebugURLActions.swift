@@ -71,6 +71,9 @@ struct DebugURLActions {
             "/capture-pick": debugCapturePick,
             "/capture-state": debugCaptureState,
             "/capture-tab": debugCaptureTab,
+            "/capture-reopen": debugCaptureReopen,
+            "/capture-key": debugCaptureKey,
+            "/capture-image": debugCaptureImage,
             "/vision-probe": debugVisionProbe,
             "/relay-stall": debugRelayStall,
             "/lane-fault": debugLaneFault,
@@ -489,16 +492,37 @@ struct DebugURLActions {
 
     private func debugSeedCapture(_ request: DebugURLRequest) {
         let url = request.url
-        // `?kind=code|fix|chart|diagram|report&typing=1&note=1` — a sample
+        // `?kind=code|wrong|fix|chart|diagram|report&typing=1&note=1&verify=1` — a sample
         // reading in the capture panel, with no screenshot and no request.
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let kind = items.first(where: { $0.name == "kind" })?.value ?? "code"
         ScreenCaptureViewModel.shared.debugSeedSample(
             kind: kind,
             typing: items.first(where: { $0.name == "typing" })?.value == "1",
-            withNote: items.first(where: { $0.name == "note" })?.value == "1"
+            withNote: items.first(where: { $0.name == "note" })?.value == "1",
+            verify: items.first(where: { $0.name == "verify" })?.value == "1"
         )
         NotificationCenter.default.post(name: .showTranscript, object: nil)
+    }
+
+    /// `meetingflow://debug/capture-reopen` — what ⌥⌘V does: reopen the last
+    /// reading when the panel is closed, close it when open.
+    private func debugCaptureReopen(_ request: DebugURLRequest) {
+        ScreenCaptureViewModel.shared.toggleLastReading()
+    }
+
+    /// `meetingflow://debug/capture-key?k=e` — a key as the focused panel would get it.
+    private func debugCaptureKey(_ request: DebugURLRequest) {
+        let key = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "k" })?.value ?? ""
+        guard let action = CapturePanelKeys.action(for: KeyEquivalent(Character(key.isEmpty ? " " : key)), characters: key, modifiers: []) else { return }
+        ScreenCaptureViewModel.shared.perform(action)
+    }
+
+    private func debugCaptureImage(_ request: DebugURLRequest) {
+        guard let path = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "path" })?.value else { return }
+        ScreenCaptureViewModel.shared.debugReadImage(path: path)
     }
 
     private func debugCaptureScroll(_ request: DebugURLRequest) {

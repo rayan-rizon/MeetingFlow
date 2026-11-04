@@ -19,7 +19,9 @@ struct CaptureOptionsButton: View {
             color: count > 0 ? .brandOrange : .secondary,
             tooltip: count > 0
                 ? "\(count) screenshot\(count == 1 ? "" : "s") in the stack — \(MeetingShortcut.answerNowLabel) reads them as one"
-                : "Capture options: add to stack (\(MeetingShortcut.selectAreaLabel)), recapture last (\(MeetingShortcut.recaptureLabel))",
+                : captureVM.canReopen
+                    ? "Capture options · \(MeetingShortcut.lastCaptureLabel) shows the last reading"
+                    : "Capture options: add to stack (\(MeetingShortcut.selectAreaLabel)), recapture last (\(MeetingShortcut.recaptureLabel))",
             isActive: showsOptions,
             action: { showsOptions.toggle() }
         )
@@ -127,6 +129,12 @@ private struct CaptureOptionsMenu: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
+            if captureVM.canReopen {
+                row("Show last reading", icon: "rectangle.on.rectangle", shortcut: MeetingShortcut.lastCaptureLabel, prominent: true) {
+                    captureVM.reopenLast()
+                }
+                Divider().padding(.vertical, 3)
+            }
             row("Capture and read", icon: "camera.viewfinder", shortcut: MeetingShortcut.captureLabel) { captureVM.beginCapture() }
             row("Add to stack", icon: "plus.rectangle.on.rectangle", shortcut: MeetingShortcut.selectAreaLabel) { captureVM.beginCapture(stackOnly: true) }
             row("Recapture last", icon: "arrow.clockwise", shortcut: MeetingShortcut.recaptureLabel, enabled: captureVM.canRecapture) {

@@ -780,6 +780,7 @@ public sealed partial class App : Application
         });
         _hotkeys.OnSelectAreaShortcut += () => _dispatcherQueue?.TryEnqueue(() => AreaCaptureService.Shared.SelectArea());
         _hotkeys.OnRecaptureShortcut += () => _dispatcherQueue?.TryEnqueue(() => _ = ScreenCaptureViewModel.Shared.RecaptureLastAsync());
+        _hotkeys.OnLastCaptureShortcut += () => _dispatcherQueue?.TryEnqueue(() => ScreenCaptureViewModel.Shared.ToggleLastReading());
         // Ctrl+Alt+J / K: the capture panel takes them while it is open; otherwise they page the answer.
         _hotkeys.OnScrollShortcut += step => _dispatcherQueue?.TryEnqueue(() =>
         {

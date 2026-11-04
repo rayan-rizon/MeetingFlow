@@ -25,6 +25,8 @@ final class ScriptedAnswerTransport: AnswerTransport, @unchecked Sendable {
     private var streamScripts: [[AIStreamEvent]]
     private var generateScripts: [String]
     private let imageReply: String
+    /// When given, each image request plays the next reply (the last one repeats).
+    private var imageReplies: [String]
     private let streamError: Error?
     private let generateError: Error?
     private let beforeStream: (@Sendable () async -> Void)?
@@ -37,6 +39,7 @@ final class ScriptedAnswerTransport: AnswerTransport, @unchecked Sendable {
         streams: [[AIStreamEvent]] = [],
         generated: [String] = [],
         imageReply: String = "A diagram of two services behind a queue.",
+        imageReplies: [String] = [],
         streamError: Error? = nil,
         generateError: Error? = nil,
         beforeStream: (@Sendable () async -> Void)? = nil,
@@ -45,6 +48,7 @@ final class ScriptedAnswerTransport: AnswerTransport, @unchecked Sendable {
         streamScripts = streams
         generateScripts = generated
         self.imageReply = imageReply
+        self.imageReplies = imageReplies
         self.streamError = streamError
         self.generateError = generateError
         self.beforeStream = beforeStream
@@ -108,7 +112,9 @@ final class ScriptedAnswerTransport: AnswerTransport, @unchecked Sendable {
                 kind: .image, prompt: prompt, systemInstruction: systemInstruction, model: AppConfig.primaryAIModel,
                 maxOutputTokens: maxOutputTokens, imageBase64: imageBase64))
         }
-        return imageReply
+        return lock.withLock {
+            imageReplies.count > 1 ? imageReplies.removeFirst() : (imageReplies.first ?? imageReply)
+        }
     }
 }
 
