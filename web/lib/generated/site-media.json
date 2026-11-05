@@ -1,9 +1,9 @@
 {
   "hero": {
-    "desktop": "/media/hero.5597c8f07216fa81.mp4",
-    "mobile": "/media/hero-mobile.fad206d15320e069.mp4",
-    "poster": "/media/hero.fa0f4525af254609.webp",
-    "posterMobile": "/media/hero-mobile.16743115e02ab52c.webp"
+    "desktop": "/media/hero.22793fbcaef0257e.mp4",
+    "mobile": "/media/hero-mobile.9b3edf20fc0b1617.mp4",
+    "poster": "/media/hero.4d8cd74e9ce95840.webp",
+    "posterMobile": "/media/hero-mobile.791765be7b74202b.webp"
   },
   "context": {
     "desktop": "/media/context.97d6d9b4e0e9e2cc.mp4",
@@ -12,16 +12,16 @@
     "posterMobile": "/media/context-mobile.20709b46a51d6fec.webp"
   },
   "join": {
-    "desktop": "/media/join.588953b80b745c96.mp4",
-    "mobile": "/media/join-mobile.c50fec32b334a005.mp4",
-    "poster": "/media/join.af4f40f0ca75142d.webp",
-    "posterMobile": "/media/join-mobile.b24d9a4a06009ed4.webp"
+    "desktop": "/media/join.5ccafe0d0ca5240e.mp4",
+    "mobile": "/media/join-mobile.5ef91f12ae6b53ba.mp4",
+    "poster": "/media/join.6ce29b9e6945eeed.webp",
+    "posterMobile": "/media/join-mobile.1ea4222137bc899e.webp"
   },
   "answer": {
-    "desktop": "/media/answer.ab79f568fb2ed07e.mp4",
-    "mobile": "/media/answer-mobile.e8970f302649f1d1.mp4",
-    "poster": "/media/answer.4166ab225652bacc.webp",
-    "posterMobile": "/media/answer-mobile.b16015c147be3360.webp"
+    "desktop": "/media/answer.91cb1c56d5ac6179.mp4",
+    "mobile": "/media/answer-mobile.1ff5213d5cc288b2.mp4",
+    "poster": "/media/answer.14d9b8576e8cf4f9.webp",
+    "posterMobile": "/media/answer-mobile.3b42167749c238f6.webp"
   },
   "report": {
     "desktop": "/media/report.396571470c337029.mp4",
@@ -30,27 +30,27 @@
     "posterMobile": "/media/report-mobile.f0108250c2c837e1.webp"
   },
   "invisible": {
-    "desktop": "/media/invisible.a2b8d4bb5f48c9b8.mp4",
-    "mobile": "/media/invisible-mobile.d830f77a3a7426ba.mp4",
-    "poster": "/media/invisible.8040971b967c33b9.webp",
-    "posterMobile": "/media/invisible-mobile.9f05ab00d6166bf2.webp"
+    "desktop": "/media/invisible.590b948f9f457df9.mp4",
+    "mobile": "/media/invisible-mobile.26faa95bfc78ddd2.mp4",
+    "poster": "/media/invisible.8ed075106eb30990.webp",
+    "posterMobile": "/media/invisible-mobile.a737bdcf35ef84af.webp"
   },
   "refine": {
-    "desktop": "/media/refine.c845215877490ed4.mp4",
-    "mobile": "/media/refine-mobile.ce0c390cce59f9aa.mp4",
-    "poster": "/media/refine.dd2e32783f860832.webp",
-    "posterMobile": "/media/refine-mobile.e22355bd92ce9f02.webp"
+    "desktop": "/media/refine.121d46d29cb4b9c3.mp4",
+    "mobile": "/media/refine-mobile.090b244cf9950f6f.mp4",
+    "poster": "/media/refine.8d0d1d0f17738e76.webp",
+    "posterMobile": "/media/refine-mobile.a5417d14de6b7a1d.webp"
   },
   "screen": {
-    "desktop": "/media/screen.f8f1ca7c20b624a8.mp4",
-    "mobile": "/media/screen-mobile.cbc39054dd902075.mp4",
-    "poster": "/media/screen.b40c54cdade93e54.webp",
-    "posterMobile": "/media/screen-mobile.5dd4f9200bc32400.webp"
+    "desktop": "/media/screen.cff5cea8f5ea48d1.mp4",
+    "mobile": "/media/screen-mobile.a5cbc81f5b35ab22.mp4",
+    "poster": "/media/screen.c58ac64bf7c7d973.webp",
+    "posterMobile": "/media/screen-mobile.020ac2be62764d9d.webp"
   },
   "phone": {
-    "desktop": "/media/phone.2d7d70011cc08061.mp4",
-    "mobile": "/media/phone-mobile.a61d58fcc5935e42.mp4",
-    "poster": "/media/phone.f9bbdf38a0e23de0.webp",
-    "posterMobile": "/media/phone-mobile.b84167bf83e0dcc1.webp"
+    "desktop": "/media/phone.3c5a30747f9ec861.mp4",
+    "mobile": "/media/phone-mobile.b6043a0cbb161498.mp4",
+    "poster": "/media/phone.cc17fdfb276cc345.webp",
+    "posterMobile": "/media/phone-mobile.69a7d1d67e297407.webp"
   }
 }
