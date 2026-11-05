@@ -337,7 +337,8 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         }
         return OverlayWindowLayout.constrainedExpandedSize(
             NSSize(width: frameSize.width, height: max(frameSize.height, minimumExpandedHeight)),
-            within: activeVisibleFrame(for: panel)
+            within: activeVisibleFrame(for: panel),
+            fixedWidth: expandedFixedWidth
         )
     }
 
@@ -375,13 +376,14 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             return
         }
 
-        let fitted = OverlayWindowLayout.constrainedExpandedFrame(panel.frame, within: visibleFrame)
+        let fitted = OverlayWindowLayout.constrainedExpandedFrame(panel.frame, within: visibleFrame, fixedWidth: expandedFixedWidth)
         if fitted != panel.frame {
             isApplyingFrame = true
             panel.setFrame(fitted, display: true)
             isApplyingFrame = false
         }
-        UserDefaults.standard.set(fitted.width, forKey: "overlayWidth")
+        // A one-column overlay has a fixed width; only the two-column width is the user's.
+        if !usesSingleColumn { UserDefaults.standard.set(fitted.width, forKey: "overlayWidth") }
         UserDefaults.standard.set(fitted.height, forKey: "overlayHeight")
         automaticHeight = fitted.height
         // The user's size is the new baseline; earlier lines must not grow it back.
@@ -418,7 +420,8 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                 from: collapsedBarFrame,
                 within: visibleFrame,
                 width: preferredExpandedWidth,
-                height: preferredExpandedHeight
+                height: preferredExpandedHeight,
+                minimumWidth: expandedFixedWidth ?? OverlayWindowLayout.minWidth
             )
         } else {
             desired = OverlayWindowLayout.collapsedFrame(
@@ -616,9 +619,13 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         if UserDefaults.standard.bool(forKey: "isControlBarMinimized") {
             return OverlayWindowLayout.minimizedWidth(isLive: STTService.shared.isListening)
         }
-        // The bar keeps the overlay's width, so hiding the transcript never
-        // changes the bar's size or its labels.
-        return OverlayWindowLayout.preferredWidth(saved: UserDefaults.standard.overlayWidth)
+        // During a meeting the bar alone is the slim live bar: at the overlay's
+        // width it left a wide empty gap before "···" and Stop.
+        // Before a meeting the same: the bar alone is sized to its content
+        // (labels and keycaps kept, see ControlBarView.densityWidth).
+        return STTService.shared.isListening
+            ? OverlayWindowLayout.liveBarOnlyWidth
+            : OverlayWindowLayout.idleBarOnlyWidth
     }
 
     /// Whether the transcript/response area currently has anything to draw.
@@ -683,8 +690,21 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         return base + (bannerMayBeVisible ? OverlayWindowLayout.bannerHeight : 0)
     }
 
+    /// The transcript folded into the answer's ticker: the overlay is one column.
+    private var usesSingleColumn: Bool {
+        UserDefaults.standard.string(forKey: "overlayTranscriptMode") != "column"
+    }
+    private var lastTranscriptMode: String?
+
+    /// One column: the bar's width. Two columns (transcript beside the answer):
+    /// the standard or the user's saved width.
     private var preferredExpandedWidth: CGFloat {
-        OverlayWindowLayout.preferredWidth(saved: UserDefaults.standard.overlayWidth)
+        usesSingleColumn
+            ? OverlayWindowLayout.singleColumnWidth
+            : OverlayWindowLayout.preferredWidth(saved: UserDefaults.standard.overlayWidth)
+    }
+    private var expandedFixedWidth: CGFloat? {
+        usesSingleColumn ? OverlayWindowLayout.singleColumnWidth : nil
     }
 
     private var preferredExpandedHeight: CGFloat {
@@ -761,11 +781,11 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         }
         let availableHeight = OverlayWindowLayout.availableHeight(within: visibleFrame)
         panel.minSize = NSSize(
-            width: min(OverlayWindowLayout.minWidth, availableWidth),
+            width: min(expandedFixedWidth ?? OverlayWindowLayout.minWidth, availableWidth),
             height: min(minimumExpandedHeight, availableHeight)
         )
         panel.maxSize = NSSize(
-            width: min(OverlayWindowLayout.maxWidth, availableWidth),
+            width: min(expandedFixedWidth ?? OverlayWindowLayout.maxWidth, availableWidth),
             height: OverlayWindowLayout.maximumHeight(within: visibleFrame)
         )
     }
@@ -878,6 +898,12 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         panel.alphaValue = 1
         panel.sharingType = UserDefaults.standard.bool(forKey: "isStealthMode") ? .none : .readOnly
         applyMouseTransparency()
+        // Folding or opening the transcript column changes how wide the overlay is.
+        let mode = UserDefaults.standard.string(forKey: "overlayTranscriptMode")
+        if mode != lastTranscriptMode {
+            lastTranscriptMode = mode
+            if presentation.isTranscriptVisible { reconcilePanelFrame(animated: !prefersReducedMotion) }
+        }
     }
 
     private func subscribeToBannerVisibility() {
@@ -1186,6 +1212,8 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         case 30: (NSApp.delegate as? AppDelegate)?.toggleAppVisibility()
         case 31: stopAnswerFromShortcut()
         case 32: ScreenCaptureViewModel.shared.toggleLastReading()
+        case 33: browseAnswerFromShortcut(-1)
+        case 34: browseAnswerFromShortcut(1)
         case let id where CustomShortcutStore.slot(forHotKeyID: id) != nil:
             runCustomShortcut(slot: CustomShortcutStore.slot(forHotKeyID: id) ?? 0)
         default: break
@@ -1349,6 +1377,20 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                 scrollHotKeyRefs.append(ref)
             }
         }
+        // ⌥← / ⌥→ step through earlier answers. Only with the answer on
+        // screen: the capture panel has its own ← → once it has the keyboard.
+        guard answerOnScreen else { return }
+        for (id, keyCode) in [(UInt32(33), MeetingShortcut.previousAnswerKeyCode), (34, MeetingShortcut.nextAnswerKeyCode)] {
+            if let ref = registerHotKey(ShortcutBinding(keyCode: keyCode, carbonModifiers: modifiers, keyLabel: ""), id: id) {
+                scrollHotKeyRefs.append(ref)
+            }
+        }
+    }
+
+    /// ⌥← / ⌥→: the earlier or newer answer, the same as the pager arrows.
+    func browseAnswerFromShortcut(_ delta: Int) {
+        revealOverlay()
+        NotificationCenter.default.post(name: .answerBrowseRequested, object: delta)
     }
 
     /// Esc on its own would take the key from every app, so it is held only
@@ -1672,6 +1714,19 @@ enum OverlayWindowLayout {
     /// same full labels in both states.
     static let defaultWidth: CGFloat = 880
     static let barOnlyWidth: CGFloat = defaultWidth
+    /// The live bar with the transcript hidden: logo, status capsule, Answer,
+    /// Screen, Hide, "···", Stop and collapse, measured at ~737pt with the
+    /// default keys, plus room for a longer custom Hide key.
+    static let liveBarOnlyWidth: CGFloat = 756
+    /// The overlay with one column (the transcript folded to a ticker): the
+    /// answer alone needs no more than the bar's width. Two columns (the
+    /// transcript beside the answer) take the standard width.
+    static let singleColumnWidth: CGFloat = 760
+    /// The idle bar alone: logo, Start, Show Transcript, the profile chip
+    /// (name capped at 96pt), settings and collapse, measured at ~738pt.
+    /// The single-column overlay's width, so showing or hiding the answer
+    /// panel never moves the bar's buttons.
+    static let idleBarOnlyWidth: CGFloat = singleColumnWidth
     static let defaultHeight: CGFloat = 580
     /// A transcript without an AI answer should not claim an entire desktop-
     /// height overview. It grows from here as real rows accumulate.
@@ -1830,9 +1885,11 @@ enum OverlayWindowLayout {
         return height
     }
 
-    static func constrainedExpandedSize(_ proposed: NSSize, within visibleFrame: NSRect) -> NSSize {
+    /// `fixedWidth`: one-column overlays keep one width; only the height resizes.
+    static func constrainedExpandedSize(_ proposed: NSSize, within visibleFrame: NSRect, fixedWidth: CGFloat? = nil) -> NSSize {
         NSSize(
-            width: min(max(proposed.width, minWidth), min(maxWidth, availableWidth(within: visibleFrame))),
+            width: fixedWidth.map { min($0, availableWidth(within: visibleFrame)) }
+                ?? min(max(proposed.width, minWidth), min(maxWidth, availableWidth(within: visibleFrame))),
             height: min(
                 max(proposed.height, minHeight),
                 maximumHeight(within: visibleFrame)
@@ -1855,10 +1912,11 @@ enum OverlayWindowLayout {
         )
     }
 
-    static func expandedFrame(from barFrame: NSRect, within visibleFrame: NSRect, width: CGFloat = defaultWidth, height: CGFloat) -> NSRect {
+    static func expandedFrame(from barFrame: NSRect, within visibleFrame: NSRect, width: CGFloat = defaultWidth, height: CGFloat,
+                              minimumWidth: CGFloat = minWidth) -> NSRect {
         let maximumHeight = maximumHeight(within: visibleFrame)
         let fittedHeight = min(max(height, minHeight), maximumHeight)
-        let width = min(max(width, minWidth), min(maxWidth, availableWidth(within: visibleFrame)))
+        let width = min(max(width, minimumWidth), min(maxWidth, availableWidth(within: visibleFrame)))
         let top = min(barFrame.maxY, visibleFrame.maxY - screenMargin)
         let originY = max(visibleFrame.minY + screenMargin, top - fittedHeight)
         // Centre on the bar rather than pinning its leading edge. Now that the
@@ -1873,8 +1931,8 @@ enum OverlayWindowLayout {
         return NSRect(x: originX, y: originY, width: width, height: fittedHeight)
     }
 
-    static func constrainedExpandedFrame(_ frame: NSRect, within visibleFrame: NSRect) -> NSRect {
-        let size = constrainedExpandedSize(frame.size, within: visibleFrame)
+    static func constrainedExpandedFrame(_ frame: NSRect, within visibleFrame: NSRect, fixedWidth: CGFloat? = nil) -> NSRect {
+        let size = constrainedExpandedSize(frame.size, within: visibleFrame, fixedWidth: fixedWidth)
         let width = size.width
         let height = size.height
         let top = min(frame.maxY, visibleFrame.maxY - screenMargin)

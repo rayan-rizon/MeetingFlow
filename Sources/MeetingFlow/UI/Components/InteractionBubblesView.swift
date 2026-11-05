@@ -9,84 +9,198 @@ struct InteractionBubblesView: View {
 
     @ObservedObject var responseManager: ResponseManager
     @ObservedObject var subscriptionService: SubscriptionService
+    /// Catch me up and Ask them belong to a running meeting.
+    var isListening: Bool = false
     @ObservedObject private var profileManager = ProfileManager.shared
+    /// Committed turns only (it does not republish on live partial words).
+    @ObservedObject private var context = ConversationContextManager.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// Only show when there's a completed response, not streaming, and credits remain.
-    var isVisible: Bool {
-        !responseManager.isGenerating &&
-        !responseManager.isGeneratingIntent &&
-        responseManager.displayedResponse != nil &&
-        subscriptionService.canStartBillableRequest
+    /// What the row offers changes with the moment of the meeting, so it never
+    /// shows controls that cannot help right now.
+    enum Moment: Equatable { case writing, answer, listening, none }
+
+    var moment: Moment {
+        if responseManager.isGenerating || responseManager.isGeneratingIntent { return .writing }
+        if let answer = responseManager.displayedResponse, subscriptionService.canStartBillableRequest,
+           !(isListening && otherPersonSpokeSince(answer.timestamp)) {
+            return .answer
+        }
+        if isListening { return .listening }
+        return .none
     }
 
+    /// The other person has said something new since this answer: the meeting
+    /// moved on, so the row offers the listening actions again instead of
+    /// refining an answer to an earlier question.
+    private func otherPersonSpokeSince(_ date: Date) -> Bool {
+        guard let last = context.history.last(where: { $0.speaker == .interviewer }) else { return false }
+        return last.timestamp > date
+    }
+
+    /// Kept for callers that only ask whether the refine chips are up.
+    var isVisible: Bool { moment == .answer }
+
+    /// The shared core's focused tasks: `recap` summarises only what people
+    /// said, `discovery` returns one question worth asking them.
+    static let catchUpTask = "recap"
+    static let askThemTask = "discovery"
+
     var body: some View {
-        if isVisible {
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 6) {
-                    Text("REFINE ANSWER")
-                        .font(.system(size: 9, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.tertiary)
-                        .tracking(0.9)
-                    Spacer(minLength: 6)
-                    // One hint for the whole row; each chip carries its number.
-                    // Shortcuts exist only while a meeting runs (not observed:
+        Group {
+            switch moment {
+            case .writing:
+                HStack(spacing: 8) {
+                    MomentPill(title: "Stop", icon: "stop.fill", keys: "Esc") {
+                        _ = responseManager.stopGenerating()
+                    }
+                    .help("Stop the answer; what is written stays (Esc)")
+                    if responseManager.isGeneratingIntent {
+                        ShimmerText(text: "Refining answer…", font: .system(size: 10, weight: .medium))
+                    }
+                    Spacer(minLength: 0)
+                }
+            case .answer:
+                // Chips wrap to a second line in a narrow column instead of
+                // being cut off at the edge. Regenerate sits on the answer's
+                // own header (top right), with the pager and category.
+                FlowLayout(spacing: 6) {
+                    refineChips
+                    // Shortcuts exist only during a meeting (not observed:
                     // STTService republishes on every partial word).
-                    if STTService.shared.isListening {
-                        // Holding ⌥⌘ swaps each chip's icon for its number (NumberBadge).
+                    if isListening {
                         KeyHint("Hold ⌥⌘")
+                            .fixedSize()
+                            .frame(height: 26)
                             .help("Hold ⌥⌘ to see each chip's number, then press ⌥⌘ and the number")
                     }
                 }
-
-                ScrollView(.horizontal, showsIndicators: false) {
-                    refineControls
+            case .listening:
+                HStack(spacing: 8) {
+                    MomentPill(title: "Catch me up", icon: "arrow.counterclockwise") {
+                        responseManager.runMeetingTask(Self.catchUpTask)
+                    }
+                    .help("What has been said so far, in at most three lines. Uses AI credits.")
+                    // Not "Ask them": next to Clarify that read as the same thing.
+                    // This one is a question for you to ask them.
+                    MomentPill(title: "Your question", icon: "person.wave.2") {
+                        responseManager.runMeetingTask(Self.askThemTask)
+                    }
+                    .help("A good question for you to ask them now. Uses AI credits.")
+                    Spacer(minLength: 0)
                 }
+                .disabled(!responseManager.canRunMeetingTask)
+            case .none:
+                EmptyView()
             }
-            .padding(.top, 6)
         }
+        // A quick fade between moments: the row is seen all meeting long, so it
+        // must never slide or bounce.
+        .transition(.opacity)
+        .animation(.easeOut(duration: 0.15), value: moment)
     }
 
-    private var refineControls: some View {
-        Group {
-            if #available(macOS 26.0, *) {
-                GlassEffectContainer(spacing: 6) {
-                    refineControlsBody
-                }
-            } else {
-                refineControlsBody
-            }
-        }
-    }
-
-    private var refineControlsBody: some View {
-        HStack(spacing: 6) {
+    @ViewBuilder
+    private var refineChips: some View {
             ForEach(Array(InteractionIntent.available(for: profileManager.activeProfile.meetingType).enumerated()), id: \.element.id) { index, intent in
                 IntentBubbleButton(
                     intent: intent,
-                    number: STTService.shared.isListening && index < MeetingShortcut.refineKeyCodes.count ? index + 1 : nil,
+                    number: isListening && index < MeetingShortcut.refineKeyCodes.count ? index + 1 : nil,
                     isEnabled: subscriptionService.canTapIntentBubble &&
                                subscriptionService.canPerformAction("intentBubble"),
                     isLoading: false
                 ) {
                     responseManager.generateIntentResponse(intent: intent)
                 }
-                .transition(
-                    reduceMotion
-                        ? .opacity
-                        : .asymmetric(
-                            insertion: .move(edge: .bottom).combined(with: .opacity),
-                            removal: .opacity
-                          )
-                )
-                .animation(
-                    reduceMotion
-                        ? .easeInOut(duration: 0.2)
-                        : .interpolatingSpring(stiffness: 280, damping: 22)
-                            .delay(Double(index) * 0.04),
-                    value: isVisible
-                )
             }
+    }
+}
+
+/// A plain action in the moment row: icon, label, and its key when it has one.
+private struct MomentPill: View {
+    let title: String
+    let icon: String
+    var keys: String? = nil
+    let action: () -> Void
+
+    @State private var isHovered = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.system(size: 9.5, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 11, weight: .medium))
+                if let keys { KeyHint(keys) }
+            }
+            .foregroundStyle(Color.primary.opacity(isEnabled ? (isHovered ? 0.95 : 0.75) : 0.3))
+            .padding(.horizontal, 11)
+            .frame(height: 26)
+            .background(Capsule().fill(Color.primary.opacity(isHovered ? 0.12 : 0.07)))
+            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.16), lineWidth: 0.6))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.overlayPress)
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.12), value: isHovered)
+        .accessibilityLabel(title)
+    }
+}
+
+/// ↻: a different version of the answer (⌥⌘6). The first press writes the
+/// versions; after that each press shows the next one, and the count says where
+/// you are. It replaced the "Generate alternates" / "More responses" footer.
+struct RegenerateControl: View {
+    @ObservedObject var responseManager: ResponseManager
+    let showsNumber: Bool
+
+    @State private var isHovered = false
+
+    private var hasVersions: Bool { !responseManager.alternatives.isEmpty }
+    private var canRegenerate: Bool {
+        hasVersions || responseManager.canLoadAlternativesOnDemand
+    }
+
+    var body: some View {
+        if responseManager.isGeneratingAlternatives || canRegenerate || responseManager.alternativeErrorMessage != nil {
+            Button {
+                if hasVersions {
+                    responseManager.cycleToNextAlternative()
+                } else if responseManager.canLoadAlternativesOnDemand {
+                    responseManager.loadAlternativesForCurrentResponse()
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    if responseManager.isGeneratingAlternatives {
+                        ProgressView().controlSize(.mini).scaleEffect(0.6)
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .numberedSlot(showsNumber ? MeetingShortcut.alternatesNumber : nil, size: 14)
+                    }
+                    if hasVersions {
+                        Text("\(responseManager.selectedAlternativeIndex + 1)/\(responseManager.alternatives.count + 1)")
+                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                    }
+                }
+                .foregroundStyle(Color.primary.opacity(isHovered ? 0.95 : 0.7))
+                .padding(.horizontal, hasVersions ? 9 : 0)
+                .frame(minWidth: 26, minHeight: 26)
+                .background(Capsule().fill(Color.primary.opacity(isHovered ? 0.12 : 0.07)))
+                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.16), lineWidth: 0.6))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.overlayPress)
+            .disabled(responseManager.isGeneratingAlternatives)
+            .onHover { isHovered = $0 }
+            .help(responseManager.alternativeErrorMessage
+                  ?? (hasVersions ? "Next version (\(MeetingShortcut.alternatesLabel))"
+                                  : "Regenerate: write another version (\(MeetingShortcut.alternatesLabel))"))
+            .accessibilityLabel(hasVersions ? "Next version" : "Regenerate")
+            .fixedSize()
         }
     }
 }
@@ -125,15 +239,17 @@ private struct IntentBubbleButton: View {
                         .scaleEffect(0.7)
                 } else {
                     Image(systemName: intent.icon)
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(size: 9.5, weight: .semibold))
                         .numberedSlot(number, size: 14)
                 }
                 Text(intent.label)
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(1)
+                    .fixedSize()
             }
             .foregroundStyle(labelStyle)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
+            .padding(.horizontal, 11)
+            .frame(height: 26)
             .background {
                 if #unavailable(macOS 26.0) {
                     ZStack {

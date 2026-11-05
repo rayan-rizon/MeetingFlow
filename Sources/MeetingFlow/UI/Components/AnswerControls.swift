@@ -10,9 +10,17 @@ struct AnswerPager: View {
     let isBrowsing: Bool
     let onStep: (Int) -> Void
     let onLatest: () -> Void
+    /// The keys that do the same, shown beside the arrows (meeting only: the
+    /// shortcut exists only then).
+    var shortcutLabel: String? = nil
 
     var body: some View {
         HStack(spacing: 2) {
+            if let shortcutLabel {
+                KeyHint(shortcutLabel)
+                    .padding(.trailing, 4)
+                    .help("\(shortcutLabel): earlier or newer answer")
+            }
             if isBrowsing {
                 Button(action: onLatest) {
                     Text("Latest")
@@ -218,40 +226,33 @@ struct AnswerComposer: View {
                 attachmentStrip
             }
 
-            TextField(placeholder, text: $text, axis: .vertical)
-                .textFieldStyle(.plain)
-                .font(.system(size: 13.5, weight: .medium, design: .rounded))
-                .tint(Color.statusInfo)
-                .lineLimit(1...4)
-                .focused($isFocused)
-                .onSubmit(send)
-                .onExitCommand {
-                    text = ""
-                    isFocused = false
-                    onDismiss()
-                }
-                .accessibilityLabel("Ask AI, or tell it what to change in the answer")
+            // One line: the field, then attach, settings and send. Answer now
+            // lives on the bar (⌥↩); attaching a screenshot is the 📎.
+            HStack(alignment: .bottom, spacing: 6) {
+                TextField(placeholder, text: $text, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13.5, weight: .medium, design: .rounded))
+                    .tint(Color.statusInfo)
+                    .lineLimit(1...4)
+                    .focused($isFocused)
+                    .onSubmit(send)
+                    .onExitCommand {
+                        text = ""
+                        isFocused = false
+                        onDismiss()
+                    }
+                    .accessibilityLabel("Ask AI, or tell it what to change in the answer")
+                    .padding(.bottom, 5)
 
-            HStack(spacing: 8) {
-                actionPill(
-                    title: "Answer now", icon: "quote.bubble", hint: isListening ? MeetingShortcut.answerNowLabel : nil,
-                    isPrimary: answerNowIsPrimary, isEnabled: responseManager.canAnswerLatestSpeech,
-                    help: responseManager.canAnswerLatestSpeech
-                        ? "Answer what the other person last said. Uses AI credits."
-                        : "Available once the other person says something new.",
-                    action: responseManager.answerLatestSpeech
-                )
-                actionPill(
-                    title: area.isSelecting ? "Capturing…" : "Add screenshot", icon: "camera.viewfinder",
-                    hint: MeetingShortcut.selectAreaLabel,
-                    isPrimary: false, isEnabled: !area.isSelecting && area.canAddAttachment,
-                    help: "Drag an area, click a window, or press F for the whole screen. It waits here for your question.",
-                    action: area.selectArea
-                )
-                Spacer(minLength: 4)
-                // The two round controls sit close together as one trailing
-                // cluster, apart from the two actions on the left.
                 HStack(spacing: 4) {
+                    // A screenshot, not a file: the paperclip read as "attach a file".
+                    ComposerRoundButton(icon: "plus.viewfinder",
+                                        style: .ghost(isActive: area.isSelecting)) {
+                        area.selectArea()
+                    }
+                    .disabled(area.isSelecting || !area.canAddAttachment)
+                    .help("Add a screenshot to your question: drag an area, click a window, or F for the whole screen (\(MeetingShortcut.selectAreaLabel))")
+                    .accessibilityLabel("Add a screenshot")
                     ComposerRoundButton(icon: "slider.horizontal.3",
                                         style: .ghost(isActive: showsQuickSettings)) {
                         showsQuickSettings.toggle()

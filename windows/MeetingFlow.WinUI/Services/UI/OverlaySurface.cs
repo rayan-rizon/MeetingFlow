@@ -32,6 +32,8 @@ internal static class OverlaySurface
     /// made the lowest settings look nearly opaque. Light mode still needs more than dark: dark text on
     /// a light, busy page has less contrast to spare.
     /// </summary>
+    // Dark floor 0.58 (was 0.34): at the default setting a chat or slide behind the
+    // panel read through the answer word for word (macOS readingSurfaceAlpha).
     public static double ReadingSurfaceAlpha(double opacity, bool isDark) =>
-        isDark ? 0.34 + Weight(opacity) * 0.40 : Math.Min(0.92, 0.56 + Weight(opacity) * 0.32);
+        isDark ? 0.58 + Weight(opacity) * 0.30 : Math.Min(0.92, 0.56 + Weight(opacity) * 0.32);
 }

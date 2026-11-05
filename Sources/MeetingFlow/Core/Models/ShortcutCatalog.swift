@@ -153,6 +153,12 @@ enum ShortcutCatalog {
                   codes: [MeetingShortcut.scrollDownKeyCode, MeetingShortcut.scrollUpKeyCode],
                   modifiers: MeetingShortcut.scrollModifiers),
 
+            // ⌥← jumps a word in text fields, so like scrolling it is held
+            // only while the answer is on screen in a meeting.
+            fixed("browse", .meeting, "Earlier or newer answer", keys: ["⌥", "← →"],
+                  codes: [MeetingShortcut.previousAnswerKeyCode, MeetingShortcut.nextAnswerKeyCode],
+                  modifiers: MeetingShortcut.scrollModifiers),
+
             rebindable("stopAnswer", .answerWriting, "Stop the answer", hotKeyID: 31),
 
             fixed("panelTab", .capturePanel, "Switch tab and take the keyboard", keys: chord + ["T"],

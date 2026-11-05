@@ -59,8 +59,11 @@ struct StreamingResponseView: View {
                         }
                         AnswerSkeleton(fontSize: fontSize)
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 12)
+                    // Same left edge as the question line above; the panel
+                    // already supplies the side margin.
+                    .padding(.horizontal, 4)
+                    .padding(.top, 6)
+                    .padding(.bottom, 10)
                     // Leaves quickly so it never sits under the first words.
                     .transition(.asymmetric(
                         insertion: .crossBlur,
@@ -87,9 +90,12 @@ struct StreamingResponseView: View {
                                 .transition(.identity)
                         }
                     }
-                    .lineSpacing(5)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 12)
+                    // Generous leading: read in glances between sentences,
+                    // the eye must find its next line without hunting.
+                    .lineSpacing(7)
+                    .padding(.horizontal, 4)
+                    .padding(.top, 6)
+                    .padding(.bottom, 10)
                     .transition(.crossBlur)
                 }
             }

@@ -9,14 +9,18 @@ public class OverlayColumnOwnershipTests
     private static XDocument Load() => XDocument.Load(Path.Combine(AppContext.BaseDirectory, "OverlayWindow.xaml"));
 
     [Fact]
-    public void PauseIsASeparateLiveMeetingActionAndFooterHasCornerClearance()
+    public void PauseIsASeparateLiveMeetingActionAndThereIsNoFooter()
     {
         var document = Load();
+        // In a meeting Pause sits in the live status capsule with the timer (macOS
+        // LiveMeetingStatusCapsule); the old standalone button stays hidden.
+        var capsule = document.Descendants().Single(e => e.Attribute(X + "Name")?.Value == "LiveStatusCapsule");
+        Assert.Contains(capsule.Descendants(), e => e.Attribute("Command")?.Value == "{Binding TogglePauseCommand}");
         var pause = document.Descendants().Single(e => e.Attribute(X + "Name")?.Value == "PauseMeetingButton");
-        Assert.Equal("{Binding TogglePauseCommand}", pause.Attribute("Command")?.Value);
-        Assert.Equal("{Binding IsListening, Converter={StaticResource BoolToVisibilityConverter}}", pause.Attribute("Visibility")?.Value);
-        var footer = document.Descendants().Single(e => e.Attribute("Visibility")?.Value == "{Binding ShowFooter, Converter={StaticResource BoolToVisibilityConverter}}");
-        Assert.Equal("14,4,18,10", footer.Attribute("Margin")?.Value);
+        Assert.Equal("Collapsed", pause.Attribute("Visibility")?.Value);
+        // Alternates are the ↻ on the answer's header (macOS RegenerateControl), not a footer.
+        Assert.DoesNotContain(document.Descendants(), e => e.Attribute("Visibility")?.Value == "{Binding ShowFooter, Converter={StaticResource BoolToVisibilityConverter}}");
+        Assert.Single(document.Descendants(), e => e.Attribute("Visibility")?.Value == "{Binding ShowRegenerate, Converter={StaticResource BoolToVisibilityConverter}}");
     }
 
     [Fact]
@@ -30,7 +34,7 @@ public class OverlayColumnOwnershipTests
     }
 
     [Fact]
-    public void AnswerActionsAndGuidanceBelongToTheResponseScrollSurface()
+    public void TheMomentRowIsPinnedAboveTheComposer()
     {
         var document = Load();
         var actions = document.Descendants().Where(e => e.Attribute("Click")?.Value == "MeetingAction_Click").ToArray();
@@ -39,10 +43,16 @@ public class OverlayColumnOwnershipTests
         // A chip's content is its number badge plus the label, so the name is stated explicitly.
         Assert.Equal("{Binding Label}", actions[0].Attribute("AutomationProperties.Name")?.Value);
         Assert.Contains(actions[0].Ancestors(), e => e.Attribute("ItemsSource")?.Value == "{Binding MeetingActionChips}");
-        Assert.All(actions, e => Assert.Contains(e.Ancestors(), a => a.Attribute(X + "Name")?.Value == "ResponseScrollViewer"));
-        Assert.All(actions, e => Assert.Contains(e.Ancestors(), a => a.Name.LocalName == "ScrollViewer" && a.Attribute("HorizontalScrollMode")?.Value == "Enabled" && a.Attribute("VerticalScrollMode")?.Value == "Disabled"));
-        var history = document.Descendants().Single(e => e.Attribute("ItemsSource")?.Value == "{Binding EarlierResponses}");
-        Assert.DoesNotContain(history.Ancestors(), e => e.Attribute(X + "Name")?.Value == "ActiveResponseContent");
+        // Pinned outside the answer's scroll, so it stays put however long the answer is,
+        // and the chips wrap instead of scrolling sideways (macOS InteractionBubblesView).
+        Assert.All(actions, e => Assert.DoesNotContain(e.Ancestors(), a => a.Attribute(X + "Name")?.Value == "ResponseScrollViewer"));
+        Assert.Contains(document.Descendants(), e => e.Name.LocalName == "FlowLayoutPanel");
+        foreach (var moment in new[] { "ShowMomentWriting", "ShowMomentAnswer", "ShowMomentListening" })
+            Assert.Single(document.Descendants(), e => e.Attribute("Visibility")?.Value == $"{{Binding {moment}, Converter={{StaticResource BoolToVisibilityConverter}}}}");
+        Assert.Contains(document.Descendants(), e => e.Attribute("Command")?.Value == "{Binding CatchUpCommand}");
+        Assert.Contains(document.Descendants(), e => e.Attribute("Command")?.Value == "{Binding YourQuestionCommand}");
+        // The pager steps through earlier answers in place; there is no list of them.
+        Assert.DoesNotContain(document.Descendants(), e => e.Attribute("ItemsSource")?.Value == "{Binding EarlierResponses}");
     }
 
     [Fact]

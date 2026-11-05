@@ -230,6 +230,7 @@ final class DebugAudioReplay {
         var lastPartial = stt.partialTranscript
         var lastSuppressed = stt.isCandidateLiveTranscriptSuppressed
         var lastDelivery = stt.voiceDeliveryState
+        var lastSpeakerPartial = stt.speakerPartialTranscript
         var index = 0
         while index < mic.count, !Task.isCancelled {
             let end = min(index + chunk, mic.count)
@@ -243,6 +244,12 @@ final class DebugAudioReplay {
                 if stt.partialTranscript != lastPartial {
                     lastPartial = stt.partialTranscript
                     AppLogger.stt.notice("🧪 replay t=\(t, privacy: .public) YOU-LIVE \"\(lastPartial, privacy: .public)\"")
+                }
+                // The engine's raw speaker line, to compare with what the
+                // overlay's live row or ticker shows (`🪟 LIVE SPEAKER`).
+                if stt.speakerPartialTranscript != lastSpeakerPartial {
+                    lastSpeakerPartial = stt.speakerPartialTranscript
+                    AppLogger.stt.notice("🧪 replay t=\(t, privacy: .public) SPEAKER-LIVE \"\(lastSpeakerPartial, privacy: .public)\"")
                 }
                 if stt.isCandidateLiveTranscriptSuppressed != lastSuppressed {
                     lastSuppressed = stt.isCandidateLiveTranscriptSuppressed

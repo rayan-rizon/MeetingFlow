@@ -15,7 +15,9 @@ struct CaptureOptionsButton: View {
 
     var body: some View {
         TranscriptActionButton(
-            icon: count > 0 ? "photo.stack" : "ellipsis",
+            // The stack, always: "···" next to the bar's own "···" read as a
+            // second settings menu. The count turns it orange.
+            icon: "photo.stack",
             color: count > 0 ? .brandOrange : .secondary,
             tooltip: count > 0
                 ? "\(count) screenshot\(count == 1 ? "" : "s") in the stack — \(MeetingShortcut.answerNowLabel) reads them as one"

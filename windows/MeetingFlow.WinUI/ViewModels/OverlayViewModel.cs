@@ -106,7 +106,79 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         InitializeControlBarState();
         InitializeCommands();
         SubscribeToStateChanges();
+        InitializeMomentRow();
     }
+
+    // ── Moment row (macOS InteractionBubblesView.Moment) ─────────────────
+    // One row above the composer whose offer changes with the meeting: Stop while an
+    // answer is written, the refine chips while it is current, and Catch me up / Your
+    // question once the other person has moved on (or before the first answer).
+
+    private DateTime _answerShownAt = DateTime.MinValue;
+
+    private void InitializeMomentRow()
+    {
+        CatchUpCommand = new WinUIRelayCommand(() => RunMeetingTask("recap"));
+        YourQuestionCommand = new WinUIRelayCommand(() => RunMeetingTask("discovery"));
+        StopAnswerCommand = new WinUIRelayCommand(StopAnswerFromShortcut);
+        // Committed turns only: live partial words do not republish history.
+        // History changes arrive from the speech pipeline's thread; bindings update on the UI thread.
+        var ui = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        ConversationContextManager.Shared.HistoryChanged += () => ui?.TryEnqueue(NotifyMoment);
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(ShowInteractionBubbles) or nameof(IsGenerating) or nameof(IsGeneratingIntent)
+                or nameof(IsListening) or nameof(HasResponse) or nameof(IsOnline))
+                NotifyMoment();
+        };
+    }
+
+    public ICommand CatchUpCommand { get; private set; } = null!;
+    public ICommand YourQuestionCommand { get; private set; } = null!;
+    public ICommand StopAnswerCommand { get; private set; } = null!;
+
+    /// <summary>The other person has said something new since this answer: the meeting moved on.</summary>
+    private bool OtherPersonSpokeSinceAnswer()
+    {
+        var last = ConversationContextManager.Shared.History.LastOrDefault(t => t.Speaker == "interviewer");
+        return last is not null && last.Timestamp > _answerShownAt;
+    }
+
+    public bool ShowMomentWriting => IsGenerating || IsGeneratingIntent;
+    public bool ShowMomentAnswer => !ShowMomentWriting && ShowInteractionBubbles && !(IsListening && OtherPersonSpokeSinceAnswer());
+    public bool ShowMomentListening => !ShowMomentWriting && !ShowMomentAnswer && IsListening;
+
+    /// <summary>Someone said something since the last answer: the bar's Answer button is live
+    /// (macOS ResponseManager.canAnswerLatestSpeech).</summary>
+    public bool HasNewSpeechSinceAnswer => SubscriptionService.Shared.CanStartBillableRequest
+        && ConversationContextManager.Shared.History.LastOrDefault(t => t.Speaker != "ai" && !string.IsNullOrWhiteSpace(t.Text)) is { } last
+        && last.Timestamp > _answerShownAt;
+
+    public bool CanRunMeetingTask => IsOnline && !IsGenerating && !IsGeneratingIntent
+        && SubscriptionService.Shared.CanStartBillableRequest
+        && ConversationContextManager.Shared.History.Any(t => t.Speaker != "ai" && !string.IsNullOrWhiteSpace(t.Text));
+
+    private void RunMeetingTask(string task)
+    {
+        if (!CanRunMeetingTask) return;
+        EventBus.Shared.PublishIntentResponseRequested(WindowsResponseManager.MeetingTaskPrefix + task, CurrentResponseText);
+    }
+
+    private void NotifyMoment()
+    {
+        OnPropertyChanged(nameof(ShowMomentWriting));
+        OnPropertyChanged(nameof(ShowMomentAnswer));
+        OnPropertyChanged(nameof(ShowMomentListening));
+        OnPropertyChanged(nameof(CanRunMeetingTask));
+        OnPropertyChanged(nameof(HasNewSpeechSinceAnswer));
+    }
+
+    // ── Regenerate (macOS RegenerateControl) ─────────────────────────────
+    // ↻ on the answer's header: the first press writes the versions, after that each
+    // press shows the next one. It replaced the "Generate alternates" footer.
+    public bool ShowRegenerate => ShowGenerateAlternates || ShowMoreResponses;
+    public string RegenerateToolTip => AlternativesError
+        ?? (ShowMoreResponses ? "Next version (Ctrl+Alt+6)" : "Regenerate: write another version (Ctrl+Alt+6)");
 
     private void InitializeControlBarState()
     {
@@ -279,10 +351,12 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             case nameof(AppPreferences.TranscriptFontSize):
                 OnPropertyChanged(nameof(TranscriptFontSize));
                 OnPropertyChanged(nameof(AdjustedTranscriptFontSize));
+                OnPropertyChanged(nameof(AdjustedAnswerFontSize));
                 break;
             case nameof(AppPreferences.FocusMode):
                 OnPropertyChanged(nameof(FocusMode));
                 OnPropertyChanged(nameof(AdjustedTranscriptFontSize));
+                OnPropertyChanged(nameof(AdjustedAnswerFontSize));
                 break;
             case nameof(AppPreferences.MetronomeEnabled):
                 UpdateVoiceDeliveryIndicator();
@@ -342,7 +416,14 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public bool IsSearching
     {
         get => _isSearching;
-        set { if (SetField(ref _isSearching, value)) UpdateFilteredTranscripts(); }
+        set
+        {
+            if (!SetField(ref _isSearching, value)) return;
+            UpdateFilteredTranscripts();
+            // Search results need the full transcript column.
+            OnPropertyChanged(nameof(UsesTranscriptTicker));
+            NotifyOverlayStateChanged();
+        }
     }
 
     // ── Error ────────────────────────────────────────────────
@@ -568,7 +649,47 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public bool HasPartialTranscript => HasCandidatePartialTranscript || HasSpeakerPartialTranscript;
     public bool HasTranscriptContent => TranscriptItems.Count > 0 || HasPartialTranscript;
     public bool ShowEmptyState => !ShowTranscriptPanel && !HasResponse && !_isComposingNote;
-    public bool ShowTranscriptPanel => HasTranscriptContent || _hasShownTranscriptPane;
+    public bool ShowTranscriptPanel => (HasTranscriptContent || _hasShownTranscriptPane) && !UsesTranscriptTicker;
+
+    /// The transcript folded to one line above the answer, so the answer gets the full
+    /// width (macOS TranscriptTicker). It needs the answer column to sit in, and search
+    /// results need the full column.
+    public bool UsesTranscriptTicker =>
+        AppPreferences.Shared.OverlayTranscriptMode != "column" && ShowResponsePanel && !IsSearching;
+
+    public void ToggleTranscriptLayout()
+    {
+        AppPreferences.Shared.OverlayTranscriptMode = UsesTranscriptTicker ? "column" : "ticker";
+        OnPropertyChanged(nameof(UsesTranscriptTicker));
+        NotifyOverlayStateChanged();
+        OnPropertyChanged(nameof(TranscriptTicker));
+    }
+
+    /// One entry per line on the ticker: the last few committed lines, then the words
+    /// being spoken now (which may continue the last line, see SpeakerContinuationItem).
+    public readonly record struct TickerSegment(string Text, bool IsSpeaker, bool IsMicrophoneOnly, bool IsLive);
+
+    public IReadOnlyList<TickerSegment> TranscriptTicker
+    {
+        get
+        {
+            var segments = new List<TickerSegment>();
+            foreach (var item in TranscriptItems.TakeLast(4))
+            {
+                var text = item.Text.Trim();
+                var tail = item.LiveTail?.Trim();
+                if (!string.IsNullOrEmpty(tail)) text = $"{text} {tail}";
+                if (text.Length > 0)
+                    segments.Add(new TickerSegment(text, item.IsSpeaker && !item.IsUnattributedMicrophone,
+                        item.IsUnattributedMicrophone, IsLive: !string.IsNullOrEmpty(tail)));
+            }
+            if (ShowSpeakerLiveBubble && !string.IsNullOrWhiteSpace(SpeakerPartialTranscript))
+                segments.Add(new TickerSegment(SpeakerPartialTranscript.Trim(), true, false, true));
+            if (ShowCandidateLiveBubble && !string.IsNullOrWhiteSpace(CandidatePartialTranscript))
+                segments.Add(new TickerSegment(CandidatePartialTranscript.Trim(), false, false, true));
+            return segments;
+        }
+    }
     /// The answer column also stays up for a whole live meeting: it holds the composer,
     /// where Answer now and Select area live before any answer exists (macOS parity).
     public bool ShowResponsePanel => HasResponse || _isComposingNote || IsListening;
@@ -624,14 +745,17 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public double MicLevel
     {
         get => _micLevel;
-        set => SetField(ref _micLevel, Math.Clamp(value, 0, 1));
+        set { if (SetField(ref _micLevel, Math.Clamp(value, 0, 1))) OnPropertyChanged(nameof(LiveLevel)); }
     }
 
     public double SystemAudioLevel
     {
         get => _systemAudioLevel;
-        set => SetField(ref _systemAudioLevel, Math.Clamp(value, 0, 1));
+        set { if (SetField(ref _systemAudioLevel, Math.Clamp(value, 0, 1))) OnPropertyChanged(nameof(LiveLevel)); }
     }
+
+    /// <summary>The louder source, for the live bar's level meter (macOS LiveLevelBars).</summary>
+    public double LiveLevel => Math.Max(MicLevel, SystemAudioLevel);
 
     // ── Live Bubble Timestamps ──────────────────────────────────
 
@@ -789,6 +913,9 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public double TranscriptFontSize => AppPreferences.Shared.TranscriptFontSize;
     public double AdjustedTranscriptFontSize => TranscriptFontSize + (FocusMode ? 8.0 : 0.0);
 
+    /// One point above the transcript: the answer is what gets read (macOS StreamingResponseView).
+    public double AdjustedAnswerFontSize => TranscriptFontSize + (FocusMode ? 8.0 : 1.0);
+
     public bool FocusMode
     {
         get => AppPreferences.Shared.FocusMode;
@@ -799,6 +926,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
                 AppPreferences.Shared.FocusMode = value;
                 OnPropertyChanged(nameof(FocusMode));
                 OnPropertyChanged(nameof(AdjustedTranscriptFontSize));
+                OnPropertyChanged(nameof(AdjustedAnswerFontSize));
             }
         }
     }
@@ -1144,7 +1272,12 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public bool ShowMeetingReport
     {
         get => _showMeetingReport;
-        set { if (SetField(ref _showMeetingReport, value)) OnPropertyChanged(nameof(ShowFooter)); }
+        set
+        {
+            if (!SetField(ref _showMeetingReport, value)) return;
+            OnPropertyChanged(nameof(ShowFooter));
+            OnPropertyChanged(nameof(ShowHeaderActions));
+        }
     }
 
     public MeetingReportModel? CurrentMeetingReport
@@ -1264,7 +1397,11 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(ShowGenerateAlternates)); OnPropertyChanged(nameof(CanGenerateAlternates));
         OnPropertyChanged(nameof(AlternateIndexText)); OnPropertyChanged(nameof(AlternativesError));
         OnPropertyChanged(nameof(ShowFooter));
+        OnPropertyChanged(nameof(ShowRegenerate)); OnPropertyChanged(nameof(RegenerateToolTip));
     }
+
+    /// Text size, search, capture and clear belong to a live answer panel, not the report.
+    public bool ShowHeaderActions => !ShowMeetingReport;
 
     /// The footer only carries answer alternates now; with the category chip
     /// moved to the answer header, it would otherwise be an empty strip.
@@ -1303,6 +1440,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public string ToggleKeyLabel => ShortcutCatalog.Label("toggle");
     public string PauseKeyLabel => ShortcutCatalog.Label("pause");
     public string AnswerNowKeyLabel => ShortcutCatalog.Label("answerNow");
+    public string CaptureKeyLabel => ShortcutCatalog.Label("capture");
     public string SelectAreaKeyLabel => ShortcutCatalog.Label("selectArea");
     /// <summary>Start's keycap shows only before a meeting; Stop's key is pressed twice, so it stays in the tooltip.</summary>
     public bool ShowStartKeycap => !IsListening && _showBarKeycaps;
@@ -1688,6 +1826,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(AnswerEmptyTitle));
         OnPropertyChanged(nameof(AnswerEmptyDetail));
         OnPropertyChanged(nameof(ShowResponsePanel));
+        OnPropertyChanged(nameof(UsesTranscriptTicker));
+        NotifyOverlayStateChanged();
         // Stepping between answers changes the text in the answer slot.
         OnPropertyChanged(nameof(CompletedResponseText));
     }
@@ -2418,6 +2558,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         _liveTailItem = tailItem;
         if (tailItem is not null) tailItem.LiveTail = _speakerPresence.Text;
         SpeakerPartialTranscript = tailItem is null ? _speakerPresence.Text : string.Empty;
+        // A continued line changes only the item's tail, which no other property reports.
+        if (tailItem is not null) OnPropertyChanged(nameof(TranscriptTicker));
         if (_candidatePresence.IsPendingHide || _speakerPresence.IsPendingHide)
         {
             if (_presenceTimer is null)
@@ -2507,6 +2649,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             EstimatedTokens = evt.EstimatedOutputTokens
         };
         _answers.Record(primaryResponse, replacesLatest: evt.IsRefinement || evt.ReplacesPrevious);
+        _answerShownAt = DateTime.UtcNow;
 
         _variants.Reset(evt.ResponseId, evt.FullText, evt.AlternativeTexts);
         _alternativesLoading = false; _alternativesError = null;
@@ -2712,6 +2855,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(HasResponse));
         OnPropertyChanged(nameof(ShowFooter));
         OnPropertyChanged(nameof(ShowResponsePanel));
+        OnPropertyChanged(nameof(UsesTranscriptTicker));
+        OnPropertyChanged(nameof(ShowTranscriptPanel));
         OnPropertyChanged(nameof(ShowContentDivider));
         OnPropertyChanged(nameof(ShowOverlayEmptyState));
         OnPropertyChanged(nameof(TranscriptPanelColumnSpan));
@@ -2737,6 +2882,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(ResponsePanelColumn));
         OnPropertyChanged(nameof(ResponsePanelColumnSpan));
         OnPropertyChanged(nameof(OrbState));
+        OnPropertyChanged(nameof(TranscriptTicker));
     }
 
     private void NotifyStatusPresentationChanged()

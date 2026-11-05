@@ -93,8 +93,13 @@ enum OverlaySurface {
     /// changes the panel around them; the text itself keeps a floor that
     /// stays readable over a busy page (a 14% backing at the low end left
     /// light-mode text mixed into the dashboard behind it).
+    ///
+    /// Floor 0.58 (was 0.34): at the default setting a 0.41 backing let a chat
+    /// or slide behind the panel read through the answer, word for word. The
+    /// panel around the cards stays see-through; only the text gets a calm,
+    /// near-solid page.
     static func readingSurfaceAlpha(_ opacity: Double) -> Double {
-        0.34 + weight(opacity) * 0.40
+        0.58 + weight(opacity) * 0.30
     }
 
     /// Light mode needs more: dark text over a light, busy page has less

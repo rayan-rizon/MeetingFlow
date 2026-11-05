@@ -199,7 +199,9 @@ public sealed class ShortcutCatalogTests
     {
         var overlay = Read("OverlayWindow.xaml");
         Assert.Contains($"Glance mode: key points only ({ShortcutCatalog.Label("glance")})", overlay);
-        Assert.Contains($"Copy the answer ({ShortcutCatalog.Label("copy")})", overlay);
+        // The toolbar has no Copy button any more (macOS parity); Ctrl+Alt+C copies.
+        Assert.DoesNotContain("Command=\"{Binding CopyResponseCommand}\"", overlay);
+        Assert.False(string.IsNullOrEmpty(ShortcutCatalog.Label("copy")));
         Assert.Contains("ToolTipService.ToolTip=\"{Binding MeetingButtonTooltip}\"", overlay);
         Assert.Contains("ToolTipService.ToolTip=\"{Binding PauseButtonTooltip}\"", overlay);
         Assert.Contains(ShortcutCatalog.Label("startStop"), ShortcutCatalog.StartStopHelp(false));

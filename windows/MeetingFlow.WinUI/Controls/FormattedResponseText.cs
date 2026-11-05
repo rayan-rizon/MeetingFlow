@@ -230,9 +230,11 @@ public sealed class FormattedResponseText : ContentControl
 
     private void AddSecondary(InlineCollection inlines, string text)
     {
+        // TextPrimary at 86%, not TextSecondary: on a translucent overlay over a busy
+        // call window the body must still read in one glance (macOS highlightKeyLines).
         var span = new Span();
-        if (Application.Current.Resources.TryGetValue("TextSecondary", out var value) && value is Brush brush)
-            span.Foreground = brush;
+        if (Application.Current.Resources.TryGetValue("TextPrimary", out var value) && value is SolidColorBrush brush)
+            span.Foreground = new SolidColorBrush(brush.Color) { Opacity = 0.86 };
         AddFormattedInlines(span.Inlines, text);
         inlines.Add(span);
     }
@@ -296,7 +298,7 @@ public sealed class FormattedResponseText : ContentControl
     /// <summary>
     /// A «your name» cue marks a fact the app does not know: the speaker says the real
     /// answer in its place. A soft warm tone at body weight (macOS highlightFillInCues):
-    /// vivid orange, and later an underline, pulled the eye off the words that are said.
+    /// vivid orange words, and later an underline, pulled the eye off the words that are said.
     /// </summary>
     private static void AddPlainRuns(InlineCollection inlines, string text)
     {
@@ -305,11 +307,11 @@ public sealed class FormattedResponseText : ContentControl
         {
             if (cue.Index > last)
                 inlines.Add(new Run { Text = text[last..cue.Index] });
-            // The guillemets frame the cue; dimmed, they stop doubling its weight.
-            var frame = new SolidColorBrush(Windows.UI.Color.FromArgb(0x73, 0xFF, 0x9D, 0x5C));
-            var words = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0xFF, 0x9D, 0x5C));
+            // The words keep the answer's colour: a sentence with three orange phrases read as
+            // more colour than text. Only the guillemets carry the brand colour (macOS parity).
+            var frame = new SolidColorBrush(Windows.UI.Color.FromArgb(0xB3, 0xFF, 0x9D, 0x5C));
             inlines.Add(new Run { Text = cue.Value[..1], Foreground = frame, FontWeight = FontWeights.Normal });
-            inlines.Add(new Run { Text = cue.Value[1..^1], Foreground = words, FontWeight = FontWeights.Normal });
+            inlines.Add(new Run { Text = cue.Value[1..^1], FontWeight = FontWeights.Normal });
             inlines.Add(new Run { Text = cue.Value[^1..], Foreground = frame, FontWeight = FontWeights.Normal });
             last = cue.Index + cue.Length;
         }

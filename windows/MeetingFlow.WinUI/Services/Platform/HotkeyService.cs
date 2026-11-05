@@ -14,8 +14,8 @@ public sealed class HotkeyService : IDisposable
     // Default hotkeys matching the macOS app defaults
     public const int HotkeyToggleOverlay = 1;
     // Id 2 was Ctrl+Alt+Shift+S, a meeting-only stop. Ctrl+Alt+G (HotkeyStartStop) replaced it.
-    public const int HotkeyNextResponse  = 3;
-    public const int HotkeyPrevResponse  = 4;
+    public const int HotkeyNextResponse  = 3;    // Alt+Right — with Alt+Down/Up, while the answer is on screen
+    public const int HotkeyPrevResponse  = 4;    // Alt+Left
     public const int HotkeyMoveLeft      = 5;
     public const int HotkeyMoveRight     = 6;
     public const int HotkeyMoveUp        = 7;
@@ -191,9 +191,16 @@ public sealed class HotkeyService : IDisposable
     {
         Unregister(HotkeyPanelDown);
         Unregister(HotkeyPanelUp);
+        Unregister(HotkeyPrevResponse);
+        Unregister(HotkeyNextResponse);
         if (!((_meetingShortcutsOn && _answerVisible) || _capturePanelShortcutsOn) || !Armed) return;
         RegisterOrWarn("Alt + Down / Up", HotkeyPanelDown, ModifierKeys.Alt, VirtualKey.Down, () => OnScrollShortcut?.Invoke(1));
         RegisterOrWarn("Alt + Down / Up", HotkeyPanelUp, ModifierKeys.Alt, VirtualKey.Up, () => OnScrollShortcut?.Invoke(-1));
+        // Alt+Left / Right: the earlier or newer answer (macOS ⌥← / ⌥→). Only with the answer on
+        // screen in a meeting; Alt+Left is Back in browsers and Explorer, so never longer.
+        if (!(_meetingShortcutsOn && _answerVisible)) return;
+        RegisterOrWarn("Alt + Left / Right", HotkeyPrevResponse, ModifierKeys.Alt, VirtualKey.Left, () => OnBrowseAnswerShortcut?.Invoke(-1));
+        RegisterOrWarn("Alt + Left / Right", HotkeyNextResponse, ModifierKeys.Alt, VirtualKey.Right, () => OnBrowseAnswerShortcut?.Invoke(1));
     }
 
     /// <summary>
@@ -239,6 +246,8 @@ public sealed class HotkeyService : IDisposable
     /// +1 scrolls down (Ctrl+Alt+J), −1 up (Ctrl+Alt+K): the capture panel while it is open, otherwise the answer.
     /// </summary>
     public event Action<int>? OnScrollShortcut;
+    /// <summary>−1 the earlier answer (Alt+Left), +1 the newer one (Alt+Right).</summary>
+    public event Action<int>? OnBrowseAnswerShortcut;
     /// <summary>Esc while an answer is being written.</summary>
     public event Action? OnStopAnswerShortcut;
     /// <summary>Ctrl+Alt+6: More responses, or Generate alternates.</summary>

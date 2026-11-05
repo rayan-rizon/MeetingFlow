@@ -539,7 +539,8 @@
                                     <ColumnDefinition Width="Auto"/> <!-- Pause/resume -->
                                     <ColumnDefinition Width="*" MinWidth="12"/>
                                     <ColumnDefinition Width="Auto"/>  <!-- Profile chip -->
-                                    <ColumnDefinition Width="Auto"/>  <!-- Settings gear -->
+                                    <ColumnDefinition Width="Auto"/>  <!-- Settings gear ("···" in a meeting) -->
+                                    <ColumnDefinition Width="Auto"/>  <!-- Live stop -->
                                     <ColumnDefinition Width="Auto"/>  <!-- Minimize chevron -->
                                 </Grid.ColumnDefinitions>
 
@@ -726,6 +727,85 @@
                                 </Button>
                                 </Grid>
 
+                                <!-- In a meeting: the recording dot, elapsed time, a small level meter and
+                                     pause, as one object (macOS LiveMeetingStatusCapsule). Shown in code
+                                     (ApplyLiveBarLayout) in the meeting button's place. -->
+                                <Border Grid.Column="1" x:Name="LiveStatusCapsule" Visibility="Collapsed"
+                                        CornerRadius="16" Height="32" Padding="11,0,4,0" BorderThickness="0.75"
+                                        VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                                        <Ellipse x:Name="LiveBarDot" Width="7" Height="7" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding MeetingDuration}" FontSize="12" FontWeight="SemiBold"
+                                                   FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextSecondary}"
+                                                   VerticalAlignment="Center" AutomationProperties.Name="Meeting elapsed time"/>
+                                        <controls:AudioLevelBars Level="{Binding LiveLevel}" BarColor="#D9FFFFFF" BarCount="3"
+                                                                 Width="14" Height="14" VerticalAlignment="Center"
+                                                                 AutomationProperties.AccessibilityView="Raw"/>
+                                        <Button Style="{StaticResource ChromelessButtonStyle}" Command="{Binding TogglePauseCommand}"
+                                                IsEnabled="{Binding CanPauseMeeting}"
+                                                AutomationProperties.Name="{Binding PauseButtonText}"
+                                                ToolTipService.ToolTip="{Binding PauseButtonTooltip}"
+                                                Padding="0" BorderThickness="0" Background="Transparent" CornerRadius="12"
+                                                VerticalAlignment="Center">
+                                            <!-- A solid chip, not a tint on a tint; brand orange while paused
+                                                 (colours set in ApplyLiveBarLayout, macOS LiveMeetingStatusCapsule). -->
+                                            <Border x:Name="LivePauseChip" CornerRadius="12" Height="24" Padding="9,0,5,0"
+                                                    Background="#2BFFFFFF" BorderBrush="#1FFFFFFF" BorderThickness="0.5">
+                                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                    <controls:AppIcon x:Name="LivePauseGlyph" Glyph="{Binding PauseButtonGlyph}" FontSize="12"
+                                                                      Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                                                    <Border x:Name="LivePauseKeycap" Style="{StaticResource KeycapBorder}">
+                                                        <TextBlock x:Name="LivePauseKeyText" Style="{StaticResource KeycapText}" Text="{Binding PauseKeyLabel}"/>
+                                                    </Border>
+                                                </StackPanel>
+                                            </Border>
+                                        </Button>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- In a meeting: the two things a candidate reaches for (macOS liveBarContent). -->
+                                <StackPanel Grid.Column="3" x:Name="LiveActionButtons" Orientation="Horizontal" Spacing="8"
+                                            Visibility="Collapsed" VerticalAlignment="Center">
+                                    <!-- Its colour says whether there is something to answer (macOS LiveAnswerButton):
+                                         blue while writing, orange when speech went unanswered, quiet when idle.
+                                         Coloured in code (ApplyLiveAnswerButton); the label never changes width. -->
+                                    <Button x:Name="LiveAnswerButton" Style="{StaticResource ChromelessButtonStyle}" Click="AnswerNow_Click"
+                                            AutomationProperties.Name="Answer"
+                                            ToolTipService.ToolTip="Answer what was just said"
+                                            Padding="0" BorderThickness="0" Background="Transparent" CornerRadius="18">
+                                        <Border x:Name="LiveAnswerFill" CornerRadius="18" Padding="9,6" BorderThickness="0.6"
+                                                Background="{StaticResource GlassCapsuleFill}" BorderBrush="{StaticResource GlassCapsuleEdge}">
+                                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                                <Grid Width="14">
+                                                    <controls:AppIcon x:Name="LiveAnswerIcon" FontFamily="Segoe Fluent Icons" Glyph="&#xE945;" FontSize="12" Foreground="{StaticResource TextPrimary}"/>
+                                                    <ProgressRing x:Name="LiveAnswerSpinner" Width="12" Height="12" IsActive="False" Visibility="Collapsed"/>
+                                                </Grid>
+                                                <TextBlock x:Name="LiveAnswerLabel" Text="Answer" FontSize="12" FontWeight="SemiBold" FontFamily="{StaticResource RoundedFont}"
+                                                           Foreground="{StaticResource TextPrimary}"/>
+                                                <Border x:Name="LiveAnswerKeycap" Style="{StaticResource KeycapBorder}">
+                                                    <TextBlock Style="{StaticResource KeycapText}" Text="{Binding AnswerNowKeyLabel}"/>
+                                                </Border>
+                                            </StackPanel>
+                                        </Border>
+                                    </Button>
+                                    <Button x:Name="LiveScreenButton" Style="{StaticResource ChromelessButtonStyle}" Click="CaptureWindow_Click"
+                                            AutomationProperties.Name="Read the screen"
+                                            ToolTipService.ToolTip="Read the screen: drag an area, click a window, or F for full screen"
+                                            Padding="0" BorderThickness="0" Background="Transparent" CornerRadius="18">
+                                        <Border CornerRadius="18" Padding="9,6" BorderThickness="0.5"
+                                                Background="{StaticResource GlassCapsuleFill}" BorderBrush="{StaticResource GlassCapsuleEdge}">
+                                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE722;" FontSize="12" Foreground="{StaticResource TextPrimary}"/>
+                                                <TextBlock Text="Screen" FontSize="12" FontWeight="SemiBold" FontFamily="{StaticResource RoundedFont}"
+                                                           Foreground="{StaticResource TextPrimary}"/>
+                                                <Border x:Name="LiveScreenKeycap" Style="{StaticResource KeycapBorder}">
+                                                    <TextBlock Style="{StaticResource KeycapText}" Text="{Binding CaptureKeyLabel}"/>
+                                                </Border>
+                                            </StackPanel>
+                                        </Border>
+                                    </Button>
+                                </StackPanel>
+
                                 <!-- Elapsed meeting time + leading divider.
                                      macOS orders these [meeting button] → [elapsed] → [divider];
                                      they share one column so the elapsed label can appear and
@@ -756,8 +836,11 @@
                                      macOS carries no keycap chips on these buttons; the shortcut
                                      lives in the tooltip, which is where a hint belongs once the
                                      control already has a label. -->
+                                <!-- Not shown (macOS parity): starting a meeting begins a fresh session, and
+                                     the overlay's trash clears the transcript with undo. Kept for Ctrl+N's wiring. -->
                                 <Button Grid.Column="3"
                                         x:Name="NewSessionButton"
+                                        Visibility="Collapsed"
                                         Style="{StaticResource ChromelessButtonStyle}"
                                         AutomationProperties.Name="New Session"
                                         Command="{Binding ClearHistoryCommand}"
@@ -833,7 +916,7 @@
                                                                    FontFamily="{StaticResource RoundedFont}"
                                                                    Foreground="{StaticResource TextPrimary}"/>
                                                     </Grid>
-                                                    <TextBlock Text="Transcript"
+                                                    <TextBlock x:Name="TranscriptButtonTail" Text="Transcript"
                                                                FontSize="12" FontWeight="SemiBold"
                                                                FontFamily="{StaticResource RoundedFont}"
                                                                Foreground="{StaticResource TextPrimary}"/>
@@ -846,9 +929,10 @@
                                     </Grid>
                                 </Button>
 
+                                <!-- Not shown: the live status capsule carries Pause (macOS parity). -->
                                 <Button Grid.Column="5" x:Name="PauseMeetingButton"
                                         Style="{StaticResource ChromelessButtonStyle}" Command="{Binding TogglePauseCommand}" IsEnabled="{Binding CanPauseMeeting}"
-                                        Visibility="{Binding IsListening, Converter={StaticResource BoolToVisibilityConverter}}"
+                                        Visibility="Collapsed"
                                         AutomationProperties.Name="{Binding PauseButtonText}"
                                         ToolTipService.ToolTip="{Binding PauseButtonTooltip}"
                                         HorizontalAlignment="Left" VerticalAlignment="Center" Margin="8,0,8,0"
@@ -1165,7 +1249,28 @@
 
                                 <!-- Minimize (macOS: arrow.down.right.and.arrow.up.left, circular hover) -->
                                 <!-- macOS trailing HStack(spacing: 8) + .padding(.trailing, 8) -->
-                                <Button Grid.Column="9"
+                                <!-- In a meeting the stop is a small red circle beside "···" (macOS liveStopButton):
+                                     the meeting's last action, not its biggest button. Same two-step confirm. -->
+                                <Button Grid.Column="9" x:Name="LiveStopButton" Visibility="Collapsed"
+                                        Style="{StaticResource ChromelessButtonStyle}"
+                                        AutomationProperties.Name="Stop meeting"
+                                        ToolTipService.ToolTip="{Binding MeetingButtonTooltip}"
+                                        Command="{Binding ToggleListeningCommand}"
+                                        Width="32" Height="32" Padding="0" Margin="8,0,0,0" CornerRadius="16"
+                                        VerticalAlignment="Center">
+                                    <Border CornerRadius="16" Background="#EE2B2B">
+                                        <Grid>
+                                            <Rectangle Width="10" Height="10" Fill="White" RadiusX="2" RadiusY="2"
+                                                       Opacity="{Binding MinimizedStopSquareOpacity}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE73E;" FontSize="12"
+                                                              Foreground="White" Opacity="{Binding MinimizedStopCheckOpacity}"
+                                                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Border>
+                                </Button>
+
+                                <Button Grid.Column="10"
                                         x:Name="CollapseBarButton"
                                         Style="{StaticResource CircleHoverButtonStyle}"
                                         AutomationProperties.Name="Minimize control bar"
@@ -1671,8 +1776,10 @@
                                        VerticalAlignment="Center"/>
                         </Border>
 
-                        <!-- Action Buttons (circular, 28×28) -->
+                        <!-- Action Buttons (circular, 28×28). Hidden under the post-meeting report,
+                             which brings its own actions (macOS OverlayView.isShowingReport). -->
                         <StackPanel Grid.Column="3"
+                                    Visibility="{Binding ShowHeaderActions, Converter={StaticResource BoolToVisibilityConverter}}"
                                     Orientation="Horizontal"
                                     HorizontalAlignment="Right"
                                     Spacing="10"
@@ -1732,32 +1839,16 @@
                                               VerticalAlignment="Center"/>
                                 </Grid>
                             </Button>
-                            <!-- Copy -->
-                            <Button Style="{StaticResource CircleHoverButtonStyle}" Command="{Binding CopyResponseCommand}"
-                                    IsEnabled="{Binding HasResponse}"
-                                    Width="28" Height="28"
-                                    Padding="0"
-                                    CornerRadius="14"
-                                    Background="Transparent"
-                                    BorderThickness="0"
-                                    ToolTipService.ToolTip="Copy the answer (Ctrl+Alt+C)" AutomationProperties.Name="Copy response">
-                                <Grid Width="28" Height="28">
-                                    <Ellipse Fill="Transparent"/>
-                                    <controls:AppIcon FontFamily="Segoe Fluent Icons"
-                                              Glyph="&#xE8C8;"
-                                              FontSize="13"
-                                              Foreground="{StaticResource TextSecondary}"
-                                              HorizontalAlignment="Center"
-                                              VerticalAlignment="Center"/>
-                                </Grid>
-                            </Button>
+                            <!-- No Copy button (macOS parity): Ctrl+Alt+C copies the answer. -->
                             <Rectangle Width="1" Height="14" Margin="5,0" VerticalAlignment="Center"
                                        Fill="#29FFFFFF" AutomationProperties.AccessibilityView="Raw"/>
                             <!-- Screen capture: one button, one picker (macOS parity). Drag for an
                                  area, click a window, F for the whole screen. The options button
                                  beside it holds the other ways in; its badge counts the stack and
                                  pops when a shot is added, instead of a line of status text. -->
+                            <!-- In a meeting the bar's Screen button does this (macOS parity). -->
                             <Button x:Name="CaptureWindowButton" Width="28" Height="28" Style="{StaticResource CircleHoverButtonStyle}"
+                                    Visibility="{Binding IsListening, Converter={StaticResource BoolToInverseVisibilityConverter}}"
                                     Click="CaptureWindow_Click"
                                     Padding="0"
                                     CornerRadius="14"
@@ -1864,7 +1955,9 @@
                             </Border>
                             <!-- Clear sits outside the capsule, set apart from Copy (macOS parity): as
                                  neighbours, a near-miss on Copy wiped the session. -->
+                            <!-- Not mid-meeting: a stray click must not clear a live session (macOS parity). -->
                             <Button Style="{StaticResource CircleHoverButtonStyle}" Command="{Binding ClearHistoryCommand}" IsEnabled="{Binding CanClearSession}"
+                                    Visibility="{Binding IsListening, Converter={StaticResource BoolToInverseVisibilityConverter}}"
                                     Width="32" Height="32"
                                     Padding="0"
                                     CornerRadius="16"
@@ -2262,11 +2355,17 @@
                                      question category on the right. The question itself is the
                                      first line inside the answer column. -->
                                 <Grid Grid.Row="0" ColumnSpacing="8">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <!-- "‹ 2 of 5 ›" steps through earlier answers in the answer's own
                                      slot (macOS AnswerPager). "Latest" appears while re-reading. -->
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center"
                                             Visibility="{Binding ShowAnswerPager, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <!-- The keys that do the same (macOS AnswerPager shortcutLabel); meeting only. -->
+                                    <Border Style="{StaticResource KeycapBorder}" Margin="0,0,4,0"
+                                            Visibility="{Binding IsListening, Converter={StaticResource BoolToVisibilityConverter}}"
+                                            ToolTipService.ToolTip="Alt+Left / Right: earlier or newer answer">
+                                        <TextBlock Style="{StaticResource KeycapText}" Text="Alt ←→"/>
+                                    </Border>
                                     <Button Content="Latest" Command="{Binding ReturnToLatestAnswerCommand}"
                                             Visibility="{Binding IsBrowsingEarlierAnswer, Converter={StaticResource BoolToVisibilityConverter}}"
                                             AutomationProperties.Name="Back to the latest answer"
@@ -2294,22 +2393,73 @@
                                 <controls:CategoryBadge Grid.Column="2" Category="{Binding QuestionCategory}"
                                                         VerticalAlignment="Center"
                                                         Visibility="{Binding HasResponse, Converter={StaticResource BoolToVisibilityConverter}}"/>
-                                <StackPanel Orientation="Horizontal" Spacing="6"
-                                            VerticalAlignment="Center">
-                                    <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE9D9;" FontSize="10"
-                                              Foreground="{StaticResource TextSecondary}"/>
-                                    <TextBlock Text="AI ANSWER"
-                                               FontSize="10" FontWeight="SemiBold"
-                                               FontFamily="{StaticResource RoundedFont}"
-                                               Foreground="{StaticResource TextDimmed}"
-                                               CharacterSpacing="120"
-                                               VerticalAlignment="Center"/>
-                                    <!-- Generating indicator -->
-                                    <ProgressRing Visibility="{Binding IsGenerating, Converter={StaticResource BoolToVisibilityConverter}}"
-                                                  IsActive="{Binding IsGenerating}"
-                                                  Width="12" Height="12"
-                                                  Foreground="{StaticResource AccentBlue}"/>
-                                </StackPanel>
+                                <!-- ↻ another version (macOS RegenerateControl, Ctrl+Alt+6): the first press writes the
+                                     versions, then each press shows the next and the count says where you are.
+                                     It replaced the "Generate alternates" / "More responses" footer. -->
+                                <Grid Grid.Column="3" VerticalAlignment="Center"
+                                      Visibility="{Binding ShowRegenerate, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <Button Command="{Binding GenerateAlternatesCommand}" IsEnabled="{Binding CanGenerateAlternates}"
+                                            Visibility="{Binding ShowGenerateAlternates, Converter={StaticResource BoolToVisibilityConverter}}"
+                                            AutomationProperties.Name="Regenerate" ToolTipService.ToolTip="{Binding RegenerateToolTip}"
+                                            Width="26" Height="26" Padding="0" MinWidth="0" MinHeight="0" CornerRadius="13"
+                                            BorderThickness="0.6" BorderBrush="#29FFFFFF" Background="#12FFFFFF">
+                                        <Grid>
+                                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE72C;" FontSize="10.5"
+                                                              Foreground="{StaticResource TextSecondary}" Opacity="{Binding AlternatesIconOpacity}"/>
+                                            <Border Width="14" Height="14" CornerRadius="4" Background="#EB1A1A1A" BorderBrush="#29FFFFFF" BorderThickness="0.5"
+                                                    Visibility="{Binding ShowAlternatesNumber, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                <TextBlock Text="6" FontSize="9.5" FontWeight="Bold" Foreground="#EBFFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </Grid>
+                                    </Button>
+                                    <Button Command="{Binding CycleAlternatesCommand}"
+                                            Visibility="{Binding ShowMoreResponses, Converter={StaticResource BoolToVisibilityConverter}}"
+                                            AutomationProperties.Name="Next version" ToolTipService.ToolTip="{Binding RegenerateToolTip}"
+                                            Height="26" Padding="9,0" MinWidth="26" MinHeight="0" CornerRadius="13"
+                                            BorderThickness="0.6" BorderBrush="#29FFFFFF" Background="#12FFFFFF">
+                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE72C;" FontSize="10.5"
+                                                              Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding AlternateIndexText}" FontSize="10" FontWeight="SemiBold"
+                                                       FontFamily="{StaticResource RoundedFont}" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <ProgressRing Width="14" Height="14" IsActive="{Binding ShowAlternatesLoading}"
+                                                  Visibility="{Binding ShowAlternatesLoading, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                </Grid>
+                                <!-- No "AI ANSWER" title (macOS parity): the line carries the transcript
+                                     instead, folded to one line, behind a labelled Transcript button that
+                                     opens the full column (macOS TranscriptTicker / TranscriptLayoutToggle). -->
+                                <Grid ColumnSpacing="8" VerticalAlignment="Center" MinHeight="26">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Button x:Name="TranscriptLayoutButton" Click="TranscriptLayout_Click"
+                                            Style="{StaticResource ChromelessButtonStyle}"
+                                            CornerRadius="12" Padding="9,0" Height="24" MinHeight="0" MinWidth="0"
+                                            Background="{StaticResource GlassCapsuleFill}" BorderBrush="{StaticResource GlassCapsuleEdge}" BorderThickness="0.5"
+                                            ToolTipService.ToolTip="Show the full transcript" AutomationProperties.Name="Show full transcript">
+                                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8BD;" FontSize="10.5" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="Transcript" FontSize="11" FontWeight="SemiBold" FontFamily="{StaticResource RoundedFont}"
+                                                       Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                                            <controls:AppIcon x:Name="TranscriptLayoutChevron" FontFamily="Segoe Fluent Icons" Glyph="&#xE76C;" FontSize="8"
+                                                              Foreground="{StaticResource TextDimmed}" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <!-- Whose words are at the end of the line. -->
+                                    <Ellipse Grid.Column="1" x:Name="TranscriptTickerDot" Width="6" Height="6" VerticalAlignment="Center"
+                                             Fill="#40FFFFFF"
+                                             Visibility="{Binding UsesTranscriptTicker, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                    <!-- Sized and trimmed from the start in code-behind (RenderTranscriptTicker):
+                                         the newest words are at the end, so the start is what gets cut. -->
+                                    <Button Grid.Column="2" x:Name="TranscriptTickerButton" Click="TranscriptTicker_Click"
+                                            Style="{StaticResource ChromelessButtonStyle}" Background="Transparent" BorderThickness="0"
+                                            Padding="0" MinHeight="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                            Visibility="{Binding UsesTranscriptTicker, Converter={StaticResource BoolToVisibilityConverter}}"
+                                            ToolTipService.ToolTip="Show the full transcript" AutomationProperties.Name="Transcript">
+                                        <TextBlock x:Name="TranscriptTickerText" FontSize="12.5" FontStyle="Italic"
+                                                   TextWrapping="NoWrap" TextTrimming="None" VerticalAlignment="Center"/>
+                                    </Button>
+                                </Grid>
                                 </Grid>
 
                                 <!-- Response body -->
@@ -2371,10 +2521,11 @@
                                                       Visibility="{Binding HasActiveQuestion, Converter={StaticResource BoolToVisibilityConverter}}">
                                                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                     <TextBlock Text="Q" FontSize="9" FontWeight="Black" Foreground="{StaticResource TextDimmed}" VerticalAlignment="Center"/>
-                                                    <TextBlock Grid.Column="1" Text="{Binding ActiveQuestionLine}" FontSize="11" FontWeight="Medium"
+                                                    <!-- Up to two lines: the ask is often at the end of a question (macOS parity). -->
+                                                    <TextBlock Grid.Column="1" Text="{Binding ActiveQuestionLine}" FontSize="12.5" FontWeight="Medium"
                                                                FontFamily="{StaticResource RoundedFont}"
                                                                Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis"
-                                                               MaxLines="1" ToolTipService.ToolTip="{Binding ActiveQuestionLine}"/>
+                                                               TextWrapping="Wrap" MaxLines="2" ToolTipService.ToolTip="{Binding ActiveQuestionLine}"/>
                                                     <!-- Misheard words are fixed on the transcript line instead (macOS parity). -->
                                                 </Grid>
                                                 <TextBlock Text="CURRENT ANSWER" FontSize="9" FontWeight="Bold" CharacterSpacing="120" Foreground="{StaticResource AccentBlue}"
@@ -2434,7 +2585,7 @@
                                             <controls:FormattedResponseText
                                                 x:Name="StreamingText"
                                                 MarkdownText="{Binding ActiveStreamingBuffer}"
-                                                ResponseFontSize="{Binding AdjustedTranscriptFontSize}"
+                                                ResponseFontSize="{Binding AdjustedAnswerFontSize}"
                                                 Visibility="{Binding IsGenerating, Converter={StaticResource BoolToVisibilityConverter}}"
                                                 HorizontalContentAlignment="Stretch"
                                                 Foreground="{StaticResource TextPrimary}"
@@ -2446,7 +2597,7 @@
                                                 MarkdownText="{Binding CompletedResponseText}"
                                                 HighlightsKeyLines="{Binding HighlightKeyLines}"
                                                  Visibility="{Binding ShowFullResponse, Converter={StaticResource BoolToVisibilityConverter}}"
-                                                ResponseFontSize="{Binding AdjustedTranscriptFontSize}"
+                                                ResponseFontSize="{Binding AdjustedAnswerFontSize}"
                                                 HorizontalContentAlignment="Stretch"
                                                 Foreground="{StaticResource TextPrimary}"
                                                 FontFamily="{StaticResource RoundedFont}"/>
@@ -2468,149 +2619,75 @@
                                                                Foreground="{StaticResource AccentAmber}"/>
                                                 </StackPanel>
                                             </Border>
-                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,10,0,0"
-                                Visibility="{Binding IsGeneratingIntent, Converter={StaticResource BoolToVisibilityConverter}}">
-                        <ProgressRing Width="14" Height="14" IsActive="{Binding IsGeneratingIntent}"/>
-                        <TextBlock Text="Refining answer…" FontSize="11"
-                                   Foreground="{StaticResource TextDimmed}" VerticalAlignment="Center"/>
-                    </StackPanel>
-                    <!-- ═══ INTERACTION BUBBLES ═══ -->
-                    <!-- macOS InteractionBubblesView puts a "REFINE ANSWER" eyebrow above a
-                         LEFT-aligned row of pills (spacing 6). The Windows port centred the row
-                         and dropped the label, so the controls read as a floating toolbar
-                         belonging to nothing rather than as actions on the answer above them.
-                         The eyebrow is a sibling row so the pills keep their own StackPanel. -->
-                    <Grid Margin="0,10,0,0" ColumnSpacing="6"
-                          Visibility="{Binding ShowInteractionBubbles, Converter={StaticResource BoolToVisibilityConverter}}">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <TextBlock Text="REFINE ANSWER"
-                                   FontSize="9"
-                                   FontWeight="SemiBold"
-                                   CharacterSpacing="90"
-                                   FontFamily="{StaticResource RoundedFont}"
-                                   Foreground="{StaticResource TextDimmed}"
-                                   HorizontalAlignment="Left"
-                                   VerticalAlignment="Center"/>
-                        <!-- One hint for the row; each chip carries its number. Shortcuts
-                             exist only during a meeting, so the hint does too. -->
-                        <Border Grid.Column="1" CornerRadius="4" BorderThickness="0.6" BorderBrush="#24FFFFFF" Padding="5,1"
-                                Visibility="{Binding IsListening, Converter={StaticResource BoolToVisibilityConverter}}"
-                                ToolTipService.ToolTip="Hold Ctrl+Alt to see each chip's number, then press Ctrl+Alt and the number">
-                            <TextBlock Text="Hold Ctrl+Alt" FontSize="9" FontWeight="SemiBold" Foreground="{StaticResource TextDimmed}"/>
-                        </Border>
-                    </Grid>
-                    <ScrollViewer HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Hidden" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
-                        <ItemsControl ItemsSource="{Binding MeetingActionChips}" Visibility="{Binding ShowInteractionBubbles, Converter={StaticResource BoolToVisibilityConverter}}" Margin="0,0,0,2">
-                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Button Tag="{Binding Key}" Click="MeetingAction_Click"
-                                        AutomationProperties.Name="{Binding Label}" ToolTipService.ToolTip="{Binding ToolTip}"
-                                        CornerRadius="14" Padding="8,5,10,5" BorderThickness="0.5"
-                                        Background="#52000000" BorderBrush="#1AFFFFFF" Foreground="{StaticResource TextSecondary}" FontSize="10">
-                                        <StackPanel Orientation="Horizontal" Spacing="5">
-                                            <!-- The Ctrl+Alt number (macOS NumberBadge): its slot is kept during a meeting,
-                                                 filled only while Ctrl+Alt is held, so no chip changes width. -->
-                                            <Border Width="15" Height="15" CornerRadius="4" Background="#EB1A1A1A"
-                                                    BorderBrush="#29FFFFFF" BorderThickness="0.5" Opacity="{Binding NumberOpacity}"
-                                                    Visibility="{Binding HasNumber, Converter={StaticResource BoolToVisibilityConverter}}">
-                                                <TextBlock Text="{Binding Number}" FontSize="10" FontWeight="Bold" Foreground="#EBFFFFFF"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                            </Border>
-                                            <TextBlock Text="{Binding Label}" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-
+                    <!-- Guidance is a footnote to the answer, not a second panel (macOS LiveInterviewGuidanceView):
+                         no card, a hairline above, colour only on icons and the coverage checks. -->
                     <Border
                             Visibility="{Binding ShowInterviewGuidance, Converter={StaticResource BoolToVisibilityConverter}}"
-                            CornerRadius="8"
-                            Padding="10,7"
-                            Margin="0,2,0,0">
-                        <Border.Background>
-                            <SolidColorBrush Color="#7DD3FC" Opacity="0.05"/>
-                        </Border.Background>
-                        <StackPanel Spacing="5">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8A7;" FontSize="10"
-                                          Foreground="{StaticResource AccentBlue}"/>
-                                <TextBlock Text="LIVE ASSIST" FontSize="9" FontWeight="Bold"
-                                           CharacterSpacing="35" Foreground="{StaticResource AccentBlue}"/>
-                                <TextBlock Text="Answer ready" FontSize="10"
-                                           Visibility="{Binding LiveAssist.HasUnseenAnswer, Converter={StaticResource BoolToVisibilityConverter}}"
-                                           Foreground="{StaticResource AccentGreen}"/>
+                            BorderThickness="0,0.5,0,0" BorderBrush="#12FFFFFF"
+                            Padding="0,8,0,0"
+                            Margin="0,4,0,0">
+                        <StackPanel Spacing="8">
+                            <StackPanel Orientation="Horizontal" Spacing="6"
+                                        Visibility="{Binding LiveAssist.RecoveryLabel, Converter={StaticResource StringToVisibilityConverter}}">
+                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE72A;" FontSize="10" Foreground="{StaticResource AccentOrange}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding LiveAssist.RecoveryLabel}" FontSize="10.5" FontWeight="Medium"
+                                           Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
-
-
-                            <StackPanel Spacing="3" Visibility="{Binding LiveAssist.ClarificationPrompt, Converter={StaticResource StringToVisibilityConverter}}">
-                                <TextBlock Text="{Binding LiveAssist.ClarificationLabel}" FontSize="9" FontWeight="SemiBold" Foreground="{StaticResource AccentAmber}"/>
-                                <TextBlock Text="{Binding LiveAssist.ClarificationPrompt}" TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource TextPrimary}"/>
+                            <StackPanel Orientation="Horizontal" Spacing="6"
+                                        Visibility="{Binding LiveAssist.ClarificationPrompt, Converter={StaticResource StringToVisibilityConverter}}">
+                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE897;" FontSize="10" Foreground="{StaticResource AccentOrange}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding LiveAssist.ClarificationLabel}" FontSize="10.5" FontWeight="Medium" Foreground="{StaticResource TextDimmed}"/>
+                                <TextBlock Text="{Binding LiveAssist.ClarificationPrompt}" FontSize="10.5" FontWeight="Medium"
+                                           Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
-                            <StackPanel Spacing="3" Visibility="{Binding LiveAssist.DeliveryPrompt, Converter={StaticResource StringToVisibilityConverter}}">
-                                <TextBlock Text="ANSWER COACH" FontSize="9" FontWeight="SemiBold" Foreground="{StaticResource AccentGreen}"/>
-                                <TextBlock Text="{Binding LiveAssist.DeliveryPrompt}" TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource TextPrimary}"/>
+                            <StackPanel Orientation="Horizontal" Spacing="6"
+                                        Visibility="{Binding LiveAssist.DeliveryPrompt, Converter={StaticResource StringToVisibilityConverter}}">
+                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xEA3A;" FontSize="10" Foreground="{StaticResource AccentGreen}" VerticalAlignment="Center"/>
+                                <TextBlock Text="Answer coach" FontSize="10.5" FontWeight="Medium" Foreground="{StaticResource TextDimmed}"/>
+                                <TextBlock Text="{Binding LiveAssist.DeliveryPrompt}" FontSize="10.5" FontWeight="Medium"
+                                           Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
-                            <StackPanel Spacing="3" Visibility="{Binding LiveAssist.CoverageLabel, Converter={StaticResource StringToVisibilityConverter}}">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="{Binding LiveAssist.CoverageLabel}" FontSize="9" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}"/>
-                                    <TextBlock Text="{Binding LiveAssist.CoverageProgress}" FontSize="9" Foreground="{StaticResource TextSecondary}"/>
-                                </StackPanel>
-                                <ItemsRepeater ItemsSource="{Binding LiveAssist.CoverageItems}" AutomationProperties.Name="Answer coverage">
+                            <!-- One quiet line: which parts the answer covers, and how many. -->
+                            <Grid ColumnSpacing="12" Visibility="{Binding LiveAssist.CoverageLabel, Converter={StaticResource StringToVisibilityConverter}}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Covers" FontSize="10.5" FontWeight="Medium" Foreground="{StaticResource TextDimmed}" VerticalAlignment="Center"/>
+                                <ItemsRepeater Grid.Column="1" ItemsSource="{Binding LiveAssist.CoverageItems}" AutomationProperties.Name="Answer coverage">
+                                    <ItemsRepeater.Layout><StackLayout Orientation="Horizontal" Spacing="12"/></ItemsRepeater.Layout>
                                     <ItemsRepeater.ItemTemplate>
-                                        <DataTemplate                                            >
-                                            <Grid ColumnSpacing="5" AutomationProperties.Name="{Binding AccessibilityLabel}">
-                                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                                <TextBlock Text="{Binding Marker}" FontSize="10" Foreground="{StaticResource AccentGreen}" Opacity="{Binding MarkerOpacity}"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding Text}" FontSize="10" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}"/>
-                                            </Grid>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal" Spacing="4" AutomationProperties.Name="{Binding AccessibilityLabel}">
+                                                <TextBlock Text="{Binding Marker}" FontSize="10" Foreground="{StaticResource AccentGreen}" Opacity="{Binding MarkerOpacity}" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding Text}" FontSize="10.5" FontWeight="Medium" Foreground="{StaticResource TextSecondary}"
+                                                           TextTrimming="CharacterEllipsis" MaxLines="1" VerticalAlignment="Center"/>
+                                            </StackPanel>
                                         </DataTemplate>
                                     </ItemsRepeater.ItemTemplate>
                                 </ItemsRepeater>
-                                <TextBlock Text="{Binding LiveAssist.CoverageMissingSummary}" FontSize="9.5" Foreground="{StaticResource TextSecondary}"
-                                           TextTrimming="CharacterEllipsis" MaxLines="1"
-                                           Visibility="{Binding LiveAssist.CoverageMissingSummary, Converter={StaticResource StringToVisibilityConverter}}"/>
-                            </StackPanel>
+                                <TextBlock Grid.Column="2" Text="{Binding LiveAssist.CoverageProgress}" FontSize="9.5" FontWeight="SemiBold"
+                                           FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextDimmed}" VerticalAlignment="Center"/>
+                            </Grid>
                             <ItemsRepeater ItemsSource="{Binding LiveAssist.ChecklistItems}" AutomationProperties.Name="Question checklist">
                                 <ItemsRepeater.Layout>
-                                    <StackLayout Spacing="2"/>
+                                    <StackLayout Spacing="5"/>
                                 </ItemsRepeater.Layout>
                                 <ItemsRepeater.ItemTemplate>
-                                    <DataTemplate                                            >
-                                        <Grid ColumnSpacing="5" AutomationProperties.Name="{Binding AccessibilityLabel}">
+                                    <DataTemplate>
+                                        <Grid ColumnSpacing="7" AutomationProperties.Name="{Binding AccessibilityLabel}">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                            <TextBlock Text="{Binding Marker}" FontSize="10"
-                                                       Foreground="{StaticResource AccentGreen}"/>
-                                            <TextBlock Grid.Column="1" Text="{Binding Text}" FontSize="10"
-                                                       TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}"/>
+                                            <TextBlock Text="{Binding Marker}" FontSize="10" Foreground="{StaticResource AccentGreen}"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Text}" FontSize="10.5"
+                                                       TextWrapping="Wrap" MaxLines="2" Foreground="{StaticResource TextSecondary}"/>
                                         </Grid>
                                     </DataTemplate>
                                 </ItemsRepeater.ItemTemplate>
                             </ItemsRepeater>
-                            <TextBlock Text="{Binding LiveAssist.RecoveryLabel}"
-                                       Visibility="{Binding LiveAssist.RecoveryLabel, Converter={StaticResource StringToVisibilityConverter}}"
-                                       FontSize="10" TextWrapping="Wrap" Foreground="{StaticResource AccentAmber}"/>
                         </StackPanel>
                     </Border>
 
 
                                             </StackPanel>
                                             </Border>
-                                            <StackPanel Spacing="6" Visibility="{Binding HasEarlierResponses, Converter={StaticResource BoolToVisibilityConverter}}" Margin="0,14,0,0">
-                                                <TextBlock Text="EARLIER ANSWERS" FontSize="9" FontWeight="SemiBold" CharacterSpacing="100" Foreground="{StaticResource TextDimmed}"/>
-                                                <ItemsRepeater ItemsSource="{Binding EarlierResponses}">
-                                                    <ItemsRepeater.Layout><StackLayout Spacing="6"/></ItemsRepeater.Layout>
-                                                    <ItemsRepeater.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <Border CornerRadius="10" Padding="10,8" Background="{StaticResource CardBg}">
-                                                                <controls:FormattedResponseText MarkdownText="{Binding Text}" ResponseFontSize="12" Foreground="{StaticResource TextSecondary}"/>
-                                                            </Border>
-                                                        </DataTemplate>
-                                                    </ItemsRepeater.ItemTemplate>
-                                                </ItemsRepeater>
-                                            </StackPanel>
+                                            <!-- No "Earlier answers" list (macOS parity): the pager steps through them in place. -->
                                         </StackPanel>
                                     </Grid>
                                 </ScrollViewer>
@@ -2621,7 +2698,78 @@
                                 <!-- The composer (macOS AnswerComposer): ask, or say what to change; answer the
                                      latest speech now; select an area of the screen to ask about. It replaced
                                      an "Answer now" bar above the transcript and a faint steering field here. -->
-                                <Border Grid.Row="2" x:Name="AnswerNoteBorder" CornerRadius="16" Padding="14,12,10,10"
+                                <StackPanel Grid.Row="2" Spacing="10" Margin="0,8,0,0">
+                                <!-- The moment row, pinned above the composer (macOS InteractionBubblesView.Moment):
+                                     Stop while an answer is written; the refine chips while it is current; Catch me up
+                                     and Your question once the other person has moved on. -->
+                                <StackPanel Orientation="Horizontal" Spacing="8"
+                                            Visibility="{Binding ShowMomentWriting, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <Button Command="{Binding StopAnswerCommand}" AutomationProperties.Name="Stop"
+                                            ToolTipService.ToolTip="Stop the answer; what is written stays (Esc)"
+                                            Height="26" Padding="11,0" MinHeight="0" CornerRadius="13"
+                                            BorderThickness="0.6" BorderBrush="#29FFFFFF" Background="#12FFFFFF" Foreground="{StaticResource TextSecondary}">
+                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE71A;" FontSize="9.5" VerticalAlignment="Center"/>
+                                            <TextBlock Text="Stop" FontSize="11" FontWeight="Medium" VerticalAlignment="Center"/>
+                                            <Border Style="{StaticResource KeycapBorder}"><TextBlock Style="{StaticResource KeycapText}" Text="Esc"/></Border>
+                                        </StackPanel>
+                                    </Button>
+                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
+                                                Visibility="{Binding IsGeneratingIntent, Converter={StaticResource BoolToVisibilityConverter}}">
+                                        <ProgressRing Width="12" Height="12" IsActive="{Binding IsGeneratingIntent}"/>
+                                        <TextBlock Text="Refining…" FontSize="10.5" FontWeight="Medium" Foreground="{StaticResource TextDimmed}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </StackPanel>
+                                <!-- Chips wrap to a second line in a narrow column instead of being cut off. -->
+                                <ItemsControl ItemsSource="{Binding MeetingActionChips}"
+                                              Visibility="{Binding ShowMomentAnswer, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:FlowLayoutPanel Alignment="Leading" HorizontalSpacing="6" VerticalSpacing="6"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Tag="{Binding Key}" Click="MeetingAction_Click"
+                                                AutomationProperties.Name="{Binding Label}" ToolTipService.ToolTip="{Binding ToolTip}"
+                                                CornerRadius="13" Height="26" Padding="10,0,11,0" MinHeight="0" BorderThickness="0.5"
+                                                Background="#52000000" BorderBrush="#1AFFFFFF" Foreground="{StaticResource TextSecondary}" FontSize="11">
+                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                    <!-- The Ctrl+Alt number (macOS NumberBadge): its slot is kept during a meeting,
+                                                         filled only while Ctrl+Alt is held, so no chip changes width. -->
+                                                    <Border Width="15" Height="15" CornerRadius="4" Background="#EB1A1A1A"
+                                                            BorderBrush="#29FFFFFF" BorderThickness="0.5" Opacity="{Binding NumberOpacity}"
+                                                            Visibility="{Binding HasNumber, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                        <TextBlock Text="{Binding Number}" FontSize="10" FontWeight="Bold" Foreground="#EBFFFFFF"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <TextBlock Text="{Binding Label}" FontWeight="Medium" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <StackPanel Orientation="Horizontal" Spacing="8"
+                                            Visibility="{Binding ShowMomentListening, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <Button Command="{Binding CatchUpCommand}" IsEnabled="{Binding CanRunMeetingTask}"
+                                            AutomationProperties.Name="Catch me up"
+                                            ToolTipService.ToolTip="What has been said so far, in at most three lines. Uses AI credits."
+                                            Height="26" Padding="11,0" MinHeight="0" CornerRadius="13"
+                                            BorderThickness="0.6" BorderBrush="#29FFFFFF" Background="#12FFFFFF" Foreground="{StaticResource TextSecondary}">
+                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE81C;" FontSize="10" VerticalAlignment="Center"/>
+                                            <TextBlock Text="Catch me up" FontSize="11" FontWeight="Medium" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <!-- Not "Ask them": next to Clarify that read as the same thing. -->
+                                    <Button Command="{Binding YourQuestionCommand}" IsEnabled="{Binding CanRunMeetingTask}"
+                                            AutomationProperties.Name="Your question"
+                                            ToolTipService.ToolTip="A good question for you to ask them now. Uses AI credits."
+                                            Height="26" Padding="11,0" MinHeight="0" CornerRadius="13"
+                                            BorderThickness="0.6" BorderBrush="#29FFFFFF" Background="#12FFFFFF" Foreground="{StaticResource TextSecondary}">
+                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8F2;" FontSize="10" VerticalAlignment="Center"/>
+                                            <TextBlock Text="Your question" FontSize="11" FontWeight="Medium" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                                <Border x:Name="AnswerNoteBorder" CornerRadius="16" Padding="14,8,8,8"
                                         BorderThickness="1" BorderBrush="#2BFFFFFF" Background="#0EFFFFFF"
                                         Visibility="{Binding ShowAnswerNote, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <StackPanel Spacing="8">
@@ -2658,49 +2806,33 @@
                                                 <controls:AppIcon Glyph="ph:x" FontSize="9"/>
                                             </Button>
                                         </Grid>
-                                        <TextBox x:Name="AnswerNoteBox"
-                                                 PlaceholderText="Ask anything about the meeting or your screen"
-                                                 AutomationProperties.Name="Ask AI, or tell it what to change in the answer"
-                                                 IsEnabled="{Binding CanSendNote}"
-                                                 TextWrapping="Wrap" AcceptsReturn="False" MaxHeight="80" FontSize="13.5"
-                                                 BorderThickness="0" Background="Transparent" Padding="0,4"
-                                                 KeyDown="AnswerNoteBox_KeyDown" TextChanged="AnswerNoteBox_TextChanged"
-                                                 GotFocus="AnswerNoteBox_GotFocus" LostFocus="AnswerNoteBox_LostFocus"/>
-                                        <Grid ColumnSpacing="6">
+                                        <!-- One line (macOS AnswerComposer): the question, then a screenshot to ask
+                                             about, quick settings and Send. Answer now lives on the bar. -->
+                                        <Grid ColumnSpacing="4">
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
                                                 <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
-                                            <Button x:Name="AnswerNowButton" Click="AnswerNow_Click"
-                                                    AutomationProperties.Name="Answer the latest speech now"
-                                                    ToolTipService.ToolTip="Answer the latest thing said in the meeting (Ctrl+Alt+Enter). Uses AI credits."
-                                                    FontSize="11.5" FontWeight="SemiBold" Padding="11,0,8,0" Height="28" MinHeight="0" CornerRadius="14"
-                                                    BorderThickness="0" Foreground="{StaticResource AccentBlue}" Background="#247DD3FC">
-                                                <StackPanel Orientation="Horizontal" Spacing="5">
-                                                    <controls:AppIcon Glyph="ph:chat-text" FontSize="11" VerticalAlignment="Center"/>
-                                                    <TextBlock Text="Answer now" TextWrapping="NoWrap"/>
-                                                    <Border Style="{StaticResource KeycapBorder}">
-                                                        <TextBlock Style="{StaticResource KeycapText}" Text="{Binding AnswerNowKeyLabel}"/>
-                                                    </Border>
-                                                </StackPanel>
-                                            </Button>
+                                            <TextBox x:Name="AnswerNoteBox"
+                                                     PlaceholderText="Ask anything, or tell AI what to change in this answer"
+                                                     AutomationProperties.Name="Ask AI, or tell it what to change in the answer"
+                                                     IsEnabled="{Binding CanSendNote}" VerticalAlignment="Center"
+                                                     TextWrapping="Wrap" AcceptsReturn="False" MaxHeight="80" FontSize="13.5"
+                                                     BorderThickness="0" Background="Transparent" Padding="0,4"
+                                                     KeyDown="AnswerNoteBox_KeyDown" TextChanged="AnswerNoteBox_TextChanged"
+                                                     GotFocus="AnswerNoteBox_GotFocus" LostFocus="AnswerNoteBox_LostFocus"/>
+                                            <!-- A screenshot, not a file: no paperclip. -->
                                             <Button Grid.Column="1" x:Name="SelectAreaButton" Click="SelectArea_Click"
-                                                    AutomationProperties.Name="Add a screenshot to ask about"
-                                                    ToolTipService.ToolTip="Drag an area, click a window, or press F for the whole screen. It waits here for your question (Ctrl+Alt+A)."
-                                                    FontSize="11.5" FontWeight="SemiBold" Padding="11,0,8,0" Height="28" MinHeight="0" CornerRadius="14"
-                                                    BorderThickness="0.75" BorderBrush="#24FFFFFF" Background="#14FFFFFF" Foreground="{StaticResource TextPrimary}">
-                                                <StackPanel Orientation="Horizontal" Spacing="5">
-                                                    <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE722;" FontSize="11" VerticalAlignment="Center"/>
-                                                    <TextBlock x:Name="SelectAreaLabel" Text="Add screenshot" TextWrapping="NoWrap"/>
-                                                    <Border Style="{StaticResource KeycapBorder}">
-                                                        <TextBlock Style="{StaticResource KeycapText}" Text="{Binding SelectAreaKeyLabel}"/>
-                                                    </Border>
-                                                </StackPanel>
+                                                    AutomationProperties.Name="Add a screenshot to your question"
+                                                    ToolTipService.ToolTip="Add a screenshot to your question: drag an area, click a window, or press F for the whole screen (Ctrl+Alt+A)"
+                                                    Width="28" Height="28" Padding="0" MinWidth="0" MinHeight="0" CornerRadius="14"
+                                                    BorderThickness="0" Background="Transparent" VerticalAlignment="Center">
+                                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE722;" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
                                             </Button>
-                                            <Button Grid.Column="3" x:Name="QuickSettingsButton" AutomationProperties.Name="Quick settings"
+                                            <Button Grid.Column="2" x:Name="QuickSettingsButton" AutomationProperties.Name="Quick settings"
                                                     ToolTipService.ToolTip="Quick settings"
                                                     Width="28" Height="28" Padding="0" MinWidth="0" MinHeight="0" CornerRadius="14"
-                                                    BorderThickness="0" Background="Transparent">
+                                                    BorderThickness="0" Background="Transparent" VerticalAlignment="Center">
                                                 <controls:AppIcon Glyph="ph:sliders-horizontal" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
                                                 <Button.Flyout>
                                                     <Flyout x:Name="QuickSettingsFlyout" Placement="TopEdgeAlignedRight" Opening="QuickSettingsFlyout_Opening">
@@ -2712,7 +2844,7 @@
                                                     </Flyout>
                                                 </Button.Flyout>
                                             </Button>
-                                            <Button Grid.Column="4" x:Name="AnswerNoteSend" Click="AnswerNoteSend_Click" IsEnabled="False"
+                                            <Button Grid.Column="3" x:Name="AnswerNoteSend" Click="AnswerNoteSend_Click" IsEnabled="False"
                                                     AutomationProperties.Name="Send" ToolTipService.ToolTip="Send (Enter)"
                                                     Width="28" Height="28" Padding="0" MinWidth="0" MinHeight="0" CornerRadius="14"
                                                     BorderThickness="0" Foreground="#FF0B121A" Background="{StaticResource AccentBlue}">
@@ -2721,6 +2853,7 @@
                                         </Grid>
                                     </StackPanel>
                                 </Border>
+                                </StackPanel>
                             </Grid>
                         </Border>
                         <!-- macOS empty state sits in the whole overlay, not inside one side panel -->
@@ -2803,15 +2936,11 @@
                             Visibility="{Binding HasReasoningHints, Converter={StaticResource BoolToVisibilityConverter}}"
                             CornerRadius="{StaticResource SmallCardRadius}"
                             Padding="10,6">
+                        <!-- Neutral (macOS parity): orange is for what needs attention now, and
+                             these are optional reading beside the answer. -->
                         <Border.Background>
-                            <SolidColorBrush Color="#FF5500" Opacity="0.04"/>
+                            <SolidColorBrush Color="#0DFFFFFF"/>
                         </Border.Background>
-                        <Border.BorderBrush>
-                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                <GradientStop Color="#40F6A50D" Offset="0"/>
-                                <GradientStop Color="#20F6A50D" Offset="1"/>
-                            </LinearGradientBrush>
-                        </Border.BorderBrush>
                         <StackPanel Spacing="6">
                             <!-- Toggle header -->
                             <Button Command="{Binding ToggleReasoningHintsCommand}"
@@ -2825,7 +2954,7 @@
                                               Foreground="{StaticResource AccentAmber}"/>
                                     <TextBlock Text="REASONING HINTS"
                                                FontSize="10" FontWeight="Bold"
-                                               Foreground="{StaticResource AccentAmber}"
+                                               Foreground="{StaticResource TextSecondary}"
                                                CharacterSpacing="40"/>
                                     <controls:AppIcon x:Name="ReasoningChevron"
                                               FontFamily="Segoe Fluent Icons"
@@ -2912,34 +3041,7 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- ═══ FOOTER BAR ═══ -->
-                    <Grid Grid.Row="9"
-                          Visibility="{Binding ShowFooter, Converter={StaticResource BoolToVisibilityConverter}}"
-                          Margin="14,4,18,10" MinHeight="24">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <!-- Left: Metadata chips -->
-                        <StackPanel Grid.Column="0"
-                                    Orientation="Horizontal"
-                                    Spacing="4">
-                            <!-- The category badge moved to the answer header (macOS parity). -->
-
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                            <Button Command="{Binding CycleAlternatesCommand}" Visibility="{Binding ShowMoreResponses, Converter={StaticResource BoolToVisibilityConverter}}" CornerRadius="14" Padding="6,4" MinHeight="26" AutomationProperties.Name="View alternative AI responses">
-                                <StackPanel Orientation="Horizontal" Spacing="6"><Grid><controls:AppIcon Glyph="&#xE8B7;" FontSize="10" Foreground="{StaticResource AccentBlue}" Opacity="{Binding AlternatesIconOpacity}"/><Border Width="15" Height="15" Margin="-3,-3,-3,-3" CornerRadius="4" Background="#EB1A1A1A" BorderBrush="#29FFFFFF" BorderThickness="0.5" Visibility="{Binding ShowAlternatesNumber, Converter={StaticResource BoolToVisibilityConverter}}"><TextBlock Text="6" FontSize="10" FontWeight="Bold" Foreground="#EBFFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border></Grid><TextBlock Text="More responses" FontSize="10"/><TextBlock Text="{Binding AlternateIndexText}" FontSize="9" Foreground="{StaticResource AccentBlue}"/></StackPanel>
-                            </Button>
-                            <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{Binding ShowAlternatesLoading, Converter={StaticResource BoolToVisibilityConverter}}"><ProgressRing Width="12" Height="12" IsActive="{Binding ShowAlternatesLoading}"/><TextBlock Text="Exploring variants…" FontSize="9" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}"/></StackPanel>
-                            <Button Command="{Binding GenerateAlternatesCommand}" IsEnabled="{Binding CanGenerateAlternates}" Visibility="{Binding ShowGenerateAlternates, Converter={StaticResource BoolToVisibilityConverter}}" CornerRadius="14" Padding="10,5" MinHeight="26" AutomationProperties.Name="Generate alternative answers">
-                                <StackPanel Orientation="Horizontal" Spacing="6"><Grid><controls:AppIcon Glyph="&#xE734;" FontSize="10" Foreground="{StaticResource AccentBlue}" Opacity="{Binding AlternatesIconOpacity}"/><Border Width="15" Height="15" Margin="-3,-3,-3,-3" CornerRadius="4" Background="#EB1A1A1A" BorderBrush="#29FFFFFF" BorderThickness="0.5" Visibility="{Binding ShowAlternatesNumber, Converter={StaticResource BoolToVisibilityConverter}}"><TextBlock Text="6" FontSize="10" FontWeight="Bold" Foreground="#EBFFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border></Grid><TextBlock Text="Generate alternates" FontSize="10"/></StackPanel>
-                            </Button>
-                            <TextBlock Text="{Binding AlternativesError}" Visibility="{Binding AlternativesError, Converter={StaticResource StringToVisibilityConverter}}" FontSize="10" Foreground="{StaticResource AccentOrange}" TextWrapping="Wrap" MaxWidth="250" AutomationProperties.LiveSetting="Polite"/>
-                        </StackPanel>
-                    </Grid>
+                    <!-- No footer: alternates are the ↻ on the answer's header (macOS RegenerateControl). -->
                 </Grid>
                     </Border> <!-- /Grid.Row="1" overlay content wrapper -->
 

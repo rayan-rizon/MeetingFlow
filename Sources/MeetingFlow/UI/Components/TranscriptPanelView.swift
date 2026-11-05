@@ -270,52 +270,16 @@ struct TranscriptPanelView: View {
 
     // MARK: - Presence inputs
 
-    private var speakerHasActivity: Bool {
-        SpeakerLiveTranscriptPresentation.hasActivity(
-            isListening: sttService.isListening,
-            liveText: sttService.speakerPartialTranscript,
-            isCloudProcessing: sttService.isSystemCloudTranscribing || sttService.isSystemTranscribing,
-            isSpeechDetected: sttService.isSpeakerSpeechActive,
-            hasRecentEnergy: sttService.systemAudioLevel > (AppConfig.systemAudioEnergyThreshold * 0.85)
-        )
-    }
-
+    /// Words held back as possibly the speaker's echo are not on this row
+    /// (shared with the one-line ticker, see `LiveTranscriptFeed`).
     var candidateSuppressed: Bool {
-        // Words held back as possibly the speaker's echo are not on this row,
-        // and the mic still hearing that echo is not activity to keep a
-        // fragment of them on screen for.
-        sttService.isCandidateLiveTranscriptSuppressed
-            || !sttService.micPipeline.heldLivePartial.isEmpty
-    }
-
-    private var candidateHasActivity: Bool {
-        guard sttService.isListening, !candidateSuppressed else { return false }
-        if !sttService.partialTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return true
-        }
-        return sttService.isMicCloudTranscribing || sttService.isMicTranscribing || sttService.isSpeechDetected
+        LiveTranscriptFeed.candidateSuppressed(sttService)
     }
 
     /// Push the current engine state into the presence model. Called from every
     /// `onChange` that can move a lane, so visibility is decided in one place.
     private func syncPresence() {
-        presence.update(
-            .speaker,
-            hasActivity: speakerHasActivity,
-            text: sttService.speakerPartialTranscript,
-            turnStartedAt: sttService.systemTurn.startedAt,
-            usesStreamingHypothesis: sttService.usesStreamingTranscriptPresentation
-        )
-
-        presence.update(
-            .candidate,
-            hasActivity: candidateHasActivity,
-            // Suppressed candidate audio must never occupy the lane, even if a
-            // stale partial is still hanging around.
-            text: candidateSuppressed ? "" : sttService.partialTranscript,
-            turnStartedAt: sttService.micTurn.startedAt,
-            usesStreamingHypothesis: sttService.usesStreamingTranscriptPresentation
-        )
+        LiveTranscriptFeed.sync(presence, stt: sttService)
     }
 
     // MARK: - Scrolling
@@ -1294,5 +1258,236 @@ extension Date {
         if minutes < 60 { return "\(minutes)m ago" }
         let hours = minutes / 60
         return "\(hours)h ago"
+    }
+}
+
+// MARK: - Live transcript feed
+
+/// What decides whether a live lane is on screen. The transcript column and
+/// the one-line ticker both read it, so the two layouts never disagree about
+/// what was heard.
+@MainActor
+enum LiveTranscriptFeed {
+    static func candidateSuppressed(_ stt: STTService) -> Bool {
+        // Words held back as possibly the speaker's echo are not on this row,
+        // and the mic still hearing that echo is not activity to keep a
+        // fragment of them on screen for.
+        stt.isCandidateLiveTranscriptSuppressed
+            || !stt.micPipeline.heldLivePartial.isEmpty
+    }
+
+    private static func speakerHasActivity(_ stt: STTService) -> Bool {
+        SpeakerLiveTranscriptPresentation.hasActivity(
+            isListening: stt.isListening,
+            liveText: stt.speakerPartialTranscript,
+            isCloudProcessing: stt.isSystemCloudTranscribing || stt.isSystemTranscribing,
+            isSpeechDetected: stt.isSpeakerSpeechActive,
+            hasRecentEnergy: stt.systemAudioLevel > (AppConfig.systemAudioEnergyThreshold * 0.85)
+        )
+    }
+
+    private static func candidateHasActivity(_ stt: STTService) -> Bool {
+        guard stt.isListening, !candidateSuppressed(stt) else { return false }
+        if !stt.partialTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return true
+        }
+        return stt.isMicCloudTranscribing || stt.isMicTranscribing || stt.isSpeechDetected
+    }
+
+    static func sync(_ presence: LiveTranscriptPresence, stt: STTService) {
+        presence.update(
+            .speaker,
+            hasActivity: speakerHasActivity(stt),
+            text: stt.speakerPartialTranscript,
+            turnStartedAt: stt.systemTurn.startedAt,
+            usesStreamingHypothesis: stt.usesStreamingTranscriptPresentation
+        )
+        presence.update(
+            .candidate,
+            hasActivity: candidateHasActivity(stt),
+            // Suppressed candidate audio must never occupy the lane, even if a
+            // stale partial is still hanging around.
+            text: candidateSuppressed(stt) ? "" : stt.partialTranscript,
+            turnStartedAt: stt.micTurn.startedAt,
+            usesStreamingHypothesis: stt.usesStreamingTranscriptPresentation
+        )
+    }
+}
+
+// MARK: - TranscriptTicker
+
+/// The transcript as one running line: the last few lines, then the words
+/// being spoken now at its end, where the eye lands.
+///
+/// It proves the app is listening without asking to be read, so the answer
+/// gets the overlay's full width. The full column is one click away, and that
+/// is where lines are searched, pinned and corrected.
+struct TranscriptTicker: View {
+    @ObservedObject var sttService: STTService
+    @ObservedObject var contextManager: ConversationContextManager
+    let onExpand: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+    /// Same gap-bridging as the column's live rows, so the line does not lose
+    /// its newest words each time a recognizer clears a partial between chunks.
+    @StateObject private var presence = LiveTranscriptPresence()
+
+    /// Enough history to fill one line; the start is cut anyway.
+    private static let committedLineCount = 4
+
+    private struct Segment {
+        let text: String
+        let color: Color
+        let isLive: Bool
+    }
+
+    private func isCommitted(_ lane: LiveTranscriptPresence.SpeakerLane) -> Bool {
+        let speaker: SpeakerLabel = lane == .speaker ? .interviewer : .candidate
+        guard let latest = contextManager.history.last(where: { $0.speaker == speaker }) else { return false }
+        return presence.isShowing(lane, committedText: latest.text, committedAt: latest.timestamp)
+    }
+
+    private var segments: [Segment] {
+        let committed = contextManager.history
+            .filter { $0.speaker != .ai }
+            .suffix(Self.committedLineCount)
+            .map { turn in
+                Segment(text: turn.text.trimmingCharacters(in: .whitespacesAndNewlines),
+                        color: TranscriptSpeaker.committed(turn, colorScheme: colorScheme).color,
+                        isLive: false)
+            }
+            .filter { !$0.text.isEmpty }
+
+        var live: [(Date, Segment)] = []
+        if presence.speaker.isVisible, !presence.speaker.text.isEmpty, !isCommitted(.speaker) {
+            let style = TranscriptSpeaker.live(speaker: .interviewer, isMicrophoneOnly: false, colorScheme: colorScheme)
+            live.append((presence.speaker.startedAt, Segment(text: presence.speaker.text, color: style.color, isLive: true)))
+        }
+        if presence.candidate.isVisible, !presence.candidate.text.isEmpty, !isCommitted(.candidate) {
+            let style = TranscriptSpeaker.live(
+                speaker: .candidate,
+                isMicrophoneOnly: !sttService.isSystemAudioServiceRunning,
+                colorScheme: colorScheme
+            )
+            live.append((presence.candidate.startedAt, Segment(text: presence.candidate.text, color: style.color, isLive: true)))
+        }
+        return committed + live.sorted { $0.0 < $1.0 }.map(\.1)
+    }
+
+    /// Committed lines quiet, words being spoken now brighter, joined by a
+    /// faint separator.
+    private func line(_ segments: [Segment]) -> Text {
+        var result = Text("")
+        for (index, segment) in segments.enumerated() {
+            if index > 0 {
+                result = result + Text("  ·  ").foregroundColor(Color.primary.opacity(0.22))
+            }
+            result = result + Text(segment.text)
+                .foregroundColor(Color.primary.opacity(segment.isLive ? 0.78 : 0.42))
+        }
+        return result
+    }
+
+    var body: some View {
+        let segments = segments
+        Button(action: onExpand) {
+            HStack(spacing: 7) {
+                // Whose words are at the end of the line.
+                Circle()
+                    .fill(segments.last?.color ?? Color.primary.opacity(0.25))
+                    .frame(width: 6, height: 6)
+                    .opacity(segments.last?.isLive == true ? 1 : 0.6)
+                    .accessibilityHidden(true)
+                Group {
+                    if segments.isEmpty {
+                        Text(sttService.isListening ? "Listening…" : "No transcript yet")
+                            .foregroundColor(Color.primary.opacity(0.35))
+                    } else {
+                        // The newest words are at the end, so the start is cut.
+                        line(segments)
+                            .lineLimit(1)
+                            .truncationMode(.head)
+                    }
+                }
+                .font(.system(size: 12.5, weight: .regular).italic())
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black.opacity(0.2), location: 0),
+                            .init(color: .black, location: 0.14),
+                            .init(color: .black, location: 1)
+                        ],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.overlayPress)
+        // Partials arrive several times a second: words stream in place, with
+        // no animation that could never finish before the next one.
+        .transaction { $0.animation = nil }
+        .onChange(of: sttService.partialTranscript) { _, _ in LiveTranscriptFeed.sync(presence, stt: sttService) }
+        .onChange(of: sttService.speakerPartialTranscript) { _, _ in LiveTranscriptFeed.sync(presence, stt: sttService) }
+        .modifier(EngineActivitySync(
+            sttService: sttService,
+            sync: { LiveTranscriptFeed.sync(presence, stt: sttService) },
+            reset: presence.reset
+        ))
+        .onAppear { LiveTranscriptFeed.sync(presence, stt: sttService) }
+        .help("Show the full transcript")
+        .accessibilityLabel(segments.last.map { "Transcript: \($0.text)" } ?? "Transcript")
+        .accessibilityHint("Shows the full transcript")
+    }
+}
+
+enum TranscriptLayoutMode: String {
+    /// One line above the answer; the answer takes the full width.
+    case ticker
+    /// The transcript as its own column beside the answer.
+    case column
+}
+
+/// Opens and folds the transcript column. A labelled button at the start of
+/// the answer's header line, the same place in both layouts: an icon alone was
+/// too easy to miss.
+struct TranscriptLayoutToggle: View {
+    let isColumn: Bool
+    let action: () -> Void
+
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: "text.bubble")
+                    .font(.system(size: 10.5, weight: .semibold))
+                Text("Transcript")
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                Image(systemName: isColumn ? "chevron.left" : "chevron.right")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(.tertiary)
+            }
+            .foregroundStyle(isColumn ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+            .padding(.horizontal, 9)
+            .frame(height: 24)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(Color.primary.opacity(isColumn ? 0.14 : (isHovering ? 0.11 : 0.07)))
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .stroke(Color.primary.opacity(0.12), lineWidth: 0.5)
+            )
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.overlayPress)
+        .onHover { isHovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: isHovering)
+        .fixedSize()
+        .help(isColumn ? "Fold the transcript to one line" : "Show the full transcript")
+        .accessibilityLabel(isColumn ? "Fold transcript" : "Show full transcript")
     }
 }

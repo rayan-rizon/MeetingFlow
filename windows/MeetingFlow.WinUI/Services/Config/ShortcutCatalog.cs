@@ -172,6 +172,11 @@ public static class ShortcutCatalog
         {
             Modifiers = ShortcutChord.Alt,
         },
+        // macOS ⌥← / ⌥→: same modifier and same hold as scrolling.
+        new("browse", ShortcutScope.Meeting, "Earlier or newer answer", ["Alt", "← →"], [Vk.Left, Vk.Right])
+        {
+            Modifiers = ShortcutChord.Alt,
+        },
         .. CustomEntries(),
 
         Bound("stopAnswer", ShortcutScope.AnswerWriting, "Stop the answer", overlayShortcutId),
@@ -271,7 +276,7 @@ public static class ShortcutCatalog
         var ids = new List<string>();
         if (isWriting) ids.Add("stopAnswer");
         ids.AddRange(isMeeting
-            ? ["answerNow", "scroll", "refine", "note"]
+            ? ["answerNow", "scroll", "browse", "refine", "note"]
             : ["startStop", "capture", "selectArea"]);
         ids.Add("cheatSheet");
         var all = All;
@@ -293,6 +298,7 @@ public static class ShortcutCatalog
         "stopAnswer" => "Stop",
         "answerNow" => "Answer",
         "scroll" => "Scroll",
+        "browse" => "Earlier answer",
         "refine" => "Refine",
         "note" => "Steer or ask",
         "startStop" => "Start meeting",

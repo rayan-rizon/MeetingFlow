@@ -184,7 +184,7 @@ struct ShortcutHintStrip: View {
         var ids: [String] = []
         if isWriting { ids.append("stopAnswer") }
         if isMeeting {
-            ids += ["answerNow", "scroll", "note"]
+            ids += ["answerNow", "scroll", "browse", "note"]
         } else {
             ids += ["startStop", "capture", "selectArea"]
         }
@@ -229,6 +229,7 @@ struct ShortcutHintStrip: View {
         case "stopAnswer": return "Stop"
         case "answerNow":  return "Answer"
         case "scroll":     return "Scroll"
+        case "browse":     return "Earlier answer"
         case "refine":     return "Refine"
         case "note":       return "Steer or ask"
         case "startStop":  return "Start meeting"

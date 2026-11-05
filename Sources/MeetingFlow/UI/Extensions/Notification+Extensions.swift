@@ -28,6 +28,10 @@ extension Notification.Name {
     static let overlayBannerVisibilityChanged = Notification.Name("overlayBannerVisibilityChanged")
     /// Step through earlier answers — object is an Int (-1 = older, +1 = newer).
     static let answerBrowseRequested = Notification.Name("answerBrowseRequested")
+    #if DEBUG
+    /// `meetingflow://debug/live-more`: opens the live bar's "···" for screenshots.
+    static let debugOpenLiveMore = Notification.Name("debugOpenLiveMore")
+    #endif
     /// ⌥⌘J / ⌥⌘K: page the answer — object is an Int (+1 = down, -1 = up).
     static let answerScrollRequested = Notification.Name("answerScrollRequested")
     /// Put the cursor in the overlay's "steer or ask" note field.
@@ -85,6 +89,11 @@ enum MeetingShortcut {
     static let scrollDownKeyCode: UInt32 = 125       // ↓ (with ⌥)
     static let scrollUpKeyCode: UInt32 = 126         // ↑ (with ⌥)
     static let scrollModifiers = UInt32(optionKey)
+    /// ⌥← / ⌥→: the earlier or newer answer. Same modifier and the same
+    /// "answer on screen" hold as scrolling, so the four arrows read as one set.
+    static let previousAnswerKeyCode: UInt32 = 123   // ← (with ⌥)
+    static let nextAnswerKeyCode: UInt32 = 124       // → (with ⌥)
+    static let browseLabel = "⌥←→"
 
     // While an answer is being written.
     static let stopAnswerKeyCode: UInt32 = 53        // Esc

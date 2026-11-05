@@ -14,9 +14,11 @@ public sealed class AnswerControlsParityTests
         var names = xaml.Descendants().Select(element => element.Attribute(x + "Name")?.Value).Where(name => name is not null).ToHashSet();
         Assert.Contains("QuestionCorrectionBox", names);
         Assert.Contains("AnswerNoteBox", names);
-        // One composer: Answer now and Select area live with the input, not in a bar above the transcript.
-        Assert.Contains("AnswerNowButton", names);
+        // One line (macOS AnswerComposer): the input, a screenshot button, quick settings, Send.
+        // Answer now lives on the control bar.
+        Assert.DoesNotContain("AnswerNowButton", names);
         Assert.Contains("SelectAreaButton", names);
+        Assert.Contains("LiveAnswerButton", names);
         Assert.Contains("QuickSettingsButton", names);
         Assert.DoesNotContain("ReplyModeButton", names);
         var bindings = xaml.Descendants().Attributes().Select(attribute => attribute.Value).ToArray();

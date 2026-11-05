@@ -405,7 +405,7 @@ public sealed partial class SettingsWindow
         ("Shorter", "Make it shorter and keep only the key point."),
         ("Add an example", "Add one concrete example I can say aloud."),
         ("Simpler", "Say it in simpler words for someone who is not technical."),
-        ("Ask back", "Suggest one smart question I can ask in return."),
+        ("Clarify", "One question to clarify what they just asked."),
     ];
 
     private FrameworkElement BuildCustomSection()

@@ -75,10 +75,10 @@ public static class MeetingModePolicy
     public static string ReferencePlaceholder(string type) => IsClient(type) ? "Proposal, agreed pricing, scope and client facts…"
         : IsPresentation(type) ? "Slide notes, audience background and supporting facts…" : "Project status, previous decisions and relevant facts…";
     public static IReadOnlyList<MeetingAction> Actions(string type) => IsInterview(type) ?
-        [new("clarify", "Ask back"), new("shorter", "Shorter"), new("giveExample", "Add example"), new("moreTechnical", "More technical"), new("strongerResult", "Stronger result")] : IsClient(type) ?
-        [new("clarify", "Ask back"), new("shorter", "Shorter"), new("discovery", "Ask a question"), new("handleObjection", "Handle objection"), new("nextStep", "Next step")] : IsPresentation(type) ?
-        [new("clarify", "Ask back"), new("shorter", "Shorter"), new("giveExample", "Add example"), new("recap", "Recent recap"), new("nextStep", "Next step")] :
-        [new("clarify", "Ask back"), new("shorter", "Shorter"), new("recap", "Recent recap"), new("decision", "Decision"), new("action", "Action item")];
+        [new("clarify", "Clarify"), new("shorter", "Shorter"), new("giveExample", "Add example"), new("moreTechnical", "More technical"), new("strongerResult", "Stronger result")] : IsClient(type) ?
+        [new("clarify", "Clarify"), new("shorter", "Shorter"), new("discovery", "Ask a question"), new("handleObjection", "Handle objection"), new("nextStep", "Next step")] : IsPresentation(type) ?
+        [new("clarify", "Clarify"), new("shorter", "Shorter"), new("giveExample", "Add example"), new("recap", "Recent recap"), new("nextStep", "Next step")] :
+        [new("clarify", "Clarify"), new("shorter", "Shorter"), new("recap", "Recent recap"), new("decision", "Decision"), new("action", "Action item")];
 }
 
 public sealed record MeetingAction(string Key, string Label);

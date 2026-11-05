@@ -251,6 +251,14 @@ public sealed class AppPreferences : INotifyPropertyChanged
         set => Update(d => d.GlanceMode = value);
     }
 
+    /// <summary>"ticker": the transcript folded to one line above a full-width answer;
+    /// "column": the transcript beside the answer (macOS overlayTranscriptMode).</summary>
+    public string OverlayTranscriptMode
+    {
+        get => _data.OverlayTranscriptMode;
+        set => Update(d => d.OverlayTranscriptMode = value);
+    }
+
     /// <summary>When the assistant answers on its own: "questions", "everything" or "onRequest" (macOS replyMode).</summary>
     public string ReplyMode
     {
@@ -668,6 +676,7 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public bool AutoDetectMeetings { get; set; } = true;
         public bool PauseMicWhenMuted { get; set; } = true;
         public string ReplyMode { get; set; } = "questions";
+        public string OverlayTranscriptMode { get; set; } = "ticker";
         public bool AnswerAfterPause { get; set; }
         public double AnswerPauseSeconds { get; set; } = 3;
         public bool FocusMode { get; set; }

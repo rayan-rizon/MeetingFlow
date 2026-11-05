@@ -20,6 +20,11 @@ internal sealed partial class WindowsResponseManager
         {
             return;
         }
+        if (intent.StartsWith(MeetingTaskPrefix, StringComparison.Ordinal))
+        {
+            RunMeetingTask(intent[MeetingTaskPrefix.Length..], displayedAnswer);
+            return;
+        }
 
         lock (_requestLock)
         {
@@ -74,6 +79,67 @@ internal sealed partial class WindowsResponseManager
         {
             SubscriptionService.Shared.FinishMeteredAIRequest(usageTicket);
             CompleteFocusedTask(generation, completed, expectedResponseId);
+        }
+    }
+
+    /// <summary>"Catch me up" (<c>recap</c>) and "Your question" (<c>discovery</c>), sent as
+    /// <c>meeting-task:recap</c>. They summarise the meeting itself, so unlike the refine chips
+    /// they need no answer on screen, only something said (macOS ResponseManager.runMeetingTask).</summary>
+    public const string MeetingTaskPrefix = "meeting-task:";
+
+    /// <summary>The newest thing anyone said, question or not: a catch-up must reach the
+    /// latest line, not stop at the last question.</summary>
+    private ConversationTurn? MeetingTaskTurn() => SnapshotSessionTurns().LastOrDefault(turn =>
+        !string.Equals(turn.Speaker, "ai", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(turn.Text));
+
+    private void RunMeetingTask(string task, string? displayedAnswer)
+    {
+        if (!CanBeginFocusedTask(Guid.Empty) || MeetingTaskTurn() is not { } turn) return;
+        if (!SubscriptionService.Shared.TryBeginIntentClassification())
+        {
+            EventBus.Shared.PublishWarning(new WarningEvent("AI", "Answer refinement is cooling down. Try again shortly."));
+            return;
+        }
+        _ = RunMeetingTaskAsync(task, displayedAnswer ?? string.Empty, turn);
+    }
+
+    private async Task RunMeetingTaskAsync(string task, string previous, ConversationTurn turn)
+    {
+        if (!CanBeginFocusedTask(Guid.Empty)) return;
+        // A failed task restores the answer that was on screen, so its refine chips still work.
+        Guid answerOnScreen;
+        lock (_requestLock) answerOnScreen = _latestCompletedResponseId;
+        var plan = ConversationContextManager.Shared.BuildFocusedAnswer(new(task, string.Empty, false), turn, previous);
+        var request = new FocusedRequest(turn, ProfileManager.Shared.ActiveProfile, plan,
+            SubscriptionService.Shared.EffectiveModel(_preferences.SelectedModel), null);
+        var generation = BeginPrimaryGeneration();
+        var responseId = generation.ResponseId;
+        CaptureAnswerEvidence(responseId, turn.Text, turn.Id);
+        var startedAt = DateTime.UtcNow;
+        var completed = false;
+        EventBus.Shared.PublishIntentGenerationState(true);
+        var usageTicket = SubscriptionService.Shared.BeginMeteredAIRequest();
+        try
+        {
+            var result = await GenerateFocusedAnswerAsync(plan, request.Model, null, generation.Token);
+            generation.Token.ThrowIfCancellationRequested();
+            if (!uniffi.meeting_flow_core.MeetingFlowCoreMethods.FocusedAnswerIsValid(
+                new(result.Text, plan, request.Profile.ToCoreProfile(), turn.Text)))
+                throw new InvalidOperationException("The meeting task returned an unsupported or incomplete result.");
+            await PublishFocusedAnswerAsync(request, generation, result, startedAt);
+            completed = true;
+        }
+        catch (OperationCanceledException) when (generation.Token.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            ReportFocusedTaskFailure(responseId, ex);
+        }
+        finally
+        {
+            SubscriptionService.Shared.FinishMeteredAIRequest(usageTicket);
+            CompleteFocusedTask(generation, completed, answerOnScreen);
         }
     }
 

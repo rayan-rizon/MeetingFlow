@@ -104,7 +104,7 @@ public enum InteractionIntent: String, CaseIterable, Identifiable, Sendable {
         case .giveExample:    return "Add example"
         case .moreTechnical:  return "More technical"
         case .strongerResult: return "Stronger result"
-        case .clarify:        return "Ask back"
+        case .clarify:        return "Clarify"
         case .discovery: return "Ask a question"
         case .handleObjection: return "Handle objection"
         case .nextStep: return "Next step"

@@ -8,6 +8,9 @@ public static class OverlayLayoutPolicy
     public const int CompactBarWidth = DefaultWidth;
     public const int CompactLiveBarWidth = DefaultWidth;
     public const int MinWidth = 880;
+    /// <summary>The overlay with one column (the transcript folded to a ticker): the answer alone
+    /// needs no more than the bar's width. Two columns take the standard width (macOS singleColumnWidth).</summary>
+    public const int SingleColumnWidth = 760;
     /// <summary>A little larger than the standard is allowed (macOS maxWidth).</summary>
     public const int MaxWidth = 1040;
     public const int DefaultHeight = 580;

@@ -84,8 +84,10 @@ struct FormattedResponseText: View {
         guard let range = keyLineRanges(in: plain).lead,
               let lower = AttributedString.Index(range.lowerBound, within: attributed),
               let upper = AttributedString.Index(range.upperBound, within: attributed) else { return }
-        attributed[attributed.startIndex..<lower].foregroundColor = Color.primary.opacity(0.78)
-        attributed[upper..<attributed.endIndex].foregroundColor = Color.primary.opacity(0.78)
+        // 0.86, not lower: on a translucent overlay over a busy call window,
+        // the body must still read in one glance.
+        attributed[attributed.startIndex..<lower].foregroundColor = Color.primary.opacity(0.86)
+        attributed[upper..<attributed.endIndex].foregroundColor = Color.primary.opacity(0.86)
     }
 
     /// Gives bold and italic runs a font of their own.
@@ -161,12 +163,15 @@ struct FormattedResponseText: View {
                   let lower = AttributedString.Index(range.lowerBound, within: attributed),
                   let upper = AttributedString.Index(range.upperBound, within: attributed) else { continue }
             attributed[lower..<upper].inlinePresentationIntent = nil
-            attributed[lower..<upper].foregroundColor = Color.brandOrangeSoft
-            // The guillemets frame the cue; dimmed, they stop doubling its weight.
+            // The words stay answer-coloured: a sentence with three orange
+            // phrases read as more colour than text. A faint warm wash marks the
+            // spot, and only the guillemets carry the brand colour.
+            attributed[lower..<upper].foregroundColor = Color.primary.opacity(0.92)
+            attributed[lower..<upper].backgroundColor = Color.brandOrange.opacity(0.055)
             let open = attributed.index(afterCharacter: lower)
             let close = attributed.index(beforeCharacter: upper)
-            attributed[lower..<open].foregroundColor = Color.brandOrangeSoft.opacity(0.45)
-            attributed[close..<upper].foregroundColor = Color.brandOrangeSoft.opacity(0.45)
+            attributed[lower..<open].foregroundColor = Color.brandOrangeSoft.opacity(0.7)
+            attributed[close..<upper].foregroundColor = Color.brandOrangeSoft.opacity(0.7)
         }
     }
 

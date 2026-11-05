@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using MeetingFlow.WinUI.Services;
 using MeetingFlow.WinUI.ViewModels;
@@ -73,20 +74,48 @@ public sealed partial class OverlayWindow : Window
 
     private void AnswerNow_Click(object sender, RoutedEventArgs e) => EventBus.Shared.PublishExplicitReplyRequested(null);
 
-    /// <summary>The mode menu's label and items, and Answer now's emphasis (macOS ReplyBar).</summary>
-    private void ApplyReplyMode()
+    private void ApplyReplyMode() => ApplyLiveAnswerButton();
+
+    private enum LiveAnswerPhase { Writing, Waiting, Ready, Idle }
+
+    /// <summary>
+    /// The bar's Answer button says whether there is something to answer (macOS LiveAnswerButton):
+    /// writing (blue, spinner), waiting (brand orange: speech went unanswered, or answers come only
+    /// on request), ready (something new was said) and idle (nothing new since the last answer).
+    /// The label stays "Answer" so the bar never changes width.
+    /// </summary>
+    private void ApplyLiveAnswerButton()
     {
-        var mode = ReplyModePolicy.Parse(AppPreferences.Shared.ReplyMode);
-        // Answer now is the primary action when nothing is answered on its own,
-        // or when the last speech was just skipped.
-        bool primary = mode == ReplyMode.OnRequest || _hasReplyNotice;
-        var rest = primary ? Color.FromArgb(0xFF, 0x7D, 0xD3, 0xFC) : Color.FromArgb(0x24, 0x7D, 0xD3, 0xFC);
-        var ink = primary ? Color.FromArgb(0xFF, 0x0B, 0x12, 0x1A) : Color.FromArgb(0xFF, 0x7D, 0xD3, 0xFC);
-        AnswerNowButton.Background = new SolidColorBrush(rest);
-        AnswerNowButton.Foreground = new SolidColorBrush(ink);
-        SetButtonPalette(AnswerNowButton, rest, ink,
-            hover: primary ? Color.FromArgb(0xFF, 0x95, 0xDC, 0xFD) : Color.FromArgb(0x3D, 0x7D, 0xD3, 0xFC),
-            pressed: primary ? Color.FromArgb(0xFF, 0x6B, 0xBC, 0xE6) : Color.FromArgb(0x2E, 0x7D, 0xD3, 0xFC));
+        if (LiveAnswerFill is null) return;
+        var onRequest = ReplyModePolicy.Parse(AppPreferences.Shared.ReplyMode) == ReplyMode.OnRequest;
+        var phase = ViewModel.ShowMomentWriting ? LiveAnswerPhase.Writing
+            : !ViewModel.HasNewSpeechSinceAnswer ? LiveAnswerPhase.Idle
+            : onRequest || _hasReplyNotice ? LiveAnswerPhase.Waiting
+            : LiveAnswerPhase.Ready;
+        var (fill, ink, edge) = phase switch
+        {
+            LiveAnswerPhase.Waiting => (Color.FromArgb(0xFF, 0xFF, 0x55, 0x00), Colors.White, Color.FromArgb(0x59, 0xFF, 0xFF, 0xFF)),
+            LiveAnswerPhase.Writing => (Color.FromArgb(0x38, 0x7D, 0xD3, 0xFC), Color.FromArgb(0xFF, 0x7D, 0xD3, 0xFC), Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF)),
+            LiveAnswerPhase.Ready => (Color.FromArgb(0x17, 0xFF, 0xFF, 0xFF), Color.FromArgb(0xE0, 0xFF, 0xFF, 0xFF), Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF)),
+            _ => (Color.FromArgb(0x0D, 0xFF, 0xFF, 0xFF), Color.FromArgb(0x80, 0xFF, 0xFF, 0xFF), Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF)),
+        };
+        LiveAnswerFill.Background = new SolidColorBrush(fill);
+        LiveAnswerFill.BorderBrush = new SolidColorBrush(edge);
+        LiveAnswerIcon.Foreground = new SolidColorBrush(ink);
+        LiveAnswerLabel.Foreground = new SolidColorBrush(ink);
+        LiveAnswerSpinner.Foreground = new SolidColorBrush(ink);
+        var writing = phase == LiveAnswerPhase.Writing;
+        LiveAnswerSpinner.IsActive = writing;
+        LiveAnswerSpinner.Visibility = writing ? Visibility.Visible : Visibility.Collapsed;
+        LiveAnswerIcon.Visibility = writing ? Visibility.Collapsed : Visibility.Visible;
+        LiveAnswerButton.IsEnabled = !writing;
+        ToolTipService.SetToolTip(LiveAnswerButton, phase switch
+        {
+            LiveAnswerPhase.Writing => "Writing the answer. Esc stops it.",
+            LiveAnswerPhase.Waiting => $"They said something that was not answered. Answer it now ({ViewModel.AnswerNowKeyLabel})",
+            LiveAnswerPhase.Ready => $"Answer what was just said ({ViewModel.AnswerNowKeyLabel})",
+            _ => $"Nothing new to answer yet ({ViewModel.AnswerNowKeyLabel} answers the latest speech)",
+        });
     }
 
     /// <summary>
@@ -117,9 +146,8 @@ public sealed partial class OverlayWindow : Window
     {
         var text = Color.FromArgb(0xFF, 0xF2, 0xF2, 0xF2);
         var quiet = Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF);
-        var edge = Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF);
-        SetButtonPalette(SelectAreaButton, quiet, text,
-            hover: Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF), pressed: Color.FromArgb(0x1C, 0xFF, 0xFF, 0xFF), edge: edge);
+        SetButtonPalette(SelectAreaButton, Color.FromArgb(0, 0, 0, 0), text,
+            hover: Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF), pressed: Color.FromArgb(0x0D, 0xFF, 0xFF, 0xFF));
         SetButtonPalette(QuickSettingsButton, Color.FromArgb(0, 0, 0, 0), text,
             hover: Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF), pressed: Color.FromArgb(0x0D, 0xFF, 0xFF, 0xFF));
         // Send is a quiet disc until there is something to send, then the accent.
@@ -191,6 +219,14 @@ public sealed partial class OverlayWindow : Window
     /// Ctrl+Alt+J / K: page a long answer without the mouse, keeping a few lines of the last view on
     /// screen so the eye does not lose its place (macOS scrollsFromKeyboard).
     /// </summary>
+    /// <summary>Alt+Left / Right: the earlier or newer answer, the same as the pager arrows.</summary>
+    public void BrowseAnswer(int step)
+    {
+        ViewModel.IsExpanded = true;
+        var command = step < 0 ? ViewModel.PrevResponseCommand : ViewModel.NextResponseCommand;
+        if (command.CanExecute(null)) command.Execute(null);
+    }
+
     public void ScrollAnswer(int step)
     {
         ViewModel.IsExpanded = true;
@@ -247,7 +283,6 @@ public sealed partial class OverlayWindow : Window
         AttachmentTray.Visibility = hasAttachment ? Visibility.Visible : Visibility.Collapsed;
         AreaErrorText.Text = area.ErrorMessage ?? string.Empty;
         AreaErrorText.Visibility = area.ErrorMessage is null ? Visibility.Collapsed : Visibility.Visible;
-        SelectAreaLabel.Text = area.IsSelecting ? "Capturing…" : "Add screenshot";
         SelectAreaButton.IsEnabled = !area.IsSelecting && area.CanAddAttachment;
         ReadStackButton.IsEnabled = string.IsNullOrWhiteSpace(AnswerNoteBox.Text);
         var count = area.Attachments.Count;
@@ -329,7 +364,8 @@ public sealed partial class OverlayWindow : Window
         // Foreground first: AppIcon rebuilds its glyph on a Glyph change, picking it up.
         _restingCaptureGlyphBrush ??= CaptureOptionsGlyph.Foreground;
         CaptureOptionsGlyph.Foreground = count > 0 ? CaptureStackBadge.Background : _restingCaptureGlyphBrush;
-        CaptureOptionsGlyph.Glyph = count > 0 ? "\uE8B9" : "\uE712";
+        // Always the stack, never "···": it read as a second settings menu (macOS CaptureOptionsButton).
+        CaptureOptionsGlyph.Glyph = "\uE8B9";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(CaptureOptionsButton, count > 0 ? $"Capture options, {count} in stack" : "Capture options");
         if (!grew || count == 0 || AnimationHelper.ReducedMotion) return;
 
@@ -546,7 +582,32 @@ public sealed partial class OverlayWindow : Window
 
     private double? _horizontalCenterPhysical;
     /// <summary>The bar keeps the overlay's width (880 standard, up to 1040), so collapsing never shifts it.</summary>
-    private int CompactBarWidth => (int)OverlayLayoutPolicy.PreferredWidth(AppPreferences.Shared.OverlayWidth);
+    /// The bar alone is sized to its own content (macOS idleBarOnlyWidth / liveBarOnlyWidth):
+    /// at the overlay's width it left a wide empty gap in the middle. Measured rather than a
+    /// constant because Windows key names ("Ctrl+Alt+Enter") vary with the user's keys.
+    /// <remarks>With one column the bar alone keeps the overlay's width, so showing or hiding the
+    /// answer panel never moves the bar's buttons (macOS idleBarOnlyWidth = singleColumnWidth).</remarks>
+    private int CompactBarWidth => UsesSingleColumn ? ExpandedTargetWidth : MeasureBarOnlyWidth();
+
+    /// <summary>The transcript folded to a ticker above a full-width answer (macOS overlayTranscriptMode).</summary>
+    private static bool UsesSingleColumn => AppPreferences.Shared.OverlayTranscriptMode != "column";
+
+    /// <summary>One column: narrow, and never narrower than the bar's own content. Two columns:
+    /// the user's saved width (macOS expandedFixedWidth).</summary>
+    private int ExpandedTargetWidth => UsesSingleColumn
+        ? Math.Max(OverlayLayoutPolicy.SingleColumnWidth, MeasureBarOnlyWidth())
+        : (int)OverlayLayoutPolicy.PreferredWidth(AppPreferences.Shared.OverlayWidth);
+
+    private int MeasureBarOnlyWidth()
+    {
+        var preferred = (int)OverlayLayoutPolicy.PreferredWidth(AppPreferences.Shared.OverlayWidth);
+        if (ExpandedBar?.Child is not Grid grid) return preferred;
+        // Infinite width: the flexible gap collapses to its minimum, so this is the content
+        // alone and does not depend on the window's current width (no resize feedback loop).
+        grid.Measure(new Size(double.PositiveInfinity, OverlayLayoutPolicy.BarHeight));
+        var width = (int)Math.Ceiling(grid.DesiredSize.Width + ExpandedBar.Padding.Left + ExpandedBar.Padding.Right) + 6;
+        return Math.Clamp(width, OverlayLayoutPolicy.MinimizedLiveWidth, preferred);
+    }
     private const int MinExpandedWidth = OverlayLayoutPolicy.MinWidth;
     private const int MinimizedBarWidthIdle = OverlayLayoutPolicy.MinimizedWidth;
     private const int MinimizedBarWidthListening = OverlayLayoutPolicy.MinimizedLiveWidth;
@@ -735,6 +796,9 @@ public sealed partial class OverlayWindow : Window
         ViewModel = new OverlayViewModel();
         _screenCapture = ScreenCaptureViewModel.Shared;
         this.InitializeComponent();
+        // The ticker trims to its own width, so it re-fits when that changes.
+        TranscriptTickerButton.SizeChanged += (_, _) => RenderTranscriptTicker();
+        TranscriptTickerText.ActualThemeChanged += (_, _) => RenderTranscriptTicker();
         StyleComposerButtons();
         MainContainer.SizeChanged += (_, _) =>
         {
@@ -743,6 +807,8 @@ public sealed partial class OverlayWindow : Window
             ApplyPanelCornerRadius(CurrentCornerRadius);
         };
         RootGrid.DataContext = ViewModel;
+        UpdateTranscriptLayoutButton();
+        RenderTranscriptTicker();
         // Ctrl+N starts a new session while the overlay has focus. It used to be a global
         // hotkey, which took "New" away from every other app.
         var newSession = new KeyboardAccelerator { Key = Windows.System.VirtualKey.N, Modifiers = Windows.System.VirtualKeyModifiers.Control };
@@ -1127,10 +1193,70 @@ public sealed partial class OverlayWindow : Window
     public Visibility InverseVisibility(bool value) =>
         value ? Visibility.Collapsed : Visibility.Visible;
 
+    /// <summary>
+    /// The bar during a meeting (macOS liveBarContent): status capsule, Answer, Screen, Hide,
+    /// "···" (settings) and a small red stop. The profile, New Session and the big Stop wait
+    /// until the meeting ends.
+    /// </summary>
+    private (bool Live, bool Amber, bool SignedIn, bool Paused)? _liveBarState;
+    /// Whether Screen's keycap fits in the live bar alone; refit on meeting start and resize,
+    /// never per property change (UpdateControlBarDensity runs on every one).
+    private bool _liveScreenKeycapFits = true;
+
+    private void ApplyLiveBarLayout()
+    {
+        if (LiveStatusCapsule is null) return;
+        bool live = ViewModel.IsListening && ViewModel.ShowMeetingButton;
+        var amberNow = ViewModel.IsUserPaused || ViewModel.HasUnseenAnswer;
+        var state = (live, amberNow, ViewModel.ShowMeetingButton, ViewModel.IsUserPaused);
+        if (_liveBarState == state) return;
+        _liveBarState = state;
+        LiveStatusCapsule.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
+        LiveActionButtons.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
+        LiveStopButton.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
+        MeetingButton.Visibility = !live && ViewModel.ShowMeetingButton ? Visibility.Visible : Visibility.Collapsed;
+        if (live) MeetingButtonHalo.Visibility = Visibility.Collapsed;
+        LiveScreenButton.Visibility = Visibility.Visible;
+        ProfileChipButton.Visibility = live ? Visibility.Collapsed : Visibility.Visible;
+        TranscriptButtonTail.Visibility = live ? Visibility.Collapsed : Visibility.Visible;
+        SettingsGearIcon.Glyph = live ? "\uE712" : "\uF8B0";
+        ToolTipService.SetToolTip(SettingsGearButton, live ? "Settings: stealth mode, transcribe my voice, all settings" : "Settings");
+
+        var amber = ViewModel.IsUserPaused || ViewModel.HasUnseenAnswer;
+        var tint = amber ? Color.FromArgb(0xFF, 0xFF, 0x55, 0x00) : Color.FromArgb(0xFF, 0xF8, 0x71, 0x71);
+        LiveBarDot.Fill = new SolidColorBrush(tint);
+        LiveStatusCapsule.Background = new SolidColorBrush(Color.FromArgb(0x24, tint.R, tint.G, tint.B));
+        LiveStatusCapsule.BorderBrush = new SolidColorBrush(Color.FromArgb(0x4D, tint.R, tint.G, tint.B));
+
+        // Pause: a solid neutral chip while live; brand orange with a white glyph while
+        // paused, so "press here to resume" is the loudest thing in the capsule.
+        var paused = ViewModel.IsUserPaused;
+        LivePauseChip.Background = new SolidColorBrush(paused ? Color.FromArgb(0xFF, 0xFF, 0x55, 0x00) : Color.FromArgb(0x2B, 0xFF, 0xFF, 0xFF));
+        LivePauseChip.BorderBrush = new SolidColorBrush(paused ? Colors.Transparent : Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF));
+        if (paused)
+        {
+            LivePauseGlyph.Foreground = new SolidColorBrush(Colors.White);
+            LivePauseKeycap.Background = new SolidColorBrush(Color.FromArgb(0x2E, 0xFF, 0xFF, 0xFF));
+            LivePauseKeyText.Foreground = new SolidColorBrush(Color.FromArgb(0xEB, 0xFF, 0xFF, 0xFF));
+        }
+        else
+        {
+            LivePauseGlyph.Foreground = (Brush)Application.Current.Resources["TextPrimary"];
+            LivePauseKeycap.ClearValue(Border.BackgroundProperty);
+            LivePauseKeyText.ClearValue(TextBlock.ForegroundProperty);
+        }
+    }
+
     private void UpdateControlBarDensity()
     {
         if (NewSessionLabel is null) return;
-        var width = AppWindow.Size.Width / RasterizationScale;
+        ApplyLiveBarLayout();
+        // With only the bar showing, the window is sized to the bar's full content, so the
+        // labels and keycaps are decided as if the bar had the standard width.
+        // One column lays the bar out the same either way, so Show Transcript never shifts it.
+        var width = (ViewModel.IsExpanded && !UsesSingleColumn) || ViewModel.IsBarMinimized
+            ? AppWindow.Size.Width / RasterizationScale
+            : Math.Max(AppWindow.Size.Width / RasterizationScale, OverlayLayoutPolicy.DefaultWidth);
         // macOS ControlBarDensity: what fits depends on the meeting state. A live bar adds
         // Stop, the timer and Pause, so at the standard width it shows the profile as an
         // icon instead of overflowing.
@@ -1150,8 +1276,23 @@ public sealed partial class OverlayWindow : Window
         // Transcript cap takes the profile name's room before a meeting, and in one it needs a wider bar.
         bool transcriptCap = keycaps && (!live || width >= 920);
         TranscriptKeycap.Visibility = transcriptCap ? Visibility.Visible : Visibility.Collapsed;
+        // Same rule whether the answer panel is open or not: a name that appeared only with
+        // the panel open moved every bar button sideways on Show Transcript (macOS densityWidth).
         ProfileNameLabel.Visibility = width >= (live ? 860 : 780) && !keycaps ? Visibility.Visible : Visibility.Collapsed;
-        ExpandedElapsedLabel.Visibility = width >= 680 && ViewModel.ShowMeetingElapsed ? Visibility.Visible : Visibility.Collapsed;
+        // The live status capsule carries the time during a meeting.
+        ExpandedElapsedLabel.Visibility = width >= 680 && ViewModel.ShowMeetingElapsed && !ViewModel.IsListening
+            ? Visibility.Visible : Visibility.Collapsed;
+        // The live bar's keycaps: Answer always; Screen while there is room.
+        LiveScreenKeycap.Visibility = _liveScreenKeycapFits ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// Long custom keys can overflow the live bar: Screen's keycap gives way first.
+    private void RefitLiveBarKeycaps()
+    {
+        if (LiveScreenKeycap is null || !ViewModel.IsListening) return;
+        LiveScreenKeycap.Visibility = Visibility.Visible;
+        _liveScreenKeycapFits = MeasureBarOnlyWidth() < (int)OverlayLayoutPolicy.PreferredWidth(AppPreferences.Shared.OverlayWidth);
+        LiveScreenKeycap.Visibility = _liveScreenKeycapFits ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnSizeChanged(object sender, WindowSizeChangedEventArgs args)
@@ -1161,9 +1302,12 @@ public sealed partial class OverlayWindow : Window
         // While the expand/collapse height animation is running we deliberately drive the
         // window between the bar height (56) and the expanded height — the floor must
         // follow the same logic or we'd clamp the animation back up to MinExpandedHeight.
+        // The bar alone is narrower than the overlay (CompactBarWidth); only the expanded
+        // overlay has the standard minimum.
         int minW = ViewModel.IsBarMinimized
             ? MinimizedBarWidth
-            : MinExpandedWidth;
+            : ViewModel.IsExpanded ? (UsesSingleColumn ? ExpandedTargetWidth : MinExpandedWidth)
+            : Math.Min(MinExpandedWidth, CompactBarWidth);
         int minH;
         if (ViewModel.IsBarMinimized)
             minH = MinimizedBarHeight;
@@ -1212,9 +1356,7 @@ public sealed partial class OverlayWindow : Window
         else
         {
             // Compact bar always restores to CompactBarWidth; only expanded overlay uses saved OverlayWidth
-            var w = ViewModel.IsExpanded
-                ? OverlayLayoutPolicy.PreferredWidth(AppPreferences.Shared.OverlayWidth)
-                : CompactBarWidth;
+            var w = ViewModel.IsExpanded ? ExpandedTargetWidth : CompactBarWidth;
             var barH = ViewModel.IsExpanded
                 ? ResolveExpandedHeight()
                 : OverlayLayoutPolicy.CollapsedHeight(false, ViewModel.ShowBanner);
@@ -1256,6 +1398,7 @@ public sealed partial class OverlayWindow : Window
             // explicitly owns its width; normal expansion preserves the bar.
             var expandW = ViewModel.ShowMeetingReport && _reportTargetFrame is { } reportFrame
                 ? (int)Math.Round(reportFrame.Width)
+                : UsesSingleColumn ? ExpandedTargetWidth
                 : AppWindow.Size.Width / RasterizationScale >= MinExpandedWidth
                     ? (int)Math.Round(AppWindow.Size.Width / RasterizationScale)
                     : OverlayLayoutPolicy.PreferredWidth(AppPreferences.Shared.OverlayWidth);
@@ -1398,7 +1541,7 @@ public sealed partial class OverlayWindow : Window
     public void ApplyPreferredWidth()
     {
         if (ViewModel.IsBarMinimized || AppWindow is null) return;
-        var width = OverlayLayoutPolicy.PreferredWidth(AppPreferences.Shared.OverlayWidth);
+        var width = ViewModel.IsExpanded ? ExpandedTargetWidth : CompactBarWidth;
         var height = (int)Math.Round(AppWindow.Size.Height / RasterizationScale);
         SetLogicalWindowSize(width, height);
     }
@@ -1625,6 +1768,9 @@ public sealed partial class OverlayWindow : Window
             case nameof(OverlayViewModel.ShowMeetingButton):
             case nameof(OverlayViewModel.CanToggleMeeting):
                 UpdateMeetingButtonHalo();
+                // Signing in swaps Sign In for Start: a bar shown alone follows its content's width.
+                if (e.PropertyName == nameof(OverlayViewModel.ShowMeetingButton) && !ViewModel.IsExpanded && !ViewModel.IsBarMinimized)
+                    SetLogicalWindowSize(CompactBarWidth, OverlayLayoutPolicy.CollapsedHeight(false, ViewModel.ShowBanner));
                 break;
             case nameof(OverlayViewModel.IsStopArmed):
                 UpdateStopCountdown();
@@ -1658,6 +1804,13 @@ public sealed partial class OverlayWindow : Window
                 break;
             case nameof(OverlayViewModel.OrbState):
                 UpdateOrbVisuals();
+                break;
+            case nameof(OverlayViewModel.TranscriptTicker):
+                RenderTranscriptTicker();
+                break;
+            case nameof(OverlayViewModel.UsesTranscriptTicker):
+                UpdateTranscriptLayoutButton();
+                RenderTranscriptTicker();
                 break;
             case nameof(OverlayViewModel.ShowSpeakerLiveBubble):
                 if (ViewModel.ShowSpeakerLiveBubble && !_speakerBubbleWasVisible) DispatcherQueue.TryEnqueue(() => RevealOverlayElement(SpeakerLiveBubble, arrivingRow: true));
@@ -1697,6 +1850,10 @@ public sealed partial class OverlayWindow : Window
             case nameof(OverlayViewModel.ThinkingPhaseText):
                 if (ViewModel.IsThinking) AnimationHelper.Reveal(ThinkingLabel, TimeSpan.FromMilliseconds(150), rise: 4);
                 break;
+            case nameof(OverlayViewModel.ShowMomentWriting):
+            case nameof(OverlayViewModel.HasNewSpeechSinceAnswer):
+                ApplyLiveAnswerButton();
+                break;
             case nameof(OverlayViewModel.IsGenerating):
                 if (ViewModel.IsGenerating)
                 {
@@ -1718,6 +1875,7 @@ public sealed partial class OverlayWindow : Window
                 if (!ViewModel.IsExpanded) QuickSettingsFlyout.Hide();
                 break;
             case nameof(OverlayViewModel.IsListening):
+                RefitLiveBarKeycaps();
                 // The collapsed pill gains a clock and a stop button during a meeting, so it
                 // has to be re-sized to its new content — macOS gets this from intrinsic
                 // sizing, Windows needs the window driven explicitly.
@@ -1732,6 +1890,7 @@ public sealed partial class OverlayWindow : Window
             case nameof(OverlayViewModel.IsUserPaused):
                 UpdateMinimizedDot();
                 break;
+
         }
     }
 
@@ -2373,15 +2532,20 @@ public sealed partial class OverlayWindow : Window
 
     private void TranscriptLane_ThemeChanged(FrameworkElement sender, object args) => StyleTranscriptLane(sender);
 
+    /// Speaker blue, candidate green, unattributed-microphone orange: shared by the
+    /// transcript rows and the one-line ticker.
+    private static Color TranscriptSpeakerColor(bool isSpeaker, bool isMicrophoneOnly, bool light) =>
+        isMicrophoneOnly
+            ? (light ? Color.FromArgb(255, 194, 94, 0) : Color.FromArgb(255, 255, 159, 64))
+            : isSpeaker
+            ? (light ? Color.FromArgb(255, 13, 89, 217) : Color.FromArgb(255, 115, 173, 255))
+            : (light ? Color.FromArgb(255, 0, 122, 61) : Color.FromArgb(255, 92, 217, 140));
+
     private static void StyleTranscriptLane(FrameworkElement element)
     {
         if (element.DataContext is not TranscriptItem item) return;
         var light = element.ActualTheme == ElementTheme.Light;
-        var color = item.IsUnattributedMicrophone
-            ? (light ? Color.FromArgb(255, 194, 94, 0) : Color.FromArgb(255, 255, 159, 64))
-            : item.IsSpeaker
-            ? (light ? Color.FromArgb(255, 13, 89, 217) : Color.FromArgb(255, 115, 173, 255))
-            : (light ? Color.FromArgb(255, 0, 122, 61) : Color.FromArgb(255, 92, 217, 140));
+        var color = TranscriptSpeakerColor(item.IsSpeaker && !item.IsUnattributedMicrophone, item.IsUnattributedMicrophone, light);
         if (element.FindName("TranscriptLane") is StackPanel lane)
             lane.Margin = item.IsSpeaker ? new Thickness(10, 0, 44, 0) : new Thickness(44, 0, 10, 0);
         if (element.FindName("SpeakerRule") is Border rule)
@@ -2406,6 +2570,120 @@ public sealed partial class OverlayWindow : Window
         }
         if (element.FindName("TranscriptBody") is TextBlock body)
             body.TextAlignment = item.IsSpeaker ? TextAlignment.Left : TextAlignment.Right;
+    }
+
+    // ── Transcript ticker (macOS TranscriptTicker) ─────────────────────────
+
+    /// <summary>Opening the transcript column widens the overlay; folding it back narrows it.</summary>
+    private void TranscriptLayout_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.ToggleTranscriptLayout();
+        ApplyPreferredWidth();
+    }
+
+    private void TranscriptTicker_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ViewModel.UsesTranscriptTicker) return;
+        ViewModel.ToggleTranscriptLayout();
+        ApplyPreferredWidth();
+    }
+
+    private void UpdateTranscriptLayoutButton()
+    {
+        var isColumn = !ViewModel.UsesTranscriptTicker;
+        TranscriptLayoutChevron.Glyph = isColumn ? "\uE76B" : "\uE76C";
+        var tip = isColumn ? "Fold the transcript to one line" : "Show the full transcript";
+        ToolTipService.SetToolTip(TranscriptLayoutButton, tip);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(TranscriptLayoutButton, isColumn ? "Fold transcript" : "Show full transcript");
+        TranscriptLayoutButton.Opacity = 1;
+    }
+
+    /// Earlier lines quiet, the words being spoken now brighter, joined by a faint
+    /// separator. WinUI has no head truncation, so whole leading words are dropped
+    /// until the line fits: the newest words, at the end, always show.
+    private void RenderTranscriptTicker()
+    {
+        if (TranscriptTickerText is null) return;
+        var segments = ViewModel.UsesTranscriptTicker ? ViewModel.TranscriptTicker : Array.Empty<OverlayViewModel.TickerSegment>();
+        var light = TranscriptTickerText.ActualTheme == ElementTheme.Light;
+        var primary = light ? Color.FromArgb(255, 0, 0, 0) : Color.FromArgb(255, 255, 255, 255);
+
+        if (segments.Count == 0)
+        {
+            TranscriptTickerText.Inlines.Clear();
+            TranscriptTickerText.Text = ViewModel.IsListening ? "Listening\u2026" : "No transcript yet";
+            TranscriptTickerText.Foreground = new SolidColorBrush(Color.FromArgb(90, primary.R, primary.G, primary.B));
+            TranscriptTickerDot.Fill = new SolidColorBrush(Color.FromArgb(64, primary.R, primary.G, primary.B));
+            return;
+        }
+
+        var last = segments[^1];
+        var dot = TranscriptSpeakerColor(last.IsSpeaker, last.IsMicrophoneOnly, light);
+        TranscriptTickerDot.Fill = new SolidColorBrush(last.IsLive ? dot : Color.FromArgb(153, dot.R, dot.G, dot.B));
+
+        // Words, each tagged with its segment, so trimming can start at any word.
+        var words = new List<(string Word, int Segment)>();
+        for (var i = 0; i < segments.Count; i++)
+            foreach (var word in segments[i].Text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                words.Add((word, i));
+
+        var available = Math.Max(40, TranscriptTickerButton.ActualWidth - 2);
+        var low = 0;
+        var high = Math.Max(0, words.Count - 1);
+        // Smallest start index whose line fits; a binary search keeps this to a few
+        // measures per partial update.
+        while (low < high)
+        {
+            var mid = (low + high) / 2;
+            FillTranscriptTicker(segments, words, mid, primary);
+            TranscriptTickerText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            if (TranscriptTickerText.DesiredSize.Width <= available) high = mid; else low = mid + 1;
+        }
+        FillTranscriptTicker(segments, words, low, primary);
+    }
+
+    private void FillTranscriptTicker(IReadOnlyList<OverlayViewModel.TickerSegment> segments,
+        List<(string Word, int Segment)> words, int start, Color primary)
+    {
+        var inlines = TranscriptTickerText.Inlines;
+        inlines.Clear();
+        if (start > 0)
+            inlines.Add(new Microsoft.UI.Xaml.Documents.Run
+            {
+                Text = "\u2026",
+                Foreground = new SolidColorBrush(Color.FromArgb(90, primary.R, primary.G, primary.B))
+            });
+        var segment = -1;
+        var builder = new System.Text.StringBuilder();
+        void Flush()
+        {
+            if (segment < 0 || builder.Length == 0) return;
+            var alpha = segments[segment].IsLive ? (byte)200 : (byte)107;
+            inlines.Add(new Microsoft.UI.Xaml.Documents.Run
+            {
+                Text = builder.ToString(),
+                Foreground = new SolidColorBrush(Color.FromArgb(alpha, primary.R, primary.G, primary.B))
+            });
+            builder.Clear();
+        }
+        for (var i = start; i < words.Count; i++)
+        {
+            var (word, index) = words[i];
+            if (index != segment)
+            {
+                Flush();
+                if (segment >= 0)
+                    inlines.Add(new Microsoft.UI.Xaml.Documents.Run
+                    {
+                        Text = "  \u00B7  ",
+                        Foreground = new SolidColorBrush(Color.FromArgb(56, primary.R, primary.G, primary.B))
+                    });
+                segment = index;
+            }
+            else builder.Append(' ');
+            builder.Append(word);
+        }
+        Flush();
     }
 
     private static void RevealOverlayElement(UIElement element, bool arrivingRow = false)
@@ -2610,7 +2888,8 @@ public sealed partial class OverlayWindow : Window
 
         if (AppWindow is { } appWindow)
         {
-            AppPreferences.Shared.OverlayWidth = Math.Clamp(
+            // The single column has a fixed width; only the two-column width is the user's.
+            if (!UsesSingleColumn) AppPreferences.Shared.OverlayWidth = Math.Clamp(
                 Math.Round(appWindow.Size.Width / RasterizationScale), OverlayLayoutPolicy.MinWidth, OverlayLayoutPolicy.MaxWidth);
             _horizontalCenterPhysical = appWindow.Position.X + appWindow.Size.Width / 2.0;
             if (_resizeGrip == ResizeGrip.Corner || ViewModel.IsExpanded)

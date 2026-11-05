@@ -1836,9 +1836,35 @@ public final class ResponseManager: ObservableObject {
 
 
 
+    /// "Catch me up" (`recap`: what people actually said, at most three bullets)
+    /// and "Ask them" (`discovery`: one useful question to ask). They summarise
+    /// the meeting itself, so unlike the refine chips they need no answer on
+    /// screen, only something said.
+    public var canRunMeetingTask: Bool {
+        isOnline && !isGenerating && !isGeneratingIntent && meetingTaskTurn != nil
+            && SubscriptionService.shared.canStartBillableRequest
+    }
+
+    /// The newest thing anyone said, question or not: a catch-up must reach the
+    /// latest line, not stop at the last question.
+    private var meetingTaskTurn: ConversationTurn? {
+        context.history.last(where: { $0.speaker != .ai }) ?? latestInterviewerTurn
+    }
+
+    public func runMeetingTask(_ task: String) {
+        guard canRunMeetingTask, let turn = meetingTaskTurn,
+              SubscriptionService.shared.canPerformAction("intentBubble"),
+              SubscriptionService.shared.canTapIntentBubble else { return }
+        startFocusedTask(.init(task: task), previousResponse: displayedResponse?.text ?? "", turn: turn)
+    }
+
     private func runFocusedTask(_ requestedControl: ConversationContextManager.FocusedControl) {
         guard let (lastResponse, lastTurn) = focusedTaskTarget() else { return }
+        startFocusedTask(requestedControl, previousResponse: lastResponse.text, turn: lastTurn)
+    }
 
+    private func startFocusedTask(_ requestedControl: ConversationContextManager.FocusedControl,
+                                  previousResponse: String, turn lastTurn: ConversationTurn) {
         isGeneratingIntent = true
         lastErrorMessage = nil
         lastFailedTurn = nil
@@ -1854,7 +1880,7 @@ public final class ResponseManager: ObservableObject {
         let policy = Self.responsePolicy(for: lastTurn, profile: profile)
         var control = requestedControl
         control.hasImage = currentAnswerImage != nil
-        let plan = context.buildFocusedAnswer(control: control, turn: lastTurn, previousResponse: lastResponse.text)
+        let plan = context.buildFocusedAnswer(control: control, turn: lastTurn, previousResponse: previousResponse)
         let task = FocusedTask(responseId: responseId, turn: lastTurn, profile: profile, policy: policy, plan: plan, imageBase64: currentAnswerImage)
         EventBus.shared.publish(.responseGenerationStarted(responseId: responseId))
 

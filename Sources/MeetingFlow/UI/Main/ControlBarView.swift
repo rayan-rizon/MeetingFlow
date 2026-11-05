@@ -10,12 +10,24 @@ struct ControlBarView: View {
     /// What fits depends on the meeting state too: a live bar adds Stop, the
     /// timer and Pause, and at the standard width its labels overflowed and
     /// clipped the logo and the gear.
-    private var density: ControlBarDensity { ControlBarDensity(width: barWidth, isLive: sttService.isListening) }
+    private var density: ControlBarDensity { ControlBarDensity(width: densityWidth, isLive: sttService.isListening) }
+    /// With only the bar showing, the window is sized to the bar's full
+    /// content (`OverlayWindowLayout.idleBarOnlyWidth`), so it keeps its full
+    /// labels and keycaps instead of reading the narrow panel as "no room".
+    ///
+    /// Before a meeting, the single-column overlay uses the same layout as the
+    /// bar on its own (keycaps, short name). Showing the transcript used to
+    /// swap keycaps for a long profile name, and every button jumped sideways.
+    private var densityWidth: CGFloat {
+        let laysOutLikeBarOnly = !isTranscriptVisible
+            || (!sttService.isListening && barWidth <= OverlayWindowLayout.singleColumnWidth)
+        return laysOutLikeBarOnly ? max(barWidth, OverlayWindowLayout.defaultWidth) : barWidth
+    }
     /// Icon-only buttons (the labels no longer fit).
     private var isCompact: Bool { !density.showsActionLabels }
     private var showsElapsedTime: Bool { density.showsElapsedTime }
     /// Shortcut keycaps inside the buttons, when the bar has room for them.
-    private var showsKeycaps: Bool { ControlBarDensity.showsKeycaps(width: barWidth, isLive: sttService.isListening) }
+    private var showsKeycaps: Bool { ControlBarDensity.showsKeycaps(width: densityWidth, isLive: sttService.isListening) }
     /// In a meeting the keycaps take the profile name's room: the name is the
     /// least needed thing mid-call, and the chip still shows the profile icon.
     private var showsProfileName: Bool {
@@ -40,6 +52,8 @@ struct ControlBarView: View {
     @State private var isHoveringStop = false
     @State private var isStartingMeeting = false
     @State private var showInterviewPreflight = false
+    /// The live bar's "···" (it opens the settings popover).
+    @State private var isHoveringMore = false
     @AppStorage("isControlBarMinimized") private var isMinimized: Bool = false
 
     var body: some View {
@@ -272,7 +286,18 @@ struct ControlBarView: View {
         }
     }
 
+    /// During a meeting the bar carries only what the interview needs; New
+    /// Session, the profile and settings wait in "···" (see `liveBarContent`).
+    @ViewBuilder
     private var controlBarContentBody: some View {
+        if sttService.isListening && authService.isAuthenticated && !isStartingMeeting {
+            liveBarContent
+        } else {
+            idleBarContent
+        }
+    }
+
+    private var idleBarContent: some View {
         HStack(spacing: Self.itemSpacing) {
             // App logo.
             BarLogoView(size: 24)
@@ -480,21 +505,9 @@ struct ControlBarView: View {
                 .opacity(0.55)
                 .allowsHitTesting(false)
             
-            // Clear Transcript
-            controlButton(
-                title: "New Session",
-                icon: "plus",
-                helpText: "Start a fresh session and clear the current transcript"
-            ) {
-                // Show the overlay first so OverlayView is mounted, then request the
-                // clear on the next runloop — its .newSessionRequested listener only
-                // exists while the overlay is visible (this also shows the undo toast).
-                NotificationCenter.default.post(name: .showTranscript, object: nil)
-                DispatchQueue.main.async {
-                    NotificationCenter.default.post(name: .newSessionRequested, object: nil)
-                }
-            }
-            
+            // No New Session here: starting a meeting begins a fresh one, and
+            // the overlay's trash clears the transcript (with undo).
+
             // Transcript visibility
             // Answer-ready cue. An answer takes ten to twenty seconds, and
             // watching a blank panel for that is worse than not looking at
@@ -1601,5 +1614,288 @@ private struct StopCountdownRing: View {
                 guard armed else { return }
                 withAnimation(.linear(duration: StopMeetingConfirmation.window)) { progress = 0 }
             }
+    }
+}
+
+
+// MARK: - Live bar
+
+/// The bar while a meeting runs. The competitors' live bars hold three or four
+/// things; ours held nine, and New Session, the profile and settings are
+/// rarely wanted mid-interview (New Session is a risk there). The bar keeps
+/// what a candidate reaches for — answer, read the screen, pause, hide, stop —
+/// and the rest sits one click away in "···".
+extension ControlBarView {
+    var liveBarContent: some View {
+        HStack(spacing: Self.itemSpacing) {
+            BarLogoView(size: 24)
+
+            LiveMeetingStatusCapsule(sttService: sttService, isAmber: sttService.isPaused || liveAssist.hasUnseenAnswer)
+
+            Divider()
+                .frame(height: 20)
+                .opacity(0.55)
+                .allowsHitTesting(false)
+
+            // The one thing a candidate does most: answer what was just said.
+            // Its colour says whether there is something to answer.
+            LiveAnswerButton()
+                .shortcutHint("answerNow", inline: true)
+
+            if ScreenCaptureViewModel.shared.isPremiumUser {
+                ControlActionButton(
+                    title: "Screen",
+                    icon: "camera.viewfinder",
+                    keycap: MeetingShortcut.captureLabel
+                ) {
+                    ScreenCaptureViewModel.shared.beginCapture()
+                }
+                .help("Read the screen: drag an area, click a window, or F for full screen (\(MeetingShortcut.captureLabel))")
+                .shortcutHint("capture", inline: true)
+            }
+
+            ControlActionButton(
+                title: isTranscriptVisible ? "Hide" : "Show",
+                titleVariants: ["Hide", "Show"],
+                icon: isTranscriptVisible ? "eye.slash" : "eye",
+                badge: liveAssist.hasUnseenAnswer && !isTranscriptVisible ? "An AI answer is ready" : nil,
+                keycap: ShortcutCatalog.label("toggle")
+            ) {
+                NotificationCenter.default.post(name: .toggleTranscript, object: nil)
+            }
+            .help("\(isTranscriptVisible ? "Hide" : "Show") the answers (\(ShortcutCatalog.label("toggle")))")
+            .shortcutHint("toggle", inline: true)
+
+            Spacer(minLength: 0)
+
+            // Settings straight away: the meeting needs nothing else from here.
+            liveSettingsButton
+                #if DEBUG
+                .onReceive(NotificationCenter.default.publisher(for: .debugOpenLiveMore)) { _ in
+                    showSettingsPopover = true
+                }
+                #endif
+                .popover(isPresented: $showSettingsPopover, arrowEdge: .bottom) {
+                    ControlBarSettingsPopover(isPresented: $showSettingsPopover)
+                }
+
+            liveStopButton
+
+            minimizeButton
+        }
+    }
+
+    private var liveSettingsButton: some View {
+        Button {
+            showProfilePopover = false
+            showSettingsPopover.toggle()
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(.primary.opacity(isHoveringMore || showSettingsPopover ? 1 : 0.8))
+                .frame(minWidth: 32, minHeight: 32)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .meetingFlowCircleGlass()
+        .controlBarEdge(Circle(), isHovered: isHoveringMore)
+        .onHover { isHoveringMore = $0 }
+        .animation(.easeOut(duration: 0.12), value: isHoveringMore)
+        .help("Settings: stealth mode, transcribe my voice, all settings")
+        .accessibilityLabel("Settings")
+    }
+
+    /// A small red stop: the meeting's last action, not its biggest button.
+    /// Same two-step confirmation as everywhere else.
+    private var liveStopButton: some View {
+        Button(action: stopMeetingFromPill) {
+            Image(systemName: stopConfirmation.isArmed ? "checkmark" : "stop.fill")
+                .font(.system(size: 11, weight: .black))
+                .foregroundStyle(.white)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 32, height: 32)
+                .background(Circle().fill(Color.destructiveAction.opacity(isHoveringStop ? 1 : 0.9)))
+                .overlay(StopCountdownRing(isArmed: stopConfirmation.isArmed))
+                .contentShape(Circle())
+        }
+        .buttonStyle(PillPressStyle())
+        .onHover { isHoveringStop = $0 }
+        .animation(OverlayMotion.hover, value: isHoveringStop)
+        .help(stopConfirmation.isArmed
+              ? "Click again to end the meeting and build the report"
+              : "Stop the meeting (asks to confirm; \(MeetingShortcut.startStopLabel) twice)")
+        .accessibilityLabel(stopConfirmation.isArmed ? "Confirm ending the meeting" : "Stop meeting")
+        .shortcutHint("startStop", inline: false)
+    }
+}
+
+/// Recording dot, elapsed time, a small level meter and pause, as one object:
+/// the meeting is running, it is hearing sound, and it can be paused.
+private struct LiveMeetingStatusCapsule: View {
+    @ObservedObject var sttService: STTService
+    let isAmber: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHoveringPause = false
+
+    var body: some View {
+        let tint = isAmber ? Color.brandOrange : Color.statusDanger
+        HStack(spacing: 7) {
+            Circle()
+                .fill(tint)
+                .frame(width: 7, height: 7)
+                .shadow(color: tint.opacity(0.8), radius: 3)
+                .symbolEffect(.pulse, isActive: !reduceMotion && !sttService.isPaused)
+            if let startedAt = sttService.listeningStartedAt {
+                MeetingElapsedLabel(startedAt: startedAt)
+            }
+            LiveLevelBars(sttService: sttService)
+                .opacity(sttService.isPaused ? 0.3 : 1)
+
+            Button {
+                if sttService.isPaused { sttService.resumeListening() } else { sttService.pauseListening() }
+            } label: {
+                // A real button, not a tint on a tint: a solid neutral chip
+                // with a full-ink glyph while live, and brand orange while
+                // paused so "press here to resume" is the loudest thing in
+                // the capsule.
+                let paused = sttService.isPaused
+                HStack(spacing: 6) {
+                    Image(systemName: paused ? "play.fill" : "pause.fill")
+                        .font(.system(size: 12, weight: .heavy))
+                        .foregroundStyle(paused ? Color.white : Color.primary)
+                        .frame(width: 12)
+                        .contentTransition(.symbolEffect(.replace))
+                    Keycap(MeetingShortcut.pauseLabel, tone: paused ? .onAccent : .neutral)
+                }
+                .padding(.leading, 9)
+                .padding(.trailing, 5)
+                .frame(height: 24)
+                .background(Capsule().fill(paused ? Color.brandOrange : Color.primary.opacity(isHoveringPause ? 0.24 : 0.17)))
+                .overlay(Capsule().strokeBorder(Color.primary.opacity(paused ? 0 : 0.12), lineWidth: 0.5))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.overlayPress)
+            .onHover { isHoveringPause = $0 }
+            .animation(.easeOut(duration: 0.15), value: isHoveringPause)
+            .animation(.easeOut(duration: 0.18), value: sttService.isPaused)
+            .help(sttService.isPaused
+                  ? "Resume listening to the meeting (\(MeetingShortcut.pauseLabel))"
+                  : "Pause audio capture; requested AI actions still use credits (\(MeetingShortcut.pauseLabel))")
+            .accessibilityLabel(sttService.isPaused ? "Resume listening" : "Pause listening")
+        }
+        .padding(.leading, 11)
+        .padding(.trailing, 4)
+        .frame(height: 32)
+        .background(Capsule().fill(tint.opacity(0.14)))
+        .overlay(Capsule().strokeBorder(tint.opacity(0.30), lineWidth: 0.75))
+        .animation(.easeOut(duration: 0.2), value: isAmber)
+        .fixedSize()
+    }
+}
+
+/// Three bars for the louder of the two sources: proof, at a glance, that
+/// the meeting is being heard. Reads the levels STTService already publishes.
+private struct LiveLevelBars: View {
+    @ObservedObject var sttService: STTService
+
+    var body: some View {
+        let level = CGFloat(min(1, max(sttService.micLevel, sttService.systemAudioLevel) * 4))
+        HStack(alignment: .center, spacing: 2) {
+            ForEach(0..<3, id: \.self) { index in
+                let threshold = CGFloat(index) / 3
+                let lit = level > threshold
+                Capsule()
+                    .fill(Color.primary.opacity(lit ? 0.85 : 0.22))
+                    .frame(width: 2.5, height: [6, 10, 13][index] * (lit ? 1 : 0.7))
+            }
+        }
+        .frame(width: 14, height: 14)
+        // Levels change many times a second: no animation to fall behind.
+        .transaction { $0.animation = nil }
+        .accessibilityHidden(true)
+    }
+}
+
+
+/// The live bar's Answer, coloured by what it can do right now. Its own view so
+/// the bar does not re-render on every streamed word.
+private struct LiveAnswerButton: View {
+    @ObservedObject private var responseManager = ResponseManager.shared
+    @AppStorage(ReplyMode.defaultsKey) private var modeRaw = ReplyMode.questions.rawValue
+    @State private var isHovered = false
+
+    private enum Phase { case writing, waiting, ready, idle }
+
+    /// writing: an answer is being written. waiting: something was said that
+    /// will not be answered on its own (skipped, or answers only on request).
+    /// ready: something new to answer. idle: nothing new since the last answer.
+    private var state: Phase {
+        if responseManager.isGenerating || responseManager.isGeneratingIntent { return .writing }
+        guard responseManager.canAnswerLatestSpeech else { return .idle }
+        let onRequest = ReplyMode(rawValue: modeRaw) == .onRequest
+        return onRequest || responseManager.skippedReplyNotice != nil ? .waiting : .ready
+    }
+
+    private var fill: Color {
+        switch state {
+        case .waiting: Color.brandOrange
+        case .writing: Color.statusInfo.opacity(0.22)
+        case .ready: Color.primary.opacity(isHovered ? 0.14 : 0.09)
+        case .idle: Color.primary.opacity(isHovered ? 0.09 : 0.05)
+        }
+    }
+
+    private var ink: Color {
+        switch state {
+        case .waiting: .white
+        case .writing: Color.statusInfo
+        case .ready: Color.primary.opacity(isHovered ? 1 : 0.88)
+        case .idle: Color.primary.opacity(isHovered ? 0.75 : 0.5)
+        }
+    }
+
+    private var help: String {
+        switch state {
+        case .writing: "Writing the answer. Esc stops it."
+        case .waiting: "They said something that was not answered. Answer it now (\(MeetingShortcut.answerNowLabel))"
+        case .ready: "Answer what was just said (\(MeetingShortcut.answerNowLabel))"
+        case .idle: "Nothing new to answer yet (\(MeetingShortcut.answerNowLabel) answers the latest speech)"
+        }
+    }
+
+    var body: some View {
+        Button { UnifiedWindowController.shared.perform(19) } label: {
+            HStack(spacing: 7) {
+                ZStack {
+                    if state == .writing {
+                        ProgressView().controlSize(.mini).scaleEffect(0.75).tint(ink)
+                    } else {
+                        Image(systemName: "sparkles").font(.system(size: 12, weight: .bold))
+                    }
+                }
+                .frame(width: 14)
+                // The label stays "Answer" so the bar never changes width; the
+                // spinner and the blue say it is writing.
+                Text("Answer")
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                Keycap(MeetingShortcut.answerNowLabel, tone: state == .waiting ? .onAccent : .neutral)
+            }
+            .foregroundStyle(ink)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
+            .background(Capsule().fill(fill))
+            .overlay(Capsule().strokeBorder(state == .waiting ? Color.white.opacity(0.35) : Color.primary.opacity(0.14),
+                                            lineWidth: 0.6))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.overlayPress)
+        .disabled(state == .writing)
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.2), value: state)
+        .animation(.easeOut(duration: 0.12), value: isHovered)
+        .fixedSize()
+        .help(help)
+        .accessibilityLabel(state == .writing ? "Answering" : "Answer")
+        .accessibilityValue(state == .waiting ? "Something is waiting for an answer" : "")
     }
 }

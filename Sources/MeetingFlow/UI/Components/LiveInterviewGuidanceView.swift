@@ -17,10 +17,11 @@ struct LiveInterviewGuidanceView: View {
                     HStack(spacing: 6) {
                         Image(systemName: recoveryIcon)
                             .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.brandOrange)
                         Text(recovery.label)
-                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                            .foregroundStyle(.secondary)
                     }
-                    .foregroundStyle(.brandOrange)
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("Follow-up recovery: \(recovery.label)")
                 }
@@ -28,7 +29,7 @@ struct LiveInterviewGuidanceView: View {
                 if let clarification = guidance.clarification {
                     GuidanceCue(
                         icon: clarification.kind == .clarify ? "questionmark.bubble.fill" : "arrowshape.turn.up.right.fill",
-                        label: clarification.kind == .clarify ? "CLARIFY FIRST" : "STATE ASSUMPTION",
+                        label: clarification.kind == .clarify ? "Clarify first" : "State assumption",
                         prompt: clarification.prompt,
                         color: .brandOrange
                     )
@@ -37,7 +38,7 @@ struct LiveInterviewGuidanceView: View {
                 if let delivery = guidance.delivery {
                     GuidanceCue(
                         icon: "arrow.right.circle.fill",
-                        label: "ANSWER COACH",
+                        label: "Answer coach",
                         prompt: delivery.prompt,
                         color: .statusSuccess
                     )
@@ -49,9 +50,8 @@ struct LiveInterviewGuidanceView: View {
 
                 if !guidance.checklistItems.isEmpty {
                     HStack {
-                        Text("YOUR ANSWER CHECKLIST")
-                            .font(.system(size: 9, weight: .bold, design: .rounded))
-                            .tracking(0.9)
+                        Text("Your answer checklist")
+                            .font(.system(size: 10, weight: .medium, design: .rounded))
                         Spacer()
                         Text("\(completedCount)/\(guidance.checklistItems.count)")
                             .font(.system(size: 9, weight: .semibold, design: .monospaced))
@@ -79,17 +79,13 @@ struct LiveInterviewGuidanceView: View {
                     }
                 }
             }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 9)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(colorScheme == .dark ? Color.white.opacity(0.045) : Color.black.opacity(0.035))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
-            )
-            .transition(.opacity.combined(with: .move(edge: .top)))
+            // No card: guidance is a footnote to the answer, not a second panel
+            // competing with it. A hairline above sets it apart.
+            .padding(.top, 8)
+            .overlay(alignment: .top) {
+                Rectangle().fill(Color.primary.opacity(0.07)).frame(height: 0.5)
+            }
+            .transition(.opacity)
         }
     }
 
@@ -111,80 +107,56 @@ private struct GuidanceCue: View {
     let color: Color
 
     var body: some View {
+        // Colour on the icon only; the words read as quiet guidance, not alerts.
         HStack(spacing: 6) {
             Image(systemName: icon)
                 .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(color)
             Text(label)
-                .font(.system(size: 9, weight: .bold, design: .rounded))
-                .tracking(0.7)
+                .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                .foregroundStyle(.tertiary)
             Text(prompt)
-                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
-        .foregroundStyle(color)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(label): \(prompt)")
     }
 }
 
+/// One quiet line under the answer: which parts the answer has covered.
+/// Neutral text, with colour only on the check of a covered part.
 private struct AnswerCoverageView: View {
     let coverage: AnswerCoverageState
 
-    private var missingSummary: String? {
-        let missing = coverage.items.filter { !$0.isCovered }.map(\.text)
-        guard !missing.isEmpty, missing.count < coverage.items.count else { return nil }
-        return "Still to cover: " + missing.joined(separator: ", ")
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                Text("YOUR \(coverage.label) COVERAGE")
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
-                    .tracking(0.9)
-                Spacer()
-                Text("\(coverage.completedCount)/\(coverage.items.count)")
-                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
-            }
-            .foregroundStyle(.secondary.opacity(0.85))
-
-            FlowLayout(spacing: 5) {
-                ForEach(coverage.items) { item in
-                    // State reads from the glyph as well as the colour, so it
-                    // survives colour blindness and a dimmed backdrop.
-                    HStack(spacing: 3) {
-                        Image(systemName: item.isCovered ? "checkmark" : "circle.dashed")
-                            .font(.system(size: 7.5, weight: .heavy))
-                        Text(item.text)
-                            .font(.system(size: 9.5, weight: .semibold, design: .rounded))
-                    }
-                    .foregroundStyle(item.isCovered ? .statusSuccess : .secondary)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
-                    .background(
-                        Capsule()
-                            .fill(item.isCovered ? Color.statusSuccess.opacity(0.12) : Color.primary.opacity(0.05))
-                    )
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(item.isCovered ? Color.clear : Color.primary.opacity(0.14),
-                                          style: StrokeStyle(lineWidth: 0.6, dash: [2, 2]))
-                    )
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(item.text), \(item.isCovered ? "covered" : "not covered")")
+        HStack(spacing: 12) {
+            Text("Covers")
+                .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                .foregroundStyle(.tertiary)
+            ForEach(coverage.items) { item in
+                // State reads from the glyph as well as the colour, so it
+                // survives colour blindness and a dimmed backdrop.
+                HStack(spacing: 4) {
+                    Image(systemName: item.isCovered ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(item.isCovered ? Color.statusSuccess.opacity(0.8) : Color.secondary.opacity(0.55))
+                    Text(item.text)
+                        .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                        .foregroundStyle(item.isCovered ? .secondary : .tertiary)
                 }
+                .fixedSize()
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(item.text), \(item.isCovered ? "covered" : "not covered")")
             }
-
-            // Name what is still missing: "3/4" alone left the reader to work
-            // out which chip was the grey one mid-answer.
-            if let missing = missingSummary {
-                Text(missing)
-                    .font(.system(size: 9.5, weight: .medium, design: .rounded))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
+            Spacer(minLength: 0)
+            Text("\(coverage.completedCount)/\(coverage.items.count)")
+                .font(.system(size: 10, weight: .medium, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(.tertiary)
         }
+        .lineLimit(1)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Your \(coverage.label) answer coverage")
     }

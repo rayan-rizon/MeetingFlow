@@ -9,7 +9,7 @@ final class LiveAnswerControlTests: XCTestCase {
         )
         XCTAssertEqual(
             InteractionIntent.available(for: .interview).map(\.label),
-            ["Ask back", "Shorter", "Add example", "More technical", "Stronger result"]
+            ["Clarify", "Shorter", "Add example", "More technical", "Stronger result"]
         )
     }
 
@@ -23,7 +23,7 @@ final class LiveAnswerControlTests: XCTestCase {
     }
 
     func testAskBackQuestionsTheSpeakerOrAdmitsNothingIsMissing() {
-        XCTAssertEqual(InteractionIntent.clarify.label, "Ask back")
+        XCTAssertEqual(InteractionIntent.clarify.label, "Clarify")
         let instruction = InteractionIntent.clarify.promptInstruction
         XCTAssertTrue(instruction.contains("No question needed"))
         XCTAssertTrue(instruction.contains("the speaker"))

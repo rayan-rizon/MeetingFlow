@@ -372,14 +372,14 @@ final class OverlayWindowLayoutTests: XCTestCase {
     @MainActor
     func testInstallingSwiftUIHostRetainsTheRealCollapsedPanelFrame() {
         clearBannerState()
-        // Collapsed and expanded panels share the toolbar's safe labelled width.
+        // The bar alone is sized to its content, not the overlay's width:
+        // at 880pt it left a wide empty gap in the middle of the bar.
         OverlayPresentationState.shared.setTranscriptVisible(false)
         UnifiedWindowController.shared.setup()
         guard let snapshot = UnifiedWindowController.shared.runtimeSnapshot else {
             return XCTFail("Expected unified native overlay panel")
         }
-        XCTAssertGreaterThanOrEqual(snapshot.frame.width, OverlayWindowLayout.minWidth)
-        XCTAssertLessThanOrEqual(snapshot.frame.width, OverlayWindowLayout.maxWidth)
+        XCTAssertEqual(snapshot.frame.width, OverlayWindowLayout.idleBarOnlyWidth)
         XCTAssertEqual(snapshot.frame.height, OverlayWindowLayout.barHeight)
         XCTAssertFalse(snapshot.transcriptVisible)
         XCTAssertTrue(snapshot.isResizable)
@@ -397,9 +397,14 @@ final class OverlayWindowLayoutTests: XCTestCase {
         }
         XCTAssertTrue(shown.transcriptVisible)
         XCTAssertGreaterThan(shown.frame.height, OverlayWindowLayout.barHeight)
-        // Opening the transcript retains the same full labelled-toolbar width.
-        XCTAssertGreaterThanOrEqual(shown.frame.width, OverlayWindowLayout.minWidth)
-        XCTAssertLessThanOrEqual(shown.frame.width, OverlayWindowLayout.maxWidth)
+        // One column (the transcript folded to a ticker) is the bar's width;
+        // two columns take the standard width or more.
+        if UserDefaults.standard.string(forKey: "overlayTranscriptMode") == "column" {
+            XCTAssertGreaterThanOrEqual(shown.frame.width, OverlayWindowLayout.minWidth)
+            XCTAssertLessThanOrEqual(shown.frame.width, OverlayWindowLayout.maxWidth)
+        } else {
+            XCTAssertEqual(shown.frame.width, OverlayWindowLayout.singleColumnWidth)
+        }
 
         controller.toggleTranscript()
         settleFrameAnimation()
@@ -408,8 +413,10 @@ final class OverlayWindowLayoutTests: XCTestCase {
         }
         XCTAssertFalse(hidden.transcriptVisible)
         XCTAssertEqual(hidden.frame.height, OverlayWindowLayout.barHeight)
-        // Collapsing retains the same safe toolbar width.
-        XCTAssertEqual(hidden.frame.width, shown.frame.width)
+        // Collapsing keeps the single-column width (so the bar's buttons never
+        // move) and narrows a two-column panel to the bar's own content.
+        XCTAssertEqual(hidden.frame.width, OverlayWindowLayout.idleBarOnlyWidth)
+        XCTAssertLessThanOrEqual(hidden.frame.width, shown.frame.width)
         XCTAssertFalse(hidden.ignoresMouseEvents)
     }
 

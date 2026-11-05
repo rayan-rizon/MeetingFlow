@@ -46,6 +46,9 @@ struct OverlayView: View {
     /// A recognizer clears partial text between chunks. Once a human transcript
     /// pane has appeared, keep the same view mounted through those short gaps.
     @State private var hasShownTranscriptPane = false
+    /// Trial: "ticker" folds the transcript into one line above the answer so
+    /// the answer gets the full width; "column" is the side-by-side layout.
+    @AppStorage("overlayTranscriptMode") private var transcriptMode = TranscriptLayoutMode.ticker.rawValue
 
     // Answer controls: stepping back through answers, fixing a misheard
     // question, and the ⌥⌘N note opened before any answer exists.
@@ -104,7 +107,16 @@ struct OverlayView: View {
         hasPersistentHistory || hasTranscript || hasInterviewerTranscript
     }
     private var showsTranscriptPane: Bool {
-        hasHumanTranscript || hasShownTranscriptPane
+        (hasHumanTranscript || hasShownTranscriptPane) && !usesTranscriptTicker
+    }
+    /// The ticker needs the answer column to sit in; with no answer column
+    /// (after a meeting, nothing answered) the transcript is all there is.
+    /// Search results need the column too.
+    private var usesTranscriptTicker: Bool {
+        transcriptMode == TranscriptLayoutMode.ticker.rawValue && hasResponse && !isSearching
+    }
+    private func setTranscriptMode(_ mode: TranscriptLayoutMode) {
+        withAnimation(OverlayMotion.surface()) { transcriptMode = mode.rawValue }
     }
     /// The answer column also stays up for a whole live meeting: it holds the
     /// composer, where Answer now and Select area live before any answer exists.
@@ -196,8 +208,8 @@ struct OverlayView: View {
         VStack(alignment: .leading, spacing: 0) {
             headerBar
                     .padding(.horizontal, 14)
-                    .padding(.top, 12)
-                    .padding(.bottom, 8)
+                    .padding(.top, 10)
+                    .padding(.bottom, 4)
 
                 // ── Undo Toast ──────────────────────────────────
                 if showUndoToast {
@@ -372,13 +384,7 @@ struct OverlayView: View {
                 // report check the category chip and "Generate alternates" button
                 // stayed on screen underneath the session report — leftover chrome
                 // from a screen the user had already left.
-                if footerHasContent && reportService.currentReport == nil {
-                    Divider().opacity(0.05).padding(.horizontal, 12)
-                    footerBar
-                        .padding(.horizontal, 14)
-                        .padding(.bottom, 8)
-                        .padding(.top, 4)
-                }
+                // No footer: Regenerate (⌥⌘6) sits in the moment row now.
             }
         // The window controller owns the panel's size; the overlay only asks not
         // to be squeezed below a readable minimum inside it.
@@ -511,12 +517,20 @@ struct OverlayView: View {
 
             Spacer()
 
-            headerActions
+            // The post-meeting report brings its own actions; text size,
+            // search, capture and clear only belong to a live answer panel.
+            if !isShowingReport {
+                headerActions
+            }
         }
         // The transcript header is a title bar too: empty space in it drags
         // the whole overlay.
         .movesWindowOnDrag()
         .animation(OverlayMotion.surface(), value: sttService.isDeviceFallingBehind)
+    }
+
+    private var isShowingReport: Bool {
+        reportService.currentReport != nil && !sttService.isListening
     }
 
     private var headerActions: some View {
@@ -568,17 +582,8 @@ struct OverlayView: View {
                 .opacity(hasPersistentHistory ? 1.0 : 0.4)
                 .disabled(!hasPersistentHistory)
 
-                TranscriptActionButton(icon: copyConfirm ? "checkmark" : "doc.on.doc",
-                                     color: copyConfirm ? .statusSuccess : .secondary,
-                                     tooltip: hasCopyableResponse
-                                        ? "Copy response"
-                                        : "No answer to copy yet",
-                                     isActive: copyConfirm,
-                                     action: { copyResponse() })
-                // Matches the Clear button beside it: a control that cannot do
-                // anything must not look like it can.
-                .opacity(hasCopyableResponse ? 1.0 : 0.4)
-                .disabled(!hasCopyableResponse)
+                // No Copy button: ⌥⌘C copies the answer, and the toolbar is
+                // calmer with one control fewer.
 
                 ActionDivider()
 
@@ -588,6 +593,8 @@ struct OverlayView: View {
                 if captureVM.isPremiumUser {
                     let isBusy = captureVM.isCapturing || captureVM.isAnalyzing || captureVM.isSolving
 
+                    // In a meeting the bar's Screen button does this.
+                    if !sttService.isListening {
                     TranscriptActionButton(
                         icon: isBusy ? "camera.fill" : "camera.viewfinder",
                         color: isBusy ? .statusInfo : .secondary,
@@ -595,6 +602,7 @@ struct OverlayView: View {
                         isActive: isBusy,
                         action: { captureVM.beginCapture() }
                     )
+                    }
 
                     CaptureOptionsButton(captureVM: captureVM)
                 } else {
@@ -634,6 +642,8 @@ struct OverlayView: View {
 
                 // Clear sits outside the capsule, set apart from Copy: the two
                 // used to be neighbours, and a near-miss on Copy wiped the session.
+                // Not during a meeting: "New session" in "···" does it there.
+                if !sttService.isListening {
                 TranscriptActionButton(icon: clearConfirm ? "trash.fill" : "trash",
                                      color: clearConfirm ? .statusDanger : .secondary,
                                      tooltip: "Clear session (you can undo)",
@@ -642,6 +652,7 @@ struct OverlayView: View {
                                      action: { clearTranscript() })
                 .opacity(hasTranscriptContent ? 1.0 : 0.4)
                 .disabled(!hasTranscriptContent)
+                }
 
             }
     }
@@ -899,23 +910,29 @@ struct OverlayView: View {
     // ── AI Response Panel ─────────────────────────────────────────────
 
     private var responsePanel: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(.secondary)
-                Text("AI ANSWER")
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.tertiary)
-                    .tracking(1.2)
-                Spacer(minLength: 8)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                // The panel needs no title: what it holds says what it is. The
+                // line carries the transcript instead, folded to one line.
+                TranscriptLayoutToggle(isColumn: !usesTranscriptTicker) {
+                    setTranscriptMode(usesTranscriptTicker ? .column : .ticker)
+                }
+                if usesTranscriptTicker {
+                    TranscriptTicker(sttService: sttService, contextManager: contextManager) {
+                        setTranscriptMode(.column)
+                    }
+                    .transition(.opacity)
+                } else {
+                    Spacer(minLength: 8)
+                }
                 if showsAnswerPager {
                     AnswerPager(
                         position: answerPosition,
                         count: responseManager.responseHistory.count,
                         isBrowsing: browsedResponse != nil,
                         onStep: stepAnswer,
-                        onLatest: { withAnimation(OverlayMotion.swap(OverlayMotion.fast)) { browsedResponseID = nil } }
+                        onLatest: { withAnimation(OverlayMotion.swap(OverlayMotion.fast)) { browsedResponseID = nil } },
+                        shortcutLabel: sttService.isListening ? MeetingShortcut.browseLabel : nil
                     )
                     .transition(.opacity)
                 }
@@ -928,12 +945,19 @@ struct OverlayView: View {
                     CategoryBadge(category: category)
                         .transition(.badge)
                 }
+                // ↻ at the top right: a new version of the answer on screen
+                // (⌥⌘6). Only for the latest finished answer.
+                if browsedResponse == nil, !responseManager.isGenerating, !responseManager.isGeneratingIntent,
+                   responseManager.displayedResponse != nil, reportService.currentReport == nil {
+                    RegenerateControl(responseManager: responseManager, showsNumber: sttService.isListening)
+                        .transition(.opacity)
+                }
             }
             // One height with or without the pager and badge, so the answer
             // below does not drop 3pt when they arrive with a finished answer.
-            .frame(height: 20)
+            .frame(height: 26)
             .padding(.horizontal, 22)
-            .padding(.top, 14)
+            .padding(.top, 10)
             .animation(OverlayMotion.swap(OverlayMotion.fast), value: responseManager.currentResponse?.questionCategory)
             .animation(OverlayMotion.swap(OverlayMotion.fast), value: showsAnswerPager)
 
@@ -957,18 +981,10 @@ struct OverlayView: View {
                                     .id("active-response")
                                     .animation(OverlayMotion.surface(OverlayMotion.slow), value: hasActiveResponse)
 
-                                // Focused controls for reshaping the active answer.
-                                // They act on the latest answer, so they step
-                                // aside while an earlier one is being re-read.
+                                // Coverage describes the answer being given now,
+                                // not the earlier one being re-read. The refine
+                                // chips moved to the moment row above the composer.
                                 if browsedResponse == nil {
-                                    InteractionBubblesView(
-                                        responseManager: responseManager,
-                                        subscriptionService: SubscriptionService.shared
-                                    )
-                                    InteractionBubblesLoadingView(responseManager: responseManager)
-
-                                    // Coverage describes the answer being given now,
-                                    // not the earlier one being re-read.
                                     LiveInterviewGuidanceView()
                                         .padding(.top, 8)
                                 }
@@ -976,8 +992,8 @@ struct OverlayView: View {
                             .padding(.bottom, 10)
                             .measuresScrollContentHeight()
 
-                            responseHistoryList
-
+                            // No list of earlier answers under the answer: the
+                            // pager and ⌥← / ⌥→ step through them in place.
                             Color.clear.frame(height: 1).id("response-bottom")
                         }
                         // ⌥⌘J / ⌥⌘K page a long answer without the mouse.
@@ -1044,6 +1060,19 @@ struct OverlayView: View {
             // Pinned under the answer, not inside its scroll: always in the same
             // place, however long the answer is. It steers the latest answer, so
             // it steps aside while an earlier one is being re-read.
+            // One row of actions for this moment of the meeting, right above the
+            // field (Stop while writing; refine chips and regenerate once an
+            // answer is up; Catch me up and Ask them while listening).
+            if browsedResponse == nil {
+                InteractionBubblesView(
+                    responseManager: responseManager,
+                    subscriptionService: SubscriptionService.shared,
+                    isListening: sttService.isListening
+                )
+                .padding(.horizontal, 18)
+                .padding(.bottom, 8)
+            }
+
             if browsedResponse == nil && (sttService.isListening || isComposingNote) {
                 AnswerComposer(responseManager: responseManager,
                                isListening: sttService.isListening,
@@ -1194,19 +1223,20 @@ struct OverlayView: View {
         return (question?.isEmpty ?? true) ? nil : question
     }
 
-    /// One line, the same height with or without a question, so the answer
-    /// below never moves when the question arrives.
+    /// Up to two lines: the ask is often at the end of a question ("…how would
+    /// you handle that?"), which one truncated line cut off.
     private var activeQuestionLine: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
             if let question = activeQuestionText {
                 Text("Q")
-                    .font(.system(size: 9, weight: .heavy, design: .rounded))
+                    .font(.system(size: 10, weight: .heavy, design: .rounded))
                     .foregroundStyle(.tertiary)
                 Text(question)
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .font(.system(size: 12.5, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                    .fixedSize(horizontal: false, vertical: true)
                     .help(question)
                 // Misheard words are fixed on the speaker's own line in the
                 // transcript, where they were said (TranscriptRow's pencil).
@@ -1235,9 +1265,10 @@ struct OverlayView: View {
                 fontSize: CGFloat(transcriptFontSize) + (isFocusMode ? 8.0 : 2.0)
             )
         } else {
+            // One point above the transcript: the answer is what gets read.
             StreamingResponseView(
                 responseManager: responseManager,
-                fontSize: CGFloat(transcriptFontSize) + (isFocusMode ? 8.0 : 0.0),
+                fontSize: CGFloat(transcriptFontSize) + (isFocusMode ? 8.0 : 1.0),
                 browsedResponse: browsedResponse
             )
         }
@@ -1275,13 +1306,11 @@ struct OverlayView: View {
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
+                    // Neutral: orange is for what needs attention now, and these
+                    // are optional reading beside the answer.
                     .background(
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(Color.brandOrange.opacity(0.12))
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(Color.primary.opacity(0.06))
-                        }
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color.primary.opacity(0.06))
                     )
                 }
                 .buttonStyle(.plain)
@@ -1310,19 +1339,8 @@ struct OverlayView: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 8)
                     .background(
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(Color.primary.opacity(0.06))
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(Color.brandOrange.opacity(0.06))
-                        }
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .stroke(
-                                    LinearGradient(colors: [Color.brandOrange.opacity(0.2), Color.clear], startPoint: .topLeading, endPoint: .bottomTrailing),
-                                    lineWidth: 0.5
-                                )
-                        )
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.primary.opacity(0.05))
                     )
                     .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                 }

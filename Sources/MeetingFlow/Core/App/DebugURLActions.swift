@@ -104,6 +104,21 @@ struct DebugURLActions {
             "/auto-top-up": debugAutoTopUp,
             "/topup": debugTopup,
             "/overlay": debugOverlay,
+            // The moment row's two meeting questions, as if their pills were pressed.
+            "/catch-up": { _ in ResponseManager.shared.runMeetingTask(InteractionBubblesView.catchUpTask) },
+            "/ask-them": { _ in ResponseManager.shared.runMeetingTask(InteractionBubblesView.askThemTask) },
+            "/live-more": { _ in NotificationCenter.default.post(name: .debugOpenLiveMore, object: nil) },
+            // `?on=1|0` — pause or resume listening, to see the bar's paused state.
+            "/listen-pause": { request in
+                let on = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?
+                    .queryItems?.first(where: { $0.name == "on" })?.value != "0"
+                if on { STTService.shared.pauseListening() } else { STTService.shared.resumeListening() }
+            },
+            // `?mode=ticker|column`: the overlay transcript layout trial.
+            "/transcript-layout": { request in
+                let mode = query(request, "mode") == "column" ? "column" : "ticker"
+                UserDefaults.standard.set(mode, forKey: "overlayTranscriptMode")
+            },
             "/seed-calendar": debugSeedCalendar,
             "/calendar-start": debugCalendarStart,
             "/calendar-connect": debugCalendarConnect,

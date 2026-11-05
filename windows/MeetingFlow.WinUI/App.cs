@@ -787,6 +787,7 @@ public sealed partial class App : Application
             if (ScreenCaptureViewModel.Shared.IsCodePanelVisible) ScreenCaptureViewModel.Shared.Scroll(step);
             else _overlayWindow?.ScrollAnswer(step);
         });
+        _hotkeys.OnBrowseAnswerShortcut += step => _dispatcherQueue?.TryEnqueue(() => _overlayWindow?.BrowseAnswer(step));
         _hotkeys.OnStopAnswerShortcut += () => _dispatcherQueue?.TryEnqueue(() => _overlayWindow?.ViewModel.StopAnswerFromShortcut());
         _hotkeys.OnAlternatesShortcut += () => _dispatcherQueue?.TryEnqueue(() => _overlayWindow?.ViewModel.AlternatesFromShortcut());
         // Esc exists only for the seconds an answer is being written.

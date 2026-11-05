@@ -68,8 +68,10 @@ final class ShortcutCatalogTests: XCTestCase {
         XCTAssertEqual(label("capture"), "⌥⌘S")
         XCTAssertEqual(all.first { $0.id == "startStop" }?.scope, .anytime)
         XCTAssertEqual(all.first { $0.id == "note" }?.scope, .meeting)
-        // Earlier/newer has buttons beside the answer; it is not worth a global key.
-        XCTAssertNil(all.first { $0.id == "browse" })
+        // Earlier/newer answer: ⌥← →, held like scrolling (meeting only), and
+        // shown as a keycap beside the pager arrows.
+        XCTAssertEqual(label("browse"), "⌥← →")
+        XCTAssertEqual(all.first { $0.id == "browse" }?.scope, .meeting)
     }
 
     func testKeysOtherAppsUseAreHeldOnlyWhileTheyHaveSomethingToDo() {
