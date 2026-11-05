@@ -3,55 +3,13 @@
     <channel>
         <title>MeetingFlow</title>
         <item>
-            <title>1.0.1-beta.8</title>
-            <pubDate>Mon, 26 Oct 2026 19:30:31 +0600</pubDate>
-            <sparkle:version>396</sparkle:version>
-            <sparkle:shortVersionString>1.0.1-beta.8</sparkle:shortVersionString>
+            <title>1.0.1-beta.9</title>
+            <pubDate>Thu, 05 Nov 2026 23:26:24 +0600</pubDate>
+            <sparkle:version>543</sparkle:version>
+            <sparkle:shortVersionString>1.0.1-beta.9</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.1-beta.8.dmg" length="66342476" type="application/octet-stream" sparkle:edSignature="7UEq2D/y58yuiCn6e4C15voTvVKJKYHdwd6kufz+Q9CKq9pHs0DntFy98Eo3yqtBC+tINq89peMIe2EhyNXpAg=="/>
-            <sparkle:deltas>
-                <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow396-389.delta" sparkle:deltaFrom="389" length="1753698" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="pBsoIWNAQSWDBbSyEUioqY6PkT36+fL5voidXyLHm6sMRGjdwrbw4lQnnPJ/jvFGsIQj8EzXneaKsORvN9vXDg=="/>
-                <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow396-387.delta" sparkle:deltaFrom="387" length="1911594" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="66Vd2/2v/3yODzwVgcaSBTQ+XdWF2ErQmjNma7R6ihNth20DRpbu5uMchWFfegw/zrSr7nLRqYmKisoCuh7jCA=="/>
-                <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow396-377.delta" sparkle:deltaFrom="377" length="2583610" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="KjiAgxakivDTfaJu8VUlbLSDIo2s6MvHPP9cXf0MYlzSO52Oe1Xn9SPCoKlzHyJlG6PrTTcYXIcMeZnvtvaIBw=="/>
-                <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow396-372.delta" sparkle:deltaFrom="372" length="2680114" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="0IMalYswwdZICAIUeXha7F6j5dr47Tzt4mNtdZoxtZ8GSgAk9BHm52Rrsv0clQbi4C8XVzFJY0ZjQTMqi9IFCg=="/>
-                <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow396-362.delta" sparkle:deltaFrom="362" length="3173050" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="aG91SekJ+DNOEKp18OIfrlcOKqAgYzXGyadSO9lA4tZjfcmo0Tubp9vHtpIGQ9HVms3p6cKeyfxpC/X+kGMmDw=="/>
-            </sparkle:deltas>
-            <description><![CDATA[<h2>Meeting Flow 1.0.1 Beta 8</h2><ul><li>Bengali now transcribes on your Mac in Smart Saver and Local Privacy, and live captions stream while you speak.</li><li>The language picker now says which settings each language works accurately in, and marks Bengali as needing Cloud Quality for accurate on-device results.</li><li>Fixed broken characters and repeated syllables appearing in on-device Bengali and Hindi transcripts.</li><li>Shortcuts can be rebound in Settings, and system audio is captured through macOS's audio tap.</li></ul>
-]]></description>
-        </item>
-        <item>
-            <title>1.0.1-beta.7</title>
-            <pubDate>Fri, 23 Oct 2026 00:15:42 +0600</pubDate>
-            <sparkle:version>389</sparkle:version>
-            <sparkle:shortVersionString>1.0.1-beta.7</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.1-beta.7.dmg" length="66177973" type="application/octet-stream" sparkle:edSignature="wZo6l4OBbcE/9JsAmUbULrr4Y5quLZM+pqxLer2yO7Im6wBARAUUBhB1vJ8cjuhoPX0xkNQdJcuRTsiB45aQCA=="/>
-            <sparkle:deltas>
-                <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow389-387.delta" sparkle:deltaFrom="387" length="1434486" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="1dZcf7nG+PUizGHumSR0bVpY1cDDLu0skt3hx5CytSvurnbgVZgId3FfMrpZdDjChprDTT4CFdcE7QzGd2p0AQ=="/>
-                <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow389-377.delta" sparkle:deltaFrom="377" length="2322246" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="6OoMfK6S4MooZauWs3zF/tLhJNloFtpQE3obkjqOiSQI5mR5oFcq3XQ0J1NfOyqUGcJsNRt8BgP2ItO0qT+sDw=="/>
-                <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow389-372.delta" sparkle:deltaFrom="372" length="2429922" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="ENJagPeGmoTYhr2jXQN86xIBLFDNZ6x2bq9UYxPaSlJmywrAsmyEVRyvqD198SeeH7fAzRmZwpM0My9oi7/GDQ=="/>
-                <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow389-362.delta" sparkle:deltaFrom="362" length="2961698" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="KfKVEehJ79JpgJjhk1/bMMc8VRC43F6bRdJjC/AHbUXWPNfbIHx7yjO/DG9Si0I2Ka5dJgB0IxTYcwMA97zGDQ=="/>
-                <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow389-348.delta" sparkle:deltaFrom="348" length="4236330" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="TFloXAY6w5PnASmJVwO8/Gu2imF9TmiD4IQTtNVLR+m9l9HUyOM/B8VZSi3p570gNy4r1v4Sahm6aufOrgtABw=="/>
-            </sparkle:deltas>
-            <description><![CDATA[<h2>Meeting Flow 1.0.1 Beta 7</h2><ul><li>Your side of the transcript no longer shows sentences nobody said, and the other person's words no longer appear twice when your microphone picks up the speakers.</li><li>A meeting set to one language stays in it, including Bangla and other languages on Deepgram Nova-3.</li><li>Answers arrive in every supported language, including short replies, with fill-in blanks written in your language.</li><li>Smart Saver is marked as recommended and shows its credit cost.</li></ul>
-]]></description>
-        </item>
-        <item>
-            <title>1.0.1-beta.6</title>
-            <pubDate>Wed, 21 Oct 2026 20:37:23 +0600</pubDate>
-            <sparkle:version>387</sparkle:version>
-            <sparkle:shortVersionString>1.0.1-beta.6</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.1-beta.6.dmg" length="65072613" type="application/octet-stream" sparkle:edSignature="fNl03HeanBHkDrvPuNUfIOwqDYBy3OlfzokbcV/Ht3QVCLWdQCSGYqkxEKi4fYhADz31SqFeQ61vcJqrkILYDA=="/>
-            <sparkle:deltas>
-                <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow387-377.delta" sparkle:deltaFrom="377" length="2298382" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="bLib72UzxYmpSWQ5v65vtd0HmFZqdEpgIYgvYLz5SZZrYcyuGYR1eG3w4oDQmfxADhcV+nTThTjECPcbQiyuCA=="/>
-                <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow387-372.delta" sparkle:deltaFrom="372" length="2402110" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="ImnK8of/wgP2o4DwSB/kM3zyyCokWGJ3dwY/VEgqrY/Ckj0T287V2gOV9kdSXcRUSTjZHTs699C4G31ORCCTCA=="/>
-                <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow387-362.delta" sparkle:deltaFrom="362" length="2928766" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="d/HcJTO6ryJKYfc+SwtaJxq8M3vqvg/C5NhPb+joOI7DORpOTLwpMvRPevR+mRM2fjPNIJu+huKI8ab6J+/pDw=="/>
-                <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow387-348.delta" sparkle:deltaFrom="348" length="4214618" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="YW1mMBuX4i5uugvshpBDRDHeIMCOcdbHY3ZDBwxmcPRCLhcEzrfIk/buJM5RQjW38eOYpnK+/mo2ITn61zqECA=="/>
-            </sparkle:deltas>
+            <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.1-beta.9.dmg" length="73963054" type="application/octet-stream" sparkle:edSignature="Mda4r1Mo4tfX1zziuCgPzCcJ/imXm+2eFp/zVxA4pUT36K1wLga2DiNc+VrUuJPczqy9WpV0OKj4dcsuHW6TCw=="/>
         </item>
     </channel>
 </rss>
