@@ -15,6 +15,18 @@ export type Release = {
  */
 export const RELEASES: Release[] = [
   {
+    version: "1.0.1-beta.9",
+    date: "2026-11-05",
+    title: "Answer-first overlay",
+    summary: "The overlay now puts the answer first, and live transcription is steadier when the other side is on your speakers.",
+    changes: [
+      { kind: "improved", text: "The overlay leads with the answer, with a moment row above it and a one-line composer to ask your own question." },
+      { kind: "added", text: "Capture solutions are run for real before they are shown, so code answers are checked." },
+      { kind: "improved", text: "Answer style settings are reworked, with a more natural tone and no talk about sources." },
+      { kind: "fixed", text: "Questions you pause in the middle of are joined before an answer starts, and the other side's echo stays off your own row on laptop speakers." },
+    ],
+  },
+  {
     version: "1.0.1-beta.8",
     date: "2026-10-26",
     title: "Bengali transcription on your Mac",
