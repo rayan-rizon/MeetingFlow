@@ -139,16 +139,6 @@ public enum InteractionIntent: String, CaseIterable, Identifiable, Sendable {
         "LIVE CONTROL: Follow the selected task instead of answering the original question again. Never change supported facts.\nSelected task: " + promptInstruction
     }
 
-    /// Small controls should not spend the full output allowance for a normal answer.
-    public var outputTokenLimit: Int? {
-        switch self {
-        case .shorter: return 220
-        case .clarify: return 128
-        case .giveExample, .moreTechnical, .strongerResult: return nil
-        case .discovery, .handleObjection, .nextStep, .recap, .decision, .action: return 384
-        }
-    }
-
     public static func available(for type: MeetingType) -> [InteractionIntent] {
         switch type {
         case .interview: [.clarify, .shorter, .giveExample, .moreTechnical, .strongerResult]
@@ -795,21 +785,6 @@ public enum ResponseLength: String, Codable, CaseIterable, Sendable {
     case comprehensive = "Comprehensive"
     
     public var displayName: String { rawValue }
-
-    /// Adaptive max output tokens — avoids over-generating for short responses.
-    /// Non-English languages (especially non-Latin scripts like Bengali, Hindi, Arabic)
-    /// use 2-3x more tokens per word, so we multiply by 2x for non-English.
-    /// Concise: 384 tokens (~50-90 words), Detailed: 768 (~100-180 words),
-    /// Comprehensive: 1536 (~180-320 words + STAR format).
-    public var maxOutputTokens: Int {
-        let isNonEnglish = WhisperModelResolver.currentLanguageCode() != "en"
-        let multiplier = isNonEnglish ? 2 : 1
-        switch self {
-        case .concise:       return 384 * multiplier
-        case .detailed:      return 768 * multiplier
-        case .comprehensive: return 1536 * multiplier
-        }
-    }
 }
 
 // MARK: - User Profile

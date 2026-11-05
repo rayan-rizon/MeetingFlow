@@ -29,12 +29,6 @@ final class LiveAnswerControlTests: XCTestCase {
         XCTAssertTrue(instruction.contains("the speaker"))
         XCTAssertTrue(InteractionIntent.clarify.systemInstructionOverride.contains("No question needed"))
     }
-
-    func testCompactControlsUseReducedOutputBudgets() {
-        XCTAssertEqual(InteractionIntent.shorter.outputTokenLimit, 220)
-        XCTAssertEqual(InteractionIntent.clarify.outputTokenLimit, 128)
-        XCTAssertNil(InteractionIntent.moreTechnical.outputTokenLimit)
-    }
 }
 
 final class LiveInterviewGuidanceEngineTests: XCTestCase {
