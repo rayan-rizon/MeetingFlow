@@ -155,8 +155,13 @@ public final class ProfileManager: ObservableObject {
     // MARK: - Debounced Save
 
     /// Debounced save for text field editing - prevents excessive saves during typing.
-    /// Saves 400ms after the last call, avoiding UI freezes from rapid @Published updates.
+    /// Publish edits immediately so the next control reads the current profile.
+    /// Only persistence waits 400ms after the last edit.
     public func debouncedSaveProfile(_ profile: UserProfile) {
+        if activeProfile.id == profile.id {
+            activeProfile = profile
+            ConversationContextManager.shared.invalidateSystemPromptCache()
+        }
         pendingProfile = profile
         saveDebounceTimer?.invalidate()
         saveDebounceTimer = nil

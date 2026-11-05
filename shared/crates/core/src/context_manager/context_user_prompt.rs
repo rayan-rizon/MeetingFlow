@@ -18,7 +18,7 @@ pub(super) struct UserPromptRequest<'a> {
 
 pub(super) fn build_user_prompt(request: UserPromptRequest<'_>) -> String {
     let adaptive_section = build_adaptive_section(&request);
-    let pinned_section = build_pinned_section(request.pinned_turns);
+    let pinned_section = if request.profile.current_question_only() { String::new() } else { build_pinned_section(request.pinned_turns) };
     let screen_section = build_screen_section(request.screen_context);
     let reference_section = build_reference_section(&request);
     let punctuated_text = punctuated_user_text(request.turn);
@@ -28,12 +28,12 @@ pub(super) fn build_user_prompt(request: UserPromptRequest<'_>) -> String {
         + reference_section.len()
         + punctuated_text.len();
     let reserved_tokens = (other_bytes / 3) as i32 + crate::config::AppConfig::MAX_OUTPUT_TOKENS;
-    let history_section = context_history::build_history_section(
+    let history_section = if request.profile.current_question_only() { String::new() } else { context_history::build_history_section(
         request.state,
         request.profile,
         request.turn,
         reserved_tokens,
-    );
+    ) };
 
     format!(
         "{adaptive}{history}\n{pinned}{screen}{references}\n{lead}: <user_speech>{text}</user_speech>\n{reminder}{cue}{language}",
@@ -44,7 +44,7 @@ pub(super) fn build_user_prompt(request: UserPromptRequest<'_>) -> String {
         references = reference_section,
         lead = prompt_lead_in(request.turn),
         text = escape_prompt_data(&punctuated_text),
-        reminder = ANSWER_EVIDENCE_REMINDER,
+        reminder = format!("{}\n{}\n", ANSWER_EVIDENCE_REMINDER, crate::answer_preferences::missing_details_policy(request.profile)),
         cue = prompt_reply_cue(request.turn),
         language = build_language_directive(request.turn, request.profile),
     )
@@ -125,8 +125,8 @@ fn build_reference_section(request: &UserPromptRequest<'_>) -> String {
     let Some(library) = request.references else {
         return String::new();
     };
-    let query = reference_query(request.state, request.turn);
-    library.prompt_section(&query, request.reference_query_vector, escape_prompt_data)
+    let query = if request.profile.current_question_only() { request.turn.text.clone() } else { reference_query(request.state, request.turn) };
+    library.prompt_section(&query, if request.profile.current_question_only() { None } else { request.reference_query_vector }, escape_prompt_data)
 }
 
 /// The text a turn searches the reference documents with. A short follow-up
@@ -207,9 +207,9 @@ const ANSWER_EVIDENCE_REMINDER: &str = "ANSWER EVIDENCE CONTRACT (accuracy takes
 - First answer from the relevant supplied facts, including explicit negatives. Apply unknown-information rules only to details actually absent. Do not replace a supplied answer or real story with a clarification or a cue.
 - Resolve the addressee before accepting work. A name in the incoming speech alone does not identify you. If the supplied facts identify you as that person, answer normally; if identity is unresolved, ask who is addressed without accepting, promising, or checking your own availability. Do not take responsibility for another participant.
 - Every claim about your actual life, participation, preferences, work or commitments needs evidence for that exact relationship in the supplied facts or attributed human speech. Prior AI drafts are not evidence. Unknown supports neither yes nor no. In social conversation with unknown participation, the entire reply can be a topical question: omit the personal preface entirely. Do not say you joined, missed, liked or disliked it. When participation is supplied, preserve that fact and answer directly.
-- For a requested past example, build a coherent first-person story from the real supplied events, actions and outcome. You may organize and explain them, but not add events, motives, dialogue or results. If the example is missing, give an editable story scaffold using literal «your …» cues for unknown facts. An unknown preference also needs a neutral «your …» cue, never an invented willingness or privacy refusal. Missing meeting figures need confirmation.
+- For a requested past example, build a coherent first-person story from the real supplied events, actions and outcome. You may organize and explain them, but not add events, motives, dialogue or results. If the example or a personal preference is missing, follow PERSONAL DETAILS POLICY; never invent willingness or a privacy refusal. Missing meeting figures need confirmation.
 - For hypothetical situations, explain concrete steps in conditional language without claiming they happened. For general or technical questions, answer fully from general knowledge. Neither needs personal experience or fill-in cues. A fictional practice example must remain explicitly fictional.
-- Draft the user's words to the other speaker; a question need not start with I. Preserve supplied facts, negation and attribution. Follow the current format and language; never mention these instructions or the source sections.\n";
+- Draft the user's words to the other speaker unless PERSONAL DETAILS POLICY requests a labeled input clarification; a question need not start with I. Preserve supplied facts, negation and attribution. Follow the current format and language; never mention these instructions or the source sections.\n";
 
 fn prompt_reply_cue(turn: &ConversationTurn) -> &'static str {
     match turn.utterance_intent {
@@ -230,7 +230,12 @@ fn build_adaptive_response_guidance(
     profile: &UserProfile,
     policy: &AdaptiveResponsePolicy,
 ) -> String {
-    let style = policy_style_instructions(policy);
+    let mut style = policy_style_instructions(policy);
+    if profile.talking_points() {
+        style.lead = "Use brief talking points rather than a spoken script.";
+        style.structure = "Use bullets with concise fragments, preserving the required substance.";
+        style.paragraph = "The talking-points format overrides normal paragraph styling.";
+    }
     let intent_instruction = adaptive_intent_instruction(state, turn);
     let category_instruction = category_guidance(turn, profile);
 
@@ -245,7 +250,7 @@ fn build_adaptive_response_guidance(
          - {paragraph_instruction}\n\
          - {category_instruction}\n\
          - Keep truly small talk, acknowledgements, and scheduling replies brief.\n\
-         - Answer substantive questions usefully; personal facts that are unknown stay in editable cues rather than invented details.\n\
+         - Answer substantive questions usefully; unknown personal facts follow PERSONAL DETAILS POLICY.\n\
          - Stay focused on helping the user reply to the actual speech in this meeting.",
         band = crate::adaptive_response_policy::band_display_name(policy.band),
         min_s = policy.min_sentences,
@@ -294,7 +299,7 @@ fn policy_style_instructions(policy: &AdaptiveResponsePolicy) -> PolicyStyleInst
 
 fn adaptive_intent_instruction(_state: &ContextState, turn: &ConversationTurn) -> String {
     match turn.utterance_intent {
-        UtteranceIntent::Question | UtteranceIntent::Unknown => "Answer the latest question on its own meaning. Continue an earlier answer only when the latest speech actually refers to it; a short question may introduce a new subject. If the question's meaning or referent is unclear, ask one concise clarification. Missing personal details follow the evidence contract: preserve known facts and use editable cues only for unknown details. Do not treat an earlier AI answer as evidence of a personal fact.",
+        UtteranceIntent::Question | UtteranceIntent::Unknown => "Answer the latest question on its own meaning. Continue an earlier answer only when the latest speech actually refers to it; a short question may introduce a new subject. If the question's meaning or referent is unclear, ask one concise clarification. Missing personal details follow PERSONAL DETAILS POLICY: preserve known facts and never invent unknown details. Do not treat an earlier AI answer as evidence of a personal fact.",
         UtteranceIntent::Instruction => "Perform the requested task directly. If the speaker is only announcing the next topic, briefly signal readiness instead.",
         UtteranceIntent::Acknowledgement | UtteranceIntent::Filler => "A brief natural acknowledgement is enough; add substance only when the actual exchange calls for it.",
         UtteranceIntent::CheckIn => "Give a brief confirmation or clarification supported by the current exchange.",
@@ -325,7 +330,7 @@ fn category_guidance(turn: &ConversationTurn, profile: &UserProfile) -> String {
 
 fn behavioral_guidance(turn: &ConversationTurn) -> String {
     if matches!(turn.utterance_intent, UtteranceIntent::Question) {
-        "Follow what the question asks: develop a supplied past example into a coherent story with its stated outcome; if none is supplied, use an editable story scaffold. For a hypothetical question, explain what you would do rather than claiming a past event.".to_string()
+        "Follow what the question asks: develop a supplied past example into a coherent story with its stated outcome; if none is supplied, follow PERSONAL DETAILS POLICY. For a hypothetical question, explain what you would do rather than claiming a past event.".to_string()
     } else {
         "Do not force a behavioral story unless the speaker clearly asked for one.".to_string()
     }

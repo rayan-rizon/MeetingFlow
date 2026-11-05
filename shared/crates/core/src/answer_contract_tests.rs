@@ -249,7 +249,7 @@ fn brainstorming_does_not_append_a_question_to_a_factual_status_answer() {
 fn interview_missing_past_example_has_one_consistent_fallback() {
     let prompt = build_system_prompt(&UserProfile::default());
     assert!(!prompt.contains("otherwise give a general approach"), "{prompt}");
-    assert!(prompt.contains("For a past-experience question without a supplied incident, use an editable story scaffold"), "{prompt}");
+    assert!(prompt.contains("For a past-experience question without a supplied incident, follow PERSONAL DETAILS POLICY"), "{prompt}");
 }
 
 #[test]

@@ -23,6 +23,10 @@ final class ReleaseSettingsDeterministicMatrixTests: XCTestCase {
                     var profile = originalProfile
                     profile.profileName = "Deterministic Settings Matrix"
                     profile.meetingType = meetingType
+                    // Isolate this legacy tone/length matrix from saved delivery overrides.
+                    // New preference combinations are exercised by AnswerPreferenceSettingsTests
+                    // and the shared Rust preference matrix.
+                    profile.answerPreferences = nil
                     profile.tone = tone
                     profile.length = length
                     profile.useBulletPoints = combinations.isMultiple(of: 2)

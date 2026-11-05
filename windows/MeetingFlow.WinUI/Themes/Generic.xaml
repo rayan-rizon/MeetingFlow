@@ -169,7 +169,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="controls:ModernSettingsSection">
-                    <StackPanel Spacing="10" HorizontalAlignment="Stretch">
+                    <StackPanel Spacing="12" HorizontalAlignment="Stretch">
                         <!-- Header row (sits above the card, macOS style) -->
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <controls:AppIcon FontFamily="Segoe Fluent Icons"
@@ -181,7 +181,7 @@
                                  on the page; 14 semibold sat too close to the body copy for the
                                  header to organise anything. -->
                             <TextBlock Text="{TemplateBinding Title}"
-                                       FontSize="15" FontWeight="Bold"
+                                       FontSize="15" FontWeight="SemiBold"
                                        FontFamily="Segoe UI Variable Display"
                                        Foreground="{ThemeResource SectionTitleBrush}"
                                        VerticalAlignment="Center"/>
@@ -190,7 +190,7 @@
                              Every colour here used to be a fixed white value, which is exactly
                              why the settings pages went blank in light theme: white titles on a
                              white page and a white-on-white card. Themed now. -->
-                        <Border CornerRadius="12" Padding="16" BorderThickness="1"
+                        <Border CornerRadius="14" Padding="16" BorderThickness="1"
                                 BorderBrush="{ThemeResource SectionCardRimBrush}"
                                 Background="{ThemeResource SectionCardBrush}">
                             <ContentPresenter Content="{TemplateBinding Content}"

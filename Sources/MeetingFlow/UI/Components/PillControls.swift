@@ -279,3 +279,60 @@ extension View {
         modifier(FieldChrome(shape: shape, isFocused: isFocused))
     }
 }
+
+// MARK: - Segmented pill
+
+/// Capsule replacement for `.pickerStyle(.segmented)`, whose AppKit control is a
+/// square-cornered bar that sat among capsules like a different app.
+///
+/// The selected segment is a capsule thumb that slides between options on a
+/// critically damped spring, so a quick second click retargets from where the
+/// thumb is instead of restarting. Built from real buttons, so keyboard and
+/// VoiceOver see a row of selectable options.
+struct PillSegmented<Value: Hashable>: View {
+    let options: [Value]
+    @Binding var selection: Value
+    let title: (Value) -> String
+    var accessibilityName: String = ""
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var thumb
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options, id: \.self) { option in
+                let selected = option == selection
+                Button {
+                    selection = option
+                } label: {
+                    Text(title(option))
+                        .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                        .foregroundStyle(selected ? Color.primary : Color.secondary)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 5)
+                        .padding(.horizontal, 12)
+                        .background {
+                            if selected {
+                                Capsule()
+                                    .fill(colorScheme == .dark ? Color.white.opacity(0.16) : Color.white)
+                                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+                                    .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+                                    .matchedGeometryEffect(id: "thumb", in: thumb)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(PillChrome.fill(colorScheme).opacity(0.7), in: Capsule())
+        .overlay(Capsule().stroke(PillChrome.stroke(colorScheme), lineWidth: 0.8))
+        .animation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0), value: selection)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(accessibilityName)
+    }
+}

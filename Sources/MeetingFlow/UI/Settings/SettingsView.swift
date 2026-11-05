@@ -80,6 +80,7 @@ struct SettingsView: View {
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @Namespace private var selectionNamespace
 
     @State private var selectedTab: SettingsTab
@@ -133,6 +134,10 @@ struct SettingsView: View {
             }
             .frame(width: 244)
             .background(.thinMaterial)
+            // The cards on the page are a darker surface in dark mode; the sidebar
+            // stayed the lighter system material, so it read as a faded strip
+            // beside them. Same darkening, so the window is one depth.
+            .overlay { if colorScheme == .dark { Color.black.opacity(0.28).allowsHitTesting(false) } }
             Divider()
             // Content
             if selectedTab == .historyAndData {

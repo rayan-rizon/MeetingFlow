@@ -346,6 +346,15 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(SelectedOutputLanguageOption));
         OnPropertyChanged(nameof(UseBulletPoints));
         OnPropertyChanged(nameof(SimpleLanguage));
+        OnPropertyChanged(nameof(AnswerFormat));
+        OnPropertyChanged(nameof(SelectedAnswerFormat));
+        OnPropertyChanged(nameof(UsesFullAnswer));
+        OnPropertyChanged(nameof(AnswerDelivery));
+        OnPropertyChanged(nameof(SpokenStyle));
+        OnPropertyChanged(nameof(AnswerContextScope));
+        OnPropertyChanged(nameof(RememberConversation));
+        OnPropertyChanged(nameof(AnswerMissingDetails));
+        OnPropertyChanged(nameof(SelectedMissingDetails));
         NotifyStylePreview();
     }
 
@@ -712,20 +721,82 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         set { UpdateActiveProfile(p => p.UseBulletPoints = value); OnPropertyChanged(); NotifyStylePreview(); }
     }
 
+    public string AnswerFormat
+    {
+        get => ProfileManager.Shared.ActiveProfile.AnswerFormat;
+        set { if (value is null) return; UpdateActiveProfile(p => p.AnswerFormat = value); OnPropertyChanged(); OnPropertyChanged(nameof(UsesFullAnswer)); NotifyStylePreview(); }
+    }
+    public string AnswerDelivery
+    {
+        get => ProfileManager.Shared.ActiveProfile.AnswerDelivery;
+        set { if (value is null) return; UpdateActiveProfile(p => p.AnswerDelivery = value); OnPropertyChanged(); NotifyStylePreview(); }
+    }
+    /// "Natural tone" is the existing Conversational delivery; off is Follow tone.
+    public bool SpokenStyle
+    {
+        get => ProfileManager.Shared.ActiveProfile.AnswerDelivery == "Conversational";
+        set { UpdateActiveProfile(p => p.AnswerDelivery = value ? "Conversational" : "Follow tone"); OnPropertyChanged(); OnPropertyChanged(nameof(AnswerDelivery)); NotifyStylePreview(); }
+    }
+    public string AnswerContextScope
+    {
+        get => ProfileManager.Shared.ActiveProfile.AnswerContextScope;
+        set { if (value is null) return; UpdateActiveProfile(p => p.AnswerContextScope = value); OnPropertyChanged(); NotifyStylePreview(); }
+    }
+    public string AnswerMissingDetails
+    {
+        get => ProfileManager.Shared.ActiveProfile.AnswerMissingDetails;
+        set { if (value is null) return; UpdateActiveProfile(p => p.AnswerMissingDetails = value); OnPropertyChanged(); NotifyStylePreview(); }
+    }
+    public bool UsesFullAnswer => AnswerFormat != "Talking points";
+    public string[] AnswerFormatOptions => ["Full answer", "Key points"];
+    public string SelectedAnswerFormat
+    {
+        get => AnswerFormat == "Talking points" ? "Key points" : "Full answer";
+        set { if (value is null) return; AnswerFormat = value == "Key points" ? "Talking points" : "Full answer"; OnPropertyChanged(); }
+    }
+    public bool RememberConversation
+    {
+        get => AnswerContextScope == "Conversation";
+        set { AnswerContextScope = value ? "Conversation" : "Current question"; OnPropertyChanged(); }
+    }
+    public string MissingDetailsHint => AnswerMissingDetails == "Ask me first"
+        ? "Asks you for the missing details before drafting a personal answer."
+        : "Leaves a short prompt where you can add your own details.";
+    public string[] AnswerDeliveryOptions => ["Follow tone", "Conversational", "Polished"];
+    public string[] AnswerContextScopeOptions => ["Conversation", "Current question"];
+    public string[] AnswerMissingDetailsOptions => ["Leave fill-in prompts", "Ask me first"];
+    public string SelectedMissingDetails
+    {
+        get => AnswerMissingDetails == "Ask me first" ? "Ask me first" : "Leave fill-in prompts";
+        set { if (value is null) return; AnswerMissingDetails = value == "Ask me first" ? "Ask me first" : "Editable cues"; OnPropertyChanged(); }
+    }
+
     // ── Style preview (macOS ResponseStylePreview) ───────────
     // A sample answer that follows Tone, Length and Bullet Points, so the choice
     // is something you can see rather than a label you have to guess.
-    private (string Question, string Answer) StylePreview => ResponseStyleSample.Make(
-        Tone, ResponseLength, UseBulletPoints && ShowResponseStyleOptions, MeetingModePolicy.IsInterview(MeetingType));
-    public string StylePreviewQuestion => StylePreview.Question;
-    public string StylePreviewAnswer => StylePreview.Answer;
-    public string StylePreviewLabel => $"{Tone} · {ResponseLength}";
+    private uniffi.meeting_flow_core.AnswerPreferencePreview StylePreview =>
+        uniffi.meeting_flow_core.MeetingFlowCoreMethods.AnswerPreferencePreview(ProfileManager.Shared.ActiveProfile.ToCoreProfile());
+    public string StylePreviewQuestion => StylePreview.question;
+    public string StylePreviewAnswer => StylePreview.answer;
+    public string StylePreviewDetails => StylePreview.details;
+    /// Word count and spoken length of the example (150 words a minute).
+    public string StylePreviewMeta
+    {
+        get
+        {
+            var words = StylePreview.answer.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Count(w => w != "•");
+            var seconds = Math.Max(1, (int)Math.Round(words / 150.0 * 60));
+            return $"{words} words · about {seconds} sec to say · an example, not your details";
+        }
+    }
 
     public void NotifyStylePreview()
     {
         OnPropertyChanged(nameof(StylePreviewQuestion));
         OnPropertyChanged(nameof(StylePreviewAnswer));
-        OnPropertyChanged(nameof(StylePreviewLabel));
+        OnPropertyChanged(nameof(MissingDetailsHint));
+        OnPropertyChanged(nameof(StylePreviewDetails));
+        OnPropertyChanged(nameof(StylePreviewMeta));
     }
 
     public bool SimpleLanguage

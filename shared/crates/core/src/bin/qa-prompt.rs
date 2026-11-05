@@ -79,6 +79,8 @@ struct ControlSpec {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct ProfileSpec {
     #[serde(default)]
+    answer_preferences: Option<meeting_flow_core::answer_preferences::AnswerPreferences>,
+    #[serde(default)]
     meeting_type: Option<String>,
     #[serde(default)]
     tone: Option<String>,
@@ -275,6 +277,7 @@ fn parse_band(raw: &str) -> ResponseBand {
 
 fn build_profile(spec: &ProfileSpec) -> UserProfile {
     let mut profile = UserProfile::default();
+    profile.answer_preferences = spec.answer_preferences.clone();
     if let Some(v) = &spec.meeting_type {
         profile.meeting_type = parse_meeting_type(v);
     }

@@ -610,7 +610,7 @@ public sealed class ConversationContextManager
         lock (_lock)
         {
             _core.SetHistorySnapshot(_history.Select(ToCoreTurn).ToList(), _historicalSummary);
-            return _core.ReferenceQueryForTurn(ToCoreTurn(turn));
+            return _core.ReferenceQueryForProfile(ToCoreTurn(turn), ProfileManager.Shared.ActiveProfile.ToCoreProfile());
         }
     }
 
@@ -637,7 +637,7 @@ public sealed class ConversationContextManager
             var references = ReferenceDocumentStore.Shared.Library;
             string? queryVector = references is null
                 ? null
-                : ReferenceQueryEmbedder.Shared.CachedVector(_core.ReferenceQueryForTurn(ToCoreTurn(turn)));
+                : ReferenceQueryEmbedder.Shared.CachedVector(_core.ReferenceQueryForProfile(ToCoreTurn(turn), ProfileManager.Shared.ActiveProfile.ToCoreProfile()));
             if (references is not null)
                 AppLogger.AI.Info($"RETRIEVAL rank={(queryVector is null ? "words" : "hybrid")}");
             var prompt = _core.BuildPromptForTurnWithReferences(
@@ -664,7 +664,7 @@ public sealed class ConversationContextManager
             _core.SetHistorySnapshot(_history.Select(ToCoreTurn).ToList(), _historicalSummary);
             var profile = ProfileManager.Shared.ActiveProfile;
             var references = ReferenceDocumentStore.Shared.Library;
-            var vector = references is null ? null : ReferenceQueryEmbedder.Shared.CachedVector(_core.ReferenceQueryForTurn(ToCoreTurn(turn)));
+            var vector = references is null ? null : ReferenceQueryEmbedder.Shared.CachedVector(_core.ReferenceQueryForProfile(ToCoreTurn(turn), ProfileManager.Shared.ActiveProfile.ToCoreProfile()));
             var language = uniffi.meeting_flow_core.MeetingFlowCoreMethods.EffectiveAnswerLanguage(new(turn.DetectedLanguage, profile.InterviewLanguage, SpokenText.FollowsQuestion(WhisperService.GetCurrentLanguageCode())));
             return _core.BuildFocusedAnswer(new(control.Task, ToCoreTurn(turn), profile.ToCoreProfile(), previousResponse, control.Note,
                 SpokenText.SteeringNoteLanguage(control.Note, language, WhisperService.GetCurrentLanguageCode()), language),
@@ -971,7 +971,8 @@ public sealed class ConversationContextManager
 
     private static int ComputeProfileHash(UserProfileModel profile) =>
         HashCode.Combine(profile.Id, profile.Role, profile.MeetingType, profile.Tone,
-            profile.ResponseLength, profile.ExperienceLevel, profile.InterviewLanguage);
+            profile.ResponseLength, profile.ExperienceLevel, profile.InterviewLanguage,
+            System.Text.Json.JsonSerializer.Serialize(profile));
 
     /// <summary>
     /// Rust <c>is_mic_bleed</c>, as macOS admission uses it: one utterance

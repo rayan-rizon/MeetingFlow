@@ -11,7 +11,7 @@ public class SharedAnswerContractTests
     {
         using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "focused-answer-contract.json")));
         var profile = new UserProfile("fixture", "Fixture", "General", "Professional", "Mid-Level", MeetingType.BusinessMeeting,
-            ResponseTone.Balanced, ResponseLength.Detailed, false, false, "", "", "", "", "", "en");
+            ResponseTone.Balanced, ResponseLength.Detailed, false, false, "", "", "", "", "", "en", null);
         foreach (var sample in doc.RootElement.EnumerateArray())
         {
             string language = sample.TryGetProperty("language", out var value) ? value.GetString()! : "en";

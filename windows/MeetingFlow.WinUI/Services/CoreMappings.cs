@@ -33,7 +33,8 @@ internal static partial class CoreMappings
             companyName: MeetingModePolicy.IsInterview(profile.MeetingType) ? profile.CompanyName : "",
             jobDescription: MeetingModePolicy.IsInterview(profile.MeetingType) ? profile.JobDescription : "",
             jobPostUrl: profile.JobPostURL,
-            interviewLanguage: profile.InterviewLanguage);
+            interviewLanguage: profile.InterviewLanguage,
+            answerPreferences: new uniffi.meeting_flow_core.AnswerPreferences(profile.AnswerFormat, profile.AnswerDelivery, profile.AnswerContextScope, profile.AnswerMissingDetails));
     }
 
     public static CoreConversationTurn ToCoreTurn(

@@ -1854,6 +1854,7 @@ Recent Conversation:
             NormalizeCacheSegment(profile.MeetingType),
             NormalizeCacheSegment(profile.Tone),
             NormalizeCacheSegment(profile.ResponseLength),
+            profile.AnswerFormat, profile.AnswerDelivery, profile.AnswerContextScope, profile.AnswerMissingDetails,
             profile.UseBulletPoints ? "bullets:on" : "bullets:off",
             profile.SimpleLanguage ? "simple:on" : "simple:off",
             NormalizeCacheSegment(profile.InterviewLanguage),

@@ -815,6 +815,13 @@ public enum ResponseLength: String, Codable, CaseIterable, Sendable {
 // MARK: - User Profile
 
 /// Defines a comprehensive user profile for tailoring AI responses.
+public struct AnswerPreferenceSettings: Codable, Equatable, Hashable, Sendable {
+    public var format: String = "Full answer"
+    public var delivery: String = "Follow tone"
+    public var contextScope: String = "Conversation"
+    public var missingDetails: String = "Editable cues"
+}
+
 public struct UserProfile: Codable, Identifiable, Equatable, Hashable, Sendable {
     public var id: UUID
     public var profileName: String
@@ -829,6 +836,7 @@ public struct UserProfile: Codable, Identifiable, Equatable, Hashable, Sendable 
     public var tone: ResponseTone
     public var length: ResponseLength
     
+    public var answerPreferences: AnswerPreferenceSettings?
     public var useBulletPoints: Bool
     public var simpleLanguage: Bool
     
@@ -865,7 +873,8 @@ public struct UserProfile: Codable, Identifiable, Equatable, Hashable, Sendable 
         jobDescription: String = "",
         jobPostURL: String = "",
         interviewLanguage: String = "en",
-        meetingContext: MeetingContext? = nil
+        meetingContext: MeetingContext? = nil,
+        answerPreferences: AnswerPreferenceSettings? = nil
     ) {
         self.id = id
         self.profileName = profileName
@@ -883,7 +892,25 @@ public struct UserProfile: Codable, Identifiable, Equatable, Hashable, Sendable 
         self.jobDescription = jobDescription
         self.jobPostURL = jobPostURL
         self.interviewLanguage = interviewLanguage
+        self.answerPreferences = answerPreferences
         self.meetingContext = meetingContext
+    }
+
+    public var answerFormat: String {
+        get { answerPreferences?.format ?? "Full answer" }
+        set { var preferences = answerPreferences ?? AnswerPreferenceSettings(); preferences.format = newValue; answerPreferences = preferences }
+    }
+    public var answerDelivery: String {
+        get { answerPreferences?.delivery ?? "Follow tone" }
+        set { var preferences = answerPreferences ?? AnswerPreferenceSettings(); preferences.delivery = newValue; answerPreferences = preferences }
+    }
+    public var answerContextScope: String {
+        get { answerPreferences?.contextScope ?? "Conversation" }
+        set { var preferences = answerPreferences ?? AnswerPreferenceSettings(); preferences.contextScope = newValue; answerPreferences = preferences }
+    }
+    public var answerMissingDetails: String {
+        get { answerPreferences?.missingDetails ?? "Editable cues" }
+        set { var preferences = answerPreferences ?? AnswerPreferenceSettings(); preferences.missingDetails = newValue; answerPreferences = preferences }
     }
 
     public var cacheFingerprintSource: String {
@@ -895,6 +922,7 @@ public struct UserProfile: Codable, Identifiable, Equatable, Hashable, Sendable 
             meetingType.displayName,
             tone.rawValue,
             length.rawValue,
+            answerFormat, answerDelivery, answerContextScope, answerMissingDetails,
             useBulletPoints.description,
             simpleLanguage.description,
             extraContext,

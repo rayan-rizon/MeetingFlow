@@ -7,6 +7,7 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../MeetingFlow.WinUI/Services/Config/UserProfileModel.cs" Link="UserProfileModel.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/CoreMappings.Meetings.cs" Link="CoreMappings.Meetings.cs" />
     <Content Include="../../shared/test-fixtures/focused-answer-contract.json" Link="focused-answer-contract.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../MeetingFlow.WinUI/Services/AI/AnswerStreamRecovery.cs" Link="AnswerStreamRecovery.cs" />
@@ -64,7 +65,6 @@
     <Compile Include="../MeetingFlow.WinUI/Services/Config/OverlayShortcut.cs" Link="OverlayShortcut.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Config/ShortcutCatalog.cs" Link="ShortcutCatalog.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Config/ShortcutBindings.cs" Link="ShortcutBindings.cs" />
-    <Compile Include="../MeetingFlow.WinUI/Models/ResponseStyleSample.cs" Link="ResponseStyleSample.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Config/ReplyModePolicy.cs" Link="ReplyModePolicy.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/MicrophoneRoutingPolicy.cs" Link="MicrophoneRoutingPolicy.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/MicrophoneRecoveryPolicy.cs" Link="MicrophoneRecoveryPolicy.cs" />
@@ -85,7 +85,6 @@
     <Content Include="../../Sources/MeetingFlow/Services/Response/ReplyModePolicy.swift" Link="MacSource/ReplyModePolicy.swift" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../Sources/MeetingFlow/Services/STT/PipelineLagMonitor.swift" Link="MacSource/PipelineLagMonitor.swift" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../Sources/MeetingFlow/Core/Infrastructure/AppConfig.swift" Link="MacSource/AppConfig.swift" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="../../Sources/MeetingFlow/UI/Settings/ResponseStylePreview.swift" Link="MacSource/ResponseStylePreview.swift" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../Sources/MeetingFlow/UI/Main/UnifiedWindowController.swift" Link="MacSource/UnifiedWindowController.swift" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../Sources/MeetingFlow/UI/Settings/AppearanceSettingsView.swift" Link="MacSource/AppearanceSettingsView.swift" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift" Link="MacSource/AudioModelSettingsView.swift" CopyToOutputDirectory="PreserveNewest" />

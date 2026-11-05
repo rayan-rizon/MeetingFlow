@@ -1021,6 +1021,11 @@ public protocol ContextManagerProtocol : AnyObject {
     func recentTurns(n: Int32)  -> [ConversationTurn]
 
     /**
+     * Scope-aware reference query shared by both desktop adapters.
+     */
+    func referenceQueryForProfile(turn: ConversationTurn, profile: UserProfile)  -> String
+
+    /**
      * The text this turn searches the reference documents with — what the
      * platform embeds for `reference_query_vector`.
      */
@@ -1237,6 +1242,18 @@ open func recentTurns(n: Int32) -> [ConversationTurn] {
     return try!  FfiConverterSequenceTypeConversationTurn.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_method_contextmanager_recent_turns(self.uniffiClonePointer(),
         FfiConverterInt32.lower(n),$0
+    )
+})
+}
+
+    /**
+     * Scope-aware reference query shared by both desktop adapters.
+     */
+open func referenceQueryForProfile(turn: ConversationTurn, profile: UserProfile) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_contextmanager_reference_query_for_profile(self.uniffiClonePointer(),
+        FfiConverterTypeConversationTurn.lower(turn),
+        FfiConverterTypeUserProfile.lower(profile),$0
     )
 })
 }
@@ -5569,6 +5586,170 @@ public func FfiConverterTypeAnswerLanguageSettings_lift(_ buf: RustBuffer) throw
 #endif
 public func FfiConverterTypeAnswerLanguageSettings_lower(_ value: AnswerLanguageSettings) -> RustBuffer {
     return FfiConverterTypeAnswerLanguageSettings.lower(value)
+}
+
+
+public struct AnswerPreferencePreview {
+    public var question: String
+    public var answer: String
+    public var details: String
+    public var missingExample: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(question: String, answer: String, details: String, missingExample: String) {
+        self.question = question
+        self.answer = answer
+        self.details = details
+        self.missingExample = missingExample
+    }
+}
+
+
+
+extension AnswerPreferencePreview: Equatable, Hashable {
+    public static func ==(lhs: AnswerPreferencePreview, rhs: AnswerPreferencePreview) -> Bool {
+        if lhs.question != rhs.question {
+            return false
+        }
+        if lhs.answer != rhs.answer {
+            return false
+        }
+        if lhs.details != rhs.details {
+            return false
+        }
+        if lhs.missingExample != rhs.missingExample {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(question)
+        hasher.combine(answer)
+        hasher.combine(details)
+        hasher.combine(missingExample)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAnswerPreferencePreview: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AnswerPreferencePreview {
+        return
+            try AnswerPreferencePreview(
+                question: FfiConverterString.read(from: &buf),
+                answer: FfiConverterString.read(from: &buf),
+                details: FfiConverterString.read(from: &buf),
+                missingExample: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AnswerPreferencePreview, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.question, into: &buf)
+        FfiConverterString.write(value.answer, into: &buf)
+        FfiConverterString.write(value.details, into: &buf)
+        FfiConverterString.write(value.missingExample, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAnswerPreferencePreview_lift(_ buf: RustBuffer) throws -> AnswerPreferencePreview {
+    return try FfiConverterTypeAnswerPreferencePreview.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAnswerPreferencePreview_lower(_ value: AnswerPreferencePreview) -> RustBuffer {
+    return FfiConverterTypeAnswerPreferencePreview.lower(value)
+}
+
+
+public struct AnswerPreferences {
+    public var format: String
+    public var delivery: String
+    public var contextScope: String
+    public var missingDetails: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(format: String, delivery: String, contextScope: String, missingDetails: String) {
+        self.format = format
+        self.delivery = delivery
+        self.contextScope = contextScope
+        self.missingDetails = missingDetails
+    }
+}
+
+
+
+extension AnswerPreferences: Equatable, Hashable {
+    public static func ==(lhs: AnswerPreferences, rhs: AnswerPreferences) -> Bool {
+        if lhs.format != rhs.format {
+            return false
+        }
+        if lhs.delivery != rhs.delivery {
+            return false
+        }
+        if lhs.contextScope != rhs.contextScope {
+            return false
+        }
+        if lhs.missingDetails != rhs.missingDetails {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(format)
+        hasher.combine(delivery)
+        hasher.combine(contextScope)
+        hasher.combine(missingDetails)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAnswerPreferences: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AnswerPreferences {
+        return
+            try AnswerPreferences(
+                format: FfiConverterString.read(from: &buf),
+                delivery: FfiConverterString.read(from: &buf),
+                contextScope: FfiConverterString.read(from: &buf),
+                missingDetails: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AnswerPreferences, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.format, into: &buf)
+        FfiConverterString.write(value.delivery, into: &buf)
+        FfiConverterString.write(value.contextScope, into: &buf)
+        FfiConverterString.write(value.missingDetails, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAnswerPreferences_lift(_ buf: RustBuffer) throws -> AnswerPreferences {
+    return try FfiConverterTypeAnswerPreferences.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAnswerPreferences_lower(_ value: AnswerPreferences) -> RustBuffer {
+    return FfiConverterTypeAnswerPreferences.lower(value)
 }
 
 
@@ -11676,10 +11857,11 @@ public struct UserProfile {
     public var jobDescription: String
     public var jobPostUrl: String
     public var interviewLanguage: String
+    public var answerPreferences: AnswerPreferences?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, profileName: String, industry: String, role: String, experienceLevel: String, meetingType: MeetingType, tone: ResponseTone, length: ResponseLength, useBulletPoints: Bool, simpleLanguage: Bool, extraContext: String, resumeText: String, companyName: String, jobDescription: String, jobPostUrl: String, interviewLanguage: String) {
+    public init(id: String, profileName: String, industry: String, role: String, experienceLevel: String, meetingType: MeetingType, tone: ResponseTone, length: ResponseLength, useBulletPoints: Bool, simpleLanguage: Bool, extraContext: String, resumeText: String, companyName: String, jobDescription: String, jobPostUrl: String, interviewLanguage: String, answerPreferences: AnswerPreferences?) {
         self.id = id
         self.profileName = profileName
         self.industry = industry
@@ -11696,6 +11878,7 @@ public struct UserProfile {
         self.jobDescription = jobDescription
         self.jobPostUrl = jobPostUrl
         self.interviewLanguage = interviewLanguage
+        self.answerPreferences = answerPreferences
     }
 }
 
@@ -11751,6 +11934,9 @@ extension UserProfile: Equatable, Hashable {
         if lhs.interviewLanguage != rhs.interviewLanguage {
             return false
         }
+        if lhs.answerPreferences != rhs.answerPreferences {
+            return false
+        }
         return true
     }
 
@@ -11771,6 +11957,7 @@ extension UserProfile: Equatable, Hashable {
         hasher.combine(jobDescription)
         hasher.combine(jobPostUrl)
         hasher.combine(interviewLanguage)
+        hasher.combine(answerPreferences)
     }
 }
 
@@ -11797,7 +11984,8 @@ public struct FfiConverterTypeUserProfile: FfiConverterRustBuffer {
                 companyName: FfiConverterString.read(from: &buf),
                 jobDescription: FfiConverterString.read(from: &buf),
                 jobPostUrl: FfiConverterString.read(from: &buf),
-                interviewLanguage: FfiConverterString.read(from: &buf)
+                interviewLanguage: FfiConverterString.read(from: &buf),
+                answerPreferences: FfiConverterOptionTypeAnswerPreferences.read(from: &buf)
         )
     }
 
@@ -11818,6 +12006,7 @@ public struct FfiConverterTypeUserProfile: FfiConverterRustBuffer {
         FfiConverterString.write(value.jobDescription, into: &buf)
         FfiConverterString.write(value.jobPostUrl, into: &buf)
         FfiConverterString.write(value.interviewLanguage, into: &buf)
+        FfiConverterOptionTypeAnswerPreferences.write(value.answerPreferences, into: &buf)
     }
 }
 
@@ -16482,6 +16671,30 @@ fileprivate struct FfiConverterOptionTypeAnswerDiagram: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeAnswerPreferences: FfiConverterRustBuffer {
+    typealias SwiftType = AnswerPreferences?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeAnswerPreferences.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeAnswerPreferences.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeAutoReplyLatestTurn: FfiConverterRustBuffer {
     typealias SwiftType = AutoReplyLatestTurn?
 
@@ -17715,6 +17928,16 @@ public func answerLanguageDirective(settings: AnswerLanguageSettings) -> String?
     return try!  FfiConverterOptionString.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_answer_language_directive(
         FfiConverterTypeAnswerLanguageSettings.lower(settings),$0
+    )
+})
+}
+/**
+ * Deterministic illustration, never a paid generation or a claim about the user.
+ */
+public func answerPreferencePreview(profile: UserProfile) -> AnswerPreferencePreview {
+    return try!  FfiConverterTypeAnswerPreferencePreview.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_answer_preference_preview(
+        FfiConverterTypeUserProfile.lower(profile),$0
     )
 })
 }
@@ -20001,6 +20224,9 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_answer_language_directive() != 65189) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_answer_preference_preview() != 25066) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_answer_temperature() != 61304) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -20662,6 +20888,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_method_contextmanager_recent_turns() != 33390) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_contextmanager_reference_query_for_profile() != 2375) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_method_contextmanager_reference_query_for_turn() != 59999) {

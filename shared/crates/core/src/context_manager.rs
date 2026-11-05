@@ -219,6 +219,11 @@ impl ContextManager {
         context_user_prompt::reference_query(&state, &turn)
     }
 
+    /// Scope-aware reference query shared by both desktop adapters.
+    pub fn reference_query_for_profile(&self, turn: ConversationTurn, profile: &UserProfile) -> String {
+        if profile.current_question_only() { turn.text.clone() } else { self.reference_query_for_turn(turn) }
+    }
+
     /// [`Self::build_prompt_for_turn`] plus the passages of the profile's
     /// reference documents that this turn is about. `reference_query_vector`
     /// is [`Self::reference_query_for_turn`] embedded (base64 float32); None
@@ -258,12 +263,16 @@ impl ContextManager {
     ) -> crate::focused_answer::FocusedAnswerPlan {
         let crate::focused_answer::FocusedAnswerContext { pinned_turns, screen_context, references, reference_query_vector, has_image } = context;
         let mut state = self.lock();
-        let query = context_user_prompt::reference_query(&state, &input.turn);
+        let current_only = input.profile.current_question_only();
+        let query = if current_only { input.turn.text.clone() } else { context_user_prompt::reference_query(&state, &input.turn) };
         let reference_text = references.as_ref().map(|library| library.prompt_section(
-            &query, reference_query_vector.as_deref(), context_user_prompt::escape_prompt_data)).unwrap_or_default();
-        let mut sources = state.evidence.snapshot(&input.turn, 4_000).turns;
-        sources.extend(state.history.clone());
-        sources.extend(pinned_turns.clone());
+            &query, if current_only { None } else { reference_query_vector.as_deref() }, context_user_prompt::escape_prompt_data)).unwrap_or_default();
+        let mut sources = vec![input.turn.clone()];
+        if !current_only {
+            sources.extend(state.evidence.snapshot(&input.turn, 4_000).turns);
+            sources.extend(state.history.clone());
+            sources.extend(pinned_turns.clone());
+        }
         let human_sources: Vec<_> = sources.iter().filter(|turn|
             matches!(turn.speaker, SpeakerLabel::Candidate | SpeakerLabel::Interviewer))
             .map(|turn| turn.text.clone()).collect();

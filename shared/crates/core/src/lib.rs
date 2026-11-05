@@ -19,6 +19,7 @@ pub mod acoustic_echo;
 pub mod adaptive_model_selector;
 pub mod adaptive_response_policy;
 mod answer_format;
+pub mod answer_preferences;
 pub mod answer_diagram;
 pub mod billing_catalogue;
 pub mod capture_follow_up;
@@ -116,3 +117,6 @@ mod conversation_evidence_tests;
 
 #[cfg(test)]
 mod answer_contract_tests;
+
+#[cfg(test)]
+mod answer_preferences_tests;

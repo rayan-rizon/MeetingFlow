@@ -127,6 +127,9 @@ struct ControlBarView: View {
             maxHeight: OverlayWindowLayout.visibleBarHeight(isMinimized: true),
             alignment: .center
         )
+        // The pill itself had no edge of its own (only the buttons inside it
+        // did), so it blended into whatever sat behind it.
+        .controlBarEdge(Capsule(), isHovered: false)
         // Press and drag anywhere that isn't a button to move the pill.
         .movesWindowOnDrag()
         // Double-clicking anywhere on the pill also brings the overlay back.

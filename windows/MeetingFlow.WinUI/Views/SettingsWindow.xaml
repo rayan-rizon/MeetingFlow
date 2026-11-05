@@ -22,12 +22,20 @@
 
             <CornerRadius x:Key="TextControlCornerRadius">8</CornerRadius>
             <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
-            <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#FF5500"/>
+            <!-- Focus is a slightly brighter edge, not a colour (matches macOS fieldChrome). -->
+            <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#47FFFFFF"/>
+            <!-- Switches use the brand orange when on, like macOS. -->
+            <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#FF5500"/>
+            <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#FF7029"/>
+            <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#E64D00"/>
+            <SolidColorBrush x:Key="ToggleSwitchStrokeOn" Color="#FF5500"/>
+            <SolidColorBrush x:Key="ToggleSwitchStrokeOnPointerOver" Color="#FF7029"/>
+            <SolidColorBrush x:Key="ToggleSwitchStrokeOnPressed" Color="#E64D00"/>
             <!-- Dark acrylic palette -->
             <!-- The window background stays translucent so the liquid layer reads through it. -->
             <SolidColorBrush x:Key="Bg" Color="#F207070A"/>
             <SolidColorBrush x:Key="SidebarBg" Color="#B0131318"/>
-            <SolidColorBrush x:Key="CardBg" Color="#730D0D11"/>
+            <SolidColorBrush x:Key="CardBg" Color="#A60D0D11"/>
             <!-- macOS adaptiveStroke: #1FFFFFFF (12%) not 24% -->
             <SolidColorBrush x:Key="CardBorder" Color="#1FFFFFFF"/>
             <SolidColorBrush x:Key="AccentBlue" Color="#7DD3FC"/>
@@ -49,7 +57,7 @@
             <SolidColorBrush x:Key="AccentPurple" Color="#C084FC"/>
             <SolidColorBrush x:Key="TextPrimary" Color="#F5F5F7"/>
             <SolidColorBrush x:Key="TextSecondary" Color="#D1FFFFFF"/>
-            <SolidColorBrush x:Key="TextMuted" Color="#A6FFFFFF"/>
+            <SolidColorBrush x:Key="TextMuted" Color="#BFFFFFFF"/>
             <!-- Sidebar glyphs. macOS renders every nav icon in the same neutral tone and lets
                  the selected row's fill carry the state; the Windows port had tinted each one a
                  different accent, which read as six unrelated features rather than one list. -->
@@ -748,7 +756,7 @@
 
 
                             <StackPanel Spacing="10">
-                                <TextBlock Text="Company Name" FontSize="13" Foreground="{StaticResource TextPrimary}"/>
+                                <TextBlock Text="Company Name" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                 <TextBox Text="{x:Bind ViewModel.CompanyName, Mode=TwoWay}"
                                          PlaceholderText="e.g. Google, Apple..."
                                          CornerRadius="16" Padding="14,5"
@@ -757,7 +765,7 @@
                             </StackPanel>
 
                             <StackPanel Spacing="10">
-                                <TextBlock Text="Job Description" FontSize="13" Foreground="{StaticResource TextPrimary}"/>
+                                <TextBlock Text="Job Description" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                 <TextBox Text="{x:Bind ViewModel.JobDescription, Mode=TwoWay}"
                                          PlaceholderText="Paste job description here..."
                                          AcceptsReturn="True"
@@ -785,10 +793,16 @@
                     </Expander>
 
                     <!-- AI RESPONSE PERSONA -->
-                    <controls:ModernSettingsSection Title="AI Response Persona" IconGlyph="&#xE734;">
+                    <controls:ModernSettingsSection Title="Answer style" IconGlyph="&#xE734;">
                         <StackPanel Spacing="12">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Format" FontSize="13" FontWeight="Medium" VerticalAlignment="Center"/>
+                                <controls:RoundedComboBox Grid.Column="1" ItemsSource="{x:Bind ViewModel.AnswerFormatOptions}" SelectedItem="{x:Bind ViewModel.SelectedAnswerFormat, Mode=TwoWay}" Width="200" AutomationProperties.Name="Answer format"/>
+                            </Grid>
 
-                            <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Response Tone" FontSize="13" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/><controls:RoundedComboBox x:Name="ToneBox"
+
+                            <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Tone" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/><controls:RoundedComboBox x:Name="ToneBox"
                                     AutomationProperties.Name="Tone"
                                           ItemsSource="{x:Bind ViewModel.ToneOptions}"
                                           SelectionChanged="ToneBox_SelectionChanged"
@@ -796,7 +810,7 @@
                                           CornerRadius="14"
                                           Padding="10,4"/></Grid>
 
-                            <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Response Length" FontSize="13" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/><controls:RoundedComboBox x:Name="LengthBox"
+                            <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Length" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/><controls:RoundedComboBox x:Name="LengthBox"
                                     AutomationProperties.Name="Length"
                                           ItemsSource="{x:Bind ViewModel.ResponseLengthOptions}"
                                           SelectionChanged="LengthBox_SelectionChanged"
@@ -804,32 +818,57 @@
                                           CornerRadius="14"
                                           Padding="10,4"/></Grid>
 
-                            <TextBlock Text="Adaptive: short prompts stay short, while deeper questions can expand up to your selected level." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
-<TextBlock Text="Client calls always use clear, plain prose so answers sound natural when spoken. Bullet and language styling are applied automatically." Visibility="{x:Bind ViewModel.ShowClientCallStyleNote, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
-<StackPanel Spacing="8" Visibility="{x:Bind ViewModel.ShowResponseStyleOptions, Mode=OneWay}"><Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Use Bullet Points" FontSize="13" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/><ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.UseBulletPoints, Mode=TwoWay}" AutomationProperties.Name="Use Bullet Points" OnContent="" OffContent=""/></Grid>
-<Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Simple Language" FontSize="13" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/><ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.SimpleLanguage, Mode=TwoWay}" AutomationProperties.Name="Simple Language" OnContent="" OffContent=""/></Grid>
-</StackPanel>
-
                             <!-- Preview: a sample answer that follows Tone, Length and Bullet Points (macOS ResponseStylePreview). -->
-                            <Border CornerRadius="12" Padding="14" BorderThickness="0.7" BorderBrush="#387DD3FC" Background="#0C7DD3FC"
-                                    AutomationProperties.Name="Preview answer">
-                                <StackPanel Spacing="8">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <TextBlock Text="PREVIEW" FontSize="9" FontWeight="Bold" CharacterSpacing="100" Foreground="{StaticResource AccentBlue}" VerticalAlignment="Center"/>
-                                        <TextBlock Text="{x:Bind ViewModel.StylePreviewLabel, Mode=OneWay}" FontSize="10" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
+                            <Border CornerRadius="16" Padding="16" BorderThickness="1" BorderBrush="#1FFFFFFF" Background="#38000000"
+                                    AutomationProperties.Name="Example answer" ToolTipService.ToolTip="{x:Bind ViewModel.StylePreviewDetails, Mode=OneWay}">
+                                <StackPanel Spacing="14">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Text="Example" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Changes as you adjust the settings" FontSize="11" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
                                     </StackPanel>
-                                    <StackPanel Orientation="Horizontal" Spacing="5">
-                                        <TextBlock Text="Q" FontSize="9" FontWeight="Black" Foreground="{StaticResource TextDimmed}" VerticalAlignment="Center"/>
-                                        <TextBlock Text="{x:Bind ViewModel.StylePreviewQuestion, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    <StackPanel Spacing="5">
+                                        <TextBlock Text="They ask" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}"/>
+                                        <Border CornerRadius="14" Padding="14,9" Background="#17FFFFFF" HorizontalAlignment="Left">
+                                            <TextBlock Text="{x:Bind ViewModel.StylePreviewQuestion, Mode=OneWay}" FontSize="13" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
+                                        </Border>
                                     </StackPanel>
-                                    <controls:FormattedResponseText MarkdownText="{x:Bind ViewModel.StylePreviewAnswer, Mode=OneWay}"
-                                                                    ResponseFontSize="12.5" HighlightsKeyLines="True"
-                                                                    Foreground="{StaticResource TextPrimary}"/>
+                                    <StackPanel Spacing="5">
+                                        <TextBlock Text="You'd say" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}"/>
+                                        <Border CornerRadius="14" Padding="14,11" Background="#24FFFFFF">
+                                            <controls:FormattedResponseText MarkdownText="{x:Bind ViewModel.StylePreviewAnswer, Mode=OneWay}"
+                                                                            ResponseFontSize="14" HighlightsKeyLines="False"
+                                                                            Foreground="{StaticResource TextPrimary}"/>
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Text="{x:Bind ViewModel.StylePreviewMeta, Mode=OneWay}" FontSize="11" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                             </Border>
+                            <StackPanel Spacing="16">
+                                <Grid ColumnSpacing="16">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock Text="Natural tone" FontSize="13" FontWeight="Medium"/><TextBlock Text="Everyday, relaxed wording, the way you'd really say it in a meeting. Less scripted." FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/></StackPanel>
+                                    <ToggleSwitch Grid.Column="1" MinWidth="0" AutomationProperties.Name="Natural tone" IsOn="{x:Bind ViewModel.SpokenStyle, Mode=TwoWay}" OnContent="" OffContent=""/>
+                                </Grid>
+                                <Grid ColumnSpacing="16">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock Text="Remember this conversation" FontSize="13" FontWeight="Medium"/><TextBlock Text="Uses earlier questions and pinned turns. Your profile and screen stay available when off." FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/></StackPanel>
+                                    <ToggleSwitch Grid.Column="1" MinWidth="0" AutomationProperties.Name="Remember this conversation" IsOn="{x:Bind ViewModel.RememberConversation, Mode=TwoWay}" OnContent="" OffContent=""/>
+                                </Grid>
+                                <Grid ColumnSpacing="16">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock Text="Missing personal details" FontSize="13" FontWeight="Medium"/><TextBlock Text="{x:Bind ViewModel.MissingDetailsHint, Mode=OneWay}" FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/></StackPanel>
+                                    <controls:RoundedComboBox Grid.Column="1" ItemsSource="{x:Bind ViewModel.AnswerMissingDetailsOptions}" SelectedItem="{x:Bind ViewModel.SelectedMissingDetails, Mode=TwoWay}" Width="200" AutomationProperties.Name="Missing personal details"/>
+                                </Grid>
+                                <Grid ColumnSpacing="16" Visibility="{x:Bind VisibilityFor(ViewModel.ShowResponseStyleOptions), Mode=OneWay}">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <TextBlock Text="Bullet lists in full answers" FontSize="13" FontWeight="Medium" VerticalAlignment="Center"/>
+                                    <ToggleSwitch Grid.Column="1" MinWidth="0" AutomationProperties.Name="Bullet lists in full answers" IsOn="{x:Bind ViewModel.UseBulletPoints, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.UsesFullAnswer, Mode=OneWay}" OnContent="" OffContent=""/>
+                                </Grid>
+                            </StackPanel>
+
 
                             <StackPanel Spacing="10">
-                                <TextBlock Text="Extra Context / Instructions" FontSize="13" Foreground="{StaticResource TextPrimary}"/>
+                                <TextBlock Text="Extra instructions" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                 <TextBox Text="{x:Bind ViewModel.ExtraContext, Mode=TwoWay}"
                                          PlaceholderText="Any extra instructions for the AI (e.g. emphasize leadership, avoid jargon)..."
                                          AcceptsReturn="True"

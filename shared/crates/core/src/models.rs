@@ -661,6 +661,8 @@ pub struct UserProfile {
     pub job_description: String,
     pub job_post_url: String,
     pub interview_language: String,
+    #[serde(default)]
+    pub answer_preferences: Option<crate::answer_preferences::AnswerPreferences>,
 }
 
 impl Default for UserProfile {
@@ -668,6 +670,7 @@ impl Default for UserProfile {
         Self {
             id: Uuid::new_v4().to_string(),
             profile_name: "Default Profile".to_string(),
+            answer_preferences: None,
             industry: "Tech".to_string(),
             role: "Software Engineer".to_string(),
             experience_level: "Mid-Level".to_string(),

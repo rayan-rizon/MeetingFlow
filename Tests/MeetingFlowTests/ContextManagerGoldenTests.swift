@@ -52,24 +52,8 @@ final class ContextManagerGoldenTests: XCTestCase {
 
         var snapshot = ""
         for c in Self.cases {
-            // Start from the original (same id so saveProfile swaps it in place),
-            // reset every controllable field to a deterministic baseline, then apply.
-            var p = original
-            p.profileName = "Test Profile"
-            p.industry = "Tech"
-            p.role = "Software Engineer"
-            p.experienceLevel = "Mid-Level"
-            p.meetingType = .interview
-            p.tone = .balanced
-            p.length = .detailed
-            p.useBulletPoints = true
-            p.simpleLanguage = false
-            p.extraContext = ""
-            p.resumeText = ""
-            p.companyName = ""
-            p.jobDescription = ""
-            p.jobPostURL = ""
-            p.interviewLanguage = "en"
+            // Keep the ID for restoration; fixtures never inherit saved preferences.
+            var p = UserProfile(id: original.id, profileName: "Test Profile")
             c.configure(&p)
             pm.saveProfile(p)
 

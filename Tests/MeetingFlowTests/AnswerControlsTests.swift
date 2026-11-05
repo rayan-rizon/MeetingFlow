@@ -85,25 +85,6 @@ final class AnswerControlsTests: XCTestCase {
         XCTAssertEqual(Set(MeetingShortcut.refineKeyCodes).count, MeetingShortcut.refineKeyCodes.count)
     }
 
-    // MARK: Style preview
-
-    func testPreviewFollowsLengthAndBullets() {
-        let concise = ResponseStyleSample.make(tone: .balanced, length: .concise, bullets: false, isInterview: true)
-        let full = ResponseStyleSample.make(tone: .balanced, length: .comprehensive, bullets: false, isInterview: true)
-        XCTAssertLessThan(concise.answer.count, full.answer.count)
-        let bulleted = ResponseStyleSample.make(tone: .balanced, length: .detailed, bullets: true, isInterview: true)
-        XCTAssertEqual(bulleted.answer.components(separatedBy: "\n").filter { $0.hasPrefix("• ") }.count, 2)
-        XCTAssertNotEqual(ResponseStyleSample.make(tone: .formal, length: .concise, bullets: false, isInterview: false).question,
-                          concise.question)
-    }
-
-    func testEveryToneHasItsOwnPreview() {
-        let answers = ResponseTone.allCases.map {
-            ResponseStyleSample.make(tone: $0, length: .detailed, bullets: false, isInterview: true).answer
-        }
-        XCTAssertEqual(Set(answers).count, ResponseTone.allCases.count)
-    }
-
     // MARK: Recently Deleted
 
     @MainActor

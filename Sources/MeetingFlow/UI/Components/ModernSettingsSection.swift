@@ -21,15 +21,15 @@ public struct ModernSettingsSection<Content: View>: View {
     }
     
     public var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 if let icon = icon {
                     Image(systemName: icon)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Color.settingsSecondary)
                 }
                 Text(title)
-                    .font(.headline)
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.primary)
             }
 
@@ -42,8 +42,33 @@ public struct ModernSettingsSection<Content: View>: View {
 }
 
 private struct SettingsSectionSurface: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+
     func body(content: Content) -> some View {
-        if #available(macOS 26.0, *) {
+        if colorScheme == .dark {
+            // The system glass lifts the card to mid-grey in dark mode, which
+            // washed out every label on it. A darker, nearly opaque surface sits
+            // below the window colour's brightness instead, so text keeps its
+            // contrast and the fields inside read as raised.
+            // A faint top-lit sheen and a brighter upper edge give it the slight
+            // liquid-glass look without lifting the surface back to grey.
+            let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+            content
+                .background {
+                    ZStack {
+                        shape.fill(Color.black.opacity(0.30))
+                        shape.fill(LinearGradient(colors: [Color.white.opacity(0.06), .clear],
+                                                  startPoint: .top, endPoint: .init(x: 0.5, y: 0.35)))
+                    }
+                }
+                .overlay {
+                    shape.strokeBorder(
+                        LinearGradient(colors: [Color.white.opacity(0.18), Color.white.opacity(0.05)],
+                                       startPoint: .top, endPoint: .bottom),
+                        lineWidth: 0.75
+                    )
+                }
+        } else if #available(macOS 26.0, *) {
             content.glassEffect(
                 .regular.interactive(),
                 in: .rect(cornerRadius: 12)

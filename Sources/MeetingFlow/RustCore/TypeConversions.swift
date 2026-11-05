@@ -277,7 +277,8 @@ extension UserProfile {
             companyName: meetingType == .interview ? companyName : "",
             jobDescription: meetingType == .interview ? jobDescription : "",
             jobPostUrl: jobPostURL,
-            interviewLanguage: interviewLanguage
+            interviewLanguage: interviewLanguage,
+            answerPreferences: MeetingFlowCore.AnswerPreferences(format: answerFormat, delivery: answerDelivery, contextScope: answerContextScope, missingDetails: answerMissingDetails)
         )
     }
 }

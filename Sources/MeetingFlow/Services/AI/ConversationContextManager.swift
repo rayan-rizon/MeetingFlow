@@ -318,7 +318,7 @@ public final class ConversationContextManager: ObservableObject {
     private func referenceQuery(for turn: ConversationTurn) -> String? {
         guard ReferenceDocumentStore.shared.isSemanticallyIndexed else { return nil }
         rustContext.setHistorySnapshot(history: history.map { $0.toRust() }, summary: historicalSummary)
-        return rustContext.referenceQueryForTurn(turn: turn.toRust())
+        return rustContext.referenceQueryForProfile(turn: turn.toRust(), profile: ProfileManager.shared.activeProfile.toRust())
     }
 
     /// Starts embedding `turn`'s reference query, to run beside the Jev decision.
@@ -344,7 +344,7 @@ public final class ConversationContextManager: ObservableObject {
         )
         let references = ReferenceDocumentStore.shared.library
         let queryVector = references == nil ? nil : ReferenceQueryEmbedder.shared.cachedVector(
-            for: rustContext.referenceQueryForTurn(turn: turn.toRust()))
+            for: rustContext.referenceQueryForProfile(turn: turn.toRust(), profile: ProfileManager.shared.activeProfile.toRust()))
         if references != nil {
             AppLogger.ai.info("RETRIEVAL rank=\(queryVector == nil ? "words" : "hybrid", privacy: .public)")
         }
@@ -374,11 +374,11 @@ public final class ConversationContextManager: ObservableObject {
         let profile = ProfileManager.shared.activeProfile
         let references = ReferenceDocumentStore.shared.library
         let vector = references == nil ? nil : ReferenceQueryEmbedder.shared.cachedVector(
-            for: rustContext.referenceQueryForTurn(turn: turn.toRust()))
+            for: rustContext.referenceQueryForProfile(turn: turn.toRust(), profile: profile.toRust()))
         let language = Self.answerLanguage(.init(turnLanguage: turn.detectedLanguage,
             outputLanguage: profile.interviewLanguage,
             followsQuestion: WhisperModelResolver.currentLanguageCode() == WhisperModelResolver.automaticLanguageCode))
-        return rustContext.buildFocusedAnswer(input: .init(task: control.task, turn: turn.toRust(), profile: profile.toRust(),
+        return rustContext.buildFocusedAnswer(input: .init(task: control.task, turn: turn.toRust(), profile: ProfileManager.shared.activeProfile.toRust(),
             previousResponse: previousResponse, note: control.note,
             noteLanguage: ResponseManager.steeringNoteLanguage(note: control.note, answerLanguage: language,
                 followsQuestion: WhisperModelResolver.currentLanguageCode() == WhisperModelResolver.automaticLanguageCode),

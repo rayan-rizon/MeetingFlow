@@ -24,7 +24,7 @@ pub fn finalize_response_text(
     prior_response: Option<String>,
 ) -> String {
     let policy = crate::resolve_adaptive_policy(turn.clone(), profile.clone(), turn.detected_language.clone());
-    let list = policy.prefers_bullets && meeting_group(profile.meeting_type) != MeetingGroup::ClientCall;
+    let list = profile.talking_points() || (policy.prefers_bullets && meeting_group(profile.meeting_type) != MeetingGroup::ClientCall);
     // A closing diagram is carried through untouched; the rules below are for prose.
     crate::answer_diagram::with_prose(&generated_text, |prose| {
         crate::answer_format::bullet_prose(finalize_prose(prose, turn, profile, prior_response), list)
@@ -46,7 +46,7 @@ fn finalize_prose(
         return String::new();
     }
 
-    if let Some(cue) = unknown_self_fallback(&output, &turn, &profile) {
+    if let Some(cue) = personal_detail_reply(&output, &turn, &profile) {
         return cue;
     }
 
@@ -82,15 +82,19 @@ fn finalize_prose(
 /// is not a «your …» cue — or that carries a number — is an invented answer. The
 /// prompt rule is followed by the primary model but not reliably by the fallback
 /// one, and a wrong name read aloud is worse than a blank the user fills in.
+fn personal_detail_reply(output: &str, turn: &ConversationTurn, profile: &UserProfile) -> Option<String> {
+    if profile.ask_for_details() {
+        return output.starts_with("**Your input needed**").then(|| output.into());
+    }
+    unknown_self_fallback(output, turn, profile)
+}
+
 fn unknown_self_fallback(output: &str, turn: &ConversationTurn, profile: &UserProfile) -> Option<String> {
     let factory = UserProfile::default();
-    let nothing_known = profile.role == factory.role
-        && profile.industry == factory.industry
-        && profile.experience_level == factory.experience_level
-        && profile.resume_text.trim().is_empty()
-        && profile.extra_context.trim().is_empty()
-        && profile.job_description.trim().is_empty()
-        && profile.company_name.trim().is_empty();
+    let nothing_known = [profile.role == factory.role, profile.industry == factory.industry,
+        profile.experience_level == factory.experience_level, profile.resume_text.trim().is_empty(),
+        profile.extra_context.trim().is_empty(), profile.job_description.trim().is_empty(),
+        profile.company_name.trim().is_empty()].into_iter().all(|absent| absent);
     if !nothing_known
         || !matches!(turn.utterance_intent, UtteranceIntent::Question | UtteranceIntent::Unknown)
         || !crate::adaptive_response_policy::asks_about_self(&turn.text, true)

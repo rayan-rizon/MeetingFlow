@@ -165,11 +165,11 @@ public struct InterviewSetupView: View {
                 ReferenceDocumentsSection()
 
                 // --- SECTION 3: AI BEHAVIOR ---
-                ModernSettingsSection("AI Response Persona", icon: "sparkles") {
-                    VStack(alignment: .leading, spacing: 14) {
-                        HStack {
-                            label("Response Tone")
-                            Spacer()
+                ModernSettingsSection("Answer style", icon: "sparkles") {
+                    VStack(alignment: .leading, spacing: 16) {
+                        AnswerFormatPicker(selection: profileBinding(\.answerFormat))
+
+                        SettingRow(title: "Tone") {
                             PillPicker(
                                 options: ResponseTone.allCases,
                                 selection: profileBinding(\.tone),
@@ -178,9 +178,7 @@ public struct InterviewSetupView: View {
                             )
                         }
 
-                        HStack {
-                            label("Response Length")
-                            Spacer()
+                        SettingRow(title: "Length") {
                             PillPicker(
                                 options: ResponseLength.allCases,
                                 selection: profileBinding(\.length),
@@ -189,52 +187,26 @@ public struct InterviewSetupView: View {
                             )
                         }
 
-                        Text("Adaptive: short prompts stay short, while deeper questions can expand up to your selected level.")
-                            .font(.system(size: 11))
-                            .foregroundStyle(Color.settingsSecondary)
+                        ResponseStylePreview(profile: profileManager.activeProfile)
+                        AnswerPreferencesSettings(profile: Binding(
+                            get: { profileManager.activeProfile },
+                            set: { profileManager.debouncedSaveProfile($0) }
+                        ))
 
-                        if profileManager.activeProfile.meetingType == .clientCall {
-                            Text("Client calls always use clear, plain prose so answers sound natural when spoken. Bullet and language styling are applied automatically.")
-                                .font(.system(size: 11))
-                                .foregroundStyle(Color.settingsSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        } else {
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack {
-                                    label("Use Bullet Points")
-                                    Spacer()
-                                    Toggle("", isOn: profileBinding(\.useBulletPoints))
-                                        .toggleStyle(.switch)
-                                        .labelsHidden()
-                                        .controlSize(.small)
-                                        .accessibilityLabel("Use Bullet Points")
-                                }
 
-                                HStack {
-                                    label("Simple Language")
-                                    Spacer()
-                                    Toggle("", isOn: profileBinding(\.simpleLanguage))
-                                        .toggleStyle(.switch)
-                                        .labelsHidden()
-                                        .controlSize(.small)
-                                        .accessibilityLabel("Simple Language")
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text("Extra instructions")
+                                    .font(.system(size: 13, weight: .medium))
+                                Spacer()
+                                // Only appears once there is something to count.
+                                if !profileManager.activeProfile.extraContext.isEmpty {
+                                    Text("\(profileManager.activeProfile.extraContext.count) / 2,000")
+                                        .font(.system(size: 11).monospacedDigit())
+                                        .foregroundStyle(Color.settingsSecondary)
+                                        .transition(.opacity)
                                 }
                             }
-                        }
-
-                        ResponseStylePreview(
-                            tone: profileManager.activeProfile.tone,
-                            length: profileManager.activeProfile.length,
-                            bullets: profileManager.activeProfile.useBulletPoints
-                                && profileManager.activeProfile.meetingType != .clientCall,
-                            isInterview: profileManager.activeProfile.meetingType == .interview
-                        )
-
-                        VStack(alignment: .leading, spacing: 6) {
-                            label("Extra Context / Instructions")
-                            Text("\(profileManager.activeProfile.extraContext.count)/2,000 characters. Only the first 2,000 are used.")
-                                .font(.system(size: 11))
-                                .foregroundStyle(Color.settingsSecondary)
                             fieldEditor(
                                 text: profileBinding(\.extraContext),
                                 placeholder: "Anything else the assistant should know…",
@@ -253,7 +225,7 @@ public struct InterviewSetupView: View {
                                     label("Solve coding problems")
                                     Spacer()
                                     Toggle("", isOn: $codingSupport)
-                                        .toggleStyle(.switch).labelsHidden().controlSize(.small)
+                                        .toggleStyle(.switch).labelsHidden().controlSize(.small).tint(Color.brandOrange)
                                         .accessibilityLabel("Solve coding problems")
                                 }
                                 Text("When a captured screen is a coding problem, write the solution. Off: the screen is only read.")
@@ -279,7 +251,7 @@ public struct InterviewSetupView: View {
                                         label("Run code to check answers")
                                         Spacer()
                                         Toggle("", isOn: $runsCodeExamples)
-                                            .toggleStyle(.switch).labelsHidden().controlSize(.small)
+                                            .toggleStyle(.switch).labelsHidden().controlSize(.small).tint(Color.brandOrange)
                                             .accessibilityLabel("Run code to check answers")
                                     }
                                     Text("Tests the solution on the problem's examples, so you know it works. Python and JavaScript only. Runs safely on this Mac.")
@@ -484,14 +456,14 @@ public struct InterviewSetupView: View {
     /// card they were fainter than the placeholder text under them.
     private func label(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(.primary)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(Color.primary.opacity(0.92))
     }
 
     private func compactField(_ title: String, text: Binding<String>, placeholder: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title)
-                .font(.system(size: 10.5, weight: .semibold))
+                .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(Color.settingsSecondary)
             TextField(placeholder, text: text)
                 .textFieldStyle(.plain)
