@@ -318,6 +318,13 @@ public sealed class ProfileManager : INotifyPropertyChanged
             {
                 var opened = LocalDataProtection.ReadFile(path, ProfileContext(scopeId));
                 var profiles = JsonSerializer.Deserialize<List<UserProfileModel>>(opened.Data) ?? new();
+                // Retired settings (Simple language, the Polished delivery) no longer have a
+                // switch, so a profile that had them on would keep a hidden setting.
+                foreach (var profile in profiles)
+                {
+                    profile.SimpleLanguage = false;
+                    if (profile.AnswerPreferences?.Delivery == "Polished") profile.AnswerDelivery = "Follow tone";
+                }
                 if (profiles.Count > 0 && opened.WasPlaintext)
                     LocalDataProtection.WriteFile(path, opened.Data, ProfileContext(scopeId));
                 return profiles;

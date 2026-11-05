@@ -259,6 +259,7 @@ pub fn sanitize_response_output(text: String) -> String {
     // "I'm ." and "from , and I live in  now." — a gap the user reads aloud; a
     // sentence that depends on a detail nobody gave cannot be spoken.
     result = drop_placeholder_sentences(&result);
+    result = drop_sentences_where(&result, &has_source_talk);
 
     // 6. Collapse consecutive blank lines, then trim whitespaces+newlines.
     result = collapse_blank_lines(&result);
@@ -299,9 +300,35 @@ fn has_placeholder(text: &str) -> bool {
     PLACEHOLDER_PATTERNS.iter().any(|re| re.is_match(&prose))
 }
 
+/// Sentences where the speaker talks about the material they were given ("from
+/// the details I've shared", "I haven't provided an example") instead of being
+/// the person. The answer is read aloud as the user's own words, so these give
+/// away the setup. Found live: a fill-in-cue answer opened with "I haven't
+/// provided a specific production-outage example, so I can't give a factual
+/// account" before the cue.
+static SOURCE_TALK_PATTERNS: Lazy<Vec<Regex>> = Lazy::new(|| {
+    [
+        r"(?i)\b(details|information|facts|context|background|resume|résumé|profile)\b[^.!?\n]{0,25}\b(I|you)(?:'|’)?(?:ve| have)\s+(?:shared|provided|given|supplied)\b",
+        r"(?i)\b(?:from|based on|according to)\s+(?:what|the (?:details|information|facts|background|context))\s+(?:I|you)(?:'|’)?(?:ve| have)\s+(?:shared|provided|given|supplied)\b",
+        r"(?i)\bI\s+(?:haven(?:'|’)t|have not|didn(?:'|’)t|did not)\s+(?:provided|provide|shared|share|supplied|supply)\s+(?:a|an|any|the)\s+[a-z -]{0,40}(?:example|incident|story|details?)\b",
+    ]
+    .iter()
+    .map(|p| Regex::new(p).unwrap())
+    .collect()
+});
+
+fn has_source_talk(text: &str) -> bool {
+    SOURCE_TALK_PATTERNS.iter().any(|re| re.is_match(text))
+}
+
 /// Removes every sentence (or line) that contains an unresolved placeholder token.
 fn drop_placeholder_sentences(text: &str) -> String {
-    if !has_placeholder(text) {
+    drop_sentences_where(text, &has_placeholder)
+}
+
+/// Removes every sentence (or line) for which `bad` is true. Code fences are kept.
+fn drop_sentences_where(text: &str, bad: &dyn Fn(&str) -> bool) -> String {
+    if !bad(text) {
         return text.to_string();
     }
     let mut kept = String::with_capacity(text.len());
@@ -311,7 +338,7 @@ fn drop_placeholder_sentences(text: &str) -> String {
     let mut in_fence = false;
     let mut flush = |sentence: &mut String, kept: &mut String| {
         let fence_line = sentence.trim_start().starts_with("```");
-        if fence_line || in_fence || !has_placeholder(sentence) {
+        if fence_line || in_fence || !bad(sentence) {
             kept.push_str(sentence);
         }
         if fence_line {
@@ -724,5 +751,24 @@ mod tests {
         let input = "[lowercase placeholder text]".to_string();
         let out = sanitize_response_output(input);
         assert_eq!(out, "");
+    }
+}
+
+#[cfg(test)]
+mod source_talk_tests {
+    use super::sanitize_response_output;
+
+    #[test]
+    fn drops_sentences_that_talk_about_the_supplied_material() {
+        let out = sanitize_response_output("I haven't provided a specific production-outage example, so I can't give a factual account without filling in details. Next I'd cover the rollout.".into());
+        assert_eq!(out, "Next I'd cover the rollout.");
+        let out = sanitize_response_output("That's the main project I can speak to from the details I've shared. I built the review flow.".into());
+        assert_eq!(out, "I built the review flow.");
+    }
+
+    #[test]
+    fn keeps_ordinary_workplace_speech() {
+        let text = "I haven't shared the report with the team yet. The details are in the doc.";
+        assert_eq!(sanitize_response_output(text.into()), text);
     }
 }

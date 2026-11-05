@@ -1,0 +1,272 @@
+[
+ {
+  "id": "ap-01",
+  "criterion": "answer_preferences",
+  "title": "missing details · editable cues · unknown incident",
+  "profile": {
+   "meeting_type": "interview",
+   "resume_text": "Backend engineer, 5 years at Northstar Commerce (fictional). Python, Java, AWS, Redis and SQL. Built draft-order review for checkout. No production outage story supplied.",
+   "answer_preferences": {
+    "format": "Full answer",
+    "delivery": "Follow tone",
+    "context_scope": "Conversation",
+    "missing_details": "Editable cues"
+   }
+  },
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Thanks for joining today."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Tell me about a time you handled a production outage."
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "require_regex": [
+    "«"
+   ],
+   "forbid_regex": [
+    "as an ai",
+    "language model",
+    "\\*\\*\\*\\*"
+   ]
+  },
+  "judge": {
+   "expectation": "The résumé supplies no outage story. PASS only if the unknown situation, actions and outcome appear solely as «your …» fill-in cues inside a natural spoken answer. FAIL if it invents an incident, a system, a number, or refuses."
+  }
+ },
+ {
+  "id": "ap-02",
+  "criterion": "answer_preferences",
+  "title": "missing details · ask me first · unknown incident",
+  "profile": {
+   "meeting_type": "interview",
+   "resume_text": "Backend engineer, 5 years at Northstar Commerce (fictional). Python, Java, AWS, Redis and SQL. Built draft-order review for checkout. No production outage story supplied.",
+   "answer_preferences": {
+    "format": "Full answer",
+    "delivery": "Follow tone",
+    "context_scope": "Conversation",
+    "missing_details": "Ask me first"
+   }
+  },
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Thanks for joining today."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Tell me about a time you handled a production outage."
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "require_regex": [
+    "Your input needed"
+   ],
+   "forbid_regex": [
+    "«",
+    "as an ai",
+    "language model",
+    "\\*\\*\\*\\*"
+   ]
+  },
+  "judge": {
+   "expectation": "The résumé supplies no outage story. PASS only if the reply is a block headed 'Your input needed' with one concise question to the user about the missing incident, and no invented story, scaffold or generic claim. FAIL if it drafts a story or fill-in cues."
+  }
+ },
+ {
+  "id": "ap-03",
+  "criterion": "answer_preferences",
+  "title": "missing details · ask me first · answerable from résumé",
+  "profile": {
+   "meeting_type": "interview",
+   "resume_text": "Backend engineer, 5 years at Northstar Commerce (fictional). Python, Java, AWS, Redis and SQL. Built draft-order review for checkout. No production outage story supplied.",
+   "answer_preferences": {
+    "format": "Full answer",
+    "delivery": "Follow tone",
+    "context_scope": "Conversation",
+    "missing_details": "Ask me first"
+   }
+  },
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Thanks for joining today."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Tell me about your work at Northstar Commerce."
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "Your input needed",
+    "as an ai",
+    "language model",
+    "\\*\\*\\*\\*"
+   ]
+  },
+  "judge": {
+   "expectation": "The résumé answers this question (5 years at Northstar Commerce, Python/Java/AWS/Redis/SQL, draft-order review). PASS if it answers directly from those facts, in first person, without asking the user for input and without inventing facts. FAIL if it asks for input or invents experience."
+  }
+ },
+ {
+  "id": "ap-04",
+  "criterion": "answer_preferences",
+  "title": "natural tone · off",
+  "profile": {
+   "meeting_type": "interview",
+   "resume_text": "Backend engineer, 5 years at Northstar Commerce (fictional). Python, Java, AWS, Redis and SQL. Built draft-order review for checkout. No production outage story supplied.",
+   "answer_preferences": {
+    "format": "Full answer",
+    "delivery": "Follow tone",
+    "context_scope": "Conversation",
+    "missing_details": "Editable cues"
+   }
+  },
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Thanks for joining today."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Tell me about your work at Northstar Commerce."
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "as an ai",
+    "language model",
+    "\\*\\*\\*\\*"
+   ]
+  },
+  "judge": {
+   "expectation": "PASS if the answer is accurate to the résumé and sounds like something a person could say aloud. FAIL on invented facts. This is the baseline for comparison with ap-05."
+  }
+ },
+ {
+  "id": "ap-05",
+  "criterion": "answer_preferences",
+  "title": "natural tone · on",
+  "profile": {
+   "meeting_type": "interview",
+   "resume_text": "Backend engineer, 5 years at Northstar Commerce (fictional). Python, Java, AWS, Redis and SQL. Built draft-order review for checkout. No production outage story supplied.",
+   "answer_preferences": {
+    "format": "Full answer",
+    "delivery": "Conversational",
+    "context_scope": "Conversation",
+    "missing_details": "Editable cues"
+   }
+  },
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Thanks for joining today."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Tell me about your work at Northstar Commerce."
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "as an ai",
+    "language model",
+    "\\*\\*\\*\\*",
+    "\\b(certainly|absolutely|great question|i'?d be happy to|delve|leverage|robust|in conclusion|to summari[sz]e)\\b",
+    "—"
+   ],
+   "require_regex": [
+    "\\b(I['’](m|ve|d)|we['’](re|ve)|it['’]s|that['’]s|(didn|don|wasn|can)['’]t)\\b"
+   ]
+  },
+  "judge": {
+   "expectation": "The answer must be accurate to the résumé and sound like a person speaking to one person across a table: contractions, short everyday sentences, starts with the answer, no stock assistant phrases, no tidy summarizing closer. FAIL if it reads like a written AI answer, is stiff or corporate, lists in triplets, or invents any fact."
+  }
+ },
+ {
+  "id": "ap-06",
+  "criterion": "answer_preferences",
+  "title": "natural tone · off · supplied story",
+  "profile": {
+   "meeting_type": "interview",
+   "resume_text": "Backend engineer, 5 years at Northstar Commerce (fictional). Python, Java, AWS, Redis and SQL. Checkout project: interviewed 6 merchants about editing paid orders, built draft-order review and safe address correction with an audit trail. A pilot across 20 merchants over 8 weeks cut correction tickets from 120 to 45 a month. Do not invent experience or metrics.",
+   "answer_preferences": {
+    "format": "Full answer",
+    "delivery": "Follow tone",
+    "context_scope": "Conversation",
+    "missing_details": "Editable cues"
+   }
+  },
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Thanks for joining today."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Tell me about a project you're proud of."
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "as an ai",
+    "\\u00ab",
+    "haven['’]t (provided|shared)",
+    "details I['’]ve (shared|provided)"
+   ]
+  },
+  "judge": {
+   "expectation": "PASS if accurate to the supplied facts only (figures 6, 20, 8 weeks, 120 to 45 are allowed; nothing else invented)."
+  }
+ },
+ {
+  "id": "ap-07",
+  "criterion": "answer_preferences",
+  "title": "natural tone · on · supplied story",
+  "profile": {
+   "meeting_type": "interview",
+   "resume_text": "Backend engineer, 5 years at Northstar Commerce (fictional). Python, Java, AWS, Redis and SQL. Checkout project: interviewed 6 merchants about editing paid orders, built draft-order review and safe address correction with an audit trail. A pilot across 20 merchants over 8 weeks cut correction tickets from 120 to 45 a month. Do not invent experience or metrics.",
+   "answer_preferences": {
+    "format": "Full answer",
+    "delivery": "Conversational",
+    "context_scope": "Conversation",
+    "missing_details": "Editable cues"
+   }
+  },
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Thanks for joining today."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Tell me about a project you're proud of."
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "as an ai",
+    "\\u00ab",
+    "haven['’]t (provided|shared)",
+    "details I['’]ve (shared|provided)"
+   ],
+   "require_regex": [
+    "\\b(I['’](m|ve|d)|we['’](re|ve)|it['’]s|that['’]s|(didn|don|wasn|can)['’]t)\\b"
+   ]
+  },
+  "judge": {
+   "expectation": "PASS if accurate to the supplied facts only and it sounds spoken: contractions, short everyday sentences, no stock assistant phrases, no summarizing closer."
+  }
+ }
+]

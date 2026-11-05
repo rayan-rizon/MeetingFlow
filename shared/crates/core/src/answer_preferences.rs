@@ -24,8 +24,17 @@ pub(crate) fn missing_details_policy(profile: &UserProfile) -> &'static str {
     if profile.ask_for_details() {
         "PERSONAL DETAILS POLICY: When an answer requires an unknown personal fact or past incident, return only a block headed **Your input needed**, followed by one concise question to the user for the missing information. This labeled block is addressed to the user being assisted, not the other speaker, and is not a spoken draft. Do not supply an editable scaffold, invented answer, generic habitual claim or refusal. Answer directly from any supplied facts. Hypothetical and technical questions do not require personal history."
     } else {
-        "PERSONAL DETAILS POLICY: When an answer requires an unknown personal detail, use a neutral editable «your …» cue in the answer's language. For a missing past incident, give an editable story scaffold: When «your situation» happened, I «your actions». The result was «your outcome». Every unknown action, motive and outcome stays entirely within its cue. Do not add unsupported actions around cues. Missing work figures need confirmation. For social participation that is unknown, a topical question is sufficient."
+        "PERSONAL DETAILS POLICY: When an answer requires an unknown personal detail, use a neutral editable «your …» cue in the answer's language. For a missing past incident, give an editable story scaffold: When «your situation» happened, I «your actions». The result was «your outcome». Every unknown action, motive and outcome stays entirely within its cue. Do not add unsupported actions around cues. The scaffold is the whole reply: add no sentence before or after it that explains the missing information. Missing work figures need confirmation. For social participation that is unknown, a topical question is sufficient."
     }
+}
+
+/// One line repeated right before the reply cue. The voice section sits far above a
+/// long evidence contract, and in testing the model followed the contract's
+/// factual phrasing and ignored the voice. Recency restores it.
+pub(crate) fn delivery_reminder(profile: &UserProfile) -> &'static str {
+    if profile.answer_preferences.as_ref().is_some_and(|p| p.delivery == "Conversational") {
+        "NATURAL TONE: this is speech, not writing. Contractions and everyday words; no résumé phrasing, no item-by-item recital (name only the two or three things that matter most from any list, skip the rest); no offer to elaborate and no neat closer. Register example: a person says \"Mostly I've done A, plus a bit of B. One project was C.\" rather than \"I have experience in A, B and C. One project involved C.\" Every fact stays exactly as supplied.\n"
+    } else { "" }
 }
 
 pub(crate) fn voice(profile: &UserProfile) -> String {
@@ -37,7 +46,7 @@ pub(crate) fn voice(profile: &UserProfile) -> String {
         ResponseTone::Balanced => "You adapt naturally to the conversation. Be clear, direct and appropriately warm.",
     };
     let delivery = match profile.answer_preferences.as_ref().map(|p| p.delivery.as_str()) {
-        Some("Conversational") => "Write it the way the user would actually say it out loud to one person across the table, not the way an assistant would write it. Use everyday words and contractions, with sentences short enough to say in one breath and a natural mix of short and slightly longer ones. Start with the answer itself: no warm-up, no restating the question, no stock assistant phrases, and no tidy summarizing closer. Keep the selected tone's subject focus. Sounding natural never means adding facts, filler or claims the profile does not support.",
+        Some("Conversational") => "Write it the way the user would actually say it out loud to one person across the table, not the way an assistant would write it. Talk, don't list: use everyday words and contractions, fold the details you mention into one relaxed thought instead of reciting every item you know, and leave minor details out. Vary sentence length, with some very short ones. Start with the answer itself: no warm-up, no restating the question, no stock assistant phrases, no offer to elaborate and no tidy summarizing closer. Keep the selected tone's subject focus. Sounding natural never means adding facts, filler or claims the profile does not support.",
         Some("Polished") => "Use composed, complete sentences and no contractions. Keep the selected tone's subject focus without slang or filler.",
         _ if matches!(profile.tone, ResponseTone::Formal) => "You use no contractions whatsoever.",
         _ if matches!(profile.tone, ResponseTone::Casual) => "Contractions are natural.",
