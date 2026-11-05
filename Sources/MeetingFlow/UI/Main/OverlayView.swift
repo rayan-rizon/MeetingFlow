@@ -807,7 +807,7 @@ struct OverlayView: View {
                 Image(systemName: "pause.circle.fill")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.orange)
-                Text("Audio paused · AI actions still use credits")
+                Text("Audio paused")
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                     .foregroundStyle(.primary)
             } else if sttService.isListening {
@@ -1087,7 +1087,9 @@ struct OverlayView: View {
         // The same flat reading surface as the transcript side: no blur, no
         // tinted outline, so the two halves read as one calm panel.
         .background(
-            OverlayReadingSurface()
+            // Outer panel radius is 28; an 8pt inset leaves 20, so the inner
+            // corners follow the outer ones instead of looking mismatched.
+            OverlayReadingSurface(cornerRadius: 20)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
         )

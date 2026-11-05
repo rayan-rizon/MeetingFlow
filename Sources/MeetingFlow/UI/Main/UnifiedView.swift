@@ -158,6 +158,24 @@ struct UnifiedView: View {
         // shielded rim while hidden from screen sharing, a thin amber one
         // while visible.
         .overlay { StealthRim(cornerRadius: panelCornerRadius) }
+        // Soft inner bevel instead of an outline: light pooling just inside the
+        // top edge, a little shade inside the bottom one. It has no line of its
+        // own, so it cannot be mistaken for the stealth rim above.
+        .overlay {
+            let shape = RoundedRectangle(cornerRadius: panelCornerRadius, style: .continuous)
+            ZStack {
+                shape.stroke(Color.white.opacity(0.5), lineWidth: 3)
+                    .blur(radius: 2.5)
+                    .mask(LinearGradient(colors: [.white, .clear], startPoint: .top, endPoint: .init(x: 0.5, y: 0.35)))
+                    .opacity(0.22)
+                shape.stroke(Color.black.opacity(0.6), lineWidth: 3)
+                    .blur(radius: 2.5)
+                    .mask(LinearGradient(colors: [.clear, .white], startPoint: .init(x: 0.5, y: 0.65), endPoint: .bottom))
+                    .opacity(0.25)
+            }
+            .clipShape(shape)
+            .allowsHitTesting(false)
+        }
         // During a resize the window already covers the old and new frames;
         // the surface animates between them here (see
         // `UnifiedWindowController.applyPanelFrame`). Always applied, so view

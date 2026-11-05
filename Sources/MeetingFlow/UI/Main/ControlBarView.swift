@@ -20,7 +20,7 @@ struct ControlBarView: View {
     /// swap keycaps for a long profile name, and every button jumped sideways.
     private var densityWidth: CGFloat {
         let laysOutLikeBarOnly = !isTranscriptVisible
-            || (!sttService.isListening && barWidth <= OverlayWindowLayout.singleColumnWidth)
+            || barWidth <= OverlayWindowLayout.singleColumnWidth
         return laysOutLikeBarOnly ? max(barWidth, OverlayWindowLayout.defaultWidth) : barWidth
     }
     /// Icon-only buttons (the labels no longer fit).
@@ -254,7 +254,7 @@ struct ControlBarView: View {
     /// padding until it happens to line up.
     private var expandedBar: some View {
         controlBarContent
-            .padding(.horizontal, 12)
+            .padding(.horizontal, sttService.isListening ? 8 : 12)
             .frame(
                 maxWidth: .infinity,
                 minHeight: OverlayWindowLayout.visibleBarHeight(isMinimized: false),
@@ -273,6 +273,7 @@ struct ControlBarView: View {
     /// the surface to the window, then slid back — a visible side-to-side shift
     /// on every toggle. Keep the live minimum comfortably inside the panel.
     private static let itemSpacing: CGFloat = 7
+    static let liveItemSpacing: CGFloat = 7
 
     private var controlBarContent: some View {
         Group {
@@ -532,7 +533,7 @@ struct ControlBarView: View {
             if sttService.isListening {
                 let pauseHelp = sttService.isPaused
                     ? "Resume listening to the meeting (\(MeetingShortcut.pauseLabel))"
-                    : "Pause audio capture; requested AI actions still use credits (\(MeetingShortcut.pauseLabel))"
+                    : "Pause audio capture (\(MeetingShortcut.pauseLabel))"
                 // Sized to its label like its neighbours: the overlay has one
                 // fixed width, so there is no gap to fill, and a stretched glass
                 // capsule drew taller than the other buttons.
@@ -1627,7 +1628,11 @@ private struct StopCountdownRing: View {
 /// and the rest sits one click away in "···".
 extension ControlBarView {
     var liveBarContent: some View {
-        HStack(spacing: Self.itemSpacing) {
+        // The live bar's natural width is ~761pt with its 12pt side padding, a
+        // hair over the 760pt overlay; the overflow was centred, so the bar sat
+        // ~1pt off until a Hide/Show resize re-pinned it. The live bar's side
+        // padding is 8pt (see expandedBar), which leaves ~7pt of slack at 7pt gaps.
+        HStack(spacing: Self.liveItemSpacing) {
             BarLogoView(size: 24)
 
             LiveMeetingStatusCapsule(sttService: sttService, isAmber: sttService.isPaused || liveAssist.hasUnseenAnswer)
@@ -1780,7 +1785,7 @@ private struct LiveMeetingStatusCapsule: View {
             .animation(.easeOut(duration: 0.18), value: sttService.isPaused)
             .help(sttService.isPaused
                   ? "Resume listening to the meeting (\(MeetingShortcut.pauseLabel))"
-                  : "Pause audio capture; requested AI actions still use credits (\(MeetingShortcut.pauseLabel))")
+                  : "Pause audio capture (\(MeetingShortcut.pauseLabel))")
             .accessibilityLabel(sttService.isPaused ? "Resume listening" : "Pause listening")
         }
         .padding(.leading, 11)

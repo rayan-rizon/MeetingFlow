@@ -235,6 +235,9 @@ struct AnswerComposer: View {
                     .tint(Color.statusInfo)
                     .lineLimit(1...4)
                     .focused($isFocused)
+                    // The field draws its own focus state below; the system ring
+                    // flashed on top of it on every click.
+                    .focusEffectDisabled()
                     .onSubmit(send)
                     .onExitCommand {
                         text = ""
@@ -292,12 +295,18 @@ struct AnswerComposer: View {
         // together so the field reads as active without the surface changing hue.
         .overlay(
             RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-                .strokeBorder(Color.statusInfo.opacity(0.18), lineWidth: 3.5)
+                .strokeBorder(Color.primary.opacity(0.07), lineWidth: 3.5)
                 .opacity(isFocused ? 1 : 0)
         )
         .overlay(
             RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-                .strokeBorder(Color.statusInfo.opacity(0.75), lineWidth: 1)
+                .strokeBorder(
+                    LinearGradient(stops: [.init(color: Color.primary.opacity(0.42), location: 0),
+                                           .init(color: Color.primary.opacity(0.10), location: 0.45),
+                                           .init(color: Color.primary.opacity(0.22), location: 1)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: 0.9
+                )
                 .opacity(isFocused ? 1 : 0)
         )
         .animation(OverlayMotion.swap(OverlayMotion.fast), value: isFocused)

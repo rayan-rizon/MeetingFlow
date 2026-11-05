@@ -15,22 +15,25 @@ struct WarningBannerView: View {
     var actionTitle: String? = nil
     var action: (() -> Void)? = nil
     var onDismiss: (() -> Void)? = nil
+    /// A dismissible notice clears itself after this long; it is not a place
+    /// the user has to go and close.
+    var autoDismissAfter: TimeInterval = 6
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 9) {
             // Icon with subtle glow
             ZStack {
                 Circle()
                     .fill((isError ? Color.statusDanger : Color.brandOrange).opacity(0.15))
-                    .frame(width: 28, height: 28)
+                    .frame(width: 22, height: 22)
                 
                 Image(systemName: icon ?? (isError ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill"))
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(isError ? Color.statusDanger : Color.brandOrange)
             }
             
             Text(message)
-                .font(.system(size: 13, weight: .medium, design: .rounded))
+                .font(.system(size: 12, weight: .medium, design: .rounded))
                 .foregroundColor(.primary)
                 .fixedSize(horizontal: false, vertical: true)
             
@@ -51,8 +54,8 @@ struct WarningBannerView: View {
                             .font(.system(size: 10, weight: .bold))
                     }
                     .font(.system(size: 11, weight: .bold, design: .rounded))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
                     .background(
                         Capsule()
                             .fill(Color.primary.opacity(0.05))
@@ -82,23 +85,28 @@ struct WarningBannerView: View {
                 .accessibilityLabel("Dismiss \(isError ? "error" : "warning")")
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
         .background(
             ZStack {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(.ultraThinMaterial)
                 
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill((isError ? Color.statusDanger : Color.brandOrange).opacity(0.05))
             }
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .stroke((isError ? Color.statusDanger : Color.brandOrange).opacity(0.15), lineWidth: 0.5)
         )
         .padding(.horizontal, 8)
-        .padding(.top, 8)
+        .padding(.top, 6)
+        .task(id: message) {
+            guard let onDismiss else { return }
+            try? await Task.sleep(for: .seconds(autoDismissAfter))
+            if !Task.isCancelled { onDismiss() }
+        }
         .transition(.move(edge: .top).combined(with: .opacity))
     }
 }

@@ -527,11 +527,11 @@ struct TranscriptPanelView: View {
                 // panel — the overlay's own glass is user-dimmable and cannot be
                 // relied on to keep the transcript legible.
                 .background(
-                    OverlayReadingSurface()
+                    OverlayReadingSurface(cornerRadius: 20)
                 )
                 // Rows scrolled past the top end at the card's rounded edge
                 // instead of a hard cut under whatever sits above it.
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .overlay(alignment: .bottomTrailing) {
                     if !contextManager.pinnedTurnIDs.isEmpty && !isSearching {
                         pinnedChip
@@ -1383,7 +1383,7 @@ struct TranscriptTicker: View {
                 result = result + Text("  ·  ").foregroundColor(Color.primary.opacity(0.22))
             }
             result = result + Text(segment.text)
-                .foregroundColor(Color.primary.opacity(segment.isLive ? 0.78 : 0.42))
+                .foregroundColor(Color.primary.opacity(segment.isLive ? 0.95 : 0.8))
         }
         return result
     }
@@ -1401,7 +1401,7 @@ struct TranscriptTicker: View {
                 Group {
                     if segments.isEmpty {
                         Text(sttService.isListening ? "Listening…" : "No transcript yet")
-                            .foregroundColor(Color.primary.opacity(0.35))
+                            .foregroundColor(Color.primary.opacity(0.75))
                     } else {
                         // The newest words are at the end, so the start is cut.
                         line(segments)
@@ -1470,16 +1470,16 @@ struct TranscriptLayoutToggle: View {
                     .font(.system(size: 8, weight: .bold))
                     .foregroundStyle(.tertiary)
             }
-            .foregroundStyle(isColumn ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+            .foregroundStyle(AnyShapeStyle(.primary))
             .padding(.horizontal, 9)
             .frame(height: 24)
             .background(
                 Capsule(style: .continuous)
-                    .fill(Color.primary.opacity(isColumn ? 0.14 : (isHovering ? 0.11 : 0.07)))
+                    .fill(Color.primary.opacity((isColumn ? 0.12 : 0.07) + (isHovering ? 0.07 : 0)))
             )
             .overlay(
                 Capsule(style: .continuous)
-                    .stroke(Color.primary.opacity(0.12), lineWidth: 0.5)
+                    .stroke(Color.primary.opacity(isHovering ? 0.24 : 0.12), lineWidth: 0.5)
             )
             .contentShape(Capsule())
         }

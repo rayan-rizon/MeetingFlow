@@ -623,9 +623,13 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         // width it left a wide empty gap before "···" and Stop.
         // Before a meeting the same: the bar alone is sized to its content
         // (labels and keycaps kept, see ControlBarView.densityWidth).
-        return STTService.shared.isListening
-            ? OverlayWindowLayout.liveBarOnlyWidth
-            : OverlayWindowLayout.idleBarOnlyWidth
+        // Same width as the expanded overlay in either layout, so showing or
+        // hiding the answers never moves the bar's buttons sideways.
+        // Clamped like the expanded frame, so a small screen cannot make the
+        // two widths differ.
+        let width = max(preferredExpandedWidth, OverlayWindowLayout.liveBarOnlyWidth)
+        guard let panel else { return width }
+        return min(width, OverlayWindowLayout.availableWidth(within: activeVisibleFrame(for: panel)))
     }
 
     /// Whether the transcript/response area currently has anything to draw.
@@ -1705,7 +1709,7 @@ enum OverlayWindowLayout {
     static func minimizedWidth(isLive: Bool) -> CGFloat {
         isLive ? minimizedLiveWidth : minimizedWidth
     }
-    static let bannerHeight: CGFloat = 64
+    static let bannerHeight: CGFloat = 50
     /// The full labelled toolbar needs room for the active Meeting state (the
     /// stop action and elapsed time are wider than its idle state). This is a
     /// comfortable default; smaller windows adapt their toolbar and columns.
@@ -1717,7 +1721,7 @@ enum OverlayWindowLayout {
     /// The live bar with the transcript hidden: logo, status capsule, Answer,
     /// Screen, Hide, "···", Stop and collapse, measured at ~737pt with the
     /// default keys, plus room for a longer custom Hide key.
-    static let liveBarOnlyWidth: CGFloat = 756
+    static let liveBarOnlyWidth: CGFloat = singleColumnWidth
     /// The overlay with one column (the transcript folded to a ticker): the
     /// answer alone needs no more than the bar's width. Two columns (the
     /// transcript beside the answer) take the standard width.
