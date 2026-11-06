@@ -342,6 +342,112 @@ public static class AnimationHelper
         border.PointerExited += (_, _) => StartTween(rest);
     }
 
+    /// <summary>
+    /// Theme-aware glass capsule hover fill (macOS GlassCapsuleFill: white@0.15 -> white@0.22 in dark mode,
+    /// white@0.85 -> white@0.95 in light mode). Automatically updates when ActualTheme changes.
+    /// </summary>
+    public static void ApplyGlassCapsuleHover(Microsoft.UI.Xaml.Controls.Border border)
+    {
+        if (border is null) return;
+        static Windows.UI.Color RestColor() => ThemeManager.IsDark
+            ? Windows.UI.Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF)
+            : Windows.UI.Color.FromArgb(0xD9, 0xFF, 0xFF, 0xFF);
+        static Windows.UI.Color HoverColor() => ThemeManager.IsDark
+            ? Windows.UI.Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF)
+            : Windows.UI.Color.FromArgb(0xF2, 0xFF, 0xFF, 0xFF);
+
+        var brush = new Microsoft.UI.Xaml.Media.SolidColorBrush(RestColor());
+        border.Background = brush;
+
+        Microsoft.UI.Xaml.DispatcherTimer? timer = null;
+        Windows.UI.Color from = RestColor(), to = RestColor();
+        var clock = new System.Diagnostics.Stopwatch();
+        var duration = TimeSpan.FromMilliseconds(140);
+
+        void StartTween(Windows.UI.Color target)
+        {
+            from = brush.Color;
+            to = target;
+            if (ReducedMotion) { timer?.Stop(); brush.Color = target; return; }
+            clock.Restart();
+            if (timer is null)
+            {
+                timer = new Microsoft.UI.Xaml.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+                timer.Tick += (_, _) =>
+                {
+                    var t = Math.Clamp(clock.Elapsed.TotalMilliseconds / duration.TotalMilliseconds, 0.0, 1.0);
+                    var e = 1.0 - Math.Pow(1.0 - t, 3.0);
+                    brush.Color = Windows.UI.Color.FromArgb(
+                        (byte)(from.A + (to.A - from.A) * e),
+                        (byte)(from.R + (to.R - from.R) * e),
+                        (byte)(from.G + (to.G - from.G) * e),
+                        (byte)(from.B + (to.B - from.B) * e));
+                    if (t >= 1.0) timer!.Stop();
+                };
+            }
+            timer.Start();
+        }
+
+        border.PointerEntered += (_, _) => StartTween(HoverColor());
+        border.PointerExited += (_, _) => StartTween(RestColor());
+        border.ActualThemeChanged += (_, _) => { timer?.Stop(); brush.Color = RestColor(); };
+    }
+
+    /// <summary>
+    /// Plays the macOS StealthRim 0.9s white-silver light sweep across the perimeter border when Stealth Mode turns on.
+    /// </summary>
+    public static void PlayStealthRimSweep(Microsoft.UI.Xaml.Controls.Border? sweepBorder)
+    {
+        if (sweepBorder is null) return;
+        if (ReducedMotion)
+        {
+            sweepBorder.Opacity = 0;
+            sweepBorder.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var brush = new Microsoft.UI.Xaml.Media.LinearGradientBrush
+        {
+            StartPoint = new Windows.Foundation.Point(-0.8, -0.3),
+            EndPoint = new Windows.Foundation.Point(0.0, 0.3)
+        };
+        brush.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = Windows.UI.Color.FromArgb(0x00, 0xCC, 0xDE, 0xFF), Offset = 0.0 });
+        brush.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = Windows.UI.Color.FromArgb(0xB8, 0xCC, 0xDE, 0xFF), Offset = 0.35 });
+        brush.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = Windows.UI.Color.FromArgb(0xE6, 0xFF, 0xFF, 0xFF), Offset = 0.50 });
+        brush.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = Windows.UI.Color.FromArgb(0xB8, 0xCC, 0xDE, 0xFF), Offset = 0.65 });
+        brush.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = Windows.UI.Color.FromArgb(0x00, 0xCC, 0xDE, 0xFF), Offset = 1.0 });
+
+        sweepBorder.BorderBrush = brush;
+        sweepBorder.Opacity = 1.0;
+        sweepBorder.Visibility = Visibility.Visible;
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var timer = new Microsoft.UI.Xaml.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        timer.Tick += (_, _) =>
+        {
+            double elapsed = clock.Elapsed.TotalMilliseconds;
+            double t = Math.Clamp(elapsed / 900.0, 0.0, 1.0);
+            // Ease-in-out cubic matching SwiftUI .easeInOut(duration: 0.9)
+            double eased = t < 0.5 ? 4 * t * t * t : 1 - Math.Pow(-2 * t + 2, 3) / 2;
+            double pos = -0.8 + eased * 2.0;
+            brush.StartPoint = new Windows.Foundation.Point(pos, pos * 0.5);
+            brush.EndPoint = new Windows.Foundation.Point(pos + 0.8, (pos + 0.8) * 0.5);
+
+            if (elapsed > 650.0)
+            {
+                sweepBorder.Opacity = Math.Clamp(1.0 - (elapsed - 650.0) / 300.0, 0.0, 1.0);
+            }
+
+            if (elapsed >= 950.0)
+            {
+                timer.Stop();
+                sweepBorder.Opacity = 0;
+                sweepBorder.Visibility = Visibility.Collapsed;
+            }
+        };
+        timer.Start();
+    }
+
     // Current macOS gear has a short scale highlight, without rotation.
     public static void ApplyGearHoverAnimation(UIElement element)
     {

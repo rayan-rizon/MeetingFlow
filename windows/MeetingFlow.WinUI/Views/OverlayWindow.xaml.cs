@@ -468,7 +468,7 @@ public sealed partial class OverlayWindow : Window
         // The same list, labels and plan locks as Settings › AI Intelligence.
         var sub = SubscriptionService.Shared;
         bool Selectable(string raw) => sub.CurrentPlan is null || sub.IsModelAllowed(raw);
-        var modelBox = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, CornerRadius = new CornerRadius(16), FontSize = 13 };
+        var modelBox = new MeetingFlow.WinUI.Controls.RoundedComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, FontSize = 13 };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(modelBox, "Answer model");
         var currentModel = sub.EffectiveModel(prefs.SelectedModel);
         foreach (var raw in AppConfig.SelectableAnswerModels)
@@ -547,7 +547,23 @@ public sealed partial class OverlayWindow : Window
         all.Click += (_, _) => _ = Windows.System.Launcher.LaunchUriAsync(new Uri("meetingflow://settings/appearance"));
         panel.Children.Add(all);
 
-        QuickSettingsFlyout.Content = new ScrollViewer { Content = panel, MaxHeight = 640, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var dark = ThemeManager.IsDark;
+        var stroke = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
+        stroke.GradientStops.Add(new GradientStop { Color = dark ? Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0xD9, 0xFF, 0xFF, 0xFF), Offset = 0.0 });
+        stroke.GradientStops.Add(new GradientStop { Color = dark ? Color.FromArgb(0x08, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x1A, 0x11, 0x18, 0x27), Offset = 1.0 });
+        var popoverBg = RootGrid.Resources.TryGetValue("GlassPopoverBg", out var bgObj) && bgObj is Brush b
+            ? b
+            : new SolidColorBrush(dark ? Color.FromArgb(0xFB, 0x11, 0x13, 0x18) : Color.FromArgb(0xFA, 0xFC, 0xFC, 0xFE));
+        var card = new Border
+        {
+            CornerRadius = new CornerRadius(16),
+            Padding = new Thickness(14, 12, 14, 12),
+            BorderThickness = new Thickness(0.75),
+            Background = popoverBg,
+            BorderBrush = stroke,
+            Child = new ScrollViewer { Content = panel, MaxHeight = 640, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }
+        };
+        QuickSettingsFlyout.Content = card;
     }
 
     private void AnswerNoteBox_KeyDown(object sender, KeyRoutedEventArgs e)
@@ -1243,21 +1259,34 @@ public sealed partial class OverlayWindow : Window
     /// DWM is set to DWMWCP_DONOTROUND so these XAML radii are never clipped by the OS.
     /// Border: only visible when transcript is open (dark specular gradient).
     /// </summary>
+    private bool? _lastStealthRimState;
+
     /// <summary>
-    /// macOS StealthRim parity: a soft silver edge while hidden from screen capture,
-    /// nothing while visible.
+    /// macOS StealthRim parity: a soft outer silver glow (rim.opacity(0.14), lineWidth: 3.5) +
+    /// 1pt inner silver edge (rim.opacity(0.42)) + 0.9s white sweep on activation while hidden
+    /// from screen capture; specular glass edge while visible.
     /// </summary>
     private void ApplyStealthRim()
     {
-        if (AppPreferences.Shared.StealthMode)
+        bool stealth = AppPreferences.Shared.StealthMode;
+        bool playSweep = stealth && _lastStealthRimState == false;
+        _lastStealthRimState = stealth;
+
+        if (stealth)
         {
             MainContainer.BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0x6B, 0xCC, 0xDE, 0xFF));
             MainContainer.BorderThickness = new Thickness(1);
+            if (StealthGlowLayer is not null) StealthGlowLayer.Visibility = Visibility.Visible;
+            if (PanelStrokeLayer is not null) PanelStrokeLayer.BorderThickness = new Thickness(0);
+            if (playSweep) AnimationHelper.PlayStealthRimSweep(StealthSweepLayer);
         }
         else
         {
             MainContainer.BorderBrush = null;
             MainContainer.BorderThickness = new Thickness(0);
+            if (StealthGlowLayer is not null) StealthGlowLayer.Visibility = Visibility.Collapsed;
+            if (StealthSweepLayer is not null) StealthSweepLayer.Visibility = Visibility.Collapsed;
+            if (PanelStrokeLayer is not null) PanelStrokeLayer.BorderThickness = new Thickness(ThemeManager.IsDark ? 1.0 : 1.2);
         }
     }
 
@@ -2306,16 +2335,13 @@ public sealed partial class OverlayWindow : Window
         if (ProfileChipButton is not null)
             AnimationHelper.ApplyHoverScale(ProfileChipButton, hoverScale: 1.0f, pressScale: 0.95f);
 
-        // Glass capsules brighten on hover (macOS .thinMaterial 0.04 → 0.08 reflective layer).
-        // rest = #5C000000 (black@0.36), hover = #73000000 (black@0.45) — a subtle lift.
-        var capsuleRest = Windows.UI.Color.FromArgb(0x5C, 0x00, 0x00, 0x00);
-        var capsuleHover = Windows.UI.Color.FromArgb(0x73, 0x00, 0x00, 0x00);
+        // Glass capsules brighten on hover (macOS GlassCapsuleFill: white@0.15 → white@0.22 dark, white@0.85 → white@0.95 light).
         if (NewSessionCapsule is not null)
-            AnimationHelper.ApplyHoverFill(NewSessionCapsule, capsuleRest, capsuleHover);
+            AnimationHelper.ApplyGlassCapsuleHover(NewSessionCapsule);
         if (ShowHideCapsule is not null)
-            AnimationHelper.ApplyHoverFill(ShowHideCapsule, capsuleRest, capsuleHover);
+            AnimationHelper.ApplyGlassCapsuleHover(ShowHideCapsule);
         if (ProfileCapsule is not null)
-            AnimationHelper.ApplyHoverFill(ProfileCapsule, capsuleRest, capsuleHover);
+            AnimationHelper.ApplyGlassCapsuleHover(ProfileCapsule);
 
         // Settings gear — 1.05 scale, 120 ms, no decorative rotation.
         if (SettingsGearButton is not null)
@@ -2682,7 +2708,9 @@ public sealed partial class OverlayWindow : Window
 
         var cr = new CornerRadius(radius);
         ApplyPanelLayerCorners(cr);
-        PanelStrokeLayer.BorderThickness = new Thickness(0);
+        PanelStrokeLayer.BorderThickness = AppPreferences.Shared.StealthMode
+            ? new Thickness(0)
+            : new Thickness(ThemeManager.IsDark ? 1.0 : 1.2);
         // Border.CornerRadius does not clip the animated canvas or child chrome.
         // Clip the entire XAML surface to the same silhouette as the backdrop.
         var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(MainContainer);
@@ -2713,6 +2741,8 @@ public sealed partial class OverlayWindow : Window
         PanelSweepLayer.CornerRadius = radius;
         PanelEdgeLayer.CornerRadius = radius;
         PanelStrokeLayer.CornerRadius = radius;
+        if (StealthGlowLayer is not null) StealthGlowLayer.CornerRadius = radius;
+        if (StealthSweepLayer is not null) StealthSweepLayer.CornerRadius = radius;
         // Compact acrylic already supplies its outer edge; a second rim draws
         // a parallel curve at the end of the capsule.
         if (PanelTopBevel is not null) PanelTopBevel.CornerRadius = radius;

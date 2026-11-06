@@ -60,7 +60,9 @@ public sealed partial class SettingsWindow
 
     private Brush Primary => ShortcutBrush("TextPrimary", Color.FromArgb(255, 0xF5, 0xF5, 0xF7));
     private Brush Muted => ShortcutBrush("TextMuted", Color.FromArgb(0xA6, 255, 255, 255));
-    private static SolidColorBrush White(byte alpha) => new(Color.FromArgb(alpha, 255, 255, 255));
+    private SolidColorBrush White(byte alpha) => RootGrid?.ActualTheme == ElementTheme.Light
+        ? new(Color.FromArgb(alpha, 17, 24, 39))
+        : new(Color.FromArgb(alpha, 255, 255, 255));
     private static readonly Color Orange = Color.FromArgb(255, 0xFF, 0x55, 0x00);
 
     // ── Build ────────────────────────────────────────────────
@@ -138,7 +140,7 @@ public sealed partial class SettingsWindow
     private FrameworkElement BuildPresetCard()
     {
         var current = ShortcutPresets.Current();
-        var picker = new ComboBox { MinWidth = 150, VerticalAlignment = VerticalAlignment.Center };
+        var picker = new Controls.RoundedComboBox { MinWidth = 170, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(picker, "Key style");
         foreach (var preset in Enum.GetValues<ShortcutPreset>())
             picker.Items.Add(new ComboBoxItem { Content = ShortcutPresets.Title(preset), Tag = preset });

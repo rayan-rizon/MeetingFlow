@@ -31,11 +31,10 @@
             <SolidColorBrush x:Key="ToggleSwitchStrokeOn" Color="#FF5500"/>
             <SolidColorBrush x:Key="ToggleSwitchStrokeOnPointerOver" Color="#FF7029"/>
             <SolidColorBrush x:Key="ToggleSwitchStrokeOnPressed" Color="#E64D00"/>
-            <!-- Dark acrylic palette -->
-            <!-- The window background stays translucent so the liquid layer reads through it. -->
-            <SolidColorBrush x:Key="Bg" Color="#F207070A"/>
-            <SolidColorBrush x:Key="SidebarBg" Color="#B0131318"/>
-            <SolidColorBrush x:Key="CardBg" Color="#A60D0D11"/>
+            <!-- Dark obsidian palette (macOS SettingsView parity: deep dark charcoal window + cards) -->
+            <SolidColorBrush x:Key="Bg" Color="#F5111216"/>
+            <SolidColorBrush x:Key="SidebarBg" Color="#FA16171C"/>
+            <SolidColorBrush x:Key="CardBg" Color="#59000000"/>
             <!-- macOS adaptiveStroke: #1FFFFFFF (12%) not 24% -->
             <SolidColorBrush x:Key="CardBorder" Color="#1FFFFFFF"/>
             <SolidColorBrush x:Key="AccentBlue" Color="#7DD3FC"/>
@@ -893,7 +892,7 @@
                             </StackPanel>
                             <StackPanel Spacing="14" Visibility="{x:Bind VisibilityFor(ViewModel.CodingSupportEnabled), Mode=OneWay}">
                                 <StackPanel Spacing="4">
-                                    <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Language" FontSize="13" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/><ComboBox Grid.Column="1" MinWidth="170" ItemsSource="{x:Bind ViewModel.CodingLanguageOptions}" SelectedItem="{x:Bind ViewModel.CodingLanguageChoice, Mode=TwoWay}" AutomationProperties.Name="Solution language"/></Grid>
+                                    <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Language" FontSize="13" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/><controls:RoundedComboBox Grid.Column="1" Width="200" ItemsSource="{x:Bind ViewModel.CodingLanguageOptions}" SelectedItem="{x:Bind ViewModel.CodingLanguageChoice, Mode=TwoWay}" AutomationProperties.Name="Solution language"/></Grid>
                                     <TextBlock Text="Used unless the problem asks for a specific language." TextWrapping="Wrap" Opacity="0.7" FontSize="11"/>
                                 </StackPanel>
                                 <StackPanel Spacing="4">
@@ -906,33 +905,49 @@
 
                     <!-- LANGUAGE -->
                     <controls:ModernSettingsSection Title="Language" IconGlyph="&#xE774;">
-                        <StackPanel Spacing="12">
+                        <StackPanel Spacing="14">
 
-                            <StackPanel Spacing="10">
-                                <TextBlock Text="Answer Language" FontSize="13" Foreground="{StaticResource TextPrimary}"/>
-                                <TextBlock Text="Default language for the AI's answers" FontSize="12" Foreground="{StaticResource TextMuted}"/>
-                                <controls:RoundedComboBox x:Name="OutputLangBox"
-                                    AutomationProperties.Name="Output language"
-                                          ItemsSource="{x:Bind ViewModel.OutputLanguageOptions}"
-                                          SelectionChanged="OutputLangBox_SelectionChanged"
-                                          HorizontalAlignment="Stretch"
-                                          CornerRadius="14"
-                                          Padding="10,4"/>
+                            <StackPanel Spacing="6">
+                                <Grid ColumnSpacing="16">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="200"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                                        <TextBlock Text="Answer Language" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
+                                        <TextBlock Text="Default language for the AI's answers" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <controls:RoundedComboBox Grid.Column="1" x:Name="OutputLangBox"
+                                        AutomationProperties.Name="Output language"
+                                              ItemsSource="{x:Bind ViewModel.OutputLanguageOptions}"
+                                              SelectionChanged="OutputLangBox_SelectionChanged"
+                                              HorizontalAlignment="Stretch"
+                                              VerticalAlignment="Center"/>
+                                </Grid>
                                 <TextBlock Text="{x:Bind ViewModel.AnswerLanguageSupportText, Mode=OneWay}"
                                            FontSize="11" TextWrapping="Wrap"
                                            Foreground="{StaticResource TextMuted}"/>
                             </StackPanel>
 
-                            <StackPanel Spacing="10">
-                                <TextBlock Text="Meeting Audio Language" FontSize="13" Foreground="{StaticResource TextPrimary}"/>
-                                <TextBlock Text="Primary language spoken in the meeting" FontSize="12" Foreground="{StaticResource TextMuted}"/>
-                                <controls:RoundedComboBox x:Name="MeetingAudioLangBox"
-                                    AutomationProperties.Name="Meeting audio language"
-                                          ItemsSource="{x:Bind ViewModel.MeetingAudioLanguageOptions}"
-                                          SelectionChanged="MeetingAudioLangBox_SelectionChanged"
-                                          HorizontalAlignment="Stretch"
-                                          CornerRadius="14"
-                                          Padding="10,4"/>
+                            <Border Background="{StaticResource Divider}" Height="1" Margin="0,2"/>
+
+                            <StackPanel Spacing="6">
+                                <Grid ColumnSpacing="16">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="200"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                                        <TextBlock Text="Meeting Audio Language" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
+                                        <TextBlock Text="Primary language spoken in the meeting" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <controls:RoundedComboBox Grid.Column="1" x:Name="MeetingAudioLangBox"
+                                        AutomationProperties.Name="Meeting audio language"
+                                              ItemsSource="{x:Bind ViewModel.MeetingAudioLanguageOptions}"
+                                              SelectionChanged="MeetingAudioLangBox_SelectionChanged"
+                                              HorizontalAlignment="Stretch"
+                                              VerticalAlignment="Center"/>
+                                </Grid>
                                 <TextBlock Text="{x:Bind ViewModel.MeetingAudioLanguageSupportText, Mode=OneWay}"
                                            FontSize="11" TextWrapping="Wrap"
                                            Foreground="{StaticResource TextMuted}"/>
@@ -1379,8 +1394,16 @@
                                     AutomationProperties.Name="Stealth mode"
                                               OnContent="" OffContent="" MinWidth="0"/>
                             </Grid>
+                            <!-- macOS StealthProtectionIndicator: green protected pill when On, amber warning pill when Off. -->
+                            <Border HorizontalAlignment="Left" CornerRadius="99" Padding="8,4" Background="#1A34D399"
+                                    Visibility="{x:Bind VisibilityFor(ViewModel.StealthMode), Mode=OneWay}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <controls:AppIcon Glyph="&#xEA18;" FontSize="10" Foreground="{StaticResource AccentGreen}"/>
+                                    <TextBlock Text="Screen-share protection on" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource AccentGreen}"/>
+                                </StackPanel>
+                            </Border>
                             <!-- Off is a risk, so it reads as a warning rather than a neutral grey. -->
-                            <Border HorizontalAlignment="Left" CornerRadius="10" Padding="8,4" Background="#1FFBBF24"
+                            <Border HorizontalAlignment="Left" CornerRadius="99" Padding="8,4" Background="#1FFBBF24"
                                     Visibility="{x:Bind InverseVisibility(ViewModel.StealthMode), Mode=OneWay}">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <controls:AppIcon Glyph="&#xE7BA;" FontSize="10" Foreground="{StaticResource StatusWarning}"/>
@@ -1587,14 +1610,37 @@
                         </StackPanel>
                     </controls:ModernSettingsSection>
 
-                    <controls:ModernSettingsSection Title="Windows" IconGlyph="&#xE770;"><StackPanel Spacing="12"><StackPanel Spacing="8">
-                                <TextBlock Text="Theme" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
-                                <controls:RoundedComboBox x:Name="ThemeBox" ItemsSource="{x:Bind ViewModel.ThemeOptions}"
+                    <controls:ModernSettingsSection Title="Windows" IconGlyph="&#xE770;">
+                        <StackPanel Spacing="12">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="200"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="Theme" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Match Windows or keep Dark / Light appearance." FontSize="12" Foreground="{StaticResource TextMuted}"/>
+                                </StackPanel>
+                                <controls:RoundedComboBox Grid.Column="1" x:Name="ThemeBox" ItemsSource="{x:Bind ViewModel.ThemeOptions}"
                                     AutomationProperties.Name="Theme"
                                           SelectionChanged="ThemeBox_SelectionChanged"
-                                          HorizontalAlignment="Stretch"/>
-                            </StackPanel>
-<ToggleSwitch Header="Focus Mode (larger transcript, fewer distractions)" IsOn="{x:Bind ViewModel.FocusMode, Mode=TwoWay}"/><Grid ColumnSpacing="12">
+                                          HorizontalAlignment="Stretch"
+                                          VerticalAlignment="Center"/>
+                            </Grid>
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Spacing="2">
+                                    <TextBlock Text="Focus Mode" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Larger transcript, fewer distractions during live sessions." FontSize="12" Foreground="{StaticResource TextMuted}"/>
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.FocusMode, Mode=TwoWay}"
+                                    AutomationProperties.Name="Focus mode"
+                                              OnContent="" OffContent="" MinWidth="0"/>
+                            </Grid>
+                            <Grid ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
@@ -1681,6 +1727,7 @@
                                 </StackPanel>
                                 <Button Grid.Column="1" Content="Delete All"
                                         Click="DeleteAllSessions_Click"
+                                        Foreground="{StaticResource AccentRed}"
                                         VerticalAlignment="Center"/>
                             </Grid>
 
@@ -1734,10 +1781,13 @@
                     </StackPanel>
 
                     <controls:ModernSettingsSection Title="Meeting Flow" IconGlyph="&#xE946;">
-                        <StackPanel Spacing="2">
-                            <TextBlock Text="Meeting Flow" FontSize="16" FontWeight="Bold" Foreground="{StaticResource TextPrimary}"/>
-                            <TextBlock Text="{x:Bind ViewModel.AppVersionLine, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextMuted}" IsTextSelectionEnabled="True"/>
-                            <TextBlock Text="© 2026 Meeting Flow" FontSize="11" Foreground="{StaticResource TextMuted}"/>
+                        <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+                            <controls:AppLogoMarkView LogoSize="36" VerticalAlignment="Center"/>
+                            <StackPanel Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Text="Meeting Flow" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                <TextBlock Text="{x:Bind ViewModel.AppVersionLine, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextMuted}" IsTextSelectionEnabled="True"/>
+                                <TextBlock Text="© 2026 Meeting Flow" FontSize="11" Foreground="{StaticResource TextMuted}"/>
+                            </StackPanel>
                         </StackPanel>
                     </controls:ModernSettingsSection>
 
@@ -2193,18 +2243,26 @@
                                            FontSize="10.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"
                                            TextAlignment="Center" HorizontalAlignment="Center" MaxWidth="320"/>
 
-                                <!-- Both actions share the capsule shape; Copy is the primary one. -->
+                                <!-- Both actions share the capsule shape; Copy is the primary one (macOS PrimaryPillButton + PillButton). -->
                                 <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
-                                    <Button Content="{x:Bind ViewModel.CompanionCopyLabel, Mode=OneWay}"
-                                            Command="{x:Bind ViewModel.CopyConnectionLinkCommand}"
+                                    <controls:PrimaryPillButton Command="{x:Bind ViewModel.CopyConnectionLinkCommand}"
                                             IsEnabled="{x:Bind ViewModel.ShowCompanionDetails, Mode=OneWay}"
-                                            CornerRadius="16" Padding="16,7" MinHeight="32" FontWeight="SemiBold"
-                                            Background="{StaticResource AccentOrange}" Foreground="White" BorderThickness="0"
-                                            AutomationProperties.Name="Copy phone companion link"/>
-                                    <Button Content="Open in Browser" Command="{x:Bind ViewModel.OpenCompanionBrowserCommand}"
+                                            Padding="14,6" MinHeight="30"
+                                            AutomationProperties.Name="Copy phone companion link">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <controls:AppIcon Glyph="&#xE8C8;" FontSize="12" Foreground="White"/>
+                                            <TextBlock Text="{x:Bind ViewModel.CompanionCopyLabel, Mode=OneWay}"/>
+                                        </StackPanel>
+                                    </controls:PrimaryPillButton>
+                                    <Button Command="{x:Bind ViewModel.OpenCompanionBrowserCommand}"
                                             IsEnabled="{x:Bind ViewModel.ShowCompanionDetails, Mode=OneWay}"
-                                            CornerRadius="16" Padding="16,7" MinHeight="32"
-                                            AutomationProperties.Name="Open phone companion in browser"/>
+                                            CornerRadius="14" Padding="14,6" MinHeight="30"
+                                            AutomationProperties.Name="Open phone companion in browser">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <controls:AppIcon Glyph="&#xE774;" FontSize="12" Foreground="{StaticResource TextPrimary}"/>
+                                            <TextBlock Text="Open in Browser"/>
+                                        </StackPanel>
+                                    </Button>
                                 </StackPanel>
 
                                 <Border Background="#1AFFFFFF" CornerRadius="12" Padding="12,5"
@@ -2226,38 +2284,68 @@
 
                     <controls:ModernSettingsSection Title="Security &amp; Privacy" IconGlyph="&#xE72E;">
                         <controls:AdaptiveCardPanel MaximumColumns="3" MinimumCardWidth="170" Spacing="12">
-                            <StackPanel Spacing="4"><TextBlock Text="Stays on your Wi-Fi" FontSize="11" FontWeight="SemiBold"/><TextBlock Text="Direct to your phone. Nothing touches our servers." FontSize="10" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"/></StackPanel>
-                            <StackPanel Spacing="4"><TextBlock Text="Only your phone" FontSize="11" FontWeight="SemiBold"/><TextBlock Text="Each link has a private key; other devices can't read it." FontSize="10" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"/></StackPanel>
-                            <StackPanel Spacing="4"><TextBlock Text="Gone when off" FontSize="11" FontWeight="SemiBold"/><TextBlock Text="Turning it off disconnects the phone and ends the link." FontSize="10" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"/></StackPanel>
+                            <StackPanel Spacing="4">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <controls:AppIcon Glyph="&#xE701;" FontSize="12" Foreground="{StaticResource AccentOrange}"/>
+                                    <TextBlock Text="Stays on your Wi-Fi" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                </StackPanel>
+                                <TextBlock Text="Direct to your phone. Nothing touches our servers." FontSize="10" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"/>
+                            </StackPanel>
+                            <StackPanel Spacing="4">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <controls:AppIcon Glyph="&#xE8D7;" FontSize="12" Foreground="{StaticResource AccentOrange}"/>
+                                    <TextBlock Text="Only your phone" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                </StackPanel>
+                                <TextBlock Text="Each link has a private key; other devices can't read it." FontSize="10" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"/>
+                            </StackPanel>
+                            <StackPanel Spacing="4">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <controls:AppIcon Glyph="&#xED1A;" FontSize="12" Foreground="{StaticResource AccentOrange}"/>
+                                    <TextBlock Text="Gone when off" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                </StackPanel>
+                                <TextBlock Text="Turning it off disconnects the phone and ends the link." FontSize="10" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"/>
+                            </StackPanel>
                         </controls:AdaptiveCardPanel>
                     </controls:ModernSettingsSection>
 
-                    <!-- Quick Start Guide -->
+                    <!-- Quick Start Guide (macOS MobileSyncView 3-step icon + title + detail parity) -->
                     <controls:ModernSettingsSection Title="Quick Start Guide" IconGlyph="&#xE8A5;">
                         <StackPanel Spacing="12">
-                            <StackPanel Orientation="Horizontal" Spacing="12">
-                                <Border Width="18" Height="18" CornerRadius="9" Background="{StaticResource AccentOrange}" VerticalAlignment="Top">
-                                    <TextBlock Text="1" FontSize="10" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Border Width="22" Height="22" CornerRadius="11" Background="{StaticResource AccentOrange}" VerticalAlignment="Top" Margin="0,1,0,0">
+                                    <TextBlock Text="1" FontSize="11" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 </Border>
-                                <TextBlock Text="Turn on Phone Companion above." FontSize="12" Foreground="{StaticResource TextSecondary}"/>
+                                <StackPanel Spacing="2">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <controls:AppIcon Glyph="&#xE8CB;" FontSize="11" Foreground="{StaticResource TextSecondary}"/>
+                                        <TextBlock Text="Turn on Phone Companion" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    </StackPanel>
+                                    <TextBlock Text="Flip the switch above to start the local server on your PC." FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                </StackPanel>
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal" Spacing="12">
-                                <Border Width="18" Height="18" CornerRadius="9" Background="{StaticResource AccentOrange}" VerticalAlignment="Top">
-                                    <TextBlock Text="2" FontSize="10" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Border Width="22" Height="22" CornerRadius="11" Background="{StaticResource AccentOrange}" VerticalAlignment="Top" Margin="0,1,0,0">
+                                    <TextBlock Text="2" FontSize="11" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 </Border>
-                                <TextBlock Text="Wait for the QR code to appear." FontSize="12" Foreground="{StaticResource TextSecondary}"/>
+                                <StackPanel Spacing="2">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <controls:AppIcon Glyph="&#xED14;" FontSize="11" Foreground="{StaticResource TextSecondary}"/>
+                                        <TextBlock Text="Scan the QR code" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    </StackPanel>
+                                    <TextBlock Text="Open your phone's camera on the same Wi-Fi network and scan the code." FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                </StackPanel>
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal" Spacing="12">
-                                <Border Width="18" Height="18" CornerRadius="9" Background="{StaticResource AccentOrange}" VerticalAlignment="Top">
-                                    <TextBlock Text="3" FontSize="10" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Border Width="22" Height="22" CornerRadius="11" Background="{StaticResource AccentOrange}" VerticalAlignment="Top" Margin="0,1,0,0">
+                                    <TextBlock Text="3" FontSize="11" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 </Border>
-                                <TextBlock Text="Scan it with your phone's camera." FontSize="12" Foreground="{StaticResource TextSecondary}"/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Spacing="12">
-                                <Border Width="18" Height="18" CornerRadius="9" Background="{StaticResource AccentOrange}" VerticalAlignment="Top">
-                                    <TextBlock Text="4" FontSize="10" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                </Border>
-                                <TextBlock Text="Keep the page open to see live hints." FontSize="12" Foreground="{StaticResource TextSecondary}"/>
+                                <StackPanel Spacing="2">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <controls:AppIcon Glyph="&#xE8BD;" FontSize="11" Foreground="{StaticResource TextSecondary}"/>
+                                        <TextBlock Text="Read live answers" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    </StackPanel>
+                                    <TextBlock Text="Answers stream to your phone in real time during your meeting." FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                </StackPanel>
                             </StackPanel>
                         </StackPanel>
                     </controls:ModernSettingsSection>
@@ -2265,8 +2353,12 @@
 
             </Grid>
         </ScrollViewer>
-        <!-- macOS StealthRim parity: a soft silver edge while this window is hidden from screen sharing. -->
+        <!-- macOS StealthRim parity: outer soft silver glow + 1pt inner silver edge + 0.9s white sweep while hidden from screen sharing. -->
+        <Border x:Name="StealthRimGlow" IsHitTestVisible="False" CornerRadius="8" BorderThickness="3.5"
+                BorderBrush="#24CCDEFF" Visibility="Collapsed"/>
         <Border x:Name="StealthRim" IsHitTestVisible="False" CornerRadius="8" BorderThickness="1"
                 BorderBrush="#6BCCDEFF" Visibility="Collapsed"/>
+        <Border x:Name="StealthRimSweep" IsHitTestVisible="False" CornerRadius="8" BorderThickness="1.5"
+                Visibility="Collapsed"/>
     </Grid>
 </Window>

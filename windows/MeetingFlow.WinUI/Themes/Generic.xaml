@@ -1,4 +1,4 @@
-<!-- Generic.xaml â€” Default control templates for all custom WinUI 3 controls. -->
+<!-- Generic.xaml — Default control templates for all custom WinUI 3 controls. -->
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -9,38 +9,48 @@
          the dark palette made the whole of Settings unreadable in light theme. -->
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Default">
-            <SolidColorBrush x:Key="SectionTitleBrush" Color="#F1F5F9"/>
-            <SolidColorBrush x:Key="SectionIconBrush" Color="#B3FFFFFF"/>
-            <SolidColorBrush x:Key="SectionCardBrush" Color="#10FFFFFF"/>
+            <SolidColorBrush x:Key="SectionTitleBrush" Color="#F5F5F7"/>
+            <SolidColorBrush x:Key="SectionIconBrush" Color="#FFFF5500"/>
+            <!-- macOS ModernSettingsSection: Color.black.opacity(0.30) + top-lit white@0.06 sheen -->
+            <SolidColorBrush x:Key="SectionCardBrush" Color="#4D000000"/>
+            <LinearGradientBrush x:Key="SectionCardSheenBrush" StartPoint="0.5,0" EndPoint="0.5,1">
+                <GradientStop Color="#0FFFFFFF" Offset="0"/>
+                <GradientStop Color="#00FFFFFF" Offset="1"/>
+            </LinearGradientBrush>
             <!-- Disabled primary pill: the neutral pill chrome (macOS PillChrome fill/stroke, primary@0.4 text). -->
             <SolidColorBrush x:Key="PillDisabledFill" Color="#1FFFFFFF"/>
             <SolidColorBrush x:Key="PillDisabledStroke" Color="#24FFFFFF"/>
             <SolidColorBrush x:Key="PillDisabledText" Color="#66FFFFFF"/>
             <SolidColorBrush x:Key="SectionCardBorderBrush" Color="#1FFFFFFF"/>
-            <!-- Liquid Glass rim (macOS glassEffect): lit along the top edge, easing off below. -->
+            <!-- Liquid Glass rim (macOS ModernSettingsSection): white@0.18 top to white@0.05 bottom. -->
             <LinearGradientBrush x:Key="SectionCardRimBrush" StartPoint="0.5,0" EndPoint="0.5,1">
-                <GradientStop Color="#3DFFFFFF" Offset="0"/>
-                <GradientStop Color="#14FFFFFF" Offset="0.45"/>
-                <GradientStop Color="#1AFFFFFF" Offset="1"/>
+                <GradientStop Color="#2EFFFFFF" Offset="0"/>
+                <GradientStop Color="#0DFFFFFF" Offset="1"/>
             </LinearGradientBrush>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
             <SolidColorBrush x:Key="SectionTitleBrush" Color="#111827"/>
-            <SolidColorBrush x:Key="SectionIconBrush" Color="#6B7280"/>
-            <SolidColorBrush x:Key="SectionCardBrush" Color="#E6FFFFFF"/>
+            <SolidColorBrush x:Key="SectionIconBrush" Color="#FFFF5500"/>
+            <!-- macOS ModernSettingsSection light: Color.white.opacity(0.60) + top-lit white@0.55 sheen -->
+            <SolidColorBrush x:Key="SectionCardBrush" Color="#99FFFFFF"/>
+            <LinearGradientBrush x:Key="SectionCardSheenBrush" StartPoint="0.5,0" EndPoint="0.5,1">
+                <GradientStop Color="#8CFFFFFF" Offset="0"/>
+                <GradientStop Color="#00FFFFFF" Offset="1"/>
+            </LinearGradientBrush>
             <SolidColorBrush x:Key="PillDisabledFill" Color="#12000000"/>
             <SolidColorBrush x:Key="PillDisabledStroke" Color="#1F000000"/>
             <SolidColorBrush x:Key="PillDisabledText" Color="#66000000"/>
             <SolidColorBrush x:Key="SectionCardBorderBrush" Color="#1A111827"/>
             <LinearGradientBrush x:Key="SectionCardRimBrush" StartPoint="0.5,0" EndPoint="0.5,1">
-                <GradientStop Color="#14111827" Offset="0"/>
-                <GradientStop Color="#1F111827" Offset="1"/>
+                <GradientStop Color="#D9FFFFFF" Offset="0"/>
+                <GradientStop Color="#1A111827" Offset="1"/>
             </LinearGradientBrush>
         </ResourceDictionary>
         <ResourceDictionary x:Key="HighContrast">
             <SolidColorBrush x:Key="SectionTitleBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
             <SolidColorBrush x:Key="SectionIconBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
             <SolidColorBrush x:Key="SectionCardBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+            <SolidColorBrush x:Key="SectionCardSheenBrush" Color="Transparent"/>
             <SolidColorBrush x:Key="PillDisabledFill" Color="{ThemeResource SystemColorWindowColor}"/>
             <SolidColorBrush x:Key="PillDisabledStroke" Color="{ThemeResource SystemColorGrayTextColor}"/>
             <SolidColorBrush x:Key="PillDisabledText" Color="{ThemeResource SystemColorGrayTextColor}"/>
@@ -162,40 +172,39 @@
         </Setter>
     </Style>
 
-    <!-- macOS ModernSettingsSection parity: bold title + icon above a frosted glass card. -->
+    <!-- macOS ModernSettingsSection parity: bold title + brandOrange icon above a deep top-lit glass card. -->
     <Style TargetType="controls:ModernSettingsSection">
         <Setter Property="HorizontalAlignment" Value="Stretch"/>
         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="controls:ModernSettingsSection">
-                    <StackPanel Spacing="12" HorizontalAlignment="Stretch">
-                        <!-- Header row (sits above the card, macOS style) -->
-                        <StackPanel Orientation="Horizontal" Spacing="8">
+                    <StackPanel Spacing="10" HorizontalAlignment="Stretch">
+                        <!-- Header row (sits above the card, macOS ModernSettingsSection: 12pt brandOrange icon + 13pt semibold title) -->
+                        <StackPanel Orientation="Horizontal" Spacing="8" Padding="4,0">
                             <controls:AppIcon FontFamily="Segoe Fluent Icons"
                                       Glyph="{TemplateBinding IconGlyph}"
-                                      FontSize="14"
+                                      FontSize="12"
                                       Foreground="{ThemeResource SectionIconBrush}"
                                       VerticalAlignment="Center"/>
-                            <!-- macOS section titles are 16pt bold and clearly the loudest text
-                                 on the page; 14 semibold sat too close to the body copy for the
-                                 header to organise anything. -->
                             <TextBlock Text="{TemplateBinding Title}"
-                                       FontSize="15" FontWeight="SemiBold"
-                                       FontFamily="Segoe UI Variable Display"
+                                       FontSize="13" FontWeight="SemiBold"
+                                       FontFamily="Segoe UI Variable Small"
                                        Foreground="{ThemeResource SectionTitleBrush}"
                                        VerticalAlignment="Center"/>
                         </StackPanel>
-                        <!-- Frosted glass card holding the section content.
-                             Every colour here used to be a fixed white value, which is exactly
-                             why the settings pages went blank in light theme: white titles on a
-                             white page and a white-on-white card. Themed now. -->
-                        <Border CornerRadius="14" Padding="16" BorderThickness="1"
+                        <!-- Deep surface card with top-lit sheen and top-to-bottom stroke (macOS ModernSettingsSection). -->
+                        <Border CornerRadius="14" BorderThickness="1"
                                 BorderBrush="{ThemeResource SectionCardRimBrush}"
                                 Background="{ThemeResource SectionCardBrush}">
-                            <ContentPresenter Content="{TemplateBinding Content}"
-                                              HorizontalAlignment="Stretch"
-                                              HorizontalContentAlignment="Stretch"/>
+                            <Grid>
+                                <Border CornerRadius="13" IsHitTestVisible="False"
+                                        Background="{ThemeResource SectionCardSheenBrush}"/>
+                                <ContentPresenter Content="{TemplateBinding Content}"
+                                                  Margin="16"
+                                                  HorizontalAlignment="Stretch"
+                                                  HorizontalContentAlignment="Stretch"/>
+                            </Grid>
                         </Border>
                     </StackPanel>
                 </ControlTemplate>

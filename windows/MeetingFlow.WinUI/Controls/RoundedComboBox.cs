@@ -1,18 +1,30 @@
 using System;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Windows.UI;
 
 namespace MeetingFlow.WinUI.Controls;
 
+/// <summary>
+/// macOS <c>PillPicker</c>: a capsule-rounded ComboBox using the shared pill fill and hairline
+/// stroke rather than WinUI's square grey box, plus rounded dropdown popup and item states.
+/// </summary>
 public sealed class RoundedComboBox : ComboBox
 {
     public RoundedComboBox()
     {
         DefaultStyleKey = typeof(ComboBox);
         CornerRadius = new CornerRadius(14);
-        MinHeight = 28;
-        Padding = new Thickness(10, 3, 26, 3);
+        MinHeight = 30;
+        Padding = new Thickness(12, 4, 26, 4);
+        FontSize = 13;
+        FontWeight = Microsoft.UI.Text.FontWeights.Medium;
+        Resources["ComboBoxBorderThemeThickness"] = new Thickness(0.8);
+        Loaded += (_, _) => ApplyChrome();
+        ActualThemeChanged += (_, _) => ApplyChrome();
         DropDownOpened += (_, _) => { RoundPopup(); ApplyItemStates(); };
+        ApplyChrome();
     }
 
     /// <summary>Rows that return false stay listed but grayed out and cannot be chosen.</summary>
@@ -20,6 +32,32 @@ public sealed class RoundedComboBox : ComboBox
 
     /// <summary>Text shown for a row in the drop-down. The closed box still shows the selected item itself.</summary>
     public Func<object, string>? ItemLabel { get; set; }
+
+    private void ApplyChrome()
+    {
+        bool dark = ActualTheme != ElementTheme.Light;
+        var restFill = new SolidColorBrush(dark
+            ? Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF)   // white @ 0.12
+            : Color.FromArgb(0x12, 0x00, 0x00, 0x00)); // black @ 0.07
+        var restBorder = new SolidColorBrush(dark
+            ? Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF)   // white @ 0.14
+            : Color.FromArgb(0x1F, 0x00, 0x00, 0x00)); // black @ 0.12
+        var hoverFill = new SolidColorBrush(dark
+            ? Color.FromArgb(0x29, 0xFF, 0xFF, 0xFF)   // white @ 0.16
+            : Color.FromArgb(0x1C, 0x00, 0x00, 0x00)); // black @ 0.11
+
+        Background = restFill;
+        BorderBrush = restBorder;
+        BorderThickness = new Thickness(0.8);
+        Resources["ComboBoxBackground"] = restFill;
+        Resources["ComboBoxBackgroundPointerOver"] = hoverFill;
+        Resources["ComboBoxBackgroundPressed"] = hoverFill;
+        Resources["ComboBoxBackgroundFocused"] = hoverFill;
+        Resources["ComboBoxBorderBrush"] = restBorder;
+        Resources["ComboBoxBorderBrushPointerOver"] = restBorder;
+        Resources["ComboBoxBorderBrushPressed"] = restBorder;
+        Resources["ComboBoxBorderBrushFocused"] = new SolidColorBrush(Color.FromArgb(0x80, 0xFF, 0x55, 0x00));
+    }
 
     private void ApplyItemStates()
     {

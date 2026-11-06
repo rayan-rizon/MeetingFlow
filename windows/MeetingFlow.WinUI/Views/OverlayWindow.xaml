@@ -447,6 +447,21 @@
                         </Border.BorderBrush>
                     </Border>
 
+                    <!-- macOS StealthRim outer soft silver glow (rim.opacity(0.14), lineWidth: 3.5) + 0.9s activation sweep -->
+                    <Border x:Name="StealthGlowLayer"
+                            CornerRadius="22"
+                            Background="Transparent"
+                            BorderThickness="3.5"
+                            BorderBrush="#24CCDEFF"
+                            IsHitTestVisible="False"
+                            Visibility="Collapsed"/>
+                    <Border x:Name="StealthSweepLayer"
+                            CornerRadius="22"
+                            Background="Transparent"
+                            BorderThickness="1.5"
+                            IsHitTestVisible="False"
+                            Visibility="Collapsed"/>
+
                     <!-- Low-contrast motion lives behind the controls, never over their text. -->
                     <!-- No animated liquid background: the macOS overlay is one flat surface (LiquidBackground is onboarding-only). -->
                     <!-- Soft inner bevel (macOS UnifiedView): light pooling inside the top edge,
@@ -2882,12 +2897,12 @@
                                                     BorderThickness="0" Background="Transparent" VerticalAlignment="Center">
                                                 <controls:AppIcon Glyph="ph:sliders-horizontal" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
                                                 <Button.Flyout>
-                                                    <Flyout x:Name="QuickSettingsFlyout" Placement="TopEdgeAlignedRight" Opening="QuickSettingsFlyout_Opening">
-                                                        <Flyout.FlyoutPresenterStyle>
-                                                            <Style TargetType="FlyoutPresenter">
-                                                                <Setter Property="Padding" Value="12"/>
-                                                            </Style>
-                                                        </Flyout.FlyoutPresenterStyle>
+                                                    <Flyout x:Name="QuickSettingsFlyout"
+                                                            Placement="TopEdgeAlignedRight"
+                                                            ShouldConstrainToRootBounds="False"
+                                                            FlyoutPresenterStyle="{StaticResource GlassFlyoutPresenterStyle}"
+                                                            Opening="QuickSettingsFlyout_Opening">
+                                                        <Flyout.SystemBackdrop><DesktopAcrylicBackdrop/></Flyout.SystemBackdrop>
                                                     </Flyout>
                                                 </Button.Flyout>
                                             </Button>
