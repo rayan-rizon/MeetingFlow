@@ -26,7 +26,7 @@ public sealed class CategoryBadge : ContentControl
     }
 
     private readonly TextBlock _label;
-    private readonly FontIcon _icon;
+    private readonly AppIcon _icon;
 
     public CategoryBadge()
     {
@@ -43,9 +43,9 @@ public sealed class CategoryBadge : ContentControl
             Spacing = 4
         };
 
-        _icon = new FontIcon
+        _icon = new AppIcon
         {
-            FontFamily = new FontFamily("Segoe Fluent Icons"),
+            SymbolWeight = AppIconWeight.Regular,
             FontSize = 8,
             VerticalAlignment = VerticalAlignment.Center
         };

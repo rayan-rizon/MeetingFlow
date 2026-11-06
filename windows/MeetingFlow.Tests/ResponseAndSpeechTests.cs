@@ -90,10 +90,7 @@ public sealed class OverlayTranscriptVisibilityTests
     {
         Assert.False(OverlayViewModel.ShouldShowCandidateLiveBubble(
             isListening: true,
-            hasCandidatePartialTranscript: false,
-            isCandidateTranscribing: false,
-            isCandidateCloudTranscribing: false,
-            isSpeechDetected: false));
+            hasCandidatePartialTranscript: false));
     }
 
     [Fact]
@@ -101,17 +98,14 @@ public sealed class OverlayTranscriptVisibilityTests
     {
         Assert.False(OverlayViewModel.ShouldShowCandidateLiveBubble(
             isListening: true,
-            hasCandidatePartialTranscript: false,
-            isCandidateTranscribing: false,
-            isCandidateCloudTranscribing: false,
-            isSpeechDetected: true));
+            hasCandidatePartialTranscript: false));
     }
 
     [Fact]
     public void ShouldShowCandidateLiveBubble_KeepsWordsWhileProcessing()
     {
-        Assert.True(OverlayViewModel.ShouldShowCandidateLiveBubble(true, true, true, true, false));
-        Assert.False(OverlayViewModel.ShouldShowCandidateLiveBubble(false, true, true, true, true));
+        Assert.True(OverlayViewModel.ShouldShowCandidateLiveBubble(true, true));
+        Assert.False(OverlayViewModel.ShouldShowCandidateLiveBubble(false, true));
     }
 }
 

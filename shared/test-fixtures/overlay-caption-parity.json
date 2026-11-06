@@ -1,0 +1,9 @@
+[
+  { "name": "activity without words", "listening": true, "liveText": "", "committedText": "", "justCommitted": false, "visible": false },
+  { "name": "stopped", "listening": false, "liveText": "A stable candidate answer", "committedText": "", "justCommitted": false, "visible": false },
+  { "name": "accepted live words", "listening": true, "liveText": "A stable candidate answer", "committedText": "", "justCommitted": false, "visible": true },
+  { "name": "history has not accepted the final", "listening": true, "liveText": "A stable candidate answer", "committedText": "", "justCommitted": true, "visible": true },
+  { "name": "final handed off to history", "listening": true, "liveText": "A stable candidate answer", "committedText": "A stable candidate answer", "justCommitted": true, "visible": false },
+  { "name": "another turn completed", "listening": true, "liveText": "I built a cache", "committedText": "How did you measure reliability?", "justCommitted": true, "visible": true },
+  { "name": "whitespace does not open a row", "listening": true, "liveText": " \t\n ", "committedText": "", "justCommitted": false, "visible": false }
+]

@@ -61,6 +61,8 @@ public sealed class FormattedResponseText : ContentControl
 
     public FormattedResponseText()
     {
+        _rtb.FontFamily = new FontFamily("Segoe UI Variable Text");
+        _rtb.FontWeight = FontWeights.Normal;
         _rtb.IsTextSelectionEnabled = true;
         _rtb.TextWrapping = TextWrapping.Wrap;
         var stack = new StackPanel();
@@ -109,7 +111,7 @@ public sealed class FormattedResponseText : ContentControl
             var paragraph = new Paragraph
             {
                 FontSize = ResponseFontSize,
-                LineHeight = ResponseFontSize * 1.7
+                LineHeight = AnswerLineHeight(ResponseFontSize)
             };
 
             // Bullet detection
@@ -130,6 +132,9 @@ public sealed class FormattedResponseText : ContentControl
             _rtb.Blocks.Add(paragraph);
         }
     }
+
+    // Mac StreamingResponseView adds seven points of leading to the regular body font.
+    internal static double AnswerLineHeight(double fontSize) => Math.Ceiling(fontSize * 1.2 + 7);
 
     /// <summary>
     /// The short opening line to emphasise ("Start with impact and containment."),
