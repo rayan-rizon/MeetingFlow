@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 import { appConfig } from "@/lib/config";
 import { COMPARE_SLUGS } from "@/lib/compare-pages";
 import { HELP_SLUGS } from "@/lib/help";
+import { featureIllustrations } from "@/lib/feature-illustrations";
 
 /** Public routes only — anything behind auth is excluded here and in robots.ts. */
 const routes: {
@@ -52,5 +53,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     lastModified,
     changeFrequency: route.changeFrequency,
     priority: route.priority,
+    ...(route.path === "" && {
+      images: Object.values(featureIllustrations).map(({ src }) => new URL(src, appConfig.siteUrl).toString()),
+    }),
   }));
 }
