@@ -90,8 +90,58 @@ public class MacPresentationContractTests
         var feedback = document.Descendants().Single(element => element.Attribute(Xaml + "Name")?.Value == "FeedbackBanners");
         Assert.DoesNotContain(feedback.Ancestors(), element => element.Attribute(Xaml + "Name")?.Value == "OverlayContentBorder");
         Assert.Contains(feedback.Descendants(), element => element.Attribute(Xaml + "Name")?.Value == "ErrorBanner");
-        Assert.Equal(44 + 64, OverlayLayoutPolicy.CollapsedHeight(false, true));
+        Assert.Equal(OverlayLayoutPolicy.BarHeight + OverlayLayoutPolicy.BannerHeight, OverlayLayoutPolicy.CollapsedHeight(false, true));
         Assert.Equal(36, OverlayLayoutPolicy.CollapsedHeight(true, true));
+    }
+
+    [Fact]
+    public void PauseHelpDescribesAudioCapture()
+    {
+        Assert.Equal($"Pause audio capture ({ShortcutCatalog.Label("pause")})", ShortcutCatalog.PauseHelp(false));
+        Assert.DoesNotContain("credits", ShortcutCatalog.PauseHelp(false), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void BannerTimingAndHeightTrackMac()
+    {
+        var vmSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ControlSources/OverlayViewModel.cs.txt"));
+        Assert.Contains("IsUserPaused ? \"Audio paused\" :", vmSource);
+        Assert.Contains("BannerAutoDismissDelay = TimeSpan.FromSeconds(6)", vmSource);
+        var document = Load("OverlayWindow.xaml");
+        var feedback = document.Descendants().Single(element => element.Attribute(Xaml + "Name")?.Value == "FeedbackBanners");
+        Assert.Equal("50", feedback.Attribute("Height")?.Value);
+    }
+
+    [Theory]
+    [InlineData("WarningBanner")]
+    [InlineData("ErrorBanner")]
+    public void FeedbackCardsTrackMacInsetsAndCorners(string name)
+    {
+        var document = Load("OverlayWindow.xaml");
+        var banner = document.Descendants().Single(element => element.Attribute(Xaml + "Name")?.Value == name);
+        Assert.Equal("12", banner.Attribute("CornerRadius")?.Value);
+        Assert.Equal("10,6", banner.Attribute("Padding")?.Value);
+    }
+
+    [Theory]
+    [InlineData("TranscriptPanel")]
+    [InlineData("ResponsePanel")]
+    public void ReadingCardsTrackMacCornersAndBorder(string name)
+    {
+        var document = Load("OverlayWindow.xaml");
+        var panel = document.Descendants().Single(element => element.Attribute(Xaml + "Name")?.Value == name);
+        Assert.Equal("20", panel.Attribute("CornerRadius")?.Value);
+        Assert.Equal("0", panel.Attribute("BorderThickness")?.Value);
+    }
+
+    [Fact]
+    public void AnswerNoteUsesTheOverlayFocusTreatment()
+    {
+        var document = Load("OverlayWindow.xaml");
+        var noteBox = document.Descendants().Single(element => element.Attribute(Xaml + "Name")?.Value == "AnswerNoteBox");
+        Assert.Equal("False", noteBox.Attribute("UseSystemFocusVisuals")?.Value);
+        Assert.Contains(document.Descendants(), element => element.Attribute(Xaml + "Name")?.Value == "AnswerNoteFocusHalo");
+        Assert.Contains(document.Descendants(), element => element.Attribute(Xaml + "Name")?.Value == "PanelInnerBevelLayer");
     }
 
     // The standard width is also the smallest, and macOS reads the 820 its old resets wrote as

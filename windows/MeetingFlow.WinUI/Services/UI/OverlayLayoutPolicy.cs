@@ -22,7 +22,7 @@ public static class OverlayLayoutPolicy
     public const int MinimizedWidth = 4 + 28 + 4 + 28 + 4;
     public const int MinimizedLiveWidth = 220;
     public const int ExpandedRadius = 28;
-    public const int BannerHeight = 64;
+    public const int BannerHeight = 50;
     public const int ScreenMargin = 20;
     public const int IdleHeight = 240;
     public const int TranscriptOnlyHeight = 360;

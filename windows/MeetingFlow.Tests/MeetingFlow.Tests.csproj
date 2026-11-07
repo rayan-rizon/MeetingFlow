@@ -28,6 +28,7 @@
 
   <!-- Reference shared Windows services for integration testing -->
   <ItemGroup>
+    <Content Include="../../shared/test-fixtures/overlay-caption-parity.json" Link="overlay-caption-parity.json" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="..\..\shared\test-fixtures\languages.json" LogicalName="languages.json" />
   </ItemGroup>
 

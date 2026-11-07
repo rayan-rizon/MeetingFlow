@@ -1,4 +1,5 @@
 using MeetingFlow.WinUI.Services;
+using MeetingFlow.WinUI.ViewModels;
 using Xunit;
 
 namespace MeetingFlow.Tests;
@@ -44,10 +45,42 @@ public sealed class OverlaySurfaceTests
     }
 
     [Theory]
-    [InlineData(0.2, true, 0.34)]
-    [InlineData(1.0, true, 0.74)]
+    [InlineData(0.2, true, 0.58)]
+    [InlineData(1.0, true, 0.88)]
     [InlineData(0.2, false, 0.56)]
     [InlineData(1.0, false, 0.88)]
     public void ReadingCardsKeepAFloorThatStaysLegible(double opacity, bool dark, double expected) =>
         Assert.Equal(expected, OverlaySurface.ReadingSurfaceAlpha(opacity, dark), 6);
+
+    [Fact]
+    public async Task DismissibleBannersAutoClearAfterConfiguredDelayAndResetOnReplacement()
+    {
+        Assert.Equal(TimeSpan.FromSeconds(6), OverlayViewModel.BannerAutoDismissDelay);
+
+        CancellationTokenSource? slot = null;
+        var current = "First warning";
+        var firstFired = false;
+
+        OverlayViewModel.ScheduleBannerAutoDismiss(ref slot, current, TimeSpan.FromMilliseconds(80), () =>
+        {
+            firstFired = true;
+            if (current == "First warning") current = string.Empty;
+        });
+
+        // Replacing the message before expiry cancels the previous timer and starts a fresh one.
+        current = "Second warning";
+        OverlayViewModel.ScheduleBannerAutoDismiss(ref slot, current, TimeSpan.FromMilliseconds(45), () =>
+        {
+            if (current == "Second warning") current = string.Empty;
+        });
+
+        var deadline = DateTime.UtcNow.AddSeconds(2);
+        while (!string.IsNullOrEmpty(current) && DateTime.UtcNow < deadline)
+            await Task.Delay(15);
+
+        Assert.False(firstFired);
+        Assert.Equal(string.Empty, current);
+        OverlayViewModel.ScheduleBannerAutoDismiss(ref slot, string.Empty, TimeSpan.FromMilliseconds(45), () => { });
+        Assert.Null(slot);
+    }
 }

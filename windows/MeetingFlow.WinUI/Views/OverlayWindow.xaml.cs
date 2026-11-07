@@ -189,7 +189,7 @@ public sealed partial class OverlayWindow : Window
     private void CloseQuestionCorrection()
     {
         QuestionCorrectionPanel.Visibility = Visibility.Collapsed;
-        QuestionLine.Visibility = Visibility.Visible;
+        QuestionLine.Visibility = Visibility.Collapsed;
     }
 
     private void QuestionCorrectionBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -365,7 +365,7 @@ public sealed partial class OverlayWindow : Window
         _restingCaptureGlyphBrush ??= CaptureOptionsGlyph.Foreground;
         CaptureOptionsGlyph.Foreground = count > 0 ? CaptureStackBadge.Background : _restingCaptureGlyphBrush;
         // Always the stack, never "···": it read as a second settings menu (macOS CaptureOptionsButton).
-        CaptureOptionsGlyph.Glyph = "\uE8B9";
+        CaptureOptionsGlyph.Glyph = "ph:browsers";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(CaptureOptionsButton, count > 0 ? $"Capture options, {count} in stack" : "Capture options");
         if (!grew || count == 0 || AnimationHelper.ReducedMotion) return;
 
@@ -468,7 +468,7 @@ public sealed partial class OverlayWindow : Window
         // The same list, labels and plan locks as Settings › AI Intelligence.
         var sub = SubscriptionService.Shared;
         bool Selectable(string raw) => sub.CurrentPlan is null || sub.IsModelAllowed(raw);
-        var modelBox = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, CornerRadius = new CornerRadius(16), FontSize = 13 };
+        var modelBox = new MeetingFlow.WinUI.Controls.RoundedComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, FontSize = 13 };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(modelBox, "Answer model");
         var currentModel = sub.EffectiveModel(prefs.SelectedModel);
         foreach (var raw in AppConfig.SelectableAnswerModels)
@@ -547,7 +547,23 @@ public sealed partial class OverlayWindow : Window
         all.Click += (_, _) => _ = Windows.System.Launcher.LaunchUriAsync(new Uri("meetingflow://settings/appearance"));
         panel.Children.Add(all);
 
-        QuickSettingsFlyout.Content = new ScrollViewer { Content = panel, MaxHeight = 640, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var dark = ThemeManager.IsDark;
+        var stroke = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
+        stroke.GradientStops.Add(new GradientStop { Color = dark ? Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0xD9, 0xFF, 0xFF, 0xFF), Offset = 0.0 });
+        stroke.GradientStops.Add(new GradientStop { Color = dark ? Color.FromArgb(0x08, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x1A, 0x11, 0x18, 0x27), Offset = 1.0 });
+        var popoverBg = RootGrid.Resources.TryGetValue("GlassPopoverBg", out var bgObj) && bgObj is Brush b
+            ? b
+            : new SolidColorBrush(dark ? Color.FromArgb(0xFB, 0x11, 0x13, 0x18) : Color.FromArgb(0xFA, 0xFC, 0xFC, 0xFE));
+        var card = new Border
+        {
+            CornerRadius = new CornerRadius(16),
+            Padding = new Thickness(14, 12, 14, 12),
+            BorderThickness = new Thickness(0.75),
+            Background = popoverBg,
+            BorderBrush = stroke,
+            Child = new ScrollViewer { Content = panel, MaxHeight = 640, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }
+        };
+        QuickSettingsFlyout.Content = card;
     }
 
     private void AnswerNoteBox_KeyDown(object sender, KeyRoutedEventArgs e)
@@ -564,10 +580,37 @@ public sealed partial class OverlayWindow : Window
     private void AnswerNoteBox_TextChanged(object sender, TextChangedEventArgs e) => UpdateComposer();
 
     /// <summary>The composer lifts and takes the accent line while it is being typed in (macOS AnswerComposer).</summary>
+    private bool _isComposerFocused;
+
     private void SetComposerFocused(bool focused)
     {
-        AnswerNoteBorder.BorderBrush = new SolidColorBrush(focused ? Color.FromArgb(0xBF, 0x7D, 0xD3, 0xFC) : Color.FromArgb(0x2B, 0xFF, 0xFF, 0xFF));
-        AnswerNoteBorder.Background = new SolidColorBrush(Color.FromArgb(focused ? (byte)0x14 : (byte)0x0E, 0xFF, 0xFF, 0xFF));
+        _isComposerFocused = focused;
+        if (AnswerNoteBorder is null) return;
+        var dark = ThemeManager.IsDark;
+        Color Primary(double alpha) => dark
+            ? Color.FromArgb((byte)Math.Round(alpha * 255), 0xFF, 0xFF, 0xFF)
+            : Color.FromArgb((byte)Math.Round(alpha * 255), 0x11, 0x18, 0x27);
+        if (AnswerNoteFocusHalo is not null)
+        {
+            AnswerNoteFocusHalo.BorderBrush = new SolidColorBrush(Primary(0.07));
+            AnswerNoteFocusHalo.Opacity = focused ? 1 : 0;
+        }
+        if (focused)
+        {
+            var focusStroke = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
+            focusStroke.GradientStops.Add(new GradientStop { Color = Primary(0.42), Offset = 0.0 });
+            focusStroke.GradientStops.Add(new GradientStop { Color = Primary(0.10), Offset = 0.45 });
+            focusStroke.GradientStops.Add(new GradientStop { Color = Primary(0.22), Offset = 1.0 });
+            AnswerNoteBorder.BorderBrush = focusStroke;
+        }
+        else
+        {
+            var restStroke = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
+            restStroke.GradientStops.Add(new GradientStop { Color = Primary(0.17), Offset = 0.0 });
+            restStroke.GradientStops.Add(new GradientStop { Color = Primary(0.06), Offset = 1.0 });
+            AnswerNoteBorder.BorderBrush = restStroke;
+        }
+        AnswerNoteBorder.Background = new SolidColorBrush(Primary(focused ? 0.075 : 0.055));
     }
 
     private void AnswerNoteBox_GotFocus(object sender, RoutedEventArgs e) => SetComposerFocused(true);
@@ -581,21 +624,15 @@ public sealed partial class OverlayWindow : Window
     private void AnswerNoteSend_Click(object sender, RoutedEventArgs e) => SendAnswerNote();
 
     private double? _horizontalCenterPhysical;
-    /// <summary>The bar keeps the overlay's width (880 standard, up to 1040), so collapsing never shifts it.</summary>
-    /// The bar alone is sized to its own content (macOS idleBarOnlyWidth / liveBarOnlyWidth):
-    /// at the overlay's width it left a wide empty gap in the middle. Measured rather than a
-    /// constant because Windows key names ("Ctrl+Alt+Enter") vary with the user's keys.
-    /// <remarks>With one column the bar alone keeps the overlay's width, so showing or hiding the
-    /// answer panel never moves the bar's buttons (macOS idleBarOnlyWidth = singleColumnWidth).</remarks>
-    private int CompactBarWidth => UsesSingleColumn ? ExpandedTargetWidth : MeasureBarOnlyWidth();
+    /// <summary>The bar keeps the selected layout's width, as on macOS, so collapsing never shifts it.</summary>
+    private int CompactBarWidth => Math.Max(ExpandedTargetWidth, OverlayLayoutPolicy.SingleColumnWidth);
 
     /// <summary>The transcript folded to a ticker above a full-width answer (macOS overlayTranscriptMode).</summary>
     private static bool UsesSingleColumn => AppPreferences.Shared.OverlayTranscriptMode != "column";
 
-    /// <summary>One column: narrow, and never narrower than the bar's own content. Two columns:
-    /// the user's saved width (macOS expandedFixedWidth).</summary>
+    /// <summary>One column: fixed at the macOS width. Two columns: the user's saved width.</summary>
     private int ExpandedTargetWidth => UsesSingleColumn
-        ? Math.Max(OverlayLayoutPolicy.SingleColumnWidth, MeasureBarOnlyWidth())
+        ? OverlayLayoutPolicy.SingleColumnWidth
         : (int)OverlayLayoutPolicy.PreferredWidth(AppPreferences.Shared.OverlayWidth);
 
     private int MeasureBarOnlyWidth()
@@ -770,161 +807,20 @@ public sealed partial class OverlayWindow : Window
     private static readonly Color OrbOffline = Color.FromArgb(255, 166, 158, 148);
     private static readonly Color OrbError = Color.FromArgb(255, 255, 95, 86);
 
-    private Microsoft.UI.Xaml.Media.Animation.Storyboard? _undoCountdown;
-
-    private void StartUndoCountdown()
-    {
-        _undoCountdown?.Stop();
-        if (UndoToast.Visibility != Visibility.Visible) return;
-        UndoCountdownScale.ScaleX = 1;
-        var drain = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
-        {
-            From = 1,
-            To = 0,
-            Duration = new Duration(TimeSpan.FromSeconds(5)),
-            EnableDependentAnimation = false,
-        };
-        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(drain, UndoCountdownScale);
-        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(drain, "ScaleX");
-        _undoCountdown = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
-        _undoCountdown.Children.Add(drain);
-        _undoCountdown.Begin();
-    }
-
     public OverlayWindow()
     {
         ViewModel = new OverlayViewModel();
         _screenCapture = ScreenCaptureViewModel.Shared;
         this.InitializeComponent();
-        // The ticker trims to its own width, so it re-fits when that changes.
-        TranscriptTickerButton.SizeChanged += (_, _) => RenderTranscriptTicker();
-        TranscriptTickerText.ActualThemeChanged += (_, _) => RenderTranscriptTicker();
-        StyleComposerButtons();
-        MainContainer.SizeChanged += (_, _) =>
-        {
-            if (!_isAnimatingHeight && Math.Abs(MainContainer.ActualHeight - AppWindow.Size.Height / RasterizationScale) < SurfaceSettleTolerance)
-                _animatedSurfaceHeight = null;
-            ApplyPanelCornerRadius(CurrentCornerRadius);
-        };
-        RootGrid.DataContext = ViewModel;
-        UpdateTranscriptLayoutButton();
-        RenderTranscriptTicker();
-        // Ctrl+N starts a new session while the overlay has focus. It used to be a global
-        // hotkey, which took "New" away from every other app.
-        var newSession = new KeyboardAccelerator { Key = Windows.System.VirtualKey.N, Modifiers = Windows.System.VirtualKeyModifiers.Control };
-        newSession.Invoked += (_, args) =>
-        {
-            if (ViewModel.ClearHistoryCommand.CanExecute(null)) ViewModel.ClearHistoryCommand.Execute(null);
-            args.Handled = true;
-        };
-        RootGrid.KeyboardAccelerators.Add(newSession);
-        EventBus.Shared.OnReplyRoutingNotice += OnReplyRoutingNotice;
-        AppPreferences.Shared.PropertyChanged += OnReplyModePreferenceChanged;
-        AreaCaptureService.Shared.Changed += OnAreaCaptureChanged;
-        ApplyReplyMode();
-        UpdateComposer();
-        // Undo countdown: the bar drains over the same 5 s the view model keeps Undo alive.
-        UndoToast.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => StartUndoCountdown());
-        SeparateToolbarFlyout(ProfileChipButton);
-        SeparateToolbarFlyout(SettingsGearButton);
-        // The capture options open from the header like the other toolbar popovers.
-        SeparateToolbarFlyout(CaptureOptionsButton);
+        InitializeOverlayControls();
 
         Title = "Meeting Flow";
 
-        // Picks up plan changes made on the website or another device.
-        Activated += async (_, e) =>
-        {
-            if (e.WindowActivationState == WindowActivationState.Deactivated) return;
-            try { await SubscriptionService.Shared.RefreshIfStaleAsync(TimeSpan.FromSeconds(60)); }
-            catch (Exception ex) { AppLogger.Net.Warning($"Activation refresh failed: {ex.Message}"); }
-        };
+        ObserveWindowActivation();
 
-        // ── Extend content into title bar so window is fully custom ──
-        ExtendsContentIntoTitleBar = true;
+        var hwnd = ConfigureNativeWindow();
 
-        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-        var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(hwnd);
-        var appWindow = AppWindow.GetFromWindowId(windowId);
-
-        // ── Hide min/max buttons; keep close (required for app cleanup) ──
-        if (appWindow.Presenter is OverlappedPresenter presenter)
-        {
-            presenter.IsMinimizable = false;
-            presenter.IsMaximizable = false;
-            presenter.SetBorderAndTitleBar(false, false);
-            // Manual pointer dragging replaces native caption dragging.
-        }
-
-        // ── Collapse title bar to 0px so content fills the full window with no chrome ──
-        appWindow.TitleBar.ExtendsContentIntoTitleBar = true;
-        appWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Collapsed;
-
-        // ── Make all title-bar button colors transparent so they're invisible ──
-        appWindow.TitleBar.ButtonBackgroundColor          = Colors.Transparent;
-        appWindow.TitleBar.ButtonForegroundColor          = Colors.Transparent;
-        appWindow.TitleBar.ButtonHoverBackgroundColor     = Colors.Transparent;
-        appWindow.TitleBar.ButtonHoverForegroundColor     = Colors.Transparent;
-        appWindow.TitleBar.ButtonPressedBackgroundColor   = Colors.Transparent;
-        appWindow.TitleBar.ButtonPressedForegroundColor   = Colors.Transparent;
-        appWindow.TitleBar.ButtonInactiveBackgroundColor  = Colors.Transparent;
-        appWindow.TitleBar.ButtonInactiveForegroundColor  = Colors.Transparent;
-
-        // ── Apply DWM rounded corners + dark title bar ──
-        WindowHelper.ApplyModernWindowStyle(this, isTransient: true);
-
-        // ── Non-activating tool window (macOS NSPanel parity) ──
-        if (!RuntimeLaunchOptions.ReviewUI)
-            WindowHelper.SetToolWindow(this);
-
-        // ── Always on top (macOS .floating window level) ──
-        WindowHelper.SetTopmost(this, true);
-
-        // ── Strip ALL window chrome (macOS NSPanel.borderless parity) ──
-        // OverlappedPresenter.SetBorderAndTitleBar leaves a 1–2 px DWM rectangle
-        // around the rounded XAML pill. Converting the HWND to WS_POPUP removes
-        // every pixel of OS chrome so the XAML Border alone defines the shape.
-        WindowHelper.MakeBorderlessPopup(this);
-
-        // WinUI owns the desktop-acrylic brush and its compositor lifecycle.
-        // Native shaping confines the material to the source capsule bounds.
-        _hasShapedBackdrop = WindowHelper.ApplyShapedAcrylicBackdrop(this, CurrentCornerRadius, ThemeManager.IsDark);
-        _isSurfaceTransparent = WindowHelper.EnablePerPixelAlpha(this);
-        if (_isSurfaceTransparent) WindowHelper.ClearWindowShapeToXaml(this);
-
-        AppLogger.UI.Info(
-            $"Overlay surface: transparent={_isSurfaceTransparent} acrylic={_hasShapedBackdrop} " +
-            $"({WindowHelper.BackdropDiagnostic}); theme pref='{AppPreferences.Shared.Theme}' " +
-            $"windowsDark={ThemeManager.IsWindowsDark} resolvedDark={ThemeManager.IsDark}");
-
-        // ── Start compact: ControlBar only (~56px), minimum width 540 ──
-        var savedWidth = OverlayLayoutPolicy.PreferredWidth(AppPreferences.Shared.OverlayWidth);
-        var savedHeight = ResolveExpandedHeight();
-        if (ViewModel.IsBarMinimized && !ViewModel.IsExpanded)
-            SetLogicalWindowSize(MinimizedBarWidth, MinimizedBarHeight);
-        else if (ViewModel.IsExpanded)
-            SetLogicalWindowSize(savedWidth, savedHeight);
-        else
-            SetLogicalWindowSize(CompactBarWidth, OverlayLayoutPolicy.CollapsedHeight(false, ViewModel.ShowBanner));
-
-        // OverlayContentBorder visibility is code-driven (see OnExpansionChanged).
-        OverlayContentBorder.Visibility = ViewModel.IsExpanded && !ViewModel.ShowMeetingReport
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-
-        // Position at top-center of the primary display (macOS:
-        //   xPos = screenFrame.origin.x + (screenFrame.width - width) / 2
-        //   yPos = screenFrame.maxY - height - 20
-        // — the WinUI Y-axis is top-down so we just offset 20pt from the top).
-        PositionWindowAtTopCenter();
-
-        // ── Stealth mode ──
-        if (AppPreferences.Shared.StealthMode && !RuntimeLaunchOptions.ReviewUI)
-            WindowStealthManager.Apply(this, true);
-
-        // ── Click-through ──
-        if (AppPreferences.Shared.ClickThrough)
-            WindowHelper.SetClickThrough(this, true);
+        RestoreInitialWindowState();
 
         // ── Theme ──
         ThemeManager.Initialize(this);
@@ -938,73 +834,14 @@ public sealed partial class OverlayWindow : Window
         ViewModel.ExpansionChanged += OnExpansionChanged;
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
 
-        // ── Screen-capture → code panel wiring (macOS CodePanelView parity) ──
-        // ScreenCaptureViewModel runs the capture→analyze→solve pipeline; mirror its
-        // results into the overlay's CodePanelView and toggle ShowCodePanel.
-        _screenCapture.PropertyChanged += OnScreenCapturePropertyChanged;
-        _screenCapture.FocusRequested += FocusCapturePanel;
-        _screenCapture.TabCycleRequested += CycleCapturePanelTab;
-        _screenCapture.ScrollRequested += ScrollCapturePanel;
-        CodePanel.DismissRequested += (_, _) => _screenCapture.DismissCodePanel(announce: true);
-        CodePanel.WantedHeightChanged += (_, _) => FitWindowToCodePanel();
-        _screenCapture.ClosedWithReadingKept += () =>
-            ViewModel.ShowShortcutFeedback($"{ShortcutCatalog.Label("lastCapture")} to reopen", "\uE8A7");
-        CodePanel.RerunExamplesRequested += (_, _) => _ = _screenCapture.RerunExamplesAsync();
-        CodePanel.RetryRequested += (_, _) => _ = _screenCapture.BeginCaptureAsync(stackOnly: false);
-        CodePanel.RecaptureRequested += (_, _) => _ = _screenCapture.RecaptureLastAsync();
-        CodePanel.RegenerateRequested += async (_, _) => await _screenCapture.RegenerateSolutionAsync();
-        CodePanel.FollowUpRequested += (_, position) => _ = _screenCapture.RunFollowUpAsync(position);
-        CodePanel.PreviousCaptureRequested += (_, _) => _screenCapture.ShowPreviousCapture();
-        CodePanel.NextCaptureRequested += (_, _) => _screenCapture.ShowNextCapture();
-        CodePanel.LanguageChosen += (_, language) => _ = _screenCapture.SetSolutionLanguageAsync(language);
-        CodePanel.TypingModeToggled += (_, _) => _screenCapture.ToggleTypingMode();
-        CodePanel.StopRequested += (_, _) => _screenCapture.CancelWork();
-        CodePanel.ScrollStepRequested += (_, step) => _screenCapture.Scroll(step);
-        CodePanel.KeyboardStateChanged += (_, hasKeyboard) => _screenCapture.PanelHasKeyboard = hasKeyboard;
-        CodePanel.SetLanguageChoices(ScreenCaptureViewModel.LanguageChoices);
-        // The panel only holds the keyboard while this window is active.
-        Activated += (_, e) =>
-        {
-            if (e.WindowActivationState == WindowActivationState.Deactivated) CodePanel.DisarmKeyboard();
-        };
+        WireCapturePanel();
 
         // ── Get compositor for animations ──
         _compositor = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(MainContainer).Compositor;
 
-        // ── Resize handle cursor feedback ──
-        ResizeHandle.PointerEntered += (_, _) => ResizeHandle.Opacity = 1.0;
-        ResizeHandle.PointerExited += (_, _) => ResizeHandle.Opacity = 0.6;
-        ResizeHandle.Opacity = 0.6;
-        ResizeHandle.PointerPressed += ResizeHandle_PointerPressed;
-        ResizeHandle.PointerMoved += ResizeHandle_PointerMoved;
-        ResizeHandle.PointerReleased += ResizeHandle_PointerReleased;
-        ResizeHandle.PointerCanceled += (s, e) => EndResize(ResizeHandle, e);
-        ResizeEdgeLeft.PointerPressed += ResizeEdgeLeft_PointerPressed;
-        ResizeEdgeLeft.PointerMoved += ResizeEdgeLeft_PointerMoved;
-        ResizeEdgeLeft.PointerReleased += ResizeEdgeLeft_PointerReleased;
-        ResizeEdgeLeft.PointerCanceled += (s, e) => EndResize(ResizeEdgeLeft, e);
-        ResizeEdgeRight.PointerPressed += ResizeEdgeRight_PointerPressed;
-        ResizeEdgeRight.PointerMoved += ResizeEdgeRight_PointerMoved;
-        ResizeEdgeRight.PointerReleased += ResizeEdgeRight_PointerReleased;
-        ResizeEdgeRight.PointerCanceled += (s, e) => EndResize(ResizeEdgeRight, e);
-        UpdateResizeEdges();
+        WireResizeHandles();
 
-        // ── Register control bar as non-client draggable caption region ──
-        // This uses InputNonClientPointerSource (WinAppSDK 1.3+) which is more
-        // reliable than WM_NCLBUTTONDOWN especially with extended title bar.
-        MainContainer.Loaded += (_, _) => RefreshDragRegion();
-        this.SizeChanged += (_, _) => RefreshDragRegion();
-        ControlBarDragArea.PointerPressed += ControlBarDragArea_PointerPressed;
-        ControlBarDragArea.PointerMoved += ControlBarDragArea_PointerMoved;
-        ControlBarDragArea.PointerReleased += ControlBarDragArea_PointerReleased;
-        ControlBarDragArea.PointerCanceled += ControlBarDragArea_PointerCanceled;
-        ControlBarDragArea.PointerCaptureLost += ControlBarDragArea_PointerCaptureLost;
-        // The transcript header is a title bar too: it drags the same window.
-        TranscriptHeaderDragArea.PointerPressed += ControlBarDragArea_PointerPressed;
-        TranscriptHeaderDragArea.PointerMoved += ControlBarDragArea_PointerMoved;
-        TranscriptHeaderDragArea.PointerReleased += ControlBarDragArea_PointerReleased;
-        TranscriptHeaderDragArea.PointerCanceled += ControlBarDragArea_PointerCanceled;
-        TranscriptHeaderDragArea.PointerCaptureLost += ControlBarDragArea_PointerCaptureLost;
+        WireWindowDragging();
 
         // ── Wire bar minimize handler ──
         ViewModel.BarMinimizedChanged += OnBarMinimizedChanged;
@@ -1026,24 +863,7 @@ public sealed partial class OverlayWindow : Window
 
         UpdateOrbVisuals();
 
-        if (RuntimeLaunchOptions.LayoutPreview || RuntimeLaunchOptions.ReportPreview || RuntimeLaunchOptions.CapturePreview)
-        {
-            Title = "Meeting Flow — layout preview";
-            MainContainer.Loaded += (_, _) => DispatcherQueue.TryEnqueue(() =>
-            {
-                ViewModel.LoadLayoutPreview(RuntimeLaunchOptions.ReportPreview);
-                if (!RuntimeLaunchOptions.CapturePreview) return;
-                CodePanel.SetAnalysis(new CodeAnalysisResult
-                {
-                    ContainsCode = true, WarrantsSolutionCall = true, ScreenKind = "code",
-                    Headline = "Linear search", ProblemStatement = "Find the first matching item.",
-                    Language = "Python", ExtractedCode = "items = [3, 5, 8]\ntarget = 5",
-                });
-                CodePanel.SetSolution("Linear search", "def find(items, target):\n    for index, item in enumerate(items):\n        if item == target:\n            return index\n    return -1", "Time: O(n)   Space: O(1)",
-                    "Scan from left to right and return the first matching index. If no item matches, return -1.", "O(n)", "O(1)");
-                ViewModel.ShowCodePanel = true;
-            });
-        }
+        ConfigureLayoutPreview();
 
         // ── Set initial pill shape, no border ──
         // Radius is derived from CurrentCornerRadius so the XAML CornerRadius and
@@ -1211,6 +1031,7 @@ public sealed partial class OverlayWindow : Window
         var state = (live, amberNow, ViewModel.ShowMeetingButton, ViewModel.IsUserPaused);
         if (_liveBarState == state) return;
         _liveBarState = state;
+        ExpandedBar.Padding = new Thickness(live ? 8 : 12, 0, live ? 8 : 12, 0);
         LiveStatusCapsule.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
         LiveActionButtons.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
         LiveStopButton.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
@@ -1228,6 +1049,11 @@ public sealed partial class OverlayWindow : Window
         LiveStatusCapsule.Background = new SolidColorBrush(Color.FromArgb(0x24, tint.R, tint.G, tint.B));
         LiveStatusCapsule.BorderBrush = new SolidColorBrush(Color.FromArgb(0x4D, tint.R, tint.G, tint.B));
 
+        ApplyLivePauseAppearance();
+    }
+
+    private void ApplyLivePauseAppearance()
+    {
         // Pause: a solid neutral chip while live; brand orange with a white glyph while
         // paused, so "press here to resume" is the loudest thing in the capsule.
         var paused = ViewModel.IsUserPaused;
@@ -1433,21 +1259,34 @@ public sealed partial class OverlayWindow : Window
     /// DWM is set to DWMWCP_DONOTROUND so these XAML radii are never clipped by the OS.
     /// Border: only visible when transcript is open (dark specular gradient).
     /// </summary>
+    private bool? _lastStealthRimState;
+
     /// <summary>
-    /// macOS StealthRim parity: a soft silver edge while hidden from screen capture,
-    /// nothing while visible.
+    /// macOS StealthRim parity: a soft outer silver glow (rim.opacity(0.14), lineWidth: 3.5) +
+    /// 1pt inner silver edge (rim.opacity(0.42)) + 0.9s white sweep on activation while hidden
+    /// from screen capture; specular glass edge while visible.
     /// </summary>
     private void ApplyStealthRim()
     {
-        if (AppPreferences.Shared.StealthMode)
+        bool stealth = AppPreferences.Shared.StealthMode;
+        bool playSweep = stealth && _lastStealthRimState == false;
+        _lastStealthRimState = stealth;
+
+        if (stealth)
         {
             MainContainer.BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0x6B, 0xCC, 0xDE, 0xFF));
             MainContainer.BorderThickness = new Thickness(1);
+            if (StealthGlowLayer is not null) StealthGlowLayer.Visibility = Visibility.Visible;
+            if (PanelStrokeLayer is not null) PanelStrokeLayer.BorderThickness = new Thickness(0);
+            if (playSweep) AnimationHelper.PlayStealthRimSweep(StealthSweepLayer);
         }
         else
         {
             MainContainer.BorderBrush = null;
             MainContainer.BorderThickness = new Thickness(0);
+            if (StealthGlowLayer is not null) StealthGlowLayer.Visibility = Visibility.Collapsed;
+            if (StealthSweepLayer is not null) StealthSweepLayer.Visibility = Visibility.Collapsed;
+            if (PanelStrokeLayer is not null) PanelStrokeLayer.BorderThickness = new Thickness(ThemeManager.IsDark ? 1.0 : 1.2);
         }
     }
 
@@ -1581,159 +1420,6 @@ public sealed partial class OverlayWindow : Window
             ShapeOpaqueWindow();
     }
 
-    private void AnimateContentTransition(bool expanded)
-    {
-        var transform = OverlayContentBorder.RenderTransform as TranslateTransform;
-        if (transform is null)
-        {
-            transform = new TranslateTransform { Y = -12 };
-            OverlayContentBorder.RenderTransform = transform;
-        }
-        // Snapshot animated values before stopping, so a reversed toggle starts
-        // at the visible frame rather than jumping to an old resting value.
-        var opacity = _contentTransition is null ? (expanded ? 0 : 1) : OverlayContentBorder.Opacity;
-        var offset = transform.Y;
-        _contentTransition?.Stop();
-        OverlayContentBorder.Opacity = expanded ? 1 : 0;
-        transform.Y = expanded ? 0 : -12;
-        _contentTransition = null;
-        if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled) return;
-
-        // macOS UnifiedView uses offset(y: -12) + opacity. Both properties use
-        // OverlayMotion.surface's curve and duration, matching the reveal mask.
-        var transition = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
-        AddContentTween(transition, OverlayContentBorder, "Opacity", (opacity, expanded ? 1 : 0));
-        AddContentTween(transition, transform, "Y", (offset, expanded ? 0 : -12));
-        _contentTransition = transition;
-        transition.Begin();
-    }
-
-    private static void AddContentTween(Microsoft.UI.Xaml.Media.Animation.Storyboard transition,
-        DependencyObject target, string property, (double From, double To) values)
-    {
-        var tween = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimationUsingKeyFrames();
-        tween.KeyFrames.Add(new Microsoft.UI.Xaml.Media.Animation.DiscreteDoubleKeyFrame
-        {
-            KeyTime = TimeSpan.Zero, Value = values.From
-        });
-        tween.KeyFrames.Add(new Microsoft.UI.Xaml.Media.Animation.SplineDoubleKeyFrame
-        {
-            KeyTime = TimeSpan.FromMilliseconds(280), Value = values.To,
-            KeySpline = new Microsoft.UI.Xaml.Media.Animation.KeySpline
-            {
-                ControlPoint1 = new Point(.22, 1), ControlPoint2 = new Point(.36, 1)
-            }
-        });
-        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(tween, target);
-        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(tween, property);
-        transition.Children.Add(tween);
-    }
-
-    // ── Window-height animation (macOS layout-driven resize parity) ──
-
-    private Microsoft.UI.Xaml.Media.Animation.Storyboard? _contentTransition;
-    private double? _animatedSurfaceHeight;
-
-    // MainContainer lays out exactly 1px shorter than the window (43 vs 44, 35 vs 36). A
-    // "< 1" settle test therefore never passed, so the pill's 36px override stayed
-    // latched after restoring the bar and clipped the bottom of the 44px capsule.
-    private const double SurfaceSettleTolerance = 2;
-
-    private void AnimateWindowHeight(int targetHeight, TimeSpan duration, Action? onCompleted = null)
-    {
-        if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
-        {
-            StopHeightAnimation();
-            _animatedSurfaceHeight = targetHeight;
-            SetLogicalWindowSize((int)Math.Round(AppWindow.Size.Width / RasterizationScale), targetHeight);
-            onCompleted?.Invoke();
-            return;
-        }
-        // Stop any in-flight animation but DO NOT invoke its onCompleted — that callback
-        // belongs to the previous direction (e.g. it would hide OverlayContentBorder when
-        // the user starts an EXPAND mid-COLLAPSE, breaking the show/hide toggle).
-        if (_heightAnimTimer is not null)
-        {
-            _heightAnimTimer.Stop();
-            _heightAnimTimer.Tick -= HeightAnimTick;
-            _heightAnimTimer = null;
-        }
-        _heightAnimClock = null;
-        _heightAnimCompleted = null; // drop stale callback without invoking it
-        _isAnimatingHeight = false;
-
-        var currentHeight = _animatedSurfaceHeight ?? AppWindow.Size.Height / RasterizationScale;
-        if (Math.Abs(currentHeight - targetHeight) < 0.5)
-        {
-            _animatedSurfaceHeight = targetHeight;
-            SetLogicalWindowSize((int)Math.Round(AppWindow.Size.Width / RasterizationScale), targetHeight);
-            onCompleted?.Invoke();
-            return;
-        }
-
-        _heightAnimStart = currentHeight;
-        _heightAnimTarget = targetHeight;
-        // Snapshot the width at the START of the animation so concurrent resize
-        // events (e.g. bar minimize firing mid-tween) can't be undone by a tick
-        // that reads back a stale AppWindow.Size.Width.
-        _heightAnimWidth = (int)Math.Round(AppWindow.Size.Width / RasterizationScale);
-        _heightAnimDuration = duration;
-        _heightAnimCompleted = onCompleted;
-        _heightAnimClock = System.Diagnostics.Stopwatch.StartNew();
-        _isAnimatingHeight = true;
-        _animatedSurfaceHeight = currentHeight;
-        // Allocate the final viewport once. The bar stays at its fixed screen
-        // position while only its XAML/acrylic silhouette changes each frame.
-        var viewportHeight = Math.Max(targetHeight, (int)Math.Round(AppWindow.Size.Height / RasterizationScale));
-        SetLogicalWindowSize(_heightAnimWidth, viewportHeight);
-
-        _heightAnimTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
-        _heightAnimTimer.Tick += HeightAnimTick;
-        _heightAnimTimer.Start();
-    }
-
-    private void HeightAnimTick(object? sender, object e)
-    {
-        if (_heightAnimClock is null) return;
-
-        var t = Math.Min(1.0, _heightAnimClock.Elapsed.TotalMilliseconds / _heightAnimDuration.TotalMilliseconds);
-        // Ease-out cubic — approximates the slope of macOS spring(0.4, 0.8).
-        var eased = OverlayMotionPolicy.SurfaceProgress(t);
-        var current = _heightAnimStart + (_heightAnimTarget - _heightAnimStart) * eased;
-        _animatedSurfaceHeight = current;
-        ApplyPanelCornerRadius(CurrentCornerRadius);
-
-        if (t >= 1.0)
-        {
-            SetLogicalWindowSize(_heightAnimWidth, (int)Math.Round(_heightAnimTarget));
-            StopHeightAnimation(invokeCompleted: true);
-            if (Math.Abs(MainContainer.ActualHeight - _heightAnimTarget) < SurfaceSettleTolerance)
-                _animatedSurfaceHeight = null;
-        }
-    }
-
-    private void StopHeightAnimation(bool invokeCompleted = false)
-    {
-        if (_heightAnimTimer is not null)
-        {
-            _heightAnimTimer.Stop();
-            _heightAnimTimer.Tick -= HeightAnimTick;
-            _heightAnimTimer = null;
-        }
-        _heightAnimClock = null;
-        _isAnimatingHeight = false;
-        var done = _heightAnimCompleted;
-        _heightAnimCompleted = null;
-        if (invokeCompleted)
-            done?.Invoke();
-    }
-
-    private void FollowUpBorder_Loaded(object sender, RoutedEventArgs e)
-    {
-        // macOS: silence coach fades in with .transition(.opacity.combined(with: .move(edge: .bottom)))
-        AnimationHelper.FadeIn(FollowUpBorder, TimeSpan.FromMilliseconds(400), slideUpPx: 8);
-    }
-
     // ── Minimize / expand chevron hover (macOS ControlBarView.minimizeButton parity) ──
     // On hover the chevron flips direction (chevron.right → chevron.left) and brightens;
     // the circular hover fill comes from CircleHoverButtonStyle. Resting state is restored
@@ -1758,141 +1444,6 @@ public sealed partial class OverlayWindow : Window
     }
 
     // ── ViewModel Property Changes ────────────────────────────
-
-    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        UpdateControlBarDensity();
-        if (e.PropertyName == nameof(OverlayViewModel.IsBarMinimized)) UpdateResizeEdges();
-        switch (e.PropertyName)
-        {
-            case nameof(OverlayViewModel.ShowMeetingButton):
-            case nameof(OverlayViewModel.CanToggleMeeting):
-                UpdateMeetingButtonHalo();
-                // Signing in swaps Sign In for Start: a bar shown alone follows its content's width.
-                if (e.PropertyName == nameof(OverlayViewModel.ShowMeetingButton) && !ViewModel.IsExpanded && !ViewModel.IsBarMinimized)
-                    SetLogicalWindowSize(CompactBarWidth, OverlayLayoutPolicy.CollapsedHeight(false, ViewModel.ShowBanner));
-                break;
-            case nameof(OverlayViewModel.IsStopArmed):
-                UpdateStopCountdown();
-                break;
-            case nameof(OverlayViewModel.ShowBanner):
-                if (!ViewModel.IsBarMinimized)
-                    AnimateWindowHeight(ViewModel.IsExpanded ? ResolveExpandedHeight()
-                        : OverlayLayoutPolicy.CollapsedHeight(false, ViewModel.ShowBanner), TimeSpan.FromMilliseconds(280));
-                break;
-            case nameof(OverlayViewModel.ShowCodePanel):
-                ConversationColumns.MaxHeight = ViewModel.ShowCodePanel ? 240 : double.PositiveInfinity;
-                // macOS docks the conversation directly above Screen insight;
-                // surplus height belongs above the pair, never between them.
-                ConversationColumns.VerticalAlignment = ViewModel.ShowCodePanel ? VerticalAlignment.Bottom : VerticalAlignment.Stretch;
-                if (!ViewModel.ShowCodePanel) _automaticExpandedHeight = 0;
-                if (ViewModel.IsExpanded && !ViewModel.ShowMeetingReport)
-                    AnimateWindowHeight(ResolveExpandedHeight(), TimeSpan.FromMilliseconds(280));
-                ScheduleContentSizing();
-                break;
-            case nameof(OverlayViewModel.HasTranscriptContent):
-            case nameof(OverlayViewModel.HasResponse):
-                if (e.PropertyName == nameof(OverlayViewModel.HasResponse))
-                {
-                    if (ViewModel.HasResponse && !_responseWasVisible)
-                        DispatcherQueue.TryEnqueue(() => RevealOverlayElement(ResponsePanel));
-                    _responseWasVisible = ViewModel.HasResponse;
-                }
-                if (!ViewModel.HasTranscriptContent && !ViewModel.HasResponse && !ViewModel.ShowCodePanel)
-                    _automaticExpandedHeight = 0;
-                ScheduleContentSizing();
-                break;
-            case nameof(OverlayViewModel.OrbState):
-                UpdateOrbVisuals();
-                break;
-            case nameof(OverlayViewModel.TranscriptTicker):
-                RenderTranscriptTicker();
-                break;
-            case nameof(OverlayViewModel.UsesTranscriptTicker):
-                UpdateTranscriptLayoutButton();
-                RenderTranscriptTicker();
-                break;
-            case nameof(OverlayViewModel.ShowSpeakerLiveBubble):
-                if (ViewModel.ShowSpeakerLiveBubble && !_speakerBubbleWasVisible) DispatcherQueue.TryEnqueue(() => RevealOverlayElement(SpeakerLiveBubble, arrivingRow: true));
-                _speakerBubbleWasVisible = ViewModel.ShowSpeakerLiveBubble;
-                break;
-            case nameof(OverlayViewModel.ShowCandidateLiveBubble):
-                if (ViewModel.ShowCandidateLiveBubble && !_candidateBubbleWasVisible) DispatcherQueue.TryEnqueue(() => RevealOverlayElement(CandidateLiveBubble, arrivingRow: true));
-                _candidateBubbleWasVisible = ViewModel.ShowCandidateLiveBubble;
-                break;
-            case nameof(OverlayViewModel.ConfidenceScore):
-                UpdateConfidenceCoachColor();
-                break;
-            case nameof(OverlayViewModel.ShowReasoningHints):
-                if (ReasoningChevron is not null)
-                    ReasoningChevron.RenderTransform = new Microsoft.UI.Xaml.Media.RotateTransform
-                    {
-                        Angle = ViewModel.ShowReasoningHints ? 180 : 0,
-                        CenterX = 8, CenterY = 8
-                    };
-                break;
-            case nameof(OverlayViewModel.CurrentMeetingReport):
-                if (ReportPanel is not null && ViewModel.CurrentMeetingReport is { } report)
-                    ReportPanel.SetReport(
-                        report,
-                        SubscriptionService.Shared.IsFreePlan,
-                        ViewModel.IsLoadingInsights,
-                        ViewModel.InsightsError);
-                break;
-            case nameof(OverlayViewModel.ShowMeetingReport):
-                UpdateContentMode(animate: true);
-                SetReportPresented(ViewModel.ShowMeetingReport);
-                break;
-            case nameof(OverlayViewModel.IsThinking):
-                if (ViewModel.IsThinking) AnimationHelper.StartShimmer(ThinkingSkeleton);
-                else AnimationHelper.StopShimmer(ThinkingSkeleton);
-                break;
-            case nameof(OverlayViewModel.ThinkingPhaseText):
-                if (ViewModel.IsThinking) AnimationHelper.Reveal(ThinkingLabel, TimeSpan.FromMilliseconds(150), rise: 4);
-                break;
-            case nameof(OverlayViewModel.ShowMomentWriting):
-            case nameof(OverlayViewModel.HasNewSpeechSinceAnswer):
-                ApplyLiveAnswerButton();
-                break;
-            case nameof(OverlayViewModel.IsGenerating):
-                if (ViewModel.IsGenerating)
-                {
-                    ResponseScrollViewer?.ChangeView(null, 0, null, true);
-                    // A new answer started: the question being corrected is no longer on screen.
-                    CloseQuestionCorrection();
-                }
-                break;
-            case nameof(OverlayViewModel.AnswerNotePlaceholder):
-            case nameof(OverlayViewModel.CanSendNote):
-                UpdateComposer();
-                break;
-            case nameof(OverlayViewModel.IsBrowsingEarlierAnswer):
-                // Stepping to another answer starts it from the top.
-                ResponseScrollViewer?.ChangeView(null, 0, null, true);
-                break;
-            case nameof(OverlayViewModel.IsExpanded):
-                // Collapsing removes the composer; don't leave quick settings floating alone.
-                if (!ViewModel.IsExpanded) QuickSettingsFlyout.Hide();
-                break;
-            case nameof(OverlayViewModel.IsListening):
-                RefitLiveBarKeycaps();
-                // The collapsed pill gains a clock and a stop button during a meeting, so it
-                // has to be re-sized to its new content — macOS gets this from intrinsic
-                // sizing, Windows needs the window driven explicitly.
-                if (ViewModel.IsBarMinimized && !ViewModel.IsExpanded)
-                    SetLogicalWindowSize(MinimizedBarWidth, MinimizedBarHeight);
-                else if (!ViewModel.IsExpanded)
-                    SetLogicalWindowSize(CompactBarWidth, OverlayLayoutPolicy.CollapsedHeight(false, ViewModel.ShowBanner));
-                UpdateControlBarDensity();
-                UpdateMinimizedDot();
-                break;
-            case nameof(OverlayViewModel.HasUnseenAnswer):
-            case nameof(OverlayViewModel.IsUserPaused):
-                UpdateMinimizedDot();
-                break;
-
-        }
-    }
 
     /// <summary>
     /// Present the pre-interview check as a popover anchored under the meeting button, and
@@ -1936,52 +1487,7 @@ public sealed partial class OverlayWindow : Window
 
             var body = new StackPanel { Spacing = 8 };
 
-            // ── Header: state badge + label + subtitle ──
-            var header = new Grid();
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-            var badge = new Grid { Width = 26, Height = 26, VerticalAlignment = VerticalAlignment.Top };
-            badge.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse
-            {
-                Fill = new SolidColorBrush(Color.FromArgb(31, badgeColor.R, badgeColor.G, badgeColor.B)),
-            });
-            badge.Children.Add(new FontIcon
-            {
-                FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Segoe Fluent Icons"),
-                Glyph = badgeGlyph,
-                FontSize = 15,
-                Foreground = new SolidColorBrush(badgeColor),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            });
-            header.Children.Add(badge);
-
-            var headerText = new StackPanel { Spacing = 3, Margin = new Thickness(11, 0, 0, 0) };
-            headerText.Children.Add(new TextBlock
-            {
-                Text = snapshot.StatusLabel,
-                FontSize = 15,
-                FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-                Foreground = OverlayBrush("TextPrimary"),
-                TextWrapping = TextWrapping.Wrap,
-            });
-            headerText.Children.Add(new TextBlock
-            {
-                // What the overall state means for the meeting about to start (macOS parity).
-                Text = snapshot.OverallState switch
-                {
-                    InterviewPreflightState.Ready => "A quick local check before the first question.",
-                    InterviewPreflightState.Limited => "You can start now; the items below may limit help.",
-                    _ => "Fix the items below, or the meeting may not be heard.",
-                },
-                FontSize = 11,
-                Foreground = OverlayBrush("TextDimmed"),
-                TextWrapping = TextWrapping.Wrap,
-            });
-            Grid.SetColumn(headerText, 1);
-            header.Children.Add(headerText);
-            body.Children.Add(header);
+            body.Children.Add(BuildPreflightHeader(snapshot, badgeColor, badgeGlyph));
 
             // ── One row per check ──
             var checks = new StackPanel { Spacing = 5 };
@@ -1991,136 +1497,13 @@ public sealed partial class OverlayWindow : Window
                 checks.Children.Clear();
             foreach (var check in current.Checks)
             {
-                var row = new Grid();
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-                row.Children.Add(new Controls.AppIcon
-                {
-                    FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Segoe Fluent Icons"),
-                    Glyph = check.Title switch
-                    {
-                        "Microphone" => "\uE720", "Speaker audio" => "\uE767",
-                        "Transcription" => "waveform", "Internet" => "\uE701",
-                        "AI access" => "\uE734", _ => "\uE7F4",
-                    },
-                    FontSize = 13,
-                    Width = 20,
-                    VerticalAlignment = VerticalAlignment.Top,
-                    Margin = new Thickness(0, 2, 0, 0),
-                    Foreground = OverlayBrush("TextSecondary"),
-                });
-
-                var rowText = new StackPanel { Spacing = 2, Margin = new Thickness(10, 0, 0, 0) };
-                rowText.Children.Add(new TextBlock
-                {
-                    Text = check.Title,
-                    FontSize = 12.5,
-                    LineHeight = 15,
-                    LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
-                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                    Foreground = OverlayBrush("TextPrimary"),
-                    TextWrapping = TextWrapping.Wrap,
-                });
-                rowText.Children.Add(new TextBlock
-                {
-                    Text = check.Detail,
-                    FontSize = 10.5,
-                    LineHeight = 13,
-                    LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
-                    Foreground = OverlayBrush("TextDimmed"),
-                    TextWrapping = TextWrapping.Wrap,
-                });
-                Grid.SetColumn(rowText, 1);
-                row.Children.Add(rowText);
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                // macOS PreflightCheckRow: a filled status glyph (checkmark / minus circle,
-                // warning triangle) beside a semibold state label in the state colour.
-                var stateColor = check.State == InterviewPreflightState.Ready ? Color.FromArgb(255, 0x34, 0xD3, 0x99)
-                    : check.State == InterviewPreflightState.Limited ? Color.FromArgb(255, 0xFB, 0xBF, 0x24)
-                    : Color.FromArgb(255, 0xF8, 0x71, 0x71);
-                var stateBrush = new SolidColorBrush(stateColor);
-                var status = new TextBlock
-                {
-                    Text = check.State == InterviewPreflightState.Ready ? "Ready" : check.State == InterviewPreflightState.Limited ? "Limited" : "Needs attention",
-                    FontSize = 10.5, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                    VerticalAlignment = VerticalAlignment.Center, Foreground = stateBrush,
-                };
-                UIElement stateGlyph;
-                if (check.State == InterviewPreflightState.NeedsAttention)
-                {
-                    stateGlyph = new FontIcon { Glyph = "\uE7BA", FontSize = 11, Foreground = stateBrush };
-                }
-                else
-                {
-                    var disc = new Grid { Width = 13, Height = 13, VerticalAlignment = VerticalAlignment.Center };
-                    disc.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Fill = stateBrush });
-                    disc.Children.Add(new FontIcon
-                    {
-                        Glyph = check.State == InterviewPreflightState.Ready ? "\uE73E" : "\uE738",
-                        FontSize = 7.5, FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-                        Foreground = new SolidColorBrush(Color.FromArgb(255, 0x0A, 0x14, 0x10)),
-                        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-                    });
-                    stateGlyph = disc;
-                }
-                var statePanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-                statePanel.Children.Add(stateGlyph);
-                statePanel.Children.Add(status);
-                // A one-click way to resolve the check, in its row (macOS parity):
-                // "Limited" with no way forward left the user to guess where the fix lived.
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                var fix = PreflightFix(check, () => preflightFlyout?.Hide(), () => RenderChecks(InterviewPreflightService.Current()));
-                if (fix is not null)
-                {
-                    Grid.SetColumn(fix, 2);
-                    row.Children.Add(fix);
-                }
-                Grid.SetColumn(statePanel, 3); row.Children.Add(statePanel);
-                checks.Children.Add(new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 5, 8, 5), Background = OverlayBrush("CardBg"), BorderBrush = OverlayBrush("CardBorder"), BorderThickness = new Thickness(.5), Child = row });
+                checks.Children.Add(BuildPreflightCheckRow(check, () => preflightFlyout?.Hide(), () => RenderChecks(InterviewPreflightService.Current())));
             }
             }
             RenderChecks(snapshot);
             body.Children.Add(checks);
 
-            // ── Actions ──
-            var actions = new Grid { Margin = new Thickness(0, 2, 0, 0) };
-            actions.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            actions.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            actions.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            var cancel = new Button
-            {
-                Content = "Cancel",
-                Background = new SolidColorBrush(Colors.Transparent),
-                BorderThickness = new Thickness(0),
-                Padding = new Thickness(10, 6, 10, 6),
-                Foreground = OverlayBrush("TextSecondary"),
-            };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(cancel, "Cancel");
-            var refresh = new Button { Content = "Refresh", CornerRadius = new CornerRadius(14), Padding = new Thickness(10, 5, 10, 5), MinHeight = 28, FontSize = 12 };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(refresh, "Refresh preflight checks");
-            refresh.Click += (_, _) => { RenderChecks(InterviewPreflightService.Current()); refresh.Content = "Updated"; };
-            actions.Children.Add(refresh);
-            Grid.SetColumn(cancel, 1); cancel.HorizontalAlignment = HorizontalAlignment.Right;
-            cancel.FontSize = 12; cancel.MinHeight = 28;
-            // Escape and outside-click still cancel without an extra action in the compact Mac layout.
-
-            var start = new Button
-            {
-                // Same words as the control-bar button that opened this.
-                Content = "Start Meeting",
-                Background = new SolidColorBrush(Color.FromArgb(255, 0xFF, 0x55, 0x00)),
-                Foreground = new SolidColorBrush(Colors.White),
-                BorderThickness = new Thickness(0),
-                CornerRadius = new CornerRadius(14),
-                Padding = new Thickness(12, 5, 12, 5),
-                MinHeight = 28, FontSize = 12,
-                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(start, "Start Meeting");
-            Grid.SetColumn(start, 2);
-            actions.Children.Add(start);
+            var (actions, start, cancel) = BuildPreflightActions(() => RenderChecks(InterviewPreflightService.Current()));
             body.Children.Add(actions);
 
             var card = new Border
@@ -2588,6 +1971,20 @@ public sealed partial class OverlayWindow : Window
         ApplyPreferredWidth();
     }
 
+    private bool _isTranscriptLayoutHovered;
+
+    private void TranscriptLayout_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        _isTranscriptLayoutHovered = true;
+        UpdateTranscriptLayoutButton();
+    }
+
+    private void TranscriptLayout_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        _isTranscriptLayoutHovered = false;
+        UpdateTranscriptLayoutButton();
+    }
+
     private void UpdateTranscriptLayoutButton()
     {
         var isColumn = !ViewModel.UsesTranscriptTicker;
@@ -2595,6 +1992,21 @@ public sealed partial class OverlayWindow : Window
         var tip = isColumn ? "Fold the transcript to one line" : "Show the full transcript";
         ToolTipService.SetToolTip(TranscriptLayoutButton, tip);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(TranscriptLayoutButton, isColumn ? "Fold transcript" : "Show full transcript");
+        if (TranscriptLayoutButton is null) return;
+        var dark = ThemeManager.IsDark;
+        Color Primary(double alpha) => dark
+            ? Color.FromArgb((byte)Math.Round(alpha * 255), 0xFF, 0xFF, 0xFF)
+            : Color.FromArgb((byte)Math.Round(alpha * 255), 0x11, 0x18, 0x27);
+        var hoverAlpha = _isTranscriptLayoutHovered ? (Fill: 0.07, Stroke: 0.24) : (Fill: 0.0, Stroke: 0.12);
+        var fillAlpha = (isColumn ? 0.12 : 0.07) + hoverAlpha.Fill;
+        var strokeAlpha = hoverAlpha.Stroke;
+        ApplyTranscriptLayoutPalette(Primary(fillAlpha), Primary(strokeAlpha));
+    }
+
+    private void ApplyTranscriptLayoutPalette(Color fill, Color stroke)
+    {
+        TranscriptLayoutButton.Background = new SolidColorBrush(fill);
+        TranscriptLayoutButton.BorderBrush = new SolidColorBrush(stroke);
         TranscriptLayoutButton.Opacity = 1;
     }
 
@@ -2612,7 +2024,7 @@ public sealed partial class OverlayWindow : Window
         {
             TranscriptTickerText.Inlines.Clear();
             TranscriptTickerText.Text = ViewModel.IsListening ? "Listening\u2026" : "No transcript yet";
-            TranscriptTickerText.Foreground = new SolidColorBrush(Color.FromArgb(90, primary.R, primary.G, primary.B));
+            TranscriptTickerText.Foreground = new SolidColorBrush(Color.FromArgb(191, primary.R, primary.G, primary.B));
             TranscriptTickerDot.Fill = new SolidColorBrush(Color.FromArgb(64, primary.R, primary.G, primary.B));
             return;
         }
@@ -2651,14 +2063,14 @@ public sealed partial class OverlayWindow : Window
             inlines.Add(new Microsoft.UI.Xaml.Documents.Run
             {
                 Text = "\u2026",
-                Foreground = new SolidColorBrush(Color.FromArgb(90, primary.R, primary.G, primary.B))
+                Foreground = new SolidColorBrush(Color.FromArgb(153, primary.R, primary.G, primary.B))
             });
         var segment = -1;
         var builder = new System.Text.StringBuilder();
         void Flush()
         {
             if (segment < 0 || builder.Length == 0) return;
-            var alpha = segments[segment].IsLive ? (byte)200 : (byte)107;
+            var alpha = segments[segment].IsLive ? (byte)242 : (byte)204;
             inlines.Add(new Microsoft.UI.Xaml.Documents.Run
             {
                 Text = builder.ToString(),
@@ -2684,27 +2096,6 @@ public sealed partial class OverlayWindow : Window
             builder.Append(word);
         }
         Flush();
-    }
-
-    private static void RevealOverlayElement(UIElement element, bool arrivingRow = false)
-    {
-        if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled) return;
-        Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetIsTranslationEnabled(element, true);
-        var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(element);
-        var compositor = visual.Compositor;
-        var easing = compositor.CreateCubicBezierEasingFunction(new System.Numerics.Vector2(0.22f, 1), new System.Numerics.Vector2(0.36f, 1));
-        var translation = compositor.CreateScalarKeyFrameAnimation();
-        translation.InsertKeyFrame(0, arrivingRow ? -8 : 8);
-        translation.InsertKeyFrame(1, 0, easing);
-        translation.Duration = TimeSpan.FromMilliseconds(arrivingRow ? 280 : 400);
-        translation.DelayTime = TimeSpan.FromMilliseconds(arrivingRow ? 80 : 0);
-        var opacity = compositor.CreateScalarKeyFrameAnimation();
-        opacity.InsertKeyFrame(0, 0);
-        opacity.InsertKeyFrame(1, 1, easing);
-        opacity.Duration = translation.Duration;
-        opacity.DelayTime = translation.DelayTime;
-        visual.StartAnimation("Translation.Y", translation);
-        visual.StartAnimation("Opacity", opacity);
     }
 
     private void SeparateToolbarFlyout(Button button)
@@ -2944,16 +2335,13 @@ public sealed partial class OverlayWindow : Window
         if (ProfileChipButton is not null)
             AnimationHelper.ApplyHoverScale(ProfileChipButton, hoverScale: 1.0f, pressScale: 0.95f);
 
-        // Glass capsules brighten on hover (macOS .thinMaterial 0.04 → 0.08 reflective layer).
-        // rest = #5C000000 (black@0.36), hover = #73000000 (black@0.45) — a subtle lift.
-        var capsuleRest = Windows.UI.Color.FromArgb(0x5C, 0x00, 0x00, 0x00);
-        var capsuleHover = Windows.UI.Color.FromArgb(0x73, 0x00, 0x00, 0x00);
+        // Glass capsules brighten on hover (macOS GlassCapsuleFill: white@0.15 → white@0.22 dark, white@0.85 → white@0.95 light).
         if (NewSessionCapsule is not null)
-            AnimationHelper.ApplyHoverFill(NewSessionCapsule, capsuleRest, capsuleHover);
+            AnimationHelper.ApplyGlassCapsuleHover(NewSessionCapsule);
         if (ShowHideCapsule is not null)
-            AnimationHelper.ApplyHoverFill(ShowHideCapsule, capsuleRest, capsuleHover);
+            AnimationHelper.ApplyGlassCapsuleHover(ShowHideCapsule);
         if (ProfileCapsule is not null)
-            AnimationHelper.ApplyHoverFill(ProfileCapsule, capsuleRest, capsuleHover);
+            AnimationHelper.ApplyGlassCapsuleHover(ProfileCapsule);
 
         // Settings gear — 1.05 scale, 120 ms, no decorative rotation.
         if (SettingsGearButton is not null)
@@ -3286,7 +2674,7 @@ public sealed partial class OverlayWindow : Window
             StrokeStop0.Color = rim;
             StrokeStop1.Color = rim;
             StrokeStop2.Color = rim;
-            PanelStrokeLayer.BorderThickness = new Thickness(0.75);
+            PanelStrokeLayer.BorderThickness = new Thickness(0);
         }
         catch { /* non-critical */ }
 
@@ -3319,15 +2707,10 @@ public sealed partial class OverlayWindow : Window
             radius = Math.Min(radius, DwmShellCornerRadius);
 
         var cr = new CornerRadius(radius);
-        MainContainer.CornerRadius = cr;
-        InnerContainer.CornerRadius = cr;
-        PanelTintLayer.CornerRadius = cr;
-        PanelSweepLayer.CornerRadius = cr;
-        PanelEdgeLayer.CornerRadius = cr;
-        PanelStrokeLayer.CornerRadius = cr;
-        // Compact acrylic already supplies its outer edge; a second rim draws
-        // a parallel curve at the end of the capsule.
-        PanelStrokeLayer.BorderThickness = new Thickness(ViewModel.IsExpanded ? 1 : 0);
+        ApplyPanelLayerCorners(cr);
+        PanelStrokeLayer.BorderThickness = AppPreferences.Shared.StealthMode
+            ? new Thickness(0)
+            : new Thickness(ThemeManager.IsDark ? 1.0 : 1.2);
         // Border.CornerRadius does not clip the animated canvas or child chrome.
         // Clip the entire XAML surface to the same silhouette as the backdrop.
         var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(MainContainer);
@@ -3348,6 +2731,22 @@ public sealed partial class OverlayWindow : Window
 
         // The acrylic lives behind the XAML tree, so its mask has to be told the new shape.
         WindowHelper.UpdateShapedBackdrop(this, radius, _animatedSurfaceHeight);
+    }
+
+    private void ApplyPanelLayerCorners(CornerRadius radius)
+    {
+        MainContainer.CornerRadius = radius;
+        InnerContainer.CornerRadius = radius;
+        PanelTintLayer.CornerRadius = radius;
+        PanelSweepLayer.CornerRadius = radius;
+        PanelEdgeLayer.CornerRadius = radius;
+        PanelStrokeLayer.CornerRadius = radius;
+        if (StealthGlowLayer is not null) StealthGlowLayer.CornerRadius = radius;
+        if (StealthSweepLayer is not null) StealthSweepLayer.CornerRadius = radius;
+        // Compact acrylic already supplies its outer edge; a second rim draws
+        // a parallel curve at the end of the capsule.
+        if (PanelTopBevel is not null) PanelTopBevel.CornerRadius = radius;
+        if (PanelBottomBevel is not null) PanelBottomBevel.CornerRadius = radius;
     }
 
     private CompositionRoundedRectangleGeometry? _panelClipGeometry;
@@ -3418,6 +2817,8 @@ public sealed partial class OverlayWindow : Window
         WindowHelper.UpdateShapedBackdropTheme(isDark);
         ApplyOverlayOpacity(AppPreferences.Shared.OverlayOpacity);
         ViewModel.RefreshThemePresentation();
+        SetComposerFocused(_isComposerFocused);
+        UpdateTranscriptLayoutButton();
         WindowHelper.UpdateBackdropTheme(isDark);
         ApplyOverlayOpacity(AppPreferences.Shared.OverlayOpacity);
     }
@@ -3438,4 +2839,5 @@ public sealed partial class OverlayWindow : Window
             brush.Color = color;
         }
     }
+    private static bool IsLayoutPreview => RuntimeLaunchOptions.LayoutPreview || RuntimeLaunchOptions.ReportPreview || RuntimeLaunchOptions.CapturePreview;
 }

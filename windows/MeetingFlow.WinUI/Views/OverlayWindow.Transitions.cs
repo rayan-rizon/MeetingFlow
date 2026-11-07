@@ -1,0 +1,221 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using MeetingFlow.WinUI.Services;
+using MeetingFlow.WinUI.ViewModels;
+using Microsoft.UI;
+using Microsoft.UI.Composition;
+using Microsoft.UI.Input;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Windows.Foundation;
+using Windows.Graphics;
+using Windows.UI;
+
+namespace MeetingFlow.WinUI.Views;
+
+
+public sealed partial class OverlayWindow
+{
+    private Microsoft.UI.Xaml.Media.Animation.Storyboard? _undoCountdown;
+
+    private void StartUndoCountdown()
+    {
+        _undoCountdown?.Stop();
+        if (UndoToast.Visibility != Visibility.Visible) return;
+        UndoCountdownScale.ScaleX = 1;
+        var drain = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+        {
+            From = 1,
+            To = 0,
+            Duration = new Duration(TimeSpan.FromSeconds(5)),
+            EnableDependentAnimation = false,
+        };
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(drain, UndoCountdownScale);
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(drain, "ScaleX");
+        _undoCountdown = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+        _undoCountdown.Children.Add(drain);
+        _undoCountdown.Begin();
+    }
+
+
+    private void AnimateContentTransition(bool expanded)
+    {
+        var transform = OverlayContentBorder.RenderTransform as TranslateTransform;
+        if (transform is null)
+        {
+            transform = new TranslateTransform { Y = -12 };
+            OverlayContentBorder.RenderTransform = transform;
+        }
+        // Snapshot animated values before stopping, so a reversed toggle starts
+        // at the visible frame rather than jumping to an old resting value.
+        var opacity = _contentTransition is null ? (expanded ? 0 : 1) : OverlayContentBorder.Opacity;
+        var offset = transform.Y;
+        _contentTransition?.Stop();
+        OverlayContentBorder.Opacity = expanded ? 1 : 0;
+        transform.Y = expanded ? 0 : -12;
+        _contentTransition = null;
+        if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled) return;
+
+        // macOS UnifiedView uses offset(y: -12) + opacity. Both properties use
+        // OverlayMotion.surface's curve and duration, matching the reveal mask.
+        var transition = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+        AddContentTween(transition, OverlayContentBorder, "Opacity", (opacity, expanded ? 1 : 0));
+        AddContentTween(transition, transform, "Y", (offset, expanded ? 0 : -12));
+        _contentTransition = transition;
+        transition.Begin();
+    }
+
+    private static void AddContentTween(Microsoft.UI.Xaml.Media.Animation.Storyboard transition,
+        DependencyObject target, string property, (double From, double To) values)
+    {
+        var tween = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimationUsingKeyFrames();
+        tween.KeyFrames.Add(new Microsoft.UI.Xaml.Media.Animation.DiscreteDoubleKeyFrame
+        {
+            KeyTime = TimeSpan.Zero, Value = values.From
+        });
+        tween.KeyFrames.Add(new Microsoft.UI.Xaml.Media.Animation.SplineDoubleKeyFrame
+        {
+            KeyTime = TimeSpan.FromMilliseconds(280), Value = values.To,
+            KeySpline = new Microsoft.UI.Xaml.Media.Animation.KeySpline
+            {
+                ControlPoint1 = new Point(.22, 1), ControlPoint2 = new Point(.36, 1)
+            }
+        });
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(tween, target);
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(tween, property);
+        transition.Children.Add(tween);
+    }
+
+    // ── Window-height animation (macOS layout-driven resize parity) ──
+
+    private Microsoft.UI.Xaml.Media.Animation.Storyboard? _contentTransition;
+    private double? _animatedSurfaceHeight;
+
+    // MainContainer lays out exactly 1px shorter than the window (43 vs 44, 35 vs 36). A
+    // "< 1" settle test therefore never passed, so the pill's 36px override stayed
+    // latched after restoring the bar and clipped the bottom of the 44px capsule.
+    private const double SurfaceSettleTolerance = 2;
+
+    private void AnimateWindowHeight(int targetHeight, TimeSpan duration, Action? onCompleted = null)
+    {
+        if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
+        {
+            StopHeightAnimation();
+            _animatedSurfaceHeight = targetHeight;
+            SetLogicalWindowSize((int)Math.Round(AppWindow.Size.Width / RasterizationScale), targetHeight);
+            onCompleted?.Invoke();
+            return;
+        }
+        // Stop any in-flight animation but DO NOT invoke its onCompleted — that callback
+        // belongs to the previous direction (e.g. it would hide OverlayContentBorder when
+        // the user starts an EXPAND mid-COLLAPSE, breaking the show/hide toggle).
+        if (_heightAnimTimer is not null)
+        {
+            _heightAnimTimer.Stop();
+            _heightAnimTimer.Tick -= HeightAnimTick;
+            _heightAnimTimer = null;
+        }
+        _heightAnimClock = null;
+        _heightAnimCompleted = null; // drop stale callback without invoking it
+        _isAnimatingHeight = false;
+
+        var currentHeight = _animatedSurfaceHeight ?? AppWindow.Size.Height / RasterizationScale;
+        if (Math.Abs(currentHeight - targetHeight) < 0.5)
+        {
+            _animatedSurfaceHeight = targetHeight;
+            SetLogicalWindowSize((int)Math.Round(AppWindow.Size.Width / RasterizationScale), targetHeight);
+            onCompleted?.Invoke();
+            return;
+        }
+
+        _heightAnimStart = currentHeight;
+        _heightAnimTarget = targetHeight;
+        // Snapshot the width at the START of the animation so concurrent resize
+        // events (e.g. bar minimize firing mid-tween) can't be undone by a tick
+        // that reads back a stale AppWindow.Size.Width.
+        _heightAnimWidth = (int)Math.Round(AppWindow.Size.Width / RasterizationScale);
+        _heightAnimDuration = duration;
+        _heightAnimCompleted = onCompleted;
+        _heightAnimClock = System.Diagnostics.Stopwatch.StartNew();
+        _isAnimatingHeight = true;
+        _animatedSurfaceHeight = currentHeight;
+        // Allocate the final viewport once. The bar stays at its fixed screen
+        // position while only its XAML/acrylic silhouette changes each frame.
+        var viewportHeight = Math.Max(targetHeight, (int)Math.Round(AppWindow.Size.Height / RasterizationScale));
+        SetLogicalWindowSize(_heightAnimWidth, viewportHeight);
+
+        _heightAnimTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        _heightAnimTimer.Tick += HeightAnimTick;
+        _heightAnimTimer.Start();
+    }
+
+    private void HeightAnimTick(object? sender, object e)
+    {
+        if (_heightAnimClock is null) return;
+
+        var t = Math.Min(1.0, _heightAnimClock.Elapsed.TotalMilliseconds / _heightAnimDuration.TotalMilliseconds);
+        // Ease-out cubic — approximates the slope of macOS spring(0.4, 0.8).
+        var eased = OverlayMotionPolicy.SurfaceProgress(t);
+        var current = _heightAnimStart + (_heightAnimTarget - _heightAnimStart) * eased;
+        _animatedSurfaceHeight = current;
+        ApplyPanelCornerRadius(CurrentCornerRadius);
+
+        if (t >= 1.0)
+        {
+            SetLogicalWindowSize(_heightAnimWidth, (int)Math.Round(_heightAnimTarget));
+            StopHeightAnimation(invokeCompleted: true);
+            if (Math.Abs(MainContainer.ActualHeight - _heightAnimTarget) < SurfaceSettleTolerance)
+                _animatedSurfaceHeight = null;
+        }
+    }
+
+    private void StopHeightAnimation(bool invokeCompleted = false)
+    {
+        if (_heightAnimTimer is not null)
+        {
+            _heightAnimTimer.Stop();
+            _heightAnimTimer.Tick -= HeightAnimTick;
+            _heightAnimTimer = null;
+        }
+        _heightAnimClock = null;
+        _isAnimatingHeight = false;
+        var done = _heightAnimCompleted;
+        _heightAnimCompleted = null;
+        if (invokeCompleted)
+            done?.Invoke();
+    }
+
+    private void FollowUpBorder_Loaded(object sender, RoutedEventArgs e)
+    {
+        // macOS: silence coach fades in with .transition(.opacity.combined(with: .move(edge: .bottom)))
+        AnimationHelper.FadeIn(FollowUpBorder, TimeSpan.FromMilliseconds(400), slideUpPx: 8);
+    }
+
+
+    private static void RevealOverlayElement(UIElement element, bool arrivingRow = false)
+    {
+        if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled) return;
+        Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+        var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(element);
+        var compositor = visual.Compositor;
+        var easing = compositor.CreateCubicBezierEasingFunction(new System.Numerics.Vector2(0.22f, 1), new System.Numerics.Vector2(0.36f, 1));
+        var translation = compositor.CreateScalarKeyFrameAnimation();
+        translation.InsertKeyFrame(0, arrivingRow ? -8 : 8);
+        translation.InsertKeyFrame(1, 0, easing);
+        translation.Duration = TimeSpan.FromMilliseconds(arrivingRow ? 280 : 400);
+        translation.DelayTime = TimeSpan.FromMilliseconds(arrivingRow ? 80 : 0);
+        var opacity = compositor.CreateScalarKeyFrameAnimation();
+        opacity.InsertKeyFrame(0, 0);
+        opacity.InsertKeyFrame(1, 1, easing);
+        opacity.Duration = translation.Duration;
+        opacity.DelayTime = translation.DelayTime;
+        visual.StartAnimation("Translation.Y", translation);
+        visual.StartAnimation("Opacity", opacity);
+    }
+
+}

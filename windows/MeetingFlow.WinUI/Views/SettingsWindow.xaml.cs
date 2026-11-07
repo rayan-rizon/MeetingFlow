@@ -234,8 +234,20 @@ public sealed partial class SettingsWindow : Window
         DispatcherQueue.TryEnqueue(() => AddProfileBtn_Click(this, new RoutedEventArgs()));
     }
 
-    private void ApplyStealthRim() =>
-        StealthRim.Visibility = AppPreferences.Shared.StealthMode ? Visibility.Visible : Visibility.Collapsed;
+    private bool? _lastSettingsStealthState;
+
+    private void ApplyStealthRim()
+    {
+        bool stealth = AppPreferences.Shared.StealthMode;
+        bool playSweep = stealth && _lastSettingsStealthState == false;
+        _lastSettingsStealthState = stealth;
+
+        var vis = stealth ? Visibility.Visible : Visibility.Collapsed;
+        if (StealthRim is not null) StealthRim.Visibility = vis;
+        if (StealthRimGlow is not null) StealthRimGlow.Visibility = vis;
+        if (!stealth && StealthRimSweep is not null) StealthRimSweep.Visibility = Visibility.Collapsed;
+        if (playSweep) AnimationHelper.PlayStealthRimSweep(StealthRimSweep);
+    }
 
     private bool _entrancePlayed;
 
@@ -1588,16 +1600,18 @@ public sealed partial class SettingsWindow : Window
     private void ApplyAdaptiveSettingsTheme()
     {
         bool isLight = RootGrid.ActualTheme == ElementTheme.Light;
-        // Settings uses opaque native chrome; glass belongs to the section cards.
-        SetSettingsBrush("Bg", isLight ? Color.FromArgb(255, 242, 242, 244) : Color.FromArgb(255, 48, 48, 48));
-        SetSettingsBrush("SidebarBg", isLight ? Color.FromArgb(255, 232, 232, 234) : Color.FromArgb(255, 62, 62, 62));
-        SetSettingsBrush("CardBg", isLight ? Color.FromArgb(240, 255, 255, 255) : Color.FromArgb(235, 64, 64, 64));
-        SetSettingsBrush("CardBorder", isLight ? Color.FromArgb(20, 17, 24, 39) : Color.FromArgb(31, 255, 255, 255));
-        SetSettingsBrush("TextPrimary", isLight ? Color.FromArgb(255, 17, 24, 39) : Color.FromArgb(255, 241, 245, 249));
-        SetSettingsBrush("TextSecondary", isLight ? Color.FromArgb(255, 75, 85, 99) : Color.FromArgb(179, 255, 255, 255));
-        SetSettingsBrush("TextMuted", isLight ? Color.FromArgb(255, 107, 114, 128) : Color.FromArgb(102, 255, 255, 255));
+        // macOS SettingsView + ModernSettingsSection parity: deep obsidian window (#111216) +
+        // subtle elevated sidebar (#16171C) + recessed dark cards (black@0.35) in dark mode;
+        // crisp macOS light window (#F5F5F7) + sidebar (#EBEBEF) + white@0.90 cards in light mode.
+        SetSettingsBrush("Bg", isLight ? Color.FromArgb(255, 245, 245, 247) : Color.FromArgb(245, 17, 18, 22));
+        SetSettingsBrush("SidebarBg", isLight ? Color.FromArgb(255, 235, 235, 239) : Color.FromArgb(250, 22, 23, 28));
+        SetSettingsBrush("CardBg", isLight ? Color.FromArgb(230, 255, 255, 255) : Color.FromArgb(89, 0, 0, 0));
+        SetSettingsBrush("CardBorder", isLight ? Color.FromArgb(24, 17, 24, 39) : Color.FromArgb(31, 255, 255, 255));
+        SetSettingsBrush("TextPrimary", isLight ? Color.FromArgb(255, 17, 24, 39) : Color.FromArgb(255, 245, 245, 247));
+        SetSettingsBrush("TextSecondary", isLight ? Color.FromArgb(255, 75, 85, 99) : Color.FromArgb(191, 255, 255, 255));
+        SetSettingsBrush("TextMuted", isLight ? Color.FromArgb(255, 107, 114, 128) : Color.FromArgb(140, 255, 255, 255));
         SetSettingsBrush("TextDimmed", isLight ? Color.FromArgb(255, 107, 114, 128) : Color.FromArgb(102, 255, 255, 255));
-        SetSettingsBrush("Divider", isLight ? Color.FromArgb(18, 17, 24, 39) : Color.FromArgb(31, 255, 255, 255));
+        SetSettingsBrush("Divider", isLight ? Color.FromArgb(18, 17, 24, 39) : Color.FromArgb(26, 255, 255, 255));
         SetSettingsBrush("SidebarSelected", isLight ? Color.FromArgb(24, 17, 24, 39) : Color.FromArgb(45, 255, 255, 255));
         SetSettingsBrush("SidebarSelectedStroke", isLight ? Color.FromArgb(10, 17, 24, 39) : Color.FromArgb(10, 255, 255, 255));
         SetSettingsBrush("SidebarHoverFill", isLight ? Color.FromArgb(11, 17, 24, 39) : Color.FromArgb(11, 255, 255, 255));
@@ -1646,6 +1660,8 @@ public sealed partial class SettingsWindow : Window
 
         WindowHelper.ApplyWindowChrome(this, !isLight);
         WindowHelper.UpdateBackdropTheme(!isLight);
+        if (ShortcutsHost is not null && ShortcutsHost.Children.Count > 0)
+            RebuildShortcuts();
     }
 
     private void SetSettingsBrush(string key, Color color)

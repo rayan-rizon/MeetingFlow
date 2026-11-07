@@ -6,6 +6,8 @@ using Microsoft.UI.Xaml.Media;
 
 namespace MeetingFlow.WinUI.Controls;
 
+public enum AppIconWeight { Auto, Regular, Bold }
+
 // One icon family for the whole app. Symbols come from Phosphor Icons (MIT, see
 // Assets/ThirdParty) in three weights — regular, bold, fill — which is the closest
 // match to the SF Symbols the macOS app is drawn with. Existing call sites keep their
@@ -17,6 +19,15 @@ public sealed class AppIcon : ContentControl
     // Symbols the library has no equivalent for keep their hand-drawn 24-unit outlines.
     private static readonly Dictionary<string, string> Custom = new()
     {
+        // Compact answer actions, matching the meaning and outline weight of the Mac symbols.
+        ["intent-clarify"] = "M5 3.5H19A2 2 0 0 1 21 5.5V15A2 2 0 0 1 19 17H10L5 21V17A2 2 0 0 1 3 15V5.5A2 2 0 0 1 5 3.5Z M9.5 8A2.5 2.5 0 0 1 14.5 8C14.5 10 12 10 12 12 M12 14V14.2",
+        ["intent-shorter"] = "M3 5H21 M3 10H16 M3 15H12 M3 20H10 M15 18H22",
+        ["intent-technical"] = "M4 4H20A1.5 1.5 0 0 1 21.5 5.5V18.5A1.5 1.5 0 0 1 20 20H4A1.5 1.5 0 0 1 2.5 18.5V5.5A1.5 1.5 0 0 1 4 4Z M6.5 8L10 11.5L6.5 15 M13 15H17.5",
+        ["intent-result"] = "M3 3V21H22 M6 16L11 11L15 14L21 7 M16 7H21V12",
+        ["intent-branch"] = "M6 3V14C6 18 9 20 13 20H20 M6 12C6 8 9 6 13 6H20 M17 3L20 6L17 9 M17 17L20 20L17 23",
+        ["intent-next"] = "M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12 M7 12H17 M13 8L17 12L13 16",
+        ["intent-recap"] = "M3 5H21 M3 10H16 M3 15H21 M3 20H16",
+        ["intent-checklist"] = "M3 5L4.5 6.5L7 3.5 M11 5H21 M3 12L4.5 13.5L7 10.5 M11 12H21 M3 19L4.5 20.5L7 17.5 M11 19H21",
         ["waveform-mic"] = "M2 10V14 M5 7V17 M8 3V21 M11 7V17 M14 10V14 M18 8A2 2 0 0 1 22 8V13A2 2 0 0 1 18 13Z M17 12V13A3 4 0 0 0 23 13V12 M20 17V21 M18 21H22",
         ["boost"] = "M12 2L3 13H9L8 22L18 8H12Z M23 19A4 4 0 1 1 15 19A4 4 0 1 1 23 19 M19 17V19L21 20",
         // Calendar surfaces (SF video.fill, person.3, calendar, person.wave.2): the library has no
@@ -134,6 +145,10 @@ public sealed class AppIcon : ContentControl
         nameof(Glyph), typeof(string), typeof(AppIcon), new PropertyMetadata("", Changed));
     public string Glyph { get => (string)GetValue(GlyphProperty); set => SetValue(GlyphProperty, value); }
 
+    public static readonly DependencyProperty SymbolWeightProperty = DependencyProperty.Register(
+        nameof(SymbolWeight), typeof(AppIconWeight), typeof(AppIcon), new PropertyMetadata(AppIconWeight.Auto, Changed));
+    public AppIconWeight SymbolWeight { get => (AppIconWeight)GetValue(SymbolWeightProperty); set => SetValue(SymbolWeightProperty, value); }
+
     public AppIcon()
     {
         IsTabStop = false;
@@ -189,7 +204,7 @@ public sealed class AppIcon : ContentControl
         {
             // Small glyphs sit beside semibold type on macOS; the bold weight keeps their
             // strokes from thinning out below a pixel at 11–14 px.
-            var weight = fill ? AppIconLibrary.Fill : FontSize <= 14 ? AppIconLibrary.Bold : AppIconLibrary.Regular;
+            var weight = ResolveWeight(fill);
             weight.TryGetValue(name, out data);
         }
         else if (Custom.TryGetValue(Glyph, out data))
@@ -224,4 +239,11 @@ public sealed class AppIcon : ContentControl
         else { _vectorPath!.Fill = Foreground; _vectorPath.Stroke = null; }
         _vectorHost!.Width = _vectorHost.Height = FontSize;
     }
+
+    private Dictionary<string, string> ResolveWeight(bool fill) => fill ? AppIconLibrary.Fill : SymbolWeight switch
+    {
+        AppIconWeight.Regular => AppIconLibrary.Regular,
+        AppIconWeight.Bold => AppIconLibrary.Bold,
+        _ => FontSize <= 14 ? AppIconLibrary.Bold : AppIconLibrary.Regular,
+    };
 }

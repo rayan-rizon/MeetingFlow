@@ -12,10 +12,13 @@ run_check() {
 }
 
 run_check rust cargo test --locked --manifest-path shared/Cargo.toml
-if [[ "$(uname -s)" == Darwin ]]; then
+platform="$(uname -s)"
+if [[ "$platform" == Darwin ]]; then
     # OS Keychain prompts are interactive; this is an unattended STT gate.
     run_check swift swift test --skip KeychainServiceTests
     native_name=libmeeting_flow_core.dylib
+elif [[ "$platform" == MINGW* || "$platform" == MSYS* || "$platform" == CYGWIN* ]]; then
+    native_name=meeting_flow_core.dll
 else
     native_name=libmeeting_flow_core.so
 fi

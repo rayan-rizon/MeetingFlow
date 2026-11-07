@@ -82,7 +82,11 @@ public sealed partial class AppLogoMarkView : ContentControl
     {
         double size = Math.Max(0, LogoSize);
         Width = Height = _disc.Width = _disc.Height = _shadowHost.Width = _shadowHost.Height = size + 12;
-        _mark.Width = _mark.Height = size + 2;
+        // The line-art runs to the corners of its square (ink reaches 1.31x the
+        // half-side), so it must sit inside the backplate with air around it.
+        // At `size + 2` the outer strokes landed ~1 px from the rim and read
+        // as cropped; 0.62 of the backplate leaves ~4 px on the 36 px bar logo.
+        _mark.Width = _mark.Height = (size + 12) * 0.62;
         if (_mark.Source is BitmapImage bitmap)
         {
             // Decode at the physical size so the mark stays sharp on every monitor.

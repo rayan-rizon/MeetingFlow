@@ -261,7 +261,7 @@ public static class ShortcutCatalog
 
     public static string PauseHelp(bool paused) => paused
         ? $"Resume listening to the meeting ({Label("pause")})"
-        : $"Pause audio capture; requested AI actions still use credits ({Label("pause")})";
+        : $"Pause audio capture ({Label("pause")})";
 
     public static string GlanceHelp => $"Glance mode: key points only ({Label("glance")})";
 
