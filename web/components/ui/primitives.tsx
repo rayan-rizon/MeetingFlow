@@ -75,12 +75,12 @@ export function SectionHeader({
 export type StatusTone = "ok" | "warn" | "danger" | "info" | "brand" | "neutral";
 
 const toneStyles: Record<StatusTone, string> = {
-  ok: "border-white/[0.12] bg-ok/[0.08] text-ok shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)] backdrop-blur-md",
-  warn: "border-white/[0.12] bg-warn/[0.08] text-warn shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)] backdrop-blur-md",
-  danger: "border-white/[0.12] bg-danger/[0.08] text-danger shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)] backdrop-blur-md",
-  info: "border-white/[0.12] bg-info/[0.08] text-info shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)] backdrop-blur-md",
-  brand: "border-white/[0.12] bg-gradient-to-b from-white/[0.08] to-brand-500/[0.04] text-brand-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18)] backdrop-blur-md",
-  neutral: "border-white/[0.08] bg-white/[0.03] text-ink-secondary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] backdrop-blur-md",
+  ok: "border-white/[0.12] bg-ok/[0.08] text-ok shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)] backdrop-blur-md [html[data-theme=light]_&]:border-emerald-600/20 [html[data-theme=light]_&]:bg-emerald-500/10 [html[data-theme=light]_&]:text-emerald-700",
+  warn: "border-white/[0.12] bg-warn/[0.08] text-warn shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)] backdrop-blur-md [html[data-theme=light]_&]:border-amber-600/20 [html[data-theme=light]_&]:bg-amber-500/10 [html[data-theme=light]_&]:text-amber-800",
+  danger: "border-white/[0.12] bg-danger/[0.08] text-danger shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)] backdrop-blur-md [html[data-theme=light]_&]:border-rose-600/20 [html[data-theme=light]_&]:bg-rose-500/10 [html[data-theme=light]_&]:text-rose-700",
+  info: "border-white/[0.12] bg-info/[0.08] text-info shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)] backdrop-blur-md [html[data-theme=light]_&]:border-sky-600/20 [html[data-theme=light]_&]:bg-sky-500/10 [html[data-theme=light]_&]:text-sky-700",
+  brand: "border-white/[0.12] bg-gradient-to-b from-white/[0.08] to-brand-500/[0.04] text-brand-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18)] backdrop-blur-md [html[data-theme=light]_&]:border-brand-500/25 [html[data-theme=light]_&]:bg-brand-50 [html[data-theme=light]_&]:text-brand-600",
+  neutral: "border-white/[0.08] bg-white/[0.03] text-ink-secondary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] backdrop-blur-md [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:text-[#52525B]",
 };
 
 export function StatusPill({
@@ -167,7 +167,7 @@ export function Meter({
         </span>
       </div>
       <div
-        className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07]"
+        className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07] [html[data-theme=light]_&]:bg-black/[0.08]"
         role="progressbar"
         aria-valuenow={Math.round(pct)}
         aria-valuemin={0}
@@ -211,7 +211,7 @@ export function EmptyState({
         className,
       )}
     >
-      <div className="mb-3 flex size-10 items-center justify-center rounded-xl border border-hairline bg-white/[0.03] text-ink-tertiary">
+      <div className="mb-3 flex size-10 items-center justify-center rounded-xl border border-hairline bg-white/[0.03] text-ink-tertiary [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-black/[0.03]">
         <Icon className="size-[18px]" aria-hidden="true" />
       </div>
       <p className="font-display text-[14px] font-semibold text-ink">{title}</p>

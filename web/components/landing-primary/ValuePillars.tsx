@@ -28,7 +28,7 @@ export function ValuePillars() {
   return (
     <section
       id="why"
-      className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.04] bg-[#030305] bg-grain px-4.5 py-14 sm:px-6 sm:py-20 md:px-10 lg:py-28"
+      className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.04] bg-[#030305] bg-grain px-4.5 py-14 sm:px-6 sm:py-20 md:px-10 lg:py-28 [html[data-theme=light]_&]:border-black/[0.06] [html[data-theme=light]_&]:bg-white"
     >
       {/* ── Section Atmosphere & Depth ────────────────────────────────────── */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
@@ -37,7 +37,7 @@ export function ValuePillars() {
         {/* Subtle architectural dot lattice with radial vignette */}
         <div className="absolute inset-0 bg-lattice opacity-25 [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_75%)]" />
         {/* Delicate slate/indigo ambient depth in lower corner */}
-        <div className="absolute -bottom-20 -right-20 h-[500px] w-[600px] rounded-full bg-[radial-gradient(circle,rgba(33,34,53,0.35),transparent_70%)] blur-3xl" />
+        <div className="absolute -bottom-20 -right-20 h-[500px] w-[600px] rounded-full bg-[radial-gradient(circle,rgba(33,34,53,0.35),transparent_70%)] blur-3xl [html[data-theme=light]_&]:opacity-0" />
       </div>
 
       <div className="mx-auto max-w-content">
@@ -54,7 +54,7 @@ export function ValuePillars() {
         >
           <Link
             href="#compare"
-            className="group inline-flex items-center gap-2 text-sm font-semibold text-brand-300 transition-colors hover:text-brand-200"
+            className="group inline-flex items-center gap-2 text-sm font-semibold text-brand-300 transition-colors hover:text-brand-200 [html[data-theme=light]_&]:text-brand-600 [html[data-theme=light]_&]:hover:text-brand-700"
           >
             See the full comparison
             <ArrowRight className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
@@ -65,9 +65,9 @@ export function ValuePillars() {
           {pillars.map(({ image, title, body }) => (
             <article
               key={title}
-              className="group flex flex-col overflow-hidden rounded-[22px] border border-white/[0.08] bg-gradient-to-b from-[#0c0c10] to-[#070709] shadow-card transition-[transform,box-shadow,border-color] duration-200 ease-out hover:border-white/[0.16] hover:shadow-panel hover:-translate-y-1 active:scale-[0.98] sm:rounded-[24px]"
+              className="group flex flex-col overflow-hidden rounded-[22px] border border-white/[0.08] bg-gradient-to-b from-[#0c0c10] to-[#070709] shadow-card transition-[transform,box-shadow,border-color] duration-200 ease-out hover:border-white/[0.16] hover:shadow-panel hover:-translate-y-1 active:scale-[0.98] sm:rounded-[24px] [html[data-theme=light]_&]:border-black/[0.06] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:bg-none [html[data-theme=light]_&]:shadow-[0_4px_24px_rgba(0,0,0,0.04)] [html[data-theme=light]_&]:hover:border-brand-400/30 [html[data-theme=light]_&]:hover:shadow-[0_12px_36px_-4px_rgba(255,85,0,0.12)]"
             >
-              <div aria-hidden="true" className="relative aspect-[16/10] overflow-hidden border-b border-white/[0.06] bg-[#111116] sm:aspect-[3/2]">
+              <div aria-hidden="true" className="relative aspect-[16/10] overflow-hidden border-b border-white/[0.06] bg-[#111116] sm:aspect-[3/2] [html[data-theme=light]_&]:border-black/[0.06] [html[data-theme=light]_&]:bg-[#FFF7ED]">
                 <Image
                   src={image}
                   alt=""

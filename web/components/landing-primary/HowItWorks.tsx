@@ -10,7 +10,7 @@ export function HowItWorks() {
   return (
     <section
       id="how-it-works"
-      className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.04] bg-[#020204] bg-grain px-4 py-24 sm:px-6 md:px-10 lg:py-32"
+      className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.04] bg-[#020204] bg-grain px-4 py-24 sm:px-6 md:px-10 lg:py-32 [html[data-theme=light]_&]:border-black/[0.06] [html[data-theme=light]_&]:bg-[#FFF7ED]"
     >
       {/* ── Section Atmosphere & Stage Lighting ─────────────────────────── */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">

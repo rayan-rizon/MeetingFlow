@@ -4,22 +4,22 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, ArrowLeft } from "lucide-react";
-import { Button, Chip, Deck, DeckHeader } from "@/components/console/kit";
+import { Button, Chip, Deck } from "@/components/console/kit";
 import { basicSyncRpc } from "@/lib/basic-sync-client";
 import {
   syncConflictFields,
-  SYNC_SETTING_DEFAULTS,
   type SyncPayload,
   type SyncRecord,
 } from "@/lib/basic-sync";
 import { ProfileSyncOverview } from "./profile-sync-overview";
 import { ProfileList } from "./profile-list";
 import { ProfileForm } from "./profile-form";
-import { SettingCard } from "./profile-setting-card";
+import { SharedPreferences } from "./profile-shared-preferences";
 
 export function ProfilesSyncEditor({
   userId,
   initialRows,
+  allowedModels = [],
   initialError,
   mode = "profiles",
   profileKey,
@@ -28,6 +28,7 @@ export function ProfilesSyncEditor({
 }: {
   userId: string;
   initialRows: SyncRecord[];
+  allowedModels?: string[];
   initialError: string | null;
   mode?: "profiles" | "editor";
   profileKey?: string;
@@ -249,7 +250,7 @@ export function ProfilesSyncEditor({
       {heading}
       {/* ── Top Sync Overview Strip ────────────────────────────────────── */}
       <ProfileSyncOverview
-        dirty={dirty}
+        dirty={dirty || preferenceDirty.length > 0}
         syncState={syncState}
         syncFeedback={syncFeedback}
         lastSyncedAt={lastSyncedAt}
@@ -425,55 +426,12 @@ export function ProfilesSyncEditor({
       </div>
 
       {mode === "profiles" ? (
-        <section id="shared-preferences" className="scroll-mt-24">
-          <Deck className="overflow-hidden">
-            <DeckHeader
-              title="Shared preferences"
-              label="Cross-device settings"
-              note="These defaults sync with the macOS and Windows desktop applications"
-            >
-              {preferenceDirty.length > 0 ? (
-                <span className="flex items-center gap-1.5 text-xs text-warn">
-                  <span className="size-1.5 animate-pulse rounded-full bg-warn" />
-                  Unsaved preferences ({preferenceDirty.length})
-                </span>
-              ) : (
-                <span className="flex items-center gap-1.5 text-xs text-ink-tertiary">
-                  <span className="size-1.5 rounded-full bg-ok" />
-                  Preferences synced
-                </span>
-              )}
-            </DeckHeader>
-
-            <div className="grid gap-4 p-5 sm:grid-cols-2">
-              {Object.entries(SYNC_SETTING_DEFAULTS).map(([key, fallback]) => {
-                const currentRecord = rows.find(
-                  (r) => r.record_key === `setting:${key}`,
-                );
-                const val = currentRecord?.payload.value ?? fallback;
-
-                return (
-                  <SettingCard
-                    key={`${key}:${currentRecord?.revision ?? 0}`}
-                    name={key}
-                    value={val}
-                    disabled={busy || loadFailed || Boolean(conflict)}
-                    onSave={(nextValue) =>
-                      void save(`setting:${key}`, { value: nextValue })
-                    }
-                    onDirty={(isDirty) =>
-                      setPreferenceDirty((curr) =>
-                        isDirty
-                          ? [...new Set([...curr, key])]
-                          : curr.filter((name) => name !== key),
-                      )
-                    }
-                  />
-                );
-              })}
-            </div>
-          </Deck>
-        </section>
+        <SharedPreferences rows={rows} allowedModels={allowedModels}
+          dirtyPreferences={preferenceDirty} disabled={busy || loadFailed || Boolean(conflict)}
+          onSave={(key, value) => void save(`setting:${key}`, { value })}
+          onDirty={(key, isDirty) => setPreferenceDirty(current =>
+            isDirty ? [...new Set([...current, key])] : current.filter(name => name !== key))}
+        />
       ) : null}
     </div>
   );

@@ -56,7 +56,7 @@ export function FeatureShowcase() {
   return (
     <div className="grid items-center gap-5 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,2fr)] lg:gap-8">
       {/* Stage */}
-      <div className="rounded-[22px] border border-white/[0.06] bg-[#050506] p-1.5 shadow-[0_40px_100px_-40px_rgba(255,85,0,0.3),inset_0_1px_0_rgba(255,255,255,0.06)] sm:rounded-[26px] sm:p-2 lg:order-2">
+      <div className="rounded-[22px] border border-white/[0.06] bg-[#050506] p-1.5 shadow-[0_40px_100px_-40px_rgba(255,85,0,0.3),inset_0_1px_0_rgba(255,255,255,0.06)] sm:rounded-[26px] sm:p-2 lg:order-2 [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:shadow-[0_30px_90px_-20px_rgba(255,85,0,0.18),0_10px_30px_rgba(0,0,0,0.06)]">
         <div className="relative aspect-[16/10] overflow-hidden rounded-[16px] bg-black sm:rounded-[20px]">
           {FEATURES.map((f, i) => (
             <div
@@ -94,16 +94,16 @@ export function FeatureShowcase() {
                 className={cn(
                   "group relative flex w-full items-start gap-3.5 overflow-hidden rounded-2xl border px-4 py-3.5 text-left transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400 sm:px-5 sm:py-4",
                   on
-                    ? "border-white/[0.09] bg-[#0a0a0c]"
-                    : "border-transparent hover:bg-white/[0.025]",
+                    ? "border-white/[0.09] bg-[#0a0a0c] [html[data-theme=light]_&]:border-brand-400/25 [html[data-theme=light]_&]:bg-[#FFF7ED] [html[data-theme=light]_&]:shadow-[0_2px_12px_rgba(255,85,0,0.06)]"
+                    : "border-transparent hover:bg-white/[0.025] [html[data-theme=light]_&]:hover:bg-black/[0.025]",
                 )}
               >
                 <span
                   className={cn(
                     "flex size-9 shrink-0 items-center justify-center rounded-xl border transition-colors duration-300",
                     on
-                      ? "border-brand-400/30 bg-brand-400/15 text-brand-300"
-                      : "border-white/[0.07] bg-white/[0.03] text-ink-tertiary group-hover:text-ink-secondary",
+                      ? "border-brand-400/30 bg-brand-400/15 text-brand-300 [html[data-theme=light]_&]:border-brand-400/30 [html[data-theme=light]_&]:bg-brand-500/15 [html[data-theme=light]_&]:text-brand-600"
+                      : "border-white/[0.07] bg-white/[0.03] text-ink-tertiary group-hover:text-ink-secondary [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-black/[0.03] [html[data-theme=light]_&]:text-[#71717A] [html[data-theme=light]_&]:group-hover:text-[#171717]",
                   )}
                 >
                   <Icon className="size-[18px]" />
@@ -112,12 +112,12 @@ export function FeatureShowcase() {
                   <span
                     className={cn(
                       "block font-display text-[16px] font-bold tracking-[-0.015em] transition-colors sm:text-[17px]",
-                      on ? "text-white" : "text-ink-tertiary group-hover:text-ink-secondary",
+                      on ? "text-white [html[data-theme=light]_&]:text-[#171717]" : "text-ink-tertiary group-hover:text-ink-secondary [html[data-theme=light]_&]:text-[#71717A] [html[data-theme=light]_&]:group-hover:text-[#171717]",
                     )}
                   >
                     {f.title}
                   </span>
-                  <span className={cn("mt-1 block text-[14px] leading-snug transition-colors", on ? "text-ink-secondary" : "text-ink-faint")}>
+                  <span className={cn("mt-1 block text-[14px] leading-snug transition-colors", on ? "text-ink-secondary [html[data-theme=light]_&]:text-[#52525B]" : "text-ink-faint [html[data-theme=light]_&]:text-[#71717A]")}>
                     {f.line}
                   </span>
                 </span>

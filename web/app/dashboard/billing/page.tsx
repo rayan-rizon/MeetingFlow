@@ -45,28 +45,28 @@ function getStatusBadgeConfig(status: string | null | undefined) {
   if (status === "past_due" || status === "unpaid") {
     return {
       label: status.replace("_", " "),
-      dot: "bg-danger shadow-[0_0_6px_rgba(248,113,113,0.5)]",
-      badge: "border-white/[0.12] bg-danger/[0.08] text-danger shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)] backdrop-blur-md",
+      dot: "bg-danger shadow-[0_0_6px_rgba(248,113,113,0.5)] [html[data-theme=light]_&]:bg-rose-600 [html[data-theme=light]_&]:shadow-none",
+      badge: "border-white/[0.12] bg-danger/[0.08] text-danger shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)] backdrop-blur-md [html[data-theme=light]_&]:border-rose-600/20 [html[data-theme=light]_&]:bg-rose-500/10 [html[data-theme=light]_&]:text-rose-700 [html[data-theme=light]_&]:shadow-none",
     };
   }
   if (status === "canceled" || status === "incomplete") {
     return {
       label: status.replace("_", " "),
-      dot: "bg-warn shadow-[0_0_6px_rgba(251,191,36,0.5)]",
-      badge: "border-white/[0.12] bg-warn/[0.08] text-warn shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)] backdrop-blur-md",
+      dot: "bg-warn shadow-[0_0_6px_rgba(251,191,36,0.5)] [html[data-theme=light]_&]:bg-amber-600 [html[data-theme=light]_&]:shadow-none",
+      badge: "border-white/[0.12] bg-warn/[0.08] text-warn shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)] backdrop-blur-md [html[data-theme=light]_&]:border-amber-600/20 [html[data-theme=light]_&]:bg-amber-500/10 [html[data-theme=light]_&]:text-amber-800 [html[data-theme=light]_&]:shadow-none",
     };
   }
   if (status === "trialing") {
     return {
       label: "trialing",
-      dot: "bg-info shadow-[0_0_6px_rgba(125,211,252,0.5)]",
-      badge: "border-white/[0.12] bg-info/[0.08] text-info shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)] backdrop-blur-md",
+      dot: "bg-info shadow-[0_0_6px_rgba(125,211,252,0.5)] [html[data-theme=light]_&]:bg-sky-600 [html[data-theme=light]_&]:shadow-none",
+      badge: "border-white/[0.12] bg-info/[0.08] text-info shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)] backdrop-blur-md [html[data-theme=light]_&]:border-sky-600/20 [html[data-theme=light]_&]:bg-sky-500/10 [html[data-theme=light]_&]:text-sky-700 [html[data-theme=light]_&]:shadow-none",
     };
   }
   return {
     label: "active",
-    dot: "bg-ok shadow-[0_0_6px_rgba(52,211,153,0.5)]",
-    badge: "border-white/[0.12] bg-ok/[0.08] text-ok shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)] backdrop-blur-md",
+    dot: "bg-ok shadow-[0_0_6px_rgba(52,211,153,0.5)] [html[data-theme=light]_&]:bg-emerald-600 [html[data-theme=light]_&]:shadow-none",
+    badge: "border-white/[0.12] bg-ok/[0.08] text-ok shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)] backdrop-blur-md [html[data-theme=light]_&]:border-emerald-600/20 [html[data-theme=light]_&]:bg-emerald-500/10 [html[data-theme=light]_&]:text-emerald-700 [html[data-theme=light]_&]:shadow-none",
   };
 }
 
@@ -177,18 +177,18 @@ export default async function BillingPage({
           );
         })()}
         {isPaid ? (
-          <span className="inline-flex h-6 items-center gap-1.5 rounded-full border border-white/[0.14] bg-gradient-to-b from-white/[0.08] to-[#f0d59e]/[0.05] px-2.5 text-[11px] font-semibold tracking-[-0.01em] text-[#f0d59e] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18)] backdrop-blur-md">
-            <Crown className="size-3 text-[#f0d59e]" aria-hidden="true" />
+          <span className="inline-flex h-6 items-center gap-1.5 rounded-full border border-white/[0.14] bg-gradient-to-b from-white/[0.08] to-[#f0d59e]/[0.05] px-2.5 text-[11px] font-semibold tracking-[-0.01em] text-[#f0d59e] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18)] backdrop-blur-md [html[data-theme=light]_&]:border-amber-600/25 [html[data-theme=light]_&]:bg-amber-500/10 [html[data-theme=light]_&]:text-amber-800 [html[data-theme=light]_&]:shadow-xs">
+            <Crown className="size-3 text-[#f0d59e] [html[data-theme=light]_&]:text-amber-700" aria-hidden="true" />
             <span>{plan?.name ?? "Premium"}</span>
           </span>
         ) : (
-          <span className="inline-flex h-6 items-center gap-1.5 rounded-full border border-white/[0.1] bg-gradient-to-b from-white/[0.06] to-white/[0.015] px-2.5 text-[11px] font-medium tracking-[-0.01em] text-ink-secondary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1)] backdrop-blur-md">
-            <Zap className="size-3 text-ink-tertiary" aria-hidden="true" />
+          <span className="inline-flex h-6 items-center gap-1.5 rounded-full border border-white/[0.1] bg-gradient-to-b from-white/[0.06] to-white/[0.015] px-2.5 text-[11px] font-medium tracking-[-0.01em] text-ink-secondary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1)] backdrop-blur-md [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:text-neutral-600 [html[data-theme=light]_&]:shadow-xs">
+            <Zap className="size-3 text-ink-tertiary [html[data-theme=light]_&]:text-neutral-500" aria-hidden="true" />
             <span>{plan?.name ?? "Free"}</span>
           </span>
         )}
         {isPaid && currency ? (
-          <span className="inline-flex h-6 items-center rounded-full border border-white/[0.1] bg-gradient-to-b from-white/[0.06] to-white/[0.015] px-2.5 text-[10.5px] font-semibold tracking-wide text-ink-tertiary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)] backdrop-blur-md">
+          <span className="inline-flex h-6 items-center rounded-full border border-white/[0.1] bg-gradient-to-b from-white/[0.06] to-white/[0.015] px-2.5 text-[10.5px] font-semibold tracking-wide text-ink-tertiary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)] backdrop-blur-md [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:text-neutral-600 [html[data-theme=light]_&]:shadow-xs">
             {currency.toUpperCase()}
           </span>
         ) : null}

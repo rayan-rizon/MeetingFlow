@@ -11,6 +11,7 @@ import type { DownloadCta } from "@/lib/downloads";
 import { cn } from "@/lib/utils";
 import { downloadButtonClassName } from "./download-button-styles";
 import { useSmoothScroll } from "@/components/providers/smooth-scroll-provider";
+import { ThemeToggle } from "./theme-toggle";
 
 type NavItem = { name: string; href: string };
 
@@ -294,7 +295,7 @@ function DesktopNav({
             {isHovered ? (
               <motion.span
                 layoutId="site-nav-hover-pill"
-                className="absolute inset-0 rounded-full bg-white/[0.07] backdrop-blur-sm"
+                className="absolute inset-0 rounded-full bg-white/[0.07] backdrop-blur-sm [html[data-theme=light]_&]:bg-black/[0.04]"
                 transition={{ type: "spring", stiffness: 450, damping: 32 }}
               />
             ) : null}
@@ -303,7 +304,7 @@ function DesktopNav({
             {active && !isHovered ? (
               <motion.span
                 layoutId="site-nav-active-pill"
-                className="absolute inset-0 rounded-full border border-white/[0.06] bg-white/[0.035] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]"
+                className="absolute inset-0 rounded-full border border-white/[0.06] bg-white/[0.035] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] [html[data-theme=light]_&]:border-black/[0.06] [html[data-theme=light]_&]:bg-black/[0.04] [html[data-theme=light]_&]:shadow-none"
                 transition={{ type: "spring", stiffness: 450, damping: 32 }}
               />
             ) : null}
@@ -336,10 +337,12 @@ function HeaderActionButtons({
 
   return (
     <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+      <ThemeToggle />
+
       {isAuthenticated ? (
         <Link
           href="/dashboard"
-          className="hidden h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] px-3.5 text-[12px] font-semibold text-ink shadow-btn-3d-dark backdrop-blur-md transition-all duration-200 hover:border-white/15 hover:from-white/[0.12] hover:to-white/[0.04] hover:shadow-btn-3d-dark-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-dark-active sm:inline-flex"
+          className="hidden h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] px-3.5 text-[12px] font-semibold text-ink shadow-btn-3d-dark backdrop-blur-md transition-all duration-200 hover:border-white/15 hover:from-white/[0.12] hover:to-white/[0.04] hover:shadow-btn-3d-dark-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-dark-active [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:text-[#171717] [html[data-theme=light]_&]:shadow-xs sm:inline-flex"
         >
           <LayoutDashboard className="size-3.5 text-brand-400" />
           <span>Dashboard</span>
@@ -350,8 +353,8 @@ function HeaderActionButtons({
           className={cn(
             "hidden h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-3.5 text-[12.5px] font-medium backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0.5 sm:inline-flex",
             pathname === "/sign-in"
-              ? "border-white/15 bg-gradient-to-b from-white/[0.12] to-white/[0.05] text-white font-semibold shadow-btn-3d-dark"
-              : "border-white/10 bg-gradient-to-b from-white/[0.07] to-white/[0.02] text-ink-secondary shadow-btn-3d-dark hover:border-white/15 hover:from-white/[0.10] hover:to-white/[0.04] hover:text-white hover:shadow-btn-3d-dark-hover active:shadow-btn-3d-dark-active",
+              ? "border-white/15 bg-gradient-to-b from-white/[0.12] to-white/[0.05] text-white font-semibold shadow-btn-3d-dark [html[data-theme=light]_&]:border-black/[0.12] [html[data-theme=light]_&]:bg-black/[0.08] [html[data-theme=light]_&]:text-[#171717]"
+              : "border-white/10 bg-gradient-to-b from-white/[0.07] to-white/[0.02] text-ink-secondary shadow-btn-3d-dark hover:border-white/15 hover:from-white/[0.10] hover:to-white/[0.04] hover:text-white hover:shadow-btn-3d-dark-hover active:shadow-btn-3d-dark-active [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:text-[#171717] [html[data-theme=light]_&]:shadow-[0_1px_3px_rgba(0,0,0,0.04)] [html[data-theme=light]_&]:hover:bg-[#FAF7F2] [html[data-theme=light]_&]:hover:border-black/[0.12]",
           )}
         >
           Sign in
@@ -369,7 +372,7 @@ function HeaderActionButtons({
         aria-expanded={mobileOpen}
         aria-controls="site-mobile-nav"
         aria-label={mobileOpen ? "Close menu" : "Open menu"}
-        className="flex size-9 sm:size-10 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.03] text-ink shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] backdrop-blur-md transition-[transform,background-color,border-color] duration-150 ease-out hover:border-white/[0.12] hover:bg-white/[0.06] active:scale-[0.96] lg:hidden"
+        className="flex size-9 sm:size-10 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.03] text-ink shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] backdrop-blur-md transition-[transform,background-color,border-color] duration-150 ease-out hover:border-white/[0.12] hover:bg-white/[0.06] active:scale-[0.96] [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-black/[0.03] [html[data-theme=light]_&]:text-[#171717] lg:hidden"
       >
         <AnimatePresence mode="wait" initial={false}>
           {mobileOpen ? (
@@ -455,7 +458,7 @@ function MobileMenuDrawer({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
             onClick={onClose}
-            className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden pointer-events-auto"
+            className="fixed inset-0 z-40 bg-black/60 [html[data-theme=light]_&]:bg-black/30 backdrop-blur-sm lg:hidden pointer-events-auto"
           />
 
           {/* Floating Glass Dropdown Card */}
@@ -466,7 +469,7 @@ function MobileMenuDrawer({
             exit={{ opacity: 0, y: -12, scale: 0.97 }}
             transition={{ type: "spring", stiffness: 420, damping: 32 }}
             data-lenis-prevent
-            className="fixed origin-top inset-x-3 top-[calc(var(--nav-height)+env(safe-area-inset-top,0px)+0.75rem)] z-50 mx-auto max-w-sm max-h-[calc(100dvh-var(--nav-height)-env(safe-area-inset-top,0px)-1.5rem)] overflow-y-auto overscroll-contain rounded-3xl border border-white/[0.08] bg-[#08080a]/80 p-3.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08),0_24px_60px_-12px_rgba(0,0,0,0.95)] backdrop-blur-2xl backdrop-saturate-150 lg:hidden pointer-events-auto"
+            className="fixed origin-top inset-x-3 top-[calc(var(--nav-height)+env(safe-area-inset-top,0px)+0.75rem)] z-50 mx-auto max-w-sm max-h-[calc(100dvh-var(--nav-height)-env(safe-area-inset-top,0px)-1.5rem)] overflow-y-auto overscroll-contain rounded-3xl border border-white/[0.08] bg-[#08080a]/80 [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white/95 [html[data-theme=light]_&]:shadow-[0_20px_50px_-12px_rgba(0,0,0,0.12),0_4px_16px_rgba(255,85,0,0.06)] p-3.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08),0_24px_60px_-12px_rgba(0,0,0,0.95)] backdrop-blur-2xl backdrop-saturate-150 lg:hidden pointer-events-auto"
           >
             <nav aria-label="Mobile" className="flex flex-col gap-1">
               {navItems.map((item, i) => {
@@ -485,8 +488,8 @@ function MobileMenuDrawer({
                       className={cn(
                         "group flex min-h-11 items-center justify-between rounded-xl px-3.5 py-2.5 text-[15px] font-medium transition-all duration-200 active:scale-[0.96]",
                         active
-                          ? "bg-white/[0.08] text-ink font-semibold"
-                          : "text-ink-secondary hover:bg-white/[0.05] hover:text-ink",
+                          ? "bg-white/[0.08] text-ink font-semibold [html[data-theme=light]_&]:bg-[#FFF7ED] [html[data-theme=light]_&]:text-[#171717]"
+                          : "text-ink-secondary hover:bg-white/[0.05] hover:text-ink [html[data-theme=light]_&]:text-[#52525B] [html[data-theme=light]_&]:hover:bg-black/[0.03] [html[data-theme=light]_&]:hover:text-[#171717]",
                       )}
                     >
                       <span className="flex items-center gap-2">
@@ -495,7 +498,7 @@ function MobileMenuDrawer({
                         ) : null}
                         {item.name}
                       </span>
-                      <span className="font-mono text-[10px] text-ink-faint transition-colors group-hover:text-ink-tertiary">
+                      <span className="font-mono text-[10px] text-ink-faint transition-colors group-hover:text-ink-tertiary [html[data-theme=light]_&]:text-[#A1A1AA] [html[data-theme=light]_&]:group-hover:text-[#71717A]">
                         {String(i + 1).padStart(2, "0")}
                       </span>
                     </Link>
@@ -503,20 +506,23 @@ function MobileMenuDrawer({
                 );
               })}
 
-              <div className="mt-2.5 flex flex-col gap-2 border-t border-hairline-subtle pt-2.5">
+              <div className="mt-2.5 flex flex-col gap-2 border-t border-hairline-subtle [html[data-theme=light]_&]:border-black/[0.06] pt-2.5">
                 <HeaderCta cta={cta} size="lg" />
                 {cta.detail ? (
                   <p className="text-center text-[10.5px] text-ink-tertiary">
                     {cta.detail}
                   </p>
                 ) : null}
-                <Link
-                  href={isAuthenticated ? "/dashboard" : "/sign-in"}
-                  onClick={onClose}
-                  className="flex h-11 items-center justify-center rounded-full border border-white/[0.06] bg-white/[0.025] text-sm font-medium text-ink-secondary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)] transition-all duration-200 hover:border-white/[0.09] hover:bg-white/[0.06] hover:text-white active:scale-[0.96]"
-                >
-                  {isAuthenticated ? "Open dashboard" : "Sign in"}
-                </Link>
+                <div className="flex items-center gap-2">
+                  <Link
+                    href={isAuthenticated ? "/dashboard" : "/sign-in"}
+                    onClick={onClose}
+                    className="flex-1 flex h-11 items-center justify-center rounded-full border border-white/[0.06] bg-white/[0.025] text-sm font-medium text-ink-secondary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)] transition-all duration-200 hover:border-white/[0.09] hover:bg-white/[0.06] hover:text-white [html[data-theme=light]_&]:border-black/[0.1] [html[data-theme=light]_&]:bg-[#FFF7ED] [html[data-theme=light]_&]:text-[#171717] [html[data-theme=light]_&]:hover:bg-[#FFEDD5] active:scale-[0.96]"
+                  >
+                    {isAuthenticated ? "Open dashboard" : "Sign in"}
+                  </Link>
+                  <ThemeToggle variant="pill" className="h-11 px-4" />
+                </div>
               </div>
             </nav>
           </motion.div>
@@ -545,8 +551,8 @@ export function SiteHeader({
           className={cn(
             "relative mx-auto flex w-full origin-top items-center justify-between gap-3 rounded-full border pointer-events-auto transition-[height,max-width,padding,background-color,border-color,box-shadow,transform] duration-300 ease-out transform-gpu",
             scrolled
-              ? "h-11 max-w-5xl gap-1.5 px-2 sm:px-2.5 border-white/[0.11] bg-[#08080a]/78 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12),0_14px_36px_-8px_rgba(0,0,0,0.8)] backdrop-blur-2xl backdrop-saturate-150"
-              : "h-14 max-w-6xl px-3 sm:px-4 border-white/[0.08] bg-[#08080a]/52 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.09),0_10px_28px_-6px_rgba(0,0,0,0.58)] backdrop-blur-xl backdrop-saturate-150 hover:border-white/[0.12] hover:bg-[#08080a]/64",
+              ? "h-11 max-w-5xl gap-1.5 px-2 sm:px-2.5 border-white/[0.11] bg-[#08080a]/78 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12),0_14px_36px_-8px_rgba(0,0,0,0.8)] backdrop-blur-2xl backdrop-saturate-150 [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white/92 [html[data-theme=light]_&]:shadow-[0_12px_36px_-8px_rgba(0,0,0,0.08),0_1px_3px_rgba(0,0,0,0.04)]"
+              : "h-14 max-w-6xl px-3 sm:px-4 border-white/[0.08] bg-[#08080a]/52 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.09),0_10px_28px_-6px_rgba(0,0,0,0.58)] backdrop-blur-xl backdrop-saturate-150 hover:border-white/[0.12] hover:bg-[#08080a]/64 [html[data-theme=light]_&]:border-black/[0.06] [html[data-theme=light]_&]:bg-white/80 [html[data-theme=light]_&]:shadow-[0_8px_30px_-6px_rgba(0,0,0,0.06)] [html[data-theme=light]_&]:hover:border-black/[0.1] [html[data-theme=light]_&]:hover:bg-white/90",
           )}
         >
           {/* Read progress bar at bottom of the navbar */}
@@ -579,7 +585,7 @@ export function SiteHeader({
             }}
             className="group flex min-w-0 shrink-0 items-center gap-2 pr-0.5 transition-[scale] duration-150 ease-out active:scale-[0.96] cursor-pointer"
             iconClassName="h-7 w-7 shrink-0 transition-transform duration-300 group-hover:scale-105"
-            textClassName="font-display text-[15px] font-bold tracking-tight text-ink transition-colors group-hover:text-white whitespace-nowrap"
+            textClassName="font-display text-[15px] font-bold tracking-tight text-ink transition-colors group-hover:text-white [html[data-theme=light]_&]:group-hover:text-[#171717] whitespace-nowrap"
           />
 
           {/* Desktop Navigation */}

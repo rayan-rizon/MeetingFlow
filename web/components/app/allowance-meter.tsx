@@ -20,10 +20,10 @@ export function AllowanceMeter({
 }) {
   const unlimited = credits < 0;
   return (
-    <div className={cn("rounded-xl border border-white/[0.06] bg-white/[0.025] px-3.5 py-3", className)}>
+    <div className={cn("rounded-xl border border-white/[0.06] bg-white/[0.025] px-3.5 py-3 [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:shadow-xs", className)}>
       <div className="flex items-baseline justify-between gap-3">
         <p className="flex items-baseline gap-1.5">
-          <span className="tabular text-[26px] font-bold leading-none tracking-[-0.02em] text-white">
+          <span className="tabular text-[26px] font-bold leading-none tracking-[-0.02em] text-white [html[data-theme=light]_&]:text-[#171717]">
             {unlimited ? "Unlimited" : credits.toLocaleString()}
           </span>
           {!unlimited && <span className="text-[12.5px] font-medium text-ink-tertiary">credits</span>}
@@ -33,7 +33,7 @@ export function AllowanceMeter({
       {!unlimited && (
         <p className="tabular mt-2 flex items-center gap-1.5 text-[12.5px] text-ink-secondary">
           <Clock className={cn("size-3.5", highlight ? "text-brand-300" : "text-ink-tertiary")} aria-hidden="true" />
-          About <span className="font-semibold text-white">{formatMeetingTime(credits)}</span> of meetings
+          About <span className="font-semibold text-white [html[data-theme=light]_&]:text-[#171717]">{formatMeetingTime(credits)}</span> of meetings
         </p>
       )}
     </div>

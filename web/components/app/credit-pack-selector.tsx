@@ -76,8 +76,8 @@ export function CreditPackSelector({
                 "group relative isolate flex flex-col justify-between rounded-2xl p-4 sm:p-5 md:p-5.5",
                 "backdrop-blur-2xl backdrop-saturate-150 transition-all duration-300 ease-out hover:-translate-y-1.5",
                 best
-                  ? "border border-white/[0.14] bg-gradient-to-b from-white/[0.08] via-surface-overlay/85 to-[#070707]/95 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18),0_16px_44px_-10px_rgba(255,85,0,0.22)] hover:border-white/[0.25] hover:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.3),0_24px_56px_-12px_rgba(255,85,0,0.32)]"
-                  : "border border-white/[0.07] bg-gradient-to-b from-white/[0.045] via-surface-overlay/80 to-surface-overlay/95 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12),0_14px_36px_-8px_rgba(0,0,0,0.55)] hover:border-white/[0.16] hover:bg-gradient-to-b hover:from-white/[0.07] hover:via-surface-overlay/90 hover:to-surface-overlay hover:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.2),0_24px_50px_-12px_rgba(0,0,0,0.7)]",
+                  ? "border border-white/[0.14] bg-gradient-to-b from-white/[0.08] via-surface-overlay/85 to-[#070707]/95 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18),0_16px_44px_-10px_rgba(255,85,0,0.22)] hover:border-white/[0.25] hover:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.3),0_24px_56px_-12px_rgba(255,85,0,0.32)] [html[data-theme=light]_&]:border-brand-400/30 [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:bg-none [html[data-theme=light]_&]:shadow-panel [html[data-theme=light]_&]:hover:border-brand-400/50"
+                  : "border border-white/[0.07] bg-gradient-to-b from-white/[0.045] via-surface-overlay/80 to-surface-overlay/95 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12),0_14px_36px_-8px_rgba(0,0,0,0.55)] hover:border-white/[0.16] hover:bg-gradient-to-b hover:from-white/[0.07] hover:via-surface-overlay/90 hover:to-surface-overlay hover:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.2),0_24px_50px_-12px_rgba(0,0,0,0.7)] [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:bg-none [html[data-theme=light]_&]:shadow-panel [html[data-theme=light]_&]:hover:border-black/[0.14]",
               )}
             >
               {/* Directional top specular hairline catch */}
@@ -97,9 +97,9 @@ export function CreditPackSelector({
 
               <div>
                 <div className="relative flex items-center justify-between gap-3">
-                  <h2 className="font-display text-lg font-bold text-white">{pack.name}</h2>
+                  <h2 className="font-display text-lg font-bold text-white [html[data-theme=light]_&]:text-[#171717]">{pack.name}</h2>
                   {best ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.14] bg-[#141414] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white shadow-[inset_0_1px_0_0_rgba(255,255,255,0.22),0_2px_12px_rgba(255,85,0,0.3)]">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.14] bg-[#141414] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white shadow-[inset_0_1px_0_0_rgba(255,255,255,0.22),0_2px_12px_rgba(255,85,0,0.3)] [html[data-theme=light]_&]:border-black/[0.1] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:text-[#171717] [html[data-theme=light]_&]:shadow-xs">
                       <span className="size-1.5 shrink-0 rounded-full bg-brand-400 shadow-[0_0_8px_#ff5500] animate-pulse" aria-hidden="true" />
                       Best value
                     </span>
@@ -113,8 +113,8 @@ export function CreditPackSelector({
                   highlight={best}
                   aside="valid 30 days"
                 />
-                <p className="relative mt-4 flex items-baseline justify-between gap-2 border-t border-white/[0.06] pt-3">
-                  <span className="text-lg font-semibold text-white">{formatMoney(price)}</span>
+                <p className="relative mt-4 flex items-baseline justify-between gap-2 border-t border-hairline-subtle pt-3">
+                  <span className="text-lg font-semibold text-white [html[data-theme=light]_&]:text-[#171717]">{formatMoney(price)}</span>
                   <span className="tabular text-xs text-ink-tertiary">
                     {(price / meetingMinutes(credits)).toFixed(1)}¢ per min
                   </span>
@@ -129,7 +129,7 @@ export function CreditPackSelector({
                   "relative mt-5 inline-flex h-11 sm:h-10 w-full items-center justify-center gap-2 rounded-full text-[13px] font-bold transition-all duration-200 cursor-pointer disabled:cursor-not-allowed disabled:opacity-55 select-none active:scale-[0.98]",
                   best
                     ? "bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] text-brand-fg shadow-btn-3d hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active disabled:hover:translate-y-0"
-                    : "border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] text-white shadow-btn-3d-dark hover:border-white/15 hover:from-white/[0.12] hover:to-white/[0.04] hover:shadow-btn-3d-dark-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-dark-active",
+                    : "border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] text-white shadow-btn-3d-dark hover:border-white/15 hover:from-white/[0.12] hover:to-white/[0.04] hover:shadow-btn-3d-dark-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-dark-active [html[data-theme=light]_&]:border-black/[0.1] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:text-[#171717] [html[data-theme=light]_&]:shadow-xs",
                 )}
               >
                 {pending === pack.id ? <Loader2 className="size-4 animate-spin" /> : null}

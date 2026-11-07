@@ -72,7 +72,7 @@ function AppleIcon({ className }: { className?: string }) {
    One wrapper for every input so focus, hover and icon-tint behave identically
    across the form. */
 const shell =
-  "group flex h-12 items-center gap-3 rounded-xl border border-white/[0.09] bg-white/[0.025] px-4 transition-[border-color,background-color,box-shadow] duration-200 hover:border-white/[0.16] focus-within:border-brand-400/70 focus-within:bg-black/40 focus-within:ring-4 focus-within:ring-brand-400/10";
+  "group flex h-12 items-center gap-3 rounded-xl border border-white/[0.09] bg-white/[0.025] px-4 transition-[border-color,background-color,box-shadow] duration-200 hover:border-white/[0.16] focus-within:border-brand-400/70 focus-within:bg-black/40 focus-within:ring-4 focus-within:ring-brand-400/10 [html[data-theme=light]_&]:border-black/[0.1] [html[data-theme=light]_&]:bg-[#FFF7ED]/70 [html[data-theme=light]_&]:hover:border-black/[0.2] [html[data-theme=light]_&]:focus-within:bg-white [html[data-theme=light]_&]:focus-within:border-brand-400";
 
 const input =
   "w-full bg-transparent text-base text-ink caret-brand-400 outline-none placeholder:text-ink-faint sm:text-[14.5px]";
@@ -373,7 +373,7 @@ export function AuthForm({ turnstileSiteKey }: { turnstileSiteKey: string }) {
         <div
           role="tablist"
           aria-label="Sign in or create an account"
-          className="relative mt-6 grid grid-cols-2 rounded-xl border border-white/[0.06] bg-black/40 p-1"
+          className="relative mt-6 grid grid-cols-2 rounded-xl border border-white/[0.06] bg-black/40 p-1 [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-[#FFF7ED]"
         >
           {(
             [
@@ -390,13 +390,13 @@ export function AuthForm({ turnstileSiteKey }: { turnstileSiteKey: string }) {
               onClick={() => switchMode(value)}
               className={cn(
                 "relative cursor-pointer rounded-lg py-2.5 text-[13.5px] font-semibold transition-colors duration-200 select-none",
-                mode === value ? "text-white" : "text-ink-tertiary hover:text-ink-secondary",
+                mode === value ? "text-white [html[data-theme=light]_&]:text-[#171717]" : "text-ink-tertiary hover:text-ink-secondary",
               )}
             >
               {mode === value ? (
                 <motion.span
                   layoutId="auth-tab-active-pill"
-                  className="absolute inset-0 rounded-lg border border-white/[0.1] bg-white/[0.08] shadow-sm"
+                  className="absolute inset-0 rounded-lg border border-white/[0.1] bg-white/[0.08] shadow-sm [html[data-theme=light]_&]:border-black/[0.06] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:shadow-sm"
                   transition={{ type: "spring", stiffness: 450, damping: 35 }}
                 />
               ) : null}
@@ -413,7 +413,7 @@ export function AuthForm({ turnstileSiteKey }: { turnstileSiteKey: string }) {
           onClick={() => signInWithProvider("google")}
           disabled={busy}
           aria-busy={submittingProvider === "google"}
-          className="mt-5 flex h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-[14px] font-semibold text-ink transition-[border-color,background-color] duration-200 hover:border-white/[0.2] hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-50"
+          className="mt-5 flex h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-[14px] font-semibold text-ink transition-[border-color,background-color] duration-200 hover:border-white/[0.2] hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-50 [html[data-theme=light]_&]:border-black/[0.1] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:hover:bg-black/[0.02] [html[data-theme=light]_&]:shadow-sm"
         >
           {submittingProvider === "google" ? <Loader2 className="size-[18px] animate-spin" aria-hidden="true" /> : <GoogleIcon className="size-[18px] shrink-0" />}
           Continue with Google
@@ -424,16 +424,16 @@ export function AuthForm({ turnstileSiteKey }: { turnstileSiteKey: string }) {
           onClick={() => signInWithProvider("apple")}
           disabled={busy}
           aria-busy={submittingProvider === "apple"}
-          className="mt-3 flex h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl bg-white px-4 text-[14px] font-semibold text-black transition-colors duration-200 hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-50"
+          className="mt-3 flex h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl bg-white px-4 text-[14px] font-semibold text-black transition-colors duration-200 hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-50 [html[data-theme=light]_&]:bg-[#171717] [html[data-theme=light]_&]:text-white [html[data-theme=light]_&]:hover:bg-[#262626]"
         >
           {submittingProvider === "apple" ? <Loader2 className="size-[18px] animate-spin" aria-hidden="true" /> : <AppleIcon className="size-[18px] shrink-0" />}
           Continue with Apple
         </button>
 
         <div className="my-5 flex items-center gap-3">
-          <span className="h-px flex-1 bg-white/[0.07]" />
+          <span className="h-px flex-1 bg-white/[0.07] [html[data-theme=light]_&]:bg-black/[0.08]" />
           <span className="text-[12px] text-ink-faint">or continue with email</span>
-          <span className="h-px flex-1 bg-white/[0.07]" />
+          <span className="h-px flex-1 bg-white/[0.07] [html[data-theme=light]_&]:bg-black/[0.08]" />
         </div>
       </Reveal>
 

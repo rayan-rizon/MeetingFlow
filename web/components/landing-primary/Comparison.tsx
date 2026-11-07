@@ -250,7 +250,7 @@ function CellSpec({
       <div className="flex flex-col items-start gap-1">
         <span
           className={`tabular-nums font-display text-base sm:text-lg font-bold tracking-tight ${
-            isUs ? "text-white" : "text-zinc-200"
+            isUs ? "text-white [html[data-theme=light]_&]:text-[#FF5500]" : "text-zinc-200 [html[data-theme=light]_&]:text-[#171717]"
           }`}
         >
           {cell.label}
@@ -259,8 +259,8 @@ function CellSpec({
           <span
             className={
               isUs
-                ? "inline-flex items-center rounded-full border border-brand-400/25 bg-brand-400/10 px-2 py-0.5 text-[10.5px] font-semibold text-brand-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)]"
-                : "text-[11px] sm:text-xs leading-snug text-zinc-400"
+                ? "inline-flex items-center rounded-full border border-brand-400/25 bg-brand-400/10 px-2 py-0.5 text-[10.5px] font-semibold text-brand-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)] [html[data-theme=light]_&]:border-brand-500/20 [html[data-theme=light]_&]:bg-brand-50 [html[data-theme=light]_&]:text-brand-600"
+                : "text-[11px] sm:text-xs leading-snug text-zinc-400 [html[data-theme=light]_&]:text-[#52525B]"
             }
           >
             {cell.detail}
@@ -272,8 +272,8 @@ function CellSpec({
 
   if (isUs) {
     return (
-      <span className="inline-flex items-center gap-2 text-[12.5px] sm:text-[13.5px] font-semibold leading-snug text-zinc-100">
-        <span className="flex size-4.5 shrink-0 items-center justify-center rounded-full border border-brand-400/35 bg-gradient-to-b from-brand-400/25 via-brand-500/15 to-transparent text-brand-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.25),0_0_10px_rgba(255,85,0,0.25)]">
+      <span className="inline-flex items-center gap-2 text-[12.5px] sm:text-[13.5px] font-semibold leading-snug text-zinc-100 [html[data-theme=light]_&]:text-[#171717]">
+        <span className="flex size-4.5 shrink-0 items-center justify-center rounded-full border border-brand-400/35 bg-gradient-to-b from-brand-400/25 via-brand-500/15 to-transparent text-brand-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.25),0_0_10px_rgba(255,85,0,0.25)] [html[data-theme=light]_&]:border-brand-500/40 [html[data-theme=light]_&]:bg-brand-50 [html[data-theme=light]_&]:text-brand-600 [html[data-theme=light]_&]:shadow-xs">
           <Check className="size-2.5 sm:size-3" strokeWidth={3} aria-hidden="true" />
         </span>
         <span className="min-w-0">{cell.label}</span>
@@ -283,8 +283,8 @@ function CellSpec({
 
   if (cell.kind === "yes") {
     return (
-      <span className="inline-flex items-center gap-2 text-[12.5px] sm:text-[13.5px] font-medium leading-snug text-zinc-200">
-        <span className="flex size-4.5 shrink-0 items-center justify-center rounded-full border border-emerald-500/25 bg-emerald-500/10 text-emerald-400">
+      <span className="inline-flex items-center gap-2 text-[12.5px] sm:text-[13.5px] font-medium leading-snug text-zinc-200 [html[data-theme=light]_&]:text-[#171717]">
+        <span className="flex size-4.5 shrink-0 items-center justify-center rounded-full border border-emerald-500/25 bg-emerald-500/10 text-emerald-400 [html[data-theme=light]_&]:border-emerald-600/25 [html[data-theme=light]_&]:bg-emerald-50 [html[data-theme=light]_&]:text-emerald-700">
           <Check className="size-2.5 sm:size-3" strokeWidth={2.75} aria-hidden="true" />
         </span>
         <span className="min-w-0">{cell.label}</span>
@@ -294,8 +294,8 @@ function CellSpec({
 
   if (cell.kind === "partial") {
     return (
-      <span className="inline-flex items-center gap-2 text-[12px] sm:text-[13px] font-normal leading-snug text-zinc-400">
-        <span className="flex size-4.5 shrink-0 items-center justify-center rounded-full border border-amber-500/25 bg-amber-500/10 text-amber-400">
+      <span className="inline-flex items-center gap-2 text-[12px] sm:text-[13px] font-normal leading-snug text-zinc-400 [html[data-theme=light]_&]:text-[#52525B]">
+        <span className="flex size-4.5 shrink-0 items-center justify-center rounded-full border border-amber-500/25 bg-amber-500/10 text-amber-400 [html[data-theme=light]_&]:border-amber-600/25 [html[data-theme=light]_&]:bg-amber-50 [html[data-theme=light]_&]:text-amber-700">
           <Minus className="size-2.5 sm:size-3" strokeWidth={2.75} aria-hidden="true" />
         </span>
         <span className="min-w-0">{cell.label}</span>
@@ -304,8 +304,8 @@ function CellSpec({
   }
 
   return (
-    <span className="inline-flex items-center gap-2 text-[12px] sm:text-[13px] font-normal leading-snug text-zinc-500">
-      <span className="flex size-4.5 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.03] text-zinc-500">
+    <span className="inline-flex items-center gap-2 text-[12px] sm:text-[13px] font-normal leading-snug text-zinc-500 [html[data-theme=light]_&]:text-[#71717A]">
+      <span className="flex size-4.5 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.03] text-zinc-500 [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-black/[0.03] [html[data-theme=light]_&]:text-[#71717A]">
         <X className="size-2.5 sm:size-3" strokeWidth={2.25} aria-hidden="true" />
       </span>
       <span className="min-w-0">{cell.label}</span>
@@ -331,22 +331,22 @@ function ComparisonHeader() {
       </div>
       <div
         aria-label="Comparison status legend"
-        className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[11.5px] font-medium text-zinc-400 lg:justify-start lg:pb-1"
+        className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[11.5px] font-medium text-zinc-400 [html[data-theme=light]_&]:text-[#52525B] lg:justify-start lg:pb-1"
       >
         <span className="inline-flex items-center gap-1.5">
-          <span className="flex size-3.5 items-center justify-center rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
+          <span className="flex size-3.5 items-center justify-center rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 [html[data-theme=light]_&]:border-emerald-600/30 [html[data-theme=light]_&]:bg-emerald-50 [html[data-theme=light]_&]:text-emerald-700">
             <Check className="size-2" strokeWidth={3} aria-hidden="true" />
           </span>
           Included
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="flex size-3.5 items-center justify-center rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-400">
+          <span className="flex size-3.5 items-center justify-center rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-400 [html[data-theme=light]_&]:border-amber-600/30 [html[data-theme=light]_&]:bg-amber-50 [html[data-theme=light]_&]:text-amber-700">
             <Minus className="size-2" strokeWidth={3} aria-hidden="true" />
           </span>
           Limited
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="flex size-3.5 items-center justify-center rounded-full border border-white/[0.1] bg-white/[0.04] text-zinc-500">
+          <span className="flex size-3.5 items-center justify-center rounded-full border border-white/[0.1] bg-white/[0.04] text-zinc-500 [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-black/[0.03] [html[data-theme=light]_&]:text-[#71717A]">
             <X className="size-2" strokeWidth={2.5} aria-hidden="true" />
           </span>
           Not available
@@ -360,12 +360,12 @@ function ComparisonDesktopTable({ startingPrice }: { startingPrice: string }) {
   return (
     <div
       data-compare-table
-      className="group/matrix relative mt-10 hidden overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-b from-[#0c0d12]/85 via-[#08080b]/75 to-[#050507]/90 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08),0_20px_50px_-12px_rgba(0,0,0,0.7)] backdrop-blur-xl lg:block"
+      className="group/matrix relative mt-10 hidden overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-b from-[#0c0d12]/85 via-[#08080b]/75 to-[#050507]/90 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08),0_20px_50px_-12px_rgba(0,0,0,0.7)] backdrop-blur-xl lg:block [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:bg-none [html[data-theme=light]_&]:shadow-[0_12px_40px_rgba(0,0,0,0.05)]"
     >
       {/* Specular hairline across top edge of glass */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/[0.22] to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/[0.22] to-transparent [html[data-theme=light]_&]:via-black/[0.08]"
       />
 
       <div className="relative">
@@ -382,18 +382,18 @@ function ComparisonDesktopTable({ startingPrice }: { startingPrice: string }) {
             <col className="w-[15%]" />
           </colgroup>
           <thead>
-            <tr className="border-b border-white/[0.08] bg-white/[0.02]">
+            <tr className="border-b border-white/[0.08] bg-white/[0.02] [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-black/[0.015]">
               <th
                 scope="col"
                 className="pb-6 ps-6 pe-4 pt-6 align-bottom"
               >
-                <span className="block font-display text-xs font-semibold uppercase tracking-[0.08em] text-zinc-400">
+                <span className="block font-display text-xs font-semibold uppercase tracking-[0.08em] text-zinc-400 [html[data-theme=light]_&]:text-[#71717A]">
                   Capability
                 </span>
               </th>
               <th
                 scope="col"
-                className="relative border-x border-brand-400/20 bg-gradient-to-b from-brand-500/[0.08] via-brand-500/[0.025] to-transparent px-4 py-6 align-bottom"
+                className="relative border-x border-brand-400/20 bg-gradient-to-b from-brand-500/[0.08] via-brand-500/[0.025] to-transparent px-4 py-6 align-bottom [html[data-theme=light]_&]:border-brand-400/30 [html[data-theme=light]_&]:from-brand-100/50 [html[data-theme=light]_&]:via-brand-50/25"
               >
                 {/* Subtle top amber hairline shine */}
                 <div
@@ -405,10 +405,10 @@ function ComparisonDesktopTable({ startingPrice }: { startingPrice: string }) {
                     {MEETING_FLOW_MARK}
                   </div>
                   <div>
-                    <span className="block font-display text-sm font-bold tracking-[-0.015em] text-white">
+                    <span className="block font-display text-sm font-bold tracking-[-0.015em] text-white [html[data-theme=light]_&]:text-[#171717]">
                       Meeting Flow
                     </span>
-                    <span className="mt-0.5 inline-block text-xs font-semibold text-brand-300">
+                    <span className="mt-0.5 inline-block text-xs font-semibold text-brand-300 [html[data-theme=light]_&]:text-brand-600">
                       All-call AI copilot
                     </span>
                   </div>
@@ -421,21 +421,21 @@ function ComparisonDesktopTable({ startingPrice }: { startingPrice: string }) {
                   className="px-4 py-6 align-bottom"
                 >
                   <div className="flex flex-col items-start gap-2.5">
-                    <div className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.03] p-1">
+                    <div className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.03] p-1 [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-black/[0.03]">
                       {rival.icon}
                     </div>
                     <div>
-                      <span className="block font-display text-[13.5px] font-semibold tracking-[-0.015em] text-zinc-100">
+                      <span className="block font-display text-[13.5px] font-semibold tracking-[-0.015em] text-zinc-100 [html[data-theme=light]_&]:text-[#171717]">
                         <a
                           href={rival.source}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="underline decoration-white/20 underline-offset-4 hover:decoration-white/60 transition-colors"
+                          className="underline decoration-white/20 underline-offset-4 hover:decoration-white/60 [html[data-theme=light]_&]:decoration-black/20 [html[data-theme=light]_&]:hover:decoration-black/60 transition-colors"
                         >
                           {rival.name}
                         </a>
                       </span>
-                      <span className="mt-0.5 block text-[11.5px] font-normal text-zinc-400">
+                      <span className="mt-0.5 block text-[11.5px] font-normal text-zinc-400 [html[data-theme=light]_&]:text-[#71717A]">
                         {rival.tag}
                       </span>
                     </div>
@@ -444,7 +444,7 @@ function ComparisonDesktopTable({ startingPrice }: { startingPrice: string }) {
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-white/[0.05]">
+          <tbody className="divide-y divide-white/[0.05] [html[data-theme=light]_&]:divide-black/[0.06]">
             {CAPABILITIES.map((row) => {
               const isPrice = row.name === "Starting price";
               const formattedRow = isPrice
@@ -455,28 +455,28 @@ function ComparisonDesktopTable({ startingPrice }: { startingPrice: string }) {
                 <tr
                   key={row.name}
                   className={cn(
-                    "group/row transition-colors duration-150 ease-out hover:bg-white/[0.03]",
-                    isPrice && "bg-white/[0.015]",
+                    "group/row transition-colors duration-150 ease-out hover:bg-white/[0.03] [html[data-theme=light]_&]:hover:bg-brand-50/40",
+                    isPrice && "bg-white/[0.015] [html[data-theme=light]_&]:bg-brand-50/20",
                   )}
                 >
                   <th
                     scope="row"
                     className="py-4.5 ps-6 pe-4 align-middle font-normal"
                   >
-                    <div className="text-[13.5px] font-semibold leading-snug text-zinc-100">
+                    <div className="text-[13.5px] font-semibold leading-snug text-zinc-100 [html[data-theme=light]_&]:text-[#171717]">
                       {row.name}
                     </div>
-                    <div className="mt-0.5 text-[11.5px] text-zinc-400 leading-relaxed">
+                    <div className="mt-0.5 text-[11.5px] text-zinc-400 leading-relaxed [html[data-theme=light]_&]:text-[#71717A]">
                       {row.hint}
                     </div>
                   </th>
 
                   <td
                     className={cn(
-                      "border-x border-brand-400/15 px-4 align-middle transition-colors duration-150 group-hover/row:bg-brand-500/[0.06]",
+                      "border-x border-brand-400/15 px-4 align-middle transition-colors duration-150 group-hover/row:bg-brand-500/[0.06] [html[data-theme=light]_&]:border-brand-400/30 [html[data-theme=light]_&]:group-hover/row:bg-brand-100/60",
                       isPrice
-                        ? "bg-gradient-to-b from-brand-500/[0.07] to-brand-500/[0.03] py-5 border-brand-400/25"
-                        : "bg-gradient-to-b from-brand-500/[0.035] to-brand-500/[0.015] py-4.5",
+                        ? "bg-gradient-to-b from-brand-500/[0.07] to-brand-500/[0.03] py-5 border-brand-400/25 [html[data-theme=light]_&]:from-brand-100/50 [html[data-theme=light]_&]:to-brand-50/25"
+                        : "bg-gradient-to-b from-brand-500/[0.035] to-brand-500/[0.015] py-4.5 [html[data-theme=light]_&]:from-brand-50/40 [html[data-theme=light]_&]:to-brand-50/10",
                     )}
                   >
                     <CellSpec cell={formattedRow.us} isUs />
@@ -575,11 +575,11 @@ function ComparisonMobileCards({ startingPrice }: { startingPrice: string }) {
       </div>
 
       {/* 3-Column side-by-side comparison table with refined liquid glass vibe */}
-      <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-b from-[#0c0d12]/85 via-[#08080b]/75 to-[#050507]/90 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08),0_16px_36px_-8px_rgba(0,0,0,0.65)] backdrop-blur-xl">
+      <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-b from-[#0c0d12]/85 via-[#08080b]/75 to-[#050507]/90 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08),0_16px_36px_-8px_rgba(0,0,0,0.65)] backdrop-blur-xl [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:from-white [html[data-theme=light]_&]:to-white [html[data-theme=light]_&]:shadow-[0_10px_30px_rgba(0,0,0,0.05)]">
         {/* Specular hairline on mobile */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/[0.22] to-transparent"
+          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/[0.22] to-transparent [html[data-theme=light]_&]:via-black/[0.08]"
         />
 
         <table className="w-full table-fixed border-collapse text-left">
@@ -589,13 +589,13 @@ function ComparisonMobileCards({ startingPrice }: { startingPrice: string }) {
             <col className="w-[34%] sm:w-[36%]" />
           </colgroup>
           <thead>
-            <tr className="border-b border-white/[0.08] bg-white/[0.02]">
+            <tr className="border-b border-white/[0.08] bg-white/[0.02] [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-black/[0.015]">
               <th scope="col" className="p-2.5 sm:p-4 align-bottom">
-                <span className="block font-display text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-400">
+                <span className="block font-display text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-400 [html[data-theme=light]_&]:text-[#71717A]">
                   Capability
                 </span>
               </th>
-              <th scope="col" className="relative border-x border-brand-400/20 bg-gradient-to-b from-brand-500/[0.08] via-brand-500/[0.03] to-transparent p-2.5 sm:p-4 align-bottom">
+              <th scope="col" className="relative border-x border-brand-400/20 bg-gradient-to-b from-brand-500/[0.08] via-brand-500/[0.03] to-transparent p-2.5 sm:p-4 align-bottom [html[data-theme=light]_&]:border-brand-400/30 [html[data-theme=light]_&]:from-brand-100/50 [html[data-theme=light]_&]:via-brand-50/25">
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-brand-400/0 via-brand-400/40 to-brand-400/0"
@@ -606,14 +606,14 @@ function ComparisonMobileCards({ startingPrice }: { startingPrice: string }) {
                       {MEETING_FLOW_MARK}
                     </div>
                     <div>
-                      <span className="block font-display text-[13.5px] font-bold text-white leading-tight">Meeting Flow</span>
-                      <span className="block text-[10.5px] font-semibold text-brand-300">All-call AI</span>
+                      <span className="block font-display text-[13.5px] font-bold text-white [html[data-theme=light]_&]:text-[#171717] leading-tight">Meeting Flow</span>
+                      <span className="block text-[10.5px] font-semibold text-brand-300 [html[data-theme=light]_&]:text-brand-600">All-call AI</span>
                     </div>
                   </div>
                   <div className="mt-1">
                     <div className="flex items-baseline gap-1">
-                      <span className="font-display text-base sm:text-lg font-bold tracking-tight text-white">{startingPrice}</span>
-                      <span className="text-[11px] text-zinc-400">/ mo</span>
+                      <span className="font-display text-base sm:text-lg font-bold tracking-tight text-white [html[data-theme=light]_&]:text-[#171717]">{startingPrice}</span>
+                      <span className="text-[11px] text-zinc-400 [html[data-theme=light]_&]:text-[#71717A]">/ mo</span>
                     </div>
                     <span className="inline-block mt-0.5 rounded-full border border-brand-400/25 bg-brand-400/10 px-1.5 py-0.5 text-[9.5px] font-semibold text-brand-300 leading-tight">Free tier included</span>
                   </div>
@@ -724,7 +724,7 @@ export function Comparison({ startingPrice }: { startingPrice: string }) {
   return (
     <section
       id="compare"
-      className="mf-seam relative isolate overflow-hidden scroll-mt-24 border-b border-white/[0.05] bg-[#000000] px-4 py-16 sm:px-6 md:px-10 lg:py-24"
+      className="mf-seam relative isolate overflow-hidden scroll-mt-24 border-b border-white/[0.05] bg-[#000000] px-4 py-16 sm:px-6 md:px-10 lg:py-24 [html[data-theme=light]_&]:border-black/[0.06] [html[data-theme=light]_&]:bg-[#FFF7ED]"
     >
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
         <div className="absolute left-1/2 top-0 h-[420px] w-[860px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.07),transparent_70%)]" />

@@ -152,7 +152,7 @@ export function DualTrend({
           className="absolute inset-0 flex flex-col justify-between"
         >
           {[0, 1, 2, 3].map((i) => (
-            <span key={i} className="h-px w-full bg-white/[0.04]" />
+            <span key={i} className="h-px w-full bg-white/[0.04] [html[data-theme=light]_&]:bg-black/[0.06]" />
           ))}
         </div>
 
@@ -352,7 +352,7 @@ export function HourLoad({
                   "mf-grow-y w-full rounded-sm transition-colors duration-200",
                   isPeak
                     ? "bg-brand-400"
-                    : "bg-white/[0.12] group-hover/hour:bg-white/25",
+                    : "bg-white/[0.12] [html[data-theme=light]_&]:bg-black/[0.08] group-hover/hour:bg-white/25 [html[data-theme=light]_&]:group-hover/hour:bg-black/20",
                 )}
                 style={{
                   height: `${Math.max(share, 2)}%`,
@@ -504,7 +504,12 @@ export function CohortGrid({
  * not "what is each exact value".
  */
 /** Grey steps for a mix whose parts are categories, not states. */
-export const MONO_SHADES = ["bg-white/70", "bg-white/40", "bg-white/20", "bg-white/10"];
+export const MONO_SHADES = [
+  "bg-white/70 [html[data-theme=light]_&]:bg-neutral-800",
+  "bg-white/40 [html[data-theme=light]_&]:bg-neutral-600",
+  "bg-white/20 [html[data-theme=light]_&]:bg-neutral-400",
+  "bg-white/10 [html[data-theme=light]_&]:bg-neutral-300",
+];
 
 export function StackStrip({
   segments,

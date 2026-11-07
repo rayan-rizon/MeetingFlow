@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
 const shell =
-  "group flex h-11 items-center gap-2.5 rounded-xl border border-white/[0.08] bg-black/25 px-3.5 transition-all duration-200 focus-within:border-brand-400/70 focus-within:bg-black/40 focus-within:ring-2 focus-within:ring-brand-400/15 hover:border-white/[0.16]";
+  "group flex h-11 items-center gap-2.5 rounded-xl border border-white/[0.08] bg-black/25 px-3.5 transition-all duration-200 focus-within:border-brand-400/70 focus-within:bg-black/40 focus-within:ring-2 focus-within:ring-brand-400/15 hover:border-white/[0.16] [html[data-theme=light]_&]:border-black/[0.1] [html[data-theme=light]_&]:bg-[#FFF7ED]/70 [html[data-theme=light]_&]:hover:border-black/[0.2] [html[data-theme=light]_&]:focus-within:bg-white";
 
 const input =
   "w-full bg-transparent text-[13.5px] text-ink caret-brand-400 outline-none placeholder:text-ink-faint";

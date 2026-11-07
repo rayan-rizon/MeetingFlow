@@ -33,7 +33,7 @@ export function FAQ() {
   return (
     <section
       id="faq"
-      className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.035] bg-[#000000] px-4 py-16 sm:px-6 md:px-10 md:py-20"
+      className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.035] bg-[#000000] px-4 py-16 sm:px-6 md:px-10 md:py-20 [html[data-theme=light]_&]:border-black/[0.06] [html[data-theme=light]_&]:bg-white"
     >
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
         <div className="absolute left-1/4 top-0 h-[400px] w-[600px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.06),transparent_70%)]" />
@@ -55,9 +55,9 @@ export function FAQ() {
             <div className="mt-6 flex flex-col items-center justify-center gap-2.5 sm:flex-row lg:flex-col lg:items-start lg:justify-start">
               <Link
                 href="/contact"
-                className="group inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] px-4 text-[12.5px] font-semibold text-white shadow-btn-3d-dark transition-[transform,background-color,border-color,box-shadow] duration-150 ease-out hover:border-white/15 hover:from-white/[0.12] hover:to-white/[0.04] hover:shadow-btn-3d-dark-hover hover:-translate-y-0.5 active:translate-y-0.5 active:scale-[0.96] active:shadow-btn-3d-dark-active"
+                className="group inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] px-4 text-[12.5px] font-semibold text-white shadow-btn-3d-dark transition-[transform,background-color,border-color,box-shadow] duration-150 ease-out hover:border-white/15 hover:from-white/[0.12] hover:to-white/[0.04] hover:shadow-btn-3d-dark-hover hover:-translate-y-0.5 active:translate-y-0.5 active:scale-[0.96] active:shadow-btn-3d-dark-active [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:from-white [html[data-theme=light]_&]:to-white [html[data-theme=light]_&]:text-[#171717] [html[data-theme=light]_&]:shadow-[0_2px_8px_rgba(0,0,0,0.04)] [html[data-theme=light]_&]:hover:bg-[#FAF7F2] [html[data-theme=light]_&]:hover:border-black/[0.14]"
               >
-                <MessageSquare className="size-3.5 text-white/80" />
+                <MessageSquare className="size-3.5 text-white/80 [html[data-theme=light]_&]:text-brand-500" />
                 <span>Have a question? Ask us</span>
                 <ArrowRight className="size-3 transition-transform duration-200 group-hover:translate-x-0.5" />
               </Link>
@@ -70,15 +70,15 @@ export function FAQ() {
               <details
                 key={item.q}
                 name="home-faq"
-                className="group rounded-2xl border border-white/[0.05] bg-[#09080e]/80 p-5 shadow-[0_2px_12px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.025)] backdrop-blur-sm transition-[border-color,background-color,box-shadow] duration-200 hover:border-white/[0.06] hover:bg-[#121118] hover:shadow-[0_6px_20px_rgba(0,0,0,0.35)] open:border-white/[0.08] open:bg-[#111017] open:shadow-[0_6px_20px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.025)]"
+                className="group rounded-2xl border border-white/[0.05] bg-[#09080e]/80 p-5 shadow-[0_2px_12px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.025)] backdrop-blur-sm transition-[border-color,background-color,box-shadow] duration-200 hover:border-white/[0.06] hover:bg-[#121118] hover:shadow-[0_6px_20px_rgba(0,0,0,0.35)] open:border-white/[0.08] open:bg-[#111017] open:shadow-[0_6px_20px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.025)] [html[data-theme=light]_&]:border-black/[0.06] [html[data-theme=light]_&]:bg-[#FFFDF9] [html[data-theme=light]_&]:shadow-[0_2px_8px_rgba(0,0,0,0.03)] [html[data-theme=light]_&]:hover:border-black/[0.1] [html[data-theme=light]_&]:hover:bg-white [html[data-theme=light]_&]:hover:shadow-[0_4px_16px_rgba(0,0,0,0.05)] [html[data-theme=light]_&]:open:border-brand-400/30 [html[data-theme=light]_&]:open:bg-white [html[data-theme=light]_&]:open:shadow-[0_6px_20px_rgba(255,85,0,0.06)]"
               >
                 <summary className="flex min-h-11 cursor-pointer select-none list-none items-center justify-between gap-4 rounded-lg text-left [&::-webkit-details-marker]:hidden">
-                  <span className="font-display text-base font-bold tracking-[-0.015em] text-[#e6e6ec] transition-colors duration-200 group-hover:text-white group-open:text-white">
+                  <span className="font-display text-base font-bold tracking-[-0.015em] text-[#e6e6ec] transition-colors duration-200 group-hover:text-white group-open:text-white [html[data-theme=light]_&]:text-[#171717] [html[data-theme=light]_&]:group-open:text-brand-600">
                     {item.q}
                   </span>
                   <span
                     aria-hidden="true"
-                    className="flex size-7 shrink-0 items-center justify-center rounded-full border border-white/[0.05] bg-white/[0.02] text-ink-secondary transition-all duration-300 group-hover:border-white/[0.08] group-hover:bg-white/[0.06] group-hover:text-white group-open:rotate-45 group-open:border-white/[0.08] group-open:bg-white/[0.06] group-open:text-white"
+                    className="flex size-7 shrink-0 items-center justify-center rounded-full border border-white/[0.05] bg-white/[0.02] text-ink-secondary transition-all duration-300 group-hover:border-white/[0.08] group-hover:bg-white/[0.06] group-hover:text-white group-open:rotate-45 group-open:border-white/[0.08] group-open:bg-white/[0.06] group-open:text-white [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-black/[0.03] [html[data-theme=light]_&]:text-[#52525B] [html[data-theme=light]_&]:group-open:border-brand-400/30 [html[data-theme=light]_&]:group-open:bg-brand-50 [html[data-theme=light]_&]:group-open:text-brand-600"
                   >
                     <Plus className="size-3.5" />
                   </span>

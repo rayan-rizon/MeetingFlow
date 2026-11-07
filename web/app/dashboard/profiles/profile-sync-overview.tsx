@@ -42,24 +42,12 @@ export function ProfileSyncOverview({
           <div>
             <div className="flex items-center gap-2">
               <span className="text-sm font-semibold text-ink">Cloud sync</span>
-              {dirty ? (
-                <Chip tone="warn">Unsaved changes</Chip>
-              ) : syncState === "syncing" ? (
-                <Chip tone="brand">
-                  <span className="inline-block size-1.5 animate-pulse rounded-full bg-brand-400" />
-                  Syncing…
-                </Chip>
-              ) : (
-                <Chip tone="ok">
-                  <span className="inline-block size-1.5 rounded-full bg-ok" />
-                  Live sync active
-                </Chip>
-              )}
+              <SyncStatus dirty={dirty} syncState={syncState} syncFeedback={syncFeedback} />
             </div>
             <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-ink-secondary">
               <span>
-                Profiles, context, and preferences sync seamlessly across
-                desktop and web.
+                Saved profiles and preferences sync with your desktop apps.
+                Refresh to load the latest cloud copy.
               </span>
               {lastSyncedAt ? (
                 <span className="font-mono text-[11px] text-ink-tertiary">
@@ -140,6 +128,26 @@ export function ProfileSyncOverview({
         </div>
       </div>
     </Deck>
+  );
+}
+
+function SyncStatus({ dirty, syncState, syncFeedback }: Pick<Props, "dirty" | "syncState" | "syncFeedback">) {
+  return (
+dirty ? (
+                <Chip tone="warn">Unsaved changes</Chip>
+              ) : syncState === "syncing" ? (
+                <Chip tone="brand">
+                  <span className="inline-block size-1.5 animate-pulse rounded-full bg-brand-400" />
+                  Syncing…
+                </Chip>
+              ) : syncState === "error" || syncFeedback?.type === "error" ? (
+                <Chip tone="warn">Sync unavailable</Chip>
+              ) : (
+                <Chip tone="ok">
+                  <span className="inline-block size-1.5 rounded-full bg-ok" />
+                  Cloud copy loaded
+                </Chip>
+              )
   );
 }
 

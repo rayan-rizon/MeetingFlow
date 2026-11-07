@@ -14,7 +14,7 @@ function AppLogos() {
   return (
     <div className="flex w-full max-w-[240px] justify-center gap-2">
       {platforms.map(({ name, Icon }) => (
-        <span key={name} className="flex aspect-square w-[16%] items-center justify-center rounded-lg border border-white/10 bg-white/5">
+        <span key={name} className="flex aspect-square w-[16%] items-center justify-center rounded-lg border border-white/10 bg-white/5 [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:shadow-xs">
           <Icon size={19} />
         </span>
       ))}
@@ -25,7 +25,7 @@ function AppLogos() {
 export function FeatureDetailArt({ variant }: { variant: "platforms" | keyof typeof featureIllustrations }) {
   if (variant === "platforms") {
     return (
-      <div aria-hidden="true" className="flex aspect-video items-center justify-center border-b border-white/[0.07] bg-[#16161b] px-3">
+      <div aria-hidden="true" className="flex aspect-video items-center justify-center border-b border-white/[0.07] bg-[#16161b] [html[data-theme=light]_&]:border-black/[0.06] [html[data-theme=light]_&]:bg-[#FFF7ED] px-3">
         <AppLogos />
       </div>
     );
@@ -46,7 +46,7 @@ export function FeatureDetailArt({ variant }: { variant: "platforms" | keyof typ
         width={640}
         height={360}
         alt={illustration.alt}
-        className="block aspect-video w-full border-b border-white/[0.07] object-cover"
+        className="block aspect-video w-full border-b border-white/[0.07] [html[data-theme=light]_&]:border-black/[0.06] object-cover"
       />
     </picture>
   );

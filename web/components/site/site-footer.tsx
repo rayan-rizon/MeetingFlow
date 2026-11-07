@@ -78,7 +78,7 @@ function SocialIconLink({
       target="_blank"
       rel="noreferrer"
       aria-label={label}
-      className="flex size-10 items-center justify-center rounded-xl sm:size-8 sm:rounded-lg border border-white/[0.05] bg-white/[0.03] text-ink-secondary transition-all duration-200 hover:border-white/[0.06] hover:bg-white/[0.08] hover:text-white active:scale-95"
+      className="flex size-10 items-center justify-center rounded-xl sm:size-8 sm:rounded-lg border border-white/[0.05] bg-white/[0.03] text-ink-secondary transition-all duration-200 hover:border-white/[0.06] hover:bg-white/[0.08] hover:text-white active:scale-95 [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:text-[#52525B] [html[data-theme=light]_&]:shadow-xs [html[data-theme=light]_&]:hover:border-black/[0.15] [html[data-theme=light]_&]:hover:bg-[#FFF7ED] [html[data-theme=light]_&]:hover:text-[#171717]"
     >
       {children}
     </a>
@@ -151,9 +151,12 @@ function FooterSocialLinks() {
 }
 
 const BADGE_TONE: Record<BadgeTone, string> = {
-  brand: "border-white/[0.12] bg-gradient-to-b from-white/[0.08] to-white/[0.02] text-brand-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.14)] backdrop-blur-md",
-  neutral: "border-white/[0.08] bg-white/[0.03] text-ink-secondary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] backdrop-blur-md",
-  soon: "border-white/[0.07] bg-white/[0.02] text-ink-tertiary backdrop-blur-md",
+  brand:
+    "border-white/[0.12] bg-gradient-to-b from-white/[0.08] to-white/[0.02] text-brand-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.14)] backdrop-blur-md [html[data-theme=light]_&]:border-brand-500/20 [html[data-theme=light]_&]:bg-brand-50/80 [html[data-theme=light]_&]:text-brand-600 [html[data-theme=light]_&]:shadow-xs",
+  neutral:
+    "border-white/[0.08] bg-white/[0.03] text-ink-secondary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] backdrop-blur-md [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-black/[0.03] [html[data-theme=light]_&]:text-[#52525B] [html[data-theme=light]_&]:shadow-none",
+  soon:
+    "border-white/[0.07] bg-white/[0.02] text-ink-tertiary backdrop-blur-md [html[data-theme=light]_&]:border-black/[0.06] [html[data-theme=light]_&]:bg-black/[0.02] [html[data-theme=light]_&]:text-[#71717A]",
 };
 
 /** One badge shape for the whole footer: a small pill that reads at a glance. */
@@ -190,7 +193,7 @@ function FooterBrandCol({ downloadHref }: { downloadHref: string }) {
           href="/"
           className="group flex items-center gap-2.5"
           iconClassName="size-9 shrink-0 transition-transform duration-300 group-hover:scale-105 sm:size-8"
-          textClassName="font-display text-[21px] font-bold tracking-[-0.02em] text-ink group-hover:text-white transition-colors sm:text-[18px]"
+          textClassName="font-display text-[21px] font-bold tracking-[-0.02em] text-ink group-hover:text-white [html[data-theme=light]_&]:group-hover:text-[#171717] transition-colors sm:text-[18px]"
         />
         <FooterBadge tone="brand" className="mf-sheen h-5 gap-1.5 px-2.5 text-[11px]">
           <SparkleIcon className="size-3.5" />
@@ -198,7 +201,7 @@ function FooterBrandCol({ downloadHref }: { downloadHref: string }) {
         </FooterBadge>
       </div>
 
-      <p className="mt-3 max-w-[34ch] text-[14px] text-balance sm:text-pretty leading-relaxed text-ink-secondary sm:text-[13px]">
+      <p className="mt-3 max-w-[34ch] text-[14px] text-balance sm:text-pretty leading-relaxed text-ink-secondary sm:text-[13px] [html[data-theme=light]_&]:text-[#52525B]">
         Private, real-time answers for interviews and client calls, hidden
         from screen share.
       </p>
@@ -226,10 +229,10 @@ function FooterBrandCol({ downloadHref }: { downloadHref: string }) {
 
 function FooterNavGrid() {
   return (
-    <div className="grid grid-cols-2 gap-x-4 gap-y-7 border-t border-white/[0.05] pt-7 sm:grid-cols-4 sm:gap-y-6 lg:gap-7 lg:border-t-0 lg:pt-0">
+    <div className="grid grid-cols-2 gap-x-4 gap-y-7 border-t border-white/[0.05] pt-7 sm:grid-cols-4 sm:gap-y-6 lg:gap-7 lg:border-t-0 lg:pt-0 [html[data-theme=light]_&]:border-black/[0.06]">
       {navigation.map((group) => (
         <nav key={group.title} aria-label={group.title} className="flex flex-col items-center text-center sm:items-start sm:text-left">
-          <h3 className="font-mono text-[12.5px] font-semibold uppercase tracking-[0.14em] text-white/90 sm:text-[11.5px]">
+          <h3 className="font-mono text-[12.5px] font-semibold uppercase tracking-[0.14em] text-white/90 sm:text-[11.5px] [html[data-theme=light]_&]:text-[#171717]">
             {group.title}
           </h3>
           <ul className="mt-2.5 space-y-0 sm:mt-3 sm:space-y-2">
@@ -240,7 +243,7 @@ function FooterNavGrid() {
                     href={link.href}
                     target="_blank"
                     rel="noreferrer"
-                    className="group inline-flex min-h-8 items-center gap-2 text-[13.5px] text-ink-secondary transition-colors duration-150 hover:text-white sm:min-h-0 sm:text-[12.5px]"
+                    className="group inline-flex min-h-8 items-center gap-2 text-[13.5px] text-ink-secondary transition-colors duration-150 hover:text-white sm:min-h-0 sm:text-[12.5px] [html[data-theme=light]_&]:text-[#52525B] [html[data-theme=light]_&]:hover:text-[#171717]"
                   >
                     <span className="whitespace-nowrap">{link.label}</span>
                     {link.badge ? (
@@ -250,7 +253,7 @@ function FooterNavGrid() {
                 ) : (
                   <Link
                     href={link.href}
-                    className="group inline-flex min-h-8 items-center gap-2 text-[13.5px] text-ink-secondary transition-colors duration-150 hover:text-white sm:min-h-0 sm:text-[12.5px]"
+                    className="group inline-flex min-h-8 items-center gap-2 text-[13.5px] text-ink-secondary transition-colors duration-150 hover:text-white sm:min-h-0 sm:text-[12.5px] [html[data-theme=light]_&]:text-[#52525B] [html[data-theme=light]_&]:hover:text-[#171717]"
                   >
                     <span className="whitespace-nowrap">{link.label}</span>
                     {link.badge ? (
@@ -279,7 +282,7 @@ function FooterWatermark() {
       className="pointer-events-none mt-6 mb-0 flex select-none sm:mt-2 items-center justify-center overflow-hidden"
     >
       <span
-        className="relative font-display text-[clamp(2.2rem,11.2vw,9.5rem)] font-black tracking-[-0.04em] bg-gradient-to-b from-white/[0.17] via-white/[0.08] to-white/[0.015] bg-clip-text text-transparent leading-none whitespace-nowrap"
+        className="relative font-display text-[clamp(2.2rem,11.2vw,9.5rem)] font-black tracking-[-0.04em] bg-gradient-to-b from-white/[0.17] via-white/[0.08] to-white/[0.015] [html[data-theme=light]_&]:from-black/[0.08] [html[data-theme=light]_&]:via-black/[0.035] [html[data-theme=light]_&]:to-transparent bg-clip-text text-transparent leading-none whitespace-nowrap"
       >
         MEETING FLOW
       </span>
@@ -289,14 +292,14 @@ function FooterWatermark() {
 
 function FooterBottomBar({ year }: { year: number }) {
   return (
-    <div className="flex flex-col-reverse items-center gap-2 border-t border-white/[0.05] pt-3.5 sm:flex-row sm:justify-between sm:pt-3">
-      <p className="text-[12px] text-ink-secondary">
+    <div className="flex flex-col-reverse items-center gap-2 border-t border-white/[0.05] pt-3.5 sm:flex-row sm:justify-between sm:pt-3 [html[data-theme=light]_&]:border-black/[0.06]">
+      <p className="text-[12px] text-ink-secondary [html[data-theme=light]_&]:text-[#71717A]">
         © {year} Meeting Flow, Inc. All rights reserved.
       </p>
-      <nav aria-label="Legal" className="flex items-center gap-5 text-[12.5px] text-ink-secondary sm:gap-4 sm:text-[11.5px] sm:text-ink-secondary">
-        <Link href="/privacy" className="transition-colors hover:text-white">Privacy</Link>
-        <Link href="/terms" className="transition-colors hover:text-white">Terms</Link>
-        <Link href="/security" className="transition-colors hover:text-white">Security</Link>
+      <nav aria-label="Legal" className="flex items-center gap-5 text-[12.5px] text-ink-secondary sm:gap-4 sm:text-[11.5px] sm:text-ink-secondary [html[data-theme=light]_&]:text-[#52525B]">
+        <Link href="/privacy" className="transition-colors hover:text-white [html[data-theme=light]_&]:hover:text-[#171717]">Privacy</Link>
+        <Link href="/terms" className="transition-colors hover:text-white [html[data-theme=light]_&]:hover:text-[#171717]">Terms</Link>
+        <Link href="/security" className="transition-colors hover:text-white [html[data-theme=light]_&]:hover:text-[#171717]">Security</Link>
       </nav>
     </div>
   );
@@ -307,7 +310,7 @@ export function SiteFooter() {
   const year = new Date().getFullYear();
 
   return (
-    <footer className="relative isolate overflow-hidden border-t border-white/[0.035] bg-[#000000] text-ink">
+    <footer className="relative isolate overflow-hidden border-t border-white/[0.035] bg-[#000000] [html[data-theme=light]_&]:border-black/[0.06] [html[data-theme=light]_&]:bg-[#FFF7ED] text-ink">
       {/* ── Ambient lighting top seam ────────────────────────────────────── */}
       <div
         aria-hidden="true"
@@ -315,7 +318,7 @@ export function SiteFooter() {
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute left-1/2 -top-40 -z-10 h-72 w-[600px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(255_85_0/0.07),transparent_70%)]"
+        className="pointer-events-none absolute left-1/2 -top-40 -z-10 h-72 w-[600px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(255_85_0/0.07),transparent_70%)] [html[data-theme=light]_&]:bg-[radial-gradient(ellipse_at_center,rgb(255_85_0/0.1),transparent_70%)]"
       />
 
       <div className="mx-auto max-w-content px-5 pt-10 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6 md:px-10 md:pt-12 md:pb-7">

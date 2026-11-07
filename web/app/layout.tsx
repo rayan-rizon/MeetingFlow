@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { MotionProvider } from "@/components/ui/motion-provider";
 import { SmoothScrollProvider } from "@/components/providers/smooth-scroll-provider";
+import { ThemeProvider } from "@/components/theme-provider";
 import "@/app/globals.css";
 import { fontClassNames } from "@/lib/fonts";
 import { appConfig } from "@/lib/config";
@@ -62,8 +63,11 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#000000",
-  colorScheme: "dark",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#fff7ed" },
+    { media: "(prefers-color-scheme: dark)", color: "#000000" },
+  ],
+  colorScheme: "light dark",
 };
 
 export default function RootLayout({
@@ -76,6 +80,37 @@ export default function RootLayout({
       data-scroll-behavior="smooth"
       suppressHydrationWarning
     >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              (function() {
+                try {
+                  var stored = localStorage.getItem('meeting-flow-theme');
+                  var isDark = false;
+                  if (stored === 'dark') {
+                    isDark = true;
+                  } else if (stored === 'light') {
+                    isDark = false;
+                  } else {
+                    // Default to system theme
+                    isDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                  }
+                  var theme = isDark ? 'dark' : 'light';
+                  document.documentElement.setAttribute('data-theme', theme);
+                  if (theme === 'light') {
+                    document.documentElement.classList.add('light');
+                    document.documentElement.classList.remove('dark');
+                  } else {
+                    document.documentElement.classList.add('dark');
+                    document.documentElement.classList.remove('light');
+                  }
+                } catch(e) {}
+              })();
+            `,
+          }}
+        />
+      </head>
       <body className="min-h-screen overflow-x-clip bg-surface-base font-sans text-ink antialiased">
         <a
           href="#main"
@@ -83,9 +118,11 @@ export default function RootLayout({
         >
           Skip to content
         </a>
-        <MotionProvider>
-          <SmoothScrollProvider>{children}</SmoothScrollProvider>
-        </MotionProvider>
+        <ThemeProvider>
+          <MotionProvider>
+            <SmoothScrollProvider>{children}</SmoothScrollProvider>
+          </MotionProvider>
+        </ThemeProvider>
         {/* One brand entity for the whole site; page-level schema references
             these by @id rather than redeclaring the publisher per route. */}
         {[organizationJsonLd(), websiteJsonLd()].map((graph) => (

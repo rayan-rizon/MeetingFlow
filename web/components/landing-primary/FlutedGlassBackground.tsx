@@ -35,6 +35,14 @@ const DEFAULT_BRAND_COLORS = [
   "#0a0a0a",
 ];
 
+const DEFAULT_LIGHT_COLORS = [
+  "#fff7ed",
+  "#ffedd5",
+  "#ffd0b0",
+  "#ffe4d0",
+  "#fffbf5",
+];
+
 function hexToRgb(hex: string): [number, number, number] {
   let clean = hex.replace("#", "").trim();
   if (clean.length === 3 || clean.length === 4) {
@@ -334,11 +342,31 @@ export function FlutedGlassBackground({
       if (loc) gl.uniform2f(loc, x, y);
     }
 
-    // Apply uniforms
-    const activeColors = colors.slice(0, 5);
+    // Apply uniforms (aware of light/dark theme)
+    const isLightMode = typeof document !== "undefined" && document.documentElement.getAttribute("data-theme") === "light";
+    const resolvedColors = colors ? colors : (isLightMode ? DEFAULT_LIGHT_COLORS : DEFAULT_BRAND_COLORS);
+    const activeColors = resolvedColors.slice(0, 5);
     const uniformNames = ["u_c0", "u_c1", "u_c2", "u_c3", "u_c4"];
-    uniformNames.forEach((name, i) => {
-      setColor(name, activeColors[Math.min(i, activeColors.length - 1)]);
+    function applyColorUniforms(cols: string[]) {
+      uniformNames.forEach((name, i) => {
+        setColor(name, cols[Math.min(i, cols.length - 1)]);
+      });
+    }
+    applyColorUniforms(activeColors);
+
+    // Watch for theme changes so the shader caustics transition seamlessly
+    const themeObserver = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        if (m.attributeName === "data-theme") {
+          const isLight = document.documentElement.getAttribute("data-theme") === "light";
+          const next = colors ?? (isLight ? DEFAULT_LIGHT_COLORS : DEFAULT_BRAND_COLORS);
+          applyColorUniforms(next);
+        }
+      }
+    });
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
     });
 
     set1f("u_speed", speed);
@@ -413,6 +441,7 @@ export function FlutedGlassBackground({
     // Cleanup
     return () => {
       cancelAnimationFrame(animId);
+      themeObserver.disconnect();
       io.disconnect();
       ro.disconnect();
       canvas.remove();

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Check, ChevronDown, Crown, Sparkles } from "lucide-react";
 import { BorderBeam } from "@/components/ui/landing-effects";
+import { useTheme } from "@/components/theme-provider";
 import {
   ALL_PLAN_COPY,
   PRICING_FAQ,
@@ -58,7 +59,7 @@ function RollingPrice({
   // the digit transition in CSS without replacing the price subtree.
   if (free) {
     return (
-      <span className="tabular inline-block text-3xl lg:text-[2.2rem] font-extrabold text-white tracking-tight">
+      <span className="tabular inline-block text-3xl lg:text-[2.2rem] font-extrabold text-white tracking-tight [html[data-theme=light]_&]:text-[#171717]">
         {value}
       </span>
     );
@@ -67,7 +68,7 @@ function RollingPrice({
   let digitOrder = 0;
 
   return (
-    <span className="tabular inline-flex items-baseline text-3xl lg:text-[2.2rem] font-extrabold text-white tracking-tight">
+    <span className="tabular inline-flex items-baseline text-3xl lg:text-[2.2rem] font-extrabold text-white tracking-tight [html[data-theme=light]_&]:text-[#171717]">
       <span className="sr-only">{value}</span>
       <span aria-hidden="true" className="inline-flex items-center">
         {value.split("").map((char, index) => {
@@ -117,6 +118,7 @@ function RollingPrice({
 }
 
 export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
+  const { theme } = useTheme();
   const [billing, setBilling] = useState<Billing>("annual");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const reduceMotion = useReducedMotion();
@@ -162,7 +164,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
         <div
           role="radiogroup"
           aria-label="Billing interval"
-          className="relative inline-flex items-center gap-1 rounded-full border border-white/[0.10] bg-surface-overlay/90 p-1 sm:p-1.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06),0_4px_20px_rgba(0,0,0,0.7)] backdrop-blur-md"
+          className="relative inline-flex items-center gap-1 rounded-full border border-white/[0.10] bg-surface-overlay/90 p-1 sm:p-1.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06),0_4px_20px_rgba(0,0,0,0.7)] backdrop-blur-md [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:shadow-[0_4px_20px_rgba(0,0,0,0.06)]"
         >
           {(["monthly", "annual"] as const).map((option) => {
             const isSelected = billing === option;
@@ -232,8 +234,8 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                 "relative isolate flex flex-col justify-between rounded-2xl p-5 md:p-5.5 h-full",
                 "backdrop-blur-2xl backdrop-saturate-150 transition-all duration-300 ease-out",
                 plan.featured
-                  ? "border border-white/[0.14] bg-gradient-to-b from-white/[0.08] via-surface-overlay/85 to-[#070707]/95 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18),0_16px_44px_-10px_rgba(255,85,0,0.22)] group-hover:border-white/[0.25] group-hover:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.3),0_24px_56px_-12px_rgba(255,85,0,0.32)]"
-                  : "border border-white/[0.07] bg-gradient-to-b from-white/[0.045] via-surface-overlay/80 to-surface-overlay/95 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12),0_14px_36px_-8px_rgba(0,0,0,0.55)] group-hover:border-white/[0.16] group-hover:bg-gradient-to-b group-hover:from-white/[0.07] group-hover:via-surface-overlay/90 group-hover:to-surface-overlay group-hover:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.2),0_24px_50px_-12px_rgba(0,0,0,0.7)]",
+                  ? "border border-white/[0.14] bg-gradient-to-b from-white/[0.08] via-surface-overlay/85 to-[#070707]/95 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18),0_16px_44px_-10px_rgba(255,85,0,0.22)] group-hover:border-white/[0.25] group-hover:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.3),0_24px_56px_-12px_rgba(255,85,0,0.32)] [html[data-theme=light]_&]:border-brand-500/40 [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:bg-none [html[data-theme=light]_&]:shadow-[0_16px_44px_-10px_rgba(255,85,0,0.18),0_4px_20px_rgba(0,0,0,0.04)]"
+                  : "border border-white/[0.07] bg-gradient-to-b from-white/[0.045] via-surface-overlay/80 to-surface-overlay/95 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12),0_14px_36px_-8px_rgba(0,0,0,0.55)] group-hover:border-white/[0.16] group-hover:bg-gradient-to-b group-hover:from-white/[0.07] group-hover:via-surface-overlay/90 group-hover:to-surface-overlay group-hover:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.2),0_24px_50px_-12px_rgba(0,0,0,0.7)] [html[data-theme=light]_&]:border-black/[0.06] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:bg-none [html[data-theme=light]_&]:shadow-[0_10px_30px_rgba(0,0,0,0.04)]",
               )}
             >
               {/* Directional top specular hairline catch */}
@@ -253,7 +255,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
 
               <div>
                 {/* Plan Title & Tagline */}
-                <h2 className="font-display text-lg font-bold text-white">
+                <h2 className="font-display text-lg font-bold text-white [html[data-theme=light]_&]:text-[#171717]">
                   {plan.name}
                 </h2>
 
@@ -261,7 +263,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                   {plan.tagline}
                 </p>
                 {/* Price Display */}
-                <div className="mt-3.5 border-t border-white/[0.06] pt-3.5">
+                <div className="mt-3.5 border-t border-white/[0.06] pt-3.5 [html[data-theme=light]_&]:border-black/[0.06]">
                   <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
                     <div className="flex items-baseline gap-1.5">
                       <RollingPrice
@@ -275,11 +277,11 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                     </div>
                     {billing === "annual" && hasAnnualSavings ? (
                       <span
-                        className="mb-0.5 rounded-md border border-white/[0.1] bg-white/[0.045] px-2 py-1 text-[11px] font-semibold text-ink-secondary"
+                        className="mb-0.5 rounded-md border border-white/[0.1] bg-white/[0.045] px-2 py-1 text-[11px] font-semibold text-ink-secondary [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-black/[0.03] [html[data-theme=light]_&]:text-[#52525B]"
                         aria-label={`Regular monthly price ${regularMonthlyPrice}`}
                       >
                         <span className="mr-1 text-ink-tertiary">vs</span>
-                        <span className="tabular line-through decoration-white/60 decoration-1">
+                        <span className="tabular line-through decoration-white/60 decoration-1 [html[data-theme=light]_&]:decoration-black/40">
                           {regularMonthlyPrice}
                         </span>
                         <span className="ml-0.5 text-ink-tertiary">/ mo monthly</span>
@@ -338,7 +340,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                 />
 
                 {/* Feature Bullet List */}
-                <div className="mt-4 border-t border-white/[0.06] pt-3.5">
+                <div className="mt-4 border-t border-white/[0.06] pt-3.5 [html[data-theme=light]_&]:border-black/[0.06]">
                   <p className="text-[11.5px] font-medium text-ink-tertiary">
                     Included
                   </p>
@@ -372,7 +374,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                   "mt-6 inline-flex h-10 w-full items-center justify-center rounded-full text-[13px] font-bold transition-[transform,background-color,border-color,box-shadow] duration-150 ease-out cursor-pointer active:scale-[0.96]",
                   plan.featured
                     ? "bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] text-brand-fg shadow-btn-3d [@media(hover:hover)]:hover:from-[#ff7733] [@media(hover:hover)]:hover:via-[#ff5e0d] [@media(hover:hover)]:hover:to-[#eb4d00] [@media(hover:hover)]:hover:shadow-btn-3d-hover [@media(hover:hover)]:hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active"
-                    : "border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] text-white shadow-btn-3d-dark [@media(hover:hover)]:hover:border-white/15 [@media(hover:hover)]:hover:from-white/[0.12] [@media(hover:hover)]:hover:to-white/[0.04] [@media(hover:hover)]:hover:shadow-btn-3d-dark-hover [@media(hover:hover)]:hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-dark-active",
+                    : "border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] text-white shadow-btn-3d-dark [@media(hover:hover)]:hover:border-white/15 [@media(hover:hover)]:hover:from-white/[0.12] [@media(hover:hover)]:hover:to-white/[0.04] [@media(hover:hover)]:hover:shadow-btn-3d-dark-hover [@media(hover:hover)]:hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-dark-active [html[data-theme=light]_&]:border-black/[0.1] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:text-[#171717] [html[data-theme=light]_&]:shadow-xs [html[data-theme=light]_&]:hover:border-black/[0.2] [html[data-theme=light]_&]:hover:bg-[#FFF7ED]",
                 )}
               >
                 {plan.cta}
@@ -401,8 +403,8 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                     className={cn(
                       "inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-[11px] font-semibold tracking-[-0.01em] whitespace-nowrap shadow-[0_4px_16px_rgba(0,0,0,0.6)] backdrop-blur-xl",
                       plan.featured
-                        ? "border-white/[0.14] bg-[#141414]/90 text-white shadow-[inset_0_1px_0_0_rgba(255,255,255,0.22),0_2px_12px_rgba(255,85,0,0.3)]"
-                        : "border-white/[0.12] bg-[#141414]/90 text-ink shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18)]",
+                        ? "border-white/[0.14] bg-[#141414]/90 text-white shadow-[inset_0_1px_0_0_rgba(255,255,255,0.22),0_2px_12px_rgba(255,85,0,0.3)] [html[data-theme=light]_&]:border-brand-500/30 [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:text-[#171717] [html[data-theme=light]_&]:shadow-sm"
+                        : "border-white/[0.12] bg-[#141414]/90 text-ink shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18)] [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:text-[#171717] [html[data-theme=light]_&]:shadow-xs",
                     )}
                   >
                     {plan.featured ? (
@@ -411,7 +413,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                         aria-hidden="true"
                       />
                     ) : (
-                      <Crown className="size-3 text-[#f0d59e]" aria-hidden="true" />
+                      <Crown className="size-3 text-[#f0d59e] [html[data-theme=light]_&]:text-amber-700" aria-hidden="true" />
                     )}
                     <span>{plan.badge}</span>
                   </span>
@@ -422,7 +424,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                 <BorderBeam
                   size="md"
                   colorVariant="mono"
-                  theme="dark"
+                  theme={theme === "light" ? "light" : "dark"}
                   strength={0.45}
                   className="h-full flex flex-col"
                 >
@@ -452,7 +454,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
           </h2>
         </div>
 
-        <div className="mt-8 divide-y divide-white/[0.06] border-y border-hairline-subtle">
+        <div className="mt-8 divide-y divide-white/[0.06] border-y border-hairline-subtle [html[data-theme=light]_&]:divide-black/[0.06] [html[data-theme=light]_&]:border-black/[0.08]">
           {PRICING_FAQ.map((item, index) => {
             const open = openFaq === index;
             return (

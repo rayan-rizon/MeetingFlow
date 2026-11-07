@@ -110,9 +110,9 @@ function ProfileCard({
   return (
     <article
       key={row.record_key}
-      className="group relative overflow-visible rounded-2xl border border-hairline-subtle bg-surface-overlay p-4 transition-[border-color,transform,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:border-white/[0.09] hover:shadow-panel motion-reduce:transform-none"
+      className="group relative overflow-visible rounded-2xl border border-hairline-subtle bg-surface-overlay p-4 transition-[border-color,transform,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:border-white/[0.09] hover:shadow-panel [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:shadow-xs [html[data-theme=light]_&]:hover:border-black/[0.14] motion-reduce:transform-none"
     >
-      <div className="relative mb-4 h-36 overflow-hidden rounded-xl bg-[#111] ring-1 ring-inset ring-white/[0.05]">
+      <div className="relative mb-4 h-36 overflow-hidden rounded-xl bg-[#111] [html[data-theme=light]_&]:bg-[#FAF7F2] ring-1 ring-inset ring-white/[0.05] [html[data-theme=light]_&]:ring-black/[0.06]">
         <Image
           src={artwork}
           alt=""
@@ -169,8 +169,8 @@ function EmptyProfiles() {
         className="profile-demo-stage relative my-5 h-[190px] w-full max-w-[760px] sm:h-[230px]"
         aria-hidden="true"
       >
-        <article className="profile-demo-card profile-demo-card-left absolute left-1/2 top-[6%] flex h-[83%] w-[35%] flex-col rounded-2xl border border-white/15 bg-[#151515] p-2.5 text-left shadow-[0_18px_35px_rgba(0,0,0,.28)] sm:p-3">
-          <div className="relative min-h-0 flex-1 overflow-hidden rounded-xl border border-white/10">
+        <article className="profile-demo-card profile-demo-card-left absolute left-1/2 top-[6%] flex h-[83%] w-[35%] flex-col rounded-2xl border border-white/15 bg-[#151515] p-2.5 text-left shadow-[0_18px_35px_rgba(0,0,0,.28)] sm:p-3 [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:shadow-[0_18px_35px_rgba(0,0,0,.08)]">
+          <div className="relative min-h-0 flex-1 overflow-hidden rounded-xl border border-white/10 [html[data-theme=light]_&]:border-black/[0.06]">
             <Image
               src="/images/profiles/demo-team-sync.webp"
               alt=""
@@ -180,15 +180,15 @@ function EmptyProfiles() {
               className="object-cover"
             />
           </div>
-          <p className="mt-2 truncate text-[clamp(9px,1.5vw,13px)] font-semibold leading-tight text-white/95">
+          <p className="mt-2 truncate text-[clamp(9px,1.5vw,13px)] font-semibold leading-tight text-white/95 [html[data-theme=light]_&]:text-[#171717]">
             Product Ops Lead
           </p>
-          <p className="mt-1 truncate text-[clamp(8px,1.3vw,11px)] leading-tight text-white/60">
+          <p className="mt-1 truncate text-[clamp(8px,1.3vw,11px)] leading-tight text-white/60 [html[data-theme=light]_&]:text-neutral-500">
             Acme Studio
           </p>
         </article>
-        <article className="profile-demo-card profile-demo-card-center absolute left-1/2 top-[6%] flex h-[83%] w-[35%] flex-col rounded-2xl border border-white/20 bg-[#171717] p-2.5 text-left shadow-[0_20px_42px_rgba(0,0,0,.38)] sm:p-3">
-          <div className="relative min-h-0 flex-1 overflow-hidden rounded-xl border border-white/10">
+        <article className="profile-demo-card profile-demo-card-center absolute left-1/2 top-[6%] flex h-[83%] w-[35%] flex-col rounded-2xl border border-white/20 bg-[#171717] p-2.5 text-left shadow-[0_20px_42px_rgba(0,0,0,.38)] sm:p-3 [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:border-black/[0.1] [html[data-theme=light]_&]:shadow-[0_20px_42px_rgba(0,0,0,.1)]">
+          <div className="relative min-h-0 flex-1 overflow-hidden rounded-xl border border-white/10 [html[data-theme=light]_&]:border-black/[0.06]">
             <Image
               src="/images/profiles/demo-project-review.webp"
               alt=""
@@ -198,15 +198,15 @@ function EmptyProfiles() {
               className="object-cover"
             />
           </div>
-          <p className="mt-2 truncate text-[clamp(9px,1.5vw,13px)] font-semibold leading-tight text-white/95">
+          <p className="mt-2 truncate text-[clamp(9px,1.5vw,13px)] font-semibold leading-tight text-white/95 [html[data-theme=light]_&]:text-[#171717]">
             Engineering Manager
           </p>
-          <p className="mt-1 truncate text-[clamp(8px,1.3vw,11px)] leading-tight text-white/60">
+          <p className="mt-1 truncate text-[clamp(8px,1.3vw,11px)] leading-tight text-white/60 [html[data-theme=light]_&]:text-neutral-500">
             Northstar Labs
           </p>
         </article>
-        <article className="profile-demo-card profile-demo-card-right absolute left-1/2 top-[6%] flex h-[83%] w-[35%] flex-col rounded-2xl border border-white/15 bg-[#151515] p-2.5 text-left shadow-[0_18px_35px_rgba(0,0,0,.28)] sm:p-3">
-          <div className="relative min-h-0 flex-1 overflow-hidden rounded-xl border border-white/10">
+        <article className="profile-demo-card profile-demo-card-right absolute left-1/2 top-[6%] flex h-[83%] w-[35%] flex-col rounded-2xl border border-white/15 bg-[#151515] p-2.5 text-left shadow-[0_18px_35px_rgba(0,0,0,.28)] sm:p-3 [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:shadow-[0_18px_35px_rgba(0,0,0,.08)]">
+          <div className="relative min-h-0 flex-1 overflow-hidden rounded-xl border border-white/10 [html[data-theme=light]_&]:border-black/[0.06]">
             <Image
               src="/images/profiles/demo-client-call.webp"
               alt=""
@@ -216,10 +216,10 @@ function EmptyProfiles() {
               className="object-cover"
             />
           </div>
-          <p className="mt-2 truncate text-[clamp(9px,1.5vw,13px)] font-semibold leading-tight text-white/95">
+          <p className="mt-2 truncate text-[clamp(9px,1.5vw,13px)] font-semibold leading-tight text-white/95 [html[data-theme=light]_&]:text-[#171717]">
             Client Partner
           </p>
-          <p className="mt-1 truncate text-[clamp(8px,1.3vw,11px)] leading-tight text-white/60">
+          <p className="mt-1 truncate text-[clamp(8px,1.3vw,11px)] leading-tight text-white/60 [html[data-theme=light]_&]:text-neutral-500">
             Meridian Co.
           </p>
         </article>

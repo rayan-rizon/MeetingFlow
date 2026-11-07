@@ -35,7 +35,7 @@ function SectionTitle({
     <div className="max-w-2xl">
       <h2
         id={id}
-        className="font-display text-[clamp(1.75rem,4vw,2.5rem)] leading-[1.1] font-extrabold tracking-[-0.03em] text-balance text-white"
+        className="font-display text-[clamp(1.75rem,4vw,2.5rem)] leading-[1.1] font-extrabold tracking-[-0.03em] text-balance text-white [html[data-theme=light]_&]:text-[#171717]"
       >
         {title}
       </h2>
@@ -60,13 +60,13 @@ function ChoiceList({
   return (
     <div
       className={cn(
-        "rounded-[22px] border px-5 py-6 shadow-card sm:px-7",
+        "rounded-[22px] border px-5 py-6 shadow-card sm:px-7 [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:shadow-panel",
         featured
-          ? "border-brand-400/30 bg-gradient-to-b from-brand-500/[0.09] to-[#060608]"
-          : "border-white/[0.08] bg-gradient-to-b from-[#0b0b0f] to-[#060608]",
+          ? "border-brand-400/30 bg-gradient-to-b from-brand-500/[0.09] to-[#060608] [html[data-theme=light]_&]:border-brand-400/35 [html[data-theme=light]_&]:bg-brand-50"
+          : "border-white/[0.08] bg-gradient-to-b from-[#0b0b0f] to-[#060608] [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:bg-none",
       )}
     >
-      <h3 className="font-display text-[18px] font-bold tracking-[-0.015em] text-white">{title}</h3>
+      <h3 className="font-display text-[18px] font-bold tracking-[-0.015em] text-white [html[data-theme=light]_&]:text-[#171717]">{title}</h3>
       <ul className="mt-5 space-y-3.5">
         {items.map((item) => (
           <li key={item} className="flex gap-3 text-[14.5px] leading-snug text-ink-secondary">
@@ -119,7 +119,7 @@ export function ComparePage({
         <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)] lg:gap-14">
           <div>
             <Breadcrumbs crumbs={crumbs} align="left" />
-            <h1 className="font-display text-[clamp(2.1rem,4.6vw,3.6rem)] leading-[1.06] font-extrabold tracking-[-0.04em] text-balance text-white">
+            <h1 className="font-display text-[clamp(2.1rem,4.6vw,3.6rem)] leading-[1.06] font-extrabold tracking-[-0.04em] text-balance text-white [html[data-theme=light]_&]:text-[#171717]">
               Meeting Flow{" "}
               <span className="font-semibold tracking-normal text-ink-tertiary">vs</span>{" "}
               <span className="text-ink-secondary">{page.name}</span>
@@ -130,7 +130,7 @@ export function ComparePage({
             <HeroActions />
             <a
               href="#sources"
-              className="mt-6 inline-flex items-center gap-2 text-[13px] text-ink-tertiary transition-colors duration-150 hover:text-white"
+              className="mt-6 inline-flex items-center gap-2 text-[13px] text-ink-tertiary transition-colors duration-150 hover:text-white [html[data-theme=light]_&]:hover:text-[#171717]"
             >
               <ShieldCheck className="size-4 text-ink-secondary" aria-hidden="true" />
               Checked {COMPARE_REVIEWED_LABEL}
@@ -148,8 +148,8 @@ export function ComparePage({
               {page.verdict}
             </p>
           </div>
-          <div className="rounded-[22px] border border-white/[0.08] bg-[#07070a] px-5 py-6 shadow-card sm:px-7">
-            <h3 className="font-display text-[15px] font-bold tracking-[-0.01em] text-white">
+          <div className="rounded-[22px] border border-white/[0.08] bg-[#07070a] px-5 py-6 shadow-card sm:px-7 [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:shadow-panel">
+            <h3 className="font-display text-[15px] font-bold tracking-[-0.01em] text-white [html[data-theme=light]_&]:text-[#171717]">
               Where each one leads
             </h3>
             <p className="mt-1 mb-5 text-[13px] text-ink-tertiary">

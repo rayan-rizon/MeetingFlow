@@ -78,7 +78,7 @@ export function interviewAssistantPage(ctx: PageContext): LandingPageContent {
   return {
     path: "/ai-interview-assistant",
     metaTitle: "AI Interview Assistant for Live Interviews",
-    metaDescription: `A live AI interview assistant that hears each question and streams an answer from your résumé. Free plan, paid from ${ctx.startingPrice}/mo.`,
+    metaDescription: "Get live interview answer suggestions based on the question and your résumé. Paid plans can use the job description. Try Meeting Flow free.",
     primaryKeyword: "ai interview assistant",
     secondaryKeywords: [
       "live ai interview assistant",
@@ -101,7 +101,7 @@ export function interviewAssistantPage(ctx: PageContext): LandingPageContent {
     },
     features: [
       { icon: "mic", title: "Hears the question", body: "Starts answering when it ends." },
-      { icon: "user", title: "Knows your background", body: "Answers from your résumé." },
+      { icon: "user", title: "Knows your background", body: "For a question about leading a project, see talking points based on a project you actually listed in your résumé." },
       { icon: "briefcase", title: "Matches the role", body: "Uses the job description (paid plans)." },
       { icon: "monitor", title: "Reads your screen", body: "Coding tasks and shared docs." },
       { icon: "eye-off", title: "Private overlay", body: "Hidden from screen share on every plan." },
@@ -156,8 +156,8 @@ export function interviewAssistantPage(ctx: PageContext): LandingPageContent {
 export function interviewCopilotPage(ctx: PageContext): LandingPageContent {
   return {
     path: "/interview-copilot",
-    metaTitle: "AI Interview Copilot for Live Interviews",
-    metaDescription: `An AI interview copilot that prepares from your résumé, guides you live and reviews the session after. Start free; paid plans from ${ctx.startingPrice}/mo.`,
+    metaTitle: "AI Interview Copilot: Setup & Session Review",
+    metaDescription: "Set up Meeting Flow’s interview copilot with your résumé, try it on a practice call, and review the transcript and report afterward.",
     primaryKeyword: "ai interview copilot",
     secondaryKeywords: [
       "interview copilot",
@@ -167,9 +167,9 @@ export function interviewCopilotPage(ctx: PageContext): LandingPageContent {
     ],
     breadcrumbName: "Interview copilot",
     eyebrow: "AI interview copilot",
-    headline: "An interview copilot that knows",
-    accent: "your story.",
-    intro: "Learns your background, guides you live and reviews the call after.",
+    headline: "Set up your interview copilot.",
+    accent: "Review each round.",
+    intro: "Add your résumé, try the live overlay on a practice call, then revisit the transcript and report to see what you could improve.",
     chips: CHIPS,
     featuresHeading: {
       badge: "Features",
@@ -230,8 +230,8 @@ export function interviewCopilotPage(ctx: PageContext): LandingPageContent {
 export function clientCallsPage(ctx: PageContext): LandingPageContent {
   return {
     path: "/freelance-client-calls",
-    metaTitle: "AI Assistant for Freelancers and Client Calls",
-    metaDescription: `A personal AI assistant for freelance client calls: live answers from your proposal, scope and pricing, plus a call report. Free plan, from ${ctx.startingPrice}/mo.`,
+    metaTitle: "AI Assistant for Freelance Client Calls",
+    metaDescription: "Get live suggestions from your proposal, scope, and rates as clients ask questions. Review the transcript and call report afterward. Try it free.",
     primaryKeyword: "ai assistant for freelancers",
     secondaryKeywords: [
       "ai assistant for client calls",
@@ -252,7 +252,7 @@ export function clientCallsPage(ctx: PageContext): LandingPageContent {
       description: "Your scope, rates and notes, one glance away.",
     },
     features: [
-      { icon: "file", title: "Your documents", body: "Proposals, scope and pricing." },
+      { icon: "file", title: "Your documents", body: "If a client asks whether revisions are included, check a suggestion based on the scope and rates in your proposal." },
       { icon: "mic", title: "Live transcript", body: "You and the client, separated." },
       { icon: "monitor", title: "Shared screens", body: "Ask about a brief on screen." },
       { icon: "checks", title: "Next steps", body: "Commitments and action items." },
@@ -282,7 +282,7 @@ export function clientCallsPage(ctx: PageContext): LandingPageContent {
       },
       {
         q: "How is it different from a notetaker?",
-        a: "A notetaker summarizes afterwards, usually with a bot. Meeting Flow helps you answer during the call and joins no bot.",
+        a: "Meeting Flow suggests replies during the call using your project context. It runs on your desktop, so no bot joins the call.",
       },
       {
         q: "What can I add?",

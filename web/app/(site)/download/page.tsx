@@ -16,9 +16,10 @@ import { SectionHeading } from "@/components/landing-primary/SectionHeading";
 import { getInstallerDownloadHref, detectPlatform, getReleases, type PlatformId } from "@/lib/downloads";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Download Meeting Flow for Desktop",
+  title: "Download for Desktop",
+  ogTitle: "Download Meeting Flow for Desktop",
   description:
-    "Download Meeting Flow for your desktop. Check macOS and Windows availability, system requirements and installation instructions.",
+    "Get Meeting Flow for live AI answers and transcription. Check macOS and Windows availability, system requirements, and installation instructions.",
   path: "/download",
   keywords: keywordsFor("download"),
 });
@@ -150,18 +151,18 @@ export default async function DownloadPage({
       {/* ── Hero ────────────────────────────────────────────────────────── */}
       <section
         data-hero
-        className="relative isolate overflow-hidden bg-[#030305] bg-grain px-6 pt-32 pb-20 md:px-10 md:pb-28"
+        className="relative isolate overflow-hidden bg-[#030305] bg-grain px-6 pt-32 pb-20 md:px-10 md:pb-28 [html[data-theme=light]_&]:bg-[#FFF7ED]"
       >
         {/* ── Section Atmosphere & Depth ────────────────────────────────── */}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
           {/* Top ambient brand aura */}
           <div className="absolute -top-28 left-1/2 h-[520px] w-[960px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_top,rgba(255,85,0,0.11),transparent_70%)] blur-2xl" />
           {/* Central pedestal stage lighting */}
-          <div className="absolute top-1/2 left-1/2 h-[600px] w-[850px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(33,34,53,0.38),transparent_70%)] blur-3xl" />
+          <div className="absolute top-1/2 left-1/2 h-[600px] w-[850px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(33,34,53,0.38),transparent_70%)] blur-3xl [html[data-theme=light]_&]:opacity-0" />
           {/* Architectural dot lattice with smooth radial vignette */}
           <div className="absolute inset-0 bg-lattice opacity-25 [mask-image:radial-gradient(ellipse_at_center,black_45%,transparent_80%)]" />
           {/* Bottom fade into next section */}
-          <div className="absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-[#030305] to-transparent" />
+          <div className="absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-[#030305] to-transparent [html[data-theme=light]_&]:from-[#FFF7ED]" />
         </div>
 
         <div data-hero-copy className="mx-auto flex max-w-content flex-col items-center text-center">
@@ -222,7 +223,7 @@ export default async function DownloadPage({
                 <Link
                   key={release.id}
                   href={`#${release.id}`}
-                  className="inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-4 py-2 text-[12.5px] font-medium text-ink-secondary transition-all duration-200 hover:border-white/20 hover:bg-white/[0.06] hover:text-white"
+                  className="inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-4 py-2 text-[12.5px] font-medium text-ink-secondary transition-all duration-200 hover:border-white/20 hover:bg-white/[0.06] hover:text-white [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:text-[#52525B] [html[data-theme=light]_&]:shadow-xs [html[data-theme=light]_&]:hover:text-[#171717]"
                 >
                   <Icon size={14} className="text-ink-tertiary" />
                   <span>{release.name} (x64) · Coming soon</span>
@@ -232,7 +233,7 @@ export default async function DownloadPage({
             })}
             <Link
               href="/pricing"
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-4 py-2 text-[12.5px] font-medium text-ink-secondary transition-all duration-200 hover:border-white/20 hover:bg-white/[0.06] hover:text-white"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-4 py-2 text-[12.5px] font-medium text-ink-secondary transition-all duration-200 hover:border-white/20 hover:bg-white/[0.06] hover:text-white [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:text-[#52525B] [html[data-theme=light]_&]:shadow-xs [html[data-theme=light]_&]:hover:text-[#171717]"
             >
               <span>View plans & pricing</span>
               <ArrowRight className="size-3 text-ink-faint" />
@@ -245,7 +246,7 @@ export default async function DownloadPage({
       {/* ── Install steps ───────────────────────────────────────────────── */}
       <section
         id="install"
-        className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.04] bg-[#030305] bg-grain px-4.5 py-14 sm:px-6 sm:py-20 md:px-10 md:py-24"
+        className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.04] bg-[#030305] bg-grain px-4.5 py-14 sm:px-6 sm:py-20 md:px-10 md:py-24 [html[data-theme=light]_&]:border-black/[0.06] [html[data-theme=light]_&]:bg-white"
       >
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
           <div className="absolute top-1/2 left-1/2 h-[500px] w-[900px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.05),transparent_70%)] blur-2xl" />
@@ -263,9 +264,9 @@ export default async function DownloadPage({
           <ol data-cascade className="mt-8 grid gap-4 sm:mt-12 sm:grid-cols-2 lg:grid-cols-4 sm:gap-5">
             {steps.map((step, i) => (
               <li key={step.title} className="flex">
-                <article className="group flex w-full flex-col overflow-hidden rounded-[22px] border border-white/[0.08] bg-gradient-to-b from-[#0c0c10] to-[#070709] shadow-card transition-[transform,box-shadow,border-color] duration-200 ease-out hover:border-white/[0.16] hover:shadow-panel hover:-translate-y-1 active:scale-[0.98] sm:rounded-[24px]">
+                <article className="group flex w-full flex-col overflow-hidden rounded-[22px] border border-white/[0.08] bg-gradient-to-b from-[#0c0c10] to-[#070709] shadow-card transition-[transform,box-shadow,border-color] duration-200 ease-out hover:border-white/[0.16] hover:shadow-panel hover:-translate-y-1 active:scale-[0.98] sm:rounded-[24px] [html[data-theme=light]_&]:border-black/[0.06] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:bg-none [html[data-theme=light]_&]:shadow-[0_4px_24px_rgba(0,0,0,0.04)] [html[data-theme=light]_&]:hover:border-brand-400/30">
                   {step.image ? (
-                    <div aria-hidden="true" className="relative aspect-[16/10] overflow-hidden border-b border-white/[0.06] bg-[#111116] sm:aspect-[3/2]">
+                    <div aria-hidden="true" className="relative aspect-[16/10] overflow-hidden border-b border-white/[0.06] bg-[#111116] sm:aspect-[3/2] [html[data-theme=light]_&]:border-black/[0.06] [html[data-theme=light]_&]:bg-[#FFF7ED]">
                       <Image
                         src={step.image}
                         alt=""
@@ -288,7 +289,7 @@ export default async function DownloadPage({
                     </div>
                   ) : null}
                   <div className="flex flex-1 flex-col px-5 py-5 sm:px-5 sm:py-6 xl:px-6">
-                    <p className="text-[10.5px] font-semibold tracking-[0.08em] text-brand-300 uppercase sm:text-[11px]">
+                    <p className="text-[10.5px] font-semibold tracking-[0.08em] text-brand-300 uppercase sm:text-[11px] [html[data-theme=light]_&]:text-brand-600">
                       Step {i + 1}
                     </p>
                     <h3 className="mt-1 font-display text-[17px] leading-snug font-bold tracking-[-0.02em] text-ink sm:mt-2 sm:text-[19px] sm:tracking-[-0.025em]">
@@ -308,11 +309,11 @@ export default async function DownloadPage({
       {/* ── System requirements, one card per platform ─────────────────── */}
       <section
         id="requirements"
-        className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.04] bg-[#020204] bg-grain px-4.5 py-14 sm:px-6 sm:py-20 md:px-10 md:py-24"
+        className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.04] bg-[#020204] bg-grain px-4.5 py-14 sm:px-6 sm:py-20 md:px-10 md:py-24 [html[data-theme=light]_&]:border-black/[0.06] [html[data-theme=light]_&]:bg-[#FFF7ED]"
       >
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
           <div className="absolute top-1/3 right-1/4 h-[550px] w-[550px] rounded-full bg-[radial-gradient(circle,rgba(255,85,0,0.05),transparent_70%)] blur-3xl" />
-          <div className="absolute top-2/3 left-1/4 h-[550px] w-[550px] rounded-full bg-[radial-gradient(circle,rgba(33,34,53,0.35),transparent_70%)] blur-3xl" />
+          <div className="absolute top-2/3 left-1/4 h-[550px] w-[550px] rounded-full bg-[radial-gradient(circle,rgba(33,34,53,0.35),transparent_70%)] blur-3xl [html[data-theme=light]_&]:opacity-0" />
           <div className="absolute inset-0 bg-lattice opacity-20 [mask-image:radial-gradient(ellipse_at_center,black_40%,transparent_75%)]" />
         </div>
 
@@ -336,16 +337,16 @@ export default async function DownloadPage({
                   id={release.id}
                   className={`group relative flex scroll-mt-28 flex-col overflow-hidden rounded-[22px] border p-5 shadow-card transition-all duration-300 hover:shadow-panel hover:-translate-y-0.5 sm:rounded-[26px] sm:p-7 ${
                     live
-                      ? "border-brand-400/35 bg-gradient-to-b from-brand-400/[0.08] via-[#0c0c0f] to-[#070709]"
-                      : "border-white/[0.08] bg-gradient-to-b from-[#0c0c10] to-[#070709]"
+                      ? "border-brand-400/35 bg-gradient-to-b from-brand-400/[0.08] via-[#0c0c0f] to-[#070709] [html[data-theme=light]_&]:border-brand-500/40 [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:bg-none [html[data-theme=light]_&]:shadow-panel"
+                      : "border-white/[0.08] bg-gradient-to-b from-[#0c0c10] to-[#070709] [html[data-theme=light]_&]:border-black/[0.06] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:bg-none [html[data-theme=light]_&]:shadow-card"
                   }`}
                 >
                   <div className="flex items-center gap-3.5">
                     <span
                       className={`flex size-11 items-center justify-center rounded-2xl border ${
                         live
-                          ? "border-white/[0.12] bg-white/[0.05] text-white"
-                          : "border-white/[0.06] bg-white/[0.02] text-ink-tertiary"
+                          ? "border-white/[0.12] bg-white/[0.05] text-white [html[data-theme=light]_&]:border-brand-500/30 [html[data-theme=light]_&]:bg-brand-50 [html[data-theme=light]_&]:text-brand-600"
+                          : "border-white/[0.06] bg-white/[0.02] text-ink-tertiary [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-black/[0.03] [html[data-theme=light]_&]:text-[#52525B]"
                       }`}
                     >
                       <Icon size={20} />
@@ -355,14 +356,14 @@ export default async function DownloadPage({
                         {release.name}
                       </h3>
                       {isYours ? (
-                        <p className="text-[12px] font-medium text-brand-300">Your platform</p>
+                        <p className="text-[12px] font-medium text-brand-300 [html[data-theme=light]_&]:text-brand-600">Your platform</p>
                       ) : null}
                     </div>
                     <span
                       className={`inline-flex h-6 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] ${
                         live
                           ? "border-ok/30 bg-ok/10 text-ok"
-                          : "border-white/[0.08] bg-white/[0.03] text-ink-tertiary"
+                          : "border-white/[0.08] bg-white/[0.03] text-ink-tertiary [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-black/[0.03]"
                       }`}
                     >
                       <span className={`size-1.5 rounded-full ${live ? "bg-ok shadow-[0_0_6px_rgba(52,211,153,0.5)]" : "bg-ink-faint"}`} />
@@ -370,7 +371,7 @@ export default async function DownloadPage({
                     </span>
                   </div>
 
-                  <dl className="mt-6 divide-y divide-white/[0.06] border-y border-white/[0.06]">
+                  <dl className="mt-6 divide-y divide-white/[0.06] border-y border-white/[0.06] [html[data-theme=light]_&]:divide-black/[0.06] [html[data-theme=light]_&]:border-black/[0.06]">
                     {platformRequirements[release.id].map((row) => (
                       <div key={row.label} className="flex items-center justify-between gap-4 py-3">
                         <dt className="text-[13px] text-ink-tertiary">{row.label}</dt>
@@ -389,7 +390,7 @@ export default async function DownloadPage({
                         Download for {release.name}
                       </a>
                     ) : (
-                      <span className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border border-white/[0.06] bg-white/[0.02] text-[13.5px] font-semibold text-ink-tertiary">
+                      <span className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border border-white/[0.06] bg-white/[0.02] text-[13.5px] font-semibold text-ink-tertiary [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-black/[0.03] [html[data-theme=light]_&]:text-[#52525B]">
                         <Clock className="size-3.5" />
                         Coming soon
                       </span>
@@ -405,7 +406,7 @@ export default async function DownloadPage({
       {/* ── Download FAQ ────────────────────────────────────────────────── */}
       <section
         id="download-faq"
-        className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.04] bg-[#030305] bg-grain px-4.5 py-14 sm:px-6 sm:py-20 md:px-10 md:py-24"
+        className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.04] bg-[#030305] bg-grain px-4.5 py-14 sm:px-6 sm:py-20 md:px-10 md:py-24 [html[data-theme=light]_&]:border-black/[0.06] [html[data-theme=light]_&]:bg-white"
       >
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
           <div className="absolute top-0 left-1/3 h-[450px] w-[700px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.05),transparent_70%)] blur-2xl" />
@@ -423,7 +424,7 @@ export default async function DownloadPage({
             >
               <Link
                 href="/help"
-                className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-brand-300 transition-colors hover:text-brand-200"
+                className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-brand-300 transition-colors hover:text-brand-200 [html[data-theme=light]_&]:text-brand-600 [html[data-theme=light]_&]:hover:text-brand-700"
               >
                 Visit the help center
                 <ArrowRight className="size-3.5" />
@@ -436,13 +437,13 @@ export default async function DownloadPage({
               <details
                 key={item.q}
                 name="download-faq"
-                className="group rounded-2xl border border-white/[0.07] bg-[#09080e]/90 p-4 shadow-card transition-all duration-200 hover:border-white/[0.14] open:border-brand-400/30 open:bg-[#101016] sm:p-5"
+                className="group rounded-2xl border border-white/[0.07] bg-[#09080e]/90 p-4 shadow-card transition-all duration-200 hover:border-white/[0.14] open:border-brand-400/30 open:bg-[#101016] sm:p-5 [html[data-theme=light]_&]:border-black/[0.06] [html[data-theme=light]_&]:bg-[#FFFDF9] [html[data-theme=light]_&]:shadow-[0_2px_12px_rgba(0,0,0,0.03)] [html[data-theme=light]_&]:open:border-brand-500/40 [html[data-theme=light]_&]:open:bg-white"
               >
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-left [&::-webkit-details-marker]:hidden">
-                  <span className="font-display text-base font-bold tracking-[-0.015em] text-[#e6e6ec] group-open:text-white">
+                  <span className="font-display text-base font-bold tracking-[-0.015em] text-[#e6e6ec] group-open:text-white [html[data-theme=light]_&]:text-[#171717] [html[data-theme=light]_&]:group-open:text-[#171717]">
                     {item.q}
                   </span>
-                  <Plus className="size-4 shrink-0 text-ink-tertiary transition-transform duration-300 group-open:rotate-45 group-open:text-brand-300" />
+                  <Plus className="size-4 shrink-0 text-ink-tertiary transition-transform duration-300 group-open:rotate-45 group-open:text-brand-300 [html[data-theme=light]_&]:group-open:text-brand-600" />
                 </summary>
                 <p className="mt-3 text-[14px] leading-[1.65] text-ink-secondary">{item.a}</p>
               </details>
@@ -453,9 +454,9 @@ export default async function DownloadPage({
 
       {/* ── Final download bar ──────────────────────────────────────────── */}
       {primary ? (
-        <section className="relative isolate overflow-hidden bg-[#020204] bg-grain px-6 py-20 md:px-10">
+        <section className="relative isolate overflow-hidden bg-[#020204] bg-grain px-6 py-20 md:px-10 [html[data-theme=light]_&]:bg-[#FFF7ED]">
           <div data-cascade className="mx-auto max-w-content">
-            <div className="flex flex-col items-center gap-6 rounded-[28px] border border-white/[0.1] bg-gradient-to-r from-brand-400/[0.12] via-[#0c0c0f] to-[#070709] p-6 text-center shadow-panel sm:p-8 md:flex-row md:text-left">
+            <div className="flex flex-col items-center gap-6 rounded-[28px] border border-white/[0.1] bg-gradient-to-r from-brand-400/[0.12] via-[#0c0c0f] to-[#070709] p-6 text-center shadow-panel sm:p-8 md:flex-row md:text-left [html[data-theme=light]_&]:border-brand-400/30 [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:bg-none [html[data-theme=light]_&]:shadow-[0_16px_40px_rgba(255,85,0,0.08),0_4px_16px_rgba(0,0,0,0.04)]">
               <Image
                 src="/logo.svg"
                 alt=""

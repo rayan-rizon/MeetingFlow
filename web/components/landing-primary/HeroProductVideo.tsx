@@ -78,7 +78,7 @@ export function HeroProductVideo() {
 
   return (
     <figure data-hero-preview className="relative mx-auto mt-10 w-full max-w-[1100px] sm:mt-14">
-      <div className="relative overflow-hidden rounded-2xl bg-[#09090b] sm:rounded-3xl">
+      <div className="relative overflow-hidden rounded-2xl bg-[#09090b] sm:rounded-3xl [html[data-theme=light]_&]:ring-1 [html[data-theme=light]_&]:ring-black/[0.08] [html[data-theme=light]_&]:shadow-[0_24px_80px_-20px_rgba(255,85,0,0.18),0_12px_36px_-10px_rgba(0,0,0,0.08)]">
         <picture>
           <source media="(max-width: 639px)" srcSet={media.hero.posterMobile} />
           {/* Native picture selects the correct poster before hydration. */}

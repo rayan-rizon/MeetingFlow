@@ -7,7 +7,8 @@ import { PricingTable, type DbPlan } from "./pricing-table";
 import { CTASection } from "@/components/landing-primary/CTASection";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Personal AI Assistant Pricing & Free Plan",
+  title: "Pricing & Free Plan",
+  ogTitle: "Meeting Flow Pricing & Free Plan",
   description:
     "Compare Meeting Flow’s free AI meeting assistant plan, paid subscriptions and credit packs. Review transcription, live answer and screen analysis limits.",
   path: "/pricing",

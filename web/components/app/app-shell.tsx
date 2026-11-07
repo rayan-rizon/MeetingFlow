@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 import { GetAppButton } from "@/components/app/get-app-button";
+import { ThemeToggle } from "@/components/site/theme-toggle";
 import { Meter } from "@/components/ui/primitives";
 import type { DownloadCta } from "@/lib/downloads";
 import { createClient } from "@/lib/supabase/client";
@@ -139,13 +140,13 @@ function NavLink({
         rail ? "size-10 justify-center" : "h-10 gap-3 px-3",
         active
           ? "text-ink"
-          : "text-ink-tertiary hover:bg-white/[0.04] hover:text-ink-secondary",
+          : "text-ink-tertiary hover:bg-white/[0.04] hover:text-ink-secondary [html[data-theme=light]_&]:hover:bg-black/[0.04]",
       )}
     >
       {active ? (
         <motion.span
           layoutId={`app-nav-active-${rail ? "rail" : "wide"}`}
-          className="absolute inset-0 rounded-xl bg-white/[0.07]"
+          className="absolute inset-0 rounded-xl bg-white/[0.07] [html[data-theme=light]_&]:bg-black/[0.05]"
           transition={{ type: "spring", stiffness: 420, damping: 34 }}
         />
       ) : null}
@@ -284,7 +285,7 @@ function SidebarContent({
             className="mx-auto grid size-9 place-items-center rounded-lg text-ink-tertiary transition-[color,background-color,scale] duration-150 ease-out hover:bg-white/[0.04] hover:text-ink active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400"
           >
             {plan.isPaid ? (
-              <Crown className="size-4 text-[#f0d59e]" aria-hidden="true" />
+              <Crown className="size-4 text-[#f0d59e] [html[data-theme=light]_&]:text-amber-700" aria-hidden="true" />
             ) : (
               <CreditCard className="size-4" aria-hidden="true" />
             )}
@@ -293,12 +294,12 @@ function SidebarContent({
             </span>
           </Link>
         ) : plan.isPaid ? (
-          <div className="relative isolate overflow-hidden rounded-xl border border-white/[0.06] bg-gradient-to-b from-white/[0.04] via-white/[0.02] to-white/[0.005] px-3 py-2.5 shadow-card backdrop-blur-xl backdrop-saturate-150 transition-colors hover:border-white/[0.1] before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-[#f0d59e]/35 before:to-transparent">
+          <div className="relative isolate overflow-hidden rounded-xl border border-white/[0.06] bg-gradient-to-b from-white/[0.04] via-white/[0.02] to-white/[0.005] px-3 py-2.5 shadow-card backdrop-blur-xl backdrop-saturate-150 transition-colors hover:border-white/[0.1] before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-[#f0d59e]/35 before:to-transparent [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-[#FAF9F7] [html[data-theme=light]_&]:shadow-xs">
             {/* Header: Plan tier badge & Manage action */}
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-1.5">
-                <span className="flex size-5 shrink-0 items-center justify-center rounded-md border border-[#f0d59e]/30 bg-gradient-to-b from-[#f0d59e]/15 to-[#f0d59e]/[0.04] text-[#f0d59e] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.22)]">
-                  <Crown className="size-3" aria-hidden="true" />
+                <span className="flex size-5 shrink-0 items-center justify-center rounded-md border border-[#f0d59e]/30 bg-gradient-to-b from-[#f0d59e]/15 to-[#f0d59e]/[0.04] text-[#f0d59e] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.22)] [html[data-theme=light]_&]:border-amber-600/30 [html[data-theme=light]_&]:bg-amber-500/15 [html[data-theme=light]_&]:text-amber-800">
+                  <Crown className="size-3 [html[data-theme=light]_&]:text-amber-700" aria-hidden="true" />
                 </span>
                 <span className="truncate text-[12.5px] font-semibold text-ink">
                   {plan.name} plan
@@ -307,7 +308,7 @@ function SidebarContent({
               <Link
                 href="/dashboard/billing"
                 onClick={onNavigate}
-                className="inline-flex h-6 shrink-0 items-center rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 text-[11px] font-medium text-ink-secondary transition-all duration-150 ease-out hover:border-white/[0.14] hover:bg-white/[0.07] hover:text-ink active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400"
+                className="inline-flex h-6 shrink-0 items-center rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 text-[11px] font-medium text-ink-secondary transition-all duration-150 ease-out hover:border-white/[0.14] hover:bg-white/[0.07] hover:text-ink active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400 [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-black/[0.04] [html[data-theme=light]_&]:hover:bg-black/[0.08] [html[data-theme=light]_&]:text-[#171717]"
               >
                 Manage
               </Link>
@@ -324,7 +325,7 @@ function SidebarContent({
             </div>
           </div>
         ) : (
-          <div className="relative isolate overflow-hidden rounded-xl border border-white/[0.06] bg-gradient-to-b from-white/[0.04] via-white/[0.02] to-white/[0.005] px-3 py-2.5 shadow-card backdrop-blur-xl backdrop-saturate-150 transition-colors hover:border-white/[0.1]">
+          <div className="relative isolate overflow-hidden rounded-xl border border-white/[0.06] bg-gradient-to-b from-white/[0.04] via-white/[0.02] to-white/[0.005] px-3 py-2.5 shadow-card backdrop-blur-xl backdrop-saturate-150 transition-colors hover:border-white/[0.1] [html[data-theme=light]_&]:border-black/[0.06] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:shadow-sm">
             {/* Header: Plan tier & icon */}
             <div className="flex items-center gap-1.5">
               <span className="flex size-5 shrink-0 items-center justify-center rounded-md border border-brand-400/20 bg-brand-400/10 text-brand-300">
@@ -381,11 +382,11 @@ function SidebarContent({
             <Link
               href="/dashboard/profile"
               onClick={onNavigate}
-              className="group flex items-center gap-3 rounded-xl px-3 py-2 transition-colors duration-150 hover:bg-white/[0.04]"
+              className="group flex items-center gap-3 rounded-xl px-3 py-2 transition-colors duration-150 hover:bg-white/[0.04] [html[data-theme=light]_&]:hover:bg-black/[0.03]"
             >
               <span
                 aria-hidden="true"
-                className="grid size-8 shrink-0 place-items-center rounded-full bg-white/[0.07] text-[11px] font-bold text-ink-secondary"
+                className="grid size-8 shrink-0 place-items-center rounded-full bg-white/[0.07] [html[data-theme=light]_&]:bg-black/[0.06] text-[11px] font-bold text-ink-secondary"
               >
                 {user.initials}
               </span>
@@ -502,7 +503,7 @@ export function AppShell({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setDrawerOpen(false)}
-              className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm lg:hidden"
+              className="fixed inset-0 z-40 bg-black/70 [html[data-theme=light]_&]:bg-black/30 backdrop-blur-sm lg:hidden"
             />
             <motion.aside
               aria-label="Dashboard navigation"
@@ -546,7 +547,7 @@ export function AppShell({
             type="button"
             onClick={() => setDrawerOpen(true)}
             aria-label="Open navigation"
-            className="flex size-9 items-center justify-center rounded-lg border border-hairline bg-white/[0.04] text-ink transition-[scale,background-color] duration-150 ease-out active:scale-[0.96] hover:bg-white/[0.08] lg:hidden"
+            className="flex size-9 items-center justify-center rounded-lg border border-hairline bg-white/[0.04] text-ink transition-[scale,background-color] duration-150 ease-out active:scale-[0.96] hover:bg-white/[0.08] [html[data-theme=light]_&]:border-black/[0.1] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:shadow-xs lg:hidden"
           >
             <Menu className="size-4" />
           </button>
@@ -563,7 +564,10 @@ export function AppShell({
             </ol>
           </nav>
 
-          <GetAppButton cta={downloadCta} />
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <GetAppButton cta={downloadCta} />
+            <ThemeToggle />
+          </div>
 
           {/* User menu */}
           <div className="relative">
@@ -575,7 +579,7 @@ export function AppShell({
               }}
               aria-haspopup="menu"
               aria-expanded={menuOpen}
-              className="flex items-center rounded-full border border-hairline bg-white/[0.04] p-0.5 transition-[color,background-color,border-color,scale] duration-150 ease-out active:scale-[0.96] hover:bg-white/[0.08] sm:py-1 sm:ps-1 sm:pe-2.5 sm:gap-2"
+              className="flex items-center rounded-full border border-hairline bg-white/[0.04] p-0.5 transition-[color,background-color,border-color,scale] duration-150 ease-out active:scale-[0.96] hover:bg-white/[0.08] [html[data-theme=light]_&]:border-black/[0.1] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:shadow-xs sm:py-1 sm:ps-1 sm:pe-2.5 sm:gap-2"
             >
               <span className="flex size-7 items-center justify-center rounded-full bg-brand-400 font-mono text-[11px] font-bold text-brand-fg">
                 {user.initials}
@@ -617,7 +621,7 @@ export function AppShell({
                     <Link
                       href="/dashboard/profile"
                       role="menuitem"
-                      className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-ink-secondary transition-colors hover:bg-white/[0.06] hover:text-ink"
+                      className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-ink-secondary transition-colors hover:bg-white/[0.06] hover:text-ink [html[data-theme=light]_&]:hover:bg-black/[0.04]"
                     >
                       <UserRound className="size-4 text-ink-faint" />
                       Account settings
@@ -625,7 +629,7 @@ export function AppShell({
                     <Link
                       href="/dashboard/billing"
                       role="menuitem"
-                      className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-ink-secondary transition-colors hover:bg-white/[0.06] hover:text-ink"
+                      className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-ink-secondary transition-colors hover:bg-white/[0.06] hover:text-ink [html[data-theme=light]_&]:hover:bg-black/[0.04]"
                     >
                       <CreditCard className="size-4 text-ink-faint" />
                       Billing
@@ -634,7 +638,7 @@ export function AppShell({
                       <Link
                         href="/admin"
                         role="menuitem"
-                        className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-ink-secondary transition-colors hover:bg-white/[0.06] hover:text-ink"
+                        className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-ink-secondary transition-colors hover:bg-white/[0.06] hover:text-ink [html[data-theme=light]_&]:hover:bg-black/[0.04]"
                       >
                         <ShieldCheck className="size-4 text-ink-faint" />
                         Admin panel

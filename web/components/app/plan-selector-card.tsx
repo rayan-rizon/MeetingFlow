@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { AllowanceMeter } from "./allowance-meter";
 import { PlanPrice } from "./plan-selector-price";
 import type { SelectablePlan, Billing } from "./plan-selector";
+import { useTheme } from "@/components/theme-provider";
 
 export function PlanCard({ plan, billing, currentPlanId, requestedPlanId, pending, checkout, reduceMotion }: {
   plan: SelectablePlan;
@@ -16,7 +17,7 @@ export function PlanCard({ plan, billing, currentPlanId, requestedPlanId, pendin
   checkout: (planId: string) => void;
   reduceMotion: boolean | null;
 }) {
-
+  const { theme } = useTheme();
   const copy: PlanCopy | undefined = planCopy(plan.id);
   const isCurrent = plan.id === currentPlanId;
   const isRequested = plan.id === requestedPlanId;
@@ -43,7 +44,7 @@ export function PlanCard({ plan, billing, currentPlanId, requestedPlanId, pendin
         <div className="absolute top-0 left-1/2 -translate-x-1/2 z-30 whitespace-nowrap pointer-events-none">
           <span
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-[11px] font-semibold tracking-[-0.01em] whitespace-nowrap shadow-[0_4px_16px_rgba(0,0,0,0.6)] backdrop-blur-xl",
+              "inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-[11px] font-semibold tracking-[-0.01em] whitespace-nowrap shadow-[0_4px_16px_rgba(0,0,0,0.6)] backdrop-blur-xl [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:border-black/[0.1] [html[data-theme=light]_&]:text-[#171717] [html[data-theme=light]_&]:shadow-sm",
               highlighted
                 ? "border-white/[0.14] bg-[#141414]/90 text-white shadow-[inset_0_1px_0_0_rgba(255,255,255,0.22),0_2px_12px_rgba(255,85,0,0.3)]"
                 : "border-white/[0.12] bg-[#141414]/90 text-ink shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18)]",
@@ -55,7 +56,7 @@ export function PlanCard({ plan, billing, currentPlanId, requestedPlanId, pendin
                 aria-hidden="true"
               />
             ) : (
-              <Crown className="size-3 text-[#f0d59e]" aria-hidden="true" />
+              <Crown className="size-3 text-[#f0d59e] [html[data-theme=light]_&]:text-amber-700" aria-hidden="true" />
             )}
             <span>{copy.badge}</span>
           </span>
@@ -66,7 +67,7 @@ export function PlanCard({ plan, billing, currentPlanId, requestedPlanId, pendin
         <BorderBeam
           size="md"
           colorVariant="mono"
-          theme="dark"
+          theme={theme === "light" ? "light" : "dark"}
           strength={0.45}
           className="h-full flex flex-col"
         >
@@ -138,8 +139,8 @@ function PlanCardBody({ plan, copy, isCurrent, isRequested, billing, pending, ch
         "relative isolate flex h-full flex-col justify-between rounded-2xl p-4 sm:p-5 md:p-6",
         "backdrop-blur-2xl backdrop-saturate-150 transition-all duration-300 ease-out",
         highlighted
-          ? "border border-white/[0.14] bg-gradient-to-b from-white/[0.08] via-surface-overlay/85 to-[#070707]/95 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18),0_16px_44px_-10px_rgba(255,85,0,0.22)] group-hover:border-white/[0.25] group-hover:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.3),0_24px_56px_-12px_rgba(255,85,0,0.32)]"
-          : "border border-white/[0.07] bg-gradient-to-b from-white/[0.045] via-surface-overlay/80 to-surface-overlay/95 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12),0_14px_36px_-8px_rgba(0,0,0,0.55)] group-hover:border-white/[0.16] group-hover:bg-gradient-to-b group-hover:from-white/[0.07] group-hover:via-surface-overlay/90 group-hover:to-surface-overlay group-hover:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.2),0_24px_50px_-12px_rgba(0,0,0,0.7)]",
+          ? "border border-white/[0.14] bg-gradient-to-b from-white/[0.08] via-surface-overlay/85 to-[#070707]/95 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18),0_16px_44px_-10px_rgba(255,85,0,0.22)] group-hover:border-white/[0.25] group-hover:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.3),0_24px_56px_-12px_rgba(255,85,0,0.32)] [html[data-theme=light]_&]:border-brand-400/30 [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:bg-none [html[data-theme=light]_&]:shadow-panel [html[data-theme=light]_&]:group-hover:border-brand-400/50"
+          : "border border-white/[0.07] bg-gradient-to-b from-white/[0.045] via-surface-overlay/80 to-surface-overlay/95 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12),0_14px_36px_-8px_rgba(0,0,0,0.55)] group-hover:border-white/[0.16] group-hover:bg-gradient-to-b group-hover:from-white/[0.07] group-hover:via-surface-overlay/90 group-hover:to-surface-overlay group-hover:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.2),0_24px_50px_-12px_rgba(0,0,0,0.7)] [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:bg-none [html[data-theme=light]_&]:shadow-panel [html[data-theme=light]_&]:group-hover:border-black/[0.14]",
         isRequested && "ring-2 ring-brand-400/30",
       )}
     >
@@ -203,10 +204,10 @@ function PlanCheckoutButton({ plan, copy, isCurrent, highlighted, pending, check
       className={cn(
         "mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full text-[13px] font-bold transition-all duration-200 cursor-pointer disabled:cursor-not-allowed select-none",
         isCurrent
-          ? "border border-white/10 bg-white/[0.04] text-ink-tertiary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.02)]"
+          ? "border border-white/10 bg-white/[0.04] text-ink-tertiary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.02)] [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-black/[0.03] [html[data-theme=light]_&]:text-ink-tertiary"
           : highlighted
             ? "bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] text-brand-fg shadow-btn-3d hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active disabled:opacity-60 disabled:hover:translate-y-0"
-            : "border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] text-white shadow-btn-3d-dark hover:border-white/15 hover:from-white/[0.12] hover:to-white/[0.04] hover:shadow-btn-3d-dark-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-dark-active disabled:opacity-60 disabled:hover:translate-y-0",
+            : "border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] text-white shadow-btn-3d-dark hover:border-white/15 hover:from-white/[0.12] hover:to-white/[0.04] hover:shadow-btn-3d-dark-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-dark-active disabled:opacity-60 disabled:hover:translate-y-0 [html[data-theme=light]_&]:border-black/[0.1] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:bg-none [html[data-theme=light]_&]:text-[#171717] [html[data-theme=light]_&]:shadow-sm",
       )}
     >
       {pending === plan.id ? (
@@ -222,7 +223,7 @@ function PlanCheckoutButton({ plan, copy, isCurrent, highlighted, pending, check
 function PlanCardHeading({ name, isCurrent, isRequested }: { name: string; isCurrent: boolean; isRequested: boolean; }) {
   return (
     <div className="flex items-start justify-between gap-3">
-      <h2 className="font-display text-xl font-bold text-white">
+      <h2 className="font-display text-xl font-bold text-white [html[data-theme=light]_&]:text-[#171717]">
         {name}
       </h2>
       {isCurrent ? (

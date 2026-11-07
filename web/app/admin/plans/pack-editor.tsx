@@ -209,8 +209,8 @@ export function PacksManager({
                 className={cn(
                   "inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-[12.5px] font-semibold transition-all cursor-pointer",
                   isSelected
-                    ? "bg-white/[0.08] text-ink"
-                    : "text-ink-secondary hover:bg-white/[0.05] hover:text-ink",
+                    ? "bg-white/[0.08] text-ink [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:shadow-xs"
+                    : "text-ink-secondary hover:bg-white/[0.05] [html[data-theme=light]_&]:hover:bg-black/[0.04] hover:text-ink",
                 )}
               >
                 <span>{p.name}</span>
@@ -226,8 +226,8 @@ export function PacksManager({
                   className={cn(
                     "rounded px-1.5 py-0.5 text-[10px] font-bold",
                     isSelected
-                      ? "bg-black/25 text-white"
-                      : "bg-white/[0.06] text-ink-secondary",
+                      ? "bg-black/25 text-white [html[data-theme=light]_&]:bg-brand-500 [html[data-theme=light]_&]:text-white"
+                      : "bg-white/[0.06] text-ink-secondary [html[data-theme=light]_&]:bg-black/[0.05]",
                   )}
                 >
                   {p.credits.toLocaleString()} cr

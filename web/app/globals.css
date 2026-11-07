@@ -393,6 +393,144 @@
 }
 
 /* ==========================================================================
+   Meeting Flow Light Theme — Meeting Flow Brand Identity Specification
+   Surfaces: Warm White (#FFF7ED) & Crisp White (#FFFFFF)
+   Text: Charcoal (#171717) & Neutral Zinc (#52525B, #71717A)
+   Accent: Electric Orange (#FF5500) & Soft Orange (#FF8C42)
+   Support: Peach (#FFD0B0)
+   ========================================================================== */
+
+:root[data-theme="light"],
+html.light,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Surfaces: Clean, modern, high-precision neutral light palette */
+  --color-surface-base: #f8f9fa;
+  --color-surface-sunken: #ffffff;
+  --color-surface-raised: #ffffff;
+  --color-surface-overlay: #ffffff;
+  --color-surface-elevated: #ffffff;
+
+  /* Hairlines: Clean modern hairlines */
+  --color-hairline-subtle: rgba(23, 23, 23, 0.06);
+  --color-hairline: rgba(23, 23, 23, 0.09);
+  --color-hairline-strong: rgba(23, 23, 23, 0.15);
+
+  /* Text: Charcoal #171717, Neutrals #52525B, #71717A, #A1A1AA */
+  --color-ink: #171717;
+  --color-ink-primary: #171717;
+  --color-ink-secondary: #52525b;
+  --color-ink-tertiary: #71717a;
+  --color-ink-faint: #a1a1aa;
+  --color-ink-brand: #ff5500;
+  --color-brand-300: #c43c00;
+
+  /* Status Colors for Light Mode: High-contrast, WCAG AA compliant */
+  --color-ok: #059669;
+  --color-ok-dim: rgba(5, 150, 105, 0.08);
+  --color-warn: #d97706;
+  --color-warn-dim: rgba(217, 119, 6, 0.08);
+  --color-danger: #dc2626;
+  --color-danger-dim: rgba(220, 38, 38, 0.08);
+  --color-info: #0284c7;
+  --color-info-dim: rgba(2, 132, 199, 0.08);
+
+  /* Light Mode Shadows: airy warm depth with subtle diffuse glow */
+  --shadow-card: inset 0 1px 0 0 rgba(255, 255, 255, 0.8),
+    0 2px 10px -1px rgba(23, 23, 23, 0.04),
+    0 8px 24px -4px rgba(255, 85, 0, 0.05);
+  --shadow-panel: inset 0 1px 0 0 rgba(255, 255, 255, 0.9),
+    0 4px 18px -2px rgba(23, 23, 23, 0.05),
+    0 12px 32px -4px rgba(255, 85, 0, 0.08);
+  --shadow-pop: inset 0 1px 0 0 rgba(255, 255, 255, 1),
+    0 12px 36px -4px rgba(23, 23, 23, 0.08),
+    0 24px 50px -8px rgba(255, 85, 0, 0.12);
+  --shadow-halo: 0 0 0 1px rgba(23, 23, 23, 0.06),
+    0 8px 24px -4px rgba(255, 85, 0, 0.08);
+
+  --shadow-btn-3d-dark: inset 0 1px 0 0 rgba(255, 255, 255, 0.8),
+    inset 0 -1.5px 0 0 rgba(0, 0, 0, 0.04),
+    0 1.5px 0 0 #e4e4e7,
+    0 2px 6px -1px rgba(0, 0, 0, 0.05);
+  --shadow-btn-3d-dark-hover: inset 0 1px 0 0 rgba(255, 255, 255, 1),
+    inset 0 -1.5px 0 0 rgba(0, 0, 0, 0.03),
+    0 2px 0 0 #d4d4d8,
+    0 4px 12px -2px rgba(0, 0, 0, 0.07);
+  --shadow-btn-3d-dark-active: inset 0 1.5px 2px 0 rgba(0, 0, 0, 0.08),
+    0 0.5px 0 0 #d4d4d8,
+    0 1px 2px 0 rgba(0, 0, 0, 0.04);
+}
+
+html.light {
+  color-scheme: light;
+  scrollbar-color: rgb(23 23 23 / 0.18) transparent;
+}
+
+html.light body,
+[data-theme="light"] body {
+  background-color: var(--color-surface-base);
+  color: var(--color-ink);
+}
+
+html.light .bg-lattice,
+[data-theme="light"] .bg-lattice {
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    rgba(255, 85, 0, 0.07) 1px,
+    transparent 0
+  );
+}
+
+html.light .bg-grain::after,
+[data-theme="light"] .bg-grain::after {
+  opacity: 0.025;
+  mix-blend-mode: multiply;
+}
+
+html.light .mf-seam::before,
+[data-theme="light"] .mf-seam::before {
+  background: linear-gradient(
+    to right,
+    transparent,
+    rgba(255, 85, 0, 0.22),
+    transparent
+  );
+}
+
+html.light .mf-lit::before,
+[data-theme="light"] .mf-lit::before {
+  background: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.7),
+    transparent 42%
+  );
+}
+
+html.light .mf-eyebrow-rule::after,
+[data-theme="light"] .mf-eyebrow-rule::after {
+  background: linear-gradient(
+    to right,
+    rgba(255, 85, 0, 0.28),
+    transparent
+  );
+  opacity: 0.6;
+}
+
+html.light .mf-kbd,
+[data-theme="light"] .mf-kbd {
+  background: rgba(23, 23, 23, 0.04);
+  border-color: rgba(23, 23, 23, 0.1);
+  color: #52525b;
+}
+
+html.light ::selection,
+[data-theme="light"] ::selection {
+  background: rgba(255, 85, 0, 0.2);
+  color: #171717;
+}
+
+/* ==========================================================================
    Base
    ========================================================================== */
 

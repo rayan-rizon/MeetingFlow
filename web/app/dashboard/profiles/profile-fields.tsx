@@ -9,6 +9,7 @@ import {
   type SyncPayload,
 } from "@/lib/basic-sync";
 import { ProfileSelect } from "./profile-select";
+import { ProfileAnswerPreferences } from "./profile-answer-preferences";
 
 type FieldProps = {
   draft: SyncPayload;
@@ -136,8 +137,10 @@ export function ProfileStyleFields({ draft, update }: FieldProps) {
     <div className="space-y-3.5 border-t border-hairline-subtle pt-4">
       <h3 className="flex items-center gap-2 text-[12.5px] font-semibold text-ink-secondary uppercase tracking-wider font-mono">
         <SlidersHorizontal className="size-3.5 text-brand-300" />
-        Response Style & Length
+        Answer style
       </h3>
+
+      <ProfileAnswerPreferences draft={draft} update={update} inputClassName={inputClass} />
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
@@ -191,14 +194,15 @@ export function ProfileStyleFields({ draft, update }: FieldProps) {
                 Use bullet points
               </span>
               <span className="mt-0.5 block text-[11px] text-ink-tertiary">
-                Structure answers into scannable lists
+                Full answers can use lists; key points always do.
               </span>
             </div>
             <input
               type="checkbox"
               role="switch"
               aria-label="Use bullet points"
-              checked={Boolean(draft.useBulletPoints)}
+              disabled={(draft.answerPreferences as Record<string, string> | undefined)?.format === "Talking points"}
+              checked={(draft.answerPreferences as Record<string, string> | undefined)?.format === "Talking points" || Boolean(draft.useBulletPoints)}
               onChange={(e) => update("useBulletPoints", e.target.checked)}
               className="peer sr-only"
             />
@@ -208,28 +212,7 @@ export function ProfileStyleFields({ draft, update }: FieldProps) {
             />
           </label>
 
-          <label className="flex cursor-pointer items-center justify-between rounded-xl border border-hairline bg-white/[0.015] p-3 transition-colors hover:bg-white/[0.03]">
-            <div>
-              <span className="block text-xs font-semibold text-ink">
-                Simple language
-              </span>
-              <span className="mt-0.5 block text-[11px] text-ink-tertiary">
-                Avoid verbose or academic vocabulary
-              </span>
-            </div>
-            <input
-              type="checkbox"
-              role="switch"
-              aria-label="Use simple language"
-              checked={Boolean(draft.simpleLanguage)}
-              onChange={(e) => update("simpleLanguage", e.target.checked)}
-              className="peer sr-only"
-            />
-            <span
-              aria-hidden="true"
-              className="relative h-5 w-9 shrink-0 rounded-full bg-white/15 transition-colors after:absolute after:left-0.5 after:top-0.5 after:size-4 after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:bg-brand-400 peer-checked:shadow-[0_0_8px_rgba(255,85,0,0.4)] peer-checked:after:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-400"
-            />
-          </label>
+
         </div>
       )}
     </div>

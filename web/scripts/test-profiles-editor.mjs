@@ -17,7 +17,7 @@ const bundle = await build({
   stdin: {
     contents: `import React from 'react'; import {createRoot} from 'react-dom/client'; import {ProfilesSyncEditor} from './app/dashboard/profiles/profiles-sync-editor';
     const root = createRoot(document.getElementById('root')); let key = 0;
-    window.mount = props => { window.calls = []; window.routes = []; window.responses = []; root.render(<ProfilesSyncEditor key={++key} userId="account-a" initialRows={[]} initialError={null} {...props}/>); };`,
+    window.mount = props => { window.calls = []; window.routes = []; window.responses = []; root.render(<ProfilesSyncEditor key={++key} userId="account-a" allowedModels={["openai/gpt-6-luna", "anthropic/claude-haiku-5.5", "deepseek/deepseek-v4.1-flash", "z-ai/glm-5.3-flash", "anthropic/claude-sonnet-5.5"]} initialRows={[]} initialError={null} {...props}/>); };`,
     resolveDir: root,
     loader: "tsx",
   },
@@ -108,6 +108,42 @@ const editor = {
 const nameInput = (page) =>
   page.getByPlaceholder("e.g. Senior Frontend at Stripe");
 try {
+  await check("models match the app and plan access", {allowedModels: ["openai/gpt-6-luna", "anthropic/claude-haiku-5.5", "deepseek/deepseek-v4.1-flash", "z-ai/glm-5.3-flash"]}, async page => {
+    await page.getByRole("combobox", {name: "Answer model", exact: true}).click();
+    for (const name of ["GPT-6 Luna", "Claude Haiku 5.5", "DeepSeek V4.1 Flash", "GLM 5.3 Flash"]) {
+      await expect(page.getByRole("option", {name, exact: true})).toBeEnabled();
+    }
+    await expect(page.getByRole("option", {name: /Claude Sonnet 5.5/})).toBeDisabled();
+    await expect(page.getByRole("option", {name: "DeepSeek V4 Flash", exact: true})).toHaveCount(0);
+  });
+  await check("refresh displays the latest saved model", {}, async page => {
+    await respond(page, {data: [{record_key: "setting:selectedModel", revision: 4, deleted: false, payload: {value: "anthropic/claude-haiku-5.5"}}], error: null});
+    await page.getByRole("button", {name: "Refresh", exact: true}).click();
+    await expect(page.getByRole("combobox", {name: "Answer model", exact: true})).toContainText("Claude Haiku 5.5");
+  });
+  await check("deleted preference falls back without restoring its stale value", {initialRows: [{record_key: "setting:selectedModel", revision: 2, deleted: true, payload: {value: "anthropic/claude-haiku-5.5"}}]}, async page => {
+    await expect(page.getByRole("combobox", {name: "Answer model", exact: true})).toContainText("GPT-6 Luna");
+    expect(await calls(page)).toEqual([]);
+  });
+  await check("saved unsupported model never displays a different model", {initialRows: [{record_key: "setting:selectedModel", revision: 5, deleted: false, payload: {value: "legacy/model"}}]}, async page => {
+    await expect(page.getByRole("combobox", {name: "Answer model", exact: true})).toContainText("legacy/model");
+    expect(await calls(page)).toEqual([]);
+  });
+  await check("answer preferences save with existing profile fields", {...editor, initialRows: [{...record, payload: {...record.payload, simpleLanguage: true, answerPreferences: {format: "Talking points", delivery: "Conversational", contextScope: "Current question", missingDetails: "Ask me first"}}}]}, async page => {
+    await expect(page.getByRole("combobox", {name: "Answer format", exact: true})).toContainText("Key points");
+    await expect(page.getByRole("combobox", {name: "Answer delivery", exact: true})).toContainText("Natural tone");
+    await expect(page.getByRole("switch", {name: "Use simple language"})).toHaveCount(0);
+    await expect(page.getByRole("switch", {name: "Use bullet points"})).toBeDisabled();
+    await page.getByRole("combobox", {name: "Conversation context", exact: true}).click();
+    await page.getByRole("option", {name: "Remember this conversation", exact: true}).click();
+    await respond(page, {data: {...record, revision: 4}, error: null});
+    await page.getByRole("button", {name: "Save", exact: true}).click();
+    await expect.poll(async () => (await calls(page)).length).toBe(1);
+    const payload = (await calls(page))[0].args.p_payload;
+    expect(payload.answerPreferences).toEqual({format: "Talking points", delivery: "Conversational", contextScope: "Conversation", missingDetails: "Ask me first"});
+    expect(payload.simpleLanguage).toBe(true);
+    expect(payload.resumeText).toBe("Original resume");
+  });
   await check(
     "save preserves revision, payload and account",
     editor,
@@ -323,7 +359,7 @@ try {
         .getByRole("combobox", { name: "Answer model", exact: true })
         .click();
       await page
-        .getByRole("option", { name: "DeepSeek V4 Flash (Low Latency)" })
+        .getByRole("option", { name: "DeepSeek V4.1 Flash" })
         .click();
       await expect(
         page.getByRole("button", { name: "Refresh", exact: true }),
@@ -332,7 +368,7 @@ try {
         data: {
           record_key: "setting:selectedModel",
           revision: 1,
-          payload: { value: "deepseek/deepseek-v4-flash-0731" },
+          payload: { value: "deepseek/deepseek-v4.1-flash" },
           deleted: false,
         },
         error: null,
@@ -342,7 +378,7 @@ try {
         page.getByText("Preferences synced", { exact: true }),
       ).toBeVisible();
       expect((await calls(page))[0].args.p_payload).toEqual({
-        value: "deepseek/deepseek-v4-flash-0731",
+        value: "deepseek/deepseek-v4.1-flash",
       });
     },
   );
@@ -408,38 +444,11 @@ try {
       });
     },
   );
-  await check(
-    "preference toggles automatically save once",
-    {},
-    async (page) => {
-      await respond(page, {
-        data: {
-          record_key: "setting:highlightKeyLines",
-          revision: 1,
-          payload: { value: false },
-          deleted: false,
-        },
-        error: null,
-      });
-      await page.getByRole("switch").first().uncheck();
-      await expect(page.getByRole("switch").first()).not.toBeChecked();
-      await expect(
-        page.getByText("Preferences synced", { exact: true }),
-      ).toBeVisible();
-      expect(await calls(page)).toEqual([
-        {
-          name: "write_basic_sync",
-          userId: "account-a",
-          args: {
-            p_key: "setting:highlightKeyLines",
-            p_expected_revision: 0,
-            p_deleted: false,
-            p_payload: { value: false },
-          },
-        },
-      ]);
-    },
-  );
+  await check("desktop-only preferences are hidden", {}, async page => {
+    await expect(page.getByText("Answer ready chime", {exact: true})).toHaveCount(0);
+    await expect(page.getByText("Highlight key insights", {exact: true})).toHaveCount(0);
+    expect(await calls(page)).toEqual([]);
+  });
   await check(
     "deleted cloud version clears editor without another write",
     editor,

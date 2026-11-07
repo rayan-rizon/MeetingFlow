@@ -122,9 +122,9 @@ export function AccountLog({
             </Row>
 
             {expanded ? (
-              <tr className="bg-white/[0.02]">
+              <tr className="bg-white/[0.02] [html[data-theme=light]_&]:bg-black/[0.01]">
                 <td colSpan={COLUMNS} className="px-3 pb-3 pt-0">
-                  <div className="rounded-lg border border-hairline-subtle bg-black/20 p-2">
+                  <div className="rounded-lg border border-hairline-subtle bg-black/20 [html[data-theme=light]_&]:bg-[#FAF7F2] p-2">
                     <div className="flex items-center justify-between px-1 pb-1.5">
                       <span className={cn(MICRO, MUTED)}>
                         {row.meetings > recentCap
@@ -133,7 +133,7 @@ export function AccountLog({
                       </span>
                       <Link
                         href={`/admin/users/${row.user_id}`}
-                        className={cn(MICRO, "text-brand-300 hover:text-brand-200")}
+                        className={cn(MICRO, "text-brand-300 hover:text-brand-200 [html[data-theme=light]_&]:text-brand-600 [html[data-theme=light]_&]:hover:text-brand-700")}
                       >
                         Open account →
                       </Link>

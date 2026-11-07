@@ -52,9 +52,9 @@ export const robotsMeta: Metadata["robots"] = seoIndexable
  * operation is a supporting implementation detail, not the primary benefit.
  */
 export const HOME_SEO = {
-  title: "Personal AI Assistant for Live Calls | Meeting Flow",
+  title: "Live AI Answers for Calls & Interviews | Meeting Flow",
   description:
-    "Real-time AI assistant for job interviews, sales calls and client calls. Live answers grounded in your documents and screen, live transcription and post-call reports.",
+    "Get suggested answers during job interviews and client calls, based on what’s said, your documents, and what’s on screen. No bot joins the call.",
 } as const;
 
 export type KeywordTarget = {
@@ -95,8 +95,8 @@ export const KEYWORDS = {
     secondary: ["free ai meeting assistant", "ai meeting assistant cost", "meeting flow plans"],
   },
   download: {
-    primary: "ai meeting assistant for mac",
-    secondary: ["meeting flow download", "mac meeting transcription", "ai meeting assistant desktop app"],
+    primary: "meeting flow download",
+    secondary: ["desktop AI meeting assistant", "meeting flow system requirements"],
   },
   security: {
     primary: "private ai meeting assistant",

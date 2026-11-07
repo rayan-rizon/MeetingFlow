@@ -22,6 +22,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
+import { ThemeToggle } from "@/components/site/theme-toggle";
 import { cn } from "@/lib/utils";
 import { useUnreadPurchases } from "@/components/admin/purchase-notifications";
 
@@ -244,7 +245,7 @@ export function AdminShell({
                     rail ? "size-10 justify-center" : "h-10 gap-3 px-3",
                     active
                       ? "text-ink"
-                      : "text-ink-tertiary hover:bg-white/[0.03] hover:text-ink-secondary",
+                      : "text-ink-tertiary hover:bg-white/[0.03] hover:text-ink-secondary [html[data-theme=light]_&]:hover:bg-black/[0.04]",
                   )}
                 >
                   {/*
@@ -258,7 +259,7 @@ export function AdminShell({
                   {active ? (
                     <motion.span
                       layoutId={`admin-nav-active-${rail ? "rail" : "wide"}`}
-                      className="absolute inset-0 rounded-xl bg-white/[0.07]"
+                      className="absolute inset-0 rounded-xl bg-white/[0.07] [html[data-theme=light]_&]:bg-black/[0.05]"
                       transition={{ type: "spring", stiffness: 420, damping: 34 }}
                     />
                   ) : null}
@@ -316,7 +317,7 @@ export function AdminShell({
           <div className="flex items-center gap-3 px-3 py-2">
             <span
               aria-hidden="true"
-              className="grid size-8 shrink-0 place-items-center rounded-full bg-white/[0.07]"
+              className="grid size-8 shrink-0 place-items-center rounded-full bg-white/[0.07] [html[data-theme=light]_&]:bg-black/[0.06]"
             >
               <ShieldCheck className="size-3.5 text-ink-secondary" />
             </span>
@@ -334,7 +335,7 @@ export function AdminShell({
             href="/dashboard"
             title={rail ? "Back to app" : undefined}
             className={cn(
-              "group flex items-center rounded-xl text-[13.5px] font-medium text-ink-tertiary transition-[color,background-color,scale] duration-150 ease-out hover:bg-white/[0.04] hover:text-ink active:scale-[0.97]",
+              "group flex items-center rounded-xl text-[13.5px] font-medium text-ink-tertiary transition-[color,background-color,scale] duration-150 ease-out hover:bg-white/[0.04] hover:text-ink [html[data-theme=light]_&]:hover:bg-black/[0.04] active:scale-[0.97]",
               rail ? "size-10 justify-center" : "h-10 gap-3 px-3",
             )}
           >
@@ -347,7 +348,7 @@ export function AdminShell({
             aria-label={rail ? "Expand sidebar" : "Collapse sidebar"}
             title={rail ? "Expand sidebar" : "Collapse sidebar"}
             aria-expanded={!rail}
-            className="hidden size-10 place-items-center rounded-xl text-ink-faint transition-[color,background-color,scale] duration-150 ease-out hover:bg-white/[0.04] hover:text-ink active:scale-[0.96] lg:grid"
+            className="hidden size-10 place-items-center rounded-xl text-ink-faint transition-[color,background-color,scale] duration-150 ease-out hover:bg-white/[0.04] hover:text-ink [html[data-theme=light]_&]:hover:bg-black/[0.04] active:scale-[0.96] lg:grid"
           >
             <PanelLeft aria-hidden="true" className="size-4" />
           </button>
@@ -375,7 +376,7 @@ export function AdminShell({
             type="button"
             aria-label="Close navigation"
             onClick={() => setOpen(false)}
-            className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm lg:hidden"
+            className="fixed inset-0 z-40 bg-black/70 [html[data-theme=light]_&]:bg-black/30 backdrop-blur-sm lg:hidden"
           />
           <aside
             aria-label="Admin navigation"
@@ -393,7 +394,7 @@ export function AdminShell({
             type="button"
             onClick={() => setOpen((value) => !value)}
             aria-label={open ? "Close navigation" : "Open navigation"}
-            className="relative grid size-8 place-items-center rounded-md border border-hairline bg-white/[0.04] text-ink transition-[scale] duration-150 ease-out active:scale-[0.96] lg:hidden"
+            className="relative grid size-8 place-items-center rounded-md border border-hairline bg-white/[0.04] text-ink transition-[scale] duration-150 ease-out active:scale-[0.96] hover:bg-white/[0.08] [html[data-theme=light]_&]:border-black/[0.1] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:shadow-xs lg:hidden"
           >
             {open ? <X className="size-3.5" /> : <Menu className="size-3.5" />}
             {unreadPurchases > 0 ? <span aria-hidden="true" className="absolute end-0 top-0 size-2 rounded-full bg-brand-400" /> : null}
@@ -412,16 +413,20 @@ export function AdminShell({
             ) : null}
           </p>
 
-          {/* Standing reminder that these screens read other people's data.
-              Quiet on purpose: it is always true, so it must not compete with
-              the alerts on the page that actually need attention. */}
-          <span
-            title="These screens show live production data"
-            className="inline-flex items-center gap-1.5 text-[12px] text-ink-tertiary"
-          >
-            <span aria-hidden="true" className="size-1.5 rounded-full bg-warn" />
-            Production
-          </span>
+          <div className="flex items-center gap-2.5">
+            <ThemeToggle />
+
+            {/* Standing reminder that these screens read other people's data.
+                Quiet on purpose: it is always true, so it must not compete with
+                the alerts on the page that actually need attention. */}
+            <span
+              title="These screens show live production data"
+              className="inline-flex items-center gap-1.5 text-[12px] text-ink-tertiary"
+            >
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-warn" />
+              Production
+            </span>
+          </div>
         </header>
 
         <main id="main" className="mx-auto max-w-[1440px] px-4 py-5 md:px-6 md:py-7">

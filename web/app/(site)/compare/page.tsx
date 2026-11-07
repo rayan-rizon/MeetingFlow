@@ -133,14 +133,14 @@ function hubFaqs(startingPrice: string): Faq[] {
 
 function Matrix({ rows }: { rows: { name: string; href?: string; facts: CompareFacts }[] }) {
   return (
-    <div className="overflow-x-auto rounded-[22px] border border-white/[0.08] bg-[#07070a] shadow-card [scrollbar-width:thin]">
+    <div className="overflow-x-auto rounded-[22px] border border-white/[0.08] bg-[#07070a] shadow-card [scrollbar-width:thin] [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:shadow-panel">
       <table className="w-full min-w-[880px] border-collapse text-left">
         <caption className="sr-only">
           Meeting Flow and five alternatives: starting price, free plan, hidden overlay and platforms
         </caption>
         <thead>
-          <tr className="border-b border-white/[0.08] text-[13px] font-semibold text-ink-tertiary">
-            <th scope="col" className="sticky left-0 z-10 w-[22%] bg-[#07070a] px-6 py-4">
+          <tr className="border-b border-white/[0.08] text-[13px] font-semibold text-ink-tertiary [html[data-theme=light]_&]:border-black/[0.06]">
+            <th scope="col" className="sticky left-0 z-10 w-[22%] bg-[#07070a] px-6 py-4 [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:text-[#171717]">
               Product
             </th>
             <th scope="col" className="w-[14%] px-4 py-4">Starts at</th>
@@ -159,26 +159,26 @@ function Matrix({ rows }: { rows: { name: string; href?: string; facts: CompareF
               <tr
                 key={row.name}
                 className={cn(
-                  "border-b border-white/[0.05] last:border-b-0 align-top",
-                  us && "bg-brand-400/[0.06]",
+                  "border-b border-white/[0.05] last:border-b-0 align-top [html[data-theme=light]_&]:border-black/[0.06]",
+                  us && "bg-brand-400/[0.06] [html[data-theme=light]_&]:bg-brand-50",
                 )}
               >
                 <th
                   scope="row"
                   className={cn(
                     "sticky left-0 z-10 px-6 py-5 text-left",
-                    us ? "bg-[#140a05] shadow-[inset_2px_0_0_0_#ff5500]" : "bg-[#07070a]",
+                    us ? "bg-[#140a05] shadow-[inset_2px_0_0_0_#ff5500] [html[data-theme=light]_&]:bg-brand-50" : "bg-[#07070a] [html[data-theme=light]_&]:bg-white",
                   )}
                 >
                   {row.href ? (
                     <Link
                       href={row.href}
-                      className="block font-display text-[16px] font-bold tracking-[-0.015em] text-white transition-colors duration-150 hover:text-brand-300"
+                      className="block font-display text-[16px] font-bold tracking-[-0.015em] text-white transition-colors duration-150 hover:text-brand-300 [html[data-theme=light]_&]:text-[#171717] [html[data-theme=light]_&]:hover:text-brand-400"
                     >
                       {row.name}
                     </Link>
                   ) : (
-                    <span className="block font-display text-[16px] font-bold tracking-[-0.015em] text-white">
+                    <span className="block font-display text-[16px] font-bold tracking-[-0.015em] text-white [html[data-theme=light]_&]:text-[#171717]">
                       {row.name}
                     </span>
                   )}
@@ -186,19 +186,19 @@ function Matrix({ rows }: { rows: { name: string; href?: string; facts: CompareF
                     {row.facts.builtFor}
                   </span>
                 </th>
-                <td className={cn("px-4 py-5 text-[14px] leading-snug", us ? "font-semibold text-white" : "text-ink-secondary")}>
+                <td className={cn("px-4 py-5 text-[14px] leading-snug", us ? "font-semibold text-white [html[data-theme=light]_&]:text-[#171717]" : "text-ink-secondary")}>
                   {row.facts.from}
                 </td>
-                <td className={cn("px-4 py-5 text-[14px] leading-snug", us ? "text-white" : "text-ink-secondary")}>
+                <td className={cn("px-4 py-5 text-[14px] leading-snug", us ? "text-white [html[data-theme=light]_&]:text-[#171717]" : "text-ink-secondary")}>
                   {row.facts.free}
                 </td>
-                <td className={cn("px-4 py-5 text-[14px] leading-snug", us ? "text-white" : "text-ink-secondary")}>
+                <td className={cn("px-4 py-5 text-[14px] leading-snug", us ? "text-white [html[data-theme=light]_&]:text-[#171717]" : "text-ink-secondary")}>
                   <span className="flex gap-2">
                     <StatusMark state={row.facts.stealthState} />
                     <span>{row.facts.stealth}</span>
                   </span>
                 </td>
-                <td className={cn("px-4 py-5 text-[14px] leading-snug", us ? "text-white" : "text-ink-secondary")}>
+                <td className={cn("px-4 py-5 text-[14px] leading-snug", us ? "text-white [html[data-theme=light]_&]:text-[#171717]" : "text-ink-secondary")}>
                   {row.facts.platforms}
                 </td>
                 <td className="px-4 py-5 text-right">
@@ -206,7 +206,7 @@ function Matrix({ rows }: { rows: { name: string; href?: string; facts: CompareF
                     <Link
                       href={row.href}
                       aria-label={`Meeting Flow vs ${row.name}`}
-                      className="group inline-flex size-11 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-brand-300 transition-[transform,border-color,background-color] duration-150 ease-out active:scale-[0.94] [@media(hover:hover)]:hover:border-white/20 [@media(hover:hover)]:hover:bg-white/[0.08]"
+                      className="group inline-flex size-11 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-brand-300 transition-[transform,border-color,background-color] duration-150 ease-out active:scale-[0.94] [@media(hover:hover)]:hover:border-white/20 [@media(hover:hover)]:hover:bg-white/[0.08] [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-black/[0.02] [html[data-theme=light]_&]:text-brand-400 [html[data-theme=light]_&]:hover:bg-black/[0.05]"
                     >
                       <ArrowUpRight
                         className="size-4 transition-transform duration-150 ease-out group-hover:-translate-y-px group-hover:translate-x-px"
@@ -260,7 +260,7 @@ export default async function ComparePage() {
 
       <SeamSection id="matrix" className="py-12 sm:py-16 lg:py-20">
         <div className="max-w-2xl">
-          <h2 className="font-display text-[clamp(1.75rem,4vw,2.5rem)] leading-[1.1] font-extrabold tracking-[-0.03em] text-balance text-white">
+          <h2 className="font-display text-[clamp(1.75rem,4vw,2.5rem)] leading-[1.1] font-extrabold tracking-[-0.03em] text-balance text-white [html[data-theme=light]_&]:text-[#171717]">
             All six at a glance
           </h2>
           <p className="mt-3 text-[15px] leading-relaxed text-ink-secondary sm:text-base">
@@ -293,7 +293,7 @@ function ComparisonHero({ crumbs, rows }: { crumbs: Crumb[]; rows: { name: strin
       <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-12">
         <div>
           <Breadcrumbs crumbs={crumbs} align="left" />
-          <h1 className="font-display text-[clamp(2.1rem,4.4vw,3.4rem)] leading-[1.08] font-extrabold tracking-[-0.04em] text-balance text-white">
+          <h1 className="font-display text-[clamp(2.1rem,4.4vw,3.4rem)] leading-[1.08] font-extrabold tracking-[-0.04em] text-balance text-white [html[data-theme=light]_&]:text-[#171717]">
             AI interview assistant alternatives, compared
           </h1>
           <p className="mt-4 max-w-md font-display text-[clamp(1rem,1.7vw,1.2rem)] leading-snug font-semibold tracking-[-0.015em] text-pretty text-ink-secondary">
@@ -302,7 +302,7 @@ function ComparisonHero({ crumbs, rows }: { crumbs: Crumb[]; rows: { name: strin
           <HeroActions />
           <a
             href="#method"
-            className="mt-6 inline-flex items-center gap-2 text-[13px] text-ink-tertiary transition-colors duration-150 hover:text-white"
+            className="mt-6 inline-flex items-center gap-2 text-[13px] text-ink-tertiary transition-colors duration-150 hover:text-white [html[data-theme=light]_&]:hover:text-[#171717]"
           >
             <ShieldCheck className="size-4 text-ink-secondary" aria-hidden="true" />
             Checked {COMPARE_REVIEWED_LABEL}
@@ -318,7 +318,7 @@ function ComparisonPicks({ bySlug }: { bySlug: Map<string, ComparePageContent> }
   return (
     <SeamSection glow="left">
       <div className="max-w-2xl">
-        <h2 className="font-display text-[clamp(1.75rem,4vw,2.5rem)] leading-[1.1] font-extrabold tracking-[-0.03em] text-balance text-white">
+        <h2 className="font-display text-[clamp(1.75rem,4vw,2.5rem)] leading-[1.1] font-extrabold tracking-[-0.03em] text-balance text-white [html[data-theme=light]_&]:text-[#171717]">
           If you care most about
         </h2>
         <p className="mt-3 text-[15px] leading-relaxed text-ink-secondary sm:text-base">
@@ -331,12 +331,12 @@ function ComparisonPicks({ bySlug }: { bySlug: Map<string, ComparePageContent> }
           return (
             <li
               key={row.need}
-              className="flex flex-col rounded-[22px] border border-white/[0.08] bg-gradient-to-b from-[#0b0b0f] to-[#060608] p-5 shadow-card sm:p-6"
+              className="flex flex-col rounded-[22px] border border-white/[0.08] bg-gradient-to-b from-[#0b0b0f] to-[#060608] p-5 shadow-card sm:p-6 [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:bg-none [html[data-theme=light]_&]:shadow-panel"
             >
               <span className="flex size-10 items-center justify-center rounded-xl border border-brand-400/25 bg-brand-400/10 text-brand-300">
                 <Icon className="size-[18px]" aria-hidden="true" />
               </span>
-              <h3 className="mt-4 font-display text-[17px] leading-snug font-bold tracking-[-0.015em] text-white">
+              <h3 className="mt-4 font-display text-[17px] leading-snug font-bold tracking-[-0.015em] text-white [html[data-theme=light]_&]:text-[#171717]">
                 {row.need}
               </h3>
               <ul className="mt-4 -mx-2 flex flex-col">
@@ -347,14 +347,14 @@ function ComparisonPicks({ bySlug }: { bySlug: Map<string, ComparePageContent> }
                     <li key={`${row.need}-${pick.name}`}>
                       <Link
                         href={target ?? "/pricing"}
-                        className="group/row flex min-h-11 items-center justify-between gap-3 rounded-xl px-2 py-2 transition-[background-color,transform] duration-150 ease-out active:scale-[0.985] [@media(hover:hover)]:hover:bg-white/[0.04]"
+                        className="group/row flex min-h-11 items-center justify-between gap-3 rounded-xl px-2 py-2 transition-[background-color,transform] duration-150 ease-out active:scale-[0.985] [@media(hover:hover)]:hover:bg-white/[0.04] [html[data-theme=light]_&]:hover:bg-black/[0.03]"
                       >
-                        <span className="flex items-center gap-2.5 text-[14.5px] font-semibold text-white">
+                        <span className="flex items-center gap-2.5 text-[14.5px] font-semibold text-white [html[data-theme=light]_&]:text-[#171717]">
                           <span
                             aria-hidden="true"
                             className={cn(
                               "size-1.5 shrink-0 rounded-full",
-                              first ? "bg-brand-400 shadow-[0_0_8px_#ff5500]" : "bg-white/25",
+                              first ? "bg-brand-400 shadow-[0_0_8px_#ff5500]" : "bg-white/25 [html[data-theme=light]_&]:bg-black/25",
                             )}
                           />
                           {pick.name}
@@ -383,7 +383,7 @@ function ComparisonMethod() {
   return (
     <SeamSection id="method">
       <div className="max-w-2xl">
-        <h2 className="font-display text-[clamp(1.75rem,4vw,2.5rem)] leading-[1.1] font-extrabold tracking-[-0.03em] text-balance text-white">
+        <h2 className="font-display text-[clamp(1.75rem,4vw,2.5rem)] leading-[1.1] font-extrabold tracking-[-0.03em] text-balance text-white [html[data-theme=light]_&]:text-[#171717]">
           How we compared
         </h2>
         <p className="mt-3 text-[15px] leading-relaxed text-ink-secondary sm:text-base">
@@ -399,9 +399,9 @@ function ComparisonMethod() {
         ].map(([title, body]) => (
           <li
             key={title}
-            className="rounded-2xl border border-white/[0.08] bg-gradient-to-b from-[#0b0b0f] to-[#060608] px-5 py-5"
+            className="rounded-2xl border border-white/[0.08] bg-gradient-to-b from-[#0b0b0f] to-[#060608] px-5 py-5 [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:bg-none [html[data-theme=light]_&]:shadow-panel"
           >
-            <h3 className="font-display text-[15.5px] font-bold tracking-[-0.015em] text-white">{title}</h3>
+            <h3 className="font-display text-[15.5px] font-bold tracking-[-0.015em] text-white [html[data-theme=light]_&]:text-[#171717]">{title}</h3>
             <p className="mt-1.5 text-[14px] leading-snug text-ink-secondary">{body}</p>
           </li>
         ))}

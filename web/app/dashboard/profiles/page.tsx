@@ -22,6 +22,7 @@ export default async function ProfilesPage() {
         <ProfilesSyncEditor
           key={data.userId}
           userId={data.userId}
+          allowedModels={data.allowedModels}
           initialRows={data.rows}
           initialError={data.error}
           mode="profiles"

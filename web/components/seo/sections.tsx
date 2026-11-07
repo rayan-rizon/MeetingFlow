@@ -41,7 +41,7 @@ const ICONS: Record<IconKey, LucideIcon> = {
 
 /** Same card surface the homepage Features section uses. */
 export const CARD =
-  "group relative isolate min-w-0 overflow-hidden rounded-[22px] border border-white/[0.08] bg-gradient-to-b from-[#0b0b0f] to-[#060608] shadow-card transition-[border-color,transform] duration-300 hover:border-white/[0.16]";
+  "group relative isolate min-w-0 overflow-hidden rounded-[22px] border border-white/[0.08] bg-gradient-to-b from-[#0b0b0f] to-[#060608] shadow-card transition-[border-color,transform] duration-300 hover:border-white/[0.16] [html[data-theme=light]_&]:border-black/[0.06] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:bg-none [html[data-theme=light]_&]:shadow-panel [html[data-theme=light]_&]:hover:border-black/[0.12]";
 
 export function Breadcrumbs({ crumbs, align = "center" }: { crumbs: Crumb[]; align?: "center" | "left" }) {
   const justify = align === "left" ? "justify-start" : "justify-center";
@@ -57,7 +57,7 @@ export function Breadcrumbs({ crumbs, align = "center" }: { crumbs: Crumb[]; ali
                   {crumb.name}
                 </span>
               ) : (
-                <Link href={crumb.path} className="transition-colors hover:text-white">
+                <Link href={crumb.path} className="transition-colors hover:text-white [html[data-theme=light]_&]:hover:text-[#171717]">
                   {crumb.name}
                 </Link>
               )}
@@ -89,11 +89,11 @@ export function PageHero({
   primaryLabel?: string;
 }) {
   return (
-    <section className="relative isolate overflow-hidden bg-grain pt-28 pb-14 sm:pt-32 sm:pb-20">
+    <section className="relative isolate overflow-hidden bg-grain pt-28 pb-14 sm:pt-32 sm:pb-20 [html[data-theme=light]_&]:bg-[#FFF7ED]">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
         <div className="absolute -top-52 left-1/2 h-[520px] w-[960px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(var(--brand-rgb)/0.14),transparent_66%)]" />
         <div className="absolute inset-0 bg-lattice-brand opacity-40" />
-        <div className="absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-surface-base to-transparent" />
+        <div className="absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-surface-base to-transparent [html[data-theme=light]_&]:from-[#FFF7ED]" />
       </div>
 
       <div className="mx-auto max-w-content px-4 text-center sm:px-6 md:px-10">
@@ -117,7 +117,7 @@ export function PageHero({
           </Link>
           <Link
             href="/pricing"
-            className="inline-flex min-h-11 items-center justify-center rounded-full border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] px-6 text-[14px] font-semibold text-white shadow-btn-3d-dark transition-[transform,border-color] duration-150 hover:-translate-y-0.5 hover:border-white/15 sm:min-h-12 sm:text-[15px]"
+            className="inline-flex min-h-11 items-center justify-center rounded-full border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] px-6 text-[14px] font-semibold text-white shadow-btn-3d-dark transition-[transform,border-color] duration-150 hover:-translate-y-0.5 hover:border-white/15 sm:min-h-12 sm:text-[15px] [html[data-theme=light]_&]:border-black/[0.1] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:bg-none [html[data-theme=light]_&]:text-[#171717] [html[data-theme=light]_&]:shadow-sm"
           >
             See pricing
           </Link>
@@ -127,7 +127,7 @@ export function PageHero({
             {chips.map((chip) => (
               <li
                 key={chip}
-                className="rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1.5"
+                className="rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 [html[data-theme=light]_&]:border-black/[0.06] [html[data-theme=light]_&]:bg-black/[0.03] [html[data-theme=light]_&]:text-ink-secondary"
               >
                 {chip}
               </li>
@@ -155,7 +155,7 @@ export function SeamSection({
     <section
       id={id}
       className={cn(
-        "mf-seam relative isolate scroll-mt-24 border-b border-white/[0.04] bg-[#030305] bg-grain px-4 py-16 sm:px-6 md:px-10 lg:py-24",
+        "mf-seam relative isolate scroll-mt-24 border-b border-white/[0.04] bg-[#030305] bg-grain px-4 py-16 sm:px-6 md:px-10 lg:py-24 [html[data-theme=light]_&]:border-black/[0.05] [html[data-theme=light]_&]:bg-[#FFF7ED]",
         className,
       )}
     >
@@ -197,7 +197,7 @@ export function FeatureGrid({ items }: { items: { icon: IconKey; title: string; 
               <Icon className="size-[18px]" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <h3 className="font-display text-[16px] leading-snug font-bold tracking-[-0.015em] text-white sm:mt-5 sm:text-[17px]">
+              <h3 className="font-display text-[16px] leading-snug font-bold tracking-[-0.015em] text-white sm:mt-5 sm:text-[17px] [html[data-theme=light]_&]:text-[#171717]">
                 {item.title}
               </h3>
               <p className="mt-1 text-[13.5px] leading-snug text-ink-secondary sm:text-[14px]">{item.body}</p>
@@ -217,7 +217,7 @@ export function StepGrid({ steps }: { steps: { title: string; body: string }[] }
           <span className="font-mono text-[12px] font-semibold tracking-[0.14em] text-brand-300">
             {String(index + 1).padStart(2, "0")}
           </span>
-          <h3 className="mt-3 font-display text-[16px] leading-snug font-bold tracking-[-0.015em] text-white sm:text-[17px]">
+          <h3 className="mt-3 font-display text-[16px] leading-snug font-bold tracking-[-0.015em] text-white sm:text-[17px] [html[data-theme=light]_&]:text-[#171717]">
             {step.title}
           </h3>
           <p className="mt-1 text-[13.5px] leading-snug text-ink-secondary sm:text-[14px]">{step.body}</p>
@@ -235,7 +235,7 @@ export function ChipRow({ label, items, note }: { label: string; items: string[]
         {items.map((item) => (
           <li
             key={item}
-            className="rounded-full border border-white/[0.08] bg-gradient-to-b from-white/[0.06] to-white/[0.015] px-4 py-2 text-[13.5px] font-medium text-white"
+            className="rounded-full border border-white/[0.08] bg-gradient-to-b from-white/[0.06] to-white/[0.015] px-4 py-2 text-[13.5px] font-medium text-white [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:bg-none [html[data-theme=light]_&]:text-[#171717] [html[data-theme=light]_&]:shadow-sm"
           >
             {item}
           </li>
@@ -265,15 +265,15 @@ export function FaqSection({ faqs }: { faqs: readonly { q: string; a: string }[]
             <details
               key={item.q}
               name="seo-faq"
-              className="group rounded-2xl border border-white/[0.05] bg-[#09080e]/80 p-5 shadow-[0_2px_12px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.025)] backdrop-blur-sm transition-[border-color,background-color] duration-200 hover:border-white/[0.06] hover:bg-[#121118]"
+              className="group rounded-2xl border border-white/[0.05] bg-[#09080e]/80 p-5 shadow-[0_2px_12px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.025)] backdrop-blur-sm transition-[border-color,background-color] duration-200 hover:border-white/[0.06] hover:bg-[#121118] [html[data-theme=light]_&]:border-black/[0.06] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:shadow-sm [html[data-theme=light]_&]:hover:bg-white [html[data-theme=light]_&]:hover:border-black/[0.1]"
             >
               <summary className="flex min-h-11 cursor-pointer select-none list-none items-center justify-between gap-4 rounded-lg text-left [&::-webkit-details-marker]:hidden">
-                <span className="font-display text-base font-bold tracking-[-0.015em] text-[#e6e6ec] transition-colors duration-200 group-hover:text-white group-open:text-white">
+                <span className="font-display text-base font-bold tracking-[-0.015em] text-[#e6e6ec] transition-colors duration-200 group-hover:text-white group-open:text-white [html[data-theme=light]_&]:text-[#171717] [html[data-theme=light]_&]:group-hover:text-[#FF5500] [html[data-theme=light]_&]:group-open:text-[#FF5500]">
                   {item.q}
                 </span>
                 <span
                   aria-hidden="true"
-                  className="flex size-7 shrink-0 items-center justify-center rounded-full border border-white/[0.05] bg-white/[0.02] text-ink-secondary transition-transform duration-300 group-open:rotate-45"
+                  className="flex size-7 shrink-0 items-center justify-center rounded-full border border-white/[0.05] bg-white/[0.02] text-ink-secondary transition-transform duration-300 group-open:rotate-45 [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-black/[0.03] [html[data-theme=light]_&]:text-ink-secondary"
                 >
                   <Plus className="size-3.5" />
                 </span>
@@ -299,7 +299,7 @@ export function PillLinks({ label, links }: { label: string; links: { label: str
           <li key={link.path}>
             <Link
               href={link.path}
-              className="group inline-flex min-h-11 items-center gap-2 rounded-full border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] px-4 text-[13.5px] font-semibold text-white shadow-btn-3d-dark transition-[transform,border-color] duration-150 hover:-translate-y-0.5 hover:border-white/15"
+              className="group inline-flex min-h-11 items-center gap-2 rounded-full border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] px-4 text-[13.5px] font-semibold text-white shadow-btn-3d-dark transition-[transform,border-color] duration-150 hover:-translate-y-0.5 hover:border-white/15 sm:min-h-12 sm:text-[15px] [html[data-theme=light]_&]:border-black/[0.1] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:bg-none [html[data-theme=light]_&]:text-[#171717] [html[data-theme=light]_&]:shadow-sm"
             >
               {link.label}
               <ArrowRight className="size-3.5 text-brand-300 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />

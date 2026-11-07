@@ -49,7 +49,7 @@ export const DECK =
   "rounded-2xl border border-hairline bg-surface-overlay shadow-panel";
 
 /** Inset surface inside a DECK — a meter track, a nested figure. */
-export const WELL = "bg-white/[0.035]";
+export const WELL = "bg-white/[0.035] [html[data-theme=light]_&]:bg-black/[0.03]";
 
 export function Deck({
   className,
@@ -150,12 +150,12 @@ export const SIGNAL_TEXT: Record<SignalTone, string> = {
 };
 
 const CHIP_TONE: Record<SignalTone, string> = {
-  ok: "border border-white/[0.12] bg-ok/[0.08] text-ok shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1)]",
-  warn: "border border-white/[0.12] bg-warn/[0.08] text-warn shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1)]",
-  danger: "border border-white/[0.12] bg-danger/[0.08] text-danger shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1)]",
-  info: "border border-white/[0.12] bg-info/[0.08] text-info shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1)]",
-  brand: "border border-white/[0.12] bg-gradient-to-b from-white/[0.08] to-brand-500/[0.04] text-brand-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.16)]",
-  idle: "border border-white/[0.08] bg-white/[0.03] text-ink-secondary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]",
+  ok: "border border-white/[0.12] bg-ok/[0.08] text-ok shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1)] [html[data-theme=light]_&]:border-emerald-600/20 [html[data-theme=light]_&]:bg-emerald-500/10 [html[data-theme=light]_&]:text-emerald-700",
+  warn: "border border-white/[0.12] bg-warn/[0.08] text-warn shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1)] [html[data-theme=light]_&]:border-amber-600/20 [html[data-theme=light]_&]:bg-amber-500/10 [html[data-theme=light]_&]:text-amber-800",
+  danger: "border border-white/[0.12] bg-danger/[0.08] text-danger shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1)] [html[data-theme=light]_&]:border-rose-600/20 [html[data-theme=light]_&]:bg-rose-500/10 [html[data-theme=light]_&]:text-rose-700",
+  info: "border border-white/[0.12] bg-info/[0.08] text-info shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1)] [html[data-theme=light]_&]:border-sky-600/20 [html[data-theme=light]_&]:bg-sky-500/10 [html[data-theme=light]_&]:text-sky-700",
+  brand: "border border-white/[0.12] bg-gradient-to-b from-white/[0.08] to-brand-500/[0.04] text-brand-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.16)] [html[data-theme=light]_&]:border-brand-500/25 [html[data-theme=light]_&]:bg-brand-50 [html[data-theme=light]_&]:text-brand-600",
+  idle: "border border-white/[0.08] bg-white/[0.03] text-ink-secondary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-black/[0.03] [html[data-theme=light]_&]:text-[#52525B]",
 };
 
 /**
@@ -311,7 +311,7 @@ export function Rail({
     <div
       className={cn(
         DECK,
-        "grid grid-cols-2 overflow-hidden gap-px bg-white/[0.04] p-px [&>*]:bg-surface-overlay sm:grid-cols-3 lg:grid-cols-4",
+        "grid grid-cols-2 overflow-hidden gap-px bg-white/[0.04] [html[data-theme=light]_&]:bg-black/[0.06] p-px [&>*]:bg-surface-overlay sm:grid-cols-3 lg:grid-cols-4",
         className,
       )}
     >
@@ -429,7 +429,7 @@ export function Meter({
         </div>
         <span className={cn(NUM, "font-bold text-ink")}>{value}</span>
       </div>
-      <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+      <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06] [html[data-theme=light]_&]:bg-black/[0.08]">
         <div
           className={cn("mf-grow h-full rounded-full", progressTone[tone])}
           style={{ width: `${width}%` }}
@@ -541,7 +541,7 @@ export function AttentionRow({
   return (
     <Link
       href={href}
-      className="group flex items-start gap-2.5 rounded-lg px-2.5 py-2 transition-colors hover:bg-white/[0.03]"
+      className="group flex items-start gap-2.5 rounded-lg px-2.5 py-2 transition-colors hover:bg-white/[0.03] [html[data-theme=light]_&]:hover:bg-black/[0.03]"
     >
       <span
         aria-hidden="true"
@@ -694,7 +694,7 @@ export function Row({
 }: React.ComponentPropsWithoutRef<"tr">) {
   return (
     <tr
-      className={cn("transition-colors hover:bg-white/[0.02]", className)}
+      className={cn("transition-colors hover:bg-white/[0.02] [html[data-theme=light]_&]:hover:bg-black/[0.02]", className)}
       {...props}
     >
       {children}
@@ -780,8 +780,8 @@ export function WindowPicker({
               MICRO,
               "rounded-md px-2.5 py-1.5 transition-colors",
               active
-                ? "bg-white/[0.07] text-ink"
-                : "text-ink-tertiary hover:text-ink-secondary",
+                ? "bg-white/[0.07] text-ink [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:shadow-xs"
+                : "text-ink-tertiary hover:text-ink-secondary [html[data-theme=light]_&]:hover:text-ink",
             )}
           >
             {option}d
@@ -799,7 +799,7 @@ export function WindowPicker({
  * rather than to the proportions of a signup form.
  */
 export const FIELD =
-  "h-8.5 w-full rounded-lg border border-hairline bg-white/[0.03] px-2.5 text-base sm:text-[12px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand-400/50 focus:bg-white/[0.05] aria-invalid:border-danger/60 aria-invalid:bg-danger/[0.04] aria-invalid:focus:border-danger disabled:cursor-not-allowed disabled:opacity-60";
+  "h-8.5 w-full rounded-lg border border-hairline bg-white/[0.03] px-2.5 text-base sm:text-[12px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand-400/50 focus:bg-white/[0.05] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:border-black/[0.12] [html[data-theme=light]_&]:focus:border-brand-500 [html[data-theme=light]_&]:focus:bg-white [html[data-theme=light]_&]:shadow-xs aria-invalid:border-danger/60 aria-invalid:bg-danger/[0.04] aria-invalid:focus:border-danger disabled:cursor-not-allowed disabled:opacity-60";
 
 export function Field({
   label,
@@ -841,7 +841,7 @@ const BUTTON_TONE = {
   brand:
     "bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] text-brand-fg shadow-btn-3d hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active",
   outline:
-    "border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] text-ink shadow-btn-3d-dark hover:border-white/15 hover:from-white/[0.12] hover:to-white/[0.04] hover:shadow-btn-3d-dark-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-dark-active",
+    "border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] text-ink shadow-btn-3d-dark hover:border-white/15 hover:from-white/[0.12] hover:to-white/[0.04] hover:shadow-btn-3d-dark-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-dark-active [html[data-theme=light]_&]:border-black/[0.1] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:text-[#171717] [html[data-theme=light]_&]:shadow-xs [html[data-theme=light]_&]:hover:bg-[#FAF7F2]",
   danger:
     "border border-danger/30 bg-gradient-to-b from-danger-dim to-danger-dim/60 text-danger shadow-[inset_0_1px_0_0_rgba(255,255,255,0.15),0_1.5px_0_0_rgba(248,113,113,0.3)] hover:border-danger/50 hover:bg-danger/20 hover:-translate-y-0.5 active:translate-y-0.5",
 } as const;
@@ -938,7 +938,7 @@ export function Pagination({
   const step = (target: number, label: string, glyph: string) => {
     const disabled = target < 1 || target > pageCount;
     const base =
-      "grid size-7 place-items-center rounded-md border border-hairline bg-white/[0.03] text-[13px] text-ink-secondary transition-colors";
+      "grid size-7 place-items-center rounded-md border border-hairline bg-white/[0.03] text-[13px] text-ink-secondary transition-colors [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:shadow-xs";
 
     return disabled ? (
       <span
@@ -952,7 +952,7 @@ export function Pagination({
       <Link
         href={hrefFor(target)}
         aria-label={label}
-        className={cn(base, "hover:bg-white/[0.08] hover:text-ink")}
+        className={cn(base, "hover:bg-white/[0.08] hover:text-ink [html[data-theme=light]_&]:hover:bg-black/[0.04]")}
       >
         {glyph}
       </Link>

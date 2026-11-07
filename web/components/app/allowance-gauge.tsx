@@ -72,7 +72,7 @@ export function AllowanceGauge({
           strokeWidth={STROKE}
           strokeLinecap="round"
           strokeDasharray={`${ARC} ${CIRCUMFERENCE}`}
-          className="text-white/[0.06]"
+          className="text-white/[0.06] [html[data-theme=light]_&]:text-black/[0.08]"
         />
         {!unlimited && consumed > 0 ? (
           <circle

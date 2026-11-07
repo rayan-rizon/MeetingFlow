@@ -32,7 +32,7 @@ export function HowItWorksPlayer() {
   return (
     <div className="mt-14 lg:mt-16">
       {/* Stage: a Mac screen */}
-      <div className="relative mx-auto max-w-[1080px] rounded-[20px] border border-white/[0.06] bg-[#050506] p-1.5 shadow-[0_50px_120px_-40px_rgba(255,85,0,0.3),inset_0_1px_0_rgba(255,255,255,0.06)] sm:rounded-[26px] sm:p-2.5">
+      <div className="relative mx-auto max-w-[1080px] rounded-[20px] border border-white/[0.06] bg-[#050506] p-1.5 shadow-[0_50px_120px_-40px_rgba(255,85,0,0.3),inset_0_1px_0_rgba(255,255,255,0.06)] sm:rounded-[26px] sm:p-2.5 [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:shadow-[0_30px_90px_-20px_rgba(255,85,0,0.18),0_10px_30px_rgba(0,0,0,0.06)]">
         <div className="relative aspect-[16/10] overflow-hidden rounded-[14px] bg-black sm:rounded-[18px]">
           {STEPS.map((s, i) => (
             <div
@@ -68,27 +68,27 @@ export function HowItWorksPlayer() {
                 aria-current={active ? "step" : undefined}
                 className="group w-full rounded-lg text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-400"
               >
-                <span className="block h-[3px] overflow-hidden rounded-full bg-white/[0.08]">
+                <span className="block h-[3px] overflow-hidden rounded-full bg-white/[0.08] [html[data-theme=light]_&]:bg-black/[0.08]">
                   <span
                     className={cn(
                       "block h-full origin-left rounded-full transition-transform duration-300 ease-linear",
-                      active ? "bg-brand-400" : "bg-white/25",
+                      active ? "bg-brand-400" : "bg-white/25 [html[data-theme=light]_&]:bg-black/20",
                     )}
                     style={{ transform: `scaleX(${fill})` }}
                   />
                 </span>
                 <span className="mt-3 flex items-baseline gap-2">
-                  <span className={cn("font-display text-[13px] font-bold tabular", active ? "text-brand-300" : "text-ink-faint")}>{i + 1}</span>
+                  <span className={cn("font-display text-[13px] font-bold tabular", active ? "text-brand-300 [html[data-theme=light]_&]:text-brand-600" : "text-ink-faint")}>{i + 1}</span>
                   <span
                     className={cn(
                       "font-display text-[16px] font-bold tracking-[-0.015em] transition-colors sm:text-[17px]",
-                      active ? "text-white" : "text-ink-tertiary group-hover:text-ink-secondary",
+                      active ? "text-white [html[data-theme=light]_&]:text-[#171717]" : "text-ink-tertiary group-hover:text-ink-secondary [html[data-theme=light]_&]:text-[#71717A] [html[data-theme=light]_&]:group-hover:text-[#171717]",
                     )}
                   >
                     {s.title}
                   </span>
                 </span>
-                <span className={cn("mt-1 block pl-[18px] text-[13.5px] leading-snug transition-colors", active ? "text-ink-secondary" : "text-ink-faint")}>
+                <span className={cn("mt-1 block pl-[18px] text-[13.5px] leading-snug transition-colors", active ? "text-ink-secondary [html[data-theme=light]_&]:text-[#52525B]" : "text-ink-faint [html[data-theme=light]_&]:text-[#71717A]")}>
                   {s.line}
                 </span>
               </button>

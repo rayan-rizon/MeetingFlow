@@ -14,7 +14,7 @@ export function BrandLogo({
   href = "/",
   className = "flex items-center gap-2.5",
   iconClassName = "h-8 w-8",
-  textClassName = "text-base font-bold text-white",
+  textClassName = "text-base font-bold text-ink",
   onClick,
 }: BrandLogoProps) {
   const content = (
@@ -28,7 +28,10 @@ export function BrandLogo({
         unoptimized
         className={cn("shrink-0 object-contain pointer-events-none select-none", iconClassName)}
       />
-      <span className={cn("select-none", textClassName)}>Meeting Flow</span>
+      <span className={cn("select-none font-display inline-flex items-center gap-1", textClassName)}>
+        <span className="text-ink">Meeting</span>
+        <span className="text-brand-400">Flow</span>
+      </span>
     </>
   );
 

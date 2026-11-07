@@ -16,6 +16,7 @@ export async function getBasicSyncPageData(nextPath: string) {
     return {
       userId: snapshot.user.id,
       paid: false,
+      allowedModels: [] as string[],
       rows: [] as SyncRecord[],
       error: null as string | null,
     };
@@ -26,6 +27,7 @@ export async function getBasicSyncPageData(nextPath: string) {
   return {
     userId: snapshot.user.id,
     paid: true,
+    allowedModels: snapshot.plan?.allowed_models ?? [],
     rows: (result.data ?? []) as SyncRecord[],
     error: result.error
       ? "Device sync is unavailable. Retry loading your profiles."
