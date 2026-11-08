@@ -15,6 +15,17 @@ export type Release = {
  */
 export const RELEASES: Release[] = [
   {
+    version: "1.0.1-beta.10",
+    date: "2026-11-08",
+    title: "New setup and refreshed look",
+    summary: "A shorter five-step setup, a refreshed app icon and branding with light and dark appearance, and updated answer preferences.",
+    changes: [
+      { kind: "added", text: "Setup is now five steps: pick your use case, grant access, sign in, and try the shortcut before you start." },
+      { kind: "improved", text: "Refreshed app icon and frosted branding, following your light or dark appearance." },
+      { kind: "improved", text: "Answer preferences are easier to adjust, and the control bar is tidier." },
+    ],
+  },
+  {
     version: "1.0.1-beta.9",
     date: "2026-11-05",
     title: "Answer-first overlay",
