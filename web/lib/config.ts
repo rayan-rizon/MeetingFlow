@@ -21,8 +21,8 @@ export const appConfig = {
     // Versioned beta artifact: the website and installed app identify the same build.
     // Deliberately not env-driven: a stale NEXT_PUBLIC_DESKTOP_DOWNLOAD_MAC
     // in a deployment once pointed the button at a placeholder domain.
-    mac: "https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.1-beta.9.dmg" as string,
-    macVersion: "1.0.1-beta.9",
+    mac: "https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.1-beta.10.dmg" as string,
+    macVersion: "1.0.1-beta.10",
     windows: process.env.NEXT_PUBLIC_DESKTOP_DOWNLOAD_WINDOWS?.trim() || "https://downloads.meetingflowapp.com/windows/MeetingFlow-win-x64-Setup.exe",
     /**
      * A configured Windows URL is not the same as a shipped Windows build —

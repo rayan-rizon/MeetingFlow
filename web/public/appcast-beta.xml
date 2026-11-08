@@ -3,13 +3,20 @@
     <channel>
         <title>MeetingFlow</title>
         <item>
-            <title>1.0.1-beta.9</title>
-            <pubDate>Thu, 05 Nov 2026 23:26:24 +0600</pubDate>
-            <sparkle:version>543</sparkle:version>
-            <sparkle:shortVersionString>1.0.1-beta.9</sparkle:shortVersionString>
+            <title>1.0.1-beta.10</title>
+            <pubDate>Sun, 08 Nov 2026 21:49:57 +0600</pubDate>
+            <sparkle:version>553</sparkle:version>
+            <sparkle:shortVersionString>1.0.1-beta.10</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.1-beta.9.dmg" length="73963054" type="application/octet-stream" sparkle:edSignature="Mda4r1Mo4tfX1zziuCgPzCcJ/imXm+2eFp/zVxA4pUT36K1wLga2DiNc+VrUuJPczqy9WpV0OKj4dcsuHW6TCw=="/>
+            <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.1-beta.10.dmg" length="81046683" type="application/octet-stream" sparkle:edSignature="z3WH8xqpq8XJ7qkNVXhtDUxBeY8MqUsA7QNz9FoMzxlznum+jA5dy5B880rAqo+QdehjE4YOr7OWsVyI5zpwCw=="/>
+            <description><![CDATA[<h2>Meeting Flow 1.0.1 beta 10</h2>
+<ul>
+<li>Refreshed app icon and frosted branding, with light and dark appearance.</li>
+<li>New five-step setup: choose your use case, grant access, sign in, and try the shortcut.</li>
+<li>Answer preference improvements and stability fixes.</li>
+</ul>
+]]></description>
         </item>
     </channel>
 </rss>
