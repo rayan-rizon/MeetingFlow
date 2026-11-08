@@ -73,16 +73,16 @@ function getInitialTheme(): Theme {
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [preference, setPreferenceState] = useState<ThemePreference>(getInitialPreference);
   const [theme, setThemeState] = useState<Theme>(getInitialTheme);
-  const [mounted, setMounted] = useState(false);
 
   // Initialize and ensure theme is applied on client mount
   useEffect(() => {
     const initialPref = getInitialPreference();
     const resolved = resolveTheme(initialPref);
+    // Intentional post-hydration sync of persisted preference with the DOM.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setPreferenceState(initialPref);
     setThemeState(resolved);
     applyTheme(resolved);
-    setMounted(true);
   }, []);
 
   // Listen for real-time OS system theme changes
