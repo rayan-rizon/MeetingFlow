@@ -9,6 +9,7 @@ import AppKit
 /// 3. We need applicationDidFinishLaunching for ordered service startup
 
 // Create the application instance and set delegate
+ExceptionRecorder.install()
 let delegate = MainActor.assumeIsolated { AppDelegate() }
 NSApplication.shared.delegate = delegate
 _ = NSApplicationMain(CommandLine.argc, CommandLine.unsafeArgv)

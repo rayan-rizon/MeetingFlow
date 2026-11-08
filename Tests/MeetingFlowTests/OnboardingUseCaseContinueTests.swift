@@ -70,4 +70,34 @@ final class OnboardingUseCaseContinueTests: XCTestCase {
             window.close()
         }
     }
+
+    /// Small desktops shrink the setup window below its design size
+    /// (`DesktopWindowLayout.fit`). No step may produce an invalid size there.
+    func testEveryStepLaysOutAtEveryWindowSize() async throws {
+        let sizes: [NSSize] = [
+            NSSize(width: 1280, height: 720), NSSize(width: 940, height: 640), NSSize(width: 880, height: 600),
+            NSSize(width: 800, height: 520), NSSize(width: 700, height: 460), NSSize(width: 560, height: 380),
+            NSSize(width: 1800, height: 1100),
+        ]
+        for useCase in [OnboardingUseCase.interview, .meeting] {
+            UserDefaults.standard.set(useCase.rawValue, forKey: OnboardingFlowPolicy.useCaseKey)
+            for step in OnboardingStep.allCases {
+                let host = NSHostingView(rootView: OnboardingView(initialStep: step))
+                let window = NSWindow(
+                    contentRect: NSRect(origin: .zero, size: sizes[0]),
+                    styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+                window.isReleasedWhenClosed = false
+                window.contentView = host
+                window.orderFrontRegardless()
+                for size in sizes {
+                    window.setContentSize(size)
+                    host.layoutSubtreeIfNeeded()
+                    try await Task.sleep(for: .seconds(0.25))
+                    host.layoutSubtreeIfNeeded()
+                    _ = host.fittingSize
+                }
+                window.close()
+            }
+        }
+    }
 }

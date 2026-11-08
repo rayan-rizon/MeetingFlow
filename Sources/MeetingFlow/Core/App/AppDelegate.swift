@@ -40,6 +40,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         // already in flight when the main thread reaches it below.
         LocalDataProtection.prewarmKey()
         configureSentry()
+        ExceptionRecorder.reportPreviousRun()
         UpdateService.shared.start()
         // Starts watching for meeting start so the AI path is warmed up then.
         _ = MeetingWarmupService.shared
@@ -122,6 +123,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - applicationWillTerminate
 
     public func applicationWillTerminate(_ notification: Notification) {
+        ExceptionRecorder.markCleanExit()
         AppLogger.app.info("Meeting Flow shutting down")
         meetingPipeline.shutDown()
         LocalWebServer.shared.stop()
@@ -571,6 +573,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         #if DEBUG
         case "debug":
             handleDebugURL(path: url.path, url: url)
+        #endif
+        #if DEBUG || ONBOARDING_DRIVER
+        case "onboarding":
+            OnboardingDriver.run(url)
         #endif
         default:
             break
