@@ -15,9 +15,9 @@ final class InterviewReplyContractTests: XCTestCase {
                         let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: profile)
                         XCTAssertEqual(policy.band, .standard)
                         XCTAssertEqual(policy.minSentences, 2)
-                        XCTAssertEqual(policy.maxSentences, 4)
-                        XCTAssertEqual(policy.minWords, 40)
-                        XCTAssertEqual(policy.maxWords, 95)
+                        XCTAssertEqual(policy.maxSentences, 3)
+                        XCTAssertEqual(policy.minWords, 30)
+                        XCTAssertEqual(policy.maxWords, 60)
                         // All delivery sources use this same final validator.
                         XCTAssertFalse(ResponseManager.isUsableFinalResponse("I would check it.",
                             turn: turn, profile: profile, policy: policy))

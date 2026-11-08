@@ -229,9 +229,22 @@ struct AnswerComposer: View {
             // One line: the field, then attach, settings and send. Answer now
             // lives on the bar (⌥↩); attaching a screenshot is the 📎.
             HStack(alignment: .bottom, spacing: 6) {
-                TextField(placeholder, text: $text, axis: .vertical)
+                // The system placeholder measured ~2.3:1 on the overlay and a styled
+                // `prompt` is ignored by a plain macOS field, so the hint is drawn here.
+                // The field is the main way to steer an answer: its hint must be readable.
+                TextField("", text: $text, axis: .vertical)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13.5, weight: .medium, design: .rounded))
+                    .overlay(alignment: .topLeading) {
+                        if text.isEmpty {
+                            Text(placeholder)
+                                .font(.system(size: 13.5, weight: .medium, design: .rounded))
+                                .foregroundStyle(Color.primary.opacity(0.55))
+                                .lineLimit(1)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
                     .tint(Color.statusInfo)
                     .lineLimit(1...4)
                     .focused($isFocused)

@@ -1,5 +1,5 @@
+import { BrandMark } from "@/components/brand-mark";
 import type { Metadata } from "next";
-import Image from "next/image";
 import { Suspense } from "react";
 import { Check, EyeOff } from "lucide-react";
 import { AuthForm } from "@/components/auth/auth-form";
@@ -36,7 +36,7 @@ function BrandPanel() {
       </div>
 
       <div className="relative">
-        <Image src="/logo.svg" alt="" width={40} height={40} unoptimized className="size-10" />
+        <BrandMark alt="" size={40} className="size-10" />
         <h2 className="mt-8 font-display text-[32px] leading-[1.1] font-extrabold tracking-[-0.03em] text-balance text-ink">
           Real-time answers,{" "}
           <span className="text-gradient-brand">invisible to the call.</span>

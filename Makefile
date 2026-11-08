@@ -10,7 +10,7 @@ BUNDLE_ID     := com.meetingflow.app
 APP_DEBUG     := $(BUILD_DIR)/$(APP_NAME)
 APP_RELEASE   := $(RELEASE_DIR)/$(APP_NAME)
 INFO_PLIST    := Sources/MeetingFlow/Info.plist
-ICON_SOURCE   := assets/AppIcon.icon
+ICON_SOURCE   := assets/AppIcon.xcassets
 ICON_BUILD    := $(BUILD_DIR)/app-icon
 ENTITLEMENTS  := Sources/MeetingFlow/Resources/MeetingFlow.entitlements
 MODEL_DIR     := Sources/MeetingFlow/Resources/Models
@@ -48,7 +48,7 @@ build-release:
 ## preserving macOS TCC permissions (mic, screen recording) across runs.
 CHECKSUM_FILE := $(BUILD_DIR)/bundle_checksum
 
-$(ICON_BUILD)/Assets.car: $(ICON_SOURCE)/icon.json $(ICON_SOURCE)/Assets/Inlay.png
+$(ICON_BUILD)/Assets.car: $(ICON_SOURCE)/AppIcon.appiconset/Contents.json $(wildcard $(ICON_SOURCE)/AppIcon.appiconset/*.png)
 	@mkdir -p "$(ICON_BUILD)"
 	@xcrun actool "$(ICON_SOURCE)" --compile "$(ICON_BUILD)" --platform macosx --minimum-deployment-target $(MACOS_DEPLOYMENT_TARGET) --app-icon AppIcon --output-partial-info-plist "$(ICON_BUILD)/icon-info.plist"
 

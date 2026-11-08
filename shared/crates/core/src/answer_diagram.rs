@@ -115,6 +115,11 @@ pub fn turn_wants_diagram(
 #[uniffi::export]
 pub fn split_answer_diagram(text: String) -> AnswerDiagramSplit {
     let Some(open) = find_fence(&text) else {
+        // The opening fence is still arriving ("```", "```mer"): it is not
+        // prose, and showing it for a chunk is a flash of raw markup.
+        if let Some((at, drawing)) = partial_fence(&text) {
+            return AnswerDiagramSplit { prose: text[..at].trim_end().to_string(), diagram: None, drawing };
+        }
         return AnswerDiagramSplit { prose: text, diagram: None, drawing: false };
     };
     let before = text[..open].trim_end();
@@ -169,6 +174,15 @@ pub(crate) fn without_diagram(text: &str) -> String {
         return text.to_string();
     }
     split_prose(text).0
+}
+
+/// Where an opening fence that has only partly arrived starts, and whether
+/// enough of it ("```m" or more) has come to say a diagram is on the way.
+/// Only the last line can hold one, and only a prefix of "```mermaid".
+fn partial_fence(text: &str) -> Option<(usize, bool)> {
+    let start = text.rfind('\n').map_or(0, |i| i + 1);
+    let tail = text[start..].to_ascii_lowercase();
+    (!tail.is_empty() && FENCE_OPEN.starts_with(&tail)).then_some((start, tail.len() > 3))
 }
 
 fn find_fence(text: &str) -> Option<usize> {
@@ -635,6 +649,23 @@ mod tests {
         let plain = split_answer_diagram("No diagram here.".into());
         assert_eq!(plain.prose, "No diagram here.");
         assert!(!plain.drawing && plain.diagram.is_none());
+    }
+
+    #[test]
+    fn a_half_arrived_opening_fence_never_shows_as_prose() {
+        let lead = "I'd put an API gateway in front of the services.";
+        for opener in ["`", "``", "```", "```m", "```mer", "```mermai", "```MERM"] {
+            let split = split_answer_diagram(format!("{lead}\n\n{opener}"));
+            assert_eq!(split.prose, lead, "{opener}");
+            assert_eq!(split.drawing, opener.len() > 3, "{opener}");
+            assert!(split.diagram.is_none());
+        }
+        // Other code blocks and ordinary backticks are prose.
+        for text in ["Use ```python", "Run `ls` first.", "Two `` ticks", "```json"] {
+            let split = split_answer_diagram(text.to_string());
+            assert_eq!(split.prose, text);
+            assert!(!split.drawing);
+        }
     }
 
     #[test]

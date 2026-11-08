@@ -10,8 +10,8 @@ namespace MeetingFlow.WinUI.Services;
 
 /// <summary>
 /// macOS MeetingDetectionService: offers to start when a call begins, and
-/// while a meeting runs closes the microphone lane whenever the user is muted
-/// in the call. Detection and mute decisions come from the shared core; this
+/// while a meeting runs closes the microphone lane whenever the input device
+/// is muted. Detection and mute decisions come from the shared core; this
 /// class only samples and schedules.
 /// </summary>
 internal sealed class MeetingDetectionService : IDisposable
@@ -23,7 +23,6 @@ internal sealed class MeetingDetectionService : IDisposable
     private readonly Action<bool> _setMicMuted;
     private readonly Action<CoreDetectedMeeting> _showPrompt;
     private readonly Action _hidePrompt;
-    private readonly Func<IReadOnlyList<string>> _readMuteLabels;
     private readonly Func<uniffi.meeting_flow_core.MeetingSignals> _sample;
     private readonly Func<bool> _systemMuted;
     private CancellationTokenSource? _cts;
@@ -36,7 +35,6 @@ internal sealed class MeetingDetectionService : IDisposable
         Action<bool> setMicMuted,
         Action<CoreDetectedMeeting> showPrompt,
         Action hidePrompt,
-        Func<IReadOnlyList<string>>? readMuteLabels = null,
         Func<uniffi.meeting_flow_core.MeetingSignals>? sample = null,
         Func<bool>? systemMuted = null)
     {
@@ -45,12 +43,9 @@ internal sealed class MeetingDetectionService : IDisposable
         _setMicMuted = setMicMuted;
         _showPrompt = showPrompt;
         _hidePrompt = hidePrompt;
-        _readMuteLabels = readMuteLabels ?? (() => CallMuteReader.Labels());
         _sample = sample ?? MeetingSignalSampler.Sample;
         _systemMuted = systemMuted ?? (() => MicrophoneMuteMonitor.Shared.IsMuted);
     }
-
-    public CoreCallMuteState CallMuteState { get; private set; } = CoreCallMuteState.Unknown;
 
     public void Start()
     {
@@ -85,7 +80,6 @@ internal sealed class MeetingDetectionService : IDisposable
         {
             _wasRunning = false;
             _gate.Reset();
-            CallMuteState = CoreCallMuteState.Unknown;
         }
         if (!AppPreferences.Shared.AutoDetectMeetings && !_promptShowing) return;
         var found = CoreMethods.ClassifyMeetingSignals(_sample());
@@ -106,9 +100,9 @@ internal sealed class MeetingDetectionService : IDisposable
             _setMicMuted(false);
             return;
         }
-        var state = CoreMethods.ResolveCallMuteState(_readMuteLabels().ToList());
-        CallMuteState = state;
-        var pause = _gate.Observe(state, _systemMuted(), _speakerLaneRunning(), ToMs(now));
+        // Only the Windows input mute is read, as on macOS. Call apps keep the
+        // device live and mute internally, so the call state is always unknown.
+        var pause = _gate.Observe(CoreCallMuteState.Unknown, _systemMuted(), _speakerLaneRunning(), ToMs(now));
         _setMicMuted(pause);
     }
 

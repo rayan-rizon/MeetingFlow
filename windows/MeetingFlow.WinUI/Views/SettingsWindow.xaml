@@ -209,6 +209,40 @@
                 <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
             </Style>
 
+            <Style x:Key="AnswerFormatSegmentStyle" TargetType="RadioButton">
+                <Setter Property="MinWidth" Value="0"/>
+                <Setter Property="MinHeight" Value="0"/>
+                <Setter Property="Padding" Value="12,5"/>
+                <Setter Property="FontSize" Value="13"/>
+                <Setter Property="UseSystemFocusVisuals" Value="True"/>
+                <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+                    <Grid Background="Transparent">
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal"/>
+                                <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Hover.Opacity" Value="0.04"/></VisualState.Setters></VisualState>
+                                <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Caption.Opacity" Value="0.7"/></VisualState.Setters></VisualState>
+                                <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Caption.Opacity" Value="0.4"/></VisualState.Setters></VisualState>
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="CheckStates">
+                                <VisualState x:Name="Unchecked"/>
+                                <VisualState x:Name="Checked"><VisualState.Setters>
+                                    <Setter Target="Surface.Background" Value="{StaticResource SidebarSelected}"/>
+                                    <Setter Target="Surface.BorderThickness" Value="0.5"/>
+                                    <Setter Target="Caption.Foreground" Value="{StaticResource TextPrimary}"/>
+                                    <Setter Target="Caption.FontWeight" Value="SemiBold"/>
+                                </VisualState.Setters></VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <Border x:Name="Surface" Background="Transparent" BorderBrush="{StaticResource CardBorder}" CornerRadius="16"/>
+                        <Border x:Name="Hover" Background="{StaticResource TextPrimary}" Opacity="0" CornerRadius="16" IsHitTestVisible="False"/>
+                        <ContentPresenter x:Name="Caption" Content="{TemplateBinding Content}" Foreground="{StaticResource TextSecondary}"
+                            FontSize="{TemplateBinding FontSize}" FontWeight="Medium" Padding="{TemplateBinding Padding}"
+                            HorizontalContentAlignment="Center" VerticalContentAlignment="Center"/>
+                    </Grid>
+                </ControlTemplate></Setter.Value></Setter>
+            </Style>
+
             <!-- Body text style -->
             <Style x:Key="BodyText" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="13"/>
@@ -641,35 +675,15 @@
                             <TextBlock Text="Up to 400 characters per field. Interview résumé and job details are kept separately." FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}"/>
                         </StackPanel>
                     </controls:ModernSettingsSection>
-                    <!-- REFERENCE DOCUMENTS -->
-                    <controls:ModernSettingsSection Title="Reference Documents" IconGlyph="&#xE8A5;">
-                        <StackPanel Spacing="10">
-                            <TextBlock Text="Price sheets, product briefs, notes. Each answer reads only the parts it needs. Stored encrypted on this PC and indexed once in the cloud."
-                                       FontSize="13" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/>
-                            <StackPanel x:Name="ReferenceDocsList" Spacing="6"/>
-                            <TextBlock x:Name="ReferenceDocsError" FontSize="11" TextWrapping="Wrap" Foreground="#E5484D" Visibility="Collapsed"/>
-                            <Button x:Name="AddReferenceDocBtn"
-                                    Content="Add Document"
-                                    Click="AddReferenceDocBtn_Click"
-                                    HorizontalAlignment="Right"
-                                    Padding="12,6"
-                                    CornerRadius="14"
-                                    BorderThickness="0.5"
-                                    BorderBrush="{StaticResource CardBorder}"
-                                    Background="Transparent"
-                                    Foreground="{StaticResource TextPrimary}"
-                                    AutomationProperties.Name="Add reference document"/>
-                        </StackPanel>
-                    </controls:ModernSettingsSection>
-                    <!-- SMART PROFILE FILL -->
-                    <controls:ModernSettingsSection Title="Smart Profile Fill" IconGlyph="&#xE9D9;" Visibility="{x:Bind VisibilityFor(ViewModel.IsInterviewSetup), Mode=OneWay}">
+                    <!-- SMART PROFILE FILL (every mode: answers know who you are; macOS parity) -->
+                    <controls:ModernSettingsSection Title="Smart Profile Fill" IconGlyph="&#xE9D9;">
                         <StackPanel Spacing="12">
-                            <TextBlock Text="Paste your résumé or LinkedIn profile. Answers draw on it, and Parse fills in your role below."
+                            <TextBlock Text="Paste your résumé or LinkedIn profile. Answers in every meeting type draw on it when you're asked about your experience, and Parse fills in your role below."
                                        FontSize="13"
                                        Foreground="{StaticResource TextSecondary}"
                                        TextWrapping="Wrap"/>
                             <TextBox x:Name="ResumeTextBox"
-                                     Text="{x:Bind ViewModel.ResumeText, Mode=TwoWay}"
+                                     Text="{x:Bind ViewModel.ResumeText, Mode=TwoWay}" AutomationProperties.Name="Resume or LinkedIn profile"
                                      PlaceholderText="Paste your resume or LinkedIn profile here..."
                                      AcceptsReturn="True"
                                      MinHeight="72" MaxHeight="280"
@@ -678,6 +692,33 @@
                                      CornerRadius="8"
                                      Background="{StaticResource CardBg}"
                                      BorderBrush="{StaticResource CardBorder}"/>
+                            <TextBlock x:Name="ProfileParseErrorText"
+                                       FontSize="12"
+                                       Foreground="{StaticResource AccentRed}"
+                                       TextWrapping="Wrap"
+                                       Visibility="Collapsed"/>
+                            <TextBlock x:Name="ProfileParseConfirmText"
+                                       FontSize="12" FontWeight="Medium"
+                                       Foreground="{StaticResource StatusSuccess}"
+                                       TextWrapping="Wrap"
+                                       Visibility="Collapsed"
+                                       AutomationProperties.LiveSetting="Polite"/>
+                            <!-- What parsing filled in (macOS parity). These were invisible: the
+                                 answers used them, but nothing showed or let you correct them. -->
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="The assistant answers as" FontSize="11" FontWeight="Medium" Foreground="{StaticResource TextSecondary}"/>
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox Grid.Column="0" Header="Role" Text="{x:Bind ViewModel.Role, Mode=TwoWay}" PlaceholderText="e.g. iOS Engineer"
+                                             CornerRadius="16" Padding="14,5" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" FontSize="12.5"/>
+                                    <TextBox Grid.Column="1" Header="Level" Text="{x:Bind ViewModel.ExperienceLevel, Mode=TwoWay}" PlaceholderText="e.g. Senior"
+                                             CornerRadius="16" Padding="14,5" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" FontSize="12.5"/>
+                                    <TextBox Grid.Column="2" Header="Industry" Text="{x:Bind ViewModel.Industry, Mode=TwoWay}" PlaceholderText="e.g. Fintech"
+                                             CornerRadius="16" Padding="14,5" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" FontSize="12.5"/>
+                                </Grid>
+                            </StackPanel>
                             <Grid ColumnSpacing="8" HorizontalAlignment="Right">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto"/>
@@ -718,45 +759,42 @@
                                     </controls:PrimaryPillButton.ContentTemplate>
                                 </controls:PrimaryPillButton>
                             </Grid>
-                            <TextBlock x:Name="ProfileParseErrorText"
-                                       FontSize="12"
-                                       Foreground="{StaticResource AccentRed}"
-                                       TextWrapping="Wrap"
-                                       Visibility="Collapsed"/>
-                            <TextBlock x:Name="ProfileParseConfirmText"
-                                       FontSize="12" FontWeight="Medium"
-                                       Foreground="{StaticResource StatusSuccess}"
-                                       TextWrapping="Wrap"
-                                       Visibility="Collapsed"
-                                       AutomationProperties.LiveSetting="Polite"/>
-                            <!-- What parsing filled in (macOS parity). These were invisible: the
-                                 answers used them, but nothing showed or let you correct them. -->
-                            <StackPanel Spacing="6">
-                                <TextBlock Text="The assistant answers as" FontSize="11" FontWeight="Medium" Foreground="{StaticResource TextSecondary}"/>
-                                <Grid ColumnSpacing="8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBox Grid.Column="0" Header="Role" Text="{x:Bind ViewModel.Role, Mode=TwoWay}" PlaceholderText="e.g. iOS Engineer"
-                                             CornerRadius="16" Padding="14,5" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" FontSize="12.5"/>
-                                    <TextBox Grid.Column="1" Header="Level" Text="{x:Bind ViewModel.ExperienceLevel, Mode=TwoWay}" PlaceholderText="e.g. Senior"
-                                             CornerRadius="16" Padding="14,5" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" FontSize="12.5"/>
-                                    <TextBox Grid.Column="2" Header="Industry" Text="{x:Bind ViewModel.Industry, Mode=TwoWay}" PlaceholderText="e.g. Fintech"
-                                             CornerRadius="16" Padding="14,5" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" FontSize="12.5"/>
-                                </Grid>
-                            </StackPanel>
                         </StackPanel>
                     </controls:ModernSettingsSection>
 
-                    <!-- TARGET JOB DETAILS -->
-                    <controls:ModernSettingsSection Title="Target Job Details" IconGlyph="&#xE821;" Visibility="{x:Bind VisibilityFor(ViewModel.IsInterviewSetup), Mode=OneWay}">
-                        <StackPanel Spacing="12">
+                    <!-- QUICK FACTS (every mode, macOS parity): filled before the meeting so answers
+                         need no «your …» cue and nothing is typed while someone is talking. -->
+                    <controls:ModernSettingsSection Title="Quick facts" IconGlyph="&#xE77B;">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Answers use these exactly. Anything left empty becomes a short fill-in cue you can say in your own words."
+                                       FontSize="13" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/>
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <TextBox Grid.Column="0" Header="Name" Text="{x:Bind ViewModel.QuickName, Mode=TwoWay}" PlaceholderText="e.g. Jordan Miller" MaxLength="120"
+                                             CornerRadius="16" Padding="14,5" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" FontSize="12.5"/>
+                                    <TextBox Grid.Column="1" Header="Current job &amp; employer" Text="{x:Bind ViewModel.QuickCurrentRole, Mode=TwoWay}" PlaceholderText="e.g. Analyst at Acme" MaxLength="120"
+                                             CornerRadius="16" Padding="14,5" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" FontSize="12.5"/>
+                                    <TextBox Grid.Column="2" Header="Location" Text="{x:Bind ViewModel.QuickLocation, Mode=TwoWay}" PlaceholderText="e.g. Austin, TX" MaxLength="120"
+                                             CornerRadius="16" Padding="14,5" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" FontSize="12.5"/>
+                                </Grid>
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <TextBox Grid.Column="0" Header="Notice period" Text="{x:Bind ViewModel.QuickNoticePeriod, Mode=TwoWay}" PlaceholderText="e.g. 30 days" MaxLength="120"
+                                             CornerRadius="16" Padding="14,5" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" FontSize="12.5"/>
+                                    <TextBox Grid.Column="1" Header="Salary expectation" Text="{x:Bind ViewModel.QuickSalaryExpectation, Mode=TwoWay}" PlaceholderText="e.g. $70k" MaxLength="120"
+                                             CornerRadius="16" Padding="14,5" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" FontSize="12.5"/>
+                                    <TextBox Grid.Column="2" Header="Interests" Text="{x:Bind ViewModel.QuickInterests, Mode=TwoWay}" PlaceholderText="e.g. hiking, chess" MaxLength="120"
+                                             CornerRadius="16" Padding="14,5" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" FontSize="12.5"/>
+                                </Grid>
+                        </StackPanel>
+                    </controls:ModernSettingsSection>
 
-
-
+                    <controls:ModernSettingsSection Title="Target Job Details" IconGlyph="&#xE821;"
+                        Visibility="{x:Bind VisibilityFor(ViewModel.IsInterviewSetup), Mode=OneWay}">
+                        <StackPanel Spacing="14">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Company Name" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                                <TextBox Text="{x:Bind ViewModel.CompanyName, Mode=TwoWay}"
+                                <TextBox Text="{x:Bind ViewModel.CompanyName, Mode=TwoWay}" AutomationProperties.Name="Company Name"
                                          PlaceholderText="e.g. Google, Apple..."
                                          CornerRadius="16" Padding="14,5"
                                          Background="{StaticResource CardBg}"
@@ -765,8 +803,8 @@
 
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Job Description" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                                <TextBox Text="{x:Bind ViewModel.JobDescription, Mode=TwoWay}"
-                                         PlaceholderText="Paste job description here..."
+                                <TextBox Text="{x:Bind ViewModel.JobDescription, Mode=TwoWay}" AutomationProperties.Name="Job Description"
+                                         PlaceholderText="Paste the job post, or a few lines about the role…"
                                          AcceptsReturn="True"
                                          MinHeight="60" MaxHeight="240"
                                          ScrollViewer.VerticalScrollBarVisibility="Auto"
@@ -780,24 +818,44 @@
                         </StackPanel>
                     </controls:ModernSettingsSection>
 
-                    <Expander Visibility="{x:Bind VisibilityFor(ViewModel.IsInterviewSetup), Mode=OneWay}" Header="Optional job link" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="False">
-                            <StackPanel Spacing="10">
-                                <TextBlock Text="Job Post URL (Optional)" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
-                                <TextBox Text="{x:Bind ViewModel.JobPostURL, Mode=TwoWay}"
-                                         PlaceholderText="Paste URL here..."
-                                         CornerRadius="8"
-                                         Background="{StaticResource CardBg}"
-                                         BorderBrush="{StaticResource CardBorder}"/>
-                            </StackPanel>
-                    </Expander>
-
+                    <!-- REFERENCE DOCUMENTS -->
+                    <controls:ModernSettingsSection Title="Reference Documents" IconGlyph="&#xE8A5;">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Price sheets, product briefs, notes. Each answer reads only the parts it needs. Stored encrypted on this PC and indexed once in the cloud."
+                                       FontSize="13" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/>
+                            <StackPanel x:Name="ReferenceDocsList" Spacing="6"/>
+                            <TextBlock x:Name="ReferenceDocsError" FontSize="11" TextWrapping="Wrap" Foreground="#E5484D" Visibility="Collapsed"/>
+                            <Button x:Name="AddReferenceDocBtn"
+                                    Content="Add Document"
+                                    Click="AddReferenceDocBtn_Click"
+                                    HorizontalAlignment="Right"
+                                    Padding="12,6"
+                                    CornerRadius="14"
+                                    BorderThickness="0.5"
+                                    BorderBrush="{StaticResource CardBorder}"
+                                    Background="Transparent"
+                                    Foreground="{StaticResource TextPrimary}"
+                                    AutomationProperties.Name="Add reference document"/>
+                        </StackPanel>
+                    </controls:ModernSettingsSection>
                     <!-- AI RESPONSE PERSONA -->
                     <controls:ModernSettingsSection Title="Answer style" IconGlyph="&#xE734;">
                         <StackPanel Spacing="12">
                             <Grid ColumnSpacing="16">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <TextBlock Text="Format" FontSize="13" FontWeight="Medium" VerticalAlignment="Center"/>
-                                <controls:RoundedComboBox Grid.Column="1" ItemsSource="{x:Bind ViewModel.AnswerFormatOptions}" SelectedItem="{x:Bind ViewModel.SelectedAnswerFormat, Mode=TwoWay}" Width="200" AutomationProperties.Name="Answer format"/>
+                                <Border Grid.Column="1" Width="230" Padding="2" CornerRadius="18"
+                                    Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" BorderThickness="0.8">
+                                    <Grid ColumnSpacing="2" AutomationProperties.Name="Answer format">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <RadioButton Content="Full answer" Tag="Full answer" GroupName="AnswerFormat"
+                                            Style="{StaticResource AnswerFormatSegmentStyle}" HorizontalAlignment="Stretch"
+                                            IsChecked="{x:Bind ViewModel.UsesFullAnswer, Mode=OneWay}" Checked="AnswerFormat_Checked"/>
+                                        <RadioButton Grid.Column="1" Content="Key points" Tag="Key points" GroupName="AnswerFormat"
+                                            Style="{StaticResource AnswerFormatSegmentStyle}" HorizontalAlignment="Stretch"
+                                            IsChecked="{x:Bind IsKeyPoints(ViewModel.AnswerFormat), Mode=OneWay}" Checked="AnswerFormat_Checked"/>
+                                    </Grid>
+                                </Border>
                             </Grid>
 
 
@@ -817,7 +875,7 @@
                                           CornerRadius="14"
                                           Padding="10,4"/></Grid>
 
-                            <!-- Preview: a sample answer that follows Tone, Length and Bullet Points (macOS ResponseStylePreview). -->
+                            <!-- Preview: a sample answer that follows Format, Tone and Length (macOS ResponseStylePreview). -->
                             <Border CornerRadius="16" Padding="16" BorderThickness="1" BorderBrush="#1FFFFFFF" Background="#38000000"
                                     AutomationProperties.Name="Example answer" ToolTipService.ToolTip="{x:Bind ViewModel.StylePreviewDetails, Mode=OneWay}">
                                 <StackPanel Spacing="14">
@@ -845,30 +903,15 @@
                             <StackPanel Spacing="16">
                                 <Grid ColumnSpacing="16">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                    <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock Text="Natural tone" FontSize="13" FontWeight="Medium"/><TextBlock Text="Everyday, relaxed wording, the way you'd really say it in a meeting. Less scripted." FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/></StackPanel>
-                                    <ToggleSwitch Grid.Column="1" MinWidth="0" AutomationProperties.Name="Natural tone" IsOn="{x:Bind ViewModel.SpokenStyle, Mode=TwoWay}" OnContent="" OffContent=""/>
-                                </Grid>
-                                <Grid ColumnSpacing="16">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                     <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock Text="Remember this conversation" FontSize="13" FontWeight="Medium"/><TextBlock Text="Uses earlier questions and pinned turns. Your profile and screen stay available when off." FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/></StackPanel>
                                     <ToggleSwitch Grid.Column="1" MinWidth="0" AutomationProperties.Name="Remember this conversation" IsOn="{x:Bind ViewModel.RememberConversation, Mode=TwoWay}" OnContent="" OffContent=""/>
-                                </Grid>
-                                <Grid ColumnSpacing="16">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                    <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock Text="Missing personal details" FontSize="13" FontWeight="Medium"/><TextBlock Text="{x:Bind ViewModel.MissingDetailsHint, Mode=OneWay}" FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/></StackPanel>
-                                    <controls:RoundedComboBox Grid.Column="1" ItemsSource="{x:Bind ViewModel.AnswerMissingDetailsOptions}" SelectedItem="{x:Bind ViewModel.SelectedMissingDetails, Mode=TwoWay}" Width="200" AutomationProperties.Name="Missing personal details"/>
-                                </Grid>
-                                <Grid ColumnSpacing="16" Visibility="{x:Bind VisibilityFor(ViewModel.ShowResponseStyleOptions), Mode=OneWay}">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                    <TextBlock Text="Bullet lists in full answers" FontSize="13" FontWeight="Medium" VerticalAlignment="Center"/>
-                                    <ToggleSwitch Grid.Column="1" MinWidth="0" AutomationProperties.Name="Bullet lists in full answers" IsOn="{x:Bind ViewModel.UseBulletPoints, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.UsesFullAnswer, Mode=OneWay}" OnContent="" OffContent=""/>
                                 </Grid>
                             </StackPanel>
 
 
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Extra instructions" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                                <TextBox Text="{x:Bind ViewModel.ExtraContext, Mode=TwoWay}"
+                                <TextBox Text="{x:Bind ViewModel.ExtraContext, Mode=TwoWay}" AutomationProperties.Name="Extra instructions"
                                          PlaceholderText="Any extra instructions for the AI (e.g. emphasize leadership, avoid jargon)..."
                                          AcceptsReturn="True"
                                          MinHeight="60" MaxHeight="240"
@@ -1073,7 +1116,7 @@
                                 </Border>
                                 <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                     <TextBlock Text="Pause my mic while I'm muted" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
-                                    <TextBlock Text="Saves credits while you're muted in Zoom, Teams, Webex or Windows. If unsure, it keeps listening." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="When your Windows mic is muted, it saves credits." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="2" IsOn="{x:Bind ViewModel.PauseMicWhenMuted, Mode=TwoWay}"
                                               OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center"
@@ -1490,12 +1533,7 @@
                         </StackPanel>
                     </controls:ModernSettingsSection>
 
-                    <controls:ModernSettingsSection Title="Shortcuts" IconGlyph="&#xE92E;">
-                        <!-- Built in SettingsWindow.Shortcuts.cs: its rows change with every key the user records.
-                             Every shortcut is read from ShortcutCatalog, the same groups the overlay's
-                             Ctrl+Alt+/ cheat sheet shows. -->
-                        <StackPanel x:Name="ShortcutsHost" Spacing="16"/>
-                    </controls:ModernSettingsSection>
+
 
                     <controls:ModernSettingsSection Title="During a Meeting" IconGlyph="&#xE77B;">
 <StackPanel Spacing="18">
@@ -1546,7 +1584,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
                                     <TextBlock Text="Teleprompter Mode" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Auto-scrolls AI answers at a natural reading pace." FontSize="12" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBlock Text="Keeps the newest words in view while an answer streams in." FontSize="12" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.TeleprompterMode, Mode=TwoWay}"
                                     AutomationProperties.Name="Teleprompter mode"
@@ -1608,6 +1646,13 @@
                                         StepFrequency="1"/>
                             </StackPanel>
                         </StackPanel>
+                    </controls:ModernSettingsSection>
+
+                    <controls:ModernSettingsSection Title="Shortcuts" IconGlyph="&#xE92E;">
+                        <!-- Built in SettingsWindow.Shortcuts.cs: its rows change with every key the user records.
+                             Every shortcut is read from ShortcutCatalog, the same groups the overlay's
+                             Ctrl+Alt+/ cheat sheet shows. -->
+                        <StackPanel x:Name="ShortcutsHost" Spacing="16"/>
                     </controls:ModernSettingsSection>
 
                     <controls:ModernSettingsSection Title="Windows" IconGlyph="&#xE770;">
@@ -1782,7 +1827,7 @@
 
                     <controls:ModernSettingsSection Title="Meeting Flow" IconGlyph="&#xE946;">
                         <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
-                            <controls:AppLogoMarkView LogoSize="36" VerticalAlignment="Center"/>
+                            <controls:AppLogoMarkView LogoSize="36" ShowsBackplate="False" VerticalAlignment="Center"/>
                             <StackPanel Spacing="2" VerticalAlignment="Center">
                                 <TextBlock Text="Meeting Flow" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                 <TextBlock Text="{x:Bind ViewModel.AppVersionLine, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextMuted}" IsTextSelectionEnabled="True"/>

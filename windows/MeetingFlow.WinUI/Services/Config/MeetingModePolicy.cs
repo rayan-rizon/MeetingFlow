@@ -78,7 +78,34 @@ public static class MeetingModePolicy
         [new("clarify", "Clarify"), new("shorter", "Shorter"), new("giveExample", "Add example"), new("moreTechnical", "More technical"), new("strongerResult", "Stronger result")] : IsClient(type) ?
         [new("clarify", "Clarify"), new("shorter", "Shorter"), new("discovery", "Ask a question"), new("handleObjection", "Handle objection"), new("nextStep", "Next step")] : IsPresentation(type) ?
         [new("clarify", "Clarify"), new("shorter", "Shorter"), new("giveExample", "Add example"), new("recap", "Recent recap"), new("nextStep", "Next step")] :
+        // Small talk has no decisions or action items to extract (macOS parity).
+        IsCasual(type) ?
+        [new("clarify", "Clarify"), new("shorter", "Shorter"), new("discovery", "Ask a question"), new("recap", "Recent recap")] :
         [new("clarify", "Clarify"), new("shorter", "Shorter"), new("recap", "Recent recap"), new("decision", "Decision"), new("action", "Action item")];
+    // Settings labels over the persisted (synced) values, macOS parity: "Friendly & Casual"
+    // shows as Natural and carries the conversational delivery the retired Natural tone
+    // switch used to set; Length reads Short / Medium / Long.
+    private static readonly (string Value, string Label)[] Tones =
+        [("Friendly & Casual", "Natural"), ("Balanced", "Balanced"), ("Formal & Professional", "Formal"),
+         ("Highly Technical", "Technical"), ("Executive/Strategic", "Executive")];
+    private static readonly (string Value, string Label)[] Lengths =
+        [("Concise & Direct", "Short"), ("Detailed & Thorough", "Medium"), ("Comprehensive", "Long")];
+    public static IReadOnlyList<string> ToneLabels { get; } = Tones.Select(t => t.Label).ToArray();
+    public static IReadOnlyList<string> LengthLabels { get; } = Lengths.Select(t => t.Label).ToArray();
+    public static string ToneLabel(string? value) => value switch
+    {
+        "Casual" or "Friendly & Casual" => "Natural", "Formal" or "Formal & Professional" => "Formal",
+        "Technical" or "Highly Technical" => "Technical", "Executive" or "Executive/Strategic" => "Executive", _ => "Balanced",
+    };
+    public static string ToneValue(string? label) => Tones.FirstOrDefault(t => t.Label == label).Value ?? "Balanced";
+    public static string LengthLabel(string? value) => value switch
+    {
+        "Detailed" or "Detailed & Thorough" => "Medium", "Comprehensive" => "Long", _ => "Short",
+    };
+    public static string LengthValue(string? label) => Lengths.FirstOrDefault(t => t.Label == label).Value ?? "Detailed & Thorough";
+    /// <summary>Natural speech is the casual tone's delivery; every other tone follows itself.</summary>
+    public static string DeliveryForTone(string? tone) => ToneLabel(tone) == "Natural" ? "Conversational" : "Follow tone";
+    public static bool IsCasual(string? type) => type is "Casual Conversation" or "Networking Event";
 }
 
 public sealed record MeetingAction(string Key, string Label);

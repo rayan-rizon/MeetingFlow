@@ -58,7 +58,7 @@ public sealed partial class OverlayWindow
                 // What the overall state means for the meeting about to start (macOS parity).
                 Text = snapshot.OverallState switch
                 {
-                    InterviewPreflightState.Ready => "A quick local check before the first question.",
+                    InterviewPreflightState.Ready or InterviewPreflightState.Checking => "A quick local check before the first question.",
                     InterviewPreflightState.Limited => "You can start now; the items below may limit help.",
                     _ => "Fix the items below, or the meeting may not be heard.",
                 },
@@ -102,13 +102,14 @@ public sealed partial class OverlayWindow
 
     private static StackPanel BuildPreflightState(InterviewPreflightCheck check)
     {
-                var stateColor = check.State == InterviewPreflightState.Ready ? Color.FromArgb(255, 0x34, 0xD3, 0x99)
+                var stateColor = check.State == InterviewPreflightState.Checking ? Color.FromArgb(255, 0x9C, 0xA3, 0xAF)
+                    : check.State == InterviewPreflightState.Ready ? Color.FromArgb(255, 0x34, 0xD3, 0x99)
                     : check.State == InterviewPreflightState.Limited ? Color.FromArgb(255, 0xFB, 0xBF, 0x24)
                     : Color.FromArgb(255, 0xF8, 0x71, 0x71);
                 var stateBrush = new SolidColorBrush(stateColor);
                 var status = new TextBlock
                 {
-                    Text = check.State == InterviewPreflightState.Ready ? "Ready" : check.State == InterviewPreflightState.Limited ? "Limited" : "Needs attention",
+                    Text = check.State == InterviewPreflightState.Checking ? "Checking" : check.State == InterviewPreflightState.Ready ? "Ready" : check.State == InterviewPreflightState.Limited ? "Limited" : "Needs attention",
                     FontSize = 10.5, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                     VerticalAlignment = VerticalAlignment.Center, Foreground = stateBrush,
                 };
@@ -123,7 +124,7 @@ public sealed partial class OverlayWindow
                     disc.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Fill = stateBrush });
                     disc.Children.Add(new FontIcon
                     {
-                        Glyph = check.State == InterviewPreflightState.Ready ? "\uE73E" : "\uE738",
+                        Glyph = check.State == InterviewPreflightState.Ready ? "\uE73E" : check.State == InterviewPreflightState.Checking ? "\uE712" : "\uE738",
                         FontSize = 7.5, FontWeight = Microsoft.UI.Text.FontWeights.Bold,
                         Foreground = new SolidColorBrush(Color.FromArgb(255, 0x0A, 0x14, 0x10)),
                         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,

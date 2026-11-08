@@ -1,12 +1,10 @@
-// Regenerate Windows icon formats from the macOS master and the optical SVG mark.
+// Regenerate Windows icon formats from the shared frosted-glass macOS master.
 const fs = require('node:fs');
 const path = require('node:path');
-const sharp = require('sharp');
 const root = path.resolve(__dirname, '../..');
+const sharp = require(require.resolve('sharp', { paths: [path.join(root, 'web')] }));
 const assets = path.join(root, 'windows/MeetingFlow.WinUI/Assets');
-async function main() {
-  fs.mkdirSync(assets, { recursive: true });
-  const master = path.join(root, 'Sources/MeetingFlow/Resources/AppIcon.png');
+async function exportIcon(master, filename) {
   const sizes = [16, 24, 32, 48, 64, 128, 256];
   const frames = await Promise.all(sizes.map(size => sharp(master).resize(size, size, { kernel: 'lanczos3' }).png().toBuffer()));
   const header = Buffer.alloc(6 + 16 * sizes.length);
@@ -19,9 +17,14 @@ async function main() {
     header.writeUInt32LE(frame.length, entry + 8); header.writeUInt32LE(offset, entry + 12);
     offset += frame.length;
   });
-  fs.writeFileSync(path.join(assets, 'AppIcon.ico'), Buffer.concat([header, ...frames]));
-  const svg = fs.readFileSync(path.join(assets, 'AppLogoMark.svg'), 'utf8');
-  await sharp(Buffer.from(svg.replaceAll('#FFFAED', '#FF5500')), { density: 384 }).resize(256, 256, { fit: 'contain', background: '#00000000' }).png().toFile(path.join(assets, 'AppTrayMark.png'));
-  console.log(`Created branded Windows icon (${sizes.join(', ')} px) and tray mark.`);
+  fs.writeFileSync(path.join(assets, filename), Buffer.concat([header, ...frames]));
+  console.log(`Created branded Windows icon (${sizes.join(', ')} px).`);
+}
+async function main() {
+  fs.mkdirSync(assets, { recursive: true });
+  for (const mode of ['Light', 'Dark']) {
+    await exportIcon(path.join(root, `Sources/MeetingFlow/Resources/AppIcon${mode}.png`), `AppIcon${mode}.ico`);
+  }
+  fs.copyFileSync(path.join(assets, 'AppIconDark.ico'), path.join(assets, 'AppIcon.ico'));
 }
 main().catch(error => { console.error(error.message); process.exitCode = 1; });

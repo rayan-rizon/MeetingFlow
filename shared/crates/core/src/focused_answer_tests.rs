@@ -60,7 +60,7 @@ fn focused_results_reject_incomplete_text_but_accept_complete_questions() {
 }
 
 #[test]
-fn meeting_controls_use_current_human_evidence_instead_of_interview_history() {
+fn meeting_controls_ground_figures_in_meeting_evidence_or_the_resume_only() {
     let mut profile = UserProfile::default();
     profile.meeting_type = crate::models::MeetingType::BusinessMeeting;
     profile.resume_text = "I reduced latency by 35%.".into();
@@ -68,10 +68,12 @@ fn meeting_controls_use_current_human_evidence_instead_of_interview_history() {
     source.fact_context = "We reduced incidents by 59%.".into();
     for (text, question, valid) in [
         (
-            "We reduced incidents by 35%.",
+            "We reduced incidents by 42%.",
             "What is our current incident update?",
             false,
         ),
+        // The résumé now reaches every mode's prompt, so its figures ground answers.
+        ("I reduced latency by 35%.", "What have you improved before?", true),
         ("We reduced incidents by 59%.", "What was the result?", true),
     ] {
         assert_eq!(

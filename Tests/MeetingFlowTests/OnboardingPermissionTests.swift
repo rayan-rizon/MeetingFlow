@@ -132,4 +132,44 @@ final class OnboardingPermissionTests: XCTestCase {
         XCTAssertFalse(model.isBusy)
         XCTAssertTrue(model.recoveryMessage?.contains("Quit Meeting Flow") == true)
     }
+
+    // MARK: - Guided sequence
+
+    func testOneButtonWalksBothPermissionsInOrder() async {
+        let fixture = Fixture()
+        let model = fixture.model()
+        XCTAssertEqual(model.nextPending, .microphone)
+        await model.requestNext()
+        XCTAssertEqual(fixture.micRequests, 1, "the first press asks for the microphone")
+        fixture.microphone = .authorized
+        model.refresh()
+        XCTAssertEqual(model.nextPending, .screenRecording)
+        await model.requestNext()
+        XCTAssertEqual(fixture.screenRequests, 1, "the next press asks for call audio")
+        fixture.screen = true
+        model.refresh()
+        XCTAssertNil(model.nextPending)
+        await model.requestNext()
+        XCTAssertEqual(fixture.micRequests, 1)
+        XCTAssertEqual(fixture.screenRequests, 1, "nothing is asked for twice")
+    }
+
+    func testScreenStaysAwaitingSettingsUntilItIsActuallyGranted() {
+        let fixture = Fixture()
+        let model = fixture.model()
+        XCTAssertFalse(model.screenAwaitingSettings, "never asked yet")
+        model.requestScreen()
+        XCTAssertTrue(model.screenAwaitingSettings, "asked and still off: the person must use System Settings")
+        fixture.screen = true
+        model.refresh()
+        XCTAssertFalse(model.screenAwaitingSettings)
+    }
+
+    func testSettingsPaneForEachPermissionOpensTheRightOne() {
+        let fixture = Fixture()
+        let model = fixture.model()
+        model.openSettingsPane(for: .microphone)
+        model.openSettingsPane(for: .screenRecording)
+        XCTAssertEqual(fixture.settings, [.microphone, .screenRecording])
+    }
 }

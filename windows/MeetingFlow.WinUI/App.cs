@@ -412,7 +412,7 @@ public sealed partial class App : Application
             });
 
         // A call starting offers to start Meeting Flow; a running meeting closes the
-        // microphone lane while the user is muted in the call (macOS MeetingDetectionService).
+        // microphone lane while the input device is muted (macOS MeetingDetectionService).
         _meetingDetection = new MeetingDetectionService(
             meetingRunning: () => _session?.IsRunning == true,
             speakerLaneRunning: () => _session?.IsSystemAudioCapturing == true,
@@ -490,11 +490,20 @@ public sealed partial class App : Application
             onboarding.Closed += (_, _) =>
             {
                 _onboardingWindow = null;
-                // Closing the wizard while signed in is a deliberate "skip". Leaving the
-                // flag unset brought it back on every launch.
-                if (!onboarding.Completed && SupabaseService.Shared.IsAuthenticated && !RuntimeLaunchOptions.ReviewUI)
+                // Closing the wizard while signed in is a deliberate "skip", but only once a use
+                // case was chosen. Otherwise the assistant would stay on the default profile, so
+                // the wizard resumes at the saved step on the next launch.
+                if (!onboarding.Completed && !RuntimeLaunchOptions.ReviewUI
+                    && OnboardingState.CloseCountsAsSkip(SupabaseService.Shared.IsAuthenticated, OnboardingState.IsPersonalized(AppPreferences.Shared.OnboardingUseCase), IsMicrophoneAllowed()))
+                {
+                    // Commit the chosen profile first, so "complete" never means "unapplied".
+                    onboarding.CommitProfile();
                     AppPreferences.Shared.OnboardingComplete = true;
+                }
                 StartPrimaryShell();
+                // Finishing setup lands on the Profile tab: the profile still needs its details.
+                if (onboarding.Completed && !RuntimeLaunchOptions.ReviewUI)
+                    _dispatcherQueue?.TryEnqueue(() => ShowSettingsWindow(SettingsViewModel.ProfileTabIndex));
                 if (!SupabaseService.Shared.IsAuthenticated && !RuntimeLaunchOptions.ReviewUI)
                     ShowAuthWindow();
             };
@@ -516,10 +525,11 @@ public sealed partial class App : Application
         void Decide()
         {
             if (System.Threading.Interlocked.Exchange(ref decided, 1) == 1) return;
-            if (OnboardingState.IsReturningUser(SupabaseService.Shared.IsAuthenticated, IsMicrophoneAllowed()))
+            if (OnboardingState.IsReturningUser(SupabaseService.Shared.IsAuthenticated, IsMicrophoneAllowed(),
+                    OnboardingState.IsPersonalized(AppPreferences.Shared.OnboardingUseCase)))
             {
                 AppPreferences.Shared.OnboardingComplete = true;
-                AppLogger.Core.Info("Onboarding skipped: signed in with the microphone already allowed");
+                AppLogger.Core.Info("Onboarding skipped: signed in, microphone allowed, use case chosen");
                 StartPrimaryShell();
             }
             else if (!TryShowOnboarding())
@@ -653,6 +663,13 @@ public sealed partial class App : Application
 
     private void ToggleOverlay()
     {
+        // During setup the shortcut drives the onboarding preview instead of an overlay that
+        // is not allowed to show yet (macOS parity: UnifiedWindowController.perform).
+        if (!AppPreferences.Shared.OnboardingComplete && _onboardingWindow is not null)
+        {
+            _dispatcherQueue?.TryEnqueue(OnboardingSignals.RaiseShortcutPressed);
+            return;
+        }
         _dispatcherQueue?.TryEnqueue(() =>
         {
             if (_appHiddenByUser) { ToggleAppVisibility(); return; }

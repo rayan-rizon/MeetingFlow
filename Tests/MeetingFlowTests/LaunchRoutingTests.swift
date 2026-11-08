@@ -10,7 +10,7 @@ final class LaunchRoutingTests: XCTestCase {
         var state = LaunchState(
             signedIn: true, sessionRestoreInFlight: false, onboardingComplete: true,
             onboardingAuthSkipped: false, onboardingWindowOpen: false, signInWindowOpen: false,
-            microphoneGranted: true, screenCaptureGranted: true)
+            microphoneGranted: true, screenCaptureGranted: true, onboardingPersonalized: true)
         edit(&state)
         return state
     }
@@ -32,6 +32,13 @@ final class LaunchRoutingTests: XCTestCase {
     func testAReturningUserWhoDismissedSetupSkipsItAndIsRemembered() {
         let state = launch { $0.onboardingComplete = false }
         XCTAssertEqual(LaunchRouting.route(state), .showMainAppAndRecordSetupDone)
+    }
+
+    func testASignedInMacWithBothPermissionsStillNeedsSetupUntilAUseCaseIsChosen() {
+        // A reinstall or restored session used to skip setup entirely, so role, use case and
+        // language were never written and the assistant answered for the default profile.
+        let state = launch { $0.onboardingComplete = false; $0.onboardingPersonalized = false }
+        XCTAssertEqual(LaunchRouting.route(state), .showOnboarding)
     }
 
     func testAnyMissingPieceSendsTheUserToSetup() {

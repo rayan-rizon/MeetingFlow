@@ -14,7 +14,7 @@ struct InterviewPreflightView: View {
         VStack(alignment: .leading, spacing: 10) {
             header
 
-            VStack(spacing: 5) {
+            VStack(spacing: 4) {
                 ForEach(service.snapshot.checks) { check in
                     PreflightCheckRow(check: check, fix: fix(for: check)) {
                         service.refresh()
@@ -57,7 +57,7 @@ struct InterviewPreflightView: View {
                 .accessibilityHint("Starts audio capture using the settings shown above")
             }
         }
-        .padding(16)
+        .padding(14)
         .frame(width: 340)
         .onAppear {
             service.refresh()
@@ -108,7 +108,7 @@ struct InterviewPreflightView: View {
     private var header: some View {
         HStack(alignment: .center, spacing: 10) {
             Image(systemName: overallIcon)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(overallColor)
                 .frame(width: 26, height: 26)
                 .background(overallColor.opacity(0.12), in: Circle())
@@ -117,8 +117,9 @@ struct InterviewPreflightView: View {
                 Text(service.snapshot.statusLabel)
                     .font(.system(size: 15, weight: .bold, design: .rounded))
                 Text(headerDetail)
-                    .font(.system(size: 11, weight: .regular, design: .rounded))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 12, weight: .regular, design: .rounded))
+                    .foregroundStyle(Color.primary.opacity(0.72))
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
         }
@@ -129,7 +130,7 @@ struct InterviewPreflightView: View {
     /// What the overall state means for the meeting about to start.
     private var headerDetail: String {
         switch service.snapshot.overallState {
-        case .ready: return "A quick local check before the first question."
+        case .ready, .checking: return "A quick local check before the first question."
         case .limited: return "You can start now; the items below may limit help."
         case .needsAttention: return "Fix the items below, or the meeting may not be heard."
         }
@@ -138,7 +139,7 @@ struct InterviewPreflightView: View {
     /// A one-click way to resolve a check, shown in its row. "Limited" with no
     /// way forward left the user to guess where the fix lived.
     private func fix(for check: InterviewPreflightCheck) -> PreflightFix? {
-        guard check.state != .ready else { return nil }
+        guard check.state != .ready, check.state != .checking else { return nil }
         switch check.id {
         case "microphone" where check.state == .needsAttention:
             return PreflightFix(title: "Open Settings") {
@@ -174,7 +175,7 @@ struct InterviewPreflightView: View {
 
     private var overallIcon: String {
         switch service.snapshot.overallState {
-        case .ready: return "checkmark.circle.fill"
+        case .ready, .checking: return "checkmark.circle.fill"
         case .limited: return "exclamationmark.circle.fill"
         case .needsAttention: return "exclamationmark.triangle.fill"
         }
@@ -183,6 +184,7 @@ struct InterviewPreflightView: View {
     private var overallColor: Color {
         switch service.snapshot.overallState {
         case .ready: return .statusSuccess
+        case .checking: return .secondary
         case .limited: return .statusWarning
         case .needsAttention: return .statusDanger
         }
@@ -205,51 +207,51 @@ private struct PreflightCheckRow: View {
     var fix: PreflightFix? = nil
     var afterFix: () -> Void = {}
 
+    /// The status is a fixed-size icon at the trailing edge, so a long detail or a
+    /// fix button never squeezes the row: the text column is the only part that
+    /// grows, and the button sits under it instead of beside it.
     var body: some View {
-        HStack(alignment: .center, spacing: 9) {
+        HStack(alignment: .top, spacing: 9) {
             Image(systemName: check.icon)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .frame(width: 20)
+                .foregroundStyle(check.state == .ready ? Color.primary.opacity(0.7) : statusColor)
+                .frame(width: 20, height: 18)
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text(check.title)
-                    .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.primary)
                 Text(check.detail)
-                    .font(.system(size: 10.5, design: .rounded))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 11.5, design: .rounded))
+                    .foregroundStyle(Color.primary.opacity(0.72))
                     .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Spacer(minLength: 8)
-
-            if let fix {
-                Button(fix.title) {
-                    fix.perform()
-                    afterFix()
+                if let fix {
+                    Button(fix.title) {
+                        fix.perform()
+                        afterFix()
+                    }
+                    .buttonStyle(.pill)
+                    .controlSize(.small)
+                    .padding(.top, 3)
+                    .accessibilityHint("Fixes \(check.title.lowercased())")
                 }
-                .buttonStyle(.pill)
-                .controlSize(.small)
-                .lineLimit(1)
-                .fixedSize()
-                .layoutPriority(1)
-                .accessibilityHint("Fixes \(check.title.lowercased())")
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
-            HStack(spacing: 4) {
-                Image(systemName: statusIcon)
-                    .font(.system(size: 10, weight: .bold))
-                Text(check.state.label)
-                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-            }
-            .foregroundStyle(statusColor)
+            Image(systemName: statusIcon)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(statusColor)
+                .frame(width: 20, height: 18)
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill((check.state == .ready || check.state == .checking) ? Color.primary.opacity(0.07) : statusColor.opacity(0.12))
+        )
         .overlay(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke(Color.primary.opacity(0.08), lineWidth: 0.5)
+                .stroke((check.state == .ready || check.state == .checking) ? Color.primary.opacity(0.08) : statusColor.opacity(0.35), lineWidth: 0.75)
         )
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(check.title): \(check.state.label). \(check.detail)")
@@ -258,6 +260,7 @@ private struct PreflightCheckRow: View {
     private var statusIcon: String {
         switch check.state {
         case .ready: return "checkmark.circle.fill"
+        case .checking: return "ellipsis.circle"
         case .limited: return "minus.circle.fill"
         case .needsAttention: return "exclamationmark.triangle.fill"
         }
@@ -266,6 +269,7 @@ private struct PreflightCheckRow: View {
     private var statusColor: Color {
         switch check.state {
         case .ready: return .statusSuccess
+        case .checking: return .secondary
         case .limited: return .statusWarning
         case .needsAttention: return .statusDanger
         }

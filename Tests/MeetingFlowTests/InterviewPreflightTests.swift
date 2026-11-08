@@ -10,8 +10,7 @@ final class InterviewPreflightTests: XCTestCase {
             transcriptionReady: true,
             networkOnline: true,
             networkLatencyMs: 42,
-            aiReady: true,
-            screenContextAvailable: true
+            aiReady: true
         ))
 
         XCTAssertEqual(snapshot.overallState, .ready)
@@ -22,6 +21,18 @@ final class InterviewPreflightTests: XCTestCase {
         XCTAssertEqual(aiAccess?.detail, "Account and credits ready · model checked when needed")
     }
 
+    func testAccountStillLoadingIsCheckingNotLimited() {
+        func ai(ready: Bool, checking: Bool) -> InterviewPreflightCheck? {
+            InterviewPreflightEngine.snapshot(for: InterviewPreflightInputs(
+                microphone: .authorized, screenRecordingGranted: true, transcriptionEngine: .whisper,
+                transcriptionReady: true, networkOnline: true, aiReady: ready, aiChecking: checking
+            )).checks.first { $0.id == "ai-response" }
+        }
+        XCTAssertEqual(ai(ready: false, checking: true)?.state, .checking)
+        XCTAssertEqual(ai(ready: true, checking: true)?.state, .ready)
+        XCTAssertEqual(ai(ready: false, checking: false)?.state, .limited)
+    }
+
     func testMissingScreenPermissionIsActionableButDoesNotHideOtherChecks() {
         let snapshot = InterviewPreflightEngine.snapshot(for: InterviewPreflightInputs(
             microphone: .authorized,
@@ -30,14 +41,12 @@ final class InterviewPreflightTests: XCTestCase {
             transcriptionReady: true,
             networkOnline: true,
             networkLatencyMs: 80,
-            aiReady: true,
-            screenContextAvailable: false
+            aiReady: true
         ))
 
         XCTAssertEqual(snapshot.overallState, .needsAttention)
         XCTAssertEqual(snapshot.checks.first(where: { $0.id == "interview-audio" })?.detail,
                        "Allow Screen Recording to hear the other speaker")
-        XCTAssertEqual(snapshot.checks.first(where: { $0.id == "screen-context" })?.state, .limited)
     }
 
     func testCloudTranscriptionDisclosesCreditsWithoutMakingAHealthRequest() {
@@ -48,8 +57,7 @@ final class InterviewPreflightTests: XCTestCase {
             transcriptionReady: false,
             networkOnline: true,
             networkLatencyMs: 0,
-            aiReady: false,
-            screenContextAvailable: false
+            aiReady: false
         ))
 
         let transcription = snapshot.checks.first(where: { $0.id == "transcription" })
@@ -73,8 +81,7 @@ final class InterviewPreflightTests: XCTestCase {
             transcriptionReady: true,
             networkOnline: true,
             networkLatencyMs: 0,
-            aiReady: true,
-            screenContextAvailable: true
+            aiReady: true
         ))
 
         let network = snapshot.checks.first(where: { $0.id == "network" })
@@ -97,8 +104,7 @@ final class InterviewPreflightTests: XCTestCase {
             transcriptionReady: true,
             networkOnline: true,
             networkLatencyMs: 450,
-            aiReady: true,
-            screenContextAvailable: true
+            aiReady: true
         ))
 
         XCTAssertEqual(snapshot.checks.first(where: { $0.id == "network" })?.state, .limited)
@@ -115,8 +121,7 @@ final class InterviewPreflightTests: XCTestCase {
             transcriptionReady: true,
             networkOnline: true,
             networkLatencyMs: 40,
-            aiReady: true,
-            screenContextAvailable: true
+            aiReady: true
         ))
 
         let detail = snapshot.checks.first(where: { $0.id == "transcription" })?.detail ?? ""
@@ -131,8 +136,7 @@ final class InterviewPreflightTests: XCTestCase {
             transcriptionReady: true,
             networkOnline: true,
             networkLatencyMs: 40,
-            aiReady: true,
-            screenContextAvailable: false
+            aiReady: true
         ))
 
         XCTAssertEqual(snapshot.overallState, .needsAttention)
@@ -149,8 +153,7 @@ final class InterviewPreflightTests: XCTestCase {
             transcriptionReady: true,
             speechPermission: .denied,
             networkOnline: false,
-            aiReady: false,
-            screenContextAvailable: false
+            aiReady: false
         ))
 
         let transcription = snapshot.checks.first(where: { $0.id == "transcription" })
@@ -174,7 +177,7 @@ final class InterviewPreflightTests: XCTestCase {
     func testMissingSpeakerPermissionNeedsAttentionAndHasNoOffState() {
         let snapshot = InterviewPreflightEngine.snapshot(for: InterviewPreflightInputs(
             microphone: .authorized, screenRecordingGranted: false, transcriptionEngine: .whisper,
-            transcriptionReady: true, networkOnline: true, aiReady: true, screenContextAvailable: false))
+            transcriptionReady: true, networkOnline: true, aiReady: true))
         let speaker = snapshot.checks.first { $0.id == "interview-audio" }
         XCTAssertEqual(speaker?.state, .needsAttention)
     }

@@ -1,3 +1,4 @@
+import { BrandMark } from "@/components/brand-mark";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -457,12 +458,9 @@ export default async function DownloadPage({
         <section className="relative isolate overflow-hidden bg-[#020204] bg-grain px-6 py-20 md:px-10 [html[data-theme=light]_&]:bg-[#FFF7ED]">
           <div data-cascade className="mx-auto max-w-content">
             <div className="flex flex-col items-center gap-6 rounded-[28px] border border-white/[0.1] bg-gradient-to-r from-brand-400/[0.12] via-[#0c0c0f] to-[#070709] p-6 text-center shadow-panel sm:p-8 md:flex-row md:text-left [html[data-theme=light]_&]:border-brand-400/30 [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:bg-none [html[data-theme=light]_&]:shadow-[0_16px_40px_rgba(255,85,0,0.08),0_4px_16px_rgba(0,0,0,0.04)]">
-              <Image
-                src="/logo.svg"
+              <BrandMark
                 alt=""
-                width={52}
-                height={52}
-                unoptimized
+                size={52}
                 className="size-[52px] shrink-0 drop-shadow-[0_4px_16px_rgba(0,0,0,0.7)]"
               />
               <div className="flex-1">

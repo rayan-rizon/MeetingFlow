@@ -115,7 +115,9 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
     public ICommand StopAnswerCommand { get; private set; } = null!;
 
     public bool ShowMomentWriting => IsGenerating || IsGeneratingIntent;
-    public bool ShowMomentAnswer => !ShowMomentWriting && ShowInteractionBubbles && !(IsListening && OtherPersonSpokeSinceAnswer());
+    // Only while the meeting is live (macOS parity): after Stop the last answer stays readable
+    // but its refine chips go, so nothing clickable spends a request on an ended meeting.
+    public bool ShowMomentAnswer => !ShowMomentWriting && ShowInteractionBubbles && IsListening && !OtherPersonSpokeSinceAnswer();
     public bool ShowMomentListening => !ShowMomentWriting && !ShowMomentAnswer && IsListening;
 
     /// <summary>Someone said something since the last answer: the bar's Answer button is live

@@ -20,7 +20,6 @@ final class MeetingDetectionService: ObservableObject {
     static let muteAwareKey = "pauseMicWhenMuted"
 
     @Published private(set) var detection: DetectedMeeting?
-    @Published private(set) var callMuteState: CallMuteState = .unknown
 
     private let policy = MeetingPromptPolicy(timing: defaultMeetingPromptTiming())
     private let gate = MicMuteGate(timing: defaultMicMuteGateTiming())
@@ -136,7 +135,6 @@ final class MeetingDetectionService: ObservableObject {
         muteTask?.cancel()
         muteTask = nil
         gate.reset()
-        callMuteState = .unknown
         if listening {
             MeetingDetectedPrompt.dismiss()
             muteTask = Task { [weak self] in
@@ -157,11 +155,11 @@ final class MeetingDetectionService: ObservableObject {
             stt.setMicrophoneMutedInCall(false)
             return
         }
-        let labels = await Task.detached(priority: .utility) { CallMuteReader.labels() }.value
-        let state = resolveCallMuteState(labels: labels)
-        callMuteState = state
+        // Only the Mac's own input mute is readable. Zoom, Teams and Webex keep
+        // the device live and mute internally, and macOS gives a sandboxed app no
+        // way to see that button, so the call state is always unknown here.
         let pause = gate.observe(
-            callState: state,
+            callState: .unknown,
             systemMuted: MicrophoneMuteMonitor.shared.isMuted,
             speakerLaneRunning: stt.isSystemAudioServiceRunning,
             nowMs: UInt64(now.timeIntervalSince1970 * 1000)
@@ -195,7 +193,6 @@ final class MeetingDetectionService: ObservableObject {
             while !Task.isCancelled {
                 guard let self else { return }
                 let now = Date()
-                callMuteState = state
                 let pause = gate.observe(callState: state, systemMuted: false,
                                          speakerLaneRunning: STTService.shared.isSystemAudioServiceRunning,
                                          nowMs: UInt64(now.timeIntervalSince1970 * 1000))
@@ -209,10 +206,9 @@ final class MeetingDetectionService: ObservableObject {
     func debugSampleDescription() async -> String {
         let signals = await Task.detached { MeetingSignalSampler.sample() }.value
         let found = classifyMeetingSignals(signals: signals)
-        let labels = await Task.detached { CallMuteReader.labels() }.value
         return "mic=\(signals.micProcesses) inUse=\(signals.micInUse) titled=\(signals.windows.filter { !$0.title.isEmpty }.count)/\(signals.windows.count) "
             + "detected=\(found.map { "\($0.displayName) \($0.confidence) (\($0.evidence))" } ?? "none") "
-            + "ax=\(CallMuteReader.isTrusted) labels=\(labels) mute=\(resolveCallMuteState(labels: labels))"
+            + "systemMuted=\(MicrophoneMuteMonitor.shared.isMuted)"
     }
     #endif
 }

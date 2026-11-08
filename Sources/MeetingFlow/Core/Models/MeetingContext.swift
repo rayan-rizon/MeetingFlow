@@ -77,7 +77,9 @@ public extension MeetingType {
 public extension UserProfile {
     /// Bound the mode context before crossing the shared-core prompt boundary.
     var effectiveExtraContext: String {
+        // Quick facts come first so the 2,000-character instruction cap keeps them.
         MeetingFlowCore.profileAnswerContext(meetingContext: meetingContext?.promptText ?? "",
-            extraContext: extraContext, isInterview: meetingType == .interview)
+            extraContext: [quickFacts?.promptText ?? "", extraContext].filter { !$0.isEmpty }.joined(separator: "\n\n"),
+            isInterview: meetingType == .interview)
     }
 }

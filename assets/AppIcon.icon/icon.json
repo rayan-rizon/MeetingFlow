@@ -1,7 +1,16 @@
 {
   "fill-specializations": [
-    { "value": { "linear-gradient": ["srgb:0.98039,0.98039,0.98431,1.00000", "srgb:0.91765,0.91765,0.92941,1.00000"] } },
-    { "appearance": "dark", "value": { "solid": "srgb:0.043137,0.043137,0.043137,1.00000" } }
+    {
+      "value": {
+        "solid": "srgb:1.00000,0.96863,0.94118,1.00000"
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "solid": "srgb:0.043137,0.043137,0.043137,1.00000"
+      }
+    }
   ],
   "groups": [
     {
@@ -10,7 +19,7 @@
           "glass": false,
           "hidden": false,
           "image-name": "Inlay.png",
-          "name": "Brand orange geometric mark",
+          "name": "Brand-orange frosted glass mark",
           "position": {
             "scale": 1,
             "translation-in-points": [
@@ -22,9 +31,9 @@
       ],
       "shadow": {
         "kind": "neutral",
-        "opacity": 0.18
+        "opacity": 0.28
       },
-      "specular": false,
+      "specular": true,
       "translucency": {
         "enabled": false,
         "value": 0

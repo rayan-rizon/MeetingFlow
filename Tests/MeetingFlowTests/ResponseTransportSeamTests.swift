@@ -224,7 +224,10 @@ final class ResponseTransportSeamTests: XCTestCase {
 
         let delivered = try XCTUnwrap(manager.currentResponse, "error: \(manager.lastErrorMessage ?? "none")")
         XCTAssertTrue(delivered.text.contains("publishes an invalidation event"), delivered.text)
-        XCTAssertTrue(delivered.text.contains("test the failure modes on purpose"), "the whole streamed answer is delivered: \(delivered.text)")
+        // The scripted answer (~420 words) is longer than Long's 220-word budget, so it is
+        // delivered up to a sentence boundary inside the budget, never mid-sentence.
+        XCTAssertLessThanOrEqual(delivered.text.split(whereSeparator: \.isWhitespace).count, 225, delivered.text)
+        XCTAssertTrue(delivered.text.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("."), delivered.text)
         XCTAssertEqual(delivered.questionText, question)
         XCTAssertEqual(transport.count(.stream), 1)
         XCTAssertEqual(transport.interactiveGenerations, 0, "a complete stream needs no second request: \(transport.summary)")

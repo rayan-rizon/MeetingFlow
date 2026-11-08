@@ -347,8 +347,8 @@ fn interview_answer_length_is_independent_of_wording_category_and_experience() {
                         let expected = if length == ResponseLength::Comprehensive { ResponseBand::Expanded } else { ResponseBand::Standard };
                         assert_eq!(policy.band, expected, "{meeting:?}/{level}/{category:?}/{words}/{length:?}");
                         if length == ResponseLength::Concise {
-                            assert_eq!((policy.min_sentences, policy.max_sentences), (2, 4));
-                            assert_eq!((policy.min_words, policy.max_words), (40, 95));
+                            assert_eq!((policy.min_sentences, policy.max_sentences), (2, 3));
+                            assert_eq!((policy.min_words, policy.max_words), (30, 60));
                         }
                     }
                 }
@@ -526,7 +526,7 @@ fn bullets_require_signal_or_structured_category() {
         QuestionCategory::Technical,
         p,
     );
-    assert!(!disabled.prefers_bullets); // profile preference wins
+    assert!(disabled.prefers_bullets); // the bullet switch was retired; the speech decides
 }
 
 #[test]
@@ -551,7 +551,7 @@ fn cache_variant_key_uses_swift_display_names() {
     assert_eq!(parts[0], "question");
     assert_eq!(parts[1], "Standard reply");
     assert_eq!(parts[2], "s3-5");
-    assert_eq!(parts[3], "w50-115");
+    assert_eq!(parts[3], "w60-120");
     assert_eq!(parts[4], "t320");
     assert_eq!(parts[6], "single-paragraph");
 }
@@ -700,5 +700,68 @@ fn a_question_in_an_unspaced_script_is_sized_by_its_words_not_its_spaces() {
         let policy = resolve(text, UtteranceIntent::Question, QuestionCategory::Unknown, p.clone());
         assert_ne!(policy.band, ResponseBand::Micro, "{text}");
         assert_eq!(policy.band, english.band, "{text}");
+    }
+}
+
+/// Seniority deepens substantive topics, never small talk: a senior asked
+/// about their weekend got a 140-280 word budget in every non-interview mode.
+#[test]
+fn seniority_never_lengthens_small_talk_outside_interviews() {
+    for meeting in [MeetingType::Casual, MeetingType::Networking, MeetingType::BusinessMeeting,
+        MeetingType::SalesCall, MeetingType::Presentation, MeetingType::Brainstorming] {
+        for level in ["Senior", "Team Lead", "Staff Engineer", "Director"] {
+            let mut p = profile();
+            p.meeting_type = meeting;
+            p.experience_level = level.to_string();
+            for (text, category) in [("How was your weekend?", QuestionCategory::SmallTalk),
+                ("Where are you based?", QuestionCategory::Unknown)] {
+                let policy = resolve(text, UtteranceIntent::Question, category, p.clone());
+                assert!(band_rank(policy.band) <= band_rank(ResponseBand::Short),
+                    "{meeting:?}/{level}/{text}: {:?}", policy.band);
+            }
+        }
+    }
+}
+
+#[test]
+fn seniority_still_deepens_substantive_questions_outside_interviews() {
+    let mut p = profile();
+    p.meeting_type = MeetingType::Brainstorming;
+    p.experience_level = "Senior".to_string();
+    let policy = resolve("how would you design a globally distributed rate limiter for our public api platform",
+        UtteranceIntent::Question, QuestionCategory::SystemDesign, p);
+    assert_eq!(policy.band, ResponseBand::Expanded);
+}
+
+/// The Length setting had no effect in business meetings: every answer was
+/// clamped to Short, even a Comprehensive design question.
+#[test]
+fn business_meeting_lets_substantive_or_comprehensive_questions_reach_standard() {
+    let mut p = profile();
+    p.meeting_type = MeetingType::BusinessMeeting;
+    p.experience_level = "Junior".to_string();
+    p.length = ResponseLength::Comprehensive;
+    let design = resolve("How would you design the retry and failover system for payments?",
+        UtteranceIntent::Question, QuestionCategory::SystemDesign, p.clone());
+    assert_eq!(design.band, ResponseBand::Standard);
+    p.experience_level = "Mid-Level".to_string();
+    let update = "could you give everyone an update on the deployment plan for tomorrow and the risks we still see";
+    let comprehensive = resolve(update, UtteranceIntent::Question, QuestionCategory::Unknown, p.clone());
+    assert_eq!(comprehensive.band, ResponseBand::Standard);
+    p.length = ResponseLength::Detailed;
+    let plain = resolve(update, UtteranceIntent::Question, QuestionCategory::Unknown, p);
+    assert_eq!(plain.band, ResponseBand::Short);
+}
+
+/// Short, Medium and Long must be told apart in every band, and Long must stay
+/// sayable live (the old interview Long allowed 520 words).
+#[test]
+fn length_settings_differ_and_long_stays_sayable() {
+    for band in [ResponseBand::Short, ResponseBand::Standard, ResponseBand::Expanded] {
+        let words: Vec<(u32, u32)> = [ResponseLength::Concise, ResponseLength::Detailed, ResponseLength::Comprehensive]
+            .into_iter().map(|l| { let b = sentence_and_word_budget(band, l, UtteranceIntent::Question); (b.min_words, b.max_words) }).collect();
+        assert!(words[0].1 < words[1].1 && words[1].1 < words[2].1, "{band:?}: {words:?}");
+        assert!(words[0].0 < words[1].0 && words[1].0 < words[2].0, "{band:?}: {words:?}");
+        assert!(words[2].1 <= 220, "{band:?}");
     }
 }

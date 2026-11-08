@@ -4,7 +4,6 @@ using System.Text.Json;
 using MeetingFlow.WinUI.Models;
 using MeetingFlow.WinUI.Services;
 using Xunit;
-using CoreCallMuteState = uniffi.meeting_flow_core.CallMuteState;
 using CoreDetectedMeeting = uniffi.meeting_flow_core.DetectedMeeting;
 using CoreMeetingPlatform = uniffi.meeting_flow_core.MeetingPlatform;
 using CoreMeetingSearchField = uniffi.meeting_flow_core.MeetingSearchField;
@@ -96,7 +95,6 @@ public sealed class MeetingFollowThroughParityTests
             setMicMuted: _ => { },
             showPrompt: shown.Add,
             hidePrompt: () => hidden++,
-            readMuteLabels: () => [],
             sample: () => zoom,
             systemMuted: () => false);
         var t0 = new DateTime(2026, 10, 28, 9, 0, 0, DateTimeKind.Utc);
@@ -121,19 +119,11 @@ public sealed class MeetingFollowThroughParityTests
 
     // ── Mute-aware microphone ─────────────────────────────────
 
-    [Theory]
-    [InlineData("Unmute my audio", (int)CoreCallMuteState.Muted)]
-    [InlineData("Mute my audio", (int)CoreCallMuteState.Unmuted)]
-    [InlineData("Unmute (Ctrl+Shift+M)", (int)CoreCallMuteState.Muted)]
-    [InlineData("Mute all", (int)CoreCallMuteState.Unknown)]
-    public void MuteLabels_MatchMacOs(string label, int expected) =>
-        Assert.Equal((CoreCallMuteState)expected, CoreMethods.ResolveCallMuteState([label]));
-
     [Fact]
-    public void MuteTick_PausesOnlyAfterConfirmation_AndFailsOpen()
+    public void MuteTick_FollowsTheInputMuteAtOnce_AndUnmuteResumesAtOnce()
     {
         var reports = new List<bool>();
-        var labels = new List<string> { "Unmute my audio" };
+        var systemMuted = false;
         var before = AppPreferences.Shared.PauseMicWhenMuted;
         AppPreferences.Shared.PauseMicWhenMuted = true;
         try
@@ -144,28 +134,27 @@ public sealed class MeetingFollowThroughParityTests
                 setMicMuted: reports.Add,
                 showPrompt: _ => { },
                 hidePrompt: () => { },
-                readMuteLabels: () => labels,
                 sample: () => new CoreMeetingSignals(micProcesses: [], runningProcesses: [], windows: [], micInUse: false),
-                systemMuted: () => false);
+                systemMuted: () => systemMuted);
             var t0 = new DateTime(2026, 10, 28, 9, 0, 0, DateTimeKind.Utc);
             service.MuteTick(t0);
-            service.MuteTick(t0.AddSeconds(2));
+            systemMuted = true;
+            service.MuteTick(t0.AddSeconds(1));
             Assert.Equal(new[] { false, true }, reports);
-            labels[0] = "Mute all"; // ambiguous → transcribe
-            service.MuteTick(t0.AddSeconds(3));
-            Assert.False(reports[^1]);
-            Assert.Equal(CoreCallMuteState.Unknown, service.CallMuteState);
+            systemMuted = false;
+            service.MuteTick(t0.AddSeconds(2));
+            Assert.Equal(new[] { false, true, false }, reports);
         }
         finally { AppPreferences.Shared.PauseMicWhenMuted = before; }
     }
 
     [Fact]
-    public void MuteTick_WithoutSpeakerLane_KeepsTheMicrophone()
+    public void MuteTick_UnmutedInput_NeverPausesTheMicrophone()
     {
         var reports = new List<bool>();
         using var service = new MeetingDetectionService(
-            meetingRunning: () => true, speakerLaneRunning: () => false, setMicMuted: reports.Add,
-            showPrompt: _ => { }, hidePrompt: () => { }, readMuteLabels: () => ["Unmute my audio"],
+            meetingRunning: () => true, speakerLaneRunning: () => true, setMicMuted: reports.Add,
+            showPrompt: _ => { }, hidePrompt: () => { },
             sample: () => new CoreMeetingSignals(micProcesses: [], runningProcesses: [], windows: [], micInUse: false),
             systemMuted: () => false);
         var t0 = DateTime.UtcNow;

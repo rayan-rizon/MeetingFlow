@@ -80,7 +80,6 @@ struct OverlayView: View {
     @Environment(\.colorScheme) var colorScheme
     @AppStorage("overlayOpacity") private var overlayOpacity = OverlaySurface.defaultOpacity
     
-    @State private var teleprompterTimer: Timer?
     @State private var responseAutoScrollTask: Task<Void, Never>?
 
     // Orb state derived from combined service states
@@ -454,10 +453,6 @@ struct OverlayView: View {
         .onDisappear {
             responseAutoScrollTask?.cancel()
             responseAutoScrollTask = nil
-            // Stop the repeating teleprompter timer so it doesn't keep firing
-            // (and capturing the scroll proxy) after the overlay goes away.
-            teleprompterTimer?.invalidate()
-            teleprompterTimer = nil
         }
     }
 
@@ -1031,11 +1026,6 @@ struct OverlayView: View {
                         stepAnswer(note.object as? Int ?? 0)
                         proxy.scrollTo("active-response", anchor: .top)
                     }
-                    .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("TeleprompterScroll"))) { _ in
-                         if isTeleprompterMode {
-                             proxy.scrollTo("response-bottom", anchor: .bottom)
-                         }
-                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // Scroll indicators alone are easy to miss on a dark translucent
@@ -1063,7 +1053,11 @@ struct OverlayView: View {
             // One row of actions for this moment of the meeting, right above the
             // field (Stop while writing; refine chips and regenerate once an
             // answer is up; Catch me up and Ask them while listening).
-            if browsedResponse == nil {
+            // Only while the meeting is live (or a note is being written), like the
+            // composer below: after Stop, the last answer stays readable but its
+            // refine chips are gone, so nothing clickable spends a request on a
+            // meeting that has ended.
+            if browsedResponse == nil && (sttService.isListening || isComposingNote) {
                 InteractionBubblesView(
                     responseManager: responseManager,
                     subscriptionService: SubscriptionService.shared,
@@ -1727,24 +1721,6 @@ struct OverlayView: View {
 
     // Removed helper in favor of specialized component
 
-    private func setupTeleprompter() {
-        teleprompterTimer?.invalidate()
-        teleprompterTimer = nil
-        guard isTeleprompterMode else { return }
-        
-        // Start a timer that slowly scrolls the response to the bottom
-        // This is a simplified "teleprompter" that ensures the latest text is always moving into view
-        // at a readable pace.
-        teleprompterTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
-            Task { @MainActor in
-                guard !ResponseManager.shared.streamingText.isEmpty || !ResponseManager.shared.responseHistory.isEmpty else { return }
-                withAnimation(.linear(duration: 1.0)) {
-                    // We use the existing scroll-to-bottom logic but make it constant
-                    NotificationCenter.default.post(name: NSNotification.Name("TeleprompterScroll"), object: nil)
-                }
-            }
-        }
-    }
 }
 
 // MARK: - Specialized Components

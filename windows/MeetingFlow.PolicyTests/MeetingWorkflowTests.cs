@@ -52,6 +52,7 @@ public class MeetingWorkflowTests
     {
         Assert.Equal(new[] { "clarify", "shorter", "discovery", "handleObjection", "nextStep" }, MeetingModePolicy.Actions("Client / Support Call").Select(a => a.Key));
         Assert.Equal(new[] { "clarify", "shorter", "recap", "decision", "action" }, MeetingModePolicy.Actions("Business Meeting").Select(a => a.Key));
+        Assert.Equal(new[] { "clarify", "shorter", "discovery", "recap" }, MeetingModePolicy.Actions("Casual Conversation").Select(a => a.Key));
         Assert.Equal(new[] { "clarify", "shorter", "giveExample", "moreTechnical", "strongerResult" }, MeetingModePolicy.Actions("Interview").Select(a => a.Key));
     }
 

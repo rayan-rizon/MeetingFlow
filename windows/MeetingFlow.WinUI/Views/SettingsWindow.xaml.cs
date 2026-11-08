@@ -410,8 +410,8 @@ public sealed partial class SettingsWindow : Window
         _initializingSelections = true;
         try
         {
-            SelectComboValue(ToneBox, ViewModel.Tone);
-            SelectComboValue(LengthBox, ViewModel.ResponseLength);
+            SelectComboValue(ToneBox, MeetingModePolicy.ToneLabel(ViewModel.Tone));
+            SelectComboValue(LengthBox, MeetingModePolicy.LengthLabel(ViewModel.ResponseLength));
             SelectComboValue(MeetingTypeBox, ViewModel.MeetingType);
             SelectLanguageOption();
             SelectModelOption();
@@ -1389,8 +1389,8 @@ public sealed partial class SettingsWindow : Window
             _initializingSelections = true;
             try
             {
-                SelectComboValue(ToneBox, ViewModel.Tone);
-                SelectComboValue(LengthBox, ViewModel.ResponseLength);
+                SelectComboValue(ToneBox, MeetingModePolicy.ToneLabel(ViewModel.Tone));
+                SelectComboValue(LengthBox, MeetingModePolicy.LengthLabel(ViewModel.ResponseLength));
                 SelectComboValue(MeetingTypeBox, ViewModel.MeetingType);
                 SelectLanguageOption();
             }

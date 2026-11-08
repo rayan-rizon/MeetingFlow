@@ -50,6 +50,33 @@ pub(super) fn build_user_prompt(request: UserPromptRequest<'_>) -> String {
     )
 }
 
+/// The evidence a live control (chip) works from: the conversation, pinned
+/// turns, screen, reference passages and the speech being answered. It carries
+/// none of the ordinary answer's format, tone, missing-detail or reply-cue
+/// rules, which contradicted the control's own task (an extraction asked for
+/// natural speech, "Add example" told to return only an input request).
+pub(super) fn build_evidence_context(request: UserPromptRequest<'_>) -> String {
+    let current_only = request.profile.current_question_only();
+    let pinned_section = if current_only { String::new() } else { build_pinned_section(request.pinned_turns) };
+    let screen_section = build_screen_section(request.screen_context);
+    let reference_section = build_reference_section(&request);
+    let punctuated_text = punctuated_user_text(request.turn);
+    let reserved_tokens = ((pinned_section.len() + screen_section.len() + reference_section.len()
+        + punctuated_text.len()) / 3) as i32 + crate::config::AppConfig::MAX_OUTPUT_TOKENS;
+    let history_section = if current_only { String::new() } else {
+        context_history::build_history_section(request.state, request.profile, request.turn, reserved_tokens)
+    };
+    format!(
+        "{history}\n{pinned}{screen}{references}\nSPEECH THE ORIGINAL RESPONSE ANSWERED ({lead}): <user_speech>{text}</user_speech>",
+        history = history_section,
+        pinned = pinned_section,
+        screen = screen_section,
+        references = reference_section,
+        lead = prompt_lead_in(request.turn).to_lowercase(),
+        text = escape_prompt_data(&punctuated_text),
+    )
+}
+
 /// Names the language of *this* question when it is not the Output Language.
 ///
 /// The language used to be inferred from shared state that lagged the question,

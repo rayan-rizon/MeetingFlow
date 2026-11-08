@@ -79,6 +79,20 @@ public sealed class AppPreferences : INotifyPropertyChanged
         set => Update(d => d.OnboardingComplete = value);
     }
 
+    /// <summary>The setup screen the wizard last reached, so a relaunch resumes there.</summary>
+    public int OnboardingStep
+    {
+        get => _data.OnboardingStep;
+        set => Update(d => d.OnboardingStep = value);
+    }
+
+    /// <summary>The use case chosen during setup. Empty until the person picks one.</summary>
+    public string OnboardingUseCase
+    {
+        get => _data.OnboardingUseCase;
+        set => Update(d => d.OnboardingUseCase = value ?? "");
+    }
+
     public double OverlayWidth
     {
         get => _data.OverlayWidth;
@@ -520,6 +534,8 @@ public sealed class AppPreferences : INotifyPropertyChanged
             _data.SelectedModel = defaults.SelectedModel;
             _data.AdaptiveModelSelection = defaults.AdaptiveModelSelection;
             _data.OnboardingComplete = false;
+            _data.OnboardingStep = 0;
+            _data.OnboardingUseCase = "";
             _data.MeetingAudioLanguage = defaults.MeetingAudioLanguage;
             _data.CompanionModeEnabled = defaults.CompanionModeEnabled;
             Persist();
@@ -641,6 +657,8 @@ public sealed class AppPreferences : INotifyPropertyChanged
     private sealed class AppPreferencesData
     {
         public bool OnboardingComplete { get; set; }
+        public int OnboardingStep { get; set; }
+        public string OnboardingUseCase { get; set; } = "";
         public string? SyncSettingsAccount { get; set; }
         public double OverlayWidth { get; set; } = OverlayLayoutPolicy.DefaultWidth;
         public double OverlayHeight { get; set; }

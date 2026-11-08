@@ -45,11 +45,10 @@ public struct InterviewSetupView: View {
                     }
                 }
 
-                if profileManager.activeProfile.meetingType == .interview {
-                    // --- SECTION 1: YOUR PROFILE ---
+                // --- SECTION 1: YOUR PROFILE (every mode: answers know who you are) ---
                     ModernSettingsSection("Smart Profile Fill", icon: "wand.and.stars") {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Paste your résumé or LinkedIn profile. Answers draw on it, and Parse fills in your role below.")
+                            Text("Paste your résumé or LinkedIn profile. Answers in every meeting type draw on it when you're asked about your experience, and Parse fills in your role below.")
                                 .font(.system(size: 12))
                                 .foregroundStyle(Color.settingsSecondary)
                                 .lineSpacing(2)
@@ -131,7 +130,28 @@ public struct InterviewSetupView: View {
                         }
                     }
 
-                    // --- SECTION 2: TARGET JOB ---
+                // --- QUICK FACTS (every mode): filled before the meeting so answers
+                // need no «your …» cue and nothing is typed while someone is talking.
+                ModernSettingsSection("Quick facts", icon: "person.text.rectangle") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Answers use these exactly. Anything left empty becomes a short fill-in cue you can say in your own words.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color.settingsSecondary)
+                        HStack(spacing: 8) {
+                            compactField("Name", text: quickFactBinding(\.name), placeholder: "e.g. Jordan Miller")
+                            compactField("Current job & employer", text: quickFactBinding(\.currentRole), placeholder: "e.g. Analyst at Acme")
+                            compactField("Location", text: quickFactBinding(\.location), placeholder: "e.g. Austin, TX")
+                        }
+                        HStack(spacing: 8) {
+                            compactField("Notice period", text: quickFactBinding(\.noticePeriod), placeholder: "e.g. 30 days")
+                            compactField("Salary expectation", text: quickFactBinding(\.salaryExpectation), placeholder: "e.g. $70k")
+                            compactField("Interests", text: quickFactBinding(\.interests), placeholder: "e.g. hiking, chess")
+                        }
+                    }
+                }
+
+                if profileManager.activeProfile.meetingType == .interview {
+                    // --- SECTION 2: TARGET JOB (interview only) ---
                     ModernSettingsSection("Target Job Details", icon: "briefcase.fill") {
                         VStack(alignment: .leading, spacing: 14) {
                             VStack(alignment: .leading, spacing: 6) {
@@ -171,7 +191,7 @@ public struct InterviewSetupView: View {
 
                         SettingRow(title: "Tone") {
                             PillPicker(
-                                options: ResponseTone.allCases,
+                                options: ResponseTone.pickerOrder,
                                 selection: profileBinding(\.tone),
                                 title: { $0.displayName },
                                 accessibilityName: "Response Tone"
@@ -277,7 +297,8 @@ public struct InterviewSetupView: View {
                                 options: SupportedLanguage.all.map(\.code),
                                 selection: profileBinding(\.interviewLanguage),
                                 title: { code in
-                                    SupportedLanguage.all.first { $0.code == code }?.displayName ?? code
+                                    let name = SupportedLanguage.all.first { $0.code == code }?.displayName ?? code
+                                    return code == "en" ? "\(name) (recommended)" : name
                                 },
                                 accessibilityName: "Output Language"
                             )
@@ -432,10 +453,11 @@ public struct InterviewSetupView: View {
     private func audioLanguageTitle(_ choice: String) -> String {
         // The selected value stays plain: the pill is narrow and the note under
         // it already explains any problem.
-        if choice == meetingAudioLanguageBinding.wrappedValue { return choice }
         let code = languageCode(forAudioChoice: choice)
+        let shown = code == "en" && choice == "English" ? "English (recommended)" : choice
+        if choice == meetingAudioLanguageBinding.wrappedValue { return shown }
         return TranscriptionLanguageSupport.pickerTitle(
-            choice,
+            shown,
             level: audioLevel(choice),
             needs: TranscriptionLanguageSupport.pickerSuggestion(routing: routingMode, selected: selectedEngine, languageCode: code)
         )
@@ -458,6 +480,17 @@ public struct InterviewSetupView: View {
         Text(text)
             .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(Color.primary.opacity(0.92))
+    }
+
+    private func quickFactBinding(_ key: WritableKeyPath<QuickFacts, String>) -> Binding<String> {
+        Binding(get: { (profileManager.activeProfile.quickFacts ?? QuickFacts())[keyPath: key] },
+                set: { value in
+                    var profile = profileManager.activeProfile
+                    var facts = profile.quickFacts ?? QuickFacts()
+                    facts[keyPath: key] = String(value.prefix(QuickFacts.fieldLimit))
+                    profile.quickFacts = facts == QuickFacts() ? nil : facts
+                    profileManager.debouncedSaveProfile(profile)
+                })
     }
 
     private func compactField(_ title: String, text: Binding<String>, placeholder: String) -> some View {

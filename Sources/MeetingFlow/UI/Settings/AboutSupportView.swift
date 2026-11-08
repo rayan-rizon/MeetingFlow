@@ -34,7 +34,7 @@ public struct AboutSupportView: View {
 
     private var identity: some View {
         HStack(spacing: 16) {
-            AuthLogoView(size: 48, presentation: .mark)
+            AppLogoMarkView(size: 48, showsBackplate: false)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text("Meeting Flow")

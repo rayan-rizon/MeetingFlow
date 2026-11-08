@@ -71,6 +71,29 @@ final class OnboardingPermissions {
         refresh()
     }
 
+    /// The permission the Access screen's primary button asks for next.
+    var nextPending: Permission? {
+        OnboardingFlowPolicy.nextPermission(micGranted: micGranted, screenGranted: screenGranted)
+    }
+
+    /// Screen & System Audio Recording was asked for and is still off: the person
+    /// has to turn it on in System Settings, and macOS may need a relaunch to see it.
+    var screenAwaitingSettings: Bool { screenWasRequested && !screenGranted }
+
+    /// Asks for whatever is still missing, in order, so one button covers both.
+    func requestNext() async {
+        switch nextPending {
+        case .microphone: await requestMicrophone()
+        case .screenRecording: requestScreen()
+        case nil: break
+        }
+    }
+
+    /// Opens the right System Settings pane for a permission.
+    func openSettingsPane(for permission: Permission) {
+        openSettings(permission)
+    }
+
     var micGranted: Bool { microphoneStatus == .authorized }
     var microphoneNeedsSettings: Bool { microphoneStatus == .denied || microphoneStatus == .restricted }
     var isBusy: Bool { isCheckingMic || isCheckingScreen || isRestarting }

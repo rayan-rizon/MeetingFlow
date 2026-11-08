@@ -21,7 +21,7 @@ test('model recovery is visible in all native audio modes, not just the local mo
  const mac=read('Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift');
  assert.ok(mac.indexOf('ModelRecoveryNotice()')<mac.indexOf('activeRoutingMode == .localPrivacy'));
  const win=read('windows/MeetingFlow.WinUI/Views/SettingsWindow.xaml');
- assert.match(win,/Whisper.FailureMessage/);assert.match(win,/RetryOfflineModelCommand/);
+ assert.match(win,/ViewModel\.OfflineModel\.Message/);assert.match(win,/ViewModel\.OfflineModel\.RetryCommand/);
  assert.match(win,/RetrySavingHistoryCommand/);assert.match(win,/ViewModel.BillingMessage/);
 });
 test('offline setup validates before calling the native model runtime',()=>{
@@ -42,11 +42,11 @@ test('offline transcription recovery has no contact-support control or copy on e
  assert.match(mac,/Retry setup/);
  assert.match(mac,/Download again/);
  const win = read('windows/MeetingFlow.WinUI/Views/SettingsWindow.xaml');
- const start = win.indexOf('Visibility="{x:Bind ViewModel.ShowOfflineModelFailure');
+ const start = win.indexOf('x:Name="OfflineModelRecoveryCard"');
  assert.ok(start >= 0);
- const section = win.slice(start,win.indexOf('</StackPanel>',start));
+ const section = win.slice(start,win.indexOf('<controls:ModernSettingsSection',start));
  assert.doesNotMatch(section,/contact|support|HyperlinkButton/i);
- assert.match(section,/RetryOfflineModelCommand/);
+ assert.match(section,/ViewModel\.OfflineModel\.RetryCommand/);
  assert.doesNotMatch(read('windows/MeetingFlow.WinUI/Services/Infrastructure/OfflineModelResources.cs'),/contact support/i);
 });
 test('account restrictions expose support links only for the restricted-account case',()=>{

@@ -89,7 +89,10 @@ internal static class ThemeManager
             try
             {
                 if (wr.TryGetTarget(out var w) && w.Content is FrameworkElement fe)
+                {
                     fe.RequestedTheme = theme;
+                    WindowHelper.ApplyBrandIcon(w, !useLightTheme);
+                }
                 else
                     _windows.Remove(wr);
             }

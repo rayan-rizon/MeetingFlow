@@ -26,15 +26,22 @@ internal static partial class CoreMappings
             meetingType: ParseMeetingType(profile.MeetingType),
             tone: ParseTone(profile.Tone),
             length: ParseResponseLength(profile.ResponseLength),
-            useBulletPoints: profile.UseBulletPoints,
+            // Bullets are no longer a switch: a full answer lists items only when the
+            // speech asks for several; Key points is the always-list format (macOS parity).
+            useBulletPoints: true,
             simpleLanguage: profile.SimpleLanguage,
             extraContext: profile.EffectiveExtraContext,
-            resumeText: MeetingModePolicy.IsInterview(profile.MeetingType) ? profile.ResumeText : "",
+            // The résumé says who the user is in every mode; the target company and
+            // job post belong to the interview they were entered for (macOS parity).
+            resumeText: profile.ResumeText,
             companyName: MeetingModePolicy.IsInterview(profile.MeetingType) ? profile.CompanyName : "",
             jobDescription: MeetingModePolicy.IsInterview(profile.MeetingType) ? profile.JobDescription : "",
             jobPostUrl: profile.JobPostURL,
             interviewLanguage: profile.InterviewLanguage,
-            answerPreferences: new uniffi.meeting_flow_core.AnswerPreferences(profile.AnswerFormat, profile.AnswerDelivery, profile.AnswerContextScope, profile.AnswerMissingDetails));
+            // Delivery follows the tone (Natural = conversational). Missing details always
+            // become fill-in cues: an input request mid-meeting stalled the answer.
+            answerPreferences: new uniffi.meeting_flow_core.AnswerPreferences(profile.AnswerFormat,
+                MeetingModePolicy.DeliveryForTone(profile.Tone), profile.AnswerContextScope, "Editable cues"));
     }
 
     public static CoreConversationTurn ToCoreTurn(

@@ -56,7 +56,7 @@ final class MeetingWorkflowTests: XCTestCase {
         profile.meetingContext = context
         profile.meetingType = .clientCall
         XCTAssertEqual(profile.resumeText, "Private CV")
-        XCTAssertFalse(profile.toRust().resumeText.contains("Private CV"))
+        XCTAssertEqual(profile.toRust().resumeText, "Private CV") // background in every mode
         XCTAssertEqual(profile.toRust().jobDescription, "")
         XCTAssertTrue(profile.toRust().extraContext.contains("No discount"))
         XCTAssertNotEqual(profile.cacheFingerprintSource, original)
@@ -82,6 +82,7 @@ final class MeetingWorkflowTests: XCTestCase {
     func testModesOfferDifferentGroundedLiveActions() {
         XCTAssertEqual(InteractionIntent.available(for: .clientCall), [.clarify, .shorter, .discovery, .handleObjection, .nextStep])
         XCTAssertEqual(InteractionIntent.available(for: .meeting), [.clarify, .shorter, .recap, .decision, .action])
+        XCTAssertEqual(InteractionIntent.available(for: .casual), [.clarify, .shorter, .discovery, .recap])
         XCTAssertEqual(InteractionIntent.available(for: .interview).count, 5)
         XCTAssertTrue(InteractionIntent.decision.promptInstruction.contains("No decision captured"))
         XCTAssertTrue(ResponseManager.isUsableFocusedResponse("No decision captured."))
@@ -91,7 +92,7 @@ final class MeetingWorkflowTests: XCTestCase {
         XCTAssertTrue(ResponseManager.isUsableFocusedResponse("Rayan will send the revised proposal by Friday to lock that in."))
         XCTAssertFalse(ResponseManager.isUsableFocusedResponse("What is the budget and"))
         XCTAssertFalse(ResponseManager.isUsableFocusedResponse("What is the [budget you are working with?"))
-        XCTAssertTrue(InteractionIntent.discovery.systemInstructionOverride.contains("exactly one"))
+        XCTAssertTrue(InteractionIntent.discovery.promptInstruction.contains("exactly one"))
         XCTAssertTrue(InteractionIntent.shorter.promptInstruction.contains("one shorter question"))
         XCTAssertFalse(ResponseManager.isUsableFocusedResponse(""))
     }

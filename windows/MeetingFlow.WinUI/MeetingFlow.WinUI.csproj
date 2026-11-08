@@ -63,7 +63,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="Assets\AppIcon.ico;Assets\AppLogoMark.svg;Assets\AppLogoMarkCream.png;Assets\AppTrayMark.png;Assets\ThirdParty\phosphor-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\AppIcon.ico;Assets\AppIconLight.ico;Assets\AppIconDark.ico;Assets\ThirdParty\phosphor-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\Sources\MeetingFlow\Resources\ThirdParty\Microsoft-AEC-LICENSE.txt;..\..\Sources\MeetingFlow\Resources\ThirdParty\Neural-AEC-Dependencies-LICENSE.txt" CopyToOutputDirectory="PreserveNewest">
       <Link>Assets\ThirdParty\%(Filename)%(Extension)</Link>
     </Content>
@@ -75,12 +75,35 @@
       <Link>companion.html</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <!-- Brand assets are linked straight out of the macOS resource folder rather than
-         copied, so the two apps can never drift to different logos. AppLogoMarkView
-         masks this PNG with the macOS cream tint; AppLogo.png is the full lockup used
-         by the auth hero. -->
+    <!-- Brand assets link to the shared macOS resource folder. The bar uses the white
+         glass mark on orange; standalone identity views use the orange frosted mark. -->
+    <Content Include="..\..\Sources\MeetingFlow\Resources\FrostedControlBarLogo.png">
+      <Link>Assets\FrostedControlBarLogo.png</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
     <Content Include="..\..\Sources\MeetingFlow\Resources\AppLogoMark.png">
       <Link>Assets\AppLogoMark.png</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <!-- The Welcome screen's product clip: the website's hero recording, shared with macOS. -->
+    <Content Include="..\..\Sources\MeetingFlow\Resources\AppIcon.png">
+      <Link>Assets\Onboarding\app-icon.png</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\Sources\MeetingFlow\Resources\AppIconLight.png">
+      <Link>Assets\Onboarding\app-icon-light.png</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\Sources\MeetingFlow\Resources\AppIconDark.png">
+      <Link>Assets\Onboarding\app-icon-dark.png</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\Sources\MeetingFlow\Resources\Media\onboarding-hero.mp4">
+      <Link>Assets\Onboarding\onboarding-hero.mp4</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\Sources\MeetingFlow\Resources\Media\onboarding-hero-poster.jpg">
+      <Link>Assets\Onboarding\onboarding-hero-poster.jpg</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="..\..\Sources\MeetingFlow\Resources\AppLogo.png">

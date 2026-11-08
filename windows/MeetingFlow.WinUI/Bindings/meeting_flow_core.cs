@@ -2453,6 +2453,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_fill_in_cues(RustBuffer @texts,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_func_finalize_response_text(RustBuffer @generatedText,RustBuffer @turn,RustBuffer @profile,RustBuffer @priorResponse,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -3494,6 +3498,10 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_extract_live_facts(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_fill_in_cues(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -5012,6 +5020,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_extract_live_facts();
             if (checksum != 59932) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_extract_live_facts` checksum `59932`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_fill_in_cues();
+            if (checksum != 28408) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_fill_in_cues` checksum `28408`, library returned `{checksum}`");
             }
         }
         {
@@ -14707,6 +14721,10 @@ class FfiConverterTypeTurnContinuation: FfiConverterRustBuffer<TurnContinuation>
 /// <summary>
 /// Defines a comprehensive user profile for tailoring AI responses.
 /// </summary>
+/// <param name="use_bullet_points">
+/// Retired 2026-11-08 and ignored: bullets follow the answer format. Kept so
+/// stored and synced profiles keep their shape.
+/// </param>
 internal record UserProfile (
     string @id,
     string @profileName,
@@ -14716,6 +14734,10 @@ internal record UserProfile (
     MeetingType @meetingType,
     ResponseTone @tone,
     ResponseLength @length,
+    /// <summary>
+    /// Retired 2026-11-08 and ignored: bullets follow the answer format. Kept so
+    /// stored and synced profiles keep their shape.
+    /// </summary>
     bool @useBulletPoints,
     bool @simpleLanguage,
     string @extraContext,
@@ -20532,6 +20554,19 @@ internal static class MeetingFlowCoreMethods {
         return FfiConverterSequenceTypeLiveFact.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_func_extract_live_facts(FfiConverterString.INSTANCE.Lower(@text), FfiConverterUInt32.INSTANCE.Lower(@maxFacts), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// The distinct «your …» fill-in cues across a meeting's answers, in order of
+    /// first appearance ("your hobbies", "your notice period"). After the meeting
+    /// the user fills these into Quick facts once instead of mid-conversation.
+    /// </summary>
+    public static List<string> FillInCues(List<string> @texts) {
+        return FfiConverterSequenceString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_fill_in_cues(FfiConverterSequenceString.INSTANCE.Lower(@texts), ref _status)
 ));
     }
 

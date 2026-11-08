@@ -90,10 +90,11 @@ public static class AnimationHelper
         visual.Properties.StopAnimation("Translation");
         visual.Properties.InsertVector3("Translation", Vector3.Zero);
         if (ReducedMotion || Math.Abs(offsetY) < 0.5) return;
-        var motion = visual.Compositor.CreateVector3KeyFrameAnimation();
-        motion.InsertKeyFrame(0, new Vector3(0, (float)offsetY, 0));
-        motion.InsertKeyFrame(1, Vector3.Zero, visual.Compositor.CreateCubicBezierEasingFunction(new Vector2(.23f, 1), new Vector2(.32f, 1)));
-        motion.Duration = TimeSpan.FromMilliseconds(130);
+        var motion = visual.Compositor.CreateSpringVector3Animation();
+        motion.InitialValue = new Vector3(0, (float)offsetY, 0);
+        motion.FinalValue = Vector3.Zero;
+        motion.DampingRatio = (float)(44 / (2 * Math.Sqrt(500)));
+        motion.Period = TimeSpan.FromSeconds(2 * Math.PI / Math.Sqrt(500));
         visual.Properties.StartAnimation("Translation", motion);
     }
     /// <summary>A glyph arriving in a rolling number: from <paramref name="fromY"/> below to rest, fading in (280 ms, SwiftUI smooth).</summary>

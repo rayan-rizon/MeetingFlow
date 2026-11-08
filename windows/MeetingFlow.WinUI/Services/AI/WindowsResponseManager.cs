@@ -1227,18 +1227,6 @@ internal sealed partial class WindowsResponseManager : IDisposable
         return normalized[..maxLength].Trim();
     }
 
-    private static string CondenseText(string text, int maxLength)
-    {
-        var flattened = string.Join(" ", (text ?? string.Empty)
-            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-        if (flattened.Length <= maxLength)
-        {
-            return flattened;
-        }
-
-        return flattened[..maxLength].Trim();
-    }
-
     private void AttachResponseToLatestSpeakerTurn(string responseText, string category)
     {
         lock (_sessionTurnsLock)
@@ -1516,11 +1504,11 @@ internal sealed partial class WindowsResponseManager : IDisposable
         {
             using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(AppConfig.FollowUpSuggestionAITimeoutSeconds));
             using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(timeoutCts.Token, cancellationToken);
-            var prompt = BuildFollowUpPrompt(request.Question, request.Category, request.Profile, request.History);
+            var prompt = BuildFollowUpPrompt(request.Profile, request.History);
             var result = await GenerateViaProxyAsync(new ProxyRequestOptions(
                 RequestTypeForModel(AppConfig.FollowUpGenerationModel, streaming: false),
                 prompt,
-                BuildFollowUpSystemPrompt(request.Profile.MeetingType),
+                MeetingFlowCoreMethods.FollowUpGenerationSystemInstruction(request.Profile.ToCoreProfile()),
                 AppConfig.FollowUpGenerationModel,
                 0.2,
                 AppConfig.FollowUpGenerationMaxOutputTokens,
@@ -1640,74 +1628,14 @@ internal sealed partial class WindowsResponseManager : IDisposable
         return core.BuildPromptForTurn(ConversationContextManager.ToCoreTurn(turn), profile.ToCoreProfile(), [], string.Empty);
     }
 
-    private string BuildFollowUpPrompt(
-        string question,
-        string category,
-        UserProfileModel profile,
-        IReadOnlyList<ConversationTurn> history)
-    {
-        var profileLines = new List<string>
-        {
-            $"Meeting Type: {profile.MeetingType}",
-            $"Role: {profile.Role}",
-            $"Industry: {profile.Industry}",
-            $"Experience Level: {profile.ExperienceLevel}"
-        };
-
-        if (!string.IsNullOrWhiteSpace(profile.CompanyName))
-        {
-            profileLines.Add($"Company: {profile.CompanyName}");
-        }
-
-        if (!string.IsNullOrWhiteSpace(profile.ExtraContext))
-        {
-            profileLines.Add($"Extra Context: {CondenseText(profile.ExtraContext, 220)}");
-        }
-
-        if (!string.IsNullOrWhiteSpace(profile.JobDescription))
-        {
-            profileLines.Add($"Job Context: {CondenseText(profile.JobDescription, 260)}");
-        }
-
-        var recentHistory = string.Join("\n", history
-            .TakeLast(AppConfig.FollowUpContextTurns)
-            .Select(turn => turn.Speaker.ToLowerInvariant() switch
-            {
-                "speaker" => $"Speaker: {turn.Text}",
-                "candidate" => $"You: {turn.Text}",
-                _ => turn.Text
-            }));
-
-        var profileText = string.Join("\n", profileLines);
-        var recentText = string.IsNullOrWhiteSpace(recentHistory) ? "No recent history." : recentHistory;
-
-        return @$"Generate exactly {AppConfig.PrefetchMaxConcurrent} follow-up questions the user could naturally ask next in this real conversation.
-
-Requirements:
-- Base every question on the actual conversation context below.
-- Do not use random generic question-bank items unless the context is genuinely thin.
-- Questions must be short, natural, and specific.
-- Fit the active meeting type.
-- Avoid repeating the same topic.
-- Only include details that are present in the conversation or profile.
-- For each question, include a concise suggested answer for prefetching.
-- Suggested answers must be 1-2 sentences.
-
-Return strict JSON only:
-{{""suggestions"":[{{""question"":""..."",""answer"":""...""}}]}}
-
-Active Profile:
-{profileText}
-
-Current Question Category: {category}
-Current Speaker Question: {question}
-
-Recent Conversation:
-{recentText}";
-    }
-
-    private static string BuildFollowUpSystemPrompt(string meetingType)
-        => $"You generate grounded follow-up questions for a live {(string.IsNullOrWhiteSpace(meetingType) ? "professional" : meetingType.ToLowerInvariant())} conversation. Prefer the most recent topic, blockers, constraints, decisions, tools, goals, and metrics. Return valid JSON only.";
+    // The follow-up prompt and its system instruction come from the shared core,
+    // as on macOS: the core profile drops the interview-only company and job post
+    // outside interviews, and the core prompt never pads with generic questions.
+    private static string BuildFollowUpPrompt(UserProfileModel profile, IReadOnlyList<ConversationTurn> history)
+        => MeetingFlowCoreMethods.BuildFollowUpGenerationPrompt(
+            MeetingFlowCoreMethods.BuildFollowUpSnapshot(history.Select(ToCoreTurn).ToList(), maxTurns: 0),
+            profile.ToCoreProfile(),
+            maxResults: (uint)AppConfig.PrefetchMaxConcurrent);
 
     internal static string BuildHistorySectionForPrompt(IReadOnlyList<ConversationTurn> turns, string currentQuestion)
     {

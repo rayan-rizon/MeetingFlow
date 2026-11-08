@@ -1,7 +1,8 @@
 "use client";
 
+import { BrandMark } from "@/components/brand-mark";
+
 import { useRef, useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
@@ -34,12 +35,9 @@ type RivalInfo = {
 };
 
 const MEETING_FLOW_MARK = (
-  <Image
-    src="/logo.svg"
+  <BrandMark
     alt=""
-    width={32}
-    height={32}
-    unoptimized
+    size={32}
     className="size-8 shrink-0 object-contain"
   />
 );
@@ -543,18 +541,18 @@ function ComparisonMobileCards({ startingPrice }: { startingPrice: string }) {
               className={cn(
                 "relative inline-flex shrink-0 items-center justify-center rounded-full px-3.5 py-1.5 text-xs font-semibold tracking-[-0.01em] transition-[color,transform] duration-150 ease-out cursor-pointer select-none active:scale-[0.96] sm:px-4 sm:py-2 sm:text-[13px]",
                 isActive
-                  ? "text-white"
-                  : "text-zinc-400 hover:text-white"
+                  ? "text-white [html[data-theme=light]_&]:text-[#171717]"
+                  : "text-zinc-400 hover:text-white [html[data-theme=light]_&]:text-[#71717A] [html[data-theme=light]_&]:hover:text-[#171717]"
               )}
             >
               {/* Subtle idle border & fill */}
-              <span className="absolute inset-0 rounded-full border border-white/[0.08] bg-white/[0.03] transition-colors duration-150 hover:border-white/20 hover:bg-white/[0.06]" />
+              <span className="absolute inset-0 rounded-full border border-white/[0.08] bg-white/[0.03] transition-colors duration-150 hover:border-white/20 hover:bg-white/[0.06] [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-black/[0.03] [html[data-theme=light]_&]:hover:border-black/[0.15] [html[data-theme=light]_&]:hover:bg-black/[0.06]" />
 
               {/* Physical sliding active pill indicator */}
               {isActive && (
                 <motion.span
                   layoutId="activeComparisonRivalPill"
-                  className="absolute inset-0 rounded-full border border-white/20 bg-gradient-to-b from-white/[0.12] to-white/[0.04] shadow-[0_2px_12px_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.18)] backdrop-blur-md"
+                  className="absolute inset-0 rounded-full border border-white/20 bg-gradient-to-b from-white/[0.12] to-white/[0.04] shadow-[0_2px_12px_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.18)] backdrop-blur-md [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:shadow-[0_2px_8px_rgba(0,0,0,0.08),0_1px_2px_rgba(0,0,0,0.04)]"
                   transition={
                     shouldReduceMotion
                       ? { duration: 0 }
@@ -575,7 +573,7 @@ function ComparisonMobileCards({ startingPrice }: { startingPrice: string }) {
       </div>
 
       {/* 3-Column side-by-side comparison table with refined liquid glass vibe */}
-      <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-b from-[#0c0d12]/85 via-[#08080b]/75 to-[#050507]/90 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08),0_16px_36px_-8px_rgba(0,0,0,0.65)] backdrop-blur-xl [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:from-white [html[data-theme=light]_&]:to-white [html[data-theme=light]_&]:shadow-[0_10px_30px_rgba(0,0,0,0.05)]">
+      <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-b from-[#0c0d12]/85 via-[#08080b]/75 to-[#050507]/90 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08),0_16px_36px_-8px_rgba(0,0,0,0.65)] backdrop-blur-xl [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:bg-none [html[data-theme=light]_&]:shadow-[0_12px_40px_rgba(0,0,0,0.05)]">
         {/* Specular hairline on mobile */}
         <div
           aria-hidden="true"
@@ -615,7 +613,7 @@ function ComparisonMobileCards({ startingPrice }: { startingPrice: string }) {
                       <span className="font-display text-base sm:text-lg font-bold tracking-tight text-white [html[data-theme=light]_&]:text-[#171717]">{startingPrice}</span>
                       <span className="text-[11px] text-zinc-400 [html[data-theme=light]_&]:text-[#71717A]">/ mo</span>
                     </div>
-                    <span className="inline-block mt-0.5 rounded-full border border-brand-400/25 bg-brand-400/10 px-1.5 py-0.5 text-[9.5px] font-semibold text-brand-300 leading-tight">Free tier included</span>
+                    <span className="inline-block mt-0.5 rounded-full border border-brand-400/25 bg-brand-400/10 px-1.5 py-0.5 text-[9.5px] font-semibold text-brand-300 [html[data-theme=light]_&]:border-brand-500/30 [html[data-theme=light]_&]:bg-brand-50 [html[data-theme=light]_&]:text-brand-600 leading-tight">Free tier included</span>
                   </div>
                 </div>
               </th>
@@ -628,42 +626,42 @@ function ComparisonMobileCards({ startingPrice }: { startingPrice: string }) {
                   className="flex flex-col items-start gap-2"
                 >
                   <div className="flex items-center gap-2">
-                    <div className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] p-0.5">
+                    <div className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] p-0.5 [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-black/[0.03]">
                       {rival.icon}
                     </div>
                     <div className="min-w-0">
-                      <a href={rival.source} target="_blank" rel="noopener noreferrer" className="block font-display text-[13.5px] font-bold text-white leading-tight hover:underline truncate">
+                      <a href={rival.source} target="_blank" rel="noopener noreferrer" className="block font-display text-[13.5px] font-bold text-white [html[data-theme=light]_&]:text-[#171717] leading-tight hover:underline truncate">
                         {rival.name}
                       </a>
-                      <span className="block text-[10.5px] text-zinc-400 truncate">{rival.tag}</span>
+                      <span className="block text-[10.5px] text-zinc-400 [html[data-theme=light]_&]:text-[#71717A] truncate">{rival.tag}</span>
                     </div>
                   </div>
                   <div className="mt-1">
                     <div className="flex items-baseline gap-1">
-                      <span className="font-display text-base sm:text-lg font-bold tracking-tight text-white">
+                      <span className="font-display text-base sm:text-lg font-bold tracking-tight text-white [html[data-theme=light]_&]:text-[#171717]">
                         {rivalPrice.label}
                       </span>
                     </div>
                     {rivalPrice.detail ? (
-                      <span className="block text-[10.5px] text-zinc-400 leading-tight truncate">{rivalPrice.detail}</span>
+                      <span className="block text-[10.5px] text-zinc-400 [html[data-theme=light]_&]:text-[#71717A] leading-tight truncate">{rivalPrice.detail}</span>
                     ) : null}
                   </div>
                 </motion.div>
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-white/[0.05]">
+          <tbody className="divide-y divide-white/[0.05] [html[data-theme=light]_&]:divide-black/[0.06]">
             {featureRows.map((row) => (
-              <tr key={row.name} className="transition-colors duration-150 hover:bg-white/[0.02]">
+              <tr key={row.name} className="transition-colors duration-150 hover:bg-white/[0.02] [html[data-theme=light]_&]:hover:bg-brand-50/40">
                 <th scope="row" className="p-2.5 sm:p-4 align-top font-normal">
-                  <span className="block text-[12px] sm:text-[13px] font-semibold text-zinc-100 leading-snug">
+                  <span className="block text-[12px] sm:text-[13px] font-semibold text-zinc-100 [html[data-theme=light]_&]:text-[#171717] leading-snug">
                     {row.name}
                   </span>
-                  <span className="mt-0.5 block text-[10.5px] sm:text-[11px] text-zinc-400 leading-tight">
+                  <span className="mt-0.5 block text-[10.5px] sm:text-[11px] text-zinc-400 [html[data-theme=light]_&]:text-[#71717A] leading-tight">
                     {row.hint}
                   </span>
                 </th>
-                <td className="border-x border-brand-400/15 bg-gradient-to-b from-brand-500/[0.035] to-brand-500/[0.015] p-2.5 sm:p-4 align-top">
+                <td className="border-x border-brand-400/15 bg-gradient-to-b from-brand-500/[0.035] to-brand-500/[0.015] p-2.5 sm:p-4 align-top [html[data-theme=light]_&]:border-brand-400/30 [html[data-theme=light]_&]:from-brand-50/40 [html[data-theme=light]_&]:to-brand-50/10">
                   <CellSpec cell={row.us} isUs />
                 </td>
                 <td className="p-2.5 sm:p-4 align-top">
@@ -692,7 +690,7 @@ function ComparisonFooter() {
       className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
     >
       <div className="flex items-center gap-2 text-xs text-ink-secondary">
-        <ShieldCheck className="size-3.5 shrink-0 text-brand-300" strokeWidth={1.75} aria-hidden="true" />
+        <ShieldCheck className="size-3.5 shrink-0 text-brand-300 [html[data-theme=light]_&]:text-brand-600" strokeWidth={1.75} aria-hidden="true" />
         <p>
           Checked against official pages on 17 October 2026. Prices are in USD; billing periods and limits vary. “Not stated” means the source did not confirm it.
         </p>
@@ -700,14 +698,14 @@ function ComparisonFooter() {
       <div className="flex shrink-0 flex-wrap items-center gap-x-2 sm:justify-end">
         <Link
           href="/compare"
-          className="group inline-flex min-h-11 items-center gap-1.5 rounded-lg py-1.5 ps-2.5 pe-2 text-sm font-semibold text-brand-300 transition-[color,scale] duration-150 ease-out hover:text-brand-200 active:scale-[0.96]"
+          className="group inline-flex min-h-11 items-center gap-1.5 rounded-lg py-1.5 ps-2.5 pe-2 text-sm font-semibold text-brand-300 transition-[color,scale] duration-150 ease-out hover:text-brand-200 [html[data-theme=light]_&]:text-brand-600 [html[data-theme=light]_&]:hover:text-brand-700 active:scale-[0.96]"
         >
           <span>See every comparison</span>
           <ArrowRight className="size-3.5 transition-transform duration-150 ease-out group-hover:translate-x-0.5" strokeWidth={2} aria-hidden="true" />
         </Link>
         <Link
           href="/pricing"
-          className="group inline-flex min-h-11 items-center gap-1.5 rounded-lg py-1.5 ps-2.5 pe-2 text-sm font-semibold text-ink-secondary transition-[color,scale] duration-150 ease-out hover:text-white active:scale-[0.96]"
+          className="group inline-flex min-h-11 items-center gap-1.5 rounded-lg py-1.5 ps-2.5 pe-2 text-sm font-semibold text-ink-secondary transition-[color,scale] duration-150 ease-out hover:text-white [html[data-theme=light]_&]:hover:text-[#171717] active:scale-[0.96]"
         >
           <span>Compare plans</span>
         </Link>

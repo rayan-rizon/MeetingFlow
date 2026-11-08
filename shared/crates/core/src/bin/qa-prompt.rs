@@ -651,7 +651,7 @@ fn main() {
                     let plan = build_control(scenario, &context);
                     meeting_flow_core::focused_answer::focused_answer_is_valid(meeting_flow_core::focused_answer::FocusedAnswerResult { text: text.clone(), plan, profile:profile.clone(), question: turn.text.clone() })
                 } else { !fact_conflict && !meeting_flow_core::response_text_processor::is_invalid_generated_output(text.clone()) };
-                serde_json::json!({"id":scenario.id,"accepted":accepted,"fact_conflict":fact_conflict,"derived_figures":meeting_flow_core::response_quality::grounded_currency_calculations(&text, &format!("{}\n{}\n{}", facts, profile.extra_context, if profile.meeting_type == MeetingType::Interview {profile.resume_text.as_str()}else{""}))})
+                serde_json::json!({"id":scenario.id,"accepted":accepted,"fact_conflict":fact_conflict,"derived_figures":meeting_flow_core::response_quality::grounded_currency_calculations(&text, &format!("{}\n{}\n{}", facts, profile.extra_context, profile.resume_text.as_str()))})
             }).collect();
             serde_json::to_string_pretty(&rows).unwrap()
         }

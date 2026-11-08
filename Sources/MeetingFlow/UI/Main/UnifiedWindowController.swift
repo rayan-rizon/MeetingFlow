@@ -1189,7 +1189,14 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     /// Runs the action behind a Carbon hotkey id.
     func perform(_ id: UInt32) {
         switch id {
-        case 1: toggleTranscript()
+        case 1:
+            // During setup the shortcut drives the onboarding preview instead of
+            // an overlay that is not allowed to show yet.
+            guard UserDefaults.standard.bool(forKey: "onboardingComplete") else {
+                NotificationCenter.default.post(name: .onboardingShortcutPressed, object: nil)
+                return
+            }
+            toggleTranscript()
         case 3...6: moveOverlay(direction: id)
         case 7: EventBus.shared.publish(.screenCaptureRequested)
         case 8: toggleClickThrough()

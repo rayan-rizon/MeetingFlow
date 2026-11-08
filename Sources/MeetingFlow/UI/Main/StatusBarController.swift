@@ -85,6 +85,7 @@ public final class StatusBarController {
             keyEquivalent: " "
         )
         overlayItem.keyEquivalentModifierMask = [.option]
+        overlayItem.image = Self.menuIcon(named: "bubble.left.and.bubble.right")
         overlayItem.target = self
         menu.addItem(overlayItem)
 
@@ -94,6 +95,7 @@ public final class StatusBarController {
             keyEquivalent: "o"
         )
         appItem.keyEquivalentModifierMask = [.option, .command]
+        appItem.image = Self.menuIcon(named: "eye.slash")
         appItem.target = self
         menu.addItem(appItem)
         self.appVisibilityMenuItem = appItem
@@ -104,6 +106,7 @@ public final class StatusBarController {
             keyEquivalent: ","
         )
         settingsItem.keyEquivalentModifierMask = [.command]
+        settingsItem.image = Self.menuIcon(named: "gearshape")
         settingsItem.target = self
         menu.addItem(settingsItem)
 
@@ -113,6 +116,7 @@ public final class StatusBarController {
         // keeps only what is needed while the overlay is hidden. Sign In shows
         // only when signed out.
         let authItem = NSMenuItem(title: "Sign In…", action: #selector(toggleAuth), keyEquivalent: "")
+        authItem.image = Self.menuIcon(named: "person.crop.circle.badge.plus")
         authItem.target = self
         authItem.isHidden = SupabaseService.shared.isAuthenticated
         menu.addItem(authItem)
@@ -124,6 +128,7 @@ public final class StatusBarController {
             keyEquivalent: "q"
         )
         quitItem.keyEquivalentModifierMask = [.command]
+        quitItem.image = Self.menuIcon(named: "power")
         quitItem.target = self
         menu.addItem(quitItem)
 
@@ -176,6 +181,7 @@ public final class StatusBarController {
 
     public func updateAppVisibility(isHidden: Bool) {
         appVisibilityMenuItem?.title = isHidden ? "Show Meeting Flow" : "Hide Meeting Flow"
+        appVisibilityMenuItem?.image = Self.menuIcon(named: isHidden ? "eye" : "eye.slash")
     }
 
     /// Toggle the floating AI overlay.
@@ -241,6 +247,14 @@ public final class StatusBarController {
         // The SwiftUI MenuUsageStatsView automatically updates via SubscriptionService (@ObservedObject)
         // No manual attributed title update needed anymore.
     }
+
+    /// Symbol icon with consistent point size and optical alignment across all menu items.
+    private static func menuIcon(named name: String) -> NSImage? {
+        let config = NSImage.SymbolConfiguration(pointSize: 12.5, weight: .regular)
+        let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config)
+        image?.isTemplate = true
+        return image
+    }
 }
 
 // MARK: - Menu Components
@@ -255,101 +269,202 @@ struct MenuHeaderWrapper: View {
     }
 }
 
-/// Identity and usage as one card at the top of the status-bar menu.
+/// Identity and usage card at the top of the status-bar menu.
 ///
-/// The label and the credit count used to share a single row, fighting each
-/// other for space inside a fixed 230pt frame — "ACCOUNT USAGE" is nine bold,
-/// tracked capitals, and the count is monospaced digits that also need to fit
-/// in full; at these sizes together they simply didn't. The label now sits on
-/// its own line above the number, so there is nothing left for either to
-/// compete with, at any credit count or plan name.
-///
-/// No `GeometryReader` for the progress bar's width either: the old version
-/// used it to compute a fill width, but a `GeometryReader` reports whatever
-/// size its *parent* offers rather than the row's true width — inside a
-/// `.intrinsicContentSize`-sized hosting view, that parent size is exactly
-/// what this view is trying to determine, so it could never converge. A
-/// capsule sized by `.frame` proportional to the row's own `idealWidth`
-/// avoids the circularity entirely.
+/// Designed with Apple Human Interface Guidelines and Emil Kowalski's craft sensibility:
+/// - Distinct inset card with subtle surface translucency and a top-lit hairline specular rim.
+/// - Unbreakable horizontal metrics: label on the left, tabular monospaced digits on the right.
+/// - SF Pro Rounded with tabular numbers (.monospacedDigit) for crisp alignment without typewriter stiffness.
+/// - Chic pill badge representing current subscription tier (Pro, Premium, Free).
+/// - Apple-style spring animation on the meter fill with responsive status tinting.
+/// - Dedicated Boost reserve line with iconography and percent readout when boost credits are present.
 struct MenuHeaderView: View {
     @ObservedObject var ss = SubscriptionService.shared
+    @ObservedObject var stt = STTService.shared
 
-    /// Width the usage row lays out at. Fixed rather than measured, for the
-    /// same circularity reason noted above — this is a menu, not a resizable
-    /// window, so a considered constant is the right tool here.
-    private static let rowWidth: CGFloat = 240
+    /// Width the card lays out at. Fixed for deterministic intrinsic sizing in NSHostingView.
+    private static let cardWidth: CGFloat = 256
+    private static let trackWidth: CGFloat = 234 // cardWidth - 22pt internal padding
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
+            // Header: Brand mark + Identity + Subscription tier badge
             HStack(spacing: 8) {
-                AppLogoMarkView(size: 16)
+                AppLogoMarkView(size: 14)
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Meeting Flow")
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .font(.system(size: 12.5, weight: .semibold, design: .rounded))
                         .foregroundStyle(.primary)
-                    Text("\(ss.displayPlanName) plan")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(.secondary)
+
+                    if stt.isListening {
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(Color.statusSuccess)
+                                .frame(width: 5, height: 5)
+                            Text("Meeting active")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(.secondary)
+                        }
+                    } else {
+                        Text("AI Meeting Assistant")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
-                Spacer(minLength: 0)
+                Spacer(minLength: 8)
+
+                planBadge
             }
 
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text("ACCOUNT USAGE")
-                        .font(.system(size: 9, weight: .bold))
+            // Usage & Credits Section
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Credits")
+                        .font(.system(size: 10.5, weight: .medium))
                         .foregroundStyle(.secondary)
-                        .kerning(0.7)
 
                     Spacer(minLength: 8)
 
-                    Text(usageText)
-                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
+                    HStack(spacing: 2) {
+                        Text(creditsRatioText)
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.primary)
+
+                        Text(" cr")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
+                // Progress Bar with Apple spring dynamics
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(Color.primary.opacity(0.08))
-                        .frame(width: Self.rowWidth, height: 5)
+                        .fill(Color.primary.opacity(0.07))
+                        .frame(width: Self.trackWidth, height: 4)
 
                     Capsule()
                         .fill(usageColor.gradient)
-                        .frame(width: max(2, Self.rowWidth * min(max(ss.usagePercent, 0), 1)), height: 5)
-                        .animation(.spring(response: 0.6, dampingFraction: 0.8), value: ss.usagePercent)
+                        .frame(width: max(3, Self.trackWidth * min(max(ss.usagePercent, 0), 1)), height: 4)
+                        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: ss.usagePercent)
                 }
 
-                if ss.usagePercent > 0.85 && !ss.isPro {
-                    Text("Near limit — upgrade to Pro in Settings")
-                        .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(.brandOrange)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                // Sub-footer: Boost reserve balance, near-limit warning, or billing cadence
+                usageFooter
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9)
+        .frame(width: Self.cardWidth)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.45))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(0.14),
+                            Color.white.opacity(0.04),
+                            Color.black.opacity(0.08)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 0.75
+                )
+        )
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .fixedSize()
     }
 
-    private var usageText: String {
+    // MARK: - Subviews
+
+    private var planBadge: some View {
+        let isProTier = ss.isPro
+        let planTitle = ss.displayPlanName.uppercased()
+
+        return Text(planTitle)
+            .font(.system(size: 9, weight: .bold, design: .rounded))
+            .kerning(0.4)
+            .foregroundStyle(isProTier ? Color.brandOrange : Color.secondary)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(
+                Capsule()
+                    .fill(isProTier ? Color.brandOrange.opacity(0.12) : Color.primary.opacity(0.06))
+            )
+            .overlay(
+                Capsule()
+                    .strokeBorder(isProTier ? Color.brandOrange.opacity(0.24) : Color.primary.opacity(0.10), lineWidth: 0.75)
+            )
+    }
+
+    @ViewBuilder
+    private var usageFooter: some View {
+        if ss.usagePercent > 0.85 && !ss.isPro {
+            HStack(spacing: 3.5) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 8.5))
+                Text("Near limit — upgrade in Settings")
+                    .font(.system(size: 9, weight: .medium))
+            }
+            .foregroundStyle(Color.statusDanger)
+            .padding(.top, 0.5)
+        } else if ss.packCreditsAvailable > 0 {
+            HStack(spacing: 3.5) {
+                Image(systemName: "bolt.fill")
+                    .font(.system(size: 8))
+                    .foregroundStyle(Color.brandOrange)
+
+                Text("\(Int(ss.packCreditsAvailable).formatted()) Boost reserve")
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+
+                Spacer(minLength: 4)
+
+                Text("\(Int(ss.usagePercent * 100))% used")
+                    .font(.system(size: 9.5, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.top, 0.5)
+        } else {
+            HStack {
+                Text(ss.isPro ? "Renews monthly" : "Monthly allowance")
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(.tertiary)
+
+                Spacer(minLength: 4)
+
+                Text("\(Int(ss.usagePercent * 100))% used")
+                    .font(.system(size: 9, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.top, 0.5)
+        }
+    }
+
+    // MARK: - Computed Properties
+
+    private var creditsRatioText: String {
         let used = Int(ss.creditsUsed)
         let limit = ss.creditLimit
         if limit == -1 {
-            return "\(used) cr / ∞"
+            return "\(used.formatted()) / ∞"
         }
-        let pack = Int(ss.packCreditsAvailable)
-        return pack > 0 ? "\(used) / \(limit) cr +\(pack.formatted()) Boost" : "\(used) / \(limit) cr"
+        return "\(used.formatted()) / \(limit.formatted())"
     }
 
     private var usageColor: Color {
         let percent = ss.usagePercent
         if percent > 0.9 { return .statusDanger }
-        if percent > 0.7 { return .brandOrange }
+        if percent > 0.7 { return .statusWarning }
         return .brandOrange
     }
 }

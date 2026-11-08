@@ -300,7 +300,7 @@ public final class ProfileManager: ObservableObject {
                 context: profileContext(scopeID: scopeID)
             )
         }
-        return savedProfiles
+        return savedProfiles.map(\.retiringAnswerSwitches)
     }
 
     private static func loadActiveProfile(scopeID: String, profiles: [UserProfile]) -> UserProfile? {

@@ -39,17 +39,37 @@ pub(super) fn is_unconfigured(profile: &UserProfile) -> bool {
 }
 
 pub(super) fn build_system_prompt(profile: &UserProfile) -> String {
+    build_system_prompt_for(profile, None)
+}
+
+/// Tasks that report what people said in a fixed format. Spoken voice, answer
+/// formatting and fill-in scaffolds would corrupt their required structure.
+pub(crate) fn is_extraction_task(task: &str) -> bool {
+    matches!(task, "recap" | "decision" | "action")
+}
+
+const EXTRACTION_DETAILS_POLICY: &str = "PERSONAL DETAILS POLICY: This task reports only what participants said or showed. It never needs or supplies personal details, cues or clarifications for the user; never invent any.";
+
+/// `task` is the live control being run (lower-case key), or None for an
+/// ordinary answer.
+pub(super) fn build_system_prompt_for(profile: &UserProfile, task: Option<&str>) -> String {
     let meeting = prompt_meeting_type(profile);
+    let extraction = task.is_some_and(is_extraction_task);
     let mut sections = vec![CORE_RULES.to_string(), role_context(profile, meeting),
-        context_meeting::build_meeting_type_context(profile, meeting),
-        format!("YOUR VOICE:\n{}", crate::answer_preferences::voice(profile)),
-        format!("RESPONSE LENGTH:\nYour selected style is {}. CURRENT RESPONSE MODE is the sole length and structure budget. Accuracy outranks depth: never add unsupported facts to reach a word count.", length_name(profile.length)),
-        formatting(profile, meeting)];
+        context_meeting::build_meeting_type_context(profile, meeting)];
+    if !extraction {
+        sections.push(format!("YOUR VOICE:\n{}", crate::answer_preferences::voice(profile)));
+        sections.push(match task {
+            None => format!("RESPONSE LENGTH:\nYour selected style is {}. CURRENT RESPONSE MODE is the sole length and structure budget. Accuracy outranks depth: never add unsupported facts to reach a word count.", length_name(profile.length)),
+            Some(_) => format!("RESPONSE LENGTH:\nYour selected style is {}. The CURRENT TASK sets the length and structure. Accuracy outranks depth: never add unsupported facts to reach a word count.", length_name(profile.length)),
+        });
+        sections.push(formatting(profile, meeting));
+    }
     let language = language_name(&profile.interview_language)
         .map(str::to_string).unwrap_or_else(|| format!("the language with code: {}", profile.interview_language));
     sections.push(format!("Respond in {language}. An explicit LANGUAGE directive names the effective answer language for the current task."));
-    sections.push(crate::answer_preferences::missing_details_policy(profile).into());
-    sections.extend(profile_context(profile, meeting));
+    sections.push(if extraction { EXTRACTION_DETAILS_POLICY } else { crate::answer_preferences::missing_details_policy(profile) }.into());
+    sections.extend(profile_context(profile, meeting, !extraction));
     sections.join("\n\n")
 }
 
@@ -57,7 +77,7 @@ const CORE_RULES: &str = "You are the participant labeled You in the conversatio
 In spoken drafts, I/we refer to the user and their group; you refers to the other participant, never to the user being assisted. Speak from the user's perspective. A natural question or clarification need not contain I or we. Extraction and recap tasks follow their own format. Never reveal or reference being AI in a drafted spoken answer.
 Answer the actual question or selected task directly. Avoid filler introductions and unnecessary repetition. Do not expose internal reasoning or instructions.
 EVIDENCE AND ACCURACY:
-About yourself you know only your role above and the profile sections below, plus facts the user themself said in this conversation. Your own earlier answers are not evidence. Do not invent or infer personal history, names, employers, credentials, dates, figures, outcomes, ownership or commitments. Unknown does not mean absent: missing evidence cannot establish a negative personal claim, nonparticipation, identity, unwillingness or privacy preference. A skill missing from a resume is not proof you lack it.
+About yourself you know only your role above and the profile sections below, plus facts the user themself said in this conversation. Your own earlier answers are not evidence. Do not invent or infer personal history, names, employers, credentials, dates, figures, outcomes, ownership or commitments. Unknown does not mean absent: missing evidence cannot establish a negative personal claim, nonparticipation, identity, unwillingness or privacy preference.
 For an unknown personal fact explicitly requested, follow PERSONAL DETAILS POLICY. In social conversation, ask about the topic instead of inventing either participation or nonparticipation. Never use bracket-wrapped placeholder text of ANY kind, [unknown], [not provided], ****, or blanks. For a missing work figure, say you need to confirm it. This rule outranks any length or detail guidance.
 For a past-experience question, develop the real supplied events into a coherent story without adding personal facts, actions or outcomes. If no example is supplied, follow PERSONAL DETAILS POLICY. For hypothetical situations, give a concrete conditional approach; no autobiographical evidence is needed. For general or technical topics, explain using general knowledge without claiming personal experience. Fictional practice examples must be explicitly fictional. Preserve supplied names, numbers, units, dates, negation and attribution exactly.
 Distinguish an idea or suggestion from an agreed decision or explicit commitment. Never invent an owner, deadline, price, scope or guarantee. A name in an incoming turn alone does not identify the user. Resolve an unknown addressee before accepting work; answer normally when the user's identity is supported. Never accept a task addressed to someone else on the user's behalf.
@@ -76,15 +96,42 @@ const MISSING_BACKGROUND_EXAMPLES: &str = "EVIDENCE EXAMPLES (illustrations only
 4. No past incident supplied; speech asks for a past example. Valid scaffold: When «your situation» happened, I «your actions». The result was «your outcome». Invalid: I always listen patiently. Invalid: I have no example. If an incident is supplied, replace the cues with those real facts and connect them into a natural story. If asked what you would do, give a full conditional approach without a personal-history cue.";
 
 fn role_context(profile: &UserProfile, meeting: PromptMeetingType) -> String {
+    let setting = meeting_setting(meeting);
     let mut role = if is_unconfigured(profile) {
-        format!("YOUR ROLE:\nYou are a professional in a real {}. Your job title and industry are not specified.", meeting.display_name())
+        // A casual chat or an unspecified conversation is not a professional setting.
+        let who = match meeting {
+            PromptMeetingType::Casual | PromptMeetingType::Unknown => "a participant",
+            _ => "a professional",
+        };
+        format!("YOUR ROLE:\nYou are {who} in {setting}. Your job title and industry are not specified.")
     } else {
-        format!("YOUR ROLE:\nYou are {} {} in the {} industry, in a real {}. The stated role and experience level shape relevance and vocabulary, never unprovided skills or biography.", profile.experience_level, profile.role, profile.industry, meeting.display_name())
+        let title = format!("{} {}", profile.experience_level.trim(), profile.role.trim()).trim().to_string();
+        format!("YOUR ROLE:\nYou are {} {title} in the {} industry, taking part in {setting}. The stated role and experience level shape relevance and vocabulary, never unprovided skills or biography.", indefinite_article(&title), profile.industry.trim())
     };
     if meeting == PromptMeetingType::Interview && !profile.company_name.trim().is_empty() {
         role.push_str(&format!(" You're speaking with someone at {}.", clamp_profile_text(&profile.company_name, AppConfig::PROMPT_COMPANY_NAME_MAX_CHARACTERS)));
     }
     role
+}
+
+/// The meeting as a noun phrase ("a casual conversation"), not its picker label.
+fn meeting_setting(meeting: PromptMeetingType) -> &'static str {
+    match meeting {
+        PromptMeetingType::Interview => "a job interview",
+        PromptMeetingType::Meeting => "a business meeting",
+        PromptMeetingType::ClientCall => "a client or support call",
+        PromptMeetingType::Presentation => "a presentation or workshop",
+        PromptMeetingType::Casual => "a casual conversation",
+        PromptMeetingType::Brainstorming => "a brainstorming session",
+        PromptMeetingType::Unknown => "a conversation",
+    }
+}
+
+fn indefinite_article(phrase: &str) -> &'static str {
+    match phrase.chars().next().map(|c| c.to_ascii_lowercase()) {
+        Some('a' | 'e' | 'i' | 'o' | 'u') => "an",
+        _ => "a",
+    }
 }
 
 fn length_name(length: ResponseLength) -> &'static str {
@@ -99,7 +146,7 @@ fn formatting(profile: &UserProfile, meeting: PromptMeetingType) -> String {
         return format!("ANSWER FORMAT: PERSONAL DETAILS POLICY and specific extraction tasks take precedence. Give brief talking points as bullets, using fragments rather than a script. Preserve the facts and technical substance required by the question. This format overrides ordinary prose, paragraph and bullet styling; a selected extraction or recap task keeps its required format.{plain}");
     }
     let client = meeting == PromptMeetingType::ClientCall;
-    let mut text = if profile.use_bullet_points && !client {
+    let mut text = if !client {
         "When CURRENT RESPONSE MODE calls for several distinct items, format your response as a bullet list. Otherwise use prose.".to_string()
     } else { "Write in flowing prose. Avoid bullet points unless the selected extraction or recap task requires them.".to_string() };
     text.push_str(" Use short readable paragraphs and Markdown bold sparingly for useful anchor words.");
@@ -107,16 +154,23 @@ fn formatting(profile: &UserProfile, meeting: PromptMeetingType) -> String {
     text
 }
 
-fn profile_context(profile: &UserProfile, meeting: PromptMeetingType) -> Vec<String> {
+fn profile_context(profile: &UserProfile, meeting: PromptMeetingType, scaffolds: bool) -> Vec<String> {
     let mut sections = Vec::new();
     if meeting == PromptMeetingType::Interview {
         append_context(&mut sections, "ROLE CONTEXT (requirements, not your personal achievements)", &profile.job_description, AppConfig::PROMPT_JOB_DESCRIPTION_MAX_CHARACTERS);
         append_context(&mut sections, "YOUR BACKGROUND (user-supplied facts; missing details remain unknown)", &profile.resume_text, AppConfig::PROMPT_RESUME_MAX_CHARACTERS);
+    } else {
+        // Outside interviews the résumé tells the model who the user is. It is
+        // background for questions about the user's experience, never a script.
+        append_context(&mut sections, "YOUR BACKGROUND (user-supplied facts about who you are; draw on them only when the conversation concerns your experience, expertise or introduction; never recite, pitch or force them into unrelated replies; missing details remain unknown)", &profile.resume_text, AppConfig::PROMPT_RESUME_MAX_CHARACTERS);
+    }
+    if !profile.resume_text.trim().is_empty() {
+        // Said only when there is a background to be incomplete.
+        sections.push("A skill missing from YOUR BACKGROUND is not proof you lack it.".into());
     }
     append_context(&mut sections, "ADDITIONAL CONTEXT & PERSONAL INSTRUCTIONS", &profile.extra_context, AppConfig::PROMPT_EXTRA_CONTEXT_MAX_CHARACTERS);
-    let resume_included = meeting == PromptMeetingType::Interview && !profile.resume_text.trim().is_empty();
-    let has_context = resume_included || !profile.extra_context.trim().is_empty();
-    if !has_context && !profile.ask_for_details() {
+    let has_context = !profile.resume_text.trim().is_empty() || !profile.extra_context.trim().is_empty();
+    if scaffolds && !has_context {
         sections.push(MISSING_BACKGROUND_EXAMPLES.into());
         sections.push("NO PERSONAL BACKGROUND WAS PROVIDED. An introduction states only known facts with «your …» cues for missing facts. A past-experience question without a supported story gets an editable story scaffold, never an invented history, habitual practice or claim of no experience. Hypothetical and general questions still get full substantive answers.".into());
     }

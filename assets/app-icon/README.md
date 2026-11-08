@@ -1,23 +1,16 @@
 # Production app icon
 
-The editable source is `mark.svg`. All runtime artwork is exported from this single geometric master. Discarded exploration images and duplicate exports have been removed.
+App-icon appearances use the exact supplied `assets/brand/app-icon-light-original.png` and `app-icon-dark-original.png` artwork. The exporter crops 102px of excess canvas per side, downsamples once to 1024px, and applies the Icon Composer perimeter in a restrained 6px band, preserving the original artwork and color in the center. `assets/AppIcon.xcassets` contains the macOS sizes and dark appearance; Makefile compiles this catalog. The Dock controller and authentication views select the matching runtime PNG. Legacy ICNS and Windows ICO use the dark appearance.
 
-- Brand: `#FF5500`, matching `Color.brandOrange` and web `--color-brand-400`.
-- Light native background: pearl gradient `#FAFAFB` to `#EAEAED`, giving the system's white edge highlight visible contrast.
-- Dark background: `#0B0B0B`, matching web `--color-surface-raised`.
-- Main circular arcs: shared center `(480,465)`, radius `282`, stroke `42`.
-- Face outline: `35`; eyes: `28`. Stroke weights reduced 12.5% from the bold revision for clearer small-size rendering.
-- Dots: radius `24`, horizontal centers `408,480,552`, y `318`.
-- Face and eye arches are symmetric around x `480`.
-- Both appearances reuse the same foreground, without geometry regeneration.
+The approved frosted-glass artwork is stored as transparent 1254px PNG masters in `assets/brand/frosted-mark.png` (brand orange) and `assets/brand/frosted-mark-white.png` (control bar). App and web outputs are resized from these approved originals; the logo is not redrawn or recolored by the exporter.
+
+- The orange master is shared by light and dark modes, preserving the same brand color and glass shading.
+- The white master is used only on the native orange control-bar backplate.
+- Light and dark app-icon tiles use the same orange mark; Icon Composer owns the corner mask and tile appearance.
 
 Run `node scripts/generate-app-icon.cjs`, then `make .build/app-icon/Assets.car`.
 The exporter uses sharp from the existing web dependencies, Xcode's Icon Composer renderer, and macOS iconutil.
 
-The exporter writes `AppIconLight.png` and `AppIconDark.png` directly into `Sources/MeetingFlow/Resources` using Icon Composer's macOS renderer, including system corner masking and material treatment. System rendering can alter displayed colors. Icon Composer uses the transparent `assets/AppIcon.icon/Assets/Inlay.png` layer at scale 1, light/dark backgrounds, and a restrained neutral shadow. Legacy `AppIcon.png` and `AppIcon.icns` keep the dark appearance with a 48px inset at 1024px because ICNS provides a single appearance. The running app's appearance controller selects the appropriate light/dark resource. Intermediate iconset files are removed after export.
+The exporter refreshes the app icon renditions, AppLogo resources, control-bar mark and embedded fallback, video marks, download icon, and companion icons. Website logos and favicons use `node web/scripts/prepare-brand-assets.mjs`; the Windows ICO uses `node windows/scripts/build-brand-assets.cjs`. These commands update local assets only; they do not publish a release.
 
-Design reference: https://developer.apple.com/design/human-interface-guidelines/app-icons
-
-The export also updates AppIconLight/AppIconDark for the appearance-aware sign-in and About views, AppLogo, and the small AppLogoMark resource plus its compiled Swift fallback. The control bar uses the same identity; menu-bar template rendering retains its existing system color behavior.
-
-These changes affect local app source assets. They do not publish a release or update website assets.
+Windows exports `AppIconLight.ico` and `AppIconDark.ico` with 16, 24, 32, 48, 64, 128 and 256px frames. WindowHelper selects the matching icon at launch and ThemeManager refreshes it when the theme changes. Onboarding uses the matching shared PNG. The executable, installer and tray retain the dark `AppIcon.ico` fallback because a Windows executable icon does not select an appearance at runtime.

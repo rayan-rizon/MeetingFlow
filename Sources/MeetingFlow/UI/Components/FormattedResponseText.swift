@@ -167,11 +167,17 @@ struct FormattedResponseText: View {
             // phrases read as more colour than text. A faint warm wash marks the
             // spot, and only the guillemets carry the brand colour.
             attributed[lower..<upper].foregroundColor = Color.primary.opacity(0.92)
-            attributed[lower..<upper].backgroundColor = Color.brandOrange.opacity(0.055)
+            attributed[lower..<upper].backgroundColor = Color.brandOrange.opacity(0.08)
             let open = attributed.index(afterCharacter: lower)
             let close = attributed.index(beforeCharacter: upper)
-            attributed[lower..<open].foregroundColor = Color.brandOrangeSoft.opacity(0.7)
-            attributed[close..<upper].foregroundColor = Color.brandOrangeSoft.opacity(0.7)
+            // Full strength and semibold. At 0.7 opacity the thin guillemets
+            // rendered a dull tan (measured #B1774D: 5.3:1 against 12.6:1 for
+            // the answer text), so the one mark that says "fill this in" was the
+            // dimmest thing on the line. Semibold reaches `withEmphasisFonts`.
+            for bracket in [lower..<open, close..<upper] {
+                attributed[bracket].foregroundColor = Color.brandOrangeSoft
+                attributed[bracket].inlinePresentationIntent = .stronglyEmphasized
+            }
         }
     }
 

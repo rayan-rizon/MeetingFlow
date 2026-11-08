@@ -324,6 +324,10 @@ public sealed class ProfileManager : INotifyPropertyChanged
                 {
                     profile.SimpleLanguage = false;
                     if (profile.AnswerPreferences?.Delivery == "Polished") profile.AnswerDelivery = "Follow tone";
+                    // The Natural tone switch is now Tone = Natural, and missing details are
+                    // always fill-in cues (an input request mid-meeting stalled the answer).
+                    if (profile.AnswerPreferences?.Delivery == "Conversational" && profile.Tone == "Balanced") profile.Tone = "Friendly & Casual";
+                    if (profile.AnswerPreferences is { } preferences) { preferences.Delivery = "Follow tone"; preferences.MissingDetails = "Editable cues"; }
                 }
                 if (profiles.Count > 0 && opened.WasPlaintext)
                     LocalDataProtection.WriteFile(path, opened.Data, ProfileContext(scopeId));

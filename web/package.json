@@ -6,7 +6,8 @@
     "node": ">=22"
   },
   "scripts": {
-    "media:prepare": "node scripts/prepare-site-media.mjs",
+    "brand:prepare": "node scripts/prepare-brand-assets.mjs",
+    "media:prepare": "node scripts/prepare-brand-assets.mjs && node scripts/prepare-site-media.mjs",
     "predev": "npm run media:prepare",
     "prebuild": "npm run media:prepare",
     "dev": "next dev",

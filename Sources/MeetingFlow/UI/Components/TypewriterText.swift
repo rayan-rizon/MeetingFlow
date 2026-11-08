@@ -1,4 +1,5 @@
 import SwiftUI
+import MeetingFlowCore
 
 // MARK: - InstantText
 
@@ -34,14 +35,28 @@ struct StreamingTextView: View {
 
     var body: some View {
         if isStreaming {
-            // The caret is concatenated into the same `Text` as the answer, not
-            // placed beside it in an HStack. As a sibling it was laid out against
-            // the *whole* block's last baseline, so every arriving chunk that
-            // rewrapped the paragraph sent it skating around the panel.
-            StreamingTextWithCaret(
-                attributed: streamingAttributed,
-                fontSize: fontSize
-            )
+            // A design answer ends with a Mermaid block. Streamed as text it
+            // showed `flowchart LR A[...] --> B` until the answer finished and
+            // the drawn diagram replaced it, so only the prose is streamed and
+            // the block is a placeholder until it closes.
+            let split = text.contains("`") ? splitAnswerDiagram(text: text) : nil
+            VStack(alignment: .leading, spacing: 10) {
+                // The caret is concatenated into the same `Text` as the answer, not
+                // placed beside it in an HStack. As a sibling it was laid out against
+                // the *whole* block's last baseline, so every arriving chunk that
+                // rewrapped the paragraph sent it skating around the panel.
+                StreamingTextWithCaret(
+                    attributed: streamingAttributed(for: split?.prose ?? text),
+                    fontSize: fontSize
+                )
+                if let diagram = split?.diagram {
+                    AnswerDiagramView(diagram: diagram, fontSize: max(fontSize - 2, 10))
+                } else if split?.drawing == true {
+                    Label("Drawing diagram…", systemImage: "point.3.connected.trianglepath.dotted")
+                        .font(.system(size: max(fontSize - 2, 10)))
+                        .foregroundStyle(.secondary)
+                }
+            }
             // The finished answer replaces the streamed one in place. A fade
             // here dimmed the whole answer for a moment as it completed.
             .transition(.identity)
@@ -51,9 +66,9 @@ struct StreamingTextView: View {
         }
     }
 
-    private var streamingAttributed: AttributedString {
-        let sanitized = Self.sanitizeStreamingMarkdown(text)
-        let attributed = FormattedResponseText.attributedAnswer(sanitized) ?? AttributedString(text)
+    private func streamingAttributed(for prose: String) -> AttributedString {
+        let sanitized = Self.sanitizeStreamingMarkdown(prose)
+        let attributed = FormattedResponseText.attributedAnswer(sanitized) ?? AttributedString(prose)
         return FormattedResponseText.withEmphasisFonts(attributed, size: fontSize, weight: .regular)
     }
 

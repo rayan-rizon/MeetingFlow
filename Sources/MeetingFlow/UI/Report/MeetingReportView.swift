@@ -120,6 +120,7 @@ struct MeetingReportView: View {
                         }
                         questionsSection.reportEntrance(appeared, step: 2, reduceMotion: reduceMotion)
                             .id("questions")
+                        fillInCuesSection.reportEntrance(appeared, step: 2, reduceMotion: reduceMotion)
                         if isInterviewReport {
                             analysisRow.reportEntrance(appeared, step: 3, reduceMotion: reduceMotion)
                                 .id("delivery")
@@ -492,6 +493,31 @@ struct MeetingReportView: View {
     }
 
     // MARK: - Personalized Feedback
+
+    /// The blanks the answers left («your notice period»). Filling Quick facts
+    /// once means the next meeting's answers can say them directly.
+    @ViewBuilder
+    private var fillInCuesSection: some View {
+        if let cues = report.fillInCues, !cues.isEmpty {
+            reportSurface {
+                VStack(alignment: .leading, spacing: 10) {
+                    sectionTitle("Fill in for next time", icon: "person.text.rectangle", color: .brandOrangeSoft)
+                    Text("Answers left these blank. Add them under Settings › Quick facts and future answers will use them.")
+                        .font(.system(size: 12.5, design: .rounded))
+                        .foregroundStyle(.secondary)
+                    FlowLayout(spacing: 6) {
+                        ForEach(cues, id: \.self) { cue in
+                            Text(cue)
+                                .font(.system(size: 12, weight: .medium, design: .rounded))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
+                                .background(Capsule().fill(Color.brandOrange.opacity(0.14)))
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     @ViewBuilder
     private var personalizedFeedbackSection: some View {

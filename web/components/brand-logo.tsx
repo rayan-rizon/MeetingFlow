@@ -1,5 +1,5 @@
 import Link from "next/link";
-import Image from "next/image";
+import { BrandMark } from "@/components/brand-mark";
 import { cn } from "@/lib/utils";
 
 type BrandLogoProps = {
@@ -19,13 +19,10 @@ export function BrandLogo({
 }: BrandLogoProps) {
   const content = (
     <>
-      <Image
-        src="/logo.svg"
+      <BrandMark
         alt="Meeting Flow"
-        width={32}
-        height={32}
+        size={32}
         priority
-        unoptimized
         className={cn("shrink-0 object-contain pointer-events-none select-none", iconClassName)}
       />
       <span className={cn("select-none font-display inline-flex items-center gap-1", textClassName)}>

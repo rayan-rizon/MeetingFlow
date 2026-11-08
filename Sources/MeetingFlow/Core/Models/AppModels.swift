@@ -135,15 +135,13 @@ public enum InteractionIntent: String, CaseIterable, Identifiable, Sendable {
         MeetingFlowCore.focusedTaskInstruction(task: rawValue.lowercased())
     }
 
-    public var systemInstructionOverride: String {
-        "LIVE CONTROL: Follow the selected task instead of answering the original question again. Never change supported facts.\nSelected task: " + promptInstruction
-    }
-
     public static func available(for type: MeetingType) -> [InteractionIntent] {
         switch type {
         case .interview: [.clarify, .shorter, .giveExample, .moreTechnical, .strongerResult]
         case .clientCall: [.clarify, .shorter, .discovery, .handleObjection, .nextStep]
         case .presentation: [.clarify, .shorter, .giveExample, .recap, .nextStep]
+        // Small talk has no decisions or action items to extract.
+        case .casual: [.clarify, .shorter, .discovery, .recap]
         default: [.clarify, .shorter, .recap, .decision, .action]
         }
     }
@@ -775,16 +773,65 @@ public enum ResponseTone: String, Codable, CaseIterable, Sendable {
     case technical = "Highly Technical"
     case executive = "Executive/Strategic"
     case balanced = "Balanced"
-    
-    public var displayName: String { rawValue }
+
+    /// Picker label. "Friendly & Casual" became "Natural": it now also carries the
+    /// conversational delivery that used to be a separate Natural tone switch.
+    public var displayName: String {
+        switch self {
+        case .formal: "Formal"
+        case .casual: "Natural"
+        case .technical: "Technical"
+        case .executive: "Executive"
+        case .balanced: "Balanced"
+        }
+    }
+
+    /// Order shown in Settings: the everyday choice first.
+    public static let pickerOrder: [ResponseTone] = [.casual, .balanced, .formal, .technical, .executive]
+
+    /// Natural speech is the casual tone's delivery; every other tone follows itself.
+    public var delivery: String { self == .casual ? "Conversational" : "Follow tone" }
 }
 
 public enum ResponseLength: String, Codable, CaseIterable, Sendable {
     case concise = "Concise & Direct"
     case detailed = "Detailed & Thorough"
     case comprehensive = "Comprehensive"
-    
-    public var displayName: String { rawValue }
+
+    /// Picker label; the raw value stays the persisted, synced identity.
+    public var displayName: String {
+        switch self {
+        case .concise: "Short"
+        case .detailed: "Medium"
+        case .comprehensive: "Long"
+        }
+    }
+}
+
+/// Facts the assistant would otherwise leave as «your …» fill-in cues. Entered
+/// before a meeting, so nothing has to be typed while someone is talking.
+public struct QuickFacts: Codable, Equatable, Hashable, Sendable {
+    public var name = ""
+    public var currentRole = ""
+    public var location = ""
+    public var noticePeriod = ""
+    public var salaryExpectation = ""
+    public var interests = ""
+
+    public init() {}
+
+    static let fieldLimit = 120
+
+    /// Exact facts for the prompt, labelled so a figure keeps its meaning.
+    public var promptText: String {
+        let lines = [("Name", name), ("Current role and employer", currentRole), ("Location", location),
+                     ("Notice period", noticePeriod), ("Salary expectation", salaryExpectation), ("Interests outside work", interests)]
+            .compactMap { label, value -> String? in
+                let clean = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                return clean.isEmpty ? nil : "\(label): \(String(clean.prefix(Self.fieldLimit)))"
+            }
+        return lines.isEmpty ? "" : "QUICK FACTS ABOUT YOU (exact; use them as stated):\n" + lines.joined(separator: "\n")
+    }
 }
 
 // MARK: - User Profile
@@ -830,6 +877,9 @@ public struct UserProfile: Codable, Identifiable, Equatable, Hashable, Sendable 
     /// Determines WhisperKit model variant and system prompt language.
     public var interviewLanguage: String
     public var meetingContext: MeetingContext?
+    /// Optional so older and synced profiles without it decode, and so it is
+    /// absent from the sync payload until the user fills it in.
+    public var quickFacts: QuickFacts?
     
     public init(
         id: UUID = UUID(),
@@ -888,6 +938,20 @@ public struct UserProfile: Codable, Identifiable, Equatable, Hashable, Sendable 
         set { var preferences = answerPreferences ?? AnswerPreferenceSettings(); preferences.missingDetails = newValue; answerPreferences = preferences }
     }
 
+    /// Folds the retired Natural tone and Missing personal details switches into the
+    /// remaining controls (Windows parity: ProfileManager.cs on load). A Balanced profile
+    /// that had natural speech switched on becomes Tone = Natural.
+    public var retiringAnswerSwitches: UserProfile {
+        var profile = self
+        if profile.answerDelivery == "Conversational" && profile.tone == .balanced { profile.tone = .casual }
+        if profile.answerPreferences != nil {
+            profile.answerDelivery = "Follow tone"
+            profile.answerMissingDetails = "Editable cues"
+        }
+        profile.simpleLanguage = false
+        return profile
+    }
+
     public var cacheFingerprintSource: String {
         [
             profileName,
@@ -906,7 +970,8 @@ public struct UserProfile: Codable, Identifiable, Equatable, Hashable, Sendable 
             jobDescription,
             jobPostURL,
             interviewLanguage,
-            meetingContext?.promptText ?? ""
+            meetingContext?.promptText ?? "",
+            quickFacts?.promptText ?? ""
         ].joined(separator: "\u{241E}")
     }
 }

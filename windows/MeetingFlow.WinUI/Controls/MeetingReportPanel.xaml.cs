@@ -76,6 +76,7 @@ public sealed partial class MeetingReportPanel : UserControl
         }
         else if (delivery) BodyPanel.Children.Add(BuildDelivery(report));
         else if (mix) BodyPanel.Children.Add(BuildCategories(report));
+        if (report.FillInCues.Count > 0) BodyPanel.Children.Add(BuildFillInCues(report));
         if (report.Captures.Count > 0) BodyPanel.Children.Add(BuildCaptures(report));
         if (IsLoaded) AnimateSections();
     }
@@ -334,6 +335,15 @@ public sealed partial class MeetingReportPanel : UserControl
             content.Children.Add(metadata); Grid.SetColumn(content, 1); row.Children.Add(content); timeline.Children.Add(row);
         }
         p.Children.Add(timeline);
+        return Surface(p);
+    }
+
+    /// <summary>The blanks the answers left. Filling Quick facts once lets the next meeting say them (macOS parity).</summary>
+    private Border BuildFillInCues(MeetingReportModel r)
+    {
+        var p = Section("Fill in for next time", "ph:identification-card");
+        p.Children.Add(Text("Answers left these blank. Add them under Settings › Quick facts and future answers will use them.", 12.5, "TextSecondary"));
+        p.Children.Add(Text(string.Join("  ·  ", r.FillInCues), 13));
         return Surface(p);
     }
 

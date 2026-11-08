@@ -2,188 +2,449 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:controls="using:MeetingFlow.WinUI.Controls" Title="Welcome to Meeting Flow">
- <Grid x:Name="RootGrid" Background="#07070A" RequestedTheme="Dark">
+ <!-- Two panes: the left asks one thing at a time, the right shows what that choice does.
+      Palettes: Ember (dark) and Paper (light), following the Windows setting through
+      ThemeManager. macOS parity: OnboardingView. Orange is a signal (progress, selection,
+      switches that are on, focus), never a large fill. -->
+ <Grid x:Name="RootGrid" Background="{ThemeResource ObBg}">
   <Grid.Resources>
-   <SolidColorBrush x:Key="OnboardingSecondary" Color="#8CFFFFFF"/>
-   <LinearGradientBrush x:Key="NextBtnFill" StartPoint="0.5,0" EndPoint="0.5,1"><GradientStop Color="#FF7029" Offset="0"/><GradientStop Color="#FF5500" Offset="0.5"/><GradientStop Color="#E64D00" Offset="1"/></LinearGradientBrush>
-   <LinearGradientBrush x:Key="NextBtnFillHover" StartPoint="0.5,0" EndPoint="0.5,1"><GradientStop Color="#FF7C3B" Offset="0"/><GradientStop Color="#FF6020" Offset="0.5"/><GradientStop Color="#EC5300" Offset="1"/></LinearGradientBrush>
-   <LinearGradientBrush x:Key="NextBtnEdge" StartPoint="0.5,0" EndPoint="0.5,1"><GradientStop Color="#6BFFFFFF" Offset="0"/><GradientStop Color="#0FFFFFFF" Offset="0.5"/><GradientStop Color="#2E000000" Offset="1"/></LinearGradientBrush>
-   <Style x:Key="OnboardingTitle" TargetType="TextBlock">
-    <Setter Property="FontFamily" Value="Segoe UI Variable Display"/>
-    <Setter Property="FontWeight" Value="Bold"/><Setter Property="FontSize" Value="27"/>
-    <Setter Property="Foreground" Value="White"/><Setter Property="TextAlignment" Value="Center"/>
-    <Setter Property="TextWrapping" Value="Wrap"/>
-   </Style>
-   <Style x:Key="OnboardingSubtitle" TargetType="TextBlock">
-    <Setter Property="Foreground" Value="{StaticResource OnboardingSecondary}"/>
-    <Setter Property="FontSize" Value="13.5"/><Setter Property="TextWrapping" Value="Wrap"/>
-    <Setter Property="TextAlignment" Value="Center"/>
-   </Style>
-   <Style x:Key="OnboardingPill" TargetType="Button">
-    <Setter Property="CornerRadius" Value="20"/><Setter Property="Padding" Value="16,8"/>
-    <Setter Property="FontSize" Value="13"/><Setter Property="FontWeight" Value="SemiBold"/>
-    <Setter Property="Background" Value="#0FFFFFFF"/><Setter Property="BorderBrush" Value="#26FFFFFF"/>
-    <Setter Property="Foreground" Value="White"/><Setter Property="MinWidth" Value="0"/>
-   </Style>
-   <Style x:Key="OnboardingChip" TargetType="ToggleButton">
-    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
-     <Border x:Name="ChipSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
-      <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates">
-       <VisualState x:Name="Normal"/><VisualState x:Name="Checked"/>
-       <VisualState x:Name="PointerOver"/><VisualState x:Name="CheckedPointerOver"/>
-       <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="ChipSurface.Opacity" Value="0.8"/></VisualState.Setters></VisualState>
-       <VisualState x:Name="CheckedPressed"><VisualState.Setters><Setter Target="ChipSurface.Opacity" Value="0.8"/></VisualState.Setters></VisualState>
-       <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="ChipSurface.Opacity" Value="0.4"/></VisualState.Setters></VisualState>
-      </VisualStateGroup></VisualStateManager.VisualStateGroups>
-      <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" FontSize="{TemplateBinding FontSize}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-     </Border>
-    </ControlTemplate></Setter.Value></Setter>
-   </Style>
+   <ResourceDictionary>
+    <ResourceDictionary.ThemeDictionaries>
+     <ResourceDictionary x:Key="Dark">
+      <SolidColorBrush x:Key="ObBg" Color="#FF0A0A0B"/>
+      <SolidColorBrush x:Key="ObStage" Color="#FF0F0F11"/>
+      <SolidColorBrush x:Key="ObFg" Color="#FFF2F2F3"/>
+      <SolidColorBrush x:Key="ObMuted" Color="#FF8E8E96"/>
+      <SolidColorBrush x:Key="ObFaint" Color="#FF5D5D65"/>
+      <SolidColorBrush x:Key="ObLine" Color="#12FFFFFF"/>
+      <SolidColorBrush x:Key="ObLine2" Color="#21FFFFFF"/>
+      <SolidColorBrush x:Key="ObRow" Color="#08FFFFFF"/>
+      <SolidColorBrush x:Key="ObRowHi" Color="#11FFFFFF"/>
+      <SolidColorBrush x:Key="ObCard" Color="#FF141416"/>
+      <SolidColorBrush x:Key="ObPrimary" Color="#FFFF5500"/>
+      <SolidColorBrush x:Key="ObPrimaryFg" Color="#FFFFFFFF"/>
+      <SolidColorBrush x:Key="ObOk" Color="#FF3DDC97"/>
+      <SolidColorBrush x:Key="ObInvert" Color="#FFF2F2F3"/>
+      <SolidColorBrush x:Key="ObInvertFg" Color="#FF0A0A0B"/>
+     </ResourceDictionary>
+     <ResourceDictionary x:Key="Light">
+      <SolidColorBrush x:Key="ObBg" Color="#FFFBFBFA"/>
+      <SolidColorBrush x:Key="ObStage" Color="#FFF0EFED"/>
+      <SolidColorBrush x:Key="ObFg" Color="#FF111113"/>
+      <SolidColorBrush x:Key="ObMuted" Color="#FF6A6A71"/>
+      <SolidColorBrush x:Key="ObFaint" Color="#FF9C9CA2"/>
+      <SolidColorBrush x:Key="ObLine" Color="#14000000"/>
+      <SolidColorBrush x:Key="ObLine2" Color="#26000000"/>
+      <SolidColorBrush x:Key="ObRow" Color="#06000000"/>
+      <SolidColorBrush x:Key="ObRowHi" Color="#0D000000"/>
+      <SolidColorBrush x:Key="ObCard" Color="#FFFFFFFF"/>
+      <SolidColorBrush x:Key="ObPrimary" Color="#FF111113"/>
+      <SolidColorBrush x:Key="ObPrimaryFg" Color="#FFFFFFFF"/>
+      <SolidColorBrush x:Key="ObOk" Color="#FF10B981"/>
+      <SolidColorBrush x:Key="ObInvert" Color="#FF111113"/>
+      <SolidColorBrush x:Key="ObInvertFg" Color="#FFFBFBFA"/>
+     </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+    <SolidColorBrush x:Key="ObAccent" Color="#FFFF5500"/>
+
+    <Style x:Key="ObTitle" TargetType="TextBlock">
+     <Setter Property="FontFamily" Value="Segoe UI Variable Display"/>
+     <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="24"/>
+     <Setter Property="Foreground" Value="{ThemeResource ObFg}"/><Setter Property="TextWrapping" Value="Wrap"/>
+     <Setter Property="CharacterSpacing" Value="-20"/><Setter Property="LineHeight" Value="28"/>
+    </Style>
+    <Style x:Key="ObSubtitle" TargetType="TextBlock">
+     <Setter Property="Foreground" Value="{ThemeResource ObMuted}"/><Setter Property="FontSize" Value="13"/>
+     <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="LineHeight" Value="19"/>
+    </Style>
+    <Style x:Key="ObRowTitle" TargetType="TextBlock">
+     <Setter Property="FontSize" Value="13"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="{ThemeResource ObFg}"/>
+    </Style>
+    <Style x:Key="ObRowDetail" TargetType="TextBlock">
+     <Setter Property="FontSize" Value="11.5"/><Setter Property="Foreground" Value="{ThemeResource ObMuted}"/>
+    </Style>
+    <Style x:Key="ObRowIcon" TargetType="FontIcon">
+     <Setter Property="FontSize" Value="14"/><Setter Property="Width" Value="22"/><Setter Property="Foreground" Value="{ThemeResource ObMuted}"/><Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style x:Key="ObPlus" TargetType="TextBlock">
+     <Setter Property="Text" Value="+"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Foreground" Value="{ThemeResource ObFaint}"/>
+    </Style>
+    <Style x:Key="ObCaption" TargetType="TextBlock">
+     <Setter Property="Foreground" Value="{ThemeResource ObMuted}"/><Setter Property="FontSize" Value="12"/>
+     <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+
+    <!-- Primary: orange on Ember, ink on Paper. Presses to 0.98 on pointer-down. -->
+    <Style x:Key="ObPrimaryButton" TargetType="Button">
+     <Setter Property="Foreground" Value="{ThemeResource ObPrimaryFg}"/>
+     <Setter Property="FontSize" Value="13.5"/><Setter Property="FontWeight" Value="SemiBold"/>
+     <Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="Height" Value="40"/>
+     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+      <Grid x:Name="Root" RenderTransformOrigin="0.5,0.5">
+       <Grid.RenderTransform><ScaleTransform x:Name="Press" ScaleX="1" ScaleY="1"/></Grid.RenderTransform>
+       <Border x:Name="Surface" Background="{ThemeResource ObPrimary}" CornerRadius="11"/>
+       <ContentPresenter x:Name="Label" Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+       <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates">
+        <VisualState x:Name="Normal"/>
+        <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Surface.Opacity" Value="0.9"/></VisualState.Setters></VisualState>
+        <VisualState x:Name="Pressed">
+         <VisualState.Setters><Setter Target="Surface.Opacity" Value="0.85"/></VisualState.Setters>
+         <Storyboard>
+          <DoubleAnimation Storyboard.TargetName="Press" Storyboard.TargetProperty="ScaleX" To="0.98" Duration="0:0:0.12"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+          <DoubleAnimation Storyboard.TargetName="Press" Storyboard.TargetProperty="ScaleY" To="0.98" Duration="0:0:0.12"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+         </Storyboard>
+        </VisualState>
+        <VisualState x:Name="Disabled"><VisualState.Setters>
+         <Setter Target="Surface.Background" Value="{ThemeResource ObRowHi}"/>
+         <Setter Target="Label.Foreground" Value="{ThemeResource ObFaint}"/>
+        </VisualState.Setters></VisualState>
+       </VisualStateGroup></VisualStateManager.VisualStateGroups>
+      </Grid>
+     </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <Style x:Key="ObLinkButton" TargetType="Button">
+     <Setter Property="Foreground" Value="{ThemeResource ObMuted}"/><Setter Property="Background" Value="Transparent"/>
+     <Setter Property="BorderThickness" Value="0"/><Setter Property="FontSize" Value="13"/><Setter Property="FontWeight" Value="Medium"/>
+     <Setter Property="Padding" Value="8,6"/><Setter Property="HorizontalAlignment" Value="Center"/>
+     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+      <Grid Background="Transparent" Padding="{TemplateBinding Padding}">
+       <ContentPresenter x:Name="Label" Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" HorizontalAlignment="Center"/>
+       <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates">
+        <VisualState x:Name="Normal"/>
+        <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Label.Foreground" Value="{ThemeResource ObFg}"/></VisualState.Setters></VisualState>
+        <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Label.Opacity" Value="0.6"/></VisualState.Setters></VisualState>
+       </VisualStateGroup></VisualStateManager.VisualStateGroups>
+      </Grid>
+     </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <!-- Use case row: hairline, selected fills and shows the orange radio. -->
+    <Style x:Key="ObOption" TargetType="ToggleButton">
+     <Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
+      <Border x:Name="Surface" Background="Transparent" BorderBrush="{ThemeResource ObLine}" BorderThickness="1" CornerRadius="12" Padding="14,9">
+       <Grid ColumnSpacing="14"><Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/></Grid.ColumnDefinitions>
+        <ContentPresenter Content="{TemplateBinding Content}" Grid.ColumnSpan="2"/>
+        <Grid Grid.Column="2" Width="18" Height="18" VerticalAlignment="Center">
+         <Ellipse x:Name="RadioRing" Stroke="{ThemeResource ObLine2}" StrokeThickness="1.5"/>
+         <Ellipse x:Name="RadioDot" Fill="{StaticResource ObAccent}" Width="10" Height="10" Opacity="0"/>
+        </Grid>
+       </Grid>
+       <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates">
+        <VisualState x:Name="Normal"/>
+        <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Surface.Background" Value="{ThemeResource ObRow}"/></VisualState.Setters></VisualState>
+        <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Surface.Background" Value="{ThemeResource ObRowHi}"/></VisualState.Setters></VisualState>
+        <VisualState x:Name="Checked"><VisualState.Setters>
+         <Setter Target="Surface.Background" Value="{ThemeResource ObRowHi}"/><Setter Target="Surface.BorderBrush" Value="{ThemeResource ObLine2}"/>
+         <Setter Target="RadioRing.Stroke" Value="{StaticResource ObAccent}"/><Setter Target="RadioDot.Opacity" Value="1"/>
+        </VisualState.Setters></VisualState>
+        <VisualState x:Name="CheckedPointerOver"><VisualState.Setters>
+         <Setter Target="Surface.Background" Value="{ThemeResource ObRowHi}"/><Setter Target="Surface.BorderBrush" Value="{ThemeResource ObLine2}"/>
+         <Setter Target="RadioRing.Stroke" Value="{StaticResource ObAccent}"/><Setter Target="RadioDot.Opacity" Value="1"/>
+        </VisualState.Setters></VisualState>
+        <VisualState x:Name="CheckedPressed"><VisualState.Setters>
+         <Setter Target="Surface.Background" Value="{ThemeResource ObRowHi}"/><Setter Target="Surface.BorderBrush" Value="{ThemeResource ObLine2}"/>
+         <Setter Target="RadioRing.Stroke" Value="{StaticResource ObAccent}"/><Setter Target="RadioDot.Opacity" Value="1"/>
+        </VisualState.Setters></VisualState>
+       </VisualStateGroup></VisualStateManager.VisualStateGroups>
+      </Border>
+     </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <!-- Chips and experience segments: inverted fill when selected. -->
+    <Style x:Key="ObChip" TargetType="ToggleButton">
+     <Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="Medium"/>
+     <Setter Property="Foreground" Value="{ThemeResource ObFg}"/><Setter Property="Padding" Value="11,5"/>
+     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
+      <Border x:Name="Surface" Background="Transparent" BorderBrush="{ThemeResource ObLine2}" BorderThickness="1" CornerRadius="20" Padding="{TemplateBinding Padding}">
+       <ContentPresenter x:Name="Label" Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" HorizontalAlignment="Center"/>
+       <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates">
+        <VisualState x:Name="Normal"/><VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Surface.BorderBrush" Value="{ThemeResource ObMuted}"/></VisualState.Setters></VisualState>
+        <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Surface.Opacity" Value="0.8"/></VisualState.Setters></VisualState>
+        <VisualState x:Name="Checked"><VisualState.Setters><Setter Target="Surface.Background" Value="{ThemeResource ObInvert}"/><Setter Target="Surface.BorderBrush" Value="{ThemeResource ObInvert}"/><Setter Target="Label.Foreground" Value="{ThemeResource ObInvertFg}"/></VisualState.Setters></VisualState>
+        <VisualState x:Name="CheckedPointerOver"><VisualState.Setters><Setter Target="Surface.Background" Value="{ThemeResource ObInvert}"/><Setter Target="Surface.BorderBrush" Value="{ThemeResource ObInvert}"/><Setter Target="Label.Foreground" Value="{ThemeResource ObInvertFg}"/></VisualState.Setters></VisualState>
+        <VisualState x:Name="CheckedPressed"><VisualState.Setters><Setter Target="Surface.Background" Value="{ThemeResource ObInvert}"/><Setter Target="Surface.BorderBrush" Value="{ThemeResource ObInvert}"/><Setter Target="Label.Foreground" Value="{ThemeResource ObInvertFg}"/></VisualState.Setters></VisualState>
+       </VisualStateGroup></VisualStateManager.VisualStateGroups>
+      </Border>
+     </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <!-- The permission switch: a capsule and knob. Checked = allowed (orange). It is a button,
+         so pressing it asks for the permission. -->
+    <Style x:Key="ObSwitch" TargetType="ToggleButton">
+     <Setter Property="Width" Value="42"/><Setter Property="Height" Value="26"/>
+     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
+      <Grid>
+       <Border x:Name="Track" Background="{ThemeResource ObLine2}" CornerRadius="13"/>
+       <Ellipse x:Name="Knob" Width="20" Height="20" Fill="#FFFFFFFF" HorizontalAlignment="Left" Margin="3,0,0,0" RenderTransformOrigin="0.5,0.5">
+        <Ellipse.RenderTransform><TranslateTransform x:Name="KnobShift" X="0"/></Ellipse.RenderTransform>
+       </Ellipse>
+       <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates">
+        <VisualState x:Name="Normal"/><VisualState x:Name="PointerOver"/><VisualState x:Name="Pressed"/>
+        <VisualState x:Name="Checked"><VisualState.Setters><Setter Target="Track.Background" Value="{StaticResource ObAccent}"/></VisualState.Setters>
+         <Storyboard><DoubleAnimation Storyboard.TargetName="KnobShift" Storyboard.TargetProperty="X" To="16" Duration="0:0:0.26"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></VisualState>
+        <VisualState x:Name="CheckedPointerOver"><VisualState.Setters><Setter Target="Track.Background" Value="{StaticResource ObAccent}"/></VisualState.Setters>
+         <Storyboard><DoubleAnimation Storyboard.TargetName="KnobShift" Storyboard.TargetProperty="X" To="16" Duration="0:0:0.01"/></Storyboard></VisualState>
+        <VisualState x:Name="CheckedPressed"><VisualState.Setters><Setter Target="Track.Background" Value="{StaticResource ObAccent}"/></VisualState.Setters>
+         <Storyboard><DoubleAnimation Storyboard.TargetName="KnobShift" Storyboard.TargetProperty="X" To="16" Duration="0:0:0.01"/></Storyboard></VisualState>
+       </VisualStateGroup></VisualStateManager.VisualStateGroups>
+      </Grid>
+     </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <!-- A key cap. Checked is the "pressed" look, set for a moment when the shortcut fires. -->
+    <Style x:Key="ObKey" TargetType="ToggleButton">
+     <Setter Property="Height" Value="52"/><Setter Property="MinWidth" Value="56"/><Setter Property="FontSize" Value="16"/><Setter Property="FontWeight" Value="SemiBold"/>
+     <Setter Property="Foreground" Value="{ThemeResource ObFg}"/><Setter Property="Padding" Value="16,0"/>
+     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
+      <Border x:Name="Surface" Background="{ThemeResource ObRow}" BorderBrush="{ThemeResource ObLine2}" BorderThickness="1" CornerRadius="11" Padding="{TemplateBinding Padding}" MinWidth="{TemplateBinding MinWidth}">
+       <ContentPresenter x:Name="Label" Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+       <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates">
+        <VisualState x:Name="Normal"/><VisualState x:Name="PointerOver"/><VisualState x:Name="Pressed"/>
+        <VisualState x:Name="Checked"><VisualState.Setters><Setter Target="Surface.Background" Value="{StaticResource ObAccent}"/><Setter Target="Surface.BorderBrush" Value="{StaticResource ObAccent}"/><Setter Target="Label.Foreground" Value="#FFFFFFFF"/></VisualState.Setters></VisualState>
+        <VisualState x:Name="CheckedPointerOver"><VisualState.Setters><Setter Target="Surface.Background" Value="{StaticResource ObAccent}"/><Setter Target="Label.Foreground" Value="#FFFFFFFF"/></VisualState.Setters></VisualState>
+        <VisualState x:Name="CheckedPressed"><VisualState.Setters><Setter Target="Surface.Background" Value="{StaticResource ObAccent}"/><Setter Target="Label.Foreground" Value="#FFFFFFFF"/></VisualState.Setters></VisualState>
+       </VisualStateGroup></VisualStateManager.VisualStateGroups>
+      </Border>
+     </ControlTemplate></Setter.Value></Setter>
+    </Style>
+   </ResourceDictionary>
   </Grid.Resources>
-  <controls:LiquidBackground HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
-  <controls:DotGridOverlay IsHitTestVisible="False" Spacing="26" DotSize="1" DotOpacity="0.05"/>
+
   <Grid>
-   <Grid.RowDefinitions><RowDefinition Height="50"/><RowDefinition Height="*"/><RowDefinition Height="60"/></Grid.RowDefinitions>
-   <Grid x:Name="DragRegion" Background="Transparent" VerticalAlignment="Top" Height="26"/>
-   <StackPanel x:Name="StepDots" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8" Margin="0,30,0,0" VerticalAlignment="Top"/>
-   <Grid x:Name="PageHost" Grid.Row="1">
-    <ScrollViewer x:Name="PermissionsPage" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
-     <Grid MinHeight="460" Padding="40,24">
-      <StackPanel VerticalAlignment="Center" Spacing="22">
-       <StackPanel Spacing="8"><TextBlock Text="Let's get you set up" Style="{StaticResource OnboardingTitle}"/>
-        <TextBlock Text="Meeting Flow needs audio access before it can hear a call." Style="{StaticResource OnboardingSubtitle}"/></StackPanel>
-       <StackPanel Spacing="10">
-        <Border Background="#0AFFFFFF" CornerRadius="18" Padding="20">
-         <Grid ColumnSpacing="14"><Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-          <Border x:Name="MicIconBacking" CornerRadius="20" Width="40" Height="40" Background="#0DFFFFFF"><FontIcon x:Name="MicIconGlyph" Glyph="&#xE720;" FontSize="17"/></Border>
-          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock Text="Microphone" FontSize="15" FontWeight="SemiBold" Foreground="White"/>
-           <TextBlock Text="Hears your side of the conversation." FontSize="12" Foreground="{StaticResource OnboardingSecondary}" TextWrapping="Wrap"/></StackPanel>
-          <Button x:Name="MicPermissionBtn" Grid.Column="2" Content="Grant Access" Style="{StaticResource OnboardingPill}" Click="MicPermission_Click"/>
-          <Grid x:Name="MicGrantedCheck" Grid.Column="2" Width="26" Height="26" VerticalAlignment="Center" Visibility="Collapsed" AutomationProperties.Name="Microphone access granted"><Ellipse Fill="#34D399"/><FontIcon Glyph="&#xE73E;" FontSize="13" FontWeight="Bold" Foreground="#0A2018"/></Grid>
-         </Grid>
-        </Border>
-        <Border Background="#0AFFFFFF" CornerRadius="18" Padding="20">
-         <Grid ColumnSpacing="14"><Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-          <Border CornerRadius="20" Width="40" Height="40" Background="#2234D399"><FontIcon Glyph="&#xE7F4;" FontSize="17" Foreground="#34D399"/></Border>
-          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock Text="System audio" FontSize="15" FontWeight="SemiBold" Foreground="White"/>
-           <TextBlock Text="Hears the other side, through your speakers." FontSize="12" Foreground="{StaticResource OnboardingSecondary}" TextWrapping="Wrap"/></StackPanel>
-          <Grid Grid.Column="2" Width="26" Height="26" VerticalAlignment="Center" AutomationProperties.Name="System audio available"><Ellipse Fill="#34D399"/><FontIcon Glyph="&#xE73E;" FontSize="13" FontWeight="Bold" Foreground="#0A2018"/></Grid>
-         </Grid>
-        </Border>
+   <Grid.ColumnDefinitions><ColumnDefinition Width="380"/><ColumnDefinition Width="1"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+
+   <!-- ═══ Left pane ═══ -->
+   <Grid Grid.Column="0" Background="{ThemeResource ObBg}">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Grid x:Name="DragRegion" Background="Transparent" VerticalAlignment="Top" Height="32" Grid.RowSpan="3"/>
+    <Grid VerticalAlignment="Top" Height="2" Background="{ThemeResource ObLine}" Grid.RowSpan="3" IsHitTestVisible="False">
+     <Border x:Name="ProgressFill" Background="{StaticResource ObAccent}" HorizontalAlignment="Left" Width="76"/>
+    </Grid>
+    <Grid Grid.Row="0" Margin="40,48,40,0" Height="22">
+     <Button x:Name="BackBtn" Style="{StaticResource ObLinkButton}" HorizontalAlignment="Left" Padding="0,2,8,2" Click="Back_Click" AutomationProperties.Name="Back">
+      <StackPanel Orientation="Horizontal" Spacing="4"><FontIcon Glyph="&#xE72B;" FontSize="10"/><TextBlock Text="Back"/></StackPanel>
+     </Button>
+     <TextBlock x:Name="StepCounter" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12" FontWeight="Medium" Foreground="{ThemeResource ObFaint}"/>
+    </Grid>
+
+    <Grid x:Name="PageHost" Grid.Row="1" Margin="40,28,40,0">
+     <!-- 1 · Welcome -->
+     <ScrollViewer x:Name="WelcomePage" VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled">
+      <StackPanel Spacing="0">
+       <Image x:Name="AppIconImage" Width="44" Height="44" HorizontalAlignment="Left" Margin="0,0,0,14" AutomationProperties.AccessibilityView="Raw"/>
+       <TextBlock Style="{StaticResource ObTitle}" FontSize="28" LineHeight="32">Hear the question.<LineBreak/>See the answer.</TextBlock>
+       <TextBlock Style="{StaticResource ObSubtitle}" Margin="0,12,0,0" Text="Meeting Flow listens to your call and shows a suggested answer on your screen."/>
+       <StackPanel Spacing="14" Margin="0,24,0,0">
+        <StackPanel Orientation="Horizontal" Spacing="12"><FontIcon Glyph="&#xE73E;" FontSize="11" Foreground="{ThemeResource ObMuted}"/><TextBlock Text="Works over Zoom, Meet and Teams" FontSize="13" Foreground="{ThemeResource ObFg}"/></StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="12"><FontIcon Glyph="&#xE73E;" FontSize="11" Foreground="{ThemeResource ObMuted}"/><TextBlock Text="Hidden from screen shares in Stealth Mode" FontSize="13" Foreground="{ThemeResource ObFg}" TextWrapping="Wrap"/></StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="12"><FontIcon Glyph="&#xE73E;" FontSize="11" Foreground="{ThemeResource ObMuted}"/><TextBlock Text="Setup takes about a minute" FontSize="13" Foreground="{ThemeResource ObFg}"/></StackPanel>
        </StackPanel>
-       <TextBlock x:Name="PermissionHelp" Text="Windows captures system audio directly. You can continue and grant microphone access later." FontSize="11" Foreground="#57FFFFFF" TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
       </StackPanel>
-     </Grid>
-    </ScrollViewer>
-    <ScrollViewer x:Name="AccountPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
-     <StackPanel Margin="48,20,48,24" Spacing="24">
-      <StackPanel Spacing="12"><TextBlock Text="Account Access" Style="{StaticResource OnboardingTitle}" FontSize="34"/>
-       <TextBlock Text="Sign in or create an account to sync your preferences." Style="{StaticResource OnboardingSubtitle}" FontSize="16"/></StackPanel>
-      <controls:AuthFormView/>
-      <TextBlock Text="You can skip this step and sign in later" Style="{StaticResource OnboardingSubtitle}" FontSize="13" Foreground="#66FFFFFF"/>
-     </StackPanel>
-    </ScrollViewer>
-    <Grid x:Name="PersonalizePage" Visibility="Collapsed" Margin="34,20,34,18" RowSpacing="24">
-     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-     <StackPanel Spacing="5"><TextBlock Text="Personalize Your Assistant" Style="{StaticResource OnboardingTitle}"/>
-      <TextBlock Text="A few details help tailor your meeting guidance." Style="{StaticResource OnboardingSubtitle}" FontSize="13"/></StackPanel>
-     <ScrollViewer x:Name="PersonalizeScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
-      <Border Padding="18" Background="#0BFFFFFF" BorderBrush="#17FFFFFF" BorderThickness="1" CornerRadius="18">
-       <StackPanel Spacing="22">
-        <StackPanel Spacing="10"><StackPanel Spacing="3"><TextBlock Text="Languages" FontSize="15" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center"/>
-         <TextBlock Text="Choose how you speak and read responses." Style="{StaticResource OnboardingSubtitle}" FontSize="12"/></StackPanel>
-         <Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-          <StackPanel Spacing="4"><TextBlock Text="Assistant replies" Style="{StaticResource OnboardingSubtitle}" FontSize="11"/>
-           <controls:RoundedComboBox x:Name="OutputLanguageBox" HorizontalAlignment="Stretch" FontSize="13" CornerRadius="12" AutomationProperties.Name="Assistant replies"/></StackPanel>
-          <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Meeting audio" Style="{StaticResource OnboardingSubtitle}" FontSize="11"/>
-           <controls:RoundedComboBox x:Name="AudioLanguageBox" HorizontalAlignment="Stretch" FontSize="13" CornerRadius="12" AutomationProperties.Name="Meeting audio"/></StackPanel>
-         </Grid>
-        </StackPanel>
-        <StackPanel Spacing="10"><StackPanel Spacing="3"><TextBlock Text="Your role" FontSize="15" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center"/>
-         <TextBlock Text="Pick the closest match; you can change it later." Style="{StaticResource OnboardingSubtitle}" FontSize="12"/></StackPanel>
-         <controls:ChipFlowPanel x:Name="RoleChips"/>
-         <TextBox x:Name="CustomRoleBox" PlaceholderText="Enter your role" Visibility="Collapsed" FontSize="14" CornerRadius="12" TextChanged="CustomRole_Changed" AutomationProperties.Name="Custom target role"/>
-        </StackPanel>
-        <StackPanel x:Name="ExperienceSection" Spacing="10"><StackPanel Spacing="3"><TextBlock Text="Experience" FontSize="15" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center"/>
-         <TextBlock Text="Select your years in this role." Style="{StaticResource OnboardingSubtitle}" FontSize="12"/></StackPanel>
-         <Grid x:Name="ExperienceChips" RowSpacing="8" ColumnSpacing="8">
+     </ScrollViewer>
+
+     <!-- 2 · Use case -->
+     <ScrollViewer x:Name="UseCasePage" Visibility="Collapsed" VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled">
+      <StackPanel Spacing="0">
+       <TextBlock Style="{StaticResource ObTitle}" Text="What will you use it for?"/>
+       <TextBlock Style="{StaticResource ObSubtitle}" Margin="0,8,0,0" Text="Answers are written to suit it. You can change it later."/>
+       <StackPanel x:Name="UseCaseList" Spacing="7" Margin="0,18,0,0"/>
+       <Button x:Name="FineTuneBtn" Style="{StaticResource ObLinkButton}" HorizontalAlignment="Left" Padding="0,4" Margin="0,12,0,0" Click="FineTune_Click" AutomationProperties.Name="Fine-tune, optional">
+        <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Role and languages"/><TextBlock Text="optional" Foreground="{ThemeResource ObFaint}"/><FontIcon x:Name="FineTuneChevron" Glyph="&#xE70D;" FontSize="9" RenderTransformOrigin="0.5,0.5"><FontIcon.RenderTransform><RotateTransform Angle="0"/></FontIcon.RenderTransform></FontIcon></StackPanel>
+       </Button>
+       <StackPanel x:Name="FineTunePanel" Visibility="Collapsed" Spacing="0" Margin="0,4,0,0">
+        <StackPanel x:Name="RoleSection" Visibility="Collapsed">
+         <TextBlock Text="Role" Style="{StaticResource ObCaption}" Margin="0,10,0,7" FontWeight="Medium"/>
+         <controls:ChipFlowPanel x:Name="RoleChips" CenterRows="False" Spacing="6"/>
+         <TextBox x:Name="CustomRoleBox" PlaceholderText="Your role" Visibility="Collapsed" Margin="0,8,0,0" CornerRadius="10" TextChanged="CustomRole_Changed" AutomationProperties.Name="Your role"/>
+         <TextBlock Text="Years in this role" Style="{StaticResource ObCaption}" Margin="0,14,0,7" FontWeight="Medium"/>
+         <Grid x:Name="ExperienceChips" ColumnSpacing="6" RowSpacing="6">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
          </Grid>
         </StackPanel>
-       </StackPanel>
-      </Border>
-     </ScrollViewer>
-    </Grid>
-    <ScrollViewer x:Name="HotkeyPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-     <Grid MinHeight="460" Padding="48,24"><StackPanel VerticalAlignment="Center" Spacing="38">
-      <StackPanel x:Name="ShortcutKeys" Orientation="Horizontal" Spacing="14" HorizontalAlignment="Center"/>
-      <StackPanel Spacing="20"><TextBlock Text="Toggle the Overlay" Style="{StaticResource OnboardingTitle}" FontSize="34"/>
-       <TextBlock x:Name="ShortcutDescription" Style="{StaticResource OnboardingSubtitle}" FontSize="17"/></StackPanel>
-      <!-- macOS: one icon column so both tips line up, left-aligned as a pair. -->
-      <StackPanel Spacing="18" HorizontalAlignment="Center">
-       <StackPanel Orientation="Horizontal" Spacing="14">
-        <controls:AppIcon Glyph="ph:eye-slash" FontSize="16" Width="24" Foreground="#80FFFFFF" VerticalAlignment="Center"/>
-        <TextBlock Text="Hidden from screen shares while Stealth Mode is on" Style="{StaticResource OnboardingSubtitle}" FontSize="15" TextAlignment="Left" Foreground="#99FFFFFF" VerticalAlignment="Center"/>
-       </StackPanel>
-       <StackPanel Orientation="Horizontal" Spacing="14">
-        <controls:AppIcon Glyph="ph:gear-six" FontSize="16" Width="24" Foreground="#80FFFFFF" VerticalAlignment="Center"/>
-        <TextBlock Text="Open Settings from the control bar or system tray" Style="{StaticResource OnboardingSubtitle}" FontSize="15" TextAlignment="Left" Foreground="#99FFFFFF" VerticalAlignment="Center"/>
+        <TextBlock Text="Languages" Style="{StaticResource ObCaption}" Margin="0,14,0,7" FontWeight="Medium"/>
+        <Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+         <controls:RoundedComboBox x:Name="OutputLanguageBox" HorizontalAlignment="Stretch" FontSize="13" CornerRadius="10" AutomationProperties.Name="Answers in" SelectionChanged="Language_Changed"/>
+         <controls:RoundedComboBox x:Name="AudioLanguageBox" Grid.Column="1" HorizontalAlignment="Stretch" FontSize="13" CornerRadius="10" AutomationProperties.Name="I hear" SelectionChanged="Language_Changed"/>
+        </Grid>
        </StackPanel>
       </StackPanel>
-     </StackPanel></Grid>
-    </ScrollViewer>
-    <ScrollViewer x:Name="PreviewPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-     <StackPanel Margin="24,32,24,24" Spacing="24">
-      <StackPanel Spacing="12"><TextBlock Text="How it works" Style="{StaticResource OnboardingTitle}" FontSize="28"/>
-       <TextBlock Text="When you start a meeting, the overlay shows a live transcript and AI-generated answers in real time." Style="{StaticResource OnboardingSubtitle}" FontSize="14" Margin="12,0"/></StackPanel>
-      <Border CornerRadius="18" BorderBrush="#1AFFFFFF" BorderThickness="1" Background="#0FFFFFFF">
-       <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="1"/><RowDefinition Height="180"/></Grid.RowDefinitions>
-        <StackPanel Orientation="Horizontal" Spacing="8" Padding="14,10"><Ellipse x:Name="DemoStatusDot" Width="6" Height="6" Fill="#33FFFFFF"/><TextBlock x:Name="DemoStatusText" Text="Ready" FontSize="10" Foreground="#99FFFFFF"/></StackPanel>
-        <Border Grid.Row="1" Background="#1AFFFFFF"/>
-        <Grid Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="1"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-         <StackPanel x:Name="DemoTranscriptPanel" Padding="12" Spacing="12" Opacity="0">
-          <TextBlock Text="SPEAKER" Foreground="#7DD3FC" FontSize="9" FontWeight="Bold"/>
-          <Border CornerRadius="12" Padding="10,8" Background="#117DD3FC" BorderBrush="#337DD3FC" BorderThickness="0.5"><TextBlock Text="Tell me about your experience with Swift." Foreground="#D9FFFFFF" FontSize="11" TextWrapping="Wrap"/></Border>
-          <StackPanel x:Name="DemoCandidatePanel" Opacity="0" Spacing="4"><TextBlock Text="YOU" Foreground="#34D399" FontSize="9" FontWeight="Bold" HorizontalAlignment="Right"/>
-           <TextBlock Text="I've been working with Swift for…" FontSize="11" TextWrapping="Wrap" Foreground="#D9FFFFFF" TextAlignment="Right"/></StackPanel>
+     </ScrollViewer>
+
+     <!-- 3 · Access -->
+     <ScrollViewer x:Name="AccessPage" Visibility="Collapsed" VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled">
+      <StackPanel Spacing="0">
+       <TextBlock Style="{StaticResource ObTitle}" Text="Allow access"/>
+       <TextBlock Style="{StaticResource ObSubtitle}" Margin="0,8,0,0" Text="Meeting Flow needs both to hear your meetings."/>
+       <Border BorderBrush="{ThemeResource ObLine}" BorderThickness="1" CornerRadius="14" Margin="0,22,0,0">
+        <StackPanel>
+         <Grid Padding="16" ColumnSpacing="14"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <StackPanel Spacing="3">
+           <TextBlock Text="Microphone" Style="{StaticResource ObRowTitle}"/>
+           <TextBlock x:Name="MicDetail" Style="{StaticResource ObCaption}"/>
+           <Button x:Name="MicSettingsLink" Style="{StaticResource ObLinkButton}" HorizontalAlignment="Left" Padding="0,4" Visibility="Collapsed" Click="OpenMicSettings_Click" AutomationProperties.Name="Open Windows Settings for the microphone">
+            <TextBlock Text="Open Windows Settings" Foreground="{ThemeResource ObFg}" TextDecorations="Underline"/>
+           </Button>
+           <StackPanel x:Name="MicMeter" Orientation="Horizontal" Spacing="3" Visibility="Collapsed" Margin="0,6,0,0" HorizontalAlignment="Left" Height="18" VerticalAlignment="Bottom" AutomationProperties.AccessibilityView="Raw"/>
+          </StackPanel>
+          <ToggleButton x:Name="MicSwitch" Grid.Column="1" Style="{StaticResource ObSwitch}" VerticalAlignment="Top" Click="MicSwitch_Click" AutomationProperties.Name="Microphone"/>
+         </Grid>
+         <Border Height="1" Background="{ThemeResource ObLine}"/>
+         <Grid Padding="16" ColumnSpacing="14"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <StackPanel Spacing="3">
+           <TextBlock Text="Call audio" Style="{StaticResource ObRowTitle}"/>
+           <TextBlock Style="{StaticResource ObCaption}" Text="Allowed. Nothing to turn on."/>
+          </StackPanel>
+          <ToggleButton x:Name="CallAudioSwitch" Grid.Column="1" Style="{StaticResource ObSwitch}" IsChecked="True" IsHitTestVisible="False" IsTabStop="False" VerticalAlignment="Top" AutomationProperties.Name="Call audio"/>
+         </Grid>
+        </StackPanel>
+       </Border>
+      </StackPanel>
+     </ScrollViewer>
+
+     <!-- 4 · Account -->
+     <ScrollViewer x:Name="AccountPage" Visibility="Collapsed" VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled">
+      <StackPanel Spacing="0">
+       <TextBlock x:Name="AccountTitle" Style="{StaticResource ObTitle}" Text="Sign in or sign up"/>
+       <TextBlock x:Name="AccountSubtitle" Style="{StaticResource ObSubtitle}" Margin="0,8,0,0" Text="You need an account to get answers."/>
+       <!-- The sign-in form is a dark card in both palettes. -->
+       <Border x:Name="AuthHost" Background="#FF131313" CornerRadius="14" Padding="4" Margin="0,18,0,0" RequestedTheme="Dark">
+        <controls:AuthFormView/>
+       </Border>
+      </StackPanel>
+     </ScrollViewer>
+
+     <!-- 5 · Ready -->
+     <ScrollViewer x:Name="ReadyPage" Visibility="Collapsed" VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled">
+      <StackPanel Spacing="0">
+       <TextBlock Style="{StaticResource ObTitle}" Text="Try the shortcut"/>
+       <TextBlock Style="{StaticResource ObSubtitle}" Margin="0,8,0,0" Text="Press it now to open and close the live transcript, as you will during a call."/>
+       <Border Background="{ThemeResource ObRow}" BorderBrush="{ThemeResource ObLine}" BorderThickness="1" CornerRadius="14" Padding="0,18" Margin="0,20,0,0">
+        <StackPanel Spacing="14" HorizontalAlignment="Center">
+         <StackPanel x:Name="ShortcutKeys" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center"/>
+         <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+          <FontIcon x:Name="PressIdleIcon" Glyph="&#xE765;" FontSize="12" Foreground="{ThemeResource ObFaint}"/>
+          <FontIcon x:Name="PressDoneIcon" Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource ObOk}" Visibility="Collapsed"/>
+          <TextBlock x:Name="PressStatus" Style="{StaticResource ObCaption}" Text="Waiting for you to press it"/>
          </StackPanel>
-         <Border Grid.Column="1" Background="#1AFFFFFF" Margin="0,12"/>
-         <StackPanel Grid.Column="2" Padding="12" Spacing="10"><TextBlock Text="✧ AI ANSWER" FontSize="9" FontWeight="Bold" Foreground="#8CFFFFFF"/>
-          <Border x:Name="DemoResponseCard" Padding="12" Background="#0FFFFFFF" CornerRadius="12" BorderBrush="#337DD3FC" BorderThickness="0.5" Opacity="0"><TextBlock x:Name="DemoResponseText" FontSize="11" TextWrapping="Wrap" Foreground="#E6FFFFFF"/></Border>
-         </StackPanel>
-        </Grid>
-       </Grid>
-      </Border>
-      <StackPanel Spacing="12" HorizontalAlignment="Center"><TextBlock Text="1   Click Start Meeting in the control bar" FontSize="13" Foreground="#B3FFFFFF"/>
-       <TextBlock Text="2   Speak naturally — AI answers appear automatically" FontSize="13" Foreground="#B3FFFFFF" TextWrapping="Wrap"/>
-       <TextBlock x:Name="DemoHintText" FontSize="13" Foreground="#B3FFFFFF" TextWrapping="Wrap"/></StackPanel>
-     </StackPanel>
-    </ScrollViewer>
-    <Grid x:Name="DonePage" Visibility="Collapsed" Padding="48,24"><StackPanel VerticalAlignment="Center" Spacing="32">
-     <Border Width="120" Height="120" CornerRadius="60" Background="#1434D399" HorizontalAlignment="Center"><FontIcon Glyph="&#xE73E;" FontSize="54" Foreground="#34D399"/></Border>
-     <StackPanel Spacing="14"><TextBlock Text="You're all set!" Style="{StaticResource OnboardingTitle}" FontSize="34"/>
-      <TextBlock x:Name="DoneDescription" Style="{StaticResource OnboardingSubtitle}" FontSize="16"/></StackPanel>
-    </StackPanel></Grid>
-   </Grid>
-   <Border Grid.Row="2" Background="#AA0B0B0E" BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="36,0">
-    <Grid><Button x:Name="BackBtn" Content="‹  Back" Background="Transparent" Foreground="#73FFFFFF" BorderThickness="0" Padding="12,8" FontSize="13" HorizontalAlignment="Left" Click="Back_Click"/>
-     <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
-     <TextBlock x:Name="BlockedReasonText" Visibility="Collapsed" FontSize="12" FontWeight="Medium" Foreground="#80FFFFFF" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
-     <!-- macOS: orange capsule lit from above (white@0.16), shaded below (black@0.10), with an
-          inset 1pt hairline bright on top and faintly dark underneath. The default template swaps
-          Background/BorderBrush on hover and press, so those states are given the same gradients. -->
-     <Button x:Name="NextBtn" AutomationProperties.Name="Continue" Background="{StaticResource NextBtnFill}" BorderBrush="{StaticResource NextBtnEdge}" Foreground="White" BorderThickness="1" CornerRadius="22" Padding="22,10" FontSize="14" FontWeight="SemiBold" Click="Next_Click">
-      <Button.Resources>
-       <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="NextBtnFillHover"/>
-       <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="NextBtnFill"/>
-       <StaticResource x:Key="ButtonBorderBrushPointerOver" ResourceKey="NextBtnEdge"/>
-       <StaticResource x:Key="ButtonBorderBrushPressed" ResourceKey="NextBtnEdge"/>
-      </Button.Resources>
-     </Button>
-     </StackPanel>
+        </StackPanel>
+       </Border>
+       <StackPanel Spacing="8" Margin="0,14,0,0">
+        <Border BorderBrush="{ThemeResource ObLine}" BorderThickness="1" CornerRadius="12" Padding="14,11">
+         <Grid ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <Ellipse x:Name="ReadyMicDot" Width="8" Height="8" Fill="{ThemeResource ObFaint}"/>
+          <StackPanel Grid.Column="1"><TextBlock Text="Microphone" FontSize="12.5" FontWeight="SemiBold" Foreground="{ThemeResource ObFg}"/><TextBlock x:Name="ReadyMicText" Style="{StaticResource ObCaption}"/></StackPanel>
+          <Button x:Name="ReadyMicFix" Grid.Column="2" Style="{StaticResource ObLinkButton}" Content="Fix" Click="ReadyMicFix_Click" AutomationProperties.Name="Fix microphone access"/>
+         </Grid>
+        </Border>
+        <Border BorderBrush="{ThemeResource ObLine}" BorderThickness="1" CornerRadius="12" Padding="14,11">
+         <Grid ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <Ellipse Width="8" Height="8" Fill="{ThemeResource ObOk}"/>
+          <StackPanel Grid.Column="1"><TextBlock Text="Call audio" FontSize="12.5" FontWeight="SemiBold" Foreground="{ThemeResource ObFg}"/><TextBlock Style="{StaticResource ObCaption}" Text="Allowed"/></StackPanel>
+         </Grid>
+        </Border>
+       </StackPanel>
+      </StackPanel>
+     </ScrollViewer>
     </Grid>
-   </Border>
+
+    <StackPanel Grid.Row="2" Margin="40,14,40,32" Spacing="4" HorizontalAlignment="Stretch">
+     <Button x:Name="NextBtn" Style="{StaticResource ObPrimaryButton}" AutomationProperties.Name="Continue" Click="Next_Click"/>
+     <Button x:Name="SkipBtn" Style="{StaticResource ObLinkButton}" Visibility="Collapsed" Click="Skip_Click" AutomationProperties.Name="Skip"/>
+     <TextBlock x:Name="FootNote" FontSize="12" Foreground="{ThemeResource ObFaint}" TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+    </StackPanel>
+   </Grid>
+
+   <Border Grid.Column="1" Background="{ThemeResource ObLine}"/>
+
+   <!-- ═══ Right stage ═══ -->
+   <Grid Grid.Column="2" x:Name="StageHost" Background="{ThemeResource ObStage}" Padding="32,0">
+    <controls:OnboardingStageBackdrop x:Name="StageBackdrop" Margin="-32,0"/>
+    <!-- Welcome: the same silent product clip as the website hero. -->
+    <StackPanel x:Name="WelcomeStage" VerticalAlignment="Center" Spacing="18">
+     <Border CornerRadius="16" BorderBrush="{ThemeResource ObLine2}" BorderThickness="1" Background="#FF000000">
+      <Grid x:Name="HeroBox">
+       <Image x:Name="HeroPoster" Stretch="Uniform" AutomationProperties.AccessibilityView="Raw"/>
+       <MediaPlayerElement x:Name="HeroPlayer" AreTransportControlsEnabled="False" Stretch="Uniform" Opacity="0"
+        AutomationProperties.Name="Meeting Flow demonstration: start a meeting, read live transcripts and private AI answers, then see the screen-share view."/>
+      </Grid>
+     </Border>
+     <TextBlock Text="Start a meeting, get a live answer, check the screen-share view." Style="{StaticResource ObCaption}" TextAlignment="Center"/>
+    </StackPanel>
+
+    <!-- Use case: a live preview that follows the choice. -->
+    <StackPanel x:Name="UseCaseStage" Visibility="Collapsed" VerticalAlignment="Center" Spacing="22">
+     <ContentPresenter x:Name="UseCaseOverlayHost" HorizontalAlignment="Center"/>
+     <TextBlock x:Name="UseCaseHint" Text="Choose one to preview" FontSize="12" Foreground="{ThemeResource ObFaint}" HorizontalAlignment="Center"/>
+     <controls:ChipFlowPanel x:Name="PreviewChips" CenterRows="True" Spacing="6" MaxWidth="420"/>
+    </StackPanel>
+
+    <!-- Access: where to click in Windows Settings. -->
+    <StackPanel x:Name="AccessStage" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="14">
+     <Border x:Name="SettingsMock" Width="420" CornerRadius="14" Background="#FFF3F3F5" Padding="0,0,0,14" RequestedTheme="Light">
+      <StackPanel>
+       <StackPanel Padding="18,14,18,10" Spacing="2"><TextBlock Text="Privacy &amp; security › Microphone" FontSize="14" FontWeight="Bold" Foreground="#FF111113"/><TextBlock Text="Choose which apps can use your microphone." FontSize="11" Foreground="#80000000"/></StackPanel>
+       <Border Background="#FFFFFFFF" CornerRadius="10" Margin="14,0">
+        <StackPanel>
+         <Grid Padding="12,11" ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <TextBlock Text="Microphone access" FontSize="12.5" FontWeight="Medium" Foreground="#FF111113"/>
+          <Border Grid.Column="1" Width="34" Height="20" CornerRadius="10" Background="#FF0A84FF"><Ellipse Width="14" Height="14" Fill="White" HorizontalAlignment="Right" Margin="0,0,3,0"/></Border>
+         </Grid>
+         <Border Height="1" Background="#FFECECF0"/>
+         <Grid Padding="12,11" ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <TextBlock Text="Let desktop apps access your microphone" FontSize="12.5" FontWeight="Medium" Foreground="#FF111113"/>
+          <Border Grid.Column="1" Width="34" Height="20" CornerRadius="10" Background="#FF0A84FF"><Ellipse Width="14" Height="14" Fill="White" HorizontalAlignment="Right" Margin="0,0,3,0"/></Border>
+         </Grid>
+        </StackPanel>
+       </Border>
+      </StackPanel>
+     </Border>
+     <Border BorderBrush="{ThemeResource ObLine}" BorderThickness="1" CornerRadius="12" Padding="14,11" Width="420">
+      <StackPanel Spacing="8"><TextBlock Text="What to do" Style="{StaticResource ObCaption}" FontWeight="SemiBold"/><TextBlock Style="{StaticResource ObCaption}" Foreground="{ThemeResource ObFg}" Text="1.  Click Allow microphone."/><TextBlock Style="{StaticResource ObCaption}" Text="2.  If access is off, click Open Windows Settings and turn on desktop app access."/><TextBlock Style="{StaticResource ObCaption}" Text="3.  Come back. This screen updates by itself."/></StackPanel>
+     </Border>
+    </StackPanel>
+
+    <!-- Account: the profile that will be saved. -->
+    <StackPanel x:Name="AccountStage" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="14">
+     <Border Width="380" CornerRadius="16" Background="{ThemeResource ObCard}" BorderBrush="{ThemeResource ObLine2}" BorderThickness="1">
+      <StackPanel>
+       <Grid Padding="16" ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <Border Width="36" Height="36" CornerRadius="18" Background="{ThemeResource ObInvert}"><TextBlock Text="You" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource ObInvertFg}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Text="Your setup" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource ObFg}"/><TextBlock Text="Saved to your account" Style="{StaticResource ObCaption}"/></StackPanel>
+        <Border Grid.Column="2" CornerRadius="12" BorderBrush="{ThemeResource ObLine2}" BorderThickness="1" Padding="10,3" VerticalAlignment="Center"><TextBlock x:Name="SyncPill" Text="Not saved" FontSize="11.5" FontWeight="Medium" Foreground="{ThemeResource ObMuted}"/></Border>
+       </Grid>
+       <Border Height="1" Background="{ThemeResource ObLine}"/>
+       <StackPanel x:Name="ProfileRows" Padding="16,4,16,6"><Grid Padding="0,10" ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="104"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Use case" FontSize="13" Foreground="{ThemeResource ObMuted}"/><TextBlock x:Name="PfUseCase" Grid.Column="1" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource ObFg}" TextTrimming="CharacterEllipsis"/></Grid><Border Height="1" Background="{ThemeResource ObLine}"/><Grid Padding="0,10" ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="104"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Role" FontSize="13" Foreground="{ThemeResource ObMuted}"/><TextBlock x:Name="PfRole" Grid.Column="1" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource ObFg}" TextTrimming="CharacterEllipsis"/></Grid><Border Height="1" Background="{ThemeResource ObLine}"/><Grid Padding="0,10" ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="104"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Answers in" FontSize="13" Foreground="{ThemeResource ObMuted}"/><TextBlock x:Name="PfAnswers" Grid.Column="1" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource ObFg}" TextTrimming="CharacterEllipsis"/></Grid><Border Height="1" Background="{ThemeResource ObLine}"/><Grid Padding="0,10" ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="104"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Hearing" FontSize="13" Foreground="{ThemeResource ObMuted}"/><TextBlock x:Name="PfHearing" Grid.Column="1" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource ObFg}" TextTrimming="CharacterEllipsis"/></Grid><Border Height="1" Background="{ThemeResource ObLine}"/><Grid Padding="0,10" ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="104"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Microphone" FontSize="13" Foreground="{ThemeResource ObMuted}"/><TextBlock x:Name="PfMic" Grid.Column="1" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource ObFg}" TextTrimming="CharacterEllipsis"/><Grid Grid.Column="2" Width="8" Height="8" VerticalAlignment="Center"><Ellipse Fill="{ThemeResource ObFaint}"/><Ellipse x:Name="PfMicDot" Fill="{ThemeResource ObOk}" Visibility="Collapsed"/></Grid></Grid><Border Height="1" Background="{ThemeResource ObLine}"/><Grid Padding="0,10" ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="104"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Call audio" FontSize="13" Foreground="{ThemeResource ObMuted}"/><TextBlock x:Name="PfCall" Grid.Column="1" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource ObFg}" TextTrimming="CharacterEllipsis"/><Grid Grid.Column="2" Width="8" Height="8" VerticalAlignment="Center"><Ellipse Fill="{ThemeResource ObFaint}"/><Ellipse x:Name="PfCallDot" Fill="{ThemeResource ObOk}" Visibility="Collapsed"/></Grid></Grid></StackPanel>
+      </StackPanel>
+     </Border>
+     <TextBlock x:Name="AccountNote" Style="{StaticResource ObCaption}" TextAlignment="Center" Foreground="{ThemeResource ObFaint}"/>
+    </StackPanel>
+
+    <!-- Ready: the real control bar and transcript over a call; the shortcut opens and closes the transcript. -->
+    <StackPanel x:Name="ReadyStage" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="18">
+     <Border Width="500" Height="440" CornerRadius="18" Background="{ThemeResource ObRow}" BorderBrush="{ThemeResource ObLine}" BorderThickness="1">
+      <Grid Padding="14,18">
+       <Grid ColumnSpacing="10" VerticalAlignment="Top" Margin="0,84,0,0" Opacity="0.7">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Border Height="210" CornerRadius="12" Background="{ThemeResource ObLine}"/>
+        <Border Grid.Column="1" Height="210" CornerRadius="12" Background="{ThemeResource ObLine}"/>
+       </Grid>
+       <StackPanel Spacing="14" VerticalAlignment="Top">
+        <ContentPresenter x:Name="ReadyBarHost" HorizontalAlignment="Center"/>
+        <Grid>
+         <ContentPresenter x:Name="ReadyOverlayHost" HorizontalAlignment="Center"/>
+         <Border x:Name="ReadyGhost" Width="420" Height="120" CornerRadius="14" BorderBrush="{ThemeResource ObLine2}" BorderThickness="1" Visibility="Collapsed" HorizontalAlignment="Center">
+          <TextBlock x:Name="ReadyGhostText" Style="{StaticResource ObCaption}" Foreground="{ThemeResource ObFaint}" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"/>
+         </Border>
+        </Grid>
+       </StackPanel>
+      </Grid>
+     </Border>
+     <TextBlock x:Name="ReadyTip" Style="{StaticResource ObCaption}" Foreground="{ThemeResource ObFaint}" HorizontalAlignment="Center" TextAlignment="Center"/>
+    </StackPanel>
+   </Grid>
   </Grid>
  </Grid>
 </Window>

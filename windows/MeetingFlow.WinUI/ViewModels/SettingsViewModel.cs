@@ -339,6 +339,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(ResponseLength));
         OnPropertyChanged(nameof(MeetingType));
         NotifyMeetingContext();
+        NotifyQuickFacts();
         OnPropertyChanged(nameof(ShowResponseStyleOptions));
         OnPropertyChanged(nameof(ShowClientCallStyleNote));
         OnPropertyChanged(nameof(InterviewLanguage));
@@ -583,17 +584,11 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     }
 
     // ── Response Style (macOS ResponseTone.allCases parity) ───
-    public List<string> ToneOptions { get; } =
-    [
-        "Formal & Professional", "Friendly & Casual",
-        "Highly Technical", "Executive/Strategic", "Balanced"
-    ];
+    // Labels over the persisted values (macOS ResponseTone.pickerOrder / displayName).
+    public IReadOnlyList<string> ToneOptions { get; } = MeetingModePolicy.ToneLabels;
 
     // macOS ResponseLength.allCases
-    public List<string> ResponseLengthOptions { get; } =
-    [
-        "Concise & Direct", "Detailed & Thorough", "Comprehensive"
-    ];
+    public IReadOnlyList<string> ResponseLengthOptions { get; } = MeetingModePolicy.LengthLabels;
 
     // macOS MeetingType.allCases (7 cases) — display names.
     public List<string> MeetingTypeOptions { get; } =
@@ -617,8 +612,10 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     /// </summary>
     public void SetTone(string? value)
     {
-        if (string.IsNullOrEmpty(value) || value == ProfileManager.Shared.ActiveProfile.Tone) return;
-        UpdateActiveProfile(p => p.Tone = value);
+        if (string.IsNullOrEmpty(value)) return;
+        var tone = MeetingModePolicy.ToneValue(value);
+        if (tone == ProfileManager.Shared.ActiveProfile.Tone) return;
+        UpdateActiveProfile(p => p.Tone = tone);
     }
 
     public string ResponseLength
@@ -629,8 +626,10 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     public void SetResponseLength(string? value)
     {
-        if (string.IsNullOrEmpty(value) || value == ProfileManager.Shared.ActiveProfile.ResponseLength) return;
-        UpdateActiveProfile(p => p.ResponseLength = value);
+        if (string.IsNullOrEmpty(value)) return;
+        var length = MeetingModePolicy.LengthValue(value);
+        if (length == ProfileManager.Shared.ActiveProfile.ResponseLength) return;
+        UpdateActiveProfile(p => p.ResponseLength = length);
     }
 
     public string MeetingType
@@ -650,6 +649,34 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     public bool IsInterviewSetup => MeetingModePolicy.IsInterview(MeetingType);
     public bool ShowMeetingContext => !IsInterviewSetup;
+
+    // ── Quick facts (every mode, macOS parity) ───
+    public string QuickName { get => QuickFact(f => f.Name); set => SetQuickFact((f, v) => f.Name = v, value); }
+    public string QuickCurrentRole { get => QuickFact(f => f.CurrentRole); set => SetQuickFact((f, v) => f.CurrentRole = v, value); }
+    public string QuickLocation { get => QuickFact(f => f.Location); set => SetQuickFact((f, v) => f.Location = v, value); }
+    public string QuickNoticePeriod { get => QuickFact(f => f.NoticePeriod); set => SetQuickFact((f, v) => f.NoticePeriod = v, value); }
+    public string QuickSalaryExpectation { get => QuickFact(f => f.SalaryExpectation); set => SetQuickFact((f, v) => f.SalaryExpectation = v, value); }
+    public string QuickInterests { get => QuickFact(f => f.Interests); set => SetQuickFact((f, v) => f.Interests = v, value); }
+
+    private static string QuickFact(Func<QuickFactsData, string> read)
+        => ProfileManager.Shared.ActiveProfile.QuickFacts is { } facts ? read(facts) : "";
+
+    private void SetQuickFact(Action<QuickFactsData, string> write, string? value)
+    {
+        var clean = (value ?? "")[..System.Math.Min(QuickFactsData.FieldLimit, (value ?? "").Length)];
+        UpdateActiveProfile(p =>
+        {
+            p.QuickFacts ??= new QuickFactsData();
+            write(p.QuickFacts, clean);
+            if (p.QuickFacts.IsEmpty) p.QuickFacts = null;
+        });
+    }
+
+    private void NotifyQuickFacts()
+    {
+        foreach (var name in new[] { nameof(QuickName), nameof(QuickCurrentRole), nameof(QuickLocation), nameof(QuickNoticePeriod), nameof(QuickSalaryExpectation), nameof(QuickInterests) })
+            OnPropertyChanged(name);
+    }
     public string MeetingContextTitle => MeetingModePolicy.ContextTitle(MeetingType);
     public string MeetingGoalPlaceholder => MeetingModePolicy.GoalPlaceholder(MeetingType);
     public string MeetingReferencePlaceholder => MeetingModePolicy.ReferencePlaceholder(MeetingType);

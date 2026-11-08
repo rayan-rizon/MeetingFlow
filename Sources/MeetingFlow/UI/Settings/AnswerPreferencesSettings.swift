@@ -13,7 +13,11 @@ struct AnswerFormatPicker: View {
     }
 }
 
-/// The remaining answer choices, shown together under the preview.
+/// The remaining answer choice, shown under the preview. Natural speech is now the
+/// Tone picker's "Natural"; bullets follow the Format; missing personal details are
+/// always fill-in cues (an input request mid-meeting stalled the answer), and Quick
+/// facts fill them before the meeting. Conversation memory stays per profile, since
+/// one person keeps separate profiles for separate clients and meetings.
 struct AnswerPreferencesSettings: View {
     @Binding var profile: UserProfile
 
@@ -22,54 +26,18 @@ struct AnswerPreferencesSettings: View {
                 set: { profile.answerContextScope = $0 ? "Conversation" : "Current question" })
     }
 
-    /// "Natural tone" is the existing `Conversational` delivery: short, natural
-    /// sentences with contractions. Off falls back to `Follow tone`.
-    private var spokenStyle: Binding<Bool> {
-        Binding(get: { profile.answerDelivery == "Conversational" },
-                set: { profile.answerDelivery = $0 ? "Conversational" : "Follow tone" })
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ToggleSettingRow(
-                title: "Natural tone",
-                detail: "Everyday, relaxed wording, the way you'd really say it in a meeting. Less scripted.",
-                isOn: spokenStyle
-            )
-
-            ToggleSettingRow(
-                title: "Remember this conversation",
-                detail: "Uses earlier questions and pinned turns. Your profile and screen stay available when off.",
-                isOn: remembersConversation
-            )
-
-            SettingRow(
-                title: "Missing personal details",
-                detail: profile.answerMissingDetails == "Ask me first"
-                    ? "Asks you before drafting a personal answer."
-                    : "Leaves a short prompt for you to fill in."
-            ) {
-                PillPicker(options: ["Editable cues", "Ask me first"],
-                           selection: $profile.answerMissingDetails,
-                           title: { $0 == "Editable cues" ? "Leave fill-in prompts" : $0 },
-                           accessibilityName: "Missing personal details")
-            }
-
-            if profile.meetingType != .clientCall {
-                ToggleSettingRow(
-                    title: "Bullet lists in full answers",
-                    detail: profile.answerFormat == "Talking points" ? "Key points are always a list." : nil,
-                    isOn: $profile.useBulletPoints
-                )
-                .disabled(profile.answerFormat == "Talking points")
-                .opacity(profile.answerFormat == "Talking points" ? 0.5 : 1)
-            }
-        }
-        // Retired settings. Anyone who had "Simple language" or the "Polished"
-        // delivery on would otherwise keep a hidden setting with no switch.
+        ToggleSettingRow(
+            title: "Remember this conversation",
+            detail: "Uses earlier questions and pinned turns. Your profile and screen stay available when off.",
+            isOn: remembersConversation
+        )
+        // Retired settings. Their switches are gone, so fold old values into the
+        // remaining controls instead of leaving hidden state behind.
+        // A profile synced in from an older app version is folded here too.
         .onAppear {
-            if profile.simpleLanguage { profile.simpleLanguage = false }
-            if profile.answerDelivery == "Polished" { profile.answerDelivery = "Follow tone" }
+            let retired = profile.retiringAnswerSwitches
+            if retired != profile { profile = retired }
         }
     }
 }

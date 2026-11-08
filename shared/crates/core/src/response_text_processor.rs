@@ -83,9 +83,6 @@ fn finalize_prose(
 /// prompt rule is followed by the primary model but not reliably by the fallback
 /// one, and a wrong name read aloud is worse than a blank the user fills in.
 fn personal_detail_reply(output: &str, turn: &ConversationTurn, profile: &UserProfile) -> Option<String> {
-    if profile.ask_for_details() {
-        return output.starts_with("**Your input needed**").then(|| output.into());
-    }
     unknown_self_fallback(output, turn, profile)
 }
 

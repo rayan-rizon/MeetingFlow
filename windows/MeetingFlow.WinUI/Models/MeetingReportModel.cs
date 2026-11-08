@@ -85,6 +85,9 @@ public sealed class MeetingReportModel
     // ── Optional AI insights (paid users only) ───────────────
     public string? AiInsights { get; set; }
     public IReadOnlyList<ReportCapture> Captures { get; init; } = Array.Empty<ReportCapture>();
+    /// <summary>«your …» cues the answers had to leave blank ("your notice period"), shown after
+    /// the meeting so the user fills Quick facts once, not mid-conversation (macOS parity).</summary>
+    public IReadOnlyList<string> FillInCues { get; init; } = Array.Empty<string>();
     public bool HasContent => TotalTurns > 0 || Captures.Count > 0;
 
     // ── Convenience ─────────────────────────────────────────
@@ -172,6 +175,9 @@ public sealed class MeetingReportModel
             StartedAt             = session.StartedAt,
             Recap                 = saved?.Recap,
             Captures              = saved?.Captures?.ToArray() ?? Array.Empty<ReportCapture>(),
+            FillInCues            = uniffi.meeting_flow_core.MeetingFlowCoreMethods.FillInCues(session.Turns
+                                        .Select(t => t.Speaker == "ai" ? t.Text : t.AiResponse)
+                                        .Where(text => !string.IsNullOrWhiteSpace(text)).Select(text => text!).ToList()),
             Date                  = session.StartedAt.ToLocalTime(),
             ProfileName           = session.ProfileName,
             DurationSeconds       = session.EndedAt.HasValue

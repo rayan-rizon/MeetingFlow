@@ -16,9 +16,10 @@ namespace MeetingFlow.WinUI.Services;
 /// </summary>
 public static class WindowHelper
 {
-    private static void ApplyBrandIcon(Window window)
+    public static void ApplyBrandIcon(Window window, bool? isDark = null)
     {
-        var path = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
+        var name = (isDark ?? ThemeManager.IsDark) ? "AppIconDark.ico" : "AppIconLight.ico";
+        var path = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", name);
         if (System.IO.File.Exists(path)) window.AppWindow.SetIcon(path);
     }
 
@@ -111,7 +112,7 @@ public static class WindowHelper
 
     public static void ApplyWindowChrome(Window window, bool isDark)
     {
-        ApplyBrandIcon(window);
+        ApplyBrandIcon(window, isDark);
         var hwnd = WindowNative.GetWindowHandle(window);
         if (hwnd == IntPtr.Zero) return;
 

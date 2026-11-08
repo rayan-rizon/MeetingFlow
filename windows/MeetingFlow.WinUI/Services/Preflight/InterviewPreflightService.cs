@@ -6,6 +6,8 @@ namespace MeetingFlow.WinUI.Services;
 public enum InterviewPreflightState
 {
     Ready,
+    /// <summary>Not known yet (the account is still loading). Neutral: it neither warns nor blocks.</summary>
+    Checking,
     Limited,
     NeedsAttention,
 }
@@ -53,7 +55,9 @@ public static class InterviewPreflightService
         bool online = NetworkMonitor.Shared.IsConnected;
         int latencyMs = NetworkMonitor.Shared.LastLatencyMs;
         bool aiReady = SupabaseService.Shared.IsAuthenticated && SubscriptionService.Shared.CanStartBillableRequest;
-        bool screenContext = ScreenContextAvailable();
+        // Plan and usage load after launch; until then "no credits" is a guess, not a finding.
+        bool aiChecking = !aiReady && SupabaseService.Shared.IsAuthenticated
+            && (!SubscriptionService.Shared.HasLoadedInitialData || SubscriptionService.Shared.IsLoading);
 
         var checks = new List<InterviewPreflightCheck>
         {
@@ -80,16 +84,14 @@ public static class InterviewPreflightService
                     : latencyMs >= 300 ? InterviewPreflightState.Limited : InterviewPreflightState.Ready),
             // An account or credit problem limits the meeting but must not block
             // starting it (macOS reports this as limited, not needs-attention).
-            new(
-                "AI access",
-                aiReady
-                    ? "Account and credits ready · model checked when needed"
-                    : "Answers may not arrive — sign in or add credits",
-                aiReady ? InterviewPreflightState.Ready : InterviewPreflightState.Limited),
-            new(
-                "Screen context",
-                screenContext ? "Optional context capture ready" : "Optional · screen capture is unavailable on this device",
-                screenContext ? InterviewPreflightState.Ready : InterviewPreflightState.Limited),
+            aiChecking
+                ? new("AI access", "Checking your account and credits…", InterviewPreflightState.Checking)
+                : new(
+                    "AI access",
+                    aiReady
+                        ? "Account and credits ready · model checked when needed"
+                        : "Answers may not arrive — sign in or add credits",
+                    aiReady ? InterviewPreflightState.Ready : InterviewPreflightState.Limited),
         };
 
         return new InterviewPreflightSnapshot(checks);
@@ -157,12 +159,6 @@ public static class InterviewPreflightService
             // Unreadable policy: treat as not blocked and let the start report it.
         }
         return false;
-    }
-
-    private static bool ScreenContextAvailable()
-    {
-        try { return Windows.Graphics.Capture.GraphicsCaptureSession.IsSupported(); }
-        catch { return false; }
     }
 
     private static bool UsesLocalDraftLane() =>

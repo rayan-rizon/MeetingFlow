@@ -12,11 +12,9 @@ pub struct AnswerFactInput {
 #[uniffi::export]
 pub fn answer_has_fact_conflict(input: AnswerFactInput) -> bool {
     let interview = input.profile.meeting_type == MeetingType::Interview;
-    let resume = if interview {
-        input.profile.resume_text
-    } else {
-        String::new()
-    };
+    // The résumé reaches the prompt in every mode, so it vouches for the
+    // user's own facts in every mode too.
+    let resume = input.profile.resume_text;
     // Only interviews ask for a candidate's personal history. In a meeting,
     // "What was the result?" can be grounded in the human transcript itself.
     let question = if interview {

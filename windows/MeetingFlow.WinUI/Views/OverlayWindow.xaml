@@ -2097,7 +2097,7 @@
                                       Margin="4,0,8,0"
                                       VerticalAlignment="Center"/>
                             <TextBox Grid.Column="1"
-                                     x:Name="SearchBox"
+                                     x:Name="SearchBox" AutomationProperties.Name="Search transcript"
                                      PlaceholderText="Search transcript…"
                                      Text="{Binding SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                      BorderThickness="0"

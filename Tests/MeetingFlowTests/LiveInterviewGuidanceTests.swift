@@ -27,7 +27,7 @@ final class LiveAnswerControlTests: XCTestCase {
         let instruction = InteractionIntent.clarify.promptInstruction
         XCTAssertTrue(instruction.contains("No question needed"))
         XCTAssertTrue(instruction.contains("the speaker"))
-        XCTAssertTrue(InteractionIntent.clarify.systemInstructionOverride.contains("No question needed"))
+        XCTAssertTrue(InteractionIntent.clarify.promptInstruction.contains("No question needed"))
     }
 }
 

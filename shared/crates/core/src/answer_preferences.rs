@@ -17,24 +17,32 @@ impl Default for AnswerPreferences {
 impl UserProfile {
     pub(crate) fn current_question_only(&self) -> bool { self.answer_preferences.as_ref().is_some_and(|p| p.context_scope == "Current question") }
     pub(crate) fn talking_points(&self) -> bool { self.answer_preferences.as_ref().is_some_and(|p| p.format == "Talking points") }
-    pub(crate) fn ask_for_details(&self) -> bool { self.answer_preferences.as_ref().is_some_and(|p| p.missing_details == "Ask me first") }
+    /// Natural speech is the casual tone. The separate delivery switch was retired
+    /// (2026-11-08); a stored delivery value no longer changes anything.
+    pub(crate) fn conversational(&self) -> bool { matches!(self.tone, ResponseTone::Casual) }
 }
 
-pub(crate) fn missing_details_policy(profile: &UserProfile) -> &'static str {
-    if profile.ask_for_details() {
-        "PERSONAL DETAILS POLICY: When an answer requires an unknown personal fact or past incident, return only a block headed **Your input needed**, followed by one concise question to the user for the missing information. This labeled block is addressed to the user being assisted, not the other speaker, and is not a spoken draft. Do not supply an editable scaffold, invented answer, generic habitual claim or refusal. Answer directly from any supplied facts. Hypothetical and technical questions do not require personal history."
-    } else {
-        "PERSONAL DETAILS POLICY: When an answer requires an unknown personal detail, use a neutral editable «your …» cue in the answer's language. For a missing past incident, give an editable story scaffold: When «your situation» happened, I «your actions». The result was «your outcome». Every unknown action, motive and outcome stays entirely within its cue. Do not add unsupported actions around cues. The scaffold is the whole reply: add no sentence before or after it that explains the missing information. Missing work figures need confirmation. For social participation that is unknown, a topical question is sufficient."
-    }
+/// Missing personal details always become editable «your …» cues. The "Ask me
+/// first" choice was retired (2026-11-08): it replaced a live answer with a
+/// question the user had to type an answer to while someone was talking.
+pub(crate) fn missing_details_policy(_profile: &UserProfile) -> &'static str {
+    "PERSONAL DETAILS POLICY: When an answer requires an unknown personal detail, use a neutral editable «your …» cue in the answer's language. Supplied facts come first: if the profile holds a relevant event, build the answer from it and put a cue only on the specific part that is missing. Only when the user is asked to recount their own past incident and nothing relevant is supplied, give an editable story scaffold: When «your situation» happened, I «your actions». The result was «your outcome». Every unknown action, motive and outcome stays entirely within its cue. Do not add unsupported actions around cues, and never stretch a supplied achievement into an event it does not describe (a disagreement, failure, conflict or lesson). Never narrate the gap (\"that isn't in my details\"): the cue itself is the answer. The scaffold is the whole reply: add no sentence before or after it that explains the missing information. When asked what happened in a current event, incident or project that the supplied facts do not describe, never use the scaffold and never invent an explanation: say briefly that you will confirm the details, or ask one concrete question. When asked about a skill, tool, domain, credential or responsibility that the supplied facts never mention, speak as the candidate and neither claim nor deny it: lead with the closest real experience from the supplied facts, then say you would get up to speed on it quickly, and ask what the work involves only if that helps. Never comment on what your background does or does not contain (\"not listed\", \"not described\", \"in my details\") and never say you need to confirm your own experience. Never assume a yes: a cue must not follow \"I have used\" or \"I have\"; for an unknown credential or number of years use a cue that does not presuppose it («your certification, if any», «your years with it, if any»). Missing work figures need confirmation. For social participation that is unknown, a topical question is sufficient."
 }
 
 /// One line repeated right before the reply cue. The voice section sits far above a
 /// long evidence contract, and in testing the model followed the contract's
 /// factual phrasing and ignored the voice. Recency restores it.
 pub(crate) fn delivery_reminder(profile: &UserProfile) -> &'static str {
-    if profile.answer_preferences.as_ref().is_some_and(|p| p.delivery == "Conversational") {
-        "NATURAL TONE: this is speech, not writing. Contractions and everyday words; no résumé phrasing, no item-by-item recital (name only the two or three things that matter most from any list, skip the rest); no offer to elaborate and no neat closer. Register example: a person says \"Mostly I've done A, plus a bit of B. One project was C.\" rather than \"I have experience in A, B and C. One project involved C.\" Every fact stays exactly as supplied.\n"
-    } else { "" }
+    if profile.conversational() {
+        "NATURAL TONE: this is speech, not writing. Contractions and everyday words; no résumé phrasing, no item-by-item recital (name only the two or three things that matter most from any list, skip the rest); no offer to elaborate and no neat closer. Register example: a person says \"Mostly I've done A, plus a bit of B. One project was C.\" rather than \"I have experience in A, B and C. One project involved C.\" Every fact stays exactly as supplied: speaking naturally never adds an event, story or outcome the profile lacks, so a missing example stays a «your …» cue.\n"
+    } else {
+        match profile.tone {
+            ResponseTone::Formal => "TONE: formal. Complete, precise sentences and no contractions anywhere. Every fact stays exactly as supplied.\n",
+            ResponseTone::Technical => "TONE: technical. For each claim, name the mechanism, constraint or trade-off behind it instead of a general statement. Every fact stays exactly as supplied.\n",
+            ResponseTone::Executive => "TONE: executive. Open with the outcome and its business impact, then the decision or priority. Leave out implementation detail. Every fact stays exactly as supplied.\n",
+            _ => "",
+        }
+    }
 }
 
 pub(crate) fn voice(profile: &UserProfile) -> String {
@@ -45,11 +53,9 @@ pub(crate) fn voice(profile: &UserProfile) -> String {
         ResponseTone::Executive => "Lead with business impact, priorities and decisions, using supported facts.",
         ResponseTone::Balanced => "You adapt naturally to the conversation. Be clear, direct and appropriately warm.",
     };
-    let delivery = match profile.answer_preferences.as_ref().map(|p| p.delivery.as_str()) {
-        Some("Conversational") => "Write it the way the user would actually say it out loud to one person across the table, not the way an assistant would write it. Talk, don't list: use everyday words and contractions, fold the details you mention into one relaxed thought instead of reciting every item you know, and leave minor details out. Vary sentence length, with some very short ones. Start with the answer itself: no warm-up, no restating the question, no stock assistant phrases, no offer to elaborate and no tidy summarizing closer. Keep the selected tone's subject focus. Sounding natural never means adding facts, filler or claims the profile does not support.",
-        Some("Polished") => "Use composed, complete sentences and no contractions. Keep the selected tone's subject focus without slang or filler.",
+    let delivery = match () {
+        _ if profile.conversational() => "Write it the way the user would actually say it out loud to one person across the table, not the way an assistant would write it. Talk, don't list: use everyday words and contractions, fold the details you mention into one relaxed thought instead of reciting every item you know, and leave minor details out. Vary sentence length, with some very short ones. Start with the answer itself: no warm-up, no restating the question, no stock assistant phrases, no offer to elaborate and no tidy summarizing closer. Keep the selected tone's subject focus. Sounding natural never means adding facts, filler or claims the profile does not support.",
         _ if matches!(profile.tone, ResponseTone::Formal) => "You use no contractions whatsoever.",
-        _ if matches!(profile.tone, ResponseTone::Casual) => "Contractions are natural.",
         _ => "Use natural spoken phrasing appropriate to the selected tone.",
     };
     format!("{tone} {delivery}")
@@ -66,13 +72,12 @@ pub fn answer_preference_preview(profile: UserProfile) -> AnswerPreferencePrevie
     AnswerPreferencePreview {
         question: "Can you give us a launch update?".into(), answer,
         details: format!("Illustrative sample, not your profile. Same sample facts: checklist complete; testing next; update after testing; results inform the next launch decision. {}. Profile and current screen remain available.", if profile.current_question_only() { "Earlier conversation and pinned turns excluded" } else { "Earlier conversation and pinned turns included" }),
-        missing_example: if profile.ask_for_details() { "**Your input needed**\nWhich real situation would you like to use, what did you do, and what was the outcome?".into() } else { "Missing past example: When «your situation» happened, I «your actions». The result was «your outcome».".into() },
+        missing_example: "Missing past example: When «your situation» happened, I «your actions». The result was «your outcome».".into(),
     }
 }
 
 fn preview_sentences(profile: &UserProfile) -> Vec<&'static str> {
-    let conversational = profile.answer_preferences.as_ref().is_some_and(|p| p.delivery == "Conversational")
-        || (profile.answer_preferences.as_ref().is_none_or(|p| p.delivery == "Follow tone") && matches!(profile.tone, ResponseTone::Casual));
+    let conversational = profile.conversational();
     let opening = match profile.tone {
         ResponseTone::Technical if conversational => "The checklist's done. Testing is the one thing left.",
         ResponseTone::Technical => "The launch checklist is complete; testing is the remaining dependency.",
@@ -98,7 +103,27 @@ fn preview_answer(profile: &UserProfile, sentences: Vec<&str>) -> String {
             crate::models::ResponseLength::Detailed => "• Checklist complete\n• Testing next\n• Update after testing",
             crate::models::ResponseLength::Comprehensive => "• Checklist complete\n• Testing next\n• Share test results afterward\n• Use results for the next launch decision",
         }.into()
-    } else if profile.use_bullet_points && crate::adaptive_response_policy::meeting_group(profile.meeting_type) != crate::adaptive_response_policy::MeetingGroup::ClientCall {
-        sentences.iter().map(|s| format!("• {s}")).collect::<Vec<_>>().join("\n")
     } else { sentences.join(" ") }
+}
+
+/// The distinct «your …» fill-in cues across a meeting's answers, in order of
+/// first appearance ("your hobbies", "your notice period"). After the meeting
+/// the user fills these into Quick facts once instead of mid-conversation.
+#[uniffi::export]
+pub fn fill_in_cues(texts: Vec<String>) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut cues = Vec::new();
+    for text in &texts {
+        let mut rest = text.as_str();
+        while let Some(start) = rest.find('«') {
+            let after = &rest[start + '«'.len_utf8()..];
+            let Some(end) = after.find('»') else { break };
+            let cue = after[..end].split_whitespace().collect::<Vec<_>>().join(" ");
+            rest = &after[end + '»'.len_utf8()..];
+            if cue.is_empty() || cue.chars().count() > 60 { continue; }
+            if seen.insert(cue.to_lowercase()) { cues.push(cue); }
+            if cues.len() == 20 { return cues; }
+        }
+    }
+    cues
 }

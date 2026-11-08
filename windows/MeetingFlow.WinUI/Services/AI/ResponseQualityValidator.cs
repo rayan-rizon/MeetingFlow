@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
 using CoreMethods = uniffi.meeting_flow_core.MeetingFlowCoreMethods;
 using CoreResponseBand = uniffi.meeting_flow_core.ResponseBand;
 using CoreStreamHealth = uniffi.meeting_flow_core.StreamHealth;
@@ -60,135 +59,8 @@ public readonly struct ResponseQualityScore
 /// Runs pure heuristics on completed response text — no API calls needed.
 /// Full port of ResponseQualityValidator.swift (macOS). All checks match macOS exactly.
 /// </summary>
-public static class ResponseQualityValidator
+public static partial class ResponseQualityValidator
 {
-    // ── Client-call jargon ────────────────────────────────────────────────
-
-    private static readonly string[] ClientCallJargonTerms =
-    [
-        "kafka", "kubernetes", "redis", "cassandra", "graphql", "microservices",
-        "event-driven", "latency", "throughput", "sharding", "cqrs", "saga",
-        "distributed tracing", "grpc", "terraform", "helm", "istio"
-    ];
-
-    private static readonly string[] ClientCallSelfFocusedPrefixes =
-    [
-        "i have experience with",
-        "i have a lot of experience",
-        "my experience with",
-        "my background in",
-        "in my experience,",
-        "i've spent years",
-        "i've worked extensively",
-        "i've been doing this",
-        "i spent several years",
-        "i led the",
-        "i built the",
-        "i managed the",
-        "at my previous company",
-        "at my last company"
-    ];
-
-    private static readonly string[] ClientCallPreferredOpeners =
-    [
-        "absolutely", "happy to help", "it sounds like", "from your perspective",
-        "for your situation", "the key thing for you", "that makes sense"
-    ];
-
-    private static readonly string[] KnownMergedFragments =
-    [
-        "thekey", "themost", "focuson", "goingwell", "digginginto", "directlytranslates",
-        "toreproduce", "confirmthe", "meantthat", "duringpeak", "wherethe",
-        "increasedoperational", "latencyona", "stabledelivery", "criticalincidents",
-        "apidesigns", "directlydrive", "thismeant", "thisallowed", "myapproach",
-        "asituation", "irecall", "forthat", "andthe"
-    ];
-
-    // ── Relevance guard ───────────────────────────────────────────────────
-
-    /// <summary>
-    /// Detect short, generic acknowledgements that fail to answer the actual question.
-    /// Port of isLikelyGenericOffTopic (macOS).
-    /// </summary>
-    public static bool IsLikelyGenericOffTopic(string responseText, string question, string? expectedLanguage)
-    {
-        var response = responseText.Trim();
-        var questionTrimmed = question.Trim();
-        if (string.IsNullOrEmpty(response) || string.IsNullOrEmpty(questionTrimmed)) return false;
-
-        // Only run strict check for English content
-        if (!string.IsNullOrEmpty(expectedLanguage) && expectedLanguage != "en")
-            return false;
-
-        var responseLower = response.ToLowerInvariant();
-        var responseWords = responseLower.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
-
-        string[] genericOpeners =
-        [
-            "that sounds like", "sounds like a great", "great plan",
-            "that's a great", "good plan", "excellent plan"
-        ];
-        bool hasGenericOpening = genericOpeners.Any(responseLower.Contains);
-
-        var stopWords = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            "the", "a", "an", "and", "or", "but", "in", "on", "at", "to", "for",
-            "of", "with", "it", "is", "are", "was", "were", "be", "been", "being",
-            "this", "that", "these", "those", "you", "your", "i"
-        };
-
-        var questionKeywords = questionTrimmed
-            .ToLowerInvariant()
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Select(w => w.Trim('.', ',', '?', '!', ';', ':'))
-            .Where(w => w.Length > 3 && !stopWords.Contains(w))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        if (questionKeywords.Count < 3) return false;
-
-        int keywordMatches = questionKeywords.Count(k => responseLower.Contains(k));
-        bool isCompleteSentence = responseLower.Contains('.') || responseLower.Contains('!') || responseLower.Contains('?');
-
-        if (keywordMatches == 0 && responseWords <= 14 && !isCompleteSentence)
-            return true;
-
-        if (hasGenericOpening && responseWords <= 24 && keywordMatches == 0 && !isCompleteSentence)
-            return true;
-
-        return false;
-    }
-
-    // ── Client-call guards ────────────────────────────────────────────────
-
-    public static bool HasUnpromptedClientCallJargon(string responseText, string question)
-    {
-        var response = responseText.ToLowerInvariant();
-        var prompt = question.ToLowerInvariant();
-        return ClientCallJargonTerms.Any(j => response.Contains(j) && !prompt.Contains(j));
-    }
-
-    public static bool HasSelfFocusedClientCallOpening(string responseText)
-    {
-        var firstSentence = responseText
-            .Split(new[] { '.', '!', '?' }, StringSplitOptions.RemoveEmptyEntries)
-            .FirstOrDefault()
-            ?.Trim()
-            .ToLowerInvariant() ?? string.Empty;
-
-        if (string.IsNullOrEmpty(firstSentence)) return false;
-        if (ClientCallPreferredOpeners.Any(firstSentence.StartsWith)) return false;
-        return ClientCallSelfFocusedPrefixes.Any(firstSentence.StartsWith);
-    }
-
-    public static bool HasTextIntegrityIssues(string responseText)
-    {
-        var lowered = responseText.ToLowerInvariant();
-        if (KnownMergedFragments.Any(lowered.Contains)) return true;
-        if (Regex.IsMatch(responseText, @"(^|\n)[\-•\*][A-Za-z]")) return true;
-        if (Regex.IsMatch(responseText, @"\b(my|the|our|your|their|and|of)[A-Z][a-z]")) return true;
-        return false;
-    }
-
     // ── Main validation ───────────────────────────────────────────────────
 
     /// <summary>Map the WinUI response band to the shared-core <see cref="CoreResponseBand"/>.</summary>
@@ -252,44 +124,6 @@ public static class ResponseQualityValidator
         };
     }
 
-    /// <summary>
-    /// Attempt to auto-fix common quality issues (filler stripping, placeholder removal).
-    /// Returns the cleaned text. Port of autoFix(_:) (macOS).
-    /// </summary>
-    public static string AutoFix(string responseText)
-    {
-        var text = responseText;
-
-        // Strip filler openings
-        foreach (var filler in FillerPhrases)
-        {
-            if (text.StartsWith(filler, StringComparison.OrdinalIgnoreCase))
-            {
-                text = text[filler.Length..].TrimStart();
-                if (text.Length > 0)
-                    text = char.ToUpperInvariant(text[0]) + text[1..];
-                break;
-            }
-        }
-
-        // Strip verbatim blocklist phrases (can be anywhere in body)
-        foreach (var verbatim in VerbatimBlocklist)
-        {
-            text = text.Replace(verbatim, string.Empty, StringComparison.OrdinalIgnoreCase);
-            text = text.Replace("  ", " ");
-        }
-
-        // Remove placeholder brackets
-        text = Regex.Replace(
-            text,
-            @"\[(?:Company Name|Insert|Your|X|Company|Role|Position|Team|Project|Name|Placeholder).*?\]",
-            string.Empty,
-            RegexOptions.IgnoreCase).Trim();
-
-        return text;
-    }
-
-
     // ── Cut-off detection ─────────────────────────────────────────────────
 
     /// <summary>
@@ -350,31 +184,5 @@ public static class ResponseQualityValidator
     {
         return CoreMethods.QualityCheckSessionCoherence(newResponse, previousResponses.ToList());
     }
-
-    // ── Constants ─────────────────────────────────────────────────────────
-
-    private static readonly string[] VerbatimBlocklist =
-    [
-        "In practice, I make the trade-offs explicit early, validate with measurable outcomes, and align the team on execution details",
-    ];
-
-    private static readonly string[] FillerPhrases =
-    [
-        "Certainly!",
-        "Certainly,",
-        "Absolutely!",
-        "Absolutely,",
-        "Sure!",
-        "Sure,",
-        "Of course!",
-        "Of course,",
-        "That's an excellent question",
-        "What a great question",
-        "I'm glad you asked",
-        "Thanks for asking",
-        "Thank you for asking",
-        "Well, that's a really good question",
-        "So, great question",
-    ];
 
 }

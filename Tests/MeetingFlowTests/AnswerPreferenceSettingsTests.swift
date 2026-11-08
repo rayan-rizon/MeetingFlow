@@ -35,13 +35,15 @@ final class AnswerPreferenceSettingsTests: XCTestCase {
         XCTAssertNotEqual(restored.cacheFingerprintSource, baseline.cacheFingerprintSource)
         let core = try XCTUnwrap(restored.toRust().answerPreferences)
         XCTAssertEqual(core.format, "Talking points")
-        XCTAssertEqual(core.delivery, "Polished")
+        // Retired choices persist untouched but reach the core as the remaining behavior:
+        // delivery follows the tone, missing details are fill-in cues.
+        XCTAssertEqual(core.delivery, "Follow tone")
         XCTAssertEqual(core.contextScope, "Current question")
-        XCTAssertEqual(core.missingDetails, "Ask me first")
+        XCTAssertEqual(core.missingDetails, "Editable cues")
         let sample = MeetingFlowCore.answerPreferencePreview(profile: restored.toRust())
         XCTAssertTrue(sample.answer.hasPrefix("• "))
         XCTAssertTrue(sample.details.contains("Earlier conversation and pinned turns excluded"))
-        XCTAssertTrue(sample.missingExample.hasPrefix("**Your input needed**"))
+        XCTAssertTrue(sample.missingExample.hasPrefix("Missing past example:"))
     }
 }
 

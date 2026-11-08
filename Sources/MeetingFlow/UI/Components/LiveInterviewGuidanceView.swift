@@ -51,24 +51,28 @@ struct LiveInterviewGuidanceView: View {
                 if !guidance.checklistItems.isEmpty {
                     HStack {
                         Text("Your answer checklist")
-                            .font(.system(size: 10, weight: .medium, design: .rounded))
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
                         Spacer()
                         Text("\(completedCount)/\(guidance.checklistItems.count)")
-                            .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                     }
-                    .foregroundStyle(.secondary.opacity(0.85))
+                    // Measured 4.8:1 at 10pt as `.secondary` at 0.85; a label this small
+                    // needs to clear 7:1 to be read at arm's length.
+                    .foregroundStyle(.primary.opacity(0.62))
 
-                    VStack(alignment: .leading, spacing: 5) {
+                    VStack(alignment: .leading, spacing: 6) {
                         // The checklist sits above the answer; it must never be
                         // what the candidate reads instead of the answer.
                         ForEach(guidance.checklistItems.prefix(4), id: \.id) { item in
                             HStack(alignment: .firstTextBaseline, spacing: 7) {
                                 Image(systemName: item.isCovered ? "checkmark.circle.fill" : "circle")
-                                    .font(.system(size: 10, weight: .semibold))
+                                    .font(.system(size: 11.5, weight: .semibold))
                                     .foregroundStyle(item.isCovered ? .statusSuccess : .secondary.opacity(0.7))
                                 Text(item.text)
-                                    .font(.system(size: 10.5, weight: item.isCovered ? .regular : .medium))
-                                    .foregroundStyle(item.isCovered ? .secondary : .primary)
+                                    .font(.system(size: 12, weight: item.isCovered ? .regular : .medium))
+                                    // Below the answer's own brightness: unchecked items were
+                                    // full `.primary` (14:1, brighter than the answer itself).
+                                    .foregroundStyle(item.isCovered ? Color.secondary : Color.primary.opacity(0.74))
                                     .strikethrough(item.isCovered, color: .secondary.opacity(0.5))
                                     .lineLimit(2)
                                     .truncationMode(.tail)

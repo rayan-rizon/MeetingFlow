@@ -33,8 +33,6 @@ public struct AudioModelSettingsView: View {
     @AppStorage(STTService.transcribeMicrophoneKey) private var transcribeMicrophone = true
     @AppStorage(MeetingDetectionService.autoDetectKey) private var autoDetectMeetings = true
     @AppStorage(MeetingDetectionService.muteAwareKey) private var pauseMicWhenMuted = true
-    @State private var accessibilityTrusted = CallMuteReader.isTrusted
-    @State private var waitingForAccessibility = false
     
     // AI Model settings
     @AppStorage("selectedModel")          private var selectedModel = AppConfig.primaryAIModel.rawValue
@@ -111,21 +109,9 @@ public struct AudioModelSettingsView: View {
                     settingsSwitchRow(
                         icon: "mic.slash",
                         title: "Pause my mic while I'm muted",
-                        detail: pauseMicDetail,
+                        detail: "When your Mac mic is muted, it saves credits.",
                         isOn: $pauseMicWhenMuted
-                    ) {
-                        // Zoom, Teams and Webex mute buttons are read through
-                        // Accessibility; Mac input mute works without it.
-                        if pauseMicWhenMuted && !accessibilityTrusted {
-                            Button(waitingForAccessibility ? "Waiting…" : "Allow…") {
-                                CallMuteReader.requestAccess()
-                                watchForAccessibilityGrant()
-                            }
-                            .buttonStyle(.pill)
-                            .controlSize(.small)
-                            .help("Lets Meeting Flow see the mute button in Zoom, Teams and Webex")
-                        }
-                    }
+                    )
 
                     // Opening a Bluetooth headset's mic drops its playback into
                     // call mode, so videos and music cut out during a meeting.
@@ -691,20 +677,6 @@ public struct AudioModelSettingsView: View {
         }
     }
 
-    /// The grant happens in System Settings, so watch for it for two minutes
-    /// after the button is pressed and update the row when it lands.
-    private func watchForAccessibilityGrant() {
-        waitingForAccessibility = true
-        Task { @MainActor in
-            for _ in 0..<120 {
-                try? await Task.sleep(for: .seconds(1))
-                if CallMuteReader.isTrusted { break }
-            }
-            accessibilityTrusted = CallMuteReader.isTrusted
-            waitingForAccessibility = false
-        }
-    }
-
     private func settingsSwitchRow(icon: String, title: String, detail: String, isOn: Binding<Bool>) -> some View {
         settingsSwitchRow(icon: icon, title: title, detail: detail, isOn: isOn) { EmptyView() }
     }
@@ -735,21 +707,11 @@ public struct AudioModelSettingsView: View {
                 .accessibilityLabel(title)
         }
         .padding(10)
-        .onAppear { accessibilityTrusted = CallMuteReader.isTrusted }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            accessibilityTrusted = CallMuteReader.isTrusted
-        }
     }
 
     private var transcribeMicrophoneDetail: String {
         if transcribeMicrophone { return "Turn off to show only the other side." }
         return "Only the other side is transcribed."
-    }
-
-    private var pauseMicDetail: String {
-        if accessibilityTrusted { return "Saves credits while you're muted. If unsure, it keeps listening." }
-        if waitingForAccessibility { return "Turn on Meeting Flow in System Settings." }
-        return "Works with Mac mute. Allow to follow Zoom, Teams and Webex."
     }
 
     private var systemAudioIconName: String {

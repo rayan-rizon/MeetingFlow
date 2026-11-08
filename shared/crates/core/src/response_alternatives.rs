@@ -112,7 +112,26 @@ const OVERLAP_LIMIT: f64 = 0.90;
 /// Two answers are the same answer when they share their ends (a trailing "!") or
 /// nearly all of their words (a phrase reworded in the middle).
 fn is_near_duplicate(first: &str, second: &str) -> bool {
-    overlap_ratio(first, second) > OVERLAP_LIMIT || word_similarity(first, second) > WORD_SIMILARITY_LIMIT
+    overlap_ratio(first, second) > OVERLAP_LIMIT
+        || word_similarity(first, second) > WORD_SIMILARITY_LIMIT
+        || containment(first, second) > CONTAINMENT_LIMIT
+}
+
+/// Share of the shorter answer's distinct words found in the longer one.
+const CONTAINMENT_LIMIT: f64 = 0.92;
+/// Below this many distinct words, shared vocabulary says little about copying.
+const CONTAINMENT_MIN_WORDS: usize = 20;
+
+/// A delivered answer is cut to its length budget at a sentence boundary, so it can
+/// be the first half of an alternative that repeats it in full; Jaccard similarity
+/// then falls to about one half and the copy was offered as a new answer.
+fn containment(first: &str, second: &str) -> f64 {
+    let (a, b) = (word_set(first), word_set(second));
+    let (small, large) = if a.len() <= b.len() { (&a, &b) } else { (&b, &a) };
+    if small.len() < CONTAINMENT_MIN_WORDS {
+        return 0.0;
+    }
+    small.intersection(large).count() as f64 / small.len() as f64
 }
 
 fn word_set(text: &str) -> std::collections::HashSet<String> {
@@ -203,6 +222,15 @@ mod tests {
         assert_ne!(base, reworded);
         let alternatives = parse_response_alternatives(format!("{base}\n---\n{reworded}"), 0);
         assert_eq!(alternatives.len(), 1);
+    }
+
+    #[test]
+    fn a_full_copy_of_a_trimmed_primary_is_a_duplicate() {
+        let full = "When a deploy fails health checks I stop the rollout at once and roll back to the last good version. Then I check the error rate, the latency and the logs from the new pods to find what changed. Afterwards I write a short incident note with the cause, the fix and the follow up actions for the team.";
+        let trimmed = "When a deploy fails health checks I stop the rollout at once and roll back to the last good version. Then I check the error rate, the latency and the logs from the new pods to find what changed.";
+        assert!(is_near_duplicate(trimmed, full));
+        let other = "I would make this situation boring by automating the rollback: health checks gate every stage, a failed gate reverts automatically, and alerts page the owner with the diff that shipped so nobody has to decide under pressure.";
+        assert!(!is_near_duplicate(trimmed, other));
     }
 
     #[test]

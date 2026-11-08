@@ -1517,6 +1517,11 @@ RustBuffer uniffi_meeting_flow_core_fn_func_extract_fact_statements(RustBuffer t
 RustBuffer uniffi_meeting_flow_core_fn_func_extract_live_facts(RustBuffer text, uint32_t max_facts, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_FILL_IN_CUES
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_FILL_IN_CUES
+RustBuffer uniffi_meeting_flow_core_fn_func_fill_in_cues(RustBuffer texts, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_FINALIZE_RESPONSE_TEXT
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_FINALIZE_RESPONSE_TEXT
 RustBuffer uniffi_meeting_flow_core_fn_func_finalize_response_text(RustBuffer generated_text, RustBuffer turn, RustBuffer profile, RustBuffer prior_response, RustCallStatus *_Nonnull out_status
@@ -2907,6 +2912,12 @@ uint16_t uniffi_meeting_flow_core_checksum_func_extract_fact_statements(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_EXTRACT_LIVE_FACTS
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_EXTRACT_LIVE_FACTS
 uint16_t uniffi_meeting_flow_core_checksum_func_extract_live_facts(void
+
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_FILL_IN_CUES
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_FILL_IN_CUES
+uint16_t uniffi_meeting_flow_core_checksum_func_fill_in_cues(void
 
 );
 #endif

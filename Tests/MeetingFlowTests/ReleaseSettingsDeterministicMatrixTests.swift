@@ -38,7 +38,7 @@ final class ReleaseSettingsDeterministicMatrixTests: XCTestCase {
                     context.invalidateSystemPromptCache()
 
                     let system = context.buildSystemInstruction()
-                    XCTAssertTrue(system.contains(meetingType.displayName), "Missing meeting type: \(meetingType)")
+                    XCTAssertTrue(system.contains(settingMarker(for: meetingType)), "Missing meeting type: \(meetingType)")
                     XCTAssertTrue(system.contains(toneMarker(for: tone)), "Missing tone guidance: \(tone)")
                     XCTAssertTrue(system.contains(lengthMarker(for: length)), "Missing length guidance: \(length)")
                     // The target company is interview material (the shared core and Windows
@@ -94,10 +94,23 @@ final class ReleaseSettingsDeterministicMatrixTests: XCTestCase {
         ])
     }
 
+    /// The role line names the meeting in plain English, not by its picker label.
+    private func settingMarker(for type: MeetingType) -> String {
+        switch type {
+        case .interview: "in a job interview."
+        case .meeting: "in a business meeting."
+        case .clientCall: "in a client or support call."
+        case .presentation: "in a presentation or workshop."
+        case .casual: "in a casual conversation."
+        case .brainstorming: "in a brainstorming session."
+        case .unknown: "in a conversation."
+        }
+    }
+
     private func toneMarker(for tone: ResponseTone) -> String {
         switch tone {
         case .formal: return "no contractions whatsoever"
-        case .casual: return "Contractions are natural"
+        case .casual: return "use everyday words and contractions"
         case .technical: return "technical and precise"
         case .executive: return "business impact"
         case .balanced: return "You adapt naturally to the conversation"

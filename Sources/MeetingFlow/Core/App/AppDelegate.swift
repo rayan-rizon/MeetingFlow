@@ -299,7 +299,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             onboardingWindowOpen: onboardingWindow != nil,
             signInWindowOpen: authWindow != nil,
             microphoneGranted: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
-            screenCaptureGranted: CGPreflightScreenCaptureAccess()
+            screenCaptureGranted: CGPreflightScreenCaptureAccess(),
+            onboardingPersonalized: OnboardingFlowPolicy.isPersonalized()
         )
     }
 
@@ -313,6 +314,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         case .showMainApp:
             UnifiedWindowController.shared.show()
         case .showMainAppAndRecordSetupDone:
+            OnboardingFlowPolicy.commitProfile()
             UserDefaults.standard.set(true, forKey: "onboardingComplete")
             AppLogger.app.info("Onboarding skipped: signed in with permissions already granted")
             UnifiedWindowController.shared.show()
@@ -710,11 +712,18 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         hosting.sizingOptions = []
         let window = MinimumSizeWindow(contentViewController: hosting)
         window.title = "Welcome to Meeting Flow"
-        window.styleMask = [.titled, .closable, .resizable, .fullSizeContentView]
+        // Close, minimize and zoom all work: setup can be tucked away while the person
+        // opens System Settings, and closing it keeps the saved step.
+        window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
+        // There is no visible title bar, so the whole window background drags.
+        window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
-        window.backgroundColor = .black
+        // Ember in dark mode, Paper in light: the window follows the system
+        // appearance and its background changes with it.
+        window.appearance = nil
+        window.backgroundColor = OB.bgNS
         window.install(minimumContentSize: OnboardingView.minimumContentSize)
         window.followStealthMode()
         window.setContentSize(OnboardingView.windowContentSize)
@@ -744,9 +753,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                // Closing the wizard while signed in is a deliberate "skip".
-                // Leaving the flag unset brought it back on every launch.
-                if SupabaseService.shared.isAuthenticated {
+                // Closing the wizard while signed in is a deliberate "skip", but only
+                // once a use case was chosen. Otherwise the assistant would stay on
+                // the default profile, so the wizard resumes at the saved step.
+                if SupabaseService.shared.isAuthenticated && OnboardingFlowPolicy.isPersonalized() && OnboardingFlowPolicy.permissionsGranted() {
+                    // Commit the chosen profile first: marking setup complete without it
+                    // would leave the assistant on the default profile for good.
+                    OnboardingFlowPolicy.commitProfile()
                     UserDefaults.standard.set(true, forKey: "onboardingComplete")
                 }
                 AppLogger.app.info("Onboarding window closed: completed=\(UserDefaults.standard.bool(forKey: "onboardingComplete"), privacy: .public)")

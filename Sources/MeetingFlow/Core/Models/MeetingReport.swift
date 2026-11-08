@@ -1,4 +1,5 @@
 import Foundation
+import MeetingFlowCore
 
 // MARK: - ReportQuestion
 
@@ -138,6 +139,9 @@ public struct MeetingReport: Codable, Identifiable, Sendable, Hashable {
     public var recap: MeetingRecap? = nil
     public var meetingType: MeetingType? = nil
     public var answerLanguage: String? = nil
+    /// «your …» cues the answers had to leave blank ("your notice period"). Shown
+    /// after the meeting so the user fills Quick facts once, not mid-conversation.
+    public var fillInCues: [String]? = nil
 
     /// Whether the session produced anything worth showing. A capture-only
     /// session is a real session; only a session with neither speech nor
@@ -272,7 +276,7 @@ public struct MeetingReport: Codable, Identifiable, Sendable, Hashable {
 
         let questions = buildQuestionList(turns: turns, responses: responses)
 
-        return MeetingReport(
+        var report = MeetingReport(
             id: UUID(),
             sessionId: sessionId,
             date: generatedAt,
@@ -299,6 +303,9 @@ public struct MeetingReport: Codable, Identifiable, Sendable, Hashable {
             captures: captures,
             aiInsights: nil
         )
+        let cues = MeetingFlowCore.fillInCues(texts: validResponses.map(\.text))
+        report.fillInCues = cues.isEmpty ? nil : cues
+        return report
     }
 
     // MARK: - Builder helpers

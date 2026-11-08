@@ -653,6 +653,8 @@ pub struct UserProfile {
     pub meeting_type: MeetingType,
     pub tone: ResponseTone,
     pub length: ResponseLength,
+    /// Retired 2026-11-08 and ignored: bullets follow the answer format. Kept so
+    /// stored and synced profiles keep their shape.
     pub use_bullet_points: bool,
     pub simple_language: bool,
     pub extra_context: String,

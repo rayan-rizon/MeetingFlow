@@ -1480,7 +1480,7 @@ public sealed partial class OverlayWindow : Window
         {
             var (badgeColor, badgeGlyph) = snapshot.OverallState switch
             {
-                InterviewPreflightState.Ready => (Color.FromArgb(255, 0x34, 0xD3, 0x99), "\uE73E"),
+                InterviewPreflightState.Ready or InterviewPreflightState.Checking => (Color.FromArgb(255, 0x34, 0xD3, 0x99), "\uE73E"),
                 InterviewPreflightState.Limited => (Color.FromArgb(255, 0xFB, 0xBF, 0x24), "\uE7BA"),
                 _ => (Color.FromArgb(255, 0xF8, 0x71, 0x71), "\uE783"),
             };
@@ -1574,7 +1574,7 @@ public sealed partial class OverlayWindow : Window
     /// </summary>
     private Button? PreflightFix(InterviewPreflightCheck check, Action closePreflight, Action refresh)
     {
-        if (check.State == InterviewPreflightState.Ready) return null;
+        if (check.State is InterviewPreflightState.Ready or InterviewPreflightState.Checking) return null;
         (string Title, Action Run)? action = check.Title switch
         {
             "Microphone" when check.State == InterviewPreflightState.NeedsAttention =>

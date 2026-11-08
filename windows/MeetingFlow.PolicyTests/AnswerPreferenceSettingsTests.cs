@@ -16,12 +16,14 @@ public sealed class AnswerPreferenceSettingsTests
         using var context = new ContextManager();
         var system = context.BuildSystemInstruction(profile);
         Assert.Contains("talking points", system);
-        Assert.Contains("**Your input needed**", system);
+        // "Ask me first" was retired: missing details are always fill-in cues.
+        Assert.DoesNotContain("**Your input needed**", system);
+        Assert.Contains("«your situation»", system);
         Assert.DoesNotContain("Write in flowing prose", system);
         var preview = MeetingFlowCoreMethods.AnswerPreferencePreview(profile);
         Assert.StartsWith("• ", preview.answer);
         Assert.Contains("Earlier conversation and pinned turns excluded", preview.details);
-        Assert.StartsWith("**Your input needed**", preview.missingExample);
+        Assert.StartsWith("Missing past example:", preview.missingExample);
     }
 
     [Fact]

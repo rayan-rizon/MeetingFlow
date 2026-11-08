@@ -105,8 +105,9 @@ final class ConversationContextSummaryRegressionTests: XCTestCase {
 
         let prompt = ConversationContextManager.shared.buildSystemInstruction()
 
+        // The job post stays interview-only; the résumé is background in every mode.
         XCTAssertFalse(prompt.contains("ROLE CONTEXT"))
-        XCTAssertFalse(prompt.contains("YOUR BACKGROUND"))
+        XCTAssertTrue(prompt.contains("YOUR BACKGROUND (user-supplied facts about who you are"))
         XCTAssertTrue(prompt.contains("ADDITIONAL CONTEXT & PERSONAL INSTRUCTIONS"))
     }
 
@@ -244,7 +245,7 @@ final class ConversationContextSummaryRegressionTests: XCTestCase {
     }
 
     @MainActor
-    func testAResumeKeptForInterviewsLeavesOtherMeetingsWithNoBackground() {
+    func testAResumeGivesOtherMeetingsTheUsersBackground() {
         let profileManager = ProfileManager.shared
         defer { profileManager.debugOverrideActiveProfile(nil) }
         var profile = UserProfile(meetingType: .meeting, resumeText: "Led billing at Acme.")
@@ -253,8 +254,9 @@ final class ConversationContextSummaryRegressionTests: XCTestCase {
 
         let prompt = ConversationContextManager.shared.buildSystemInstruction()
 
-        XCTAssertFalse(prompt.contains("YOUR BACKGROUND"))
-        XCTAssertTrue(prompt.contains("NO PERSONAL BACKGROUND WAS PROVIDED"))
+        XCTAssertTrue(prompt.contains("Led billing at Acme."))
+        XCTAssertTrue(prompt.contains("never recite, pitch or force them"))
+        XCTAssertFalse(prompt.contains("NO PERSONAL BACKGROUND WAS PROVIDED"))
     }
 
     func testAnAnswerIsReusedOnlyWhenItDependsOnNothingInTheMeeting() {

@@ -91,6 +91,8 @@ public enum SettingsResetUtility {
         
         // --- Onboarding & Profile Settings ---
         defaults.set(false, forKey: "onboardingComplete")
+        defaults.removeObject(forKey: OnboardingFlowPolicy.stepKey)
+        defaults.removeObject(forKey: OnboardingFlowPolicy.useCaseKey)
         defaults.set("English", forKey: "onboardingOutputLanguage")
         defaults.set("English", forKey: "onboardingMeetingAudioLanguage")
         defaults.set("", forKey: "onboardingTargetRole")

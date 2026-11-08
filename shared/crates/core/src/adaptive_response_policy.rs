@@ -206,7 +206,9 @@ pub fn resolve_adaptive_policy(
     let band = resolved_band(&context);
     let budget = sentence_and_word_budget(band, profile.length, context.intent);
     let prefers_bullets =
-        profile.use_bullet_points && should_use_bullets(&context.lowered, band, context.category);
+        // The bullet switch was retired: a full answer lists only when the speech
+        // asks for several items; Key points is the always-list format.
+        should_use_bullets(&context.lowered, band, context.category);
     let max_output_tokens = token_budget(band, &profile, &speech_language_code);
 
     // A cached answer is in the language it was generated for: the same words
@@ -416,7 +418,16 @@ fn band_after_question_category(band: ResponseBand, context: &PolicyContext) -> 
 
 fn band_after_meeting_type(band: ResponseBand, context: &PolicyContext) -> ResponseBand {
     match meeting_group(context.profile.meeting_type) {
-        MeetingGroup::Meeting | MeetingGroup::Casual => band_min(band, ResponseBand::Short),
+        MeetingGroup::Casual => band_min(band, ResponseBand::Short),
+        // A working meeting keeps replies short by default, but a substantive
+        // question (design, technical, case) or a Comprehensive style may take a
+        // standard answer, so the Length setting still has an effect here.
+        MeetingGroup::Meeting => {
+            let substantive = context.intent == UtteranceIntent::Question
+                && (is_depth_sensitive(context.category)
+                    || context.profile.length == ResponseLength::Comprehensive);
+            band_min(band, if substantive { ResponseBand::Standard } else { ResponseBand::Short })
+        }
         MeetingGroup::ClientCall => {
             if context.should_clamp_expanded_client_call(band) {
                 ResponseBand::Standard
@@ -483,7 +494,13 @@ fn adjusted_band_for_experience_level(band: ResponseBand, context: &PolicyContex
         return band;
     }
 
+    // Seniority deepens substantive topics only. A senior asked "How was your
+    // weekend?" or "Where are you based?" still owes a short reply; raising
+    // every question gave small talk a 140-280 word budget.
     if context.is_senior_level() {
+        if !context.is_reflective_topic() {
+            return band;
+        }
         return band_max(
             band,
             if context.is_concise() {
@@ -551,20 +568,24 @@ fn sentence_and_word_budget(
         // spend a retry re-asking for a longer version of a correct reply.
         ResponseBand::Micro if is_minimal_reply_intent(intent) => budget(1, 1, 1, 24),
         ResponseBand::Micro => budget(1, 1, 4, 24),
+        // Short / Medium / Long must differ visibly inside every band, and even
+        // Long stays sayable in about a minute: the old Expanded+Comprehensive
+        // budget (300-520 words) was two to three minutes of speech, while
+        // Concise and Detailed overlapped almost entirely.
         ResponseBand::Short => match length {
-            Concise => budget(1, 3, 12, 48),
-            Detailed => budget(1, 3, 18, 56),
-            Comprehensive => budget(1, 4, 30, 64),
+            Concise => budget(1, 2, 8, 35),
+            Detailed => budget(1, 3, 18, 60),
+            Comprehensive => budget(2, 4, 30, 80),
         },
         ResponseBand::Standard => match length {
-            Concise => budget(2, 4, 40, 95),
-            Detailed => budget(3, 5, 50, 115),
-            Comprehensive => budget(2, 6, 80, 155),
+            Concise => budget(2, 3, 30, 60),
+            Detailed => budget(3, 5, 60, 120),
+            Comprehensive => budget(4, 7, 90, 160),
         },
         ResponseBand::Expanded => match length {
-            Concise => budget(3, 6, 60, 160),
-            Detailed => budget(4, 8, 140, 280),
-            Comprehensive => budget(6, 10, 300, 520),
+            Concise => budget(3, 5, 60, 110),
+            Detailed => budget(4, 8, 110, 190),
+            Comprehensive => budget(5, 9, 130, 220),
         },
     }
 }

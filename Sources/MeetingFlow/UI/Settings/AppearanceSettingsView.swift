@@ -59,12 +59,7 @@ public struct AppearanceSettingsView: View {
                 ReplyModeSettings()
             }
 
-            // --- SECTION 2: SHORTCUTS ---
-            ModernSettingsSection("Shortcuts", icon: "command") {
-                ShortcutsSettingsContent()
-            }
-
-            // --- SECTION 3: IN-MEETING ASSISTANCE ---
+            // --- SECTION 2: IN-MEETING ASSISTANCE ---
             ModernSettingsSection("During a Meeting", icon: "person.wave.2") {
                 VStack(alignment: .leading, spacing: 18) {
                     ToggleRow(
@@ -86,7 +81,7 @@ public struct AppearanceSettingsView: View {
                     )
 
                     ToggleRow(title: "Teleprompter Mode",
-                              description: "Auto-scrolls AI answers at a natural reading pace.",
+                              description: "Keeps the newest words in view while an answer streams in.",
                               isOn: $isTeleprompterMode)
 
                     ToggleRow(title: "Speaking Metronome",
@@ -95,7 +90,7 @@ public struct AppearanceSettingsView: View {
                 }
             }
 
-            // --- SECTION 4: OVERLAY APPEARANCE ---
+            // --- SECTION 3: OVERLAY APPEARANCE ---
             ModernSettingsSection("Transcript Panel", icon: "macwindow") {
                 VStack(alignment: .leading, spacing: 20) {
                     // Opacity
@@ -154,7 +149,12 @@ public struct AppearanceSettingsView: View {
                 }
             }
 
-            
+            // --- SECTION 4: SHORTCUTS ---
+            // Last on purpose: the meeting and transcript settings above are
+            // changed more often, and the shortcut list is long.
+            ModernSettingsSection("Shortcuts", icon: "command") {
+                ShortcutsSettingsContent()
+            }
         }
     }
 

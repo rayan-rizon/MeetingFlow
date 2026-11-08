@@ -270,15 +270,21 @@ extension UserProfile {
             meetingType: meetingType.toRust(),
             tone: tone.toRust(),
             length: length.toRust(),
-            useBulletPoints: useBulletPoints,
+            // Bullets are no longer a switch: a full answer lists items only when
+            // the speech asks for several; Key points is the always-list format.
+            useBulletPoints: true,
             simpleLanguage: simpleLanguage,
             extraContext: effectiveExtraContext,
-            resumeText: meetingType == .interview ? resumeText : "",
+            // The résumé says who the user is in every mode; the target company and
+            // job post belong to the interview they were entered for.
+            resumeText: resumeText,
             companyName: meetingType == .interview ? companyName : "",
             jobDescription: meetingType == .interview ? jobDescription : "",
             jobPostUrl: jobPostURL,
             interviewLanguage: interviewLanguage,
-            answerPreferences: MeetingFlowCore.AnswerPreferences(format: answerFormat, delivery: answerDelivery, contextScope: answerContextScope, missingDetails: answerMissingDetails)
+            // Delivery follows the tone (Natural = conversational). Missing details always
+            // become fill-in cues: an input request mid-meeting stalled the answer.
+            answerPreferences: MeetingFlowCore.AnswerPreferences(format: answerFormat, delivery: tone.delivery, contextScope: answerContextScope, missingDetails: "Editable cues")
         )
     }
 }

@@ -11849,6 +11849,10 @@ public struct UserProfile {
     public var meetingType: MeetingType
     public var tone: ResponseTone
     public var length: ResponseLength
+    /**
+     * Retired 2026-11-08 and ignored: bullets follow the answer format. Kept so
+     * stored and synced profiles keep their shape.
+     */
     public var useBulletPoints: Bool
     public var simpleLanguage: Bool
     public var extraContext: String
@@ -11861,7 +11865,11 @@ public struct UserProfile {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, profileName: String, industry: String, role: String, experienceLevel: String, meetingType: MeetingType, tone: ResponseTone, length: ResponseLength, useBulletPoints: Bool, simpleLanguage: Bool, extraContext: String, resumeText: String, companyName: String, jobDescription: String, jobPostUrl: String, interviewLanguage: String, answerPreferences: AnswerPreferences?) {
+    public init(id: String, profileName: String, industry: String, role: String, experienceLevel: String, meetingType: MeetingType, tone: ResponseTone, length: ResponseLength,
+        /**
+         * Retired 2026-11-08 and ignored: bullets follow the answer format. Kept so
+         * stored and synced profiles keep their shape.
+         */useBulletPoints: Bool, simpleLanguage: Bool, extraContext: String, resumeText: String, companyName: String, jobDescription: String, jobPostUrl: String, interviewLanguage: String, answerPreferences: AnswerPreferences?) {
         self.id = id
         self.profileName = profileName
         self.industry = industry
@@ -18765,6 +18773,18 @@ public func extractLiveFacts(text: String, maxFacts: UInt32) -> [LiveFact] {
 })
 }
 /**
+ * The distinct «your …» fill-in cues across a meeting's answers, in order of
+ * first appearance ("your hobbies", "your notice period"). After the meeting
+ * the user fills these into Quick facts once instead of mid-conversation.
+ */
+public func fillInCues(texts: [String]) -> [String] {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_fill_in_cues(
+        FfiConverterSequenceString.lower(texts),$0
+    )
+})
+}
+/**
  * Sanitize + validate + apply meeting/profile footprints to generated text.
  */
 public func finalizeResponseText(generatedText: String, turn: ConversationTurn, profile: UserProfile, priorResponse: String?) -> String {
@@ -20447,6 +20467,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_extract_live_facts() != 59932) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_fill_in_cues() != 28408) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_finalize_response_text() != 56281) {

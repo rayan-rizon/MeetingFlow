@@ -17,13 +17,17 @@ struct LaunchState: Equatable, Sendable {
     var signInWindowOpen: Bool
     var microphoneGranted: Bool
     var screenCaptureGranted: Bool
+    /// A use case was chosen during setup. Without it the assistant answers for
+    /// the default profile, so a signed-in Mac with both permissions still needs setup.
+    var onboardingPersonalized: Bool
 }
 
 /// Which screen the app shows first, and when the sign-in gate may open.
 enum LaunchRouting {
     enum Route: Equatable {
         case showMainApp
-        /// Setup was dismissed but nothing is left to do: show the app and remember it,
+        /// Setup was dismissed but nothing is left to do (signed in, both permissions
+        /// granted, use case chosen): show the app and remember it,
         /// so the wizard is not walked through again on every launch.
         case showMainAppAndRecordSetupDone
         case showOnboarding
@@ -45,6 +49,7 @@ enum LaunchRouting {
         if state.onboardingComplete { return .showMainApp }
         if state.sessionRestoreInFlight { return .waitForSessionRestore }
         let nothingLeftToSetUp = state.signedIn && state.microphoneGranted && state.screenCaptureGranted
+            && state.onboardingPersonalized
         return nothingLeftToSetUp ? .showMainAppAndRecordSetupDone : .showOnboarding
     }
 

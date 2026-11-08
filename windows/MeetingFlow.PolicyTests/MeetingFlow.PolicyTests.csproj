@@ -10,6 +10,7 @@
     <Compile Include="../MeetingFlow.WinUI/Services/Config/UserProfileModel.cs" Link="UserProfileModel.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/CoreMappings.Meetings.cs" Link="CoreMappings.Meetings.cs" />
     <Content Include="../../shared/test-fixtures/focused-answer-contract.json" Link="focused-answer-contract.json" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../MeetingFlow.WinUI/Services/AI/ResponseQualityValidator.Relevance.cs" Link="ResponseQualityValidator.Relevance.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/AI/AnswerStreamRecovery.cs" Link="AnswerStreamRecovery.cs" />
     <Content Include="../../shared/test-fixtures/answer-stream-recovery.json" Link="answer-stream-recovery.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../shared/test-fixtures/answer-lifecycle.json" Link="answer-lifecycle.json" CopyToOutputDirectory="PreserveNewest" />

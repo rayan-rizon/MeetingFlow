@@ -17,7 +17,7 @@ export function HowItWorks() {
         {/* Central stage glow grounding the interactive player */}
         <div className="absolute top-1/2 left-1/2 h-[720px] w-[1200px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.07),transparent_70%)] blur-2xl" />
         {/* Upper heading atmosphere */}
-        <div className="absolute top-0 left-1/2 h-[400px] w-[750px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(33,34,53,0.35),transparent_70%)] blur-3xl" />
+        <div className="absolute top-0 left-1/2 h-[400px] w-[750px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(33,34,53,0.35),transparent_70%)] blur-3xl [html[data-theme=light]_&]:opacity-0" />
         {/* Architectural dot lattice */}
         <div className="absolute inset-0 bg-lattice opacity-20 [mask-image:radial-gradient(ellipse_at_center,black_40%,transparent_75%)]" />
       </div>

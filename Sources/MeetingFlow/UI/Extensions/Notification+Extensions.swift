@@ -12,6 +12,9 @@ extension Notification.Name {
     static let toggleTranscript = Notification.Name("toggleTranscript")
     /// Notification to show the transcript overlay.
     static let showTranscript = Notification.Name("showTranscript")
+    /// The overlay shortcut was pressed while setup is still open. The Ready
+    /// screen answers it with its own preview.
+    static let onboardingShortcutPressed = Notification.Name("onboardingShortcutPressed")
     /// Notification to hide the transcript overlay.
     static let hideTranscript = Notification.Name("hideTranscript")
     /// Request a new session — intercepted by OverlayView so the undo toast can appear.

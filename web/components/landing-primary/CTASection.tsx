@@ -1,6 +1,7 @@
 "use client";
 
-import Image from "next/image";
+import { BrandMark } from "@/components/brand-mark";
+
 import Link from "next/link";
 import { downloadButtonClassName } from "@/components/site/download-button-styles";
 import { ArrowRight, EyeOff, Video } from "lucide-react";
@@ -33,13 +34,21 @@ export function CTASection({
   return (
     <section id="cta-section" aria-label={badge} className="relative isolate overflow-hidden px-4 py-16 sm:px-6 md:px-10 lg:py-24">
       <div className="mx-auto max-w-content">
-        <BorderBeam size="line" colorVariant="mono" theme={theme === "light" ? "light" : "dark"} strength={0.4}>
+        <BorderBeam
+          size="line"
+          colorVariant={theme === "light" ? "sunset" : "mono"}
+          theme={theme === "light" ? "light" : "dark"}
+          strength={theme === "light" ? 0.6 : 0.4}
+        >
         <div className="relative isolate overflow-hidden rounded-3xl border border-white/10 bg-[#0b0b0d] p-6 sm:p-10 lg:p-12 [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:bg-gradient-to-br [html[data-theme=light]_&]:from-[#FFF7ED] [html[data-theme=light]_&]:via-white [html[data-theme=light]_&]:to-[#FFEDD5] [html[data-theme=light]_&]:shadow-[0_20px_60px_-15px_rgba(255,85,0,0.15),0_4px_16px_rgba(0,0,0,0.04)]">
-          <div aria-hidden="true" className="mf-aurora pointer-events-none absolute -top-32 -left-20 -z-10 h-72 w-[520px] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.16),transparent_65%)] [html[data-theme=light]_&]:opacity-70" />
+          <div
+            aria-hidden="true"
+            className="mf-aurora pointer-events-none absolute -top-32 -left-20 -z-10 h-72 w-[520px] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.16),transparent_65%)] blur-2xl [html[data-theme=light]_&]:bg-[radial-gradient(ellipse_at_center,rgba(255,140,66,0.22),rgba(255,180,100,0.14)_35%,rgba(255,85,0,0.06)_65%,transparent_80%)] [html[data-theme=light]_&]:blur-3xl [html[data-theme=light]_&]:opacity-90"
+          />
         <div className="grid items-center gap-8 text-center lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-stretch lg:gap-12 lg:text-left">
           <div className="min-w-0">
             <div className="mb-5 flex items-center justify-center gap-2.5 lg:mb-6 lg:justify-start">
-              <Image src="/logo.svg" alt="" width={40} height={40} unoptimized className="size-10" />
+              <BrandMark alt="" size={40} className="size-10" />
               <span className="font-display text-[19px] font-bold tracking-[-0.02em] text-white [html[data-theme=light]_&]:text-[#171717]">Meeting Flow</span>
             </div>
             <h2 className="mx-auto max-w-[18ch] font-display text-[clamp(2.25rem,7.5vw,3.5rem)] leading-[1.08] font-bold tracking-[-0.03em] text-balance text-white [html[data-theme=light]_&]:text-[#171717] lg:mx-0">{title ?? <>Walk into your next call ready.</>}</h2>

@@ -9,12 +9,16 @@ import Speech
 /// what will be unavailable without preventing the user from starting.
 public enum InterviewPreflightState: String, Equatable, Sendable {
     case ready
+    /// The answer is not known yet (the account is still loading). Neutral: it neither
+    /// warns nor blocks, and it is replaced as soon as the real value arrives.
+    case checking
     case limited
     case needsAttention
 
     public var label: String {
         switch self {
         case .ready: return "Ready"
+        case .checking: return "Checking"
         case .limited: return "Limited"
         case .needsAttention: return "Needs attention"
         }
@@ -40,7 +44,7 @@ public struct InterviewPreflightSnapshot: Equatable, Sendable {
 
     public var statusLabel: String {
         switch overallState {
-        case .ready: return "Ready for meeting"
+        case .ready, .checking: return "Ready for meeting"
         case .limited: return "Ready with limitations"
         case .needsAttention: return "Needs attention before you start"
         }
@@ -70,7 +74,8 @@ public struct InterviewPreflightInputs: Equatable, Sendable {
     public let networkOnline: Bool
     public let networkLatencyMs: Int
     public let aiReady: Bool
-    public let screenContextAvailable: Bool
+    /// Signed in, but plan and usage have not loaded yet.
+    public let aiChecking: Bool
 
     public init(
         microphone: InterviewMicrophonePermission,
@@ -83,7 +88,7 @@ public struct InterviewPreflightInputs: Equatable, Sendable {
         networkOnline: Bool,
         networkLatencyMs: Int = 0,
         aiReady: Bool,
-        screenContextAvailable: Bool
+        aiChecking: Bool = false
     ) {
         self.microphone = microphone
         self.screenRecordingGranted = screenRecordingGranted
@@ -95,7 +100,7 @@ public struct InterviewPreflightInputs: Equatable, Sendable {
         self.networkOnline = networkOnline
         self.networkLatencyMs = networkLatencyMs
         self.aiReady = aiReady
-        self.screenContextAvailable = screenContextAvailable
+        self.aiChecking = aiChecking
     }
 }
 
@@ -178,23 +183,21 @@ public enum InterviewPreflightEngine {
             checks.append(check("network", "Internet", "Reconnect before using AI responses", "wifi.slash", .needsAttention))
         }
 
-        checks.append(check(
-            "ai-response",
-            "AI access",
-            inputs.aiReady
-                ? "Account and credits ready · model checked when needed"
-                : "Answers may not arrive — sign in or add credits",
-            "sparkles",
-            inputs.aiReady ? .ready : .limited
-        ))
-
-        checks.append(check(
-            "screen-context",
-            "Screen context",
-            inputs.screenContextAvailable ? "Optional context capture ready" : "Optional · unavailable without Screen Recording",
-            "rectangle.dashed.and.paperclip",
-            inputs.screenContextAvailable ? .ready : .limited
-        ))
+        // Plan and usage load after launch. Until they do, "no credits" is a guess, so
+        // it says it is checking instead of warning someone who has credits.
+        if inputs.aiChecking && !inputs.aiReady {
+            checks.append(check("ai-response", "AI access", "Checking your account and credits…", "sparkles", .checking))
+        } else {
+            checks.append(check(
+                "ai-response",
+                "AI access",
+                inputs.aiReady
+                    ? "Account and credits ready · model checked when needed"
+                    : "Answers may not arrive — sign in or add credits",
+                "sparkles",
+                inputs.aiReady ? .ready : .limited
+            ))
+        }
 
         return InterviewPreflightSnapshot(checks: checks)
     }
@@ -272,7 +275,8 @@ public final class InterviewPreflightService: ObservableObject {
             networkOnline: monitor.isOnline,
             networkLatencyMs: monitor.lastLatencyMs,
             aiReady: aiReady,
-            screenContextAvailable: isScreenRecordingGranted
+            aiChecking: SupabaseService.shared.isAuthenticated
+                && (!SubscriptionService.shared.hasLoadedInitialData || SubscriptionService.shared.isLoading)
         )
     }
 }

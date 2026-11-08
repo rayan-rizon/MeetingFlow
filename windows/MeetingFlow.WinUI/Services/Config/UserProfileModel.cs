@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 
 namespace MeetingFlow.WinUI.Services;
 
@@ -31,9 +32,16 @@ public class UserProfileModel
     public string JobPostURL { get; set; } = "";
     public string InterviewLanguage { get; set; } = "en";
     public MeetingContextData? MeetingContext { get; set; }
+    /// <summary>Facts entered before a meeting so answers need no «your …» cue (macOS parity).
+    /// Omitted from JSON while empty, so profiles without it keep their sync identity.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public QuickFactsData? QuickFacts { get; set; }
+    // Quick facts come first so the 2,000-character instruction cap keeps them.
     [System.Text.Json.Serialization.JsonIgnore]
     public string EffectiveExtraContext => uniffi.meeting_flow_core.MeetingFlowCoreMethods.ProfileAnswerContext(
-        MeetingContext?.PromptText ?? "", ExtraContext, MeetingModePolicy.IsInterview(MeetingType));
+        MeetingContext?.PromptText ?? "",
+        string.Join("\n\n", new[] { QuickFacts?.PromptText ?? "", ExtraContext }.Where(t => t.Length > 0)),
+        MeetingModePolicy.IsInterview(MeetingType));
 
     /// <summary>
     /// The profile a scope starts with when it has none saved. Its ID is derived
@@ -73,6 +81,36 @@ public class UserProfileModel
         UseBulletPoints = true,
         InterviewLanguage = "en"
     };
+}
+
+public sealed class QuickFactsData
+{
+    public const int FieldLimit = 120;
+    public string Name { get; set; } = "";
+    public string CurrentRole { get; set; } = "";
+    public string Location { get; set; } = "";
+    public string NoticePeriod { get; set; } = "";
+    public string SalaryExpectation { get; set; } = "";
+    public string Interests { get; set; } = "";
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsEmpty => PromptText.Length == 0;
+
+    /// <summary>Exact facts for the prompt, labelled so a figure keeps its meaning (macOS QuickFacts.promptText).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string PromptText
+    {
+        get
+        {
+            var lines = new[] { ("Name", Name), ("Current role and employer", CurrentRole), ("Location", Location),
+                    ("Notice period", NoticePeriod), ("Salary expectation", SalaryExpectation), ("Interests outside work", Interests) }
+                .Select(p => (p.Item1, Value: (p.Item2 ?? "").Trim()))
+                .Where(p => p.Value.Length > 0)
+                .Select(p => $"{p.Item1}: {p.Value[..System.Math.Min(FieldLimit, p.Value.Length)]}")
+                .ToList();
+            return lines.Count == 0 ? "" : "QUICK FACTS ABOUT YOU (exact; use them as stated):\n" + string.Join("\n", lines);
+        }
+    }
 }
 
 public sealed class AnswerPreferenceSettings

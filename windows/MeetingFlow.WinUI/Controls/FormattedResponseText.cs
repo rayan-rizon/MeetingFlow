@@ -314,10 +314,12 @@ public sealed class FormattedResponseText : ContentControl
                 inlines.Add(new Run { Text = text[last..cue.Index] });
             // The words keep the answer's colour: a sentence with three orange phrases read as
             // more colour than text. Only the guillemets carry the brand colour (macOS parity).
-            var frame = new SolidColorBrush(Windows.UI.Color.FromArgb(0xB3, 0xFF, 0x9D, 0x5C));
-            inlines.Add(new Run { Text = cue.Value[..1], Foreground = frame, FontWeight = FontWeights.Normal });
+            // Full strength and semibold (macOS parity): at 70% the thin guillemets read as a
+            // dull tan, dimmer than the words they mark.
+            var frame = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0xFF, 0x9D, 0x5C));
+            inlines.Add(new Run { Text = cue.Value[..1], Foreground = frame, FontWeight = FontWeights.SemiBold });
             inlines.Add(new Run { Text = cue.Value[1..^1], FontWeight = FontWeights.Normal });
-            inlines.Add(new Run { Text = cue.Value[^1..], Foreground = frame, FontWeight = FontWeights.Normal });
+            inlines.Add(new Run { Text = cue.Value[^1..], Foreground = frame, FontWeight = FontWeights.SemiBold });
             last = cue.Index + cue.Length;
         }
         if (last < text.Length)

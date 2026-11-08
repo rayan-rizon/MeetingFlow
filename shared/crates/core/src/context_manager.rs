@@ -52,19 +52,6 @@ impl PromptMeetingType {
             MeetingType::Unknown => PromptMeetingType::Unknown,
         }
     }
-
-    /// Swift `MeetingType.displayName` (== rawValue) used verbatim in prompts.
-    fn display_name(self) -> &'static str {
-        match self {
-            PromptMeetingType::Interview => "Interview",
-            PromptMeetingType::Meeting => "Business Meeting",
-            PromptMeetingType::ClientCall => "Client / Support Call",
-            PromptMeetingType::Presentation => "Presentation / Workshop",
-            PromptMeetingType::Casual => "Casual Conversation",
-            PromptMeetingType::Brainstorming => "Brainstorming / Ideation",
-            PromptMeetingType::Unknown => "General",
-        }
-    }
 }
 
 fn prompt_meeting_type(profile: &UserProfile) -> PromptMeetingType {
@@ -277,7 +264,7 @@ impl ContextManager {
             matches!(turn.speaker, SpeakerLabel::Candidate | SpeakerLabel::Interviewer))
             .map(|turn| turn.text.clone()).collect();
         let fact_context = [human_sources.join("\n"), screen_context.clone(), reference_text, input.note.clone()].join("\n");
-        let prompt = context_user_prompt::build_user_prompt(context_user_prompt::UserPromptRequest {
+        let prompt = context_user_prompt::build_evidence_context(context_user_prompt::UserPromptRequest {
             state: &mut state, turn: &input.turn, profile: &input.profile, policy: None,
             pinned_turns: &pinned_turns, screen_context: &screen_context,
             references: references.as_deref(), reference_query_vector: reference_query_vector.as_deref(),
@@ -461,6 +448,13 @@ fn clamp_profile_text(text: &str, limit: usize) -> String {
 /// `buildSystemPrompt()` byte-for-byte (main, non-lite path).
 pub fn build_system_prompt(profile: &UserProfile) -> String {
     context_system::build_system_prompt(profile)
+}
+
+/// The system prompt for a live control: task-aware, so extraction controls
+/// drop voice, formatting and fill-in scaffolds, and every control's length
+/// comes from its task rather than an absent CURRENT RESPONSE MODE.
+pub(crate) fn build_focused_system_prompt(profile: &UserProfile, task: &str) -> String {
+    context_system::build_system_prompt_for(profile, Some(task))
 }
 
 #[cfg(test)]

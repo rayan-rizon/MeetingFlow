@@ -19,14 +19,14 @@ final class OnboardingSignInTransitionTests: XCTestCase {
         try await super.tearDown()
     }
 
-    func testSigningInOnAccountStepHoldsThenAdvancesToPersonalize() async throws {
+    func testSigningInOnAccountStepHoldsThenAdvancesToReady() async throws {
         let auth = SupabaseService.shared
         auth.isAuthenticated = false
         auth.currentUser = nil
 
-        var steps: [OnboardingView.Step] = []
+        var steps: [OnboardingStep] = []
         let host = NSHostingView(rootView: OnboardingView(
-            initialStep: .auth,
+            initialStep: .account,
             onStepChange: { steps.append($0) }
         ))
         let window = NSWindow(
@@ -44,20 +44,20 @@ final class OnboardingSignInTransitionTests: XCTestCase {
         auth.isAuthenticated = true
 
         // The confirmation holds for `signedInHold` before setup moves on.
-        try await Task.sleep(for: .seconds(0.8))
+        try await Task.sleep(for: .seconds(0.4))
         XCTAssertTrue(steps.isEmpty, "confirmation should still be showing: \(steps)")
 
-        try await Task.sleep(for: .seconds(1.2))
-        XCTAssertEqual(steps, [.personalize], "sign-in must advance past the account step exactly once")
+        try await Task.sleep(for: .seconds(1.4))
+        XCTAssertEqual(steps, [.ready], "sign-in must advance past the account step exactly once")
     }
 
     func testRestoredSessionSkipsAccountStepImmediately() async throws {
         let auth = SupabaseService.shared
         auth.isAuthenticated = true
 
-        var steps: [OnboardingView.Step] = []
+        var steps: [OnboardingStep] = []
         let host = NSHostingView(rootView: OnboardingView(
-            initialStep: .auth,
+            initialStep: .account,
             onStepChange: { steps.append($0) }
         ))
         let window = NSWindow(
@@ -70,6 +70,6 @@ final class OnboardingSignInTransitionTests: XCTestCase {
         self.window = window
 
         try await Task.sleep(for: .seconds(0.5))
-        XCTAssertEqual(steps, [.personalize], "an already-valid session has nothing to confirm")
+        XCTAssertEqual(steps, [.ready], "an already-valid session has nothing to confirm")
     }
 }
