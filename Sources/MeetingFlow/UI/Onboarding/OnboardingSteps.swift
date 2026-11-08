@@ -251,8 +251,8 @@ struct AccessStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Allow access").obTitle(24).obReveal(0)
-            OBSubtitle(text: "Meeting Flow needs both to hear your meetings.")
+            Text("Allow mic and screen").obTitle(24).obReveal(0)
+            OBSubtitle(text: "macOS asks for each one. Meeting Flow listens only during a meeting.")
                 .padding(.top, 8).obReveal(1)
 
             VStack(spacing: 0) {
@@ -284,7 +284,7 @@ struct AccessStep: View {
         if granted { detail = "Allowed. Say something to test it." }
         else if permissions.microphoneStatus == .restricted { detail = "Blocked on this Mac by Screen Time or an administrator." }
         else if permissions.microphoneNeedsSettings { detail = "Off. Turn it on in System Settings." }
-        else { detail = "Hears you." }
+        else { detail = "Lets Meeting Flow hear you." }
 
         return AccessRow(title: "Microphone", detail: detail, isOn: granted, isBusy: permissions.isCheckingMic,
                          current: permissions.nextPending == .microphone) {
@@ -305,9 +305,9 @@ struct AccessStep: View {
         let detail: String
         if granted { detail = "Allowed." }
         else if waiting { detail = "Turn it on in System Settings, then come back." }
-        else { detail = "Hears the other people on the call." }
+        else { detail = "Hears the other people on your call and reads shared screens." }
 
-        return AccessRow(title: "Call audio", detail: detail, isOn: granted, isBusy: permissions.isCheckingScreen,
+        return AccessRow(title: "Screen & system audio", detail: detail, isOn: granted, isBusy: permissions.isCheckingScreen,
                          current: permissions.nextPending == .screenRecording) {
             permissions.requestScreen()
         } extra: {
@@ -459,7 +459,7 @@ struct ReadyStep: View {
                     if permissions.microphoneNeedsSettings { permissions.openSettingsPane(for: .microphone) }
                     else { Task { await permissions.requestMicrophone() } }
                 }
-                check(title: "Call audio", ok: permissions.screenGranted,
+                check(title: "Screen & system audio", ok: permissions.screenGranted,
                       missingText: permissions.screenAwaitingSettings ? "Off in System Settings" : "Not allowed yet") {
                     if permissions.screenAwaitingSettings { permissions.openSettingsPane(for: .screenRecording) }
                     else { permissions.requestScreen() }

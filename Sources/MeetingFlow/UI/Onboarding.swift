@@ -131,7 +131,7 @@ struct OnboardingView: View {
             .padding(.top, 22)
             .frame(maxHeight: .infinity, alignment: .top)
 
-            footer.padding(.top, 14)
+            footer.padding(.top, 14).layoutPriority(1)
         }
         .padding(.horizontal, 36)
         .padding(.bottom, 28)
@@ -239,7 +239,7 @@ struct OnboardingView: View {
             case .microphone:
                 return FooterAction(label: "Allow microphone", enabled: !permissions.isBusy) { Task { await permissions.requestNext() } }
             case .screenRecording:
-                let label = permissions.screenAwaitingSettings ? "Open System Settings" : "Allow call audio"
+                let label = permissions.screenAwaitingSettings ? "Open System Settings" : "Allow screen & audio"
                 return FooterAction(label: label, enabled: !permissions.isBusy) {
                     if permissions.screenAwaitingSettings { permissions.openSettingsPane(for: .screenRecording) }
                     else { Task { await permissions.requestNext() } }
@@ -262,7 +262,7 @@ struct OnboardingView: View {
         switch step {
         case .welcome: return "About a minute"
         case .useCase: return useCase == nil ? "Choose one to continue" : nil
-        case .access: return permissions.nextPending == nil ? nil : "Both are required. Meeting Flow can't hear calls without them."
+        case .access: return permissions.nextPending == nil ? nil : "Both are needed. You can change them later in System Settings."
         case .account: return auth.isAuthenticated ? nil : "An account is required to use Meeting Flow."
         case .ready: return nil
         }

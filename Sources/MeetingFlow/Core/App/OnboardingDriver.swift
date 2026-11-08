@@ -21,6 +21,8 @@ enum OnboardingDriver {
             for key in ["onboardingComplete", "onboardingAuthSkipped", OnboardingFlowPolicy.stepKey, OnboardingFlowPolicy.useCaseKey] {
                 defaults.removeObject(forKey: key)
             }
+            // A window left over from this launch would resume its old step; start a new one.
+            NSApp.windows.first { $0.title == "Welcome to Meeting Flow" }?.close()
             (NSApp.delegate as? AppDelegate)?.showOnboarding()
             AppLogger.app.info("ONBOARDING reset, window shown")
         }
@@ -36,6 +38,28 @@ enum OnboardingDriver {
                         var frame = window.frame
                         frame.size = window.frameRect(forContentRect: NSRect(x: 0, y: 0, width: parts[0], height: parts[1])).size
                         window.setFrame(frame, display: true)
+                    }
+                } else if step.hasPrefix("snap:"), let view = window?.contentView,
+                          let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                    view.cacheDisplay(in: view.bounds, to: rep)
+                    if let dir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first,
+                       let png = rep.representation(using: .png, properties: [:]) {
+                        try? png.write(to: dir.appendingPathComponent("onboarding-\(step.dropFirst(5)).png"))
+                    }
+                } else if step.hasPrefix("click:"), let window {
+                    // A real mouse click at x,y (points from the content's top-left), sent through the
+                    // window's event path, so SwiftUI hit-testing and gestures run as they do for a person.
+                    let parts = step.dropFirst(6).split(separator: "x").compactMap { Double($0) }
+                    if parts.count == 2 {
+                        let height = window.contentView?.bounds.height ?? 0
+                        let point = NSPoint(x: parts[0], y: height - parts[1])
+                        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                            if let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                              windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                                window.sendEvent(event)
+                            }
+                            try? await Task.sleep(for: .milliseconds(80))
+                        }
                     }
                 } else if step.hasPrefix("use:") {
                     UserDefaults.standard.set(String(step.dropFirst(4)), forKey: OnboardingFlowPolicy.useCaseKey)

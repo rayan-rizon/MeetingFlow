@@ -398,7 +398,7 @@ struct AccessStage: View {
                     if screenAwaitingSettings { SettingsMock() } else { ScreenPromptMock() }
                     GuideSteps(title: "What to do",
                                note: "macOS calls this Screen & System Audio Recording.",
-                               steps: ["Click Allow call audio.",
+                               steps: ["Click Allow screen & audio.",
                                        "Click Open System Settings.",
                                        "Turn on Meeting Flow.",
                                        "If asked, choose Quit & Reopen. Setup resumes here."],
@@ -412,7 +412,7 @@ struct AccessStage: View {
                         .foregroundStyle(OB.bg)
                         .frame(width: 60, height: 60)
                         .background(Circle().fill(OB.fg))
-                    Text("Both are on").font(.system(size: 15, weight: .semibold)).foregroundStyle(OB.fg)
+                    Text("Both permissions are on").font(.system(size: 15, weight: .semibold)).foregroundStyle(OB.fg)
                 }
                 .transition(.obPane)
             }
@@ -654,7 +654,7 @@ struct AccountStage: View {
                     row("Answers in", answerLanguage)
                     row("Hearing", audioLanguage)
                     row("Microphone", micGranted ? "On" : "Skipped", dot: micGranted)
-                    row("Call audio", screenGranted ? "On" : "Skipped", dot: screenGranted, last: true)
+                    row("Screen & system audio", screenGranted ? "On" : "Skipped", dot: screenGranted, last: true)
                 }
                 .padding(.horizontal, 16).padding(.bottom, 4)
             }
