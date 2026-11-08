@@ -11,7 +11,10 @@ public struct FlowLayout: Layout {
     }
     
     public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? .infinity
+        // No proposed width (an ideal-size measurement) means "as wide as one row".
+        // Returning an infinite size makes AppKit throw during layout.
+        let proposed = proposal.width.flatMap { $0.isFinite ? $0 : nil }
+        let width = proposed ?? Self.naturalWidth(of: subviews, spacing: spacing)
         var height: CGFloat = 0
         var currentX: CGFloat = 0
         var currentY: CGFloat = 0
@@ -39,7 +42,13 @@ public struct FlowLayout: Layout {
         return CGSize(width: width, height: height)
     }
     
+    private static func naturalWidth(of subviews: Subviews, spacing: CGFloat) -> CGFloat {
+        let widths = subviews.map { $0.dimensions(in: .unspecified).width }
+        return widths.reduce(0, +) + spacing * CGFloat(max(0, widths.count - 1))
+    }
+
     public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let boundsWidth = bounds.width.isFinite ? bounds.width : Self.naturalWidth(of: subviews, spacing: spacing)
         var rows: [[LayoutSubview]] = [[]]
         var rowWidths: [CGFloat] = [0]
         var rowHeights: [CGFloat] = [0]
@@ -49,7 +58,7 @@ public struct FlowLayout: Layout {
         for subview in subviews {
             let dimensions = subview.dimensions(in: .unspecified)
             
-            if !rows[rows.count - 1].isEmpty && currentX + dimensions.width > bounds.width {
+            if !rows[rows.count - 1].isEmpty && currentX + dimensions.width > boundsWidth {
                 rows.append([subview])
                 rowWidths.append(dimensions.width)
                 rowHeights.append(dimensions.height)
@@ -70,8 +79,8 @@ public struct FlowLayout: Layout {
             let xOffset: CGFloat
             switch alignment {
             case .leading: xOffset = 0
-            case .trailing: xOffset = bounds.width - rowWidth
-            default: xOffset = (bounds.width - rowWidth) / 2
+            case .trailing: xOffset = boundsWidth - rowWidth
+            default: xOffset = (boundsWidth - rowWidth) / 2
             }
             
             var x = bounds.minX + xOffset

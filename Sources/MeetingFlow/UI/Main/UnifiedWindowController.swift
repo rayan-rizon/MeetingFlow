@@ -135,6 +135,27 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     private final class UnifiedPanel: NSPanel {
         override var canBecomeKey: Bool { true }
         override var canBecomeMain: Bool { true }
+
+        /// The floating control bar stays off screen until setup is finished. Setup
+        /// has its own window and previews the bar itself; many paths (activation,
+        /// transcript requests, shortcuts) order this panel front, so the rule lives
+        /// here rather than at each caller.
+        private var setupFinished: Bool { UserDefaults.standard.bool(forKey: "onboardingComplete") }
+
+        override func orderFront(_ sender: Any?) {
+            guard setupFinished else { return }
+            super.orderFront(sender)
+        }
+
+        override func orderFrontRegardless() {
+            guard setupFinished else { return }
+            super.orderFrontRegardless()
+        }
+
+        override func makeKeyAndOrderFront(_ sender: Any?) {
+            guard setupFinished else { return }
+            super.makeKeyAndOrderFront(sender)
+        }
     }
 
     public func setup() {
