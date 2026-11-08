@@ -15,6 +15,16 @@ export type Release = {
  */
 export const RELEASES: Release[] = [
   {
+    version: "1.0.1-beta.11",
+    date: "2026-11-08",
+    title: "Setup crash fix",
+    summary: "Fixes a crash in setup when choosing a use case, and keeps the floating control bar out of the way until setup is done.",
+    changes: [
+      { kind: "fixed", text: "Choosing a use case and pressing Continue in setup no longer crashes the app." },
+      { kind: "fixed", text: "The floating control bar no longer shows up while you are still in setup." },
+    ],
+  },
+  {
     version: "1.0.1-beta.10",
     date: "2026-11-08",
     title: "New setup and refreshed look",

@@ -25,10 +25,6 @@ private struct SilenceSuggestionCacheEntry {
     }
 }
 
-private enum SilenceSuggestionError: Error {
-    case timeout
-}
-
 // MARK: - PrefetchManager
 
 /// Orchestrates background pre-fetching of predicted follow-up answers.
@@ -328,7 +324,7 @@ public actor PrefetchManager {
             group.addTask {
                 let timeout = UInt64(AppConfig.followUpSuggestionAITimeoutSeconds * 1_000_000_000)
                 try await Task.sleep(nanoseconds: timeout)
-                throw SilenceSuggestionError.timeout
+                throw AppError.timeout(after: AppConfig.followUpSuggestionAITimeoutSeconds)
             }
             defer { group.cancelAll() }
             guard let first = try await group.next() else { return "" }

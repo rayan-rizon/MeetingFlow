@@ -3,18 +3,20 @@
     <channel>
         <title>MeetingFlow</title>
         <item>
-            <title>1.0.1-beta.10</title>
-            <pubDate>Sun, 08 Nov 2026 21:49:57 +0600</pubDate>
-            <sparkle:version>553</sparkle:version>
-            <sparkle:shortVersionString>1.0.1-beta.10</sparkle:shortVersionString>
+            <title>1.0.1-beta.11</title>
+            <pubDate>Sun, 08 Nov 2026 22:31:50 +0600</pubDate>
+            <sparkle:version>557</sparkle:version>
+            <sparkle:shortVersionString>1.0.1-beta.11</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.1-beta.10.dmg" length="81046683" type="application/octet-stream" sparkle:edSignature="z3WH8xqpq8XJ7qkNVXhtDUxBeY8MqUsA7QNz9FoMzxlznum+jA5dy5B880rAqo+QdehjE4YOr7OWsVyI5zpwCw=="/>
-            <description><![CDATA[<h2>Meeting Flow 1.0.1 beta 10</h2>
+            <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.1-beta.11.dmg" length="81052603" type="application/octet-stream" sparkle:edSignature="1+czRnYjDtcIURdVtkTBthptINaOGbV8MwgbUZuQgY4DrRA+wJpV6qyoMkm4Fr4hp6YOMA4lWFj10la5P0M/CA=="/>
+            <sparkle:deltas>
+                <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow557-553.delta" sparkle:deltaFrom="553" length="1377130" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="SlJjlnDblAwEVbSsZkjzoXkVhPM/2cE+sa81OP1tBJg87LSYdHkXkJQItNpnmKwz/UMbA4kJiECF69WBLNUJBQ=="/>
+            </sparkle:deltas>
+            <description><![CDATA[<h2>Meeting Flow 1.0.1 beta 11</h2>
 <ul>
-<li>Refreshed app icon and frosted branding, with light and dark appearance.</li>
-<li>New five-step setup: choose your use case, grant access, sign in, and try the shortcut.</li>
-<li>Answer preference improvements and stability fixes.</li>
+<li>Fixed a crash in setup when choosing a use case and pressing Continue.</li>
+<li>The floating control bar no longer appears while you are in setup.</li>
 </ul>
 ]]></description>
         </item>
