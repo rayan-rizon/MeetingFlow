@@ -65,9 +65,20 @@ enum MicrophoneRouting {
     /// non-nil result is recorded through `DeviceMicrophoneCapture`.
     static func preferredDevice() -> Device? {
         let current = defaultInputDevice()
-        guard let choice = chosenDevice(default: current, available: inputDevices()), !choice.uid.isEmpty else { return nil }
-        AppLogger.audio.info("Recording from \(choice.name, privacy: .public) instead of the default \(current?.name ?? "input", privacy: .public)")
-        return choice
+        if let choice = chosenDevice(default: current, available: inputDevices()), !choice.uid.isEmpty {
+            AppLogger.audio.info("Recording from \(choice.name, privacy: .public) instead of the default \(current?.name ?? "input", privacy: .public)")
+            return choice
+        }
+        // A Bluetooth headset with no other microphone to swap to: record it
+        // through a capture session as well. `AVAudioEngine` on a headset is
+        // stopped by the system each time the headset changes profile, and
+        // reopening it triggers the next change, so the microphone was closed
+        // for a second or two out of every few seconds for the whole meeting.
+        if let current, current.isBluetooth, !current.uid.isEmpty {
+            AppLogger.audio.info("Recording from the Bluetooth \(current.name, privacy: .public) through a capture session")
+            return current
+        }
+        return nil
     }
 
     /// The picked microphone, or the Bluetooth swap, or nil for the default.
@@ -258,6 +269,26 @@ enum MicrophoneRecoveryPolicy {
     static func delay(forAttempt attempt: Int) -> TimeInterval? {
         guard attempt >= 1, attempt <= delays.count else { return nil }
         return delays[attempt - 1]
+    }
+
+    /// Frames must have arrived this recently for an engine to count as healthy.
+    static let healthyFrameAge: TimeInterval = 2
+
+    /// Whether an `AVAudioEngineConfigurationChange` needs the microphone
+    /// reopened. A Bluetooth headset flips between call and music profiles each
+    /// time its microphone is opened, which posts another change for the engine
+    /// that was just opened: restarting on every one was an endless loop that
+    /// kept the microphone closed for a second or two out of every few. An
+    /// engine that is running and delivering audio is already on the new route.
+    static func engineChangeNeedsRestart(engineIsRunning: Bool, secondsSinceLastFrame: TimeInterval) -> Bool {
+        !(engineIsRunning && secondsSinceLastFrame < healthyFrameAge)
+    }
+
+    /// Wait before the `streak`-th restart in a row that the limiter refused:
+    /// 4 then 8 seconds. The system has already stopped the engine by then, so
+    /// the wait is time without a microphone and is kept short.
+    static func backoff(streak: Int) -> TimeInterval {
+        min(8, 4 * pow(2, Double(max(0, streak - 1))))
     }
 }
 

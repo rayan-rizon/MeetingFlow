@@ -59,6 +59,8 @@ public final class AudioCaptureService: ObservableObject {
     /// here rather than beside its handler because `stopCapture` cancels it.
     private var reconfigurationTask: Task<Void, Never>?
     private var restartLimiter = MicrophoneRestartLimiter()
+    /// Restarts in a row that the limiter refused; lengthens the wait.
+    private var backoffStreak = 0
     /// What the running capture is recording from; nil when stopped or stubbed.
     private var activeInput: MicrophoneRouting.ActiveInput?
     /// Set while a recovery is closing and reopening the microphone, so route
@@ -626,6 +628,15 @@ public final class AudioCaptureService: ObservableObject {
                 AppLogger.audio.info("Microphone route changed but the right microphone is already open")
                 return
             }
+            // A running engine that is delivering audio does not need reopening
+            // because it was reconfigured; see `engineChangeNeedsRestart`.
+            if reason == .engineChanged,
+               !MicrophoneRecoveryPolicy.engineChangeNeedsRestart(
+                   engineIsRunning: self.audioEngine?.isRunning ?? false,
+                   secondsSinceLastFrame: self.processingState.secondsSinceLastFrame) {
+                AppLogger.audio.info("Engine reconfigured but the microphone is still delivering audio — keeping it open")
+                return
+            }
             await self.recover(reason)
         }
     }
@@ -644,9 +655,13 @@ public final class AudioCaptureService: ObservableObject {
         isRecovering = true
         // Repeated recoveries back off instead of restarting every second:
         // each one is an audible gap in whatever else is playing.
-        if !restartLimiter.allowRestart() {
-            AppLogger.audio.warning("Microphone restarting repeatedly — backing off")
-            try? await Task.sleep(nanoseconds: 4_000_000_000)
+        if restartLimiter.allowRestart() {
+            backoffStreak = 0
+        } else {
+            backoffStreak += 1
+            let wait = MicrophoneRecoveryPolicy.backoff(streak: backoffStreak)
+            AppLogger.audio.warning("Microphone restarting repeatedly — backing off \(wait, privacy: .public)s")
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
         }
         guard !Task.isCancelled, isCapturing else { isRecovering = false; return }
 

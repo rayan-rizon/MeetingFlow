@@ -31,6 +31,20 @@ final class MicrophoneRoutingTests: XCTestCase {
         XCTAssertTrue(limiter.allowRestart(now: start.addingTimeInterval(61)))
     }
 
+    /// A Bluetooth headset reconfigures the engine each time its microphone is
+    /// opened; restarting on every such event looped forever.
+    func testEngineReconfigurationKeepsAHealthyRunningMicrophone() {
+        XCTAssertFalse(MicrophoneRecoveryPolicy.engineChangeNeedsRestart(engineIsRunning: true, secondsSinceLastFrame: 0.1))
+        // The engine stopped itself, or audio stopped arriving: reopen.
+        XCTAssertTrue(MicrophoneRecoveryPolicy.engineChangeNeedsRestart(engineIsRunning: false, secondsSinceLastFrame: 0.1))
+        XCTAssertTrue(MicrophoneRecoveryPolicy.engineChangeNeedsRestart(engineIsRunning: true, secondsSinceLastFrame: 3))
+    }
+
+    func testRefusedRestartsWaitLongerEachTimeUpToEightSeconds() {
+        let waits = (1...6).map { MicrophoneRecoveryPolicy.backoff(streak: $0) }
+        XCTAssertEqual(waits, [4, 8, 8, 8, 8, 8])
+    }
+
     // MARK: Reopen decision
 
     private func device(_ id: UInt32, _ uid: String, _ transport: UInt32) -> MicrophoneRouting.Device {
