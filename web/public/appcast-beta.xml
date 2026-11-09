@@ -3,20 +3,19 @@
     <channel>
         <title>MeetingFlow</title>
         <item>
-            <title>1.0.1-beta.11</title>
-            <pubDate>Sun, 08 Nov 2026 22:31:50 +0600</pubDate>
-            <sparkle:version>557</sparkle:version>
-            <sparkle:shortVersionString>1.0.1-beta.11</sparkle:shortVersionString>
+            <title>1.0.0</title>
+            <pubDate>Mon, 09 Nov 2026 18:01:30 +0600</pubDate>
+            <sparkle:version>562</sparkle:version>
+            <sparkle:shortVersionString>1.0.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.1-beta.11.dmg" length="81052603" type="application/octet-stream" sparkle:edSignature="1+czRnYjDtcIURdVtkTBthptINaOGbV8MwgbUZuQgY4DrRA+wJpV6qyoMkm4Fr4hp6YOMA4lWFj10la5P0M/CA=="/>
-            <sparkle:deltas>
-                <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow557-553.delta" sparkle:deltaFrom="553" length="1377130" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="SlJjlnDblAwEVbSsZkjzoXkVhPM/2cE+sa81OP1tBJg87LSYdHkXkJQItNpnmKwz/UMbA4kJiECF69WBLNUJBQ=="/>
-            </sparkle:deltas>
-            <description><![CDATA[<h2>Meeting Flow 1.0.1 beta 11</h2>
+            <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.0.dmg" length="81053904" type="application/octet-stream" sparkle:edSignature="/jN3hYiZfekSreRApBNHb3edmpl9DT+SJ25UCZPkjONYDh4AnoghNUC7veHzueLvNRJoLwitk9neyitq4MDzAA=="/>
+            <description><![CDATA[<h2>Meeting Flow 1.0</h2>
 <ul>
-<li>Fixed a crash in setup when choosing a use case and pressing Continue.</li>
-<li>The floating control bar no longer appears while you are in setup.</li>
+<li>The first stable release.</li>
+<li>Five-step setup with clearer permissions.</li>
+<li>Answer-first overlay and steadier live transcription.</li>
+<li>Fixes a crash when choosing a use case in setup.</li>
 </ul>
 ]]></description>
         </item>

@@ -2,5 +2,22 @@
 <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
     <channel>
         <title>MeetingFlow</title>
+        <item>
+            <title>1.0.0</title>
+            <pubDate>Mon, 09 Nov 2026 18:01:30 +0600</pubDate>
+            <sparkle:version>562</sparkle:version>
+            <sparkle:shortVersionString>1.0.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.0.dmg" length="81053904" type="application/octet-stream" sparkle:edSignature="/jN3hYiZfekSreRApBNHb3edmpl9DT+SJ25UCZPkjONYDh4AnoghNUC7veHzueLvNRJoLwitk9neyitq4MDzAA=="/>
+            <description><![CDATA[<h2>Meeting Flow 1.0</h2>
+<ul>
+<li>The first stable release.</li>
+<li>Five-step setup with clearer permissions.</li>
+<li>Answer-first overlay and steadier live transcription.</li>
+<li>Fixes a crash when choosing a use case in setup.</li>
+</ul>
+]]></description>
+        </item>
     </channel>
 </rss>
