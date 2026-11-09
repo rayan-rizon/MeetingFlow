@@ -5,7 +5,7 @@
         <item>
             <title>1.0.0</title>
             <pubDate>Mon, 09 Nov 2026 18:01:30 +0600</pubDate>
-            <sparkle:version>566</sparkle:version>
+            <sparkle:version>568</sparkle:version>
             <sparkle:shortVersionString>1.0.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
@@ -17,7 +17,7 @@
 <li>Fixes a crash when choosing a use case in setup.</li>
 </ul>
 ]]></description>
-            <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.0.dmg?b=566" length="81099402" type="application/octet-stream" sparkle:edSignature="+oy809YHKnS4MrNOe5SCUI6LTI1jQ1eHAZj2xe9F/a6tEdqU+vKKbc5yvnjkWBH/h1ZCHJpCVY9wH9SurJbbAg=="/>
+            <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.0.dmg?b=568" length="81105715" type="application/octet-stream" sparkle:edSignature="YjKGXEAiyPmoIOEeBiT23v4wRSquHRaQNuZSBOZTFZWGoB16DsdY99mksVcT/cNr8OfUhgKPjUN7gRrh9u69BA=="/>
         </item>
     </channel>
 </rss>
