@@ -47,7 +47,6 @@ export function getReleases(): PlatformRelease[] {
     {
       id: "mac",
       name: "macOS",
-      beta: true,
       version: appConfig.downloads.macVersion,
       requirement: "macOS 14 Sonoma or later · Apple silicon (M1/M2/M3/M4)",
       href: mac,
