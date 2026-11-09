@@ -119,9 +119,10 @@ enum OnboardingFlowPolicy {
     }
 
     /// The permission the primary button on the Access screen should ask for next.
-    static func nextPermission(micGranted: Bool, screenGranted: Bool) -> OnboardingPermissions.Permission? {
+    static func nextPermission(micGranted: Bool, screenGranted: Bool, systemAudioGranted: Bool = true) -> OnboardingPermissions.Permission? {
         if !micGranted { return .microphone }
         if !screenGranted { return .screenRecording }
+        if !systemAudioGranted { return .systemAudio }
         return nil
     }
 

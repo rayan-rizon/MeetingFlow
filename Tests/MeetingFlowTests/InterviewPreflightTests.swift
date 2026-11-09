@@ -100,7 +100,7 @@ final class InterviewPreflightTests: XCTestCase {
 
         XCTAssertEqual(snapshot.overallState, .needsAttention)
         XCTAssertEqual(snapshot.checks.first(where: { $0.id == "interview-audio" })?.detail,
-                       "Allow Screen Recording to hear the other speaker")
+                       "Allow Screen & System Audio Recording to hear the other speaker")
     }
 
     func testCloudTranscriptionDisclosesCreditsWithoutMakingAHealthRequest() {

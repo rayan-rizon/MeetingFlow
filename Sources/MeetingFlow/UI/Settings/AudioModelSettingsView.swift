@@ -272,7 +272,7 @@ public struct AudioModelSettingsView: View {
                             .font(.system(size: 11))
                             .foregroundStyle(.statusInfo.opacity(0.8))
                             .padding(.top, 1)
-                        Text("Needs Screen & System Audio Recording permission.")
+                        Text("Needs Screen Recording and System Audio Recording permission.")
                             .font(.system(size: 11))
                             .foregroundStyle(Color.settingsSecondary)
                             .lineSpacing(2)
@@ -586,7 +586,7 @@ public struct AudioModelSettingsView: View {
     private func refreshPermissionState() {
         grantTitle = SystemAudioStatus.grantButtonTitle
         guard !STTService.shared.isListening else { return }
-        let granted = SystemAudioStatus.hasScreenRecordingPermission()
+        let granted = SystemAudioStatus.hasSpeakerPermissions()
         switch systemAudioStatus.state {
         case .idle where !granted, .failed where !granted:
             SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)
@@ -624,7 +624,7 @@ public struct AudioModelSettingsView: View {
     }
 
     private func requestScreenRecordingAccess() {
-        if SystemAudioStatus.requestScreenRecordingPermission() {
+        if SystemAudioStatus.requestMissingSpeakerAccess() {
             SystemAudioStatus.shared.setIdle()
         } else {
             SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)

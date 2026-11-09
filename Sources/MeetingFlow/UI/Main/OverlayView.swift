@@ -871,7 +871,7 @@ struct OverlayView: View {
 
     private func retrySystemAudioCapture() {
         if systemAudioStatus.state == .permissionRequired {
-            if SystemAudioStatus.requestScreenRecordingPermission() {
+            if SystemAudioStatus.requestMissingSpeakerAccess() {
                 SystemAudioStatus.shared.setIdle()
             } else {
                 SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)
@@ -892,7 +892,9 @@ struct OverlayView: View {
     private var speakerStatusMessage: String {
         switch systemAudioStatus.state {
         case .permissionRequired:
-            return "Speaker capture blocked — grant Screen Recording"
+            return systemAudioStatus.missingAccess == .systemAudio
+                ? "Speaker capture blocked — grant System Audio Recording"
+                : "Speaker capture blocked — grant Screen Recording"
         case .degraded:
             return "Speaker audio paused — reconnecting"
         default:

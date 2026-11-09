@@ -287,7 +287,7 @@ struct AccessStep: View {
         else { detail = "Lets Meeting Flow hear you." }
 
         return AccessRow(title: "Microphone", detail: detail, isOn: granted, isBusy: permissions.isCheckingMic,
-                         current: permissions.nextPending == .microphone) {
+                         current: permissions.nextPending == .microphone, showsAppIcon: true) {
             Task { await permissions.requestMicrophone() }
         } extra: {
             if granted {
@@ -299,24 +299,35 @@ struct AccessStep: View {
         }
     }
 
+    /// One row for the two macOS grants behind it. It reads "Allowed" only once
+    /// Screen Recording and System Audio Recording are both on, so it can never
+    /// disagree with what starting a meeting checks.
     private var screenRow: some View {
-        let granted = permissions.screenGranted
-        let waiting = permissions.screenAwaitingSettings
+        let granted = permissions.speakerGranted
+        let screenWaiting = permissions.screenAwaitingSettings
+        let audioOff = permissions.screenGranted && permissions.systemAudioNeedsSettings
         let detail: String
         if granted { detail = "Allowed." }
-        else if waiting { detail = "Turn it on in System Settings, then come back." }
+        else if audioOff { detail = "System audio recording is off. Turn it on for Meeting Flow in System Settings." }
+        else if screenWaiting { detail = "Turn it on in System Settings, then come back." }
+        else if permissions.screenGranted { detail = "Last step: allow Meeting Flow to record system audio." }
         else { detail = "Hears the other people on your call and reads shared screens." }
 
-        return AccessRow(title: "Screen & system audio", detail: detail, isOn: granted, isBusy: permissions.isCheckingScreen,
-                         current: permissions.nextPending == .screenRecording) {
-            permissions.requestScreen()
+        return AccessRow(title: "Screen & system audio", detail: detail, isOn: granted,
+                         isBusy: permissions.isCheckingScreen || permissions.isCheckingSystemAudio,
+                         current: permissions.nextPending == .screenRecording || permissions.nextPending == .systemAudio,
+                         showsAppIcon: true) {
+            if permissions.screenGranted { Task { await permissions.requestSystemAudio() } }
+            else { permissions.requestScreen() }
         } extra: {
-            if !granted && waiting {
+            if !granted && (screenWaiting || audioOff) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Button("Open System Settings") { permissions.openSettingsPane(for: .screenRecording) }
+                    Button("Open System Settings") { permissions.openSettingsPane(for: audioOff ? .systemAudio : .screenRecording) }
                         .buttonStyle(OBLinkStyle())
-                    Button("Relaunch") { permissions.showRestartGuidance = true }
-                        .buttonStyle(OBLinkStyle())
+                    if screenWaiting && !audioOff {
+                        Button("Relaunch") { permissions.showRestartGuidance = true }
+                            .buttonStyle(OBLinkStyle())
+                    }
                 }
             }
         }
@@ -329,11 +340,14 @@ private struct AccessRow<Extra: View>: View {
     let isOn: Bool
     let isBusy: Bool
     let current: Bool
+    /// Shows Meeting Flow's own icon, so the row reads as "this app asks for this".
+    var showsAppIcon = false
     let action: () -> Void
     @ViewBuilder let extra: () -> Extra
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
+            if showsAppIcon { AppTileView(size: 34).padding(.top, 1) }
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(OB.fg)
                 Text(detail).font(.system(size: 12)).foregroundStyle(OB.muted)
@@ -459,9 +473,12 @@ struct ReadyStep: View {
                     if permissions.microphoneNeedsSettings { permissions.openSettingsPane(for: .microphone) }
                     else { Task { await permissions.requestMicrophone() } }
                 }
-                check(title: "Screen & system audio", ok: permissions.screenGranted,
-                      missingText: permissions.screenAwaitingSettings ? "Off in System Settings" : "Not allowed yet") {
-                    if permissions.screenAwaitingSettings { permissions.openSettingsPane(for: .screenRecording) }
+                check(title: "Screen & system audio", ok: permissions.speakerGranted,
+                      missingText: permissions.screenAwaitingSettings || permissions.systemAudioNeedsSettings ? "Off in System Settings" : "Not allowed yet") {
+                    if permissions.screenGranted {
+                        if permissions.systemAudioNeedsSettings { permissions.openSettingsPane(for: .systemAudio) }
+                        else { Task { await permissions.requestSystemAudio() } }
+                    } else if permissions.screenAwaitingSettings { permissions.openSettingsPane(for: .screenRecording) }
                     else { permissions.requestScreen() }
                 }
             }

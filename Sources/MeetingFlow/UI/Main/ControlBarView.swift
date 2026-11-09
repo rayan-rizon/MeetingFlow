@@ -1429,7 +1429,7 @@ struct ControlBarSettingsPopover: View {
 
     private func resolveSystemAudioIssue() {
         if systemAudioStatus.state == .permissionRequired {
-            if SystemAudioStatus.requestScreenRecordingPermission() {
+            if SystemAudioStatus.requestMissingSpeakerAccess() {
                 SystemAudioStatus.shared.setIdle()
             } else {
                 SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)

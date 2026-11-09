@@ -7,7 +7,7 @@ import Observation
 /// A denied request must lead to Settings, never another request/spinner loop.
 @MainActor @Observable
 final class OnboardingPermissions {
-    enum Permission { case microphone, screenRecording }
+    enum Permission { case microphone, screenRecording, systemAudio }
 
     @MainActor struct Dependencies {
         var microphoneStatus: @MainActor () -> AVAuthorizationStatus
@@ -18,6 +18,10 @@ final class OnboardingPermissions {
         var rememberScreenRequest: @MainActor () -> Void
         var openSettings: @MainActor (Permission) -> Bool
         var restart: @MainActor () async throws -> Void
+        /// System Audio Recording is a separate macOS grant from Screen Recording
+        /// (listed as "System Audio Recording Only"); hearing the other speaker needs both.
+        var systemAudioStatus: @MainActor () -> SystemAudioTapPermission.State = { .granted }
+        var requestSystemAudio: @MainActor () async -> Void = {}
 
         static var live: Self {
             Self(
@@ -28,6 +32,7 @@ final class OnboardingPermissions {
                 screenWasRequested: { UserDefaults.standard.bool(forKey: "onboardingScreenPermissionRequested") },
                 rememberScreenRequest: { UserDefaults.standard.set(true, forKey: "onboardingScreenPermissionRequested") },
                 openSettings: { permission in
+                    // System Audio Recording lives in the Screen & System Audio Recording pane.
                     let pane = permission == .microphone ? "Privacy_Microphone" : "Privacy_ScreenCapture"
                     guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") else { return false }
                     return NSWorkspace.shared.open(url)
@@ -50,7 +55,9 @@ final class OnboardingPermissions {
                     relauncher.standardError = FileHandle.nullDevice
                     try relauncher.run()
                     NSApp.terminate(nil)
-                }
+                },
+                systemAudioStatus: { SystemAudioTapPermission.current() },
+                requestSystemAudio: { _ = await SystemAudioTapPermission.requestIfNeeded() }
             )
         }
     }
@@ -60,8 +67,10 @@ final class OnboardingPermissions {
     private(set) var microphoneStatus: AVAuthorizationStatus = .notDetermined
     private(set) var screenGranted = false
     private(set) var screenWasRequested = false
+    private(set) var systemAudioState: SystemAudioTapPermission.State = .granted
     private(set) var isCheckingMic = false
     private(set) var isCheckingScreen = false
+    private(set) var isCheckingSystemAudio = false
     private(set) var isRestarting = false
     var showRestartGuidance = false
     private(set) var recoveryMessage: String?
@@ -73,8 +82,16 @@ final class OnboardingPermissions {
 
     /// The permission the Access screen's primary button asks for next.
     var nextPending: Permission? {
-        OnboardingFlowPolicy.nextPermission(micGranted: micGranted, screenGranted: screenGranted)
+        OnboardingFlowPolicy.nextPermission(micGranted: micGranted, screenGranted: screenGranted,
+                                            systemAudioGranted: systemAudioGranted)
     }
+
+    /// An answer macOS cannot give counts as allowed, as it does when capturing.
+    var systemAudioGranted: Bool { systemAudioState == .granted || systemAudioState == .unknown }
+    /// Refused earlier: macOS never asks again, only the System Settings switch changes it.
+    var systemAudioNeedsSettings: Bool { systemAudioState == .denied }
+    /// What the "Screen & system audio" row stands for: both grants are on.
+    var speakerGranted: Bool { screenGranted && systemAudioGranted }
 
     /// Screen & System Audio Recording was asked for and is still off: the person
     /// has to turn it on in System Settings, and macOS may need a relaunch to see it.
@@ -85,6 +102,7 @@ final class OnboardingPermissions {
         switch nextPending {
         case .microphone: await requestMicrophone()
         case .screenRecording: requestScreen()
+        case .systemAudio: await requestSystemAudio()
         case nil: break
         }
     }
@@ -96,12 +114,13 @@ final class OnboardingPermissions {
 
     var micGranted: Bool { microphoneStatus == .authorized }
     var microphoneNeedsSettings: Bool { microphoneStatus == .denied || microphoneStatus == .restricted }
-    var isBusy: Bool { isCheckingMic || isCheckingScreen || isRestarting }
+    var isBusy: Bool { isCheckingMic || isCheckingScreen || isCheckingSystemAudio || isRestarting }
 
     func refresh() {
         microphoneStatus = dependencies.microphoneStatus()
         screenGranted = dependencies.screenGranted()
         screenWasRequested = dependencies.screenWasRequested()
+        systemAudioState = dependencies.systemAudioStatus()
     }
 
     func didBecomeActive() {
@@ -142,6 +161,21 @@ final class OnboardingPermissions {
         _ = dependencies.requestScreen()
         refresh()
         isCheckingScreen = false
+    }
+
+    func requestSystemAudio() async {
+        guard !isBusy else { return }
+        refresh()
+        guard !systemAudioGranted else { return }
+        recoveryMessage = nil
+        if systemAudioNeedsSettings {
+            openSettings(.systemAudio)
+            return
+        }
+        isCheckingSystemAudio = true
+        defer { isCheckingSystemAudio = false }
+        await dependencies.requestSystemAudio()
+        refresh()
     }
 
     private func openSettings(_ permission: Permission) {

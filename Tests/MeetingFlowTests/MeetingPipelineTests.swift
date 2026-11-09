@@ -127,6 +127,7 @@ final class MeetingPipelineTests: XCTestCase {
     private var taps: [FakeTap] = []
     private var micAuthorization = AVAuthorizationStatus.authorized
     private var screenRecordingGranted = true
+    private var systemAudioGranted = true
     private var nextMicrophoneStartError: Error?
     private var nextTapStartError: Error?
     private var events: [String] = []
@@ -136,7 +137,8 @@ final class MeetingPipelineTests: XCTestCase {
     override func setUp() async throws {
         clock = ManualClock()
         transcription = FakeTranscription()
-        status = SystemAudioStatus(screenRecordingGranted: { [unowned self] in self.screenRecordingGranted })
+        status = SystemAudioStatus(screenRecordingGranted: { [unowned self] in self.screenRecordingGranted },
+                                   systemAudioGranted: { [unowned self] in self.systemAudioGranted })
         defaultsSuite = "MeetingPipelineTests.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: defaultsSuite)
     }
@@ -153,6 +155,7 @@ final class MeetingPipelineTests: XCTestCase {
             defaults: defaults,
             microphoneAuthorization: { [unowned self] in self.micAuthorization },
             screenRecordingGranted: { [unowned self] in self.screenRecordingGranted },
+            systemAudioGranted: { [unowned self] in self.systemAudioGranted },
             makeMicrophone: { [unowned self] in
                 let microphone = FakeMicrophone()
                 microphone.startError = self.nextMicrophoneStartError
@@ -223,6 +226,39 @@ final class MeetingPipelineTests: XCTestCase {
         XCTAssertNil(transcription.warningMessage)
         XCTAssertTrue(microphones.isEmpty)
         XCTAssertTrue(taps.isEmpty)
+    }
+
+    /// The reported bug: Screen Recording on, System Audio Recording off. Starting
+    /// must name the missing grant and keep saying so until it is on.
+    func testStartIsBlockedWhenOnlySystemAudioRecordingIsOffAndSaysSo() async {
+        systemAudioGranted = false
+        let pipeline = makePipeline()
+
+        let started = await pipeline.start()
+
+        XCTAssertFalse(started)
+        XCTAssertEqual(status.state, .permissionRequired)
+        XCTAssertEqual(status.missingAccess, .systemAudio)
+        XCTAssertTrue(status.permissionMessage.contains("System Audio Recording"))
+        XCTAssertTrue(microphones.isEmpty)
+        XCTAssertTrue(taps.isEmpty)
+    }
+
+    func testRetryWaitsForSystemAudioNotJustScreenRecording() async {
+        systemAudioGranted = false
+        let pipeline = makePipeline()
+        _ = await pipeline.start()
+
+        pipeline.retrySpeakerCaptureIfPermissionGranted()
+        XCTAssertEqual(status.state, .permissionRequired, "screen alone must not clear the block")
+    }
+
+    func testMissingScreenRecordingIsNamedBeforeSystemAudio() async {
+        screenRecordingGranted = false
+        systemAudioGranted = false
+        let pipeline = makePipeline()
+        _ = await pipeline.start()
+        XCTAssertEqual(status.missingAccess, .screenRecording)
     }
 
     func testDeniedMicrophoneStopsTheStart() async {

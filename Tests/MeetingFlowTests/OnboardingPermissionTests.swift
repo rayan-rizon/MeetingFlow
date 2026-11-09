@@ -14,6 +14,8 @@ final class OnboardingPermissionTests: XCTestCase {
         var canOpenSettings = true
         var restarts = 0
         var restartFails = false
+        var systemAudio: SystemAudioTapPermission.State = .granted
+        var systemAudioRequests = 0
 
         func model() -> OnboardingPermissions {
             OnboardingPermissions(dependencies: .init(
@@ -31,6 +33,11 @@ final class OnboardingPermissionTests: XCTestCase {
                 restart: {
                     self.restarts += 1
                     if self.restartFails { throw NSError(domain: "test", code: 1) }
+                },
+                systemAudioStatus: { self.systemAudio },
+                requestSystemAudio: {
+                    self.systemAudioRequests += 1
+                    self.systemAudio = .denied
                 }
             ))
         }
@@ -163,6 +170,58 @@ final class OnboardingPermissionTests: XCTestCase {
         fixture.screen = true
         model.refresh()
         XCTAssertFalse(model.screenAwaitingSettings)
+    }
+
+    // MARK: - System Audio Recording (a separate macOS grant from Screen Recording)
+
+    func testScreenAllowedButSystemAudioOffIsNotReportedAsAllowed() {
+        let fixture = Fixture()
+        fixture.microphone = .authorized
+        fixture.screen = true
+        fixture.systemAudio = .denied
+        let model = fixture.model()
+        XCTAssertTrue(model.screenGranted)
+        XCTAssertFalse(model.speakerGranted, "the Screen & system audio row must not read Allowed while system audio is off")
+        XCTAssertEqual(model.nextPending, .systemAudio)
+        XCTAssertTrue(model.systemAudioNeedsSettings)
+    }
+
+    func testSystemAudioIsAskedOnceThenSendsThePersonToSettings() async {
+        let fixture = Fixture()
+        fixture.microphone = .authorized
+        fixture.screen = true
+        fixture.systemAudio = .notDetermined
+        let model = fixture.model()
+        await model.requestNext()
+        XCTAssertEqual(fixture.systemAudioRequests, 1)
+        XCTAssertTrue(model.systemAudioNeedsSettings, "the prompt was refused")
+        await model.requestNext()
+        await model.requestNext()
+        XCTAssertEqual(fixture.systemAudioRequests, 1, "macOS never asks twice")
+        XCTAssertEqual(fixture.settings, [.systemAudio, .systemAudio])
+        XCTAssertFalse(model.isBusy)
+    }
+
+    func testSystemAudioGrantedInSettingsClearsTheStepOnReturn() async {
+        let fixture = Fixture()
+        fixture.microphone = .authorized
+        fixture.screen = true
+        fixture.systemAudio = .denied
+        let model = fixture.model()
+        await model.requestSystemAudio()
+        fixture.systemAudio = .granted
+        model.didBecomeActive()
+        XCTAssertTrue(model.speakerGranted)
+        XCTAssertNil(model.nextPending)
+        XCTAssertFalse(model.showRestartGuidance)
+    }
+
+    func testAnUnresolvableSystemAudioAnswerNeverBlocksSetup() {
+        let fixture = Fixture()
+        fixture.microphone = .authorized
+        fixture.screen = true
+        fixture.systemAudio = .unknown
+        XCTAssertNil(fixture.model().nextPending)
     }
 
     func testSettingsPaneForEachPermissionOpensTheRightOne() {

@@ -33,10 +33,31 @@ public final class SystemAudioStatus: ObservableObject {
 
     @Published public private(set) var state: State = .idle
 
-    private let screenRecordingGranted: @MainActor () -> Bool
+    /// Which of the two grants hearing the other speaker needs is still missing.
+    /// macOS keeps them apart: Screen Recording, and System Audio Recording (the
+    /// "System Audio Recording Only" list in System Settings). Having one says
+    /// nothing about the other, so the banner and its button follow this.
+    public enum SpeakerAccess: Equatable {
+        case screenRecording
+        case systemAudio
+    }
 
-    init(screenRecordingGranted: @escaping @MainActor () -> Bool = { SystemAudioStatus.hasScreenRecordingPermission() }) {
+    @Published public private(set) var missingAccess: SpeakerAccess?
+
+    private let screenRecordingGranted: @MainActor () -> Bool
+    private let systemAudioGranted: @MainActor () -> Bool
+
+    init(screenRecordingGranted: @escaping @MainActor () -> Bool = { SystemAudioStatus.hasScreenRecordingPermission() },
+         systemAudioGranted: @escaping @MainActor () -> Bool = { SystemAudioStatus.hasSystemAudioPermission() }) {
         self.screenRecordingGranted = screenRecordingGranted
+        self.systemAudioGranted = systemAudioGranted
+    }
+
+    /// The first grant that is still off, Screen Recording before System Audio.
+    func currentMissingAccess() -> SpeakerAccess? {
+        if !screenRecordingGranted() { return .screenRecording }
+        if !systemAudioGranted() { return .systemAudio }
+        return nil
     }
 
     // MARK: - Presentation
@@ -59,11 +80,21 @@ public final class SystemAudioStatus: ObservableObject {
         case .idle, .starting, .active:
             return nil
         case .permissionRequired:
-            return "Meeting Flow needs Screen & System Audio Recording permission to hear the other speaker. Allow it once in System Settings, then start the meeting."
+            return permissionMessage
         case .failed(let reason):
             return "Speaker capture could not start: \(reason)"
         case .degraded(let reason):
             return "Speaker audio paused: \(reason). Meeting Flow is trying to reconnect."
+        }
+    }
+
+    /// What is missing and what to do about it, in the words of the grant that is off.
+    public var permissionMessage: String {
+        switch missingAccess {
+        case .systemAudio:
+            return "System Audio Recording is off, so Meeting Flow can’t hear the other speaker. Turn it on for Meeting Flow in System Settings, then start the meeting."
+        case .screenRecording, nil:
+            return "Screen Recording is off, so Meeting Flow can’t hear the other speaker. Allow it once in System Settings, then start the meeting."
         }
     }
 
@@ -79,7 +110,7 @@ public final class SystemAudioStatus: ObservableObject {
 
     // MARK: - Transitions
 
-    public func setIdle()      { state = .idle }
+    public func setIdle()      { state = .idle; missingAccess = nil }
     public func setStarting()  { state = .starting }
     public func setActive()    { state = .active }
     public func setDegraded(_ reason: String = "No audio output received recently") {
@@ -87,12 +118,15 @@ public final class SystemAudioStatus: ObservableObject {
     }
 
     public func setFailure(_ error: Error) {
+        let missing = currentMissingAccess()
         if let appError = error as? AppError, case .audioPermissionDenied = appError {
             state = .permissionRequired
-        } else if !screenRecordingGranted() {
+            missingAccess = missing
+        } else if missing != nil {
             // ScreenCaptureKit surfaces a missing TCC grant through several
             // different error domains; the preflight is the reliable signal.
             state = .permissionRequired
+            missingAccess = missing
         } else {
             state = .failed(error.localizedDescription)
         }
@@ -108,6 +142,28 @@ public final class SystemAudioStatus: ObservableObject {
         #else
         return false
         #endif
+    }
+
+    /// Non-prompting check for the System Audio Recording grant the speaker tap
+    /// uses. An unresolvable answer counts as granted: capture then proceeds, as
+    /// `SystemAudioTapPermission` documents, so a future OS change locks nobody out.
+    public static func hasSystemAudioPermission() -> Bool {
+        switch SystemAudioTapPermission.current() {
+        case .granted, .unknown: return true
+        case .denied, .notDetermined: return false
+        }
+    }
+
+    /// Both grants hearing the other speaker needs.
+    public static func hasSpeakerPermissions() -> Bool {
+        hasScreenRecordingPermission() && hasSystemAudioPermission()
+    }
+
+    /// The grant that is still off right now.
+    public static func missingSpeakerAccess() -> SpeakerAccess? {
+        if !hasScreenRecordingPermission() { return .screenRecording }
+        if !hasSystemAudioPermission() { return .systemAudio }
+        return nil
     }
 
     /// What pressing "Grant Access" should do.
@@ -130,9 +186,58 @@ public final class SystemAudioStatus: ObservableObject {
     /// The label for the grant button: it opens System Settings once the system
     /// prompt has been used up.
     public static var grantButtonTitle: String {
-        let action = AccessAction.choose(granted: hasScreenRecordingPermission(),
-                                         promptShown: UserDefaults.standard.bool(forKey: promptShownKey))
-        return action == .openSystemSettings ? "Open Settings" : "Grant Access"
+        switch missingSpeakerAccess() {
+        case .systemAudio:
+            return SystemAudioTapPermission.current() == .denied ? "Open Settings" : "Grant Access"
+        case .screenRecording, nil:
+            let action = AccessAction.choose(granted: hasScreenRecordingPermission(),
+                                             promptShown: UserDefaults.standard.bool(forKey: promptShownKey))
+            return action == .openSystemSettings ? "Open Settings" : "Grant Access"
+        }
+    }
+
+    /// One press of "Grant Access": acts on whichever grant is actually missing,
+    /// then settles the status so the banner never vanishes while something is
+    /// still off. Returns `true` only when nothing is missing any more.
+    @discardableResult
+    public static func requestMissingSpeakerAccess() -> Bool {
+        switch missingSpeakerAccess() {
+        case nil:
+            return true
+        case .screenRecording:
+            guard requestScreenRecordingPermission() else { return false }
+            if hasSystemAudioPermission() { return true }
+            // Screen Recording was already on: carry straight on to the other grant.
+            requestSystemAudioPermission()
+            return false
+        case .systemAudio:
+            requestSystemAudioPermission()
+            return false
+        }
+    }
+
+    /// Asks for System Audio Recording: macOS shows its own prompt the first
+    /// time, and after a refusal only the switch in System Settings can change it.
+    public static func requestSystemAudioPermission() {
+        #if canImport(AppKit)
+        guard SystemAudioTapPermission.current() != .denied else {
+            openScreenRecordingSettings()
+            return
+        }
+        UnifiedWindowController.shared.setInteractionEnabled(false)
+        Task { @MainActor in
+            _ = await SystemAudioTapPermission.requestIfNeeded()
+            UnifiedWindowController.shared.setInteractionEnabled(true)
+            let status = SystemAudioStatus.shared
+            if hasSpeakerPermissions() {
+                // Let the pipeline resume a meeting that is waiting on the grant.
+                (NSApp.delegate as? AppDelegate)?.meetingPipeline.retrySpeakerCaptureIfPermissionGranted()
+                if status.state == .permissionRequired { status.setIdle() }
+            } else if status.state == .permissionRequired {
+                status.setFailure(AppError.audioPermissionDenied)
+            }
+        }
+        #endif
     }
 
     /// Gets the permission, the one way macOS allows: its prompt the first time,

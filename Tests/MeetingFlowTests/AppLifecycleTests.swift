@@ -9,6 +9,13 @@ final class AppLifecycleTests: XCTestCase {
         )
     }
 
+    func testMeetingStartBlocksWhenOnlySystemAudioRecordingIsMissing() {
+        XCTAssertEqual(
+            MeetingPipeline.startBlocker(screenRecordingGranted: true, systemAudioGranted: false),
+            .systemAudioPermission
+        )
+    }
+
     func testMeetingStartPassesWhenSpeakerPermissionIsReady() {
         XCTAssertNil(MeetingPipeline.startBlocker(screenRecordingGranted: true))
     }

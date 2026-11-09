@@ -136,7 +136,7 @@ public enum InterviewPreflightEngine {
         if inputs.screenRecordingGranted {
             checks.append(check("interview-audio", "Speaker audio", "System audio can be captured", "speaker.wave.2.fill", .ready))
         } else {
-            checks.append(check("interview-audio", "Speaker audio", "Allow Screen Recording to hear the other speaker", "speaker.slash", .needsAttention))
+            checks.append(check("interview-audio", "Speaker audio", "Allow Screen & System Audio Recording to hear the other speaker", "speaker.slash", .needsAttention))
         }
 
         switch inputs.transcriptionEngine {
@@ -316,7 +316,7 @@ public final class InterviewPreflightService: ObservableObject {
         }
 
         let monitor = NetworkMonitorService.shared.currentSnapshot()
-        let isScreenRecordingGranted = SystemAudioStatus.hasScreenRecordingPermission()
+        let isScreenRecordingGranted = SystemAudioStatus.hasSpeakerPermissions()
         let aiReady = ResponseManager.shared.isOnline && SubscriptionService.shared.canStartBillableRequest
 
         return InterviewPreflightInputs(

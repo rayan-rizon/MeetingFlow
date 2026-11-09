@@ -244,6 +244,9 @@ struct OnboardingView: View {
                     if permissions.screenAwaitingSettings { permissions.openSettingsPane(for: .screenRecording) }
                     else { Task { await permissions.requestNext() } }
                 }
+            case .systemAudio:
+                let label = permissions.systemAudioNeedsSettings ? "Open System Settings" : "Allow system audio"
+                return FooterAction(label: label, enabled: !permissions.isBusy) { Task { await permissions.requestNext() } }
             case nil:
                 return FooterAction(label: "Continue") { go(to: .account) }
             }
@@ -278,11 +281,12 @@ struct OnboardingView: View {
             UseCaseStage(useCase: useCase, role: resolvedRole, experience: yearsOfExperience.isEmpty ? "" : "\(yearsOfExperience) yrs",
                          answerLanguage: outputLanguage, audioLanguage: meetingAudioLanguage)
         case .access:
-            AccessStage(pending: permissions.nextPending, screenAwaitingSettings: permissions.screenAwaitingSettings)
+            AccessStage(pending: permissions.nextPending, screenAwaitingSettings: permissions.screenAwaitingSettings,
+                        systemAudioAwaitingSettings: permissions.systemAudioNeedsSettings)
         case .account:
             AccountStage(useCase: useCase, role: resolvedRole, experience: yearsOfExperience.isEmpty ? "" : "\(yearsOfExperience) yrs",
                          answerLanguage: outputLanguage, audioLanguage: meetingAudioLanguage,
-                         micGranted: permissions.micGranted, screenGranted: permissions.screenGranted, signedIn: auth.isAuthenticated)
+                         micGranted: permissions.micGranted, screenGranted: permissions.speakerGranted, signedIn: auth.isAuthenticated)
         case .ready:
             ReadyStage(useCase: useCase, overlayVisible: overlayVisible, shortcutDown: keysDown)
         }

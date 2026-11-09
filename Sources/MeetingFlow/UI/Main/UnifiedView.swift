@@ -70,11 +70,13 @@ struct UnifiedView: View {
                 .transition(bannerTransition)
             } else if showsPermissionBanner {
                 WarningBannerView(
-                    message: "Screen Recording access is required before the meeting can start, so Meeting Flow can hear the other speaker.",
+                    message: systemAudioStatus.missingAccess == .systemAudio
+                        ? "System Audio Recording is required before the meeting can start, so Meeting Flow can hear the other speaker."
+                        : "Screen Recording access is required before the meeting can start, so Meeting Flow can hear the other speaker.",
                     isError: false,
                     actionTitle: SystemAudioStatus.grantButtonTitle,
                     action: {
-                        if SystemAudioStatus.requestScreenRecordingPermission() {
+                        if SystemAudioStatus.requestMissingSpeakerAccess() {
                             SystemAudioStatus.shared.setIdle()
                         } else {
                             SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)

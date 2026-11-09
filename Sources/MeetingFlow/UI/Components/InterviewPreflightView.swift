@@ -148,7 +148,7 @@ struct InterviewPreflightView: View {
         case "interview-audio":
             // Opens System Settings once macOS has used up its one prompt.
             return PreflightFix(title: SystemAudioStatus.grantButtonTitle == "Open Settings" ? "Open Settings" : "Allow") {
-                _ = SystemAudioStatus.requestScreenRecordingPermission()
+                _ = SystemAudioStatus.requestMissingSpeakerAccess()
             }
         case "transcription" where check.state == .needsAttention && check.detail.contains("Speech Recognition"):
             return PreflightFix(title: "Open Settings") {

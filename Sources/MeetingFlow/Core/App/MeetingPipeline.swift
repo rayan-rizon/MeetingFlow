@@ -61,6 +61,9 @@ final class MeetingPipeline {
         var defaults: UserDefaults
         var microphoneAuthorization: () -> AVAuthorizationStatus
         var screenRecordingGranted: () -> Bool
+        /// The System Audio Recording grant the speaker tap needs. Separate from
+        /// Screen Recording: macOS lists them apart and one does not imply the other.
+        var systemAudioGranted: () -> Bool = { true }
         var makeMicrophone: () -> any MicrophoneCapturing
         var makeSpeakerTap: (_ onUnexpectedStop: @escaping @MainActor @Sendable (Error) -> Void) -> any SpeakerAudioTap
         var now: () -> Date
@@ -80,6 +83,7 @@ final class MeetingPipeline {
 
     enum StartBlocker: Equatable {
         case screenRecordingPermission
+        case systemAudioPermission
     }
 
     static let stealthOnMeetingStartKey = "stealthOnMeetingStart"
@@ -98,9 +102,10 @@ final class MeetingPipeline {
         self.dependencies = dependencies
     }
 
-    nonisolated static func startBlocker(screenRecordingGranted: Bool) -> StartBlocker? {
-        guard !screenRecordingGranted else { return nil }
-        return .screenRecordingPermission
+    nonisolated static func startBlocker(screenRecordingGranted: Bool, systemAudioGranted: Bool = true) -> StartBlocker? {
+        if !screenRecordingGranted { return .screenRecordingPermission }
+        if !systemAudioGranted { return .systemAudioPermission }
+        return nil
     }
 
     // MARK: - Launch
@@ -159,11 +164,12 @@ final class MeetingPipeline {
     /// source is blocked, so callers await the success result.
     @discardableResult
     func start() async -> Bool {
-        if Self.startBlocker(screenRecordingGranted: dependencies.screenRecordingGranted()) != nil {
+        if let blocker = Self.startBlocker(screenRecordingGranted: dependencies.screenRecordingGranted(),
+                                           systemAudioGranted: dependencies.systemAudioGranted()) {
             status.setFailure(AppError.audioPermissionDenied)
             transcription.errorMessage = nil
             transcription.warningMessage = nil
-            AppLogger.audio.warning("Meeting start blocked — Screen Recording permission is required")
+            AppLogger.audio.warning("Meeting start blocked — \(blocker == .systemAudioPermission ? "System Audio Recording" : "Screen Recording", privacy: .public) permission is required")
             return false
         }
 
@@ -318,8 +324,8 @@ final class MeetingPipeline {
 
         // Permission is an explicit preflight. Capture never raises a surprise
         // system prompt after the meeting has already started.
-        if !dependencies.screenRecordingGranted() {
-            AppLogger.audio.debug("System-audio start blocked — Screen Recording not granted")
+        if !dependencies.screenRecordingGranted() || !dependencies.systemAudioGranted() {
+            AppLogger.audio.debug("System-audio start blocked — Screen or System Audio Recording not granted")
             status.setFailure(AppError.audioPermissionDenied)
             transcription.activateSystemAudioMode(error: "Screen Recording permission required")
             return
@@ -360,12 +366,12 @@ final class MeetingPipeline {
         }
     }
 
-    /// Picks speaker capture back up once Screen Recording has been granted.
+    /// Picks speaker capture back up once both speaker grants are in place.
     func retrySpeakerCaptureIfPermissionGranted() {
         guard status.state == .permissionRequired else { return }
-        guard dependencies.screenRecordingGranted() else { return }
+        guard dependencies.screenRecordingGranted(), dependencies.systemAudioGranted() else { return }
 
-        AppLogger.audio.info("🔓 Screen Recording granted — retrying speaker capture")
+        AppLogger.audio.info("🔓 Speaker permissions granted — retrying speaker capture")
         transcription.clearSystemAudioWarning()
         status.setStarting()
 
@@ -487,6 +493,7 @@ extension MeetingPipeline.Dependencies {
             defaults: .standard,
             microphoneAuthorization: { AVCaptureDevice.authorizationStatus(for: .audio) },
             screenRecordingGranted: { SystemAudioStatus.hasScreenRecordingPermission() },
+            systemAudioGranted: { SystemAudioStatus.hasSystemAudioPermission() },
             makeMicrophone: { AudioCaptureService() },
             makeSpeakerTap: { SystemAudioCaptureService(onUnexpectedStop: $0) },
             now: { Date() },

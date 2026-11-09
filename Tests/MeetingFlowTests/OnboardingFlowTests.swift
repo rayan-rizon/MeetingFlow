@@ -47,6 +47,8 @@ final class OnboardingFlowTests: XCTestCase {
         XCTAssertEqual(OnboardingFlowPolicy.nextPermission(micGranted: false, screenGranted: true), .microphone)
         XCTAssertEqual(OnboardingFlowPolicy.nextPermission(micGranted: true, screenGranted: false), .screenRecording)
         XCTAssertNil(OnboardingFlowPolicy.nextPermission(micGranted: true, screenGranted: true))
+        XCTAssertEqual(OnboardingFlowPolicy.nextPermission(micGranted: true, screenGranted: true, systemAudioGranted: false), .systemAudio)
+        XCTAssertEqual(OnboardingFlowPolicy.nextPermission(micGranted: true, screenGranted: false, systemAudioGranted: false), .screenRecording)
     }
 
     // MARK: Personalization

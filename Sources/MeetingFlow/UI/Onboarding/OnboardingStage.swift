@@ -380,6 +380,7 @@ struct UseCaseStage: View {
 struct AccessStage: View {
     let pending: OnboardingPermissions.Permission?
     let screenAwaitingSettings: Bool
+    var systemAudioAwaitingSettings = false
 
     var body: some View {
         ZStack {
@@ -405,13 +406,36 @@ struct AccessStage: View {
                                current: screenAwaitingSettings ? 2 : 0)
                 }
                 .transition(.obPane)
+            case .systemAudio:
+                VStack(spacing: 16) {
+                    if systemAudioAwaitingSettings {
+                        SettingsMock(title: "System Audio Recording Only",
+                                     subtitle: "Allow the applications below to access and record your system audio.")
+                    } else {
+                        MacPromptMock(title: "“Meeting Flow” would like to record system audio.",
+                                      message: "Meeting Flow uses it to hear the other people on your call.",
+                                      symbol: "speaker.wave.2.fill")
+                    }
+                    GuideSteps(title: "What to do",
+                               note: "Screen Recording is on. macOS also asks for System Audio Recording.",
+                               steps: systemAudioAwaitingSettings
+                                   ? ["Click Open System Settings.", "Under System Audio Recording Only, turn on Meeting Flow."]
+                                   : ["Click Allow system audio.", "Click Allow in the macOS prompt."],
+                               current: 0)
+                }
+                .transition(.obPane)
             case nil:
                 VStack(spacing: 12) {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 24, weight: .semibold))
-                        .foregroundStyle(OB.bg)
-                        .frame(width: 60, height: 60)
-                        .background(Circle().fill(OB.fg))
+                    ZStack(alignment: .bottomTrailing) {
+                        AppTileView(size: 72)
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(OB.bg)
+                            .frame(width: 28, height: 28)
+                            .background(Circle().fill(OB.fg))
+                            .overlay(Circle().strokeBorder(OB.bg, lineWidth: 3))
+                            .offset(x: 8, y: 6)
+                    }
                     Text("Both permissions are on").font(.system(size: 15, weight: .semibold)).foregroundStyle(OB.fg)
                 }
                 .transition(.obPane)
@@ -499,9 +523,7 @@ private struct ScreenPromptMock: View {
     var body: some View {
         VStack(spacing: 10) {
             ZStack(alignment: .bottomTrailing) {
-                Image(systemName: "lock.fill")
-                    .font(.system(size: 26)).foregroundStyle(Color(red: 0.95, green: 0.68, blue: 0.2))
-                    .frame(width: 56, height: 56)
+                AppTileView(size: 56)
                 Image(systemName: "record.circle.fill")
                     .font(.system(size: 20)).foregroundStyle(Color(red: 0.95, green: 0.26, blue: 0.26))
                     .background(Circle().fill(.white).padding(2))
@@ -537,11 +559,14 @@ private struct ScreenPromptMock: View {
 }
 
 private struct SettingsMock: View {
+    var title = "Screen & System Audio Recording"
+    var subtitle = "Allow the applications below to record your screen and audio."
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Screen & System Audio Recording").font(.system(size: 14, weight: .bold))
-                Text("Allow the applications below to record your screen and audio.")
+                Text(title).font(.system(size: 14, weight: .bold))
+                Text(subtitle)
                     .font(.system(size: 11)).foregroundStyle(Color.black.opacity(0.5))
             }
             .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 10)
