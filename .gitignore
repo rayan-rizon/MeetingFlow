@@ -130,3 +130,7 @@ videos/site-clips/
 
 # Local device verification captures and generated reports.
 out/
+
+# Downloaded on demand by `make whisper-model`; never committed (it was an LFS pointer
+# whose object was missing on the remote, which broke every fresh clone).
+Sources/MeetingFlow/Resources/Models/
