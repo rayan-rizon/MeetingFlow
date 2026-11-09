@@ -1371,6 +1371,18 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    /// <summary>The "meeting starts in 5 min" reminder in the overlay (macOS <c>CalendarReminderCenter.isEnabled</c>).</summary>
+    public bool CalendarRemindersEnabled
+    {
+        get => AppPreferences.Shared.CalendarRemindersEnabled;
+        set
+        {
+            AppPreferences.Shared.CalendarRemindersEnabled = value;
+            CalendarReminderCenter.Shared.Update();
+            OnPropertyChanged();
+        }
+    }
+
     public bool EnableProcessDisguise
     {
         get => AppPreferences.Shared.EnableProcessDisguise;

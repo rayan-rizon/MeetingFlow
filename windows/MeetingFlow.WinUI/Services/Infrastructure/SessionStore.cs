@@ -433,6 +433,8 @@ public class MeetingSession
     public DateTime StartedAt { get; set; } = DateTime.UtcNow;
     public DateTime? EndedAt { get; set; }
     public string ProfileName { get; set; } = "";
+    /// <summary>Who the meeting was with (the interview's target, or the other party), so an untitled meeting still says so. Null for older sessions.</summary>
+    public string? Company { get; set; }
     public string Role { get; set; } = "";
     public string Industry { get; set; } = "";
     public List<ConversationTurn> Turns { get; set; } = new();

@@ -12,6 +12,14 @@ extension TranscriptionRoutingMode {
     /// 2026-11-02 live replay it got a third of the speaker's words wrong, added
     /// no punctuation and invented words, and a setting saved with it (migrated
     /// at launch) still runs on Whisper.
+    /// Whether the meeting will run the on-device Whisper model. Smart Saver always
+    /// transcribes the microphone with it, whatever the engine preference says; Cloud
+    /// Quality never does unless the live engine is Whisper itself. Launch warm-up and the
+    /// start check both ask this, so they agree on whether a model is needed.
+    static func usesWhisper(routing: TranscriptionRoutingMode, selected: TranscriptionEngine) -> Bool {
+        routing == .smartSaver || liveEngine(routing: routing, selected: selected) == .whisper
+    }
+
     static func liveEngine(
         routing: TranscriptionRoutingMode,
         selected: TranscriptionEngine

@@ -57,23 +57,15 @@ public sealed class SessionHistoryItem
     public MeetingKindStyle Kind => MeetingKindStyle.For(MeetingType);
 
     /// <summary>
-    /// The notes' title when notes exist, else the first question, shortened (macOS SessionSummary).
-    /// Every row used to be titled with the profile name ("Default Profile").
+    /// What the meeting was about once there are notes, else its kind and company; never the first
+    /// thing said (macOS SessionSummary.displayTitle).
     /// </summary>
-    public string DisplayTitle
-    {
-        get
-        {
-            if (Session.Report?.Recap?.Title is { Length: > 0 } title) return title;
-            var first = Session.Turns.FirstOrDefault(t => t.Speaker == "interviewer")?.Text?.Trim();
-            if (string.IsNullOrEmpty(first)) return $"Meeting at {Date:h:mm tt}";
-            if (first.Length <= 60) return first;
-            var cut = first[..60];
-            var space = cut.LastIndexOf(' ');
-            if (space > 20) cut = cut[..space];
-            return cut.TrimEnd(' ', ',', '.', ';', ':') + "…";
-        }
-    }
+    public string DisplayTitle => MeetingTitle.Display(Session.Report?.Recap?.Title, HasNotes, MeetingType, Session.Company);
+
+    public bool HasTopicTitle => HasNotes && !string.IsNullOrEmpty(Session.Report?.Recap?.Title);
+
+    /// <summary>"Client call · Acme": the kind of meeting and who it was with.</summary>
+    public string ContextLine => MeetingTitle.Context(MeetingType, Session.Company);
 
     public double DurationSeconds
     {
@@ -93,7 +85,11 @@ public sealed class SessionHistoryItem
     {
         get
         {
-            var parts = new List<string> { TimeText };
+            // A topic title leaves the kind and company to this line; a title that is the kind and
+            // company already says them.
+            var parts = new List<string>();
+            if (HasTopicTitle) parts.Add(ContextLine);
+            parts.Add(TimeText);
             if (DurationText is { } duration) parts.Add(duration);
             if (ProfileLabel is { } profile) parts.Add(profile);
             return string.Join(" · ", parts);
@@ -126,15 +122,15 @@ public sealed record MeetingKindStyle(string Label, string Glyph, Color Tint)
 
     public static MeetingKindStyle For(string? type)
     {
-        if (type is null || MeetingModePolicy.IsInterview(type)) return new("Interview", "ph:briefcase-fill", Brand);
-        if (MeetingModePolicy.IsClient(type)) return new("Client call", "ph:chat-circle-fill", Info);
-        if (MeetingModePolicy.IsPresentation(type)) return new("Presentation", "ph:desktop-fill", Info);
+        if (type is null || MeetingModePolicy.IsInterview(type)) return new(MeetingTitle.Label(type), "ph:briefcase-fill", Brand);
+        if (MeetingModePolicy.IsClient(type)) return new(MeetingTitle.Label(type), "ph:chat-circle-fill", Info);
+        if (MeetingModePolicy.IsPresentation(type)) return new(MeetingTitle.Label(type), "ph:desktop-fill", Info);
         return type switch
         {
-            "Casual Conversation" or "Networking Event" => new("Conversation", "ph:chats-circle-fill", Info),
-            "Brainstorming / Ideation" => new("Brainstorm", "ph:lightbulb-fill", Info),
-            "Business Meeting" or "Team Sync / Standup" or "1:1 Meeting" or "Project Planning" => new("Team meeting", "ph:user-list-fill", Info),
-            _ => new("Meeting", "ph:waveform", Info),
+            "Casual Conversation" or "Networking Event" => new(MeetingTitle.Label(type), "ph:chats-circle-fill", Info),
+            "Brainstorming / Ideation" => new(MeetingTitle.Label(type), "ph:lightbulb-fill", Info),
+            "Business Meeting" or "Team Sync / Standup" or "1:1 Meeting" or "Project Planning" => new(MeetingTitle.Label(type), "ph:user-list-fill", Info),
+            _ => new(MeetingTitle.Label(type), "ph:waveform", Info),
         };
     }
 }

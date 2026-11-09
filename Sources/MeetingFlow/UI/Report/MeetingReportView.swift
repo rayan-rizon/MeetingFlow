@@ -911,7 +911,10 @@ struct MeetingReportView: View {
 
     private var reportBackground: some View {
         ZStack {
-            Color.black.opacity(colorScheme == .dark ? 0.14 : 0.03)
+            // The overlay's own charcoal or paper, near-solid: the header text has no card of
+            // its own and read as dark on dark over a see-through panel.
+            (colorScheme == .dark ? Color(red: 0.09, green: 0.095, blue: 0.11) : Color(red: 0.97, green: 0.97, blue: 0.98))
+                .opacity(OverlaySurface.reportBackdropAlpha(overlayOpacity, colorScheme: colorScheme))
 
             LinearGradient(
                 colors: [Color.brandOrange.opacity(0.035), .clear, Color.statusInfo.opacity(0.02)],

@@ -33,6 +33,60 @@ final class InterviewPreflightTests: XCTestCase {
         XCTAssertEqual(ai(ready: false, checking: false)?.state, .limited)
     }
 
+    func testOnDeviceModelStillLoadingIsCheckingNotUnavailable() {
+        func transcription(loading: Bool, detail: String? = nil) -> InterviewPreflightCheck? {
+            InterviewPreflightEngine.snapshot(for: InterviewPreflightInputs(
+                microphone: .authorized, screenRecordingGranted: true, transcriptionEngine: .whisper,
+                transcriptionReady: false, transcriptionDetail: detail, transcriptionLoading: loading,
+                networkOnline: true, aiReady: true
+            )).checks.first { $0.id == "transcription" }
+        }
+        let loading = transcription(loading: true)
+        XCTAssertEqual(loading?.state, .checking)
+        XCTAssertEqual(loading?.detail, "On-device model is loading. This only takes a moment.")
+        XCTAssertEqual(transcription(loading: false)?.state, .limited, "a model that is not coming is still limited")
+        XCTAssertEqual(transcription(loading: true, detail: "Not enough storage")?.state, .limited, "a real failure wins over loading")
+    }
+
+    func testTheModelCountsAsLoadingWhileItIsDownloadingOrCompilingButNotWhenFailed() {
+        XCTAssertTrue(InterviewPreflightEngine.isModelPreparing(phase: .loading, isDownloading: false))
+        XCTAssertTrue(InterviewPreflightEngine.isModelPreparing(phase: .downloading, isDownloading: true))
+        XCTAssertTrue(InterviewPreflightEngine.isModelPreparing(phase: .idle, isDownloading: true))
+        XCTAssertFalse(InterviewPreflightEngine.isModelPreparing(phase: .failed, isDownloading: false))
+        XCTAssertFalse(InterviewPreflightEngine.isModelPreparing(phase: .paused, isDownloading: false))
+        XCTAssertFalse(InterviewPreflightEngine.isModelPreparing(phase: .ready, isDownloading: false))
+    }
+
+    func testCloudCaptionsWithTheMicModelStillLoadingAreCheckingNotLimited() {
+        func transcription(ready: Bool = false, loading: Bool, detail: String? = nil, needed: Bool = true) -> InterviewPreflightCheck? {
+            InterviewPreflightEngine.snapshot(for: InterviewPreflightInputs(
+                microphone: .authorized, screenRecordingGranted: true, transcriptionEngine: .soniox,
+                transcriptionReady: ready, transcriptionDetail: detail, transcriptionLoading: loading, whisperNeeded: needed,
+                networkOnline: true, aiReady: true
+            )).checks.first { $0.id == "transcription" }
+        }
+        let loading = transcription(loading: true)
+        XCTAssertEqual(loading?.state, .checking)
+        XCTAssertEqual(loading?.detail, "Live cloud captions · uses credits. Your microphone model is loading.")
+        XCTAssertEqual(transcription(ready: true, loading: false)?.state, .ready)
+        XCTAssertEqual(transcription(ready: true, loading: false)?.detail, "Live cloud captions · uses credits")
+        XCTAssertEqual(transcription(loading: false, needed: false)?.state, .ready, "a model nothing will use is not a limitation")
+        let failed = transcription(loading: false, detail: "Not enough storage")
+        XCTAssertEqual(failed?.state, .limited)
+        XCTAssertEqual(failed?.detail, "Live cloud captions · uses credits. Microphone model: Not enough storage")
+    }
+
+    func testWhisperIsNeededWhereverTheMeetingWillUseIt() {
+        XCTAssertTrue(TranscriptionRoutingMode.usesWhisper(routing: .smartSaver, selected: .soniox), "Smart Saver transcribes the mic on-device")
+        XCTAssertTrue(TranscriptionRoutingMode.usesWhisper(routing: .localPrivacy, selected: .nova3))
+        XCTAssertFalse(TranscriptionRoutingMode.usesWhisper(routing: .cloudQuality, selected: .whisper))
+        XCTAssertFalse(TranscriptionRoutingMode.usesWhisper(routing: .cloudQuality, selected: .nova3))
+    }
+
+    func testAModelThatHasNotStartedYetIsPreparing() {
+        XCTAssertTrue(InterviewPreflightEngine.isModelPreparing(phase: .idle, isDownloading: false))
+    }
+
     func testMissingScreenPermissionIsActionableButDoesNotHideOtherChecks() {
         let snapshot = InterviewPreflightEngine.snapshot(for: InterviewPreflightInputs(
             microphone: .authorized,

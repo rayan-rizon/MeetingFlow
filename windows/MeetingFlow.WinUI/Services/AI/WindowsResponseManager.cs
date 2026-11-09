@@ -406,6 +406,9 @@ internal sealed partial class WindowsResponseManager : IDisposable
         ConversationContextManager.Shared.NameSpeaker(id, name, allVoice);
     }
 
+    /// <summary>The meeting this one continues: it is saved back under the same id.</summary>
+    private Guid? _resumedSessionId;
+
     public void BeginSession()
     {
         // Documents that failed to index (offline, signed out) get another try.
@@ -415,6 +418,23 @@ internal sealed partial class WindowsResponseManager : IDisposable
         LiveMeetingNotesService.Shared.Reset();
         _sessionStartedAtUtc = DateTime.UtcNow;
         _currentSessionSaved = false;
+        _resumedSessionId = null;
+        if (MeetingResumeStarter.TakePending() is { } request)
+        {
+            if (!MeetingResume.IsStale(request.QueuedAtUtc, DateTime.UtcNow))
+            {
+                // Everything saved comes back into the saved copy; the last human turns are shown and
+                // given to the AI again (macOS parity: ResponseManager.prepareForMeetingStart).
+                lock (_sessionTurnsLock)
+                {
+                    _sessionTurns.Clear();
+                    _sessionTurns.AddRange(request.Session.Turns);
+                }
+                ConversationContextManager.Shared.RestoreHistory(MeetingResume.LastHumanTurns(request.Session.Turns, t => t.Speaker));
+                _sessionStartedAtUtc = request.Session.StartedAt;
+                _resumedSessionId = request.Session.Id;
+            }
+        }
     }
 
     public async Task HandleTurnAsync(TranscriptionEvent evt)
@@ -701,7 +721,10 @@ internal sealed partial class WindowsResponseManager : IDisposable
 
             var session = new MeetingSession
             {
+                // A resumed meeting replaces the one it continues, so history shows one meeting.
+                Id             = _resumedSessionId ?? Guid.NewGuid(),
                 ProfileName    = profileName,
+                Company        = MeetingTitle.Company(ProfileManager.Shared.ActiveProfile.MeetingType, ProfileManager.Shared.ActiveProfile.CompanyName, ProfileManager.Shared.ActiveProfile.MeetingContext),
                 Role           = role,
                 Industry       = industry,
                 StartedAt      = _sessionStartedAtUtc,

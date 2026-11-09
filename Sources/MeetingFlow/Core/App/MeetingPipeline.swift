@@ -126,8 +126,7 @@ final class MeetingPipeline {
             // preference: Cloud Quality never runs Whisper, Local Privacy does.
             let mode = TranscriptionRoutingMode(rawValue: modeRaw) ?? .smartSaver
             let selected = TranscriptionEngine(rawValue: engineRaw) ?? .whisper
-            let whisperInUse = mode == .smartSaver
-                || TranscriptionRoutingMode.liveEngine(routing: mode, selected: selected) == .whisper
+            let whisperInUse = TranscriptionRoutingMode.usesWhisper(routing: mode, selected: selected)
             guard whisperInUse else {
                 AppLogger.app.info("Skipping Whisper warm-up — engine is \(engineRaw, privacy: .public)")
                 return

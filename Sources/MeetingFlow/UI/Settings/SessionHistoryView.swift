@@ -466,14 +466,15 @@ struct MeetingKindStyle {
     /// it is, and an orange badge on an orange wash was hard to read.
     init(_ type: MeetingType?) {
         let quiet = Color.settingsSecondary
+        label = (type ?? .interview).historyLabel
         switch type {
-        case nil, .interview?: (label, icon, tint) = ("Interview", "briefcase.fill", quiet)
-        case .meeting?: (label, icon, tint) = ("Team meeting", "person.3.fill", quiet)
-        case .clientCall?: (label, icon, tint) = ("Client call", "phone.fill", quiet)
-        case .presentation?: (label, icon, tint) = ("Presentation", "person.wave.2.fill", quiet)
-        case .casual?: (label, icon, tint) = ("Conversation", "bubble.left.and.bubble.right.fill", quiet)
-        case .brainstorming?: (label, icon, tint) = ("Brainstorm", "lightbulb.fill", quiet)
-        case .unknown?: (label, icon, tint) = ("Meeting", "waveform", quiet)
+        case nil, .interview?: (icon, tint) = ("briefcase.fill", quiet)
+        case .meeting?: (icon, tint) = ("person.3.fill", quiet)
+        case .clientCall?: (icon, tint) = ("phone.fill", quiet)
+        case .presentation?: (icon, tint) = ("person.wave.2.fill", quiet)
+        case .casual?: (icon, tint) = ("bubble.left.and.bubble.right.fill", quiet)
+        case .brainstorming?: (icon, tint) = ("lightbulb.fill", quiet)
+        case .unknown?: (icon, tint) = ("waveform", quiet)
         }
     }
 }
@@ -566,7 +567,10 @@ private struct HistoryRow: View {
     private var kind: MeetingKindStyle { MeetingKindStyle(summary.meetingType) }
 
     private var meta: String {
-        var parts = [summary.date.formatted(date: .omitted, time: .shortened)]
+        // A topic title leaves the kind and company to this line; a title that is the kind
+        // and company already says them.
+        var parts = summary.hasTopicTitle ? [summary.contextLine] : []
+        parts.append(summary.date.formatted(date: .omitted, time: .shortened))
         if let duration = HistoryFormat.duration(summary.durationSeconds) { parts.append(duration) }
         if let profile = HistoryFormat.profile(summary.profileName) { parts.append(profile) }
         return parts.joined(separator: " · ")
@@ -692,6 +696,7 @@ private struct MeetingDetailView: View {
     let onDelete: () -> Void
 
     @ObservedObject private var store = SessionStore.shared
+    @ObservedObject private var stt = STTService.shared
     @State private var tab: DetailTab
     @State private var copied: String?
     @State private var exportFailed = false
@@ -758,16 +763,22 @@ private struct MeetingDetailView: View {
                 Label(kind.label, systemImage: kind.icon)
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
                     .foregroundStyle(kind.tint)
+                    .lineLimit(1)
+                    .fixedSize()
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
                     .background(Capsule().fill(kind.tint.opacity(0.12)))
-                Text(current.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute()))
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundStyle(Color.settingsSecondary)
-                    .lineLimit(1)
+                // The full date when the row has room, the short one when it does not:
+                // a clipped "Sun, Nov 8 at 5:…" says nothing.
+                ViewThatFits(in: .horizontal) {
+                    dateText(current.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute()))
+                    dateText(current.date.formatted(.dateTime.month(.abbreviated).day()))
+                    Color.clear.frame(width: 0, height: 0)
+                }
                 Spacer(minLength: 8)
-                copyMenu
-                moreMenu
+                // Two ways back into a meeting, always with their words: when the pane is tight
+                // it is the date that gives way, not the buttons.
+                HStack(spacing: 8) { resumeButton(compact: false); startAgainButton(compact: false) }
             }
 
             Text(current.summary.displayTitle)
@@ -776,9 +787,15 @@ private struct MeetingDetailView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
 
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 14) { metaItems }
-                VStack(alignment: .leading, spacing: 4) { metaItems }
+            // The facts on the left, the quiet actions (copy, export, delete) as bare icons on
+            // the right: they are used rarely and should not compete with Resume.
+            HStack(alignment: .center, spacing: 12) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 14) { metaItems }
+                    VStack(alignment: .leading, spacing: 4) { metaItems }
+                }
+                Spacer(minLength: 8)
+                iconActions
             }
         }
         .padding(.horizontal, 24)
@@ -807,45 +824,95 @@ private struct MeetingDetailView: View {
             .fixedSize()
     }
 
-    private var copyMenu: some View {
-        Menu {
-            Button("Copy Notes") { copy(current.report?.recap?.plainText, as: "Notes") }
-                .disabled(current.report?.recap?.hasContent != true)
-            Button("Copy Transcript") { copy(transcriptText, as: "Transcript") }
-                .disabled(current.turns.isEmpty)
-        } label: {
-            Label(copied.map { "\($0) copied" } ?? "Copy", systemImage: copied == nil ? "doc.on.doc" : "checkmark")
-                .font(PillChrome.buttonFont)
-                .padding(.horizontal, PillChrome.horizontalPadding)
-                .padding(.vertical, PillChrome.verticalPadding)
-                .modifier(PillSurface())
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
+    private func dateText(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 12, weight: .medium, design: .rounded))
+            .foregroundStyle(Color.settingsSecondary)
+            .lineLimit(1)
+            .fixedSize()
     }
 
-    private var moreMenu: some View {
-        Menu {
-            if let report = current.report {
-                Button("Export Insights as PDF…") { export(report) }
-                Divider()
-            }
-            Button("Delete Meeting", role: .destructive, action: onDelete)
+    /// Continues this meeting: its transcript comes back and it is saved back into it. For a
+    /// call that dropped.
+    private func resumeButton(compact: Bool) -> some View {
+        Button {
+            MeetingResumeStarter.start(current)
         } label: {
-            Image(systemName: exportFailed ? "exclamationmark.triangle" : "ellipsis")
-                .font(.system(size: 13, weight: .semibold))
-                .frame(width: 18, height: 18)
-                .padding(PillChrome.verticalPadding)
-                .modifier(PillSurface(circle: true))
+            actionPill("Resume", icon: "play.fill", compact: compact)
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help(exportFailed ? "PDF export failed" : "More")
-        .accessibilityLabel("More actions")
+        .buttonStyle(HistoryPressStyle())
+        .disabled(stt.isListening)
+        .help(stt.isListening ? "A meeting is already running" : "Continue this meeting: its transcript comes back")
+        .accessibilityLabel("Resume meeting")
+    }
+
+    /// A new meeting with the same kind and company and these notes as context: for the next
+    /// call with the same client.
+    private func startAgainButton(compact: Bool) -> some View {
+        let title = MeetingResume.startAgainTitle(company: current.company)
+        return Button {
+            MeetingResumeStarter.startAgain(current)
+        } label: {
+            actionPill("Start Again", icon: "arrow.counterclockwise", compact: compact)
+        }
+        .buttonStyle(HistoryPressStyle())
+        .disabled(stt.isListening)
+        .help(stt.isListening ? "A meeting is already running" : "\(title): a new meeting with these notes as context")
+        .accessibilityLabel(title)
+    }
+
+    @ViewBuilder
+    private func actionPill(_ title: String, icon: String, compact: Bool) -> some View {
+        Group {
+            if compact {
+                Image(systemName: icon).frame(width: 18, height: 18)
+            } else {
+                Label(title, systemImage: icon).lineLimit(1).fixedSize()
+            }
+        }
+        .font(PillChrome.buttonFont)
+        .padding(.horizontal, compact ? PillChrome.verticalPadding : PillChrome.horizontalPadding)
+        .padding(.vertical, PillChrome.verticalPadding)
+        .modifier(PillSurface(circle: compact))
+    }
+
+    /// Copy, export and delete: icons only, on the facts line.
+    private var iconActions: some View {
+        HStack(spacing: 2) {
+            Menu {
+                Button("Copy Notes") { copy(current.report?.recap?.plainText, as: "Notes") }
+                    .disabled(current.report?.recap?.hasContent != true)
+                Button("Copy Transcript") { copy(transcriptText, as: "Transcript") }
+                    .disabled(current.turns.isEmpty)
+            } label: {
+                Image(systemName: copied == nil ? "doc.on.doc" : "checkmark")
+                    .modifier(HistoryIconSurface(tint: copied == nil ? nil : Color.statusSuccess))
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(copied.map { "\($0) copied" } ?? "Copy notes or transcript")
+            .accessibilityLabel("Copy")
+
+            if let report = current.report {
+                Button { export(report) } label: {
+                    Image(systemName: exportFailed ? "exclamationmark.triangle" : "arrow.up.doc")
+                        .modifier(HistoryIconSurface(tint: exportFailed ? Color.brandOrange : nil))
+                }
+                .buttonStyle(HistoryPressStyle())
+                .help(exportFailed ? "PDF export failed" : "Export insights as PDF")
+                .accessibilityLabel("Export insights as PDF")
+            }
+
+            Button(role: .destructive, action: onDelete) {
+                Image(systemName: "trash")
+                    .modifier(HistoryIconSurface(destructive: true))
+            }
+            .buttonStyle(HistoryPressStyle())
+            .help("Delete meeting (undo stays available for 30 days)")
+            .accessibilityLabel("Delete meeting")
+        }
     }
 
     // MARK: Tabs
@@ -1171,3 +1238,38 @@ extension Notification.Name {
     static let debugHistoryTrash = Notification.Name("MeetingFlow.debugHistoryTrash")
 }
 #endif
+
+
+/// Press feedback for the history header's controls: a small scale, quick on the way in and
+/// out, so the button is felt to hear the click.
+private struct HistoryPressStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(isEnabled ? 1 : 0.45)
+            .scaleEffect(isEnabled && configuration.isPressed ? 0.96 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+/// A bare icon that shows its button on hover: no resting chrome, so three of them in a row
+/// stay quiet, and the pointer still finds the target.
+private struct HistoryIconSurface: ViewModifier {
+    var destructive = false
+    var tint: Color?
+    @State private var isHovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(tint ?? (isHovered ? (destructive ? Color.statusDanger : Color.primary) : Color.settingsSecondary))
+            .frame(width: 28, height: 28)
+            .background(Circle().fill(Color.primary.opacity(isHovered ? (destructive ? 0.06 : 0.09) : 0)))
+            .contentShape(Circle())
+            .onHover { isHovered = $0 }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
+    }
+}

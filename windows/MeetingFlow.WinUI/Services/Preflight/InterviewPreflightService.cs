@@ -69,7 +69,8 @@ public static class InterviewPreflightService
                     ? OfflineModelResources.SetupDetail(WhisperState.Shared.Phase, WhisperState.Shared.FailureMessage, UsesCloudInterviewerLane())
                     : online ? "Live cloud captions · uses credits" : "Reconnect before using cloud transcription.",
                 UsesLocalDraftLane()
-                    ? (WhisperState.Shared.IsModelReady ? InterviewPreflightState.Ready : InterviewPreflightState.Limited)
+                    ? (WhisperState.Shared.IsModelReady ? InterviewPreflightState.Ready
+                        : OfflineModelResources.IsPreparing(WhisperState.Shared.Phase) ? InterviewPreflightState.Checking : InterviewPreflightState.Limited)
                     : (online ? InterviewPreflightState.Ready : InterviewPreflightState.NeedsAttention)),
             // macOS: a latency that has not been measured yet is the app's own
             // outstanding work, not a limitation of the user's setup, so "Online"

@@ -18,8 +18,14 @@ public static class OfflineModelResources
         OfflineModelPhase.Paused => MemoryMessage,
         OfflineModelPhase.Cancelled => "Offline model setup was cancelled. Retry in Audio & Models when you’re ready.",
         OfflineModelPhase.Failed => string.IsNullOrEmpty(failure) ? UnavailableMessage : failure,
+        // Not started: the model is set up when the meeting starts, which is not a failure.
+        OfflineModelPhase.Idle => "The offline model is set up when the meeting starts.",
         _ => UnavailableMessage
     };
+
+    /// <summary>The model is on its way or about to be: neutral in the start check, not "limited" (macOS <c>isModelPreparing</c>).</summary>
+    public static bool IsPreparing(OfflineModelPhase phase) =>
+        phase is OfflineModelPhase.Idle or OfflineModelPhase.Downloading or OfflineModelPhase.Loading;
     public const string RepairDownloadHint = "Removes only the selected model’s cached download and downloads it again. Requires internet.";
 
     /// <summary>

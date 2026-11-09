@@ -38,6 +38,35 @@ public struct MeetingContext: Codable, Equatable, Hashable, Sendable {
         reference = String(lines.joined(separator: "\n").prefix(Self.fieldLimit))
     }
 
+    /// The line "Resume" writes into Reference facts: what the last meeting with this
+    /// person or company settled. Labelled like the company line so the next Resume
+    /// replaces it and the user's own notes stay.
+    static let lastMeetingLabel = "Last meeting: "
+
+    public var lastMeeting: String? {
+        let line = reference.split(separator: "\n", omittingEmptySubsequences: false)
+            .first { $0.hasPrefix(Self.lastMeetingLabel) }
+        guard let line else { return nil }
+        let note = line.dropFirst(Self.lastMeetingLabel.count).trimmingCharacters(in: .whitespaces)
+        return note.isEmpty ? nil : note
+    }
+
+    /// Replaces the last-meeting line (nil removes it). It goes right after the company
+    /// line, so the prompt's 400-character cut of the field keeps both before the
+    /// user's own lines, and it is capped so it can never push the company out.
+    public mutating func setLastMeeting(_ note: String?) {
+        var lines = reference.isEmpty ? [] : reference.split(separator: "\n", omittingEmptySubsequences: false)
+            .map(String.init)
+            .filter { !$0.hasPrefix(Self.lastMeetingLabel) }
+        let text = (note ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "\n", with: " ")
+        if !text.isEmpty {
+            let at = lines.first?.hasPrefix(Self.otherPartyCompanyLabel) == true ? 1 : 0
+            lines.insert(Self.lastMeetingLabel + String(text.prefix(MeetingResume.noteLimit)), at: at)
+        }
+        reference = String(lines.joined(separator: "\n").prefix(Self.fieldLimit))
+    }
+
     public var promptText: String {
         [("Goal", goal), ("Agenda", agenda), ("Reference facts", reference), ("Constraints", boundaries)]
             .filter { !$0.1.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }

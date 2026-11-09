@@ -70,6 +70,9 @@ public struct InterviewPreflightInputs: Equatable, Sendable {
     public let transcriptionReady: Bool
     public let transcriptionDetail: String?
     public let transcriptionLoading: Bool
+    /// Whether the meeting will run the on-device model at all (Smart Saver always does,
+    /// for the microphone). A model nothing will use is not a limitation.
+    public let whisperNeeded: Bool
     public let speechPermission: InterviewSpeechPermission
     public let networkOnline: Bool
     public let networkLatencyMs: Int
@@ -84,6 +87,7 @@ public struct InterviewPreflightInputs: Equatable, Sendable {
         transcriptionReady: Bool,
         transcriptionDetail: String? = nil,
         transcriptionLoading: Bool = false,
+        whisperNeeded: Bool = true,
         speechPermission: InterviewSpeechPermission = .authorized,
         networkOnline: Bool,
         networkLatencyMs: Int = 0,
@@ -96,6 +100,7 @@ public struct InterviewPreflightInputs: Equatable, Sendable {
         self.transcriptionReady = transcriptionReady
         self.transcriptionDetail = transcriptionDetail
         self.transcriptionLoading = transcriptionLoading
+        self.whisperNeeded = whisperNeeded
         self.speechPermission = speechPermission
         self.networkOnline = networkOnline
         self.networkLatencyMs = networkLatencyMs
@@ -105,6 +110,17 @@ public struct InterviewPreflightInputs: Equatable, Sendable {
 }
 
 public enum InterviewPreflightEngine {
+    /// The model is on its way: downloading, or being compiled and warmed up (which
+    /// `isDownloading` alone missed, so a model that was loading read as unavailable).
+    public static func isModelPreparing(phase: OfflineModelPhase, isDownloading: Bool) -> Bool {
+        switch phase {
+        case .failed, .paused, .cancelled, .ready: return false
+        case .downloading, .loading: return true
+        // Not started yet: the launch warm-up is about to run, or the start check starts it.
+        case .idle: return true
+        }
+    }
+
     public static func snapshot(for inputs: InterviewPreflightInputs) -> InterviewPreflightSnapshot {
         var checks: [InterviewPreflightCheck] = []
 
@@ -125,11 +141,15 @@ public enum InterviewPreflightEngine {
 
         switch inputs.transcriptionEngine {
         case .whisper:
-            let state: InterviewPreflightState = inputs.transcriptionReady ? .ready : .limited
+            // A model that is still loading is on its way, not unavailable: neutral, and
+            // replaced by Ready as soon as it is. A real failure message always wins.
+            let isLoading = !inputs.transcriptionReady && inputs.transcriptionLoading && inputs.transcriptionDetail == nil
+            let state: InterviewPreflightState = inputs.transcriptionReady ? .ready : (isLoading ? .checking : .limited)
             checks.append(check(
                 "transcription",
                 "Transcription",
-                inputs.transcriptionReady ? "On-device model ready · uses no credits" : (inputs.transcriptionDetail ?? (inputs.transcriptionLoading ? "On-device model is loading" : RecoveryError.modelUnavailable.localizedDescription)),
+                inputs.transcriptionReady ? "On-device model ready · uses no credits"
+                    : (inputs.transcriptionDetail ?? (inputs.transcriptionLoading ? "On-device model is loading. This only takes a moment." : RecoveryError.modelUnavailable.localizedDescription)),
                 "waveform.and.mic",
                 state
             ))
@@ -149,16 +169,22 @@ public enum InterviewPreflightEngine {
             }
             checks.append(check("transcription", "Transcription", detail, "waveform.and.mic", state))
         case .nova3, .deepgramFlux, .soniox, .assemblyAI, .assemblyAIEnglish:
-            let detail = inputs.networkOnline
+            let captions = inputs.networkOnline
                 ? "Live cloud captions · uses credits"
                 : "Waiting for an internet connection"
-            checks.append(check(
-                "transcription",
-                "Transcription",
-                detail,
-                "waveform.and.mic",
-                inputs.networkOnline ? .ready : .needsAttention
-            ))
+            var state: InterviewPreflightState = inputs.networkOnline ? .ready : .needsAttention
+            var detail = captions
+            // The microphone may still run on the on-device model (Smart Saver always does).
+            if inputs.networkOnline, inputs.whisperNeeded, !inputs.transcriptionReady {
+                if let failure = inputs.transcriptionDetail {
+                    state = .limited
+                    detail = captions + ". Microphone model: " + failure
+                } else if inputs.transcriptionLoading {
+                    state = .checking
+                    detail = captions + ". Your microphone model is loading."
+                }
+            }
+            checks.append(check("transcription", "Transcription", detail, "waveform.and.mic", state))
         }
 
         if inputs.networkOnline {
@@ -223,6 +249,7 @@ public final class InterviewPreflightService: ObservableObject {
     @Published public private(set) var snapshot: InterviewPreflightSnapshot
 
     private var subscriptionObserver: AnyCancellable?
+    private var modelObserver: AnyCancellable?
 
     private init() {
         snapshot = InterviewPreflightEngine.snapshot(for: Self.currentInputs())
@@ -235,10 +262,32 @@ public final class InterviewPreflightService: ObservableObject {
             .sink { [weak self] _ in
                 Task { @MainActor in self?.refresh() }
             }
+        // Same for the on-device model: a row that says it is loading must turn Ready
+        // when it is, without the user pressing Refresh.
+        modelObserver = WhisperState.shared.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                Task { @MainActor in self?.refresh() }
+            }
     }
 
     public func refresh() {
         snapshot = InterviewPreflightEngine.snapshot(for: Self.currentInputs())
+        startModelIfNeeded()
+    }
+
+    /// A model that is needed but has not started (the launch warm-up has not run, or was
+    /// skipped for the old routing) starts now, so the row can say "loading" and turn Ready
+    /// instead of sitting at "unavailable". Safe to call often: an in-flight load is joined.
+    private func startModelIfNeeded() {
+        let defaults = UserDefaults.standard
+        let selected = TranscriptionEngine(rawValue: defaults.string(forKey: "transcriptionEngine") ?? "") ?? .whisper
+        let routing = TranscriptionRoutingMode(rawValue: defaults.string(forKey: "transcriptionRoutingMode") ?? "") ?? .smartSaver
+        guard TranscriptionRoutingMode.usesWhisper(routing: routing, selected: selected),
+              WhisperState.shared.phase == .idle else { return }
+        Task.detached(priority: .utility) {
+            try? await WhisperEngine.shared.loadModel(WhisperModelResolver.resolvedModel())
+        }
     }
 
     private static func currentInputs() -> InterviewPreflightInputs {
@@ -251,7 +300,13 @@ public final class InterviewPreflightService: ObservableObject {
         }
 
         let engineRaw = UserDefaults.standard.string(forKey: "transcriptionEngine") ?? TranscriptionEngine.whisper.rawValue
-        let engine = TranscriptionEngine(rawValue: engineRaw) ?? .whisper
+        let selected = TranscriptionEngine(rawValue: engineRaw) ?? .whisper
+        // The engine the meeting will really run, not the raw preference: Smart Saver is
+        // cloud whatever is selected, so judging by the preference called a model that
+        // nothing needed "unavailable".
+        let routing = TranscriptionRoutingMode(rawValue: UserDefaults.standard.string(forKey: "transcriptionRoutingMode") ?? "") ?? .smartSaver
+        let engine = TranscriptionRoutingMode.liveEngine(routing: routing, selected: selected)
+        let whisperNeeded = TranscriptionRoutingMode.usesWhisper(routing: routing, selected: selected)
         let speechPermission: InterviewSpeechPermission
         switch SFSpeechRecognizer.authorizationStatus() {
         case .authorized: speechPermission = .authorized
@@ -268,9 +323,10 @@ public final class InterviewPreflightService: ObservableObject {
             microphone: microphone,
             screenRecordingGranted: isScreenRecordingGranted,
             transcriptionEngine: engine,
-            transcriptionReady: engine == .whisper ? WhisperState.shared.isModelReady : true,
+            transcriptionReady: whisperNeeded ? WhisperState.shared.isModelReady : true,
             transcriptionDetail: WhisperState.shared.failureMessage,
-            transcriptionLoading: WhisperState.shared.isDownloading,
+            transcriptionLoading: InterviewPreflightEngine.isModelPreparing(phase: WhisperState.shared.phase, isDownloading: WhisperState.shared.isDownloading),
+            whisperNeeded: whisperNeeded,
             speechPermission: speechPermission,
             networkOnline: monitor.isOnline,
             networkLatencyMs: monitor.lastLatencyMs,

@@ -124,6 +124,13 @@ enum OverlaySurface {
         0.92 + weight(opacity) * 0.08
     }
 
+    /// What the post-meeting report sits on. Its title and date are drawn straight on the
+    /// overlay, which is see-through by default, so dark text could land on a dark page (and
+    /// light text on a light one). Near-solid at every slider position keeps them readable.
+    static func reportBackdropAlpha(_ opacity: Double, colorScheme: ColorScheme) -> Double {
+        0.9 + weight(opacity) * 0.08
+    }
+
     static func tint(opacity: Double, colorScheme: ColorScheme, increasedContrast: Bool) -> Color {
         let weight = weight(opacity)
         let boost = increasedContrast ? 0.14 : 0

@@ -21,8 +21,10 @@ public struct AppearanceSettingsView: View {
     @AppStorage("highlightKeyLines")        private var highlightKeyLines: Bool = true
 
 
+    @ObservedObject private var reminders = CalendarReminderCenter.shared
+
     public init() {}
-    
+
     public var body: some View {
         SettingsPageSections(spacing: 32) {
             
@@ -52,6 +54,20 @@ public struct AppearanceSettingsView: View {
                         isOn: $isClickThrough
                     )
                 }
+            }
+
+            // --- NOTIFICATIONS ---
+            // Drawn inside the overlay, so Stealth Mode hides it from screen
+            // shares; a system banner would not be hidden.
+            ModernSettingsSection("Notifications", icon: "bell") {
+                ToggleRow(
+                    title: "Scheduled Meetings",
+                    description: "A reminder in the overlay 5 min before a calendar meeting. Hidden from screen shares.",
+                    isOn: Binding(
+                        get: { reminders.isEnabled },
+                        set: { reminders.isEnabled = $0 }
+                    )
+                )
             }
 
             // --- WHEN TO ANSWER ---

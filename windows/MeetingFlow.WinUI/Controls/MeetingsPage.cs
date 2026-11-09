@@ -386,6 +386,7 @@ public sealed class MeetingsPage : UserControl
         top.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         top.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         top.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        top.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
 
         var pillRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
         pillRow.Children.Add(new AppIcon { Glyph = kind.Glyph, FontSize = 11, Foreground = new SolidColorBrush(kind.Tint), VerticalAlignment = VerticalAlignment.Center });
@@ -395,35 +396,22 @@ public sealed class MeetingsPage : UserControl
         date.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(date, 1); top.Children.Add(date);
 
-        var copy = NotesUi.PillButton("Copy", "ph:copy");
-        var copyMenu = new MenuFlyout();
-        var copyNotes = new MenuFlyoutItem { Text = "Copy Notes", IsEnabled = item.HasNotes };
-        copyNotes.Click += (_, _) => CopyText(item.Session.Report?.Recap?.PlainText);
-        var copyTranscript = new MenuFlyoutItem { Text = "Copy Transcript", IsEnabled = item.Session.Turns.Count > 0 };
-        copyTranscript.Click += (_, _) => CopyText(TranscriptText(item));
-        copyMenu.Items.Add(copyNotes); copyMenu.Items.Add(copyTranscript);
-        copy.Flyout = copyMenu;
-        Grid.SetColumn(copy, 2); top.Children.Add(copy);
-
-        var more = new Button
-        {
-            Content = new AppIcon { Glyph = "", FontSize = 13 }, Width = 32, Height = 32, Padding = new Thickness(0), CornerRadius = new CornerRadius(16),
-        };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(more, "More actions");
-        ToolTipService.SetToolTip(more, "More");
-        var moreMenu = new MenuFlyout();
-        if (item.Report is { } report)
-        {
-            var export = new MenuFlyoutItem { Text = "Export Insights as PDF…" };
-            export.Click += async (_, _) => await ExportPdf(report);
-            moreMenu.Items.Add(export);
-            moreMenu.Items.Add(new MenuFlyoutSeparator());
-        }
-        var delete = new MenuFlyoutItem { Text = "Delete Meeting" };
-        delete.Click += (_, _) => Delete(item);
-        moreMenu.Items.Add(delete);
-        more.Flyout = moreMenu;
-        Grid.SetColumn(more, 3); top.Children.Add(more);
+        // Two ways back into a meeting: Resume continues this one (its transcript comes back); Start
+        // Again opens a new one with the same kind and company and these notes as context.
+        var back = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var meetingRunning = CalendarService.Shared.IsMeetingActive;
+        var resume = NotesUi.PillButton("Resume", "ph:play");
+        resume.IsEnabled = !meetingRunning;
+        ToolTipService.SetToolTip(resume, meetingRunning ? "A meeting is already running" : "Continue this meeting: its transcript comes back");
+        resume.Click += (_, _) => MeetingResumeStarter.Start(item.Session);
+        back.Children.Add(resume);
+        var again = NotesUi.PillButton("Start Again", "ph:arrow-counter-clockwise");
+        again.IsEnabled = !meetingRunning;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(again, MeetingResume.StartAgainTitle(item.Session.Company));
+        ToolTipService.SetToolTip(again, meetingRunning ? "A meeting is already running" : $"{MeetingResume.StartAgainTitle(item.Session.Company)}: a new meeting with these notes as context");
+        again.Click += (_, _) => MeetingResumeStarter.StartAgain(item.Session);
+        back.Children.Add(again);
+        Grid.SetColumn(back, 2); top.Children.Add(back);
         header.Children.Add(top);
 
         var title = Label(item.DisplayTitle, 21, bold: true); title.MaxLines = 2; title.IsTextSelectionEnabled = true;
@@ -440,7 +428,48 @@ public sealed class MeetingsPage : UserControl
         if (item.DurationText is { } duration) Fact("ph:clock", duration);
         if (item.IsInterview && item.QuestionCount > 0) Fact("ph:chat-circle-dots", $"{item.QuestionCount} question{(item.QuestionCount == 1 ? "" : "s")}");
         if (item.ProfileLabel is { } profile) Fact("ph:identification-card", profile);
-        header.Children.Add(meta);
+
+        // The facts on the left, the quiet actions (copy, export, delete) as bare icons on the right:
+        // they are used rarely and should not compete with Resume.
+        Button IconButton(string glyph, string name, string tooltip)
+        {
+            var button = new Button
+            {
+                Content = new AppIcon { Glyph = glyph, FontSize = 13, Foreground = _ink("TextSecondary") },
+                Width = 28, Height = 28, Padding = new Thickness(0), CornerRadius = new CornerRadius(14),
+                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0),
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, name);
+            ToolTipService.SetToolTip(button, tooltip);
+            return button;
+        }
+        var icons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        var copy = IconButton("ph:copy", "Copy", "Copy notes or transcript");
+        var copyMenu = new MenuFlyout();
+        var copyNotes = new MenuFlyoutItem { Text = "Copy Notes", IsEnabled = item.HasNotes };
+        copyNotes.Click += (_, _) => CopyText(item.Session.Report?.Recap?.PlainText);
+        var copyTranscript = new MenuFlyoutItem { Text = "Copy Transcript", IsEnabled = item.Session.Turns.Count > 0 };
+        copyTranscript.Click += (_, _) => CopyText(TranscriptText(item));
+        copyMenu.Items.Add(copyNotes); copyMenu.Items.Add(copyTranscript);
+        copy.Flyout = copyMenu;
+        icons.Children.Add(copy);
+        if (item.Report is { } report)
+        {
+            var export = IconButton("ph:export", "Export insights as PDF", "Export insights as PDF");
+            export.Click += async (_, _) => await ExportPdf(report);
+            icons.Children.Add(export);
+        }
+        var delete = IconButton("ph:trash", "Delete meeting", "Delete meeting (undo stays available for 30 days)");
+        delete.Click += (_, _) => Delete(item);
+        icons.Children.Add(delete);
+
+        var facts = new Grid { ColumnSpacing = 12 };
+        facts.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+        facts.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        meta.VerticalAlignment = VerticalAlignment.Center;
+        facts.Children.Add(meta);
+        Grid.SetColumn(icons, 1); facts.Children.Add(icons);
+        header.Children.Add(facts);
         return header;
     }
 

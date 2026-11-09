@@ -17,8 +17,11 @@ public struct SessionSummary: Codable, Identifiable, Sendable, Hashable {
     /// interviews, the only mode at the time.
     public let meetingType: MeetingType?
     public let hasNotes: Bool
+    /// The company the meeting was with (the interview's target, or the other party's),
+    /// so an untitled meeting can still say who it was with. Nil for older sessions.
+    public let company: String?
 
-    public init(id: UUID, date: Date, profileName: String, turnCount: Int, questionCount: Int, durationSeconds: TimeInterval, hasReport: Bool = false, title: String? = nil, meetingType: MeetingType? = nil, hasNotes: Bool = false) {
+    public init(id: UUID, date: Date, profileName: String, turnCount: Int, questionCount: Int, durationSeconds: TimeInterval, hasReport: Bool = false, title: String? = nil, meetingType: MeetingType? = nil, hasNotes: Bool = false, company: String? = nil) {
         self.id = id
         self.date = date
         self.profileName = profileName
@@ -29,16 +32,24 @@ public struct SessionSummary: Codable, Identifiable, Sendable, Hashable {
         self.title = title
         self.meetingType = meetingType
         self.hasNotes = hasNotes
+        self.company = company
     }
 
     public var isInterview: Bool { meetingType == nil || meetingType == .interview }
 
-    /// What the session list shows: the first question, or the start time
-    /// for older sessions. Every session used to be titled with the profile
-    /// name, so a history of "Default Profile" rows was impossible to scan.
+    /// The notes' title, when notes exist. A title saved before notes were required (the
+    /// meeting's first sentence) is not a topic and is not shown.
+    public var hasTopicTitle: Bool { hasNotes && !(title ?? "").isEmpty }
+
+    /// "Client call · Acme": the kind of meeting and who it was with.
+    public var contextLine: String { MeetingTitle.context(type: meetingType, company: company) }
+
+    /// What the session list shows: what the meeting was about once there are notes,
+    /// else its kind and company. Never the first thing said: "Hello, can you hear me?"
+    /// named too many meetings.
     public var displayTitle: String {
-        if let title, !title.isEmpty { return title }
-        return "Meeting at \(date.formatted(date: .omitted, time: .shortened))"
+        if hasTopicTitle, let title { return title }
+        return contextLine
     }
 
     // Backward-compatible decoding (existing index files lack hasReport)
@@ -54,6 +65,7 @@ public struct SessionSummary: Codable, Identifiable, Sendable, Hashable {
         title = try? container.decode(String.self, forKey: .title)
         meetingType = try? container.decode(MeetingType.self, forKey: .meetingType)
         hasNotes = (try? container.decode(Bool.self, forKey: .hasNotes)) ?? false
+        company = try? container.decode(String.self, forKey: .company)
     }
 }
 
@@ -87,13 +99,16 @@ public struct InterviewSession: Codable, Identifiable, Sendable, Hashable {
     public let profileName: String
     public let turns: [ConversationTurn]
     public let report: MeetingReport?
+    /// Who the meeting was with; see `SessionSummary.company`.
+    public let company: String?
 
-    public init(id: UUID = UUID(), date: Date = Date(), profileName: String, turns: [ConversationTurn], report: MeetingReport? = nil) {
+    public init(id: UUID = UUID(), date: Date = Date(), profileName: String, turns: [ConversationTurn], report: MeetingReport? = nil, company: String? = nil) {
         self.id = id
         self.date = date
         self.profileName = profileName
         self.turns = turns
         self.report = report
+        self.company = company
     }
 
     // Backward-compatible decoding (existing session files lack report)
@@ -104,6 +119,7 @@ public struct InterviewSession: Codable, Identifiable, Sendable, Hashable {
         profileName = try container.decode(String.self, forKey: .profileName)
         turns = try container.decode([ConversationTurn].self, forKey: .turns)
         report = try? container.decode(MeetingReport.self, forKey: .report)
+        company = try? container.decode(String.self, forKey: .company)
     }
 
     // Derived properties for UI display
@@ -126,21 +142,11 @@ public struct InterviewSession: Codable, Identifiable, Sendable, Hashable {
             questionCount: totalQuestions,
             durationSeconds: duration,
             hasReport: report != nil,
-            title: report?.recap?.title ?? Self.title(from: turns),
+            title: report?.recap?.title,
             meetingType: report?.meetingType,
-            hasNotes: report?.recap?.hasContent == true
+            hasNotes: report?.recap?.hasContent == true,
+            company: company
         )
-    }
-
-    /// The first thing the other side asked, trimmed to a list-row length at a
-    /// word boundary.
-    static func title(from turns: [ConversationTurn], limit: Int = 60) -> String? {
-        guard let first = turns.first(where: { $0.speaker == .interviewer })?.text
-            .trimmingCharacters(in: .whitespacesAndNewlines), !first.isEmpty else { return nil }
-        guard first.count > limit else { return first }
-        let cut = first.prefix(limit)
-        let boundary = cut.lastIndex(of: " ").map { cut[..<$0] } ?? cut
-        return boundary.trimmingCharacters(in: .punctuationCharacters.union(.whitespaces)) + "…"
     }
 }
 
@@ -204,15 +210,23 @@ public final class SessionStore: ObservableObject {
     // MARK: - Public API
 
     /// Save a completed interview session, optionally including the post-meeting report.
-    public func saveSession(turns: [ConversationTurn], profileName: String, report: MeetingReport? = nil) {
+    ///
+    /// A resumed meeting passes the id it continues: the saved copy replaces that meeting,
+    /// so history shows one meeting with the whole transcript, not two.
+    public func saveSession(turns: [ConversationTurn], profileName: String, report: MeetingReport? = nil, company: String? = nil, replacing id: UUID? = nil) {
         guard !turns.isEmpty else { return }
+        if let id {
+            summaries.removeAll { $0.id == id }
+            sessions.removeAll { $0.id == id }
+        }
 
         let session = InterviewSession(
-            id: UUID(),
+            id: id ?? UUID(),
             date: turns.last?.timestamp ?? Date(),
             profileName: profileName,
             turns: turns,
-            report: report
+            report: report,
+            company: company
         )
 
         summaries.insert(session.summary, at: 0)
@@ -225,7 +239,7 @@ public final class SessionStore: ObservableObject {
     public func updateReport(_ report: MeetingReport) {
         guard let index = sessions.firstIndex(where: { $0.report?.id == report.id }) else { return }
         let old = sessions[index]
-        let updated = InterviewSession(id: old.id, date: old.date, profileName: old.profileName, turns: old.turns, report: report)
+        let updated = InterviewSession(id: old.id, date: old.date, profileName: old.profileName, turns: old.turns, report: report, company: old.company)
         sessions[index] = updated
         persistSession(updated)
         // New notes bring a title and the notes badge; keep the list in step.
@@ -247,7 +261,7 @@ public final class SessionStore: ObservableObject {
             turns[i].speakerName = clean.isEmpty ? nil : clean
             turns[i].speakerNameAppliesToVoice = allMatchingVoice
         }
-        let updated = InterviewSession(id: old.id, date: old.date, profileName: old.profileName, turns: turns, report: old.report)
+        let updated = InterviewSession(id: old.id, date: old.date, profileName: old.profileName, turns: turns, report: old.report, company: old.company)
         sessions[index] = updated
         persistSession(updated)
         return turns

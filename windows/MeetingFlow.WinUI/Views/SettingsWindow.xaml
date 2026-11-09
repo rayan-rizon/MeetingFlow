@@ -1482,6 +1482,23 @@
                         </StackPanel>
                     </controls:ModernSettingsSection>
 
+                    <!-- Notifications (macOS AppearanceSettingsView). Drawn in the overlay, so Stealth Mode hides it from screen shares. -->
+                    <controls:ModernSettingsSection Title="Notifications" IconGlyph="&#xEA8F;">
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Spacing="2">
+                                <TextBlock Text="Scheduled Meetings" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
+                                <TextBlock Text="A reminder in the overlay 5 min before a calendar meeting. Hidden from screen shares." FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"/>
+                            </StackPanel>
+                            <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.CalendarRemindersEnabled, Mode=TwoWay}"
+                                AutomationProperties.Name="Scheduled meetings reminder"
+                                          OnContent="" OffContent="" MinWidth="0"/>
+                        </Grid>
+                    </controls:ModernSettingsSection>
+
                     <!-- When to Answer (macOS ReplyModeSettings). -->
                     <controls:ModernSettingsSection Title="When to Answer" IconGlyph="&#xE8BD;">
                         <StackPanel Spacing="14">

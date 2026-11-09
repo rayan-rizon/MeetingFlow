@@ -2179,12 +2179,14 @@ public final class ResponseManager: ObservableObject {
             allTurns.append(aiTurn)
         }
 
+        // A resumed meeting brings its earlier answers back into the saved copy.
+        allTurns.append(contentsOf: resumed?.answers ?? [])
         allTurns.sort { $0.timestamp < $1.timestamp }
 
         if !allTurns.isEmpty {
-            let activeProfileName = ProfileManager.shared.activeProfile.profileName
+            let activeProfile = ProfileManager.shared.activeProfile
             let report = MeetingReportService.shared.currentReport
-            store.saveSession(turns: allTurns, profileName: activeProfileName, report: report)
+            store.saveSession(turns: allTurns, profileName: activeProfile.profileName, report: report, company: MeetingTitle.company(for: activeProfile), replacing: resumed?.id)
             sessionSaved = true
         }
     }
@@ -2194,9 +2196,35 @@ public final class ResponseManager: ObservableObject {
     public func prepareForMeetingStart() {
         // Documents that failed to index (offline, signed out) get another try.
         ReferenceDocumentStore.shared.resumeIndexingIfNeeded()
+        if let request = pendingResume {
+            pendingResume = nil
+            if Date().timeIntervalSince(request.queuedAt) <= Self.resumeRequestLifetime {
+                // Save and clear whatever is here, then bring the old meeting back.
+                startNewSession()
+                let carried = MeetingResume.carryOver(from: request.session.turns)
+                context.restoreHistory(carried.human)
+                resumed = (request.session.id, carried.answers)
+                return
+            }
+        }
         guard sessionSaved else { return }
         startNewSession()
     }
+
+    /// How long a Resume waits for its meeting to start (the user may close the start check).
+    static let resumeRequestLifetime: TimeInterval = 600
+    private var pendingResume: (session: InterviewSession, queuedAt: Date)?
+    /// The meeting this one continues, and its answers, to be saved back into it.
+    private var resumed: (id: UUID, answers: [ConversationTurn])?
+
+    /// "Resume" on a saved meeting: the next meeting start shows its transcript again and
+    /// saves back into it.
+    public func queueResume(of session: InterviewSession, now: Date = Date()) {
+        pendingResume = (session, now)
+    }
+
+    /// A Resume the user walked away from must not come back with the next, unrelated start.
+    public func cancelPendingResume() { pendingResume = nil }
 
     public func startNewSession() {
         // Save if not already saved (e.g. called from New Session menu without stopping first)
@@ -2232,6 +2260,7 @@ public final class ResponseManager: ObservableObject {
         clearStreamingTask?.cancel()
         clearStreamingTask = nil
         sessionSaved = false
+        resumed = nil
         Task {
             await PrefetchManager.shared.clearSuggestions()
         }
