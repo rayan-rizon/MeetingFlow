@@ -21,6 +21,35 @@ final class MicrophoneRoutingTests: XCTestCase {
         XCTAssertNil(MicrophoneRouting.preferredInput(default: airbuds, available: [airbuds, usb], avoidBluetooth: true))
     }
 
+    /// Mac mini: no built-in microphone, so a Bluetooth default is recorded
+    /// through a capture session (the engine is stopped on every profile switch).
+    func testBluetoothOnlyDefaultIsRecordedThroughACaptureSession() {
+        let headset = MicrophoneRouting.Device(id: 7, name: "AirBuds", transport: kAudioDeviceTransportTypeBluetooth, uid: "airbuds")
+        XCTAssertEqual(MicrophoneRouting.captureDevice(default: headset, chosen: nil), headset)
+    }
+
+    func testCaptureDeviceNeverOverridesTheSwapOrNonBluetoothDefaults() {
+        let headset = MicrophoneRouting.Device(id: 7, name: "AirBuds", transport: kAudioDeviceTransportTypeBluetooth, uid: "airbuds")
+        let mac = MicrophoneRouting.Device(id: 3, name: "Mac", transport: kAudioDeviceTransportTypeBuiltIn, uid: "builtin")
+        let usbMic = MicrophoneRouting.Device(id: 9, name: "USB", transport: kAudioDeviceTransportTypeUSB, uid: "usb")
+        // The built-in swap (or a picked mic) wins over the Bluetooth fallback.
+        XCTAssertEqual(MicrophoneRouting.captureDevice(default: headset, chosen: mac), mac)
+        // Non-Bluetooth defaults keep the engine path (nil).
+        XCTAssertNil(MicrophoneRouting.captureDevice(default: usbMic, chosen: nil))
+        XCTAssertNil(MicrophoneRouting.captureDevice(default: mac, chosen: nil))
+        XCTAssertNil(MicrophoneRouting.captureDevice(default: nil, chosen: nil))
+        // A Bluetooth device without a uid cannot be opened by uid.
+        let noUID = MicrophoneRouting.Device(id: 8, name: "BT", transport: kAudioDeviceTransportTypeBluetooth)
+        XCTAssertNil(MicrophoneRouting.captureDevice(default: noUID, chosen: nil))
+    }
+
+    /// The pinned Bluetooth-only capture must not look stale to the route check,
+    /// or every route event would reopen it (the restart loop).
+    func testPinnedBluetoothOnlyCaptureIsNotReopenedByRouteEvents() {
+        let headset = MicrophoneRouting.Device(id: 7, name: "AirBuds", transport: kAudioDeviceTransportTypeBluetooth, uid: "airbuds")
+        XCTAssertFalse(MicrophoneRouting.shouldReopen(.pinned(uid: "airbuds"), default: headset, chosen: nil))
+    }
+
     func testRouteChangeRestartsBackOffAfterThreeInAMinute() {
         var limiter = MicrophoneRestartLimiter()
         let start = Date()

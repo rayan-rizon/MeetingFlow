@@ -65,19 +65,24 @@ enum MicrophoneRouting {
     /// non-nil result is recorded through `DeviceMicrophoneCapture`.
     static func preferredDevice() -> Device? {
         let current = defaultInputDevice()
-        if let choice = chosenDevice(default: current, available: inputDevices()), !choice.uid.isEmpty {
+        guard let choice = captureDevice(default: current, chosen: chosenDevice(default: current, available: inputDevices())) else { return nil }
+        if choice == current {
+            AppLogger.audio.info("Recording from the Bluetooth \(choice.name, privacy: .public) through a capture session")
+        } else {
             AppLogger.audio.info("Recording from \(choice.name, privacy: .public) instead of the default \(current?.name ?? "input", privacy: .public)")
-            return choice
         }
-        // A Bluetooth headset with no other microphone to swap to: record it
-        // through a capture session as well. `AVAudioEngine` on a headset is
-        // stopped by the system each time the headset changes profile, and
-        // reopening it triggers the next change, so the microphone was closed
-        // for a second or two out of every few seconds for the whole meeting.
-        if let current, current.isBluetooth, !current.uid.isEmpty {
-            AppLogger.audio.info("Recording from the Bluetooth \(current.name, privacy: .public) through a capture session")
-            return current
-        }
+        return choice
+    }
+
+    /// The device to open through a capture session: the chosen one, else a
+    /// Bluetooth default with no other microphone to swap to. `AVAudioEngine` on
+    /// a headset is stopped by the system each time the headset changes
+    /// profile, and reopening it triggers the next change, so the microphone
+    /// was closed for a second or two out of every few for the whole meeting.
+    /// Pure, so it is tested without hardware.
+    static func captureDevice(default current: Device?, chosen: Device?) -> Device? {
+        if let chosen, !chosen.uid.isEmpty { return chosen }
+        if let current, current.isBluetooth, !current.uid.isEmpty { return current }
         return nil
     }
 

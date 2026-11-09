@@ -130,6 +130,7 @@ const SPECTRAL_BAND_COUNT: usize = 8;
 /// between subframes; 80 ms of them is a syllable, not a click.
 const SUBFRAME_SAMPLES: usize = 320;
 const SPEECH_MARGIN: f32 = 2.0;
+const LEARNED_ROOM_MINIMUM: f32 = 0.25;
 const VOICED_SUBFRAMES_NEEDED: (usize, usize) = (4, 15);
 
 /// A chunk whose loud subframes (80th percentile) are within 1.6x of its
@@ -193,9 +194,17 @@ impl VadInner {
             self.noise_floor_initialized = true;
         }
 
-        let dynamic_threshold = self
-            .energy_threshold
-            .max(self.adaptive_noise_floor * SPEECH_MARGIN);
+        // Once the room is learned, the configured minimum drops to a quarter:
+        // a quiet microphone (low-gain USB, webcam, Bluetooth call mode) puts
+        // clear speech under the full minimum, while the learned floor still
+        // keeps hiss and hum out. Before the floor is known the full minimum
+        // applies, as it always did.
+        let minimum = if self.noise_floor_initialized {
+            self.energy_threshold * LEARNED_ROOM_MINIMUM
+        } else {
+            self.energy_threshold
+        };
+        let dynamic_threshold = minimum.max(self.adaptive_noise_floor * SPEECH_MARGIN);
         let voiced = energies.iter().filter(|&&e| e > dynamic_threshold).count();
         let (needed, per) = VOICED_SUBFRAMES_NEEDED;
         let energy_pass = voiced >= (energies.len() * needed).div_ceil(per).max(1);
@@ -517,6 +526,45 @@ mod tests {
             vad.process(&tone(0.003, 410.0));
         }
         assert!(vad.process(&voice(0.015, 220.0)).is_speech);
+    }
+
+    /// Mac mini case: it has no built-in microphone, so a USB / webcam / Bluetooth
+    /// mic is used, often with low input gain. Its clear speech peaks near
+    /// 0.007 RMS over a 0.0005 room: 14x the noise, but under the fixed 0.010
+    /// minimum, so the detector never opened and nothing reached the recognizer.
+    #[test]
+    fn test_clear_speech_on_a_quiet_microphone_is_heard() {
+        let mut vad = VadInner::new(0.01, 800, 0);
+        for _ in 0..10 {
+            assert!(!vad.process(&tone(0.0005, 410.0)).is_speech);
+        }
+        let d = vad.process(&add(&voice(0.007, 220.0), &tone(0.0005, 410.0)));
+        assert!(d.is_speech, "speech 14x the room must be heard whatever the mic gain");
+        assert_eq!(d.event, Some(VadEvent::SpeechStarted));
+    }
+
+    /// The lower minimum must not turn a hissy quiet mic into speech: steady
+    /// hiss is flat, and a chunk that is flat never opens the detector.
+    #[test]
+    fn test_steady_hiss_on_a_quiet_microphone_is_not_speech() {
+        let mut vad = VadInner::new(0.01, 800, 0);
+        for _ in 0..40 {
+            assert!(!vad.process(&tone(0.004, 410.0)).is_speech, "steady hiss is not speech");
+        }
+        // A short click on top of the hiss is still not a syllable.
+        let mut chunk = tone(0.004, 410.0);
+        for (i, s) in chunk.iter_mut().enumerate().skip(1000).take(640) {
+            *s += if i % 2 == 0 { 0.05 } else { -0.05 };
+        }
+        assert!(!vad.process(&chunk).is_speech);
+    }
+
+    /// Before the room is learned the configured minimum still applies, so a
+    /// first chunk that is already loud and uneven keeps today's behaviour.
+    #[test]
+    fn test_unlearned_room_still_uses_the_configured_minimum() {
+        let mut vad = VadInner::new(0.01, 800, 0);
+        assert!(!vad.process(&voice(0.007, 220.0)).is_speech);
     }
 
     /// The old floor was only seeded below the absolute threshold, so a room
