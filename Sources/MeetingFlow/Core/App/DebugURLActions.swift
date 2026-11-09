@@ -104,6 +104,8 @@ struct DebugURLActions {
             "/auto-top-up": debugAutoTopUp,
             "/topup": debugTopup,
             "/overlay": debugOverlay,
+            // Opens the answer overlay (the Show Transcript button), for screenshots.
+            "/show-transcript": { _ in UnifiedWindowController.shared.toggleTranscript() },
             // The moment row's two meeting questions, as if their pills were pressed.
             "/catch-up": { _ in ResponseManager.shared.runMeetingTask(InteractionBubblesView.catchUpTask) },
             "/ask-them": { _ in ResponseManager.shared.runMeetingTask(InteractionBubblesView.askThemTask) },

@@ -73,7 +73,10 @@ final class OnboardingPermissionTests: XCTestCase {
         XCTAssertFalse(model.isBusy)
         model.requestScreen()
         fixture.model().requestScreen()
-        XCTAssertEqual(fixture.screenRequests, 1)
+        // Each retry asks again first (a no-op once macOS has an answer, and the
+        // prompt that lists the app when the remembered flag is stale), then
+        // sends the person to Settings.
+        XCTAssertEqual(fixture.screenRequests, 3)
         XCTAssertEqual(fixture.settings, [.screenRecording, .screenRecording])
     }
 
@@ -92,7 +95,7 @@ final class OnboardingPermissionTests: XCTestCase {
         await model.requestMicrophone()
         model.requestScreen()
         XCTAssertEqual(fixture.micRequests, 0)
-        XCTAssertEqual(fixture.screenRequests, 0)
+        XCTAssertEqual(fixture.screenRequests, 1, "only the earlier press asked; once granted nothing asks again")
     }
 
     func testStillBlockedAfterScreenSettingsOffersOneRestartDialogWithoutClaimingGrant() {

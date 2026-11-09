@@ -371,7 +371,8 @@ struct OverlayView: View {
                 // moves is no use.
                 if sttService.isListening && !liveAssist.liveFacts.isEmpty {
                     LiveFactsStrip(facts: liveAssist.liveFacts)
-                        .padding(.bottom, 4)
+                        .padding(.top, 4)
+                        .padding(.bottom, 10)
                         .transition(.opacity)
                 }
 
@@ -914,14 +915,9 @@ struct OverlayView: View {
                 TranscriptLayoutToggle(isColumn: !usesTranscriptTicker) {
                     setTranscriptMode(usesTranscriptTicker ? .column : .ticker)
                 }
-                if usesTranscriptTicker {
-                    TranscriptTicker(sttService: sttService, contextManager: contextManager) {
-                        setTranscriptMode(.column)
-                    }
-                    .transition(.opacity)
-                } else {
-                    Spacer(minLength: 8)
-                }
+                // Controls only on this row. The live transcript line used to
+                // share it and was squeezed against the badge and ↻.
+                Spacer(minLength: 8)
                 if showsAnswerPager {
                     AnswerPager(
                         position: answerPosition,
@@ -957,6 +953,19 @@ struct OverlayView: View {
             .padding(.top, 10)
             .animation(OverlayMotion.swap(OverlayMotion.fast), value: responseManager.currentResponse?.questionCategory)
             .animation(OverlayMotion.swap(OverlayMotion.fast), value: showsAnswerPager)
+
+            // The transcript folded to one quiet line of its own, so it never
+            // competes with the controls above or the answer below.
+            if usesTranscriptTicker {
+                TranscriptTicker(sttService: sttService, contextManager: contextManager) {
+                    setTranscriptMode(.column)
+                }
+                .frame(height: 18)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 8)
+                .opacity(0.8)
+                .transition(.opacity)
+            }
 
             Group {
                 ScrollViewReader { proxy in
@@ -1066,7 +1075,7 @@ struct OverlayView: View {
                     isListening: sttService.isListening
                 )
                 .padding(.horizontal, 18)
-                .padding(.bottom, 8)
+                .padding(.bottom, 10)
             }
 
             if browsedResponse == nil && (sttService.isListening || isComposingNote) {
@@ -1075,7 +1084,7 @@ struct OverlayView: View {
                                focusOnAppear: isComposingNote,
                                onDismiss: { isComposingNote = false })
                     .padding(.horizontal, 18)
-                    .padding(.bottom, 12)
+                    .padding(.bottom, 14)
                     .transition(.opacity)
             }
         }
@@ -1197,7 +1206,7 @@ struct OverlayView: View {
     @ViewBuilder
     private var activeResponseSection: some View {
         if hasActiveResponse {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 10) {
                 // Which question this answer is for, in the line that used to
                 // repeat the panel title. The transcript may be hidden, scrolled
                 // or already on the next question.
@@ -1230,8 +1239,8 @@ struct OverlayView: View {
                     .font(.system(size: 10, weight: .heavy, design: .rounded))
                     .foregroundStyle(.tertiary)
                 Text(question)
-                    .font(.system(size: 12.5, weight: .medium, design: .rounded))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(.secondary.opacity(0.85))
                     .lineLimit(2)
                     .truncationMode(.middle)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1266,7 +1275,7 @@ struct OverlayView: View {
             // One point above the transcript: the answer is what gets read.
             StreamingResponseView(
                 responseManager: responseManager,
-                fontSize: CGFloat(transcriptFontSize) + (isFocusMode ? 8.0 : 1.0),
+                fontSize: CGFloat(transcriptFontSize) + (isFocusMode ? 8.0 : 2.0),
                 browsedResponse: browsedResponse
             )
         }

@@ -92,7 +92,10 @@ struct StreamingResponseView: View {
                     }
                     // Generous leading: read in glances between sentences,
                     // the eye must find its next line without hunting.
-                    .lineSpacing(7)
+                    .lineSpacing(6)
+                    // A comfortable measure (~70 characters): a full-width line
+                    // makes the eye lose its place on the way back.
+                    .frame(maxWidth: 640, alignment: .leading)
                     .padding(.horizontal, 4)
                     .padding(.top, 6)
                     .padding(.bottom, 10)

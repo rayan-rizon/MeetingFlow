@@ -468,7 +468,9 @@ struct ControlBarView: View {
                     }
                     .accessibilityLabel(isStartingMeeting ? "Starting meeting" : (sttService.isListening ? (stopConfirmation.isArmed ? "Confirm ending the meeting" : "Stop Meeting") : "Start Meeting"))
                     .accessibilityHint(sttService.isListening ? "Stops the current meeting session" : "Starts a new meeting session")
-                    .help(sttService.isListening
+                    // No tooltip while the readiness check is open: it floated
+                    // over the top of that popover.
+                    .help(showInterviewPreflight ? "" : sttService.isListening
                           ? (stopConfirmation.isArmed
                              ? "Click again to end the meeting and build the report"
                              : "Stop the meeting and build the report (asks to confirm; \(MeetingShortcut.startStopLabel) twice)")

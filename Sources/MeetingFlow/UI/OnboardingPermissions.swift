@@ -153,6 +153,9 @@ final class OnboardingPermissions {
         guard !screenGranted else { return }
         recoveryMessage = nil
         if screenWasRequested {
+            // See SystemAudioStatus: the flag can outlive macOS's own record, so
+            // ask again before sending the person to Settings.
+            if dependencies.requestScreen() { refresh(); return }
             openSettings(.screenRecording)
             return
         }

@@ -250,6 +250,10 @@ public final class SystemAudioStatus: ObservableObject {
         case .alreadyGranted:
             return true
         case .openSystemSettings:
+            // The "asked once" flag outlives a reset or an uninstall, while macOS
+            // forgets the app. Asking again is a no-op when the answer is on
+            // record, and shows the prompt (which lists the app) when it is not.
+            if CGRequestScreenCaptureAccess() { return true }
             openScreenRecordingSettings()
             return false
         case .showSystemPrompt:
