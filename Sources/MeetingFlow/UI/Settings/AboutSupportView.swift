@@ -81,22 +81,9 @@ public struct AboutSupportView: View {
 
             if updates.isEnabled {
                 Divider().opacity(0.4)
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Update automatically")
-                            .font(.system(size: 13, weight: .semibold))
-                        Text("New versions download in the background and install when you restart.")
-                            .font(.system(size: 11))
-                            .foregroundStyle(Color.settingsSecondary)
-                    }
-                    Spacer()
-                    Toggle("Update automatically", isOn: Binding(
-                        get: { updates.automaticallyChecks },
-                        set: { updates.automaticallyChecks = $0 }
-                    ))
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                }
+                Text("New versions download in the background and install when you restart.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.settingsSecondary)
             }
         }
     }

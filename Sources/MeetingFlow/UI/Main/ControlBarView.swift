@@ -47,6 +47,7 @@ struct ControlBarView: View {
     @State private var isHoveringProfile = false
     @State private var isHoveringSettings = false
     @State private var isHoveringStart = false
+    @State private var startButtonSize = CGSize(width: 150, height: 32)
     @State private var isHoveringSignIn = false
     @State private var isHoveringMinimize = false
     @State private var isHoveringStop = false
@@ -476,8 +477,13 @@ struct ControlBarView: View {
                              : "Stop the meeting and build the report (asks to confirm; \(MeetingShortcut.startStopLabel) twice)")
                           : "Start a meeting (\(MeetingShortcut.startStopLabel))")
                     .shortcutHint("startStop", inline: sttService.isListening || showsKeycaps)
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { startButtonSize = $0 }
                     .transition(.opacity.combined(with: .scale(scale: 0.95)))
-                    .popover(isPresented: $showInterviewPreflight, arrowEdge: .bottom) {
+                    .popover(
+                        isPresented: $showInterviewPreflight,
+                        attachmentAnchor: .rect(.rect(PreflightPopoverAnchor.rect(forButtonSize: startButtonSize))),
+                        arrowEdge: .bottom
+                    ) {
                         InterviewPreflightView(
                             isPresented: $showInterviewPreflight,
                             service: .shared,
@@ -1904,5 +1910,20 @@ private struct LiveAnswerButton: View {
         .help(help)
         .accessibilityLabel(state == .writing ? "Answering" : "Answer")
         .accessibilityValue(state == .waiting ? "Something is waiting for an answer" : "")
+    }
+}
+
+
+/// Where the readiness card hangs. Anchored to the Start button alone, the card
+/// opened a few points under it, on top of the glass bar's lower edge. Growing
+/// the anchor past the bar's bottom padding puts the card clear of the bar.
+enum PreflightPopoverAnchor {
+    /// Space between the Start button and the bottom of the glass bar.
+    static let barBottomInset: CGFloat = 14
+    /// A little air between the bar and the card.
+    static let gap: CGFloat = 4
+
+    static func rect(forButtonSize size: CGSize) -> CGRect {
+        CGRect(x: 0, y: 0, width: size.width, height: size.height + barBottomInset + gap)
     }
 }

@@ -518,12 +518,15 @@ extension MeetingPipeline.Dependencies {
             if !subscription.hasLoadedInitialData || subscription.isLoading {
                 await subscription.refresh()
             }
-            guard STTService.shared.isListening,
-                  NetworkMonitorService.shared.isOnline,
-                  subscription.hasLoadedInitialData,
-                  !subscription.canStartBillableRequest,
-                  STTService.shared.warningMessage == nil else { return }
-            STTService.shared.warningMessage = STTService.aiLimitedWarning
+            guard let banner = STTService.aiUnavailableBanner(
+                isListening: STTService.shared.isListening,
+                isOnline: NetworkMonitorService.shared.isOnline,
+                hasLoadedAccount: subscription.hasLoadedInitialData,
+                canStartBillableRequest: subscription.canStartBillableRequest,
+                accountUnreachable: subscription.isAccountUnreachable,
+                currentWarning: STTService.shared.warningMessage
+            ) else { return }
+            STTService.shared.warningMessage = banner
         }
     }
 

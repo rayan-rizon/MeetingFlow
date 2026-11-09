@@ -232,6 +232,7 @@ extension STTService {
         AppLogger.stt.info("⚡ \(self.activeStreamingKind.logName, privacy: .public) socket live via \(readySource, privacy: .public) — streaming turns")
         streamingReconnectAttempts = 0
         if warningMessage == Self.streamingUnavailableWarning
+            || warningMessage == Self.captionServiceUnreachableWarning
             || warningMessage == Self.offlineWarning { warningMessage = nil }
     }
 
@@ -582,7 +583,8 @@ extension STTService {
             let subscription = SubscriptionService.shared
             let giveUp = Self.streamingGiveUp(
                 isOnline: NetworkMonitorService.shared.isOnline,
-                outOfCredits: subscription.isOutOfCredits && !subscription.canStartBillableRequest
+                outOfCredits: subscription.isOutOfCredits && !subscription.canStartBillableRequest,
+                accountUnreachable: subscription.isAccountUnreachable
             )
             warningMessage = giveUp.warning
             if let delay = giveUp.slowRetryDelay {
@@ -605,11 +607,14 @@ extension STTService {
     /// here and waits again.
     static func streamingGiveUp(
         isOnline: Bool,
-        outOfCredits: Bool
+        outOfCredits: Bool,
+        accountUnreachable: Bool = false
     ) -> (warning: String, slowRetryDelay: TimeInterval?) {
         if !isOnline { return (offlineWarning, nil) }
         // The relay refuses a renewal the reserve can't cover.
         if outOfCredits { return (creditsStoppedWarning, nil) }
+        // Our own service is down: switching models would not help.
+        if accountUnreachable { return (captionServiceUnreachableWarning, streamingSlowReconnectDelay) }
         return (streamingUnavailableWarning, streamingSlowReconnectDelay)
     }
 

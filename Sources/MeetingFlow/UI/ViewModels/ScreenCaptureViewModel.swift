@@ -837,7 +837,10 @@ public final class ScreenCaptureViewModel: ObservableObject {
 
     /// Whether the current plan reaches any multimodal path.
     public var isPremiumUser: Bool {
-        SubscriptionService.shared.canUseVision
+        let subscription = SubscriptionService.shared
+        // A failed plan load falls back to Free, which locked the button on
+        // people who have the feature. Unknown is not "not included".
+        return subscription.canUseVision || subscription.isAccountUnreachable
     }
 
     #if DEBUG

@@ -68,6 +68,13 @@ final class UpdateService: NSObject, ObservableObject, SPUUpdaterDelegate, SPUSt
         }
     }
 
+    /// Updates are not a user choice. Sparkle remembers a switch turned off in an
+    /// earlier build, so every launch puts both settings back on.
+    static func enforceAutomaticUpdates<Settings: AutomaticUpdateSettings>(on settings: inout Settings) {
+        settings.automaticallyChecksForUpdates = true
+        settings.automaticallyDownloadsUpdates = true
+    }
+
     func start() {
         guard controller == nil, Self.isConfigured else {
             AppLogger.app.info("Updates: disabled (no feed URL / public key in this build)")
@@ -79,7 +86,9 @@ final class UpdateService: NSObject, ObservableObject, SPUUpdaterDelegate, SPUSt
             userDriverDelegate: self
         )
         lastCheckDate = controller?.updater.lastUpdateCheckDate
-        if let updater = controller?.updater, updater.automaticallyChecksForUpdates {
+        if let updater = controller?.updater {
+            var settings = updater
+            Self.enforceAutomaticUpdates(on: &settings)
             updater.checkForUpdatesInBackground()
         }
     }
@@ -337,3 +346,12 @@ struct AppcastRelease: Equatable {
         }
     }
 }
+
+/// The two Sparkle switches that make updates automatic.
+@MainActor
+protocol AutomaticUpdateSettings {
+    var automaticallyChecksForUpdates: Bool { get set }
+    var automaticallyDownloadsUpdates: Bool { get set }
+}
+
+extension SPUUpdater: AutomaticUpdateSettings {}

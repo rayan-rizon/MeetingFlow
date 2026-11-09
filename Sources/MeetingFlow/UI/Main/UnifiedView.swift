@@ -30,7 +30,10 @@ struct UnifiedView: View {
     private var sttWarning: String? {
         guard let warning = sttService.warningMessage else { return nil }
         if warning == STTService.creditsStoppedWarning, subscription.showsMeetingTopUp { return nil }
-        if warning == STTService.aiLimitedWarning, subscription.canStartBillableRequest { return nil }
+        if warning == STTService.aiLimitedWarning || warning == SubscriptionService.accountUnreachableMessage,
+           subscription.canStartBillableRequest { return nil }
+        // The service answered again: the "can't reach" notice has done its job.
+        if warning == SubscriptionService.accountUnreachableMessage, !subscription.isAccountUnreachable { return nil }
         return warning
     }
 

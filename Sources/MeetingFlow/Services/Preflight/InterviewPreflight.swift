@@ -79,6 +79,9 @@ public struct InterviewPreflightInputs: Equatable, Sendable {
     public let aiReady: Bool
     /// Signed in, but plan and usage have not loaded yet.
     public let aiChecking: Bool
+    /// The account service could not be reached. Says nothing about the
+    /// user's plan or credits, so it must not read as "sign in or add credits".
+    public let accountUnreachable: Bool
 
     public init(
         microphone: InterviewMicrophonePermission,
@@ -92,7 +95,8 @@ public struct InterviewPreflightInputs: Equatable, Sendable {
         networkOnline: Bool,
         networkLatencyMs: Int = 0,
         aiReady: Bool,
-        aiChecking: Bool = false
+        aiChecking: Bool = false,
+        accountUnreachable: Bool = false
     ) {
         self.microphone = microphone
         self.screenRecordingGranted = screenRecordingGranted
@@ -106,6 +110,7 @@ public struct InterviewPreflightInputs: Equatable, Sendable {
         self.networkLatencyMs = networkLatencyMs
         self.aiReady = aiReady
         self.aiChecking = aiChecking
+        self.accountUnreachable = accountUnreachable
     }
 }
 
@@ -211,7 +216,13 @@ public enum InterviewPreflightEngine {
 
         // Plan and usage load after launch. Until they do, "no credits" is a guess, so
         // it says it is checking instead of warning someone who has credits.
-        if inputs.aiChecking && !inputs.aiReady {
+        if inputs.accountUnreachable && !inputs.aiReady {
+            checks.append(check(
+                "ai-response", "AI access",
+                "Can't reach your account right now. It retries automatically",
+                "sparkles", .limited
+            ))
+        } else if inputs.aiChecking && !inputs.aiReady {
             checks.append(check("ai-response", "AI access", "Checking your account and credits…", "sparkles", .checking))
         } else {
             checks.append(check(
@@ -331,7 +342,8 @@ public final class InterviewPreflightService: ObservableObject {
             networkOnline: monitor.isOnline,
             networkLatencyMs: monitor.lastLatencyMs,
             aiReady: aiReady,
-            aiChecking: SupabaseService.shared.isAuthenticated
+            aiChecking: SupabaseService.shared.isAuthenticated,
+            accountUnreachable: SubscriptionService.shared.isAccountUnreachable
                 && (!SubscriptionService.shared.hasLoadedInitialData || SubscriptionService.shared.isLoading)
         )
     }

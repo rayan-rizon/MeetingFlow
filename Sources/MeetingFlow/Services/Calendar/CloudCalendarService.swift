@@ -94,6 +94,8 @@ public final class CloudCalendarService: ObservableObject {
     /// Providers the server is configured for; others are not offered.
     @Published public private(set) var available: Set<CloudCalendarProvider> = []
     @Published public private(set) var isBusy = false
+    /// The provider whose sign-in is in progress, so only its tile spins.
+    @Published public private(set) var connectingProvider: CloudCalendarProvider?
     @Published public var lastError: String?
 
     public var hasConnections: Bool { !connections.isEmpty }
@@ -158,8 +160,9 @@ public final class CloudCalendarService: ObservableObject {
         }
         guard !isBusy else { return }
         isBusy = true
+        connectingProvider = provider
         lastError = nil
-        defer { isBusy = false }
+        defer { isBusy = false; connectingProvider = nil }
 
         do {
             let start: CloudCalendarWire.StartResponse = try await SupabaseService.shared.callEdgeFunction(
@@ -291,5 +294,21 @@ public final class CloudCalendarService: ObservableObject {
             return "\(provider.displayName) isn't set up on the server yet."
         }
         return "Couldn't reach \(provider.displayName). Check your connection and try again."
+    }
+}
+
+
+/// What one provider tile shows while a sign-in runs. `isBusy` is shared by
+/// every cloud action, so spinning on it made Outlook spin when Google was
+/// tapped. Only the tapped tile spins; the other is held still and disabled.
+enum CalendarTileBusy {
+    struct State: Equatable {
+        let showsSpinner: Bool
+        let isDisabled: Bool
+    }
+
+    static func state(for provider: CloudCalendarProvider, connecting: CloudCalendarProvider?) -> State {
+        guard let connecting else { return State(showsSpinner: false, isDisabled: false) }
+        return State(showsSpinner: connecting == provider, isDisabled: true)
     }
 }

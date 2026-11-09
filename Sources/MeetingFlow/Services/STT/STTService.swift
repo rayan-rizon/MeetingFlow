@@ -155,9 +155,33 @@ public final class STTService: ObservableObject {
     static let aiLimitedWarning =
         "AI answers are unavailable — sign in or add credits to get answers."
 
+    /// Live captions could not connect because Meeting Flow's own service is
+    /// down. The transcription model is not the problem, so this does not send
+    /// anyone to Settings; the app keeps retrying.
+    static let captionServiceUnreachableWarning =
+        "Can't reach Meeting Flow's live captions right now. Retrying automatically."
+
     /// Warnings that Settings cannot fix get no Settings button.
     static func warningOpensSettings(_ message: String) -> Bool {
         !isOfflineWarning(message) && message != creditsStoppedWarning && message != aiLimitedWarning
+            && message != captionServiceUnreachableWarning
+            && message != SubscriptionService.accountUnreachableMessage
+    }
+
+    /// The banner for a meeting that started without working AI access, or nil.
+    /// An unreachable account is the service's fault, not a sign-in or credit
+    /// problem, so it gets its own words.
+    static func aiUnavailableBanner(
+        isListening: Bool,
+        isOnline: Bool,
+        hasLoadedAccount: Bool,
+        canStartBillableRequest: Bool,
+        accountUnreachable: Bool,
+        currentWarning: String?
+    ) -> String? {
+        guard isListening, isOnline, hasLoadedAccount,
+              !canStartBillableRequest, currentWarning == nil else { return nil }
+        return accountUnreachable ? SubscriptionService.accountUnreachableMessage : aiLimitedWarning
     }
 
     /// Credits were just added: captions that stopped for lack of them come back now.
@@ -456,6 +480,7 @@ public final class STTService: ObservableObject {
             || warningMessage == Self.offlineWarning
             || warningMessage == Self.offlineLocalWarning
             || warningMessage == Self.streamingUnavailableWarning
+            || warningMessage == Self.captionServiceUnreachableWarning
             || warningMessage == Self.streamingDroppedWarning
         if !isOnline {
             let engine = currentTranscriptionEngine()

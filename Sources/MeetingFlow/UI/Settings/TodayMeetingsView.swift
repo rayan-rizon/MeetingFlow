@@ -257,10 +257,12 @@ struct TodayMeetingsStrip: View {
                 ) { CalendarSourceStyle.deviceIcon(size: 20) }
 
                 ForEach(CloudCalendarProvider.allCases.filter { cloud.offers($0) }) { provider in
+                    let tile = CalendarTileBusy.state(for: provider, connecting: cloud.connectingProvider)
                     SourceTile(
                         title: provider.displayName,
                         caption: provider == .google ? "Sign in with Google" : "Sign in with Microsoft",
-                        isBusy: cloud.isBusy,
+                        isBusy: tile.showsSpinner,
+                        isDisabled: tile.isDisabled,
                         action: { Task { await cloud.connect(provider) } }
                     ) { CalendarSourceStyle.logo(provider, size: 20) }
                 }
@@ -477,6 +479,7 @@ private struct SourceTile<Icon: View>: View {
     let title: String
     let caption: String
     let isBusy: Bool
+    var isDisabled = false
     let action: () -> Void
     @ViewBuilder let icon: () -> Icon
 
@@ -514,7 +517,7 @@ private struct SourceTile<Icon: View>: View {
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
-        .disabled(isBusy)
+        .disabled(isBusy || isDisabled)
         .onHover { isHovering = $0 }
         .animation(reduceMotion ? nil : OverlayMotion.hover, value: isHovering)
         .accessibilityLabel(title)
