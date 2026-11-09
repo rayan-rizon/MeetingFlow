@@ -230,44 +230,49 @@ public final class AudioCaptureService: ObservableObject {
 
         // Read before the engine opens: if the default moves while it opens, the
         // recorded value is the stale one and the next route check reopens.
-        let defaultUID = MicrophoneRouting.defaultInputDevice()?.uid ?? ""
-        let engine = AVAudioEngine()
-        let input = engine.inputNode
-        let hardwareFormat = input.outputFormat(forBus: 0)
+        // AVAudioEngine raises Objective-C exceptions for an unusable input (no
+        // microphone, invalid hardware format); `SafeAudioEngine` turns them into
+        // `audioInputUnavailable` instead of ending the app.
+        return try SafeAudioEngine.perform { () throws -> StartedCapture in
+            let defaultUID = MicrophoneRouting.defaultInputDevice()?.uid ?? ""
+            let engine = AVAudioEngine()
+            let input = engine.inputNode
+            let hardwareFormat = input.outputFormat(forBus: 0)
 
-        guard hardwareFormat.sampleRate > 0 else {
-            throw AppError.audioInputUnavailable
-        }
-
-        // Install tap — fires on AVAudioEngine's private thread.
-        // Keep extraction, metering, chunk assembly, and event publication off-main.
-        input.installTap(onBus: 0, bufferSize: 4096, format: nil) { buffer, when in
-            // The engine reuses `buffer` as soon as this closure returns, so the
-            // data has to be copied here — but *only* copied. Format conversion
-            // used to run here too, which meant `AVAudioPCMBuffer` allocation and
-            // an `AVAudioConverter` pass on the tap thread on every callback.
-            // That thread feeds the capture pipeline; work queued on it is
-            // latency charged directly to transcription, and the allocator locks
-            // it takes are shared with the rest of the process. Copy here,
-            // convert on `processingQueue`.
-            var frames = copyFrames(buffer)
-            if when.isHostTimeValid {
-                frames.captureEndTimestamp = AudioChunkTiming.hostEnd(
-                    startSeconds: AVAudioTime.seconds(forHostTime: when.hostTime),
-                    hostNow: CMClockGetTime(CMClockGetHostTimeClock()).seconds,
-                    wallNow: Date(), duration: Double(buffer.frameLength) / buffer.format.sampleRate)
+            guard hardwareFormat.sampleRate > 0 else {
+                throw AppError.audioInputUnavailable
             }
-            deliver(frames)
-        }
 
-        do {
-            try engine.start()
-        } catch {
-            input.removeTap(onBus: 0)
-            AppLogger.audio.error("Audio engine start failed: \(error.localizedDescription, privacy: .public)")
-            throw AppError.audioInputUnavailable
+            // Install tap — fires on AVAudioEngine's private thread.
+            // Keep extraction, metering, chunk assembly, and event publication off-main.
+            input.installTap(onBus: 0, bufferSize: 4096, format: nil) { buffer, when in
+                // The engine reuses `buffer` as soon as this closure returns, so the
+                // data has to be copied here — but *only* copied. Format conversion
+                // used to run here too, which meant `AVAudioPCMBuffer` allocation and
+                // an `AVAudioConverter` pass on the tap thread on every callback.
+                // That thread feeds the capture pipeline; work queued on it is
+                // latency charged directly to transcription, and the allocator locks
+                // it takes are shared with the rest of the process. Copy here,
+                // convert on `processingQueue`.
+                var frames = copyFrames(buffer)
+                if when.isHostTimeValid {
+                    frames.captureEndTimestamp = AudioChunkTiming.hostEnd(
+                        startSeconds: AVAudioTime.seconds(forHostTime: when.hostTime),
+                        hostNow: CMClockGetTime(CMClockGetHostTimeClock()).seconds,
+                        wallNow: Date(), duration: Double(buffer.frameLength) / buffer.format.sampleRate)
+                }
+                deliver(frames)
+            }
+
+            do {
+                try engine.start()
+            } catch {
+                input.removeTap(onBus: 0)
+                AppLogger.audio.error("Audio engine start failed: \(error.localizedDescription, privacy: .public)")
+                throw AppError.audioInputUnavailable
+            }
+            return .engine(engine, input, hardwareRate: hardwareFormat.sampleRate, defaultUID: defaultUID)
         }
-        return .engine(engine, input, hardwareRate: hardwareFormat.sampleRate, defaultUID: defaultUID)
     }
 
     /// Stops hardware off the main actor. `AVAudioEngine.stop` and
@@ -280,8 +285,10 @@ public final class AudioCaptureService: ObservableObject {
             case .device(let capture, _, _):
                 capture.stop()
             case .engine(let engine, let input, _, _):
-                input.removeTap(onBus: 0)
-                engine.stop()
+                try? SafeAudioEngine.perform {
+                    input.removeTap(onBus: 0)
+                    engine.stop()
+                }
             case .stub(let stop):
                 stop()
             }

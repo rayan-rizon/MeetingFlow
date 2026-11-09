@@ -18,9 +18,13 @@ let package = Package(
         .package(path: "./shared/bindings/swift/MeetingFlowCore")
     ],
     targets: [
+        // Catches Objective-C exceptions that Swift cannot (AVAudioEngine raises
+        // them for an unusable microphone).
+        .target(name: "ObjCExceptionCatcher", path: "Sources/ObjCExceptionCatcher"),
         .executableTarget(
             name: "MeetingFlow",
             dependencies: [
+                "ObjCExceptionCatcher",
                 .product(name: "SQLite", package: "SQLite.swift"),
                 .product(name: "WhisperKit", package: "WhisperKit"),
                 .product(name: "Sentry", package: "sentry-cocoa"),

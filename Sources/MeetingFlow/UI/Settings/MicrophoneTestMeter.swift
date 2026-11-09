@@ -24,6 +24,16 @@ final class MicrophoneTestMeter: ObservableObject {
 
     static let testDuration: Duration = .seconds(6)
 
+    private let hasInputDevice: () -> Bool
+    /// Replaces the built-in engine start; set only by tests.
+    private let startEngine: ((MicrophoneTestMeter) throws -> Void)?
+
+    init(hasInputDevice: @escaping () -> Bool = { MicrophoneRouting.defaultInputDevice() != nil },
+         startEngine: ((MicrophoneTestMeter) throws -> Void)? = nil) {
+        self.hasInputDevice = hasInputDevice
+        self.startEngine = startEngine
+    }
+
     /// The input macOS routes to apps by default, e.g. "MacBook Pro Microphone".
     static var currentInputName: String? {
         MicrophoneRouting.effectiveInputName ?? AVCaptureDevice.default(for: .audio)?.localizedName
@@ -38,11 +48,15 @@ final class MicrophoneTestMeter: ObservableObject {
 
     func start() {
         guard !isRunning else { return }
+        // No microphone at all (a Mac mini with nothing plugged in): opening the
+        // engine would raise an Objective-C exception, so do not touch it.
+        guard hasInputDevice() else { return }
         heardSpeech = false
         meter.reset()
         // Test the microphone a meeting would actually use, the same way:
         // opening a Bluetooth headset's mic here would cut its playback too.
-        if let device = MicrophoneRouting.preferredDevice(),
+        if startEngine == nil,
+           let device = MicrophoneRouting.preferredDevice(),
            let capture = DeviceMicrophoneCapture(deviceUID: device.uid, handler: { [weak self] samples, frames, channels, rate, _ in
                var loudest: Float = 0
                for channel in 0..<channels {
@@ -59,10 +73,23 @@ final class MicrophoneTestMeter: ObservableObject {
             beginRunning()
             return
         }
+        do {
+            // AVAudioEngine raises Objective-C exceptions for an unusable input;
+            // `SafeAudioEngine` turns them into an error.
+            try SafeAudioEngine.perform { try (startEngine ?? { try $0.startBuiltInEngine() })(self) }
+        } catch {
+            AppLogger.audio.info("Microphone test unavailable: \(error.localizedDescription, privacy: .public)")
+            engine = nil
+            return
+        }
+        beginRunning()
+    }
+
+    private func startBuiltInEngine() throws {
         let engine = AVAudioEngine()
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
-        guard format.channelCount > 0, format.sampleRate > 0 else { return }
+        guard format.channelCount > 0, format.sampleRate > 0 else { throw AppError.audioInputUnavailable }
 
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
             guard let samples = buffer.floatChannelData?[0] else { return }
@@ -79,10 +106,9 @@ final class MicrophoneTestMeter: ObservableObject {
             try engine.start()
         } catch {
             input.removeTap(onBus: 0)
-            return
+            throw error
         }
         self.engine = engine
-        beginRunning()
     }
 
     private func beginRunning() {
@@ -99,8 +125,10 @@ final class MicrophoneTestMeter: ObservableObject {
         stopTask?.cancel()
         stopTask = nil
         if let engine {
-            engine.inputNode.removeTap(onBus: 0)
-            engine.stop()
+            try? SafeAudioEngine.perform {
+                engine.inputNode.removeTap(onBus: 0)
+                engine.stop()
+            }
         }
         engine = nil
         deviceCapture?.stop()
