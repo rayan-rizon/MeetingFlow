@@ -125,13 +125,26 @@ public sealed class FormattedResponseText : ContentControl
             }
             else
             {
-                if (index == leadIndex) paragraph.FontWeight = FontWeights.SemiBold;
+                if (index == leadIndex)
+                {
+                    paragraph.FontWeight = FontWeights.SemiBold;
+                    // The line to say first is the largest text on the panel (macOS
+                    // enlargeLeadLine); a line holding a fill-in cue stays body size.
+                    if (!line.Contains('«'))
+                    {
+                        paragraph.FontSize = ResponseFontSize + LeadLineBoost;
+                        paragraph.LineHeight = AnswerLineHeight(ResponseFontSize + LeadLineBoost);
+                    }
+                }
                 AddHighlightedInlines(paragraph.Inlines, line, keyLines, index);
             }
 
             _rtb.Blocks.Add(paragraph);
         }
     }
+
+    /// <summary>How much larger the bold opening line reads than the body.</summary>
+    internal const double LeadLineBoost = 2;
 
     // Mac StreamingResponseView adds seven points of leading to the regular body font.
     internal static double AnswerLineHeight(double fontSize) => Math.Ceiling(fontSize * 1.2 + 7);

@@ -276,7 +276,8 @@ public static class ShortcutCatalog
         var ids = new List<string>();
         if (isWriting) ids.Add("stopAnswer");
         ids.AddRange(isMeeting
-            ? ["answerNow", "scroll", "browse", "refine", "note"]
+            // Screen, Show/hide, Pause and Glance carry no keycap on the live bar, so their keys are listed here.
+            ? ["answerNow", "scroll", "browse", "refine", "note", "capture", "toggle", "pause", "glance"]
             : ["startStop", "capture", "selectArea"]);
         ids.Add("cheatSheet");
         var all = All;
@@ -304,6 +305,9 @@ public static class ShortcutCatalog
         "startStop" => "Start meeting",
         "capture" => "Read screen",
         "selectArea" => "Select area",
+        "toggle" => "Show / hide",
+        "pause" => "Pause",
+        "glance" => "Key points",
         "cheatSheet" => "All shortcuts",
         _ => null,
     };

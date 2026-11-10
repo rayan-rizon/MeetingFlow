@@ -183,7 +183,17 @@ struct AnswerComposer: View {
     @AppStorage(ReplyMode.defaultsKey) private var modeRaw = ReplyMode.questions.rawValue
     @State private var text = ""
     @State private var showsQuickSettings = false
+    @State private var isHovered = false
     @FocusState private var isFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// At rest the composer is one quiet line: the meeting rarely needs typing,
+    /// so the screenshot and settings buttons appear only on hover, focus, or
+    /// once something is being written.
+    private var isAtRest: Bool {
+        isListening && !isFocused && !isHovered && text.isEmpty && area.attachments.isEmpty
+            && !showsQuickSettings && !area.isSelecting
+    }
 
     private var mode: ReplyMode { ReplyMode(rawValue: modeRaw) ?? .questions }
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -192,6 +202,9 @@ struct AnswerComposer: View {
     private var placeholder: String {
         if area.attachments.count > 1 { return "Ask about these screenshots, or just press Send" }
         if area.attachment != nil { return "Ask about this screenshot, or just press Send" }
+        // One text in a meeting, whatever the pointer does: swapping it on
+        // hover changed the words under the cursor every time it moved.
+        if isListening { return steers ? "Ask, or steer this answer" : "Ask about the meeting or your screen" }
         return steers ? "Ask anything, or tell AI what to change in this answer"
                       : "Ask anything about the meeting or your screen"
     }
@@ -213,6 +226,11 @@ struct AnswerComposer: View {
     }
 
     private static let cornerRadius: CGFloat = 16
+    /// The composer's own state changes (focus, typing, a notice): 200ms strong ease-out.
+    private static let stateAnimation = OverlayMotion.surface(0.2)
+    /// Hover grow / shrink: Apple's default UI spring (damping 1.0, response 0.4).
+    private static let breathe: Animation = .spring(response: 0.4, dampingFraction: 1)
+
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -237,14 +255,11 @@ struct AnswerComposer: View {
                     .font(.system(size: 13.5, weight: .medium, design: .rounded))
                     .overlay(alignment: .topLeading) {
                         if text.isEmpty {
-                            Text(placeholder)
-                                .font(.system(size: 13.5, weight: .medium, design: .rounded))
-                                .foregroundStyle(Color.primary.opacity(0.55))
-                                .lineLimit(1)
-                                .allowsHitTesting(false)
-                                .accessibilityHidden(true)
+                            placeholderRow
+                                .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(x: 6)))
                         }
                     }
+                    .animation(Self.stateAnimation, value: text.isEmpty)
                     .tint(Color.statusInfo)
                     .lineLimit(1...4)
                     .focused($isFocused)
@@ -260,41 +275,23 @@ struct AnswerComposer: View {
                     .accessibilityLabel("Ask AI, or tell it what to change in the answer")
                     .padding(.bottom, 5)
 
-                HStack(spacing: 4) {
-                    // A screenshot, not a file: the paperclip read as "attach a file".
-                    ComposerRoundButton(icon: "plus.viewfinder",
-                                        style: .ghost(isActive: area.isSelecting)) {
-                        area.selectArea()
-                    }
-                    .disabled(area.isSelecting || !area.canAddAttachment)
-                    .help("Add a screenshot to your question: drag an area, click a window, or F for the whole screen (\(MeetingShortcut.selectAreaLabel))")
-                    .accessibilityLabel("Add a screenshot")
-                    ComposerRoundButton(icon: "slider.horizontal.3",
-                                        style: .ghost(isActive: showsQuickSettings)) {
-                        showsQuickSettings.toggle()
-                    }
-                    .help("Quick settings")
-                    .accessibilityLabel("Quick settings")
-                    .popover(isPresented: $showsQuickSettings, arrowEdge: .bottom) {
-                        QuickSettingsPanel()
-                            .followsStealthMode()
-                    }
-                    ComposerRoundButton(icon: "arrow.up", style: .solid(isReady: canSend), action: send)
-                        .disabled(!canSend)
-                        .help("Send (Return)")
-                        .accessibilityLabel("Send")
-                }
+                trailingControls
             }
         }
+        // A new line grows the text smoothly instead of jumping a line at a time
+        // (inside the padding, so the hover spring below drives the box itself).
+        .smoothHeight(duration: 0.2)
         .padding(.horizontal, 14)
         .padding(.top, 12)
         .padding(.bottom, 10)
+        .contentShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
+        .onHover { isHovered = $0 }
         // A field you type into should read as one: a visible surface that
         // lifts a little on focus, with a top-lit hairline like the edge of a
         // pane of glass. Flat fills only — the overlay never stacks materials.
         .background(
             RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-                .fill(Color.primary.opacity(isFocused ? 0.075 : 0.055))
+                .fill(Color.primary.opacity(isFocused ? 0.075 : (isHovered ? 0.07 : 0.055)))
         )
         .overlay(
             RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
@@ -322,9 +319,22 @@ struct AnswerComposer: View {
                 )
                 .opacity(isFocused ? 1 : 0)
         )
-        .animation(OverlayMotion.swap(OverlayMotion.fast), value: isFocused)
-        .animation(OverlayMotion.swap(OverlayMotion.fast), value: area.attachments)
-        .animation(OverlayMotion.swap(OverlayMotion.fast), value: responseManager.skippedReplyNotice)
+        // Focus lifts the whole box a little off the panel: a soft shadow that
+        // eases in with the accent edge.
+        .compositingGroup()
+        // The box breathes out a little under the pointer and settles back
+        // when it leaves. Scale, not padding: growing its height pushed the
+        // chips above it up and down. A critically damped spring (no
+        // overshoot, 0.4s response), anchored at the bottom edge.
+        .scaleEffect(isAtRest && !reduceMotion ? 0.985 : 1, anchor: .bottom)
+        .shadow(color: Color.black.opacity(isFocused ? 0.28 : 0), radius: isFocused ? 12 : 0, y: isFocused ? 4 : 0)
+        // Hover and focus happen tens of times a meeting: a short strong
+        // ease-out (180ms) reads as instant feedback, never as a wait.
+        .animation(OverlayMotion.surface(0.18), value: isFocused)
+        .animation(reduceMotion ? .easeOut(duration: 0.15) : Self.breathe, value: isHovered)
+        .animation(reduceMotion ? .easeOut(duration: 0.15) : Self.breathe, value: isAtRest)
+        .animation(Self.stateAnimation, value: area.attachments)
+        .animation(Self.stateAnimation, value: responseManager.skippedReplyNotice)
         .onReceive(NotificationCenter.default.publisher(for: .answerNoteFocusRequested)) { _ in
             isFocused = true
         }
@@ -344,6 +354,56 @@ struct AnswerComposer: View {
         }
     }
 
+    private var placeholderRow: some View {
+        HStack(spacing: 8) {
+            Text(placeholder)
+                .font(.system(size: 13.5, weight: .medium, design: .rounded))
+                .foregroundStyle(Color.primary.opacity(0.55))
+                .lineLimit(1)
+                .id(placeholder)
+                .transition(.opacity)
+            // Steady while hovering; it leaves only once you type.
+            if isListening && !isFocused {
+                Keycap(MeetingShortcut.noteLabel, tone: .neutral)
+                    .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .leading)))
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private var trailingControls: some View {
+        HStack(spacing: 4) {
+            // Always laid out, only painted when wanted: adding and removing
+            // them resized the text field and reflowed the whole row on
+            // every hover, which read as stutter.
+            // A screenshot, not a file: the paperclip read as "attach a file".
+            ComposerRoundButton(icon: "plus.viewfinder",
+                                style: .ghost(isActive: area.isSelecting)) {
+                area.selectArea()
+            }
+            .disabled(area.isSelecting || !area.canAddAttachment)
+            .help("Add a screenshot to your question: drag an area, click a window, or F for the whole screen (\(MeetingShortcut.selectAreaLabel))")
+            .accessibilityLabel("Add a screenshot")
+            .controlReveal(!isAtRest, delay: 0)
+            ComposerRoundButton(icon: "slider.horizontal.3",
+                                style: .ghost(isActive: showsQuickSettings)) {
+                showsQuickSettings.toggle()
+            }
+            .help("Quick settings")
+            .accessibilityLabel("Quick settings")
+            .controlReveal(!isAtRest, delay: 0.03)
+            .popover(isPresented: $showsQuickSettings, arrowEdge: .bottom) {
+                QuickSettingsPanel()
+                    .followsStealthMode()
+            }
+            ComposerRoundButton(icon: "arrow.up", style: .solid(isReady: canSend), action: send)
+                .disabled(!canSend)
+                .help("Send (Return)")
+                .accessibilityLabel("Send")
+        }
+    }
+
     private func statusLine(icon: String, text: String, color: Color) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
             Image(systemName: icon)
@@ -353,7 +413,7 @@ struct AnswerComposer: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(color)
-        .transition(.opacity)
+        .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 4)))
     }
 
     /// The screenshots that go with the next question: small thumbnails,
@@ -361,36 +421,9 @@ struct AnswerComposer: View {
     private var attachmentStrip: some View {
         HStack(alignment: .center, spacing: 8) {
             ForEach(Array(area.attachments.enumerated()), id: \.element.id) { index, attachment in
-                Image(nsImage: attachment.thumbnail)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: 58, height: 40)
-                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.18), lineWidth: 0.6))
-                    .overlay(alignment: .bottomLeading) {
-                        if area.attachments.count > 1 {
-                            Text("\(index + 1)")
-                                .font(.system(size: 9, weight: .bold, design: .rounded))
-                                .foregroundStyle(.white)
-                                .frame(width: 15, height: 15)
-                                .background(Circle().fill(Color.brandOrange))
-                                .padding(3)
-                        }
-                    }
-                    .overlay(alignment: .topTrailing) {
-                        Button { area.remove(attachment.id) } label: {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 7.5, weight: .heavy))
-                                .foregroundStyle(.white)
-                                .frame(width: 16, height: 16)
-                                .background(Circle().fill(Color.black.opacity(0.65)))
-                        }
-                        .buttonStyle(.overlayPress)
-                        .offset(x: 5, y: -5)
-                        .help("Remove this screenshot")
-                        .accessibilityLabel("Remove screenshot \(index + 1)")
-                    }
+                AttachmentThumbnail(image: attachment.thumbnail,
+                                    number: area.attachments.count > 1 ? index + 1 : nil,
+                                    onRemove: { area.remove(attachment.id) })
                     .transition(.scale(scale: 0.9).combined(with: .opacity))
             }
             if area.canAddAttachment {
@@ -446,6 +479,74 @@ struct AnswerComposer: View {
                      isEnabled: isEnabled, action: action)
             .help(help)
             .accessibilityLabel(title)
+    }
+}
+
+// MARK: - Screenshot thumbnail
+
+/// One screenshot waiting in the composer. At rest it is just the picture;
+/// hovering dims it a little and brings in a remove button. In, a short
+/// ease-out; out, quicker, so the control never lingers under the pointer.
+private struct AttachmentThumbnail: View {
+    let image: NSImage
+    let number: Int?
+    let onRemove: () -> Void
+
+    @State private var isHovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+
+    var body: some View {
+        thumbnail
+            // Hover covers the remove dot that hangs past the corner too, so
+            // reaching for it never makes it disappear.
+            .padding(7)
+            .contentShape(Rectangle())
+            .onHover { isHovered = $0 }
+            .animation(isHovered ? OverlayMotion.surface(0.15) : OverlayMotion.surface(0.1), value: isHovered)
+            .padding(-7)
+    }
+
+    private var thumbnail: some View {
+        Image(nsImage: image)
+            .resizable()
+            .aspectRatio(contentMode: .fill)
+            .frame(width: 58, height: 40)
+            .overlay(Color.black.opacity(isHovered ? 0.28 : 0))
+            .clipShape(Self.shape)
+            .overlay(Self.shape.strokeBorder(Color.primary.opacity(isHovered ? 0.34 : 0.18), lineWidth: 0.6))
+            .overlay(alignment: .bottomLeading) {
+                if let number {
+                    Text("\(number)")
+                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .frame(width: 15, height: 15)
+                        .background(Circle().fill(Color.brandOrange))
+                        .padding(3)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                Button(action: onRemove) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 7.5, weight: .heavy))
+                        .foregroundStyle(.white)
+                        .frame(width: 16, height: 16)
+                        .background(Circle().fill(Color.black.opacity(0.78)))
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.25), lineWidth: 0.5))
+                        // A larger invisible target than the dot itself.
+                        .padding(6)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.overlayPress)
+                .padding(-6)
+                .offset(x: 5, y: -5)
+                .opacity(isHovered ? 1 : 0)
+                .scaleEffect(isHovered || reduceMotion ? 1 : 0.7, anchor: .center)
+                .allowsHitTesting(isHovered)
+                .help("Remove this screenshot")
+                .accessibilityLabel("Remove screenshot \(number ?? 1)")
+            }
     }
 }
 
@@ -546,6 +647,39 @@ private struct ComposerPill: View {
     }
 }
 
+/// Shows or hides a control by painting only: opacity, scale and a touch of
+/// blur, never layout, so the row does not move while the pointer is on it.
+/// Reveals quickly and leaves a little slower-fading so a pointer skimming the
+/// edge does not strobe it.
+private struct ControlReveal: ViewModifier {
+    let isShown: Bool
+    let delay: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(isShown ? 1 : 0)
+            // Settles from just under full size (never from far away), and
+            // under Reduce Motion only fades.
+            .scaleEffect(isShown || reduceMotion ? 1 : OverlayMotion.badgeScale, anchor: .trailing)
+            .blur(radius: isShown || reduceMotion ? 0 : OverlayMotion.swapBlur)
+            .allowsHitTesting(isShown)
+            .accessibilityHidden(!isShown)
+            .animation(
+                isShown
+                    ? OverlayMotion.surface(0.18).delay(delay)
+                    : OverlayMotion.surface(OverlayMotion.quick),
+                value: isShown
+            )
+    }
+}
+
+private extension View {
+    func controlReveal(_ isShown: Bool, delay: Double) -> some View {
+        modifier(ControlReveal(isShown: isShown, delay: delay))
+    }
+}
+
 /// The two round controls at the end of the row. `ghost` has no fill until you
 /// hover it or its popover is open; `solid` fades from a quiet disc to the
 /// accent when there is something to send, so "ready" is visible before the
@@ -563,6 +697,7 @@ private struct ComposerRoundButton: View {
     @State private var isHovering = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isActive: Bool {
         if case .ghost(let active) = style { return active }
@@ -571,6 +706,11 @@ private struct ComposerRoundButton: View {
 
     private var isReady: Bool {
         if case .solid(let ready) = style { return ready }
+        return false
+    }
+
+    private var isSolid: Bool {
+        if case .solid = style { return true }
         return false
     }
 
@@ -583,9 +723,9 @@ private struct ComposerRoundButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 12, weight: .bold))
+                .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(iconInk)
-                .frame(width: 28, height: 28)
+                .frame(width: 32, height: 32)
                 .background(
                     Circle().fill(Color.primary.opacity(restingFill))
                         .overlay(Circle().fill(Color.infoFill).opacity(isReady ? 1 : 0))
@@ -593,12 +733,15 @@ private struct ComposerRoundButton: View {
                 )
                 .overlay(Circle().strokeBorder(Color.topLitEdge, lineWidth: 0.75).opacity(isReady ? 1 : 0))
                 .shadow(color: Color.statusInfo.opacity(isReady ? 0.22 : 0), radius: 5, y: 1.5)
+                // Send arms the moment there is something to send: it fills
+                // and settles up to full size, so "ready" is felt, not hunted for.
+                .scaleEffect(isSolid && !isReady && !reduceMotion ? 0.92 : 1)
                 .contentShape(Circle())
         }
         .buttonStyle(.overlayPress)
         .onHover { isHovering = $0 }
         .animation(OverlayMotion.hover, value: isHovering)
-        .animation(OverlayMotion.swap(OverlayMotion.fast), value: isReady)
+        .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.3, bounce: 0.15), value: isReady)
         .animation(OverlayMotion.swap(OverlayMotion.fast), value: isActive)
     }
 

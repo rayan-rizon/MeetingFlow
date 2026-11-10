@@ -184,7 +184,9 @@ struct ShortcutHintStrip: View {
         var ids: [String] = []
         if isWriting { ids.append("stopAnswer") }
         if isMeeting {
-            ids += ["answerNow", "scroll", "browse", "note"]
+            // Screen, Hide, Pause and Glance carry no keycap on the bar, so
+            // their keys are listed here.
+            ids += ["answerNow", "scroll", "browse", "note", "capture", "toggle", "pause", "glance"]
         } else {
             ids += ["startStop", "capture", "selectArea"]
         }
@@ -235,6 +237,9 @@ struct ShortcutHintStrip: View {
         case "startStop":  return "Start meeting"
         case "capture":    return "Read screen"
         case "selectArea": return "Select area"
+        case "toggle":     return "Show / hide"
+        case "pause":      return "Pause"
+        case "glance":     return "Key points"
         case "cheatSheet": return "All shortcuts"
         default:           return nil
         }

@@ -64,6 +64,8 @@ struct InteractionBubblesView: View {
                 // Chips wrap to a second line in a narrow column instead of
                 // being cut off at the edge. Regenerate sits on the answer's
                 // own header (top right), with the pager and category.
+                // Every chip stays one click away: hunting in a menu mid-meeting
+                // was slower than scanning the row. Chips wrap in a narrow column.
                 FlowLayout(spacing: 6) {
                     refineChips
                     // Shortcuts exist only during a meeting (not observed:
@@ -100,19 +102,22 @@ struct InteractionBubblesView: View {
         .animation(.easeOut(duration: 0.15), value: moment)
     }
 
+    private var canRefine: Bool {
+        subscriptionService.canTapIntentBubble && subscriptionService.canPerformAction("intentBubble")
+    }
+
     @ViewBuilder
     private var refineChips: some View {
-            ForEach(Array(InteractionIntent.available(for: profileManager.activeProfile.meetingType).enumerated()), id: \.element.id) { index, intent in
-                IntentBubbleButton(
-                    intent: intent,
-                    number: isListening && index < MeetingShortcut.refineKeyCodes.count ? index + 1 : nil,
-                    isEnabled: subscriptionService.canTapIntentBubble &&
-                               subscriptionService.canPerformAction("intentBubble"),
-                    isLoading: false
-                ) {
-                    responseManager.generateIntentResponse(intent: intent)
-                }
+        ForEach(Array(InteractionIntent.available(for: profileManager.activeProfile.meetingType).enumerated()), id: \.element.id) { index, intent in
+            IntentBubbleButton(
+                intent: intent,
+                number: isListening && index < MeetingShortcut.refineKeyCodes.count ? index + 1 : nil,
+                isEnabled: canRefine,
+                isLoading: false
+            ) {
+                responseManager.generateIntentResponse(intent: intent)
             }
+        }
     }
 }
 

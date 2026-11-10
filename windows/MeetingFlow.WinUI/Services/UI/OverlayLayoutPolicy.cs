@@ -25,6 +25,9 @@ public static class OverlayLayoutPolicy
     public const int BannerHeight = 50;
     public const int ScreenMargin = 20;
     public const int IdleHeight = 240;
+    /// <summary>Bar, transcript header, one live line, the action chips and the composer with its
+    /// screenshot row: the least that shows all of it (macOS attachmentComposerHeight).</summary>
+    public const int AttachmentComposerHeight = 440;
     public const int TranscriptOnlyHeight = 360;
     public const int TranscriptOnlyMaximumHeight = 520;
     public const int CodeLoadingHeight = 320;

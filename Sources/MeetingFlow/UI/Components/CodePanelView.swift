@@ -143,7 +143,14 @@ struct CodePanelView: View {
         .shadow(color: .black.opacity(0.22), radius: 18, y: 6)
         .animation(.easeInOut(duration: 0.25), value: viewModel.screenAnalysis?.kind)
         .animation(.easeInOut(duration: 0.15), value: hasKeyboard)
-        .transition(.move(edge: .bottom).combined(with: .opacity))
+        // In: rises from the dock. Out: settles and fades in place, quicker than
+        // the window shrinking around it, so the panel is gone before its
+        // space is — sliding a full panel height through a shrinking window
+        // clipped it against the edge.
+        .transition(reduceMotion ? .opacity : .asymmetric(
+            insertion: .move(edge: .bottom).combined(with: .opacity),
+            removal: .opacity.combined(with: .scale(scale: 0.97, anchor: .bottom))
+        ))
         .focusable(keyboardArmed)
         .focusEffectDisabled()
         .focused($hasKeyboard)
@@ -236,7 +243,7 @@ struct CodePanelView: View {
             viewModel.cancelWork()
         } else {
             hasKeyboard = false
-            withAnimation(.easeInOut(duration: 0.2)) { viewModel.dismiss() }
+            withAnimation(reduceMotion ? nil : OverlayMotion.surface(OverlayWindowLayout.frameAnimationDuration)) { viewModel.dismiss() }
         }
     }
 
@@ -438,7 +445,7 @@ struct CodePanelView: View {
             }
 
             headerIconButton(systemName: "xmark", help: "Close capture panel") {
-                withAnimation(.easeInOut(duration: 0.2)) { viewModel.dismiss() }
+                withAnimation(reduceMotion ? nil : OverlayMotion.surface(OverlayWindowLayout.frameAnimationDuration)) { viewModel.dismiss() }
             }
         }
         .animation(.easeInOut(duration: 0.18), value: viewModel.captureStatus)

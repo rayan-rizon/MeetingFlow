@@ -290,8 +290,28 @@ public sealed partial class OverlayWindow : Window
         AttachmentDetail.Text = area.CanAddAttachment
             ? "Ask about it, or press Send. Add screenshot adds another (up to 4)."
             : "Ask about them, or press Send. That's the most for one question.";
+        // At rest in a meeting the composer is one quiet line (macOS AnswerComposer.isAtRest): the
+        // screenshot and quick-settings buttons return on hover, focus, or once something is typed.
+        bool atRest = ViewModel.IsListening && !_isComposerFocused && !_isComposerHovered
+            && string.IsNullOrEmpty(AnswerNoteBox.Text) && !hasAttachment && !area.IsSelecting
+            && QuickSettingsFlyout is not { IsOpen: true };
+        // Always laid out, only painted when wanted (macOS ControlReveal): collapsing them resized
+        // the field and moved the row on every hover. Opacity eases through OpacityTransition.
+        // The box breathes out under the pointer (macOS AnswerComposer): scale from the bottom edge,
+        // never padding, so the chips above never move. Eased by the border's ScaleTransition.
+        AnswerNoteBorder.CenterPoint = new System.Numerics.Vector3((float)AnswerNoteBorder.ActualWidth / 2, (float)AnswerNoteBorder.ActualHeight, 0);
+        var breathe = atRest ? 0.985f : 1f;
+        AnswerNoteBorder.Scale = new System.Numerics.Vector3(breathe, breathe, 1);
+        foreach (var button in new UIElement[] { SelectAreaButton, QuickSettingsButton })
+        {
+            button.Opacity = atRest ? 0 : 1;
+            button.IsHitTestVisible = !atRest;
+        }
+        // One placeholder in a meeting, whatever the pointer does: swapping it on hover changed
+        // the words under the cursor.
         AnswerNoteBox.PlaceholderText = hasAttachment
             ? (count > 1 ? "Ask about these screenshots, or just press Send" : "Ask about this screenshot, or just press Send")
+            : ViewModel.IsListening ? $"Ask, or steer this answer ({ShortcutCatalog.Label("note")})"
             : ViewModel.AnswerNotePlaceholder;
         AnswerNoteSend.IsEnabled = ViewModel.CanSendNote && (hasAttachment || !string.IsNullOrWhiteSpace(AnswerNoteBox.Text));
         if (hasAttachment && count != _attachmentCount && area.AttachmentJpeg is { } jpeg)
@@ -312,6 +332,12 @@ public sealed partial class OverlayWindow : Window
         }
         if (!hasAttachment) AttachmentThumb.Source = null;
         UpdateCaptureStackBadge(count, grew: count > _attachmentCount);
+        // Make room for the screenshot row as it appears, and give it back when the last goes.
+        if (hasAttachment != _hadAttachment && ViewModel.IsExpanded && !ViewModel.ShowMeetingReport && !ViewModel.ShowCodePanel)
+        {
+            if (!hasAttachment) _automaticExpandedHeight = 0;
+            AnimateWindowHeight(ResolveExpandedHeight(), TimeSpan.FromMilliseconds(280));
+        }
         _hadAttachment = hasAttachment;
         _attachmentCount = count;
     }
@@ -613,11 +639,30 @@ public sealed partial class OverlayWindow : Window
         AnswerNoteBorder.Background = new SolidColorBrush(Primary(focused ? 0.075 : 0.055));
     }
 
-    private void AnswerNoteBox_GotFocus(object sender, RoutedEventArgs e) => SetComposerFocused(true);
+    private bool _isComposerHovered;
+
+    private void AnswerNoteBorder_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        _isComposerHovered = true;
+        UpdateComposer();
+    }
+
+    private void AnswerNoteBorder_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        _isComposerHovered = false;
+        UpdateComposer();
+    }
+
+    private void AnswerNoteBox_GotFocus(object sender, RoutedEventArgs e)
+    {
+        SetComposerFocused(true);
+        UpdateComposer();
+    }
 
     private void AnswerNoteBox_LostFocus(object sender, RoutedEventArgs e)
     {
         SetComposerFocused(false);
+        UpdateComposer();
         if (string.IsNullOrWhiteSpace(AnswerNoteBox.Text) && AreaCaptureService.Shared.AttachmentJpeg is null) ViewModel.EndComposingNote();
     }
 
@@ -688,10 +733,15 @@ public sealed partial class OverlayWindow : Window
     /// </remarks>
     private int ResolveExpandedHeight()
     {
-        return Math.Max(_screenCapture.IsBusy ? 0 : _automaticExpandedHeight, OverlayLayoutPolicy.ContentHeight(
+        var content = Math.Max(_screenCapture.IsBusy ? 0 : _automaticExpandedHeight, OverlayLayoutPolicy.ContentHeight(
             AppPreferences.Shared.OverlayHeight, ViewModel.HasTranscriptContent, ViewModel.HasResponse,
             ViewModel.ShowCodePanel, !_screenCapture.IsBusy && (_screenCapture.HasScreenContext || _screenCapture.HasCodeResult),
-            CodePanel?.WantedHeight ?? 0))
+            CodePanel?.WantedHeight ?? 0));
+        // Screenshots waiting in the composer add a row on top of the chips and the field; without
+        // room for it the pinned composer overflowed the bottom of a short window after a resume.
+        if (!ViewModel.ShowCodePanel && AreaCaptureService.Shared.Attachments.Count > 0)
+            content = Math.Max(content, OverlayLayoutPolicy.AttachmentComposerHeight);
+        return content
             + (ViewModel.ShowBanner ? OverlayLayoutPolicy.BannerHeight : 0);
     }
 
@@ -1035,6 +1085,13 @@ public sealed partial class OverlayWindow : Window
         LiveStatusCapsule.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
         LiveActionButtons.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
         LiveStopButton.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
+        // In a meeting (macOS liveBarContent): status, Answer, Screen, Hide, "···", Stop, Minimize.
+        BarLogoMark.Visibility = live ? Visibility.Collapsed : Visibility.Visible;
+        // The overlay's tools live on the signed-in bar in and out of a meeting (macOS
+        // barHoldsOverlayTools); outside one, Screen joins them.
+        LiveReadingToggles.Visibility = ViewModel.ShowMeetingButton && ViewModel.IsAuthenticated ? Visibility.Visible : Visibility.Collapsed;
+        IdleScreenButton.Visibility = !live && ViewModel.IsAuthenticated ? Visibility.Visible : Visibility.Collapsed;
+        ReadingToggleButtons.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
         MeetingButton.Visibility = !live && ViewModel.ShowMeetingButton ? Visibility.Visible : Visibility.Collapsed;
         if (live) MeetingButtonHalo.Visibility = Visibility.Collapsed;
         LiveScreenButton.Visibility = Visibility.Visible;
@@ -1050,6 +1107,7 @@ public sealed partial class OverlayWindow : Window
         LiveStatusCapsule.BorderBrush = new SolidColorBrush(Color.FromArgb(0x4D, tint.R, tint.G, tint.B));
 
         ApplyLivePauseAppearance();
+        UpdateComposer();
     }
 
     private void ApplyLivePauseAppearance()
@@ -1104,21 +1162,22 @@ public sealed partial class OverlayWindow : Window
         TranscriptKeycap.Visibility = transcriptCap ? Visibility.Visible : Visibility.Collapsed;
         // Same rule whether the answer panel is open or not: a name that appeared only with
         // the panel open moved every bar button sideways on Show Transcript (macOS densityWidth).
-        ProfileNameLabel.Visibility = width >= (live ? 860 : 780) && !keycaps ? Visibility.Visible : Visibility.Collapsed;
+        // Before a meeting Screen takes the profile name's room (macOS barHoldsOverlayTools).
+        ProfileNameLabel.Visibility = width >= (live ? 860 : 780) && !keycaps && !(ViewModel.IsAuthenticated && !live) ? Visibility.Visible : Visibility.Collapsed;
         // The live status capsule carries the time during a meeting.
         ExpandedElapsedLabel.Visibility = width >= 680 && ViewModel.ShowMeetingElapsed && !ViewModel.IsListening
             ? Visibility.Visible : Visibility.Collapsed;
-        // The live bar's keycaps: Answer always; Screen while there is room.
-        LiveScreenKeycap.Visibility = _liveScreenKeycapFits ? Visibility.Visible : Visibility.Collapsed;
+        // The live bar keeps one keycap, on Answer (macOS parity); Screen's key is in its tooltip.
+        LiveScreenKeycap.Visibility = Visibility.Collapsed;
     }
 
     /// Long custom keys can overflow the live bar: Screen's keycap gives way first.
     private void RefitLiveBarKeycaps()
     {
         if (LiveScreenKeycap is null || !ViewModel.IsListening) return;
-        LiveScreenKeycap.Visibility = Visibility.Visible;
-        _liveScreenKeycapFits = MeasureBarOnlyWidth() < (int)OverlayLayoutPolicy.PreferredWidth(AppPreferences.Shared.OverlayWidth);
-        LiveScreenKeycap.Visibility = _liveScreenKeycapFits ? Visibility.Visible : Visibility.Collapsed;
+        // Screen no longer carries a keycap in a meeting, so there is nothing to refit.
+        _liveScreenKeycapFits = false;
+        LiveScreenKeycap.Visibility = Visibility.Collapsed;
     }
 
     private void OnSizeChanged(object sender, WindowSizeChangedEventArgs args)

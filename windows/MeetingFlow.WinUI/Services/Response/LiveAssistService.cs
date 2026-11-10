@@ -87,7 +87,11 @@ public sealed class LiveAssistService : INotifyPropertyChanged, IDisposable
     public IReadOnlyList<GuidanceChecklistItem> CoverageItems
     {
         get => _coverageItems;
-        private set { if (SetField(ref _coverageItems, value)) OnPropertyChanged(nameof(CoverageMissingSummary)); }
+        private set
+        {
+            if (!SetField(ref _coverageItems, value)) return;
+            OnPropertyChanged(nameof(CoverageMissingSummary));
+        }
     }
 
     /// Names what is still missing ("3/4" alone left the reader to find the gap).

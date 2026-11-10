@@ -107,7 +107,28 @@ struct FormattedResponseText: View {
             if italic { font = font.italic() }
             result[run.range].font = font
         }
+        enlargeLeadLine(in: &result, size: size)
         return result
+    }
+
+    /// How much larger the bold opening line reads than the body.
+    static let leadLineBoost: CGFloat = 2
+
+    /// The bold opening line (see `emphasizeLeadLine`) is the one line to say
+    /// first, so it is the largest text on the panel and is read in one glance.
+    /// Only a first line that is bold from end to end: a fill-in cue inside it
+    /// or a plain paragraph stays at body size.
+    static func enlargeLeadLine(in attributed: inout AttributedString, size: CGFloat) {
+        let plain = String(attributed.characters)
+        guard let lineBreak = plain.firstIndex(of: "\n"),
+              lineBreak > plain.startIndex,
+              let upper = AttributedString.Index(lineBreak, within: attributed) else { return }
+        let range = attributed.startIndex..<upper
+        let isBold = attributed[range].runs.allSatisfy {
+            $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true
+        }
+        guard isBold else { return }
+        attributed[range].font = Font.system(size: size + leadLineBoost, weight: .semibold)
     }
 
     /// Answer text as styled runs, one bullet per line.

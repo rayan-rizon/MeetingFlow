@@ -30,8 +30,13 @@ struct ControlBarView: View {
     private var showsKeycaps: Bool { ControlBarDensity.showsKeycaps(width: densityWidth, isLive: sttService.isListening) }
     /// In a meeting the keycaps take the profile name's room: the name is the
     /// least needed thing mid-call, and the chip still shows the profile icon.
+    /// Screen sits on the signed-in bar before a meeting (in one, it is in the
+    /// live bar). It takes the profile name's room, so the keycaps stay; the
+    /// name is in the chip's tooltip and popover.
+    private var barHoldsOverlayTools: Bool { authService.isAuthenticated && !sttService.isListening }
+
     private var showsProfileName: Bool {
-        density.showsProfileName && !(sttService.isListening && showsKeycaps)
+        density.showsProfileName && !(sttService.isListening && showsKeycaps) && !barHoldsOverlayTools
     }
     @ObservedObject private var sttService = STTService.shared
     @ObservedObject private var stopConfirmation = StopMeetingConfirmation.shared
@@ -275,6 +280,9 @@ struct ControlBarView: View {
     /// on every toggle. Keep the live minimum comfortably inside the panel.
     private static let itemSpacing: CGFloat = 7
     static let liveItemSpacing: CGFloat = 7
+    /// Screen is the bar's widest-reaching action (area, window or full
+    /// screen), so its capsule is a little wider than its neighbours (9pt).
+    static let screenButtonPadding: CGFloat = 22
 
     private var controlBarContent: some View {
         Group {
@@ -535,6 +543,22 @@ struct ControlBarView: View {
             }
             .shortcutHint("toggle", inline: showsKeycaps)
             .animation(.easeInOut(duration: 0.18), value: isTranscriptVisible)
+
+            // Outside a meeting Screen lives on the bar too; Large text and Glance
+            // are meeting tools and join the bar only in a meeting.
+            if barHoldsOverlayTools {
+                if ScreenCaptureViewModel.shared.isPremiumUser {
+                    ControlActionButton(
+                        title: "Screen",
+                        icon: "camera.viewfinder",
+                        horizontalPadding: Self.screenButtonPadding
+                    ) {
+                        ScreenCaptureViewModel.shared.beginCapture()
+                    }
+                    .help("Read the screen: drag an area, click a window, or F for full screen (\(MeetingShortcut.captureLabel))")
+                    .shortcutHint("capture")
+                }
+            }
 
             // Pause keeps the meeting open but stops hearing it: no transcript,
             // no answers, and no credits until it is resumed.
@@ -1084,6 +1108,8 @@ struct ControlActionButton: View {
     var badge: String? = nil
     /// The shortcut, drawn as a keycap after the label; nil hides it.
     var keycap: String? = nil
+    /// Side padding inside the capsule; wider for a primary action.
+    var horizontalPadding: CGFloat = 9
     let action: () -> Void
 
     @State private var isHovered = false
@@ -1113,7 +1139,7 @@ struct ControlActionButton: View {
                     }
                 }
             }
-            .padding(.horizontal, 9)
+            .padding(.horizontal, horizontalPadding)
             .padding(.vertical, 6)
             .frame(maxWidth: fillsWidth ? .infinity : nil)
             .contentShape(Rectangle())
@@ -1640,9 +1666,9 @@ extension ControlBarView {
         // hair over the 760pt overlay; the overflow was centred, so the bar sat
         // ~1pt off until a Hide/Show resize re-pinned it. The live bar's side
         // padding is 8pt (see expandedBar), which leaves ~7pt of slack at 7pt gaps.
+        // Status, Answer, Screen, Hide, "···", Stop and Minimize. The logo moved
+        // out; only Answer, the action used most, keeps its keycap.
         HStack(spacing: Self.liveItemSpacing) {
-            BarLogoView(size: 24)
-
             LiveMeetingStatusCapsule(sttService: sttService, isAmber: sttService.isPaused || liveAssist.hasUnseenAnswer)
 
             Divider()
@@ -1659,7 +1685,7 @@ extension ControlBarView {
                 ControlActionButton(
                     title: "Screen",
                     icon: "camera.viewfinder",
-                    keycap: MeetingShortcut.captureLabel
+                    horizontalPadding: Self.screenButtonPadding
                 ) {
                     ScreenCaptureViewModel.shared.beginCapture()
                 }
@@ -1671,13 +1697,21 @@ extension ControlBarView {
                 title: isTranscriptVisible ? "Hide" : "Show",
                 titleVariants: ["Hide", "Show"],
                 icon: isTranscriptVisible ? "eye.slash" : "eye",
-                badge: liveAssist.hasUnseenAnswer && !isTranscriptVisible ? "An AI answer is ready" : nil,
-                keycap: ShortcutCatalog.label("toggle")
+                badge: liveAssist.hasUnseenAnswer && !isTranscriptVisible ? "An AI answer is ready" : nil
             ) {
                 NotificationCenter.default.post(name: .toggleTranscript, object: nil)
             }
             .help("\(isTranscriptVisible ? "Hide" : "Show") the answers (\(ShortcutCatalog.label("toggle")))")
             .shortcutHint("toggle", inline: true)
+
+            Divider()
+                .frame(height: 20)
+                .opacity(0.55)
+                .allowsHitTesting(false)
+
+            // How the answer reads, one click away during the meeting (they
+            // used to sit on the overlay's own toolbar).
+            LiveReadingToggles()
 
             Spacer(minLength: 0)
 
@@ -1753,16 +1787,13 @@ private struct LiveMeetingStatusCapsule: View {
     var body: some View {
         let tint = isAmber ? Color.brandOrange : Color.statusDanger
         HStack(spacing: 7) {
-            Circle()
-                .fill(tint)
-                .frame(width: 7, height: 7)
-                .shadow(color: tint.opacity(0.8), radius: 3)
-                .symbolEffect(.pulse, isActive: !reduceMotion && !sttService.isPaused)
+            // One live signal instead of a pulse plus three level bars: the
+            // dot's glow follows how loud the meeting is, so it moves only
+            // when there is sound, and holds still while paused.
+            LiveLevelDot(sttService: sttService, tint: tint)
             if let startedAt = sttService.listeningStartedAt {
                 MeetingElapsedLabel(startedAt: startedAt)
             }
-            LiveLevelBars(sttService: sttService)
-                .opacity(sttService.isPaused ? 0.3 : 1)
 
             Button {
                 if sttService.isPaused { sttService.resumeListening() } else { sttService.pauseListening() }
@@ -1778,10 +1809,10 @@ private struct LiveMeetingStatusCapsule: View {
                         .foregroundStyle(paused ? Color.white : Color.primary)
                         .frame(width: 12)
                         .contentTransition(.symbolEffect(.replace))
-                    Keycap(MeetingShortcut.pauseLabel, tone: paused ? .onAccent : .neutral)
                 }
-                .padding(.leading, 9)
-                .padding(.trailing, 5)
+                // The key is in the tooltip and the hold-⌥⌘ hints: the bar keeps
+                // one keycap, on Answer.
+                .padding(.horizontal, 9)
                 .frame(height: 24)
                 .background(Capsule().fill(paused ? Color.brandOrange : Color.primary.opacity(isHoveringPause ? 0.24 : 0.17)))
                 .overlay(Capsule().strokeBorder(Color.primary.opacity(paused ? 0 : 0.12), lineWidth: 0.5))
@@ -1806,29 +1837,55 @@ private struct LiveMeetingStatusCapsule: View {
     }
 }
 
-/// Three bars for the louder of the two sources: proof, at a glance, that
-/// the meeting is being heard. Reads the levels STTService already publishes.
-private struct LiveLevelBars: View {
+/// The live dot, glowing with the louder of the two sources: proof, at a
+/// glance, that the meeting is being heard, without a second moving part.
+private struct LiveLevelDot: View {
     @ObservedObject var sttService: STTService
+    let tint: Color
 
     var body: some View {
-        let level = CGFloat(min(1, max(sttService.micLevel, sttService.systemAudioLevel) * 4))
-        HStack(alignment: .center, spacing: 2) {
-            ForEach(0..<3, id: \.self) { index in
-                let threshold = CGFloat(index) / 3
-                let lit = level > threshold
-                Capsule()
-                    .fill(Color.primary.opacity(lit ? 0.85 : 0.22))
-                    .frame(width: 2.5, height: [6, 10, 13][index] * (lit ? 1 : 0.7))
-            }
-        }
-        .frame(width: 14, height: 14)
-        // Levels change many times a second: no animation to fall behind.
-        .transaction { $0.animation = nil }
-        .accessibilityHidden(true)
+        let level = sttService.isPaused ? 0 : CGFloat(min(1, max(sttService.micLevel, sttService.systemAudioLevel) * 4))
+        Circle()
+            .fill(tint)
+            .frame(width: 8, height: 8)
+            .shadow(color: tint.opacity(0.35 + 0.55 * level), radius: 1.5 + 4 * level)
+            .opacity(0.7 + 0.3 * level)
+            .frame(width: 14, height: 14)
+            // Levels change many times a second: no animation to fall behind.
+            .transaction { $0.animation = nil }
+            .accessibilityHidden(true)
     }
 }
 
+/// Large text and Glance on the live bar: the same toggles as the overlay's
+/// toolbar outside a meeting. Glance keeps its ⌥⌘B (shown while ⌥⌘ is held).
+private struct LiveReadingToggles: View {
+    @AppStorage("isFocusMode") private var isLargeText: Bool = false
+    @AppStorage("isGlanceMode") private var isGlanceMode: Bool = false
+
+    var body: some View {
+        // The bar's own gap between controls: at 4pt the two circles touched.
+        HStack(spacing: ControlBarView.liveItemSpacing + 1) {
+            TranscriptActionButton(icon: "textformat.size",
+                                   color: isLargeText ? .statusInfo : .secondary,
+                                   tooltip: isLargeText ? "Large text: on" : "Large text",
+                                   isActive: isLargeText,
+                                   isStandalone: true) {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) { isLargeText.toggle() }
+            }
+            .accessibilityValue(isLargeText ? "On" : "Off")
+            TranscriptActionButton(icon: isGlanceMode ? "list.bullet.rectangle.fill" : "list.bullet.rectangle",
+                                   color: isGlanceMode ? .statusInfo : .secondary,
+                                   tooltip: "Key points only (\(MeetingShortcut.glanceLabel))",
+                                   isActive: isGlanceMode,
+                                   isStandalone: true) {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) { isGlanceMode.toggle() }
+            }
+            .accessibilityValue(isGlanceMode ? "On" : "Off")
+            .shortcutHint("glance")
+        }
+    }
+}
 
 /// The live bar's Answer, coloured by what it can do right now. Its own view so
 /// the bar does not re-render on every streamed word.

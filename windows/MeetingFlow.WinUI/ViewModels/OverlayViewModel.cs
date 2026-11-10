@@ -793,7 +793,7 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
         if (e.PropertyName is nameof(LiveAssistService.ShowGlanceBullets) or nameof(LiveAssistService.GlanceBullets))
             NotifyGlancePresentationChanged();
     }
-    public bool ShowLiveFacts => IsListening && LiveAssist.LiveFacts.Count > 0;
+    public bool ShowLiveFacts => IsListening && LiveAssist.LiveFacts.Count > 0 && !AnswerHoldsFocus;
     // Coverage describes the answer being given now, not an earlier one being re-read.
     public bool ShowInterviewGuidance => MeetingModePolicy.IsInterview(ProfileManager.Shared.ActiveProfile.MeetingType) && LiveAssist.HasContent && !IsBrowsingEarlierAnswer;
     public ScreenCaptureViewModel ScreenCapture => ScreenCaptureViewModel.Shared;
@@ -1221,7 +1221,9 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
     }
 
     /// Text size, search, capture and clear belong to a live answer panel, not the report.
-    public bool ShowHeaderActions => !ShowMeetingReport;
+    // In a meeting the bar holds Large text and Glance, Screen is the bar's button and the
+    // composer adds screenshots, so the header row carries no tools (macOS headerActionsBody).
+    public bool ShowHeaderActions => !ShowMeetingReport && !IsListening;
 
     /// The footer only carries answer alternates now; with the category chip
     /// moved to the answer header, it would otherwise be an empty strip.

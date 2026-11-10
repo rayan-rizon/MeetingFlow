@@ -712,7 +712,13 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         } else {
             base = OverlayWindowLayout.idleHeight
         }
-        return base + (bannerMayBeVisible ? OverlayWindowLayout.bannerHeight : 0)
+        // Screenshots waiting in the composer add a thumbnail row on top of the
+        // chips and the field. Without this room the pinned composer overflowed
+        // the bottom of a short window (notably after resuming a paused meeting).
+        let withAttachments = (!isCodePanelVisible && !AreaCaptureService.shared.attachments.isEmpty)
+            ? max(base, OverlayWindowLayout.attachmentComposerHeight)
+            : base
+        return withAttachments + (bannerMayBeVisible ? OverlayWindowLayout.bannerHeight : 0)
     }
 
     /// The transcript folded into the answer's ticker: the overlay is one column.
@@ -1002,6 +1008,12 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                 self?.setMeetingHotkeysRegistered(listening)
                 self?.refreshOnScreenHotkeys()
                 self?.refreshScrollHotkeys()
+                // Resuming brings the chips and composer back: with screenshots
+                // waiting, the window must already have room for all of it.
+                if let self, listening, !AreaCaptureService.shared.attachments.isEmpty,
+                   !self.isBarMinimized, self.presentation.isTranscriptVisible, !self.isCodePanelVisible {
+                    self.reconcilePanelFrame(animated: !self.prefersReducedMotion)
+                }
                 guard let self, self.isBarMinimized || !self.presentation.isTranscriptVisible else { return }
                 self.refreshCollapsedBarFrame()
                 self.reconcilePanelFrame(animated: !self.prefersReducedMotion)
@@ -1015,6 +1027,20 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             .filter { $0 }
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.focusAnswerNote() }
+            .store(in: &cancellables)
+
+        // The window makes room for the screenshot row as it appears, and gives
+        // it back once the last one is removed.
+        AreaCaptureService.shared.$attachments.map { !$0.isEmpty }
+            .removeDuplicates()
+            .dropFirst()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] hasAttachments in
+                guard let self, self.presentation.isTranscriptVisible, !self.isCodePanelVisible,
+                      let panel = self.panel, !panel.inLiveResize else { return }
+                if !hasAttachments { self.automaticHeight = 0 }
+                self.reconcilePanelFrame(animated: !self.prefersReducedMotion)
+            }
             .store(in: &cancellables)
     }
 
@@ -1045,7 +1071,9 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                     self.automaticHeight = 0
                     self.transcriptPeakNeed = 0
                 }
-                self.reconcilePanelFrame()
+                // Closing eases the window with the panel's exit; snapping it
+                // left the content mid-fade over a window already resized.
+                self.reconcilePanelFrame(animated: !visible && !self.prefersReducedMotion)
             }
             .store(in: &cancellables)
 
@@ -1773,6 +1801,9 @@ enum OverlayWindowLayout {
     /// Transcript open but nothing said yet — enough for the empty state and no
     /// more, so an idle overlay isn't a large blank pane over the user's meeting.
     static let idleHeight: CGFloat = 240
+    /// Bar, transcript header, one live line, the action chips, and the
+    /// composer with its screenshot row: the least that shows all of it.
+    static let attachmentComposerHeight: CGFloat = 440
     /// Code panel with no transcript above it.
     /// Toolbar, resize handle, result header and breathing room around the
     /// user's chosen Screen insight content height.

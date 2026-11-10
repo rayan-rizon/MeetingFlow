@@ -28,6 +28,8 @@ struct OverlayView: View {
     @ObservedObject private var systemAudioStatus = SystemAudioStatus.shared
     @ObservedObject private var liveAssist       = LiveAssistService.shared
     @ObservedObject private var muteMonitor      = MicrophoneMuteMonitor.shared
+    @ObservedObject private var deliveryCoach    = SpeechConfidenceAnalyzer.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var shortcutFeedback = ShortcutFeedback.shared
     @ObservedObject private var cheatSheet       = ShortcutCheatSheetState.shared
     @ObservedObject private var shortcutHints    = ShortcutHintState.shared
@@ -205,10 +207,24 @@ struct OverlayView: View {
     var body: some View {
         let insightReservedHeight: CGFloat = (hasAnyContent || hasShownTranscriptPane) ? 340 : 180
         VStack(alignment: .leading, spacing: 0) {
-            headerBar
+            // In a meeting the bar carries the status, Large text and Glance, and
+            // Screen; the composer adds screenshots. So this row returns only when
+            // something needs attention.
+            if showsHeaderStatus {
+                headerBar
                     .padding(.horizontal, 14)
                     .padding(.top, 10)
                     .padding(.bottom, 4)
+                    .transition(.opacity)
+            } else {
+                // Keeps the answer surface off the window's top edge, and stays a
+                // drag handle like the header it replaces.
+                Color.clear
+                    .frame(height: 6)
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
+                    .movesWindowOnDrag()
+            }
 
                 // ── Undo Toast ──────────────────────────────────
                 if showUndoToast {
@@ -364,12 +380,18 @@ struct OverlayView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                // Keyboard and menu dismissals have no `withAnimation`; without
+                // this the conversation above jumped to its new height.
+                .animation(
+                    reduceMotion ? nil : OverlayMotion.surface(OverlayWindowLayout.frameAnimationDuration),
+                    value: captureVM.showCodePanel
+                )
 
                 // ── Live Facts ─────────────────────────────────────
                 // Directly above the footer so it stays in the same place all
                 // meeting — this is a glance target, and a glance target that
                 // moves is no use.
-                if sttService.isListening && !liveAssist.liveFacts.isEmpty {
+                if sttService.isListening && !liveAssist.liveFacts.isEmpty && !answerHoldsFocus {
                     LiveFactsStrip(facts: liveAssist.liveFacts)
                         .padding(.top, 4)
                         .padding(.bottom, 10)
@@ -438,6 +460,8 @@ struct OverlayView: View {
         // so the words that just arrived spring into place instead of appearing.
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: transcriptFontSize)
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: whisperState.isDownloading)
+        .animation(OverlayMotion.swap(OverlayMotion.fast), value: showsHeaderStatus)
+        .animation(OverlayMotion.swap(OverlayMotion.fast), value: answerHoldsFocus)
         .onAppear {
             if hasHumanTranscript { hasShownTranscriptPane = true }
         }
@@ -460,8 +484,41 @@ struct OverlayView: View {
 
     // ── Header ───────────────────────────────────────────────────────
 
+    /// Outside a meeting the header is the overlay's status line and toolbar. In
+    /// a meeting the bar says live / paused / writing and holds the tools, so
+    /// the header returns only when something needs attention.
+    private var showsHeaderStatus: Bool {
+        guard sttService.isListening, !isShowingReport else { return true }
+        return headerNeedsAttention
+    }
+
+    private var headerNeedsAttention: Bool {
+        if muteMonitor.isMuted || sttService.isDeviceFallingBehind { return true }
+        if !sttService.isSystemAudioServiceRunning { return true }
+        if case .failed = meetingWarmup.state { return true }
+        if shownDelivery != nil { return true }
+        if deliveryCoach.hasEnoughData && deliveryCoach.actionableTip != nil { return true }
+        if !captureVM.captureStatus.isEmpty { return true }
+        if !captureVM.screenContext.isEmpty { return true }
+        return false
+    }
+
+    /// While an answer is being written, or is up and nobody has spoken since,
+    /// the answer is the one thing to read: the moving transcript line and the
+    /// facts strip step aside (the same moment the refine chips show).
+    private var answerHoldsFocus: Bool {
+        guard sttService.isListening, browsedResponse == nil else { return false }
+        if responseManager.isGenerating || responseManager.isGeneratingIntent { return true }
+        guard let answer = responseManager.displayedResponse else { return false }
+        guard let lastHeard = contextManager.history.last(where: { $0.speaker == .interviewer })?.timestamp else {
+            return true
+        }
+        return lastHeard <= answer.timestamp
+    }
+
     private var headerBar: some View {
         HStack(spacing: 10) {
+            if showsHeaderStatus {
             ZStack {
                 // Liquid organic soft glow behind orb
                 Circle()
@@ -477,7 +534,8 @@ struct OverlayView: View {
             statusText
                 .font(.system(size: 11, weight: .semibold, design: .rounded))
                 .foregroundStyle(.secondary)
-                .onChange(of: deliveryCue) { _, cue in steadyDeliveryCue(cue) }
+                .transition(.opacity)
+            }
 
             // Live Confidence Coach — appears when delivery quality drops
             ConfidenceCoachView(isListening: sttService.isListening)
@@ -519,6 +577,9 @@ struct OverlayView: View {
                 headerActions
             }
         }
+        // On the row, not the status text: the cue must keep steadying while
+        // the status line is hidden in a meeting.
+        .onChange(of: deliveryCue) { _, cue in steadyDeliveryCue(cue) }
         // The transcript header is a title bar too: empty space in it drags
         // the whole overlay.
         .movesWindowOnDrag()
@@ -538,93 +599,29 @@ struct OverlayView: View {
         .opacity(hovering ? 1.0 : 0.96)
     }
 
+    @ViewBuilder
     private var headerActionsBody: some View {
-        HStack(spacing: 10) {
-            HeaderActionCapsule {
-                TranscriptActionButton(icon: "textformat.size",
-                                     color: isFocusMode ? .statusInfo : .secondary,
-                                     tooltip: isFocusMode ? "Large text: on" : "Large text",
-                                     isActive: isFocusMode,
-                                     action: {
-                                         withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
-                                             isFocusMode.toggle()
-                                         }
-                                     })
-                .accessibilityValue(isFocusMode ? "On" : "Off")
-
-                TranscriptActionButton(icon: isGlanceMode ? "list.bullet.rectangle.fill" : "list.bullet.rectangle",
-                                     color: isGlanceMode ? .statusInfo : .secondary,
-                                     tooltip: "Glance Mode (key points instead of full prose)",
-                                     isActive: isGlanceMode,
-                                     action: {
-                                         withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
-                                             isGlanceMode.toggle()
-                                         }
-                                     })
-                .accessibilityValue(isGlanceMode ? "On" : "Off")
-
-                ActionDivider()
-
-                TranscriptActionButton(icon: "magnifyingglass",
-                                     color: isSearching ? .statusInfo : .secondary,
-                                     tooltip: "Search transcript",
-                                     isActive: false, // User requested to skip active state for search
-                                     action: {
-                                         withAnimation(.spring(response: 0.3)) { isSearching.toggle() }
-                                         if isSearching {
-                                             UnifiedWindowController.shared.activateForSearch()
-                                         }
-                                     })
-                .opacity(hasPersistentHistory ? 1.0 : 0.4)
-                .disabled(!hasPersistentHistory)
-
-                // No Copy button: ⌥⌘C copies the answer, and the toolbar is
-                // calmer with one control fewer.
-
-                ActionDivider()
-
-                // Screen capture: one button, one overlay. Drag for an area,
-                // click for a window, F for the whole screen. The menu beside it
-                // holds the other two ways in, each with its shortcut.
-                if captureVM.isPremiumUser {
-                    let isBusy = captureVM.isCapturing || captureVM.isAnalyzing || captureVM.isSolving
-
-                    // In a meeting the bar's Screen button does this.
-                    if !sttService.isListening {
-                    TranscriptActionButton(
-                        icon: isBusy ? "camera.fill" : "camera.viewfinder",
-                        color: isBusy ? .statusInfo : .secondary,
-                        tooltip: "Capture and read: drag an area, click a window, or F for full screen (\(MeetingShortcut.captureLabel))",
-                        isActive: isBusy,
-                        action: { captureVM.beginCapture() }
-                    )
-                    }
-
-                    CaptureOptionsButton(captureVM: captureVM)
-                } else {
-                    // Locked state reads as locked *before* the click. Previously
-                    // this was a slightly dimmer camera that threw the whole
-                    // Settings window over a live meeting with no explanation.
-                    TranscriptActionButton(
-                        icon: "camera",
-                        color: .secondary,
-                        tooltip: "Screen capture isn't included in your plan",
-                        isActive: false,
-                        badge: "lock.fill",
-                        action: {
-                            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-                                showCaptureUpgradePrompt = true
-                            }
-                        }
-                    )
-                    .popover(isPresented: $showCaptureUpgradePrompt, arrowEdge: .bottom) {
-                        CaptureUpgradePrompt(isPresented: $showCaptureUpgradePrompt)
-                            .followsStealthMode()
-                    }
-                }
-
+        if sttService.isListening {
+            // Large text and Glance are on the bar, Screen is the bar's Screen
+            // button, and the composer adds screenshots: in a meeting the row
+            // only reports a capture that is under way.
+            if !captureVM.captureStatus.isEmpty && !captureVM.showCodePanel {
+                CaptureStatusBadge(
+                    status: captureVM.captureStatus,
+                    isBusy: captureVM.isCapturing || captureVM.isAnalyzing || captureVM.isSolving,
+                    isNotice: captureVM.captureStatusIsNotice
+                )
+                .transition(.badge)
             }
+        } else {
+            idleHeaderActions
+        }
+    }
 
+    private var idleHeaderActions: some View {
+        HStack(spacing: 10) {
+            // No toolbar capsule: Large text, Glance and Screen sit on the bar
+            // (in a meeting and out of one), and search went with the toolbar.
                 // Capture status badge — only when the code panel isn't already
                 // carrying the same text a few points below it.
                 if !captureVM.captureStatus.isEmpty && !captureVM.showCodePanel {
@@ -636,19 +633,7 @@ struct OverlayView: View {
                     .transition(.badge)
                 }
 
-                // Clear sits outside the capsule, set apart from Copy: the two
-                // used to be neighbours, and a near-miss on Copy wiped the session.
-                // Not during a meeting: "New session" in "···" does it there.
-                if !sttService.isListening {
-                TranscriptActionButton(icon: clearConfirm ? "trash.fill" : "trash",
-                                     color: clearConfirm ? .statusDanger : .secondary,
-                                     tooltip: "Clear session (you can undo)",
-                                     isActive: false,
-                                     isStandalone: true,
-                                     action: { clearTranscript() })
-                .opacity(hasTranscriptContent ? 1.0 : 0.4)
-                .disabled(!hasTranscriptContent)
-                }
+                // No clear button: starting a meeting begins a fresh session.
 
             }
     }
@@ -925,14 +910,18 @@ struct OverlayView: View {
                         isBrowsing: browsedResponse != nil,
                         onStep: stepAnswer,
                         onLatest: { withAnimation(OverlayMotion.swap(OverlayMotion.fast)) { browsedResponseID = nil } },
-                        shortcutLabel: sttService.isListening ? MeetingShortcut.browseLabel : nil
+                        // The key is in the hold-⌥⌘ hints and the tooltip; a
+                        // keycap here was one more thing above the answer.
+                        shortcutLabel: nil
                     )
                     .transition(.opacity)
                 }
                 // The question type belongs to the answer it describes. In the
                 // footer it sat alone in the window's bottom corner, far from
                 // the text it labels.
-                if browsedResponse == nil,
+                // Not in a meeting: the type of question changes nothing about
+                // what to say, and the row stays calm above the answer.
+                if browsedResponse == nil, !sttService.isListening,
                    let category = responseManager.currentResponse?.questionCategory,
                    reportService.currentReport == nil {
                     CategoryBadge(category: category)
@@ -956,14 +945,14 @@ struct OverlayView: View {
 
             // The transcript folded to one quiet line of its own, so it never
             // competes with the controls above or the answer below.
-            if usesTranscriptTicker {
+            if usesTranscriptTicker && !answerHoldsFocus {
                 TranscriptTicker(sttService: sttService, contextManager: contextManager) {
                     setTranscriptMode(.column)
                 }
-                .frame(height: 18)
+                .frame(height: 20)
                 .padding(.horizontal, 24)
                 .padding(.bottom, 8)
-                .opacity(0.8)
+                .opacity(0.85)
                 .transition(.opacity)
             }
 
@@ -985,7 +974,9 @@ struct OverlayView: View {
                                 }
                                 activeResponseSection
                                     .id("active-response")
-                                    .animation(OverlayMotion.surface(OverlayMotion.slow), value: hasActiveResponse)
+                                    // 280ms, the overlay's surface timing: the answer
+                                    // block is the one thing to read, so it lands fast.
+                                    .animation(OverlayMotion.surface(OverlayMotion.fast), value: hasActiveResponse)
 
                                 // Coverage describes the answer being given now,
                                 // not the earlier one being re-read. The refine
@@ -1056,7 +1047,9 @@ struct OverlayView: View {
                     )
                 )
             }
-            .animation(.easeInOut(duration: 0.3), value: streamingText.isEmpty)
+            // Same curve and timing as the answer's own hand-over, so the scroll
+            // area and the text inside it never move on two different clocks.
+            .animation(OverlayMotion.surface(OverlayMotion.fast), value: streamingText.isEmpty)
 
             // Pinned under the answer, not inside its scroll: always in the same
             // place, however long the answer is. It steers the latest answer, so
@@ -1215,7 +1208,8 @@ struct OverlayView: View {
 
                 activeResponseBlock
             }
-            .transition(.revealRise)
+            // Reduce Motion: a fade only, no rise or blur.
+            .transition(reduceMotion ? .opacity : .revealRise)
         }
     }
 
@@ -1230,18 +1224,21 @@ struct OverlayView: View {
         return (question?.isEmpty ?? true) ? nil : question
     }
 
-    /// Up to two lines: the ask is often at the end of a question ("…how would
-    /// you handle that?"), which one truncated line cut off.
+    /// One line, cut in the middle: the ask is often at the end of a question
+    /// ("…how would you handle that?"), so the end must stay visible.
     private var activeQuestionLine: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             if let question = activeQuestionText {
                 Text("Q")
-                    .font(.system(size: 10, weight: .heavy, design: .rounded))
+                    .font(.system(size: 11, weight: .heavy, design: .rounded))
                     .foregroundStyle(.tertiary)
+                // One line: a reminder of what is being answered, not something
+                // to read. The middle is cut, so the ask at the end still shows;
+                // the whole question is in the tooltip.
                 Text(question)
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary.opacity(0.85))
-                    .lineLimit(2)
+                    .lineLimit(1)
                     .truncationMode(.middle)
                     .fixedSize(horizontal: false, vertical: true)
                     .help(question)
@@ -1249,7 +1246,7 @@ struct OverlayView: View {
                 // transcript, where they were said (TranscriptRow's pencil).
             } else {
                 Text("CURRENT ANSWER")
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
                     .foregroundStyle(.tertiary)
                     .tracking(1.0)
             }
@@ -1290,7 +1287,7 @@ struct OverlayView: View {
 
     @ViewBuilder
     private var reasoningHintsSection: some View {
-        if hasReasoningHints, let hints = responseManager.currentResponse?.reasoningHints {
+        if hasReasoningHints, !sttService.isListening, let hints = responseManager.currentResponse?.reasoningHints {
             VStack(alignment: .leading, spacing: 8) {
                 // Toggle button
                 Button {

@@ -103,7 +103,9 @@ struct StreamingResponseView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .animation(.easeInOut(duration: OverlayMotion.slow), value: contentPhase)
+            // Strong ease-out at 280ms: the first words are what gets read, so
+            // they resolve fast and settle; ease-in-out held them faint for 400ms.
+            .animation(OverlayMotion.surface(OverlayMotion.fast), value: contentPhase)
             // The card follows its content line by line instead of snapping.
             .smoothHeight()
         }

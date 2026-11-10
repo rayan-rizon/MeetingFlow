@@ -30,10 +30,64 @@ public sealed partial class OverlayViewModel
         PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(ShowInteractionBubbles) or nameof(IsGenerating) or nameof(IsGeneratingIntent)
-                or nameof(IsListening) or nameof(HasResponse) or nameof(IsOnline))
+                or nameof(IsListening) or nameof(HasResponse) or nameof(IsOnline) or nameof(IsBrowsingEarlierAnswer))
                 NotifyMoment();
+            if (e.PropertyName is nameof(IsListening) or nameof(ShowMicrophoneMuted)
+                or nameof(ShowDeviceFallingBehind) or nameof(ShowMetronomeDot) or nameof(ShowConfidenceCoach)
+                or nameof(PopoverSystemAudioNeedsAttention) or nameof(SystemAudioEnabled))
+                OnPropertyChanged(nameof(ShowHeaderStatus));
+            if (e.PropertyName is nameof(IsListening))
+            {
+                OnPropertyChanged(nameof(ShowQuestionCategory));
+                OnPropertyChanged(nameof(ShowHeaderActions));
+                OnPropertyChanged(nameof(ShowReasoningSection));
+            }
+            if (e.PropertyName is nameof(HasReasoningHints)) OnPropertyChanged(nameof(ShowReasoningSection));
+            if (e.PropertyName is nameof(HasResponse)) OnPropertyChanged(nameof(ShowQuestionCategory));
+            if (e.PropertyName is nameof(UsesTranscriptTicker)) OnPropertyChanged(nameof(ShowTranscriptTicker));
+            if (e.PropertyName is nameof(LiveLevel) or nameof(IsUserPaused)) OnPropertyChanged(nameof(LiveDotOpacity));
+        };
+        ScreenCaptureViewModel.Shared.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(ScreenCaptureViewModel.IsBusy) or nameof(ScreenCaptureViewModel.IsCapturing)
+                or nameof(ScreenCaptureViewModel.IsAnalyzing))
+                OnPropertyChanged(nameof(ShowHeaderStatus));
         };
     }
+
+    // ── Answer-first overlay (macOS OverlayView.showsHeader / answerHoldsFocus) ──
+
+    /// <summary>
+    /// Outside a meeting the header is the overlay's status line and toolbar. In a meeting the bar
+    /// carries the status and the tools, so the header returns only when something needs attention.
+    /// </summary>
+    public bool ShowHeaderStatus => !IsListening || ShowMicrophoneMuted || ShowDeviceFallingBehind
+        || ShowMetronomeDot || ShowConfidenceCoach || PopoverSystemAudioNeedsAttention || !SystemAudioEnabled
+        || ScreenCapture.IsBusy;
+
+    /// <summary>
+    /// While an answer is written, or is up and nobody has spoken since, the answer is the one
+    /// thing to read: the moving transcript line and the facts strip step aside.
+    /// </summary>
+    public bool AnswerHoldsFocus => IsListening && !IsBrowsingEarlierAnswer
+        && (ShowMomentWriting || (HasResponse && !OtherPersonSpokeSinceAnswer()));
+
+    public bool ShowTranscriptTicker => UsesTranscriptTicker && !AnswerHoldsFocus;
+
+    /// <summary>The question type changes nothing about what to say mid-meeting.</summary>
+    public bool ShowQuestionCategory => HasResponse && !IsListening;
+
+    /// <summary>Optional reading; hidden in a meeting so the answer stays the focus.</summary>
+    public bool ShowReasoningSection => HasReasoningHints && !IsListening;
+
+    /// <summary>Glance keeps its key (shown in the tooltip; the Ctrl+Alt strip lists it too).</summary>
+    public string CaptureToolTip => $"Read the screen: drag an area, click a window, or F for full screen ({ShortcutCatalog.Label("capture")})";
+
+    public string GlanceToolTip => $"Key points only ({ShortcutCatalog.Label("glance")})";
+
+    /// <summary>The live dot glows with the louder source (macOS LiveLevelDot); steady while paused.</summary>
+    public double LiveDotOpacity => IsUserPaused ? 0.7 : 0.7 + 0.3 * Math.Min(1, LiveLevel * 4);
+
 
     /// <summary>The other person has said something new since this answer: the meeting moved on.</summary>
     private bool OtherPersonSpokeSinceAnswer()
@@ -44,6 +98,9 @@ public sealed partial class OverlayViewModel
 
     private void NotifyMoment()
     {
+        OnPropertyChanged(nameof(AnswerHoldsFocus));
+        OnPropertyChanged(nameof(ShowTranscriptTicker));
+        OnPropertyChanged(nameof(ShowLiveFacts));
         OnPropertyChanged(nameof(ShowMomentWriting));
         OnPropertyChanged(nameof(ShowMomentAnswer));
         OnPropertyChanged(nameof(ShowMomentListening));

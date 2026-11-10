@@ -1332,8 +1332,9 @@ struct TranscriptTicker: View {
     /// its newest words each time a recognizer clears a partial between chunks.
     @StateObject private var presence = LiveTranscriptPresence()
 
-    /// Enough history to fill one line; the start is cut anyway.
-    private static let committedLineCount = 4
+    /// The last thing said and the words being said now: one line that can be
+    /// read, not a running log (the start is cut anyway).
+    private static let committedLineCount = 2
 
     private struct Segment {
         let text: String
@@ -1409,7 +1410,9 @@ struct TranscriptTicker: View {
                             .truncationMode(.head)
                     }
                 }
-                .font(.system(size: 12.5, weight: .regular).italic())
+                // Upright and a size up: italics at 12.5pt over a call window
+                // were the hardest text on the panel to read.
+                .font(.system(size: 13.5, weight: .regular))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .mask(
                     LinearGradient(
