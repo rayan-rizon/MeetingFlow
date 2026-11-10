@@ -8,6 +8,12 @@ import XCTest
 /// reads as cut off. Each either keeps the text, asks for it again once, or
 /// gives up so the failure is shown instead of a fragment. The model and the
 /// quality retry are scripted here, so every rung is reached on purpose.
+///
+/// Text the user has been shown is committed (`previewShown`): where a rung used
+/// to ask again, a shown answer cut at its last complete sentence is kept instead
+/// when that is still an answer for the band, and only too little shown text, or
+/// text nobody saw (`shown: false`), is replaced. `state(...)` defaults to shown,
+/// as a live stream is; the `NotShown` tests pin the behaviour that did not change.
 @MainActor
 final class StreamRecoveryTests: XCTestCase {
 
@@ -66,11 +72,22 @@ final class StreamRecoveryTests: XCTestCase {
         count: 4
     ).trimmingCharacters(in: .whitespaces)
 
+    /// The fewest words a shown answer needs to be kept: half the band's minimum.
+    private var bar: Int { max(policy.minWords / 2, 1) }
+    private var sentence: String { "We shipped the new billing platform and it cut incident volume by half across every team." }
+    /// Whole sentences, just over the bar: kept when shown, and under the old 40-word bar.
+    private var aboveBar: String {
+        let each = SpokenWordCount.count(sentence)
+        return String(repeating: sentence + " ", count: (bar + each - 1) / each)
+            .trimmingCharacters(in: .whitespaces)
+    }
+
     private func state(
         _ text: String,
         finishedCleanly: Bool = true,
         timedOut: Bool = false,
-        degenerate: Bool = false
+        degenerate: Bool = false,
+        shown: Bool = true
     ) -> StreamTextState {
         StreamTextState(
             fullText: text,
@@ -78,7 +95,8 @@ final class StreamRecoveryTests: XCTestCase {
             streamTimedOut: timedOut,
             streamDegenerate: degenerate,
             usage: nil,
-            ttftMs: nil
+            ttftMs: nil,
+            previewShown: shown
         )
     }
 
@@ -149,6 +167,18 @@ final class StreamRecoveryTests: XCTestCase {
         XCTAssertEqual(script.qualityRetryCalls, 0)
     }
 
+    func testAShownTimedOutStreamWhoseLastSentenceReadsAsCutOffKeepsTheSentencesBeforeIt() async throws {
+        let script = Script(regenerations: [complete])
+        let unclosed = longComplete + " The rollout (including payments."
+
+        let outcome = try await recovery(script).recover(state(unclosed, finishedCleanly: false, timedOut: true))
+
+        let result = try XCTUnwrap(ready(outcome))
+        XCTAssertEqual(result.fullText, longComplete)
+        XCTAssertTrue(result.streamTimedOut)
+        XCTAssertEqual(script.regenerationCalls, 0)
+    }
+
     // MARK: Rung 2: degenerate
 
     func testADegenerateStreamThatSaidEnoughIsDeliveredAsAPartial() async throws {
@@ -162,6 +192,31 @@ final class StreamRecoveryTests: XCTestCase {
         XCTAssertTrue(result.finishedCleanly)
         XCTAssertEqual(script.regenerationCalls, 0)
         XCTAssertEqual(script.qualityRetryCalls, 0)
+    }
+
+    /// CHANGED: the old fixed 40-word bar no longer applies to shown text. Enough
+    /// finished words are an answer for this band, and the user is already reading
+    /// them, so they are kept instead of paying for a quality retry.
+    func testADegenerateShownStreamThatClearedTheBandsBarIsKeptWithoutARetry() async throws {
+        XCTAssertLessThan(SpokenWordCount.count(aboveBar), 40, "the old bar would have retried this")
+        let script = Script(qualityRetries: [complete])
+
+        let outcome = try await recovery(script).recover(state(aboveBar + " And the", degenerate: true))
+
+        let result = try XCTUnwrap(ready(outcome))
+        XCTAssertEqual(result.fullText, aboveBar)
+        XCTAssertTrue(result.streamTimedOut, "marked so it is scored as a partial")
+        XCTAssertEqual(script.qualityRetryCalls, 0)
+    }
+
+    /// The old expectation, for text nobody saw: under 40 words is retried.
+    func testADegenerateUnseenStreamUnderFortyWordsGetsOneQualityRetry() async throws {
+        let script = Script(qualityRetries: [longComplete])
+
+        let outcome = try await recovery(script).recover(state(aboveBar + " And the", degenerate: true, shown: false))
+
+        XCTAssertEqual(try XCTUnwrap(ready(outcome)).fullText, longComplete)
+        XCTAssertEqual(script.qualityRetryCalls, 1)
     }
 
     func testADegenerateStreamThatSaidLittleGetsOneQualityRetry() async throws {
@@ -186,6 +241,30 @@ final class StreamRecoveryTests: XCTestCase {
     }
 
     // MARK: Rung 3: ended without its marker
+
+    /// CHANGED (was the same fixture asked for again regardless of what was shown):
+    /// a shown answer with a finished sentence after the band's bar is kept.
+    func testAShownUnmarkedEndKeepsItsCompleteSentencesWithoutARequest() async throws {
+        let script = Script(regenerations: [longComplete])
+
+        let outcome = try await recovery(script).recover(state(aboveBar + " And after that we", finishedCleanly: false))
+
+        let result = try XCTUnwrap(ready(outcome))
+        XCTAssertEqual(result.fullText, aboveBar)
+        XCTAssertTrue(result.previewShown)
+        XCTAssertEqual(script.regenerationCalls, 0)
+    }
+
+    func testAnUnseenUnmarkedEndIsAskedForAgainOnce() async throws {
+        let script = Script(regenerations: [longComplete])
+
+        let outcome = try await recovery(script).recover(state(aboveBar + " And after that we", finishedCleanly: false, shown: false))
+
+        let result = try XCTUnwrap(ready(outcome))
+        XCTAssertEqual(result.fullText, longComplete)
+        XCTAssertFalse(result.previewShown)
+        XCTAssertEqual(script.regenerationCalls, 1)
+    }
 
     func testAnUnmarkedEndThatReadsAsFinishedIsAskedForAgainOnce() async throws {
         let script = Script(regenerations: [complete])
@@ -212,7 +291,10 @@ final class StreamRecoveryTests: XCTestCase {
 
     // MARK: Rung 4: reads as cut off
 
-    func testACleanStreamThatReadsAsCutOffIsRegeneratedOnce() async throws {
+    /// CHANGED (was `testACleanStreamThatReadsAsCutOffIsRegeneratedOnce`, which
+    /// regenerated any cut-off stream). Regeneration is now only for a stream with
+    /// no complete sentence shown (`cutOff` has none); the other cases follow.
+    func testACleanStreamThatReadsAsCutOffWithNoCompleteSentenceShownIsRegeneratedOnce() async throws {
         let script = Script(regenerations: [complete])
 
         let outcome = try await recovery(script).recover(state(cutOff))
@@ -220,21 +302,96 @@ final class StreamRecoveryTests: XCTestCase {
         let result = try XCTUnwrap(ready(outcome))
         XCTAssertEqual(result.fullText, complete)
         XCTAssertFalse(result.streamTimedOut)
+        XCTAssertFalse(result.previewShown)
         XCTAssertEqual(script.regenerationCalls, 1)
     }
 
-    /// A long degenerate stream is kept as a partial (rung 2) and marked timed
-    /// out. If that partial also reads as cut off here (an unclosed bracket), the
-    /// answer that replaces it is whole and must stop being scored as a partial.
-    func testAPartialThatStillReadsAsCutOffIsReplacedAndNoLongerCountsAsAPartial() async throws {
+    func testAShownStreamThatReadsAsCutOffKeepsItsLastCompleteSentenceWithoutARequest() async throws {
+        let script = Script(regenerations: [longComplete], qualityRetries: [longComplete])
+
+        let outcome = try await recovery(script).recover(state(aboveBar + " And then we started to"))
+
+        let result = try XCTUnwrap(ready(outcome))
+        XCTAssertEqual(result.fullText, aboveBar)
+        XCTAssertTrue(result.previewShown, "still the text the user is reading")
+        XCTAssertEqual(script.regenerationCalls, 0)
+        XCTAssertEqual(script.qualityRetryCalls, 0)
+    }
+
+    func testAnUnseenStreamThatReadsAsCutOffIsRegeneratedEvenWithASentenceInIt() async throws {
+        let script = Script(regenerations: [longComplete])
+
+        let outcome = try await recovery(script).recover(state(aboveBar + " And then we started to", shown: false))
+
+        XCTAssertEqual(try XCTUnwrap(ready(outcome)).fullText, longComplete)
+        XCTAssertEqual(script.regenerationCalls, 1)
+    }
+
+    /// Half of the band's minimum words is the bar for keeping shown text. A finished
+    /// sentence under it is too little to be an answer, so the rung asks again.
+    func testAShownStreamWithTooLittleOfItFinishedIsStillRegenerated() async throws {
+        XCTAssertGreaterThan(bar, SpokenWordCount.count(complete), "the fixture needs a bar above the shorter answer")
+        for shownText in ["I led it. And then we started to", complete + " And then we started to"] {
+            let script = Script(regenerations: [longComplete])
+
+            let outcome = try await recovery(script).recover(state(shownText))
+
+            let result = try XCTUnwrap(ready(outcome))
+            XCTAssertEqual(result.fullText, longComplete, shownText)
+            XCTAssertFalse(result.previewShown, shownText)
+            XCTAssertEqual(script.regenerationCalls, 1, shownText)
+        }
+    }
+
+    /// A Micro-band reply is an answer at one word, so a finished "Got it." is kept.
+    func testAShownMicroReplyThatLacksItsMarkerIsKept() async throws {
+        let micro = AdaptiveResponsePolicy.resolve(
+            for: ConversationTurn(speaker: .interviewer, text: "Okay, thanks.", confidence: 0.9,
+                                  questionCategory: .unknown, utteranceIntent: .acknowledgement),
+            profile: UserProfile())
+        XCTAssertEqual(micro.band, .micro)
+        let script = Script(regenerations: [longComplete])
+        let recovery = StreamRecovery(policy: micro, regenerate: { try script.regenerate() },
+                                      qualityRetry: { script.qualityRetry() })
+
+        let outcome = try await recovery.recover(state("Got it.", finishedCleanly: false))
+
+        XCTAssertEqual(try XCTUnwrap(ready(outcome)).fullText, "Got it.")
+        XCTAssertEqual(script.regenerationCalls, 0)
+    }
+
+
+    /// CHANGED (was `testAPartialThatStillReadsAsCutOffIsReplacedAndNoLongerCountsAsAPartial`,
+    /// which regenerated the whole answer). A long degenerate stream is kept as a
+    /// partial (rung 2) and marked timed out. If its last sentence then reads as cut
+    /// off (an unclosed bracket) the user has already read four whole sentences
+    /// before it: that sentence goes, the rest stays, and nothing is requested. It
+    /// is still a partial for the metrics and the confidence.
+    func testAShownPartialWhoseLastSentenceReadsAsCutOffLosesThatSentenceAndNothingElse() async throws {
         let script = Script(regenerations: [complete])
         let unclosed = longComplete + " The rollout (including payments."
 
         let outcome = try await recovery(script).recover(state(unclosed, degenerate: true))
 
         let result = try XCTUnwrap(ready(outcome))
+        XCTAssertEqual(result.fullText, longComplete)
+        XCTAssertTrue(result.streamTimedOut)
+        XCTAssertTrue(result.previewShown)
+        XCTAssertEqual(script.regenerationCalls, 0)
+        XCTAssertEqual(script.qualityRetryCalls, 0)
+    }
+
+    /// The old expectation, for text nobody saw: replaced, and no longer a partial.
+    func testAnUnseenPartialThatStillReadsAsCutOffIsReplacedAndNoLongerCountsAsAPartial() async throws {
+        let script = Script(regenerations: [complete])
+        let unclosed = longComplete + " The rollout (including payments."
+
+        let outcome = try await recovery(script).recover(state(unclosed, degenerate: true, shown: false))
+
+        let result = try XCTUnwrap(ready(outcome))
         XCTAssertEqual(result.fullText, complete)
         XCTAssertFalse(result.streamTimedOut)
+        XCTAssertFalse(result.previewShown, "the replacement was written by a request, nobody has read it")
         XCTAssertEqual(script.regenerationCalls, 1)
     }
 

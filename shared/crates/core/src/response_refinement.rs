@@ -8,12 +8,30 @@
 //! ran, then `refinement_verdict`. Clients run the model call and supply the
 //! two facts they measure themselves (see `RefinementAnswer`).
 //!
-//! Ported from the sequence in macOS `ResponseManager`, with one deliberate
-//! change: the profile-fact gate now goes first.
+//! Ported from the sequence in macOS `ResponseManager`, with two deliberate
+//! changes: the profile-fact gate now goes first, and text the user has already
+//! been shown is committed (see below).
+//!
+//! ## Shown text is committed
+//!
+//! The app streams an answer to the screen before it is judged, and the user
+//! starts reading it aloud. A retry or a withhold then rewrites or removes words
+//! already being spoken, for a second billed request and several seconds. So when
+//! `RefinementAnswer::shown_to_user` is set, the answer may be finished or trimmed
+//! but never rewritten or removed, unless it is harmful: it contradicts a fact in
+//! the user's own profile (`ProfileFact`), or it is not a usable answer at all
+//! (`InvalidOutput`, `LowQuality`). Every other gate is about style and does not
+//! claim the retry or withhold the answer. A text-integrity problem is repaired
+//! locally, and a cut-off ending is trimmed to its last complete sentence, by
+//! `finish_shown_answer`, with no model request. An answer nothing was shown of
+//! (cached, speculative, non-streamed, or a preview the policy hid) is judged
+//! exactly as before.
 
 use crate::foundation_text::trim_whitespace;
 use crate::models::{MeetingType, QuestionCategory, UtteranceIntent};
-use crate::response_quality::{quality_is_likely_cut_off, ResponseBand, ResponseQualityScore};
+use crate::response_quality::{
+    quality_auto_fix, quality_is_likely_cut_off, ResponseBand, ResponseQualityScore,
+};
 use crate::response_relevance::{
     has_self_focused_client_call_opening, has_text_integrity_issues,
     has_unprompted_client_call_jargon, is_likely_generic_off_topic,
@@ -21,9 +39,12 @@ use crate::response_relevance::{
 use crate::response_retry::QualityRetryFlags;
 use crate::response_sanitizer::sanitize_response_output;
 use crate::response_text_processor::{
-    is_ambiguous_follow_up_question, is_invalid_generated_output,
+    is_ambiguous_follow_up_question, is_invalid_generated_output, truncate_to_last_complete_sentence,
 };
+use crate::assumed_parts::{ends_on_sentence_end, strip_trailing_closers};
 use crate::turn_admission::spoken_word_count;
+use once_cell::sync::Lazy;
+use regex::Regex;
 use std::collections::HashSet;
 
 /// Cut-off signal floor when judging the original answer of a retry.
@@ -33,6 +54,10 @@ const REPLACEMENT_SIMILARITY_FLOOR: f64 = 0.55;
 /// A reply to a vague follow-up below this has not grounded the follow-up.
 const AMBIGUOUS_FOLLOW_UP_MINIMUM_WORDS: usize = 18;
 const COMPLETE_SHORT_ANSWER_MINIMUM_WORDS: usize = 3;
+/// The gates that may rewrite text the user has already been shown: a fact that
+/// contradicts their profile, or an answer that is not usable at all.
+const SHOWN_ANSWER_GATES: [RefinementGate; 2] =
+    [RefinementGate::ProfileFact, RefinementGate::LowQuality];
 const SENTENCE_TERMINATORS: [char; 10] = ['.', '!', '?', '。', '！', '？', '।', '॥', '؟', '۔'];
 
 // ─────────────────────────────────────────────
@@ -82,13 +107,16 @@ pub struct RefinementTurn {
 ///
 /// `needs_more_depth` and `has_profile_fact_conflict` are measured by the
 /// client: depth counts words with the platform's tokenizer, and the fact check
-/// reads the client's profile model.
+/// reads the client's profile model. `shown_to_user` is true only when words of
+/// this answer really reached the screen (a hidden preview does not count), which
+/// the client knows and the core cannot.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct RefinementAnswer {
     pub text: String,
     pub quality: ResponseQualityScore,
     pub needs_more_depth: bool,
     pub has_profile_fact_conflict: bool,
+    pub shown_to_user: bool,
 }
 
 /// What a retry produced.
@@ -147,7 +175,8 @@ pub fn plan_refinement(
     can_retry: bool,
 ) -> RefinementPlan {
     if !can_retry {
-        return if gate_fails(RefinementGate::LowQuality, &answer, &turn) {
+        // The self-description backstop only earns a retry; without one the answer is kept.
+        return if answer.quality.requires_replacement() {
             RefinementPlan::Withhold
         } else {
             RefinementPlan::Proceed
@@ -156,6 +185,7 @@ pub fn plan_refinement(
 
     GATE_ORDER
         .into_iter()
+        .filter(|gate| !answer.shown_to_user || SHOWN_ANSWER_GATES.contains(gate))
         .find(|gate| gate_fails(*gate, &answer, &turn))
         .map_or(RefinementPlan::Proceed, |gate| RefinementPlan::Retry {
             gate,
@@ -166,7 +196,7 @@ pub fn plan_refinement(
 fn gate_fails(gate: RefinementGate, answer: &RefinementAnswer, turn: &RefinementTurn) -> bool {
     let text = answer.text.as_str();
     match gate {
-        RefinementGate::LowQuality => answer.quality.requires_replacement(),
+        RefinementGate::LowQuality => answer.quality.requires_replacement() || describes_instead_of_answering(text, &turn.question),
         RefinementGate::OffTopic => {
             is_likely_generic_off_topic(text, &turn.question, turn.expected_language.clone())
         }
@@ -220,6 +250,35 @@ fn retry_flags(gate: RefinementGate) -> QualityRetryFlags {
     }
 }
 
+/// Questions that ask for the user's own past or self ("Tell me about a time you…").
+/// A hypothetical ("How would you handle…") is not one: there, "I would" is the answer.
+static OWN_PAST_QUESTION: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"(?i)\b(?:(?:a|the|one) (?:time|situation|moment|instance|occasion) (?:when |that |where )?(?:you|your)|have you ever|(?:an? )?(?:example|instance) (?:of a time |when |where )?(?:you|from your)|(?:tell|walk|talk|describe)[a-z ]{0,25}\b(?:your|you(?:'|’)ve) (?:experience|background|career|past)|your (?:biggest|greatest|worst|proudest) (?:weakness|strength|failure|mistake|achievement|accomplishment)|(?:a|your) (?:mistake|failure|conflict|disagreement) (?:you|at work))").unwrap()
+});
+/// An opening that says what the speaker would/could/can share, describe or explain
+/// instead of saying it.
+static SELF_DESCRIBING_OPENING: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"(?i)^\W*(?:I|we)(?:\s+would|\s+could|\s+can|\s+will|\s+might|(?:'|’)d|(?:'|’)ll)\s+(?:like to\s+|be happy to\s+|love to\s+|happily\s+|gladly\s+)?(?:share|describe|explain|discuss|talk about|walk you through|walk through|tell you (?:about|the story)|give you (?:an? )?(?:example|instance)|give (?:an? )?(?:example|instance))\b").unwrap()
+});
+
+/// Whether an answer to a question about the user's own past or self opens by describing
+/// the answer it could give ("I would share a small mistake…") instead of giving it. Such
+/// an answer is not usable and earns the quality retry even when it was already shown.
+pub(crate) fn asks_for_own_past(question: &str) -> bool {
+    OWN_PAST_QUESTION.is_match(question)
+}
+
+fn describes_instead_of_answering(text: &str, question: &str) -> bool {
+    if !OWN_PAST_QUESTION.is_match(question) {
+        return false;
+    }
+    let opening = text.trim_start_matches(|c: char| c.is_whitespace() || c == '\u{ab}');
+    let Some(found) = SELF_DESCRIBING_OPENING.find(opening) else { return false };
+    // "I'd describe myself as direct" is an answer.
+    let after = opening[found.end()..].trim_start().to_lowercase();
+    !after.starts_with("myself")
+}
+
 fn breaks_client_call_rules(text: &str, question: &str) -> bool {
     has_unprompted_client_call_jargon(text, question) || has_self_focused_client_call_opening(text)
 }
@@ -238,6 +297,16 @@ pub fn resolve_refinement_retry(
     retried: Option<RefinementRetry>,
     turn: RefinementTurn,
 ) -> RefinementRetryOutcome {
+    // An answer that only described itself is replaced by any retry that does not, and is
+    // never withheld when the retry fails or describes itself again.
+    if gate == RefinementGate::LowQuality && describes_instead_of_answering(&original, &turn.question) {
+        return match retried {
+            Some(r) if !trim_whitespace(&r.text).is_empty() && !describes_instead_of_answering(&r.text, &turn.question) => {
+                RefinementRetryOutcome::UseRetried { text: r.text }
+            }
+            _ => RefinementRetryOutcome::KeepOriginal,
+        };
+    }
     let Some(retried) = retried else {
         return if gate == RefinementGate::LowQuality {
             RefinementRetryOutcome::Withhold
@@ -312,9 +381,24 @@ fn withhold_reason(
     if is_invalid_generated_output(text.to_string()) {
         return Some(RefinementWithholdReason::InvalidOutput);
     }
-    let cut_off_signal_words = (turn.min_words / 3).max(4) as i32;
+    let cut_off_signal_words = verdict_cut_off_signal_words(turn);
     if quality_is_likely_cut_off(text.to_string(), cut_off_signal_words, false, false, false) {
-        return Some(RefinementWithholdReason::CutOff);
+        // Shown text is trimmed, not withheld, as long as a usable answer is left.
+        let trimmable = answer.shown_to_user
+            && trim_shown_answer(text.to_string(), turn.min_words, cut_off_signal_words as u32).is_some();
+        if !trimmable {
+            return Some(RefinementWithholdReason::CutOff);
+        }
+    }
+    if answer.shown_to_user {
+        // Depth and relevance are style: the user is already reading the answer.
+        return if answer.has_profile_fact_conflict {
+            Some(RefinementWithholdReason::ProfileFactConflict)
+        } else if answer.quality.requires_replacement() {
+            Some(RefinementWithholdReason::LowQuality)
+        } else {
+            None
+        };
     }
     // The depth retry has already run. A complete one-line reply ("17% of 2,340
     // is 397.8.") is the right answer to a lookup or a sum; withholding it
@@ -337,16 +421,82 @@ fn withhold_reason(
     None
 }
 
+fn verdict_cut_off_signal_words(turn: &RefinementTurn) -> i32 {
+    (turn.min_words / 3).max(4) as i32
+}
+
+/// The fewest words a shown answer needs to still be an answer for its band: half
+/// the band's minimum. It is the same ratio the clients' depth check uses
+/// (`needsMoreResponseDepth`), without that check's absolute six-word floor, so a
+/// finished "Got it." stays an answer in the Micro band. The text must also end
+/// on a sentence terminator, which is what keeps a fragment from passing.
+fn shown_answer_minimum_words(min_words: u32) -> usize {
+    (min_words / 2).max(1) as usize
+}
+
+/// Text the user has been shown, cut at its last complete sentence, when that is
+/// still a usable answer for the band; `None` when little or nothing usable was
+/// shown. A model request to replace shown text is only justified then.
+/// `cut_off_signal_words` is the band's `cut_off_signal_threshold`: the cut text
+/// must not read as cut off by the same measure. If the last whole sentence
+/// still does (an unclosed bracket), it goes too, and the one before it is tried.
+#[uniffi::export]
+pub fn trim_shown_answer(text: String, min_words: u32, cut_off_signal_words: u32) -> Option<String> {
+    let minimum = shown_answer_minimum_words(min_words);
+    let mut candidate = truncate_to_last_complete_sentence(text);
+    loop {
+        if spoken_word_count(&candidate) < minimum {
+            return None;
+        }
+        let ends_a_sentence = ends_on_sentence_end(&candidate);
+        if ends_a_sentence
+            && !is_invalid_generated_output(candidate.clone())
+            && !quality_is_likely_cut_off(candidate.clone(), cut_off_signal_words as i32, false, false, false)
+        {
+            return Some(candidate);
+        }
+        // Drop the last sentence: strip its terminator, then cut at the one before.
+        let without_last = strip_trailing_closers(&candidate).trim_end_matches(|c| SENTENCE_TERMINATORS.contains(&c));
+        let shorter = truncate_to_last_complete_sentence(without_last.to_string());
+        if shorter == candidate || !ends_on_sentence_end(&shorter) {
+            return None;
+        }
+        candidate = shorter;
+    }
+}
+
+/// Finish text the user has been shown without a model request: repair a text
+/// integrity problem with the sanitizer and the quality auto-fix, and trim a
+/// cut-off ending to its last complete sentence. The text is returned unchanged
+/// when it needs nothing, or when nothing usable would remain (the verdict then
+/// decides). Call it before `plan_refinement` on a shown answer and deliver what
+/// it returns.
+#[uniffi::export]
+pub fn finish_shown_answer(text: String, turn: RefinementTurn) -> String {
+    let mut text = trim_whitespace(&text).to_string();
+    if has_text_integrity_issues(&text) {
+        let sanitized = trim_whitespace(&sanitize_response_output(text.clone())).to_string();
+        let fixed = trim_whitespace(&quality_auto_fix(sanitized.clone())).to_string();
+        text = [fixed, sanitized]
+            .into_iter()
+            .find(|candidate| !candidate.is_empty())
+            .unwrap_or(text);
+    }
+    let signal = verdict_cut_off_signal_words(&turn);
+    if quality_is_likely_cut_off(text.clone(), signal, false, false, false) {
+        if let Some(trimmed) = trim_shown_answer(text.clone(), turn.min_words, signal as u32) {
+            return trimmed;
+        }
+    }
+    text
+}
+
 /// A finished one-line reply, which is still a real answer after the depth
 /// retry.
 #[uniffi::export]
 pub fn is_complete_short_answer(text: &str) -> bool {
     let trimmed = trim_whitespace(text);
-    spoken_word_count(trimmed) >= COMPLETE_SHORT_ANSWER_MINIMUM_WORDS
-        && trimmed
-            .chars()
-            .next_back()
-            .is_some_and(|last| SENTENCE_TERMINATORS.contains(&last))
+    spoken_word_count(trimmed) >= COMPLETE_SHORT_ANSWER_MINIMUM_WORDS && ends_on_sentence_end(trimmed)
 }
 
 fn is_below_required_meeting_depth(text: &str, turn: &RefinementTurn) -> bool {

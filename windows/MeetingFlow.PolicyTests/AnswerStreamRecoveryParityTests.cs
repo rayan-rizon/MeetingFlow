@@ -16,9 +16,11 @@ public sealed class AnswerStreamRecoveryParityTests
             int ordinary = 0, retry = 0;
             var result = await lifecycle.RecoverAsync(id, new(
                 new(scenario.GetProperty("text").GetString()!, scenario.GetProperty("clean").GetBoolean(),
-                    scenario.GetProperty("timeout").GetBoolean(), scenario.GetProperty("degenerate").GetBoolean()), 12,
+                    scenario.GetProperty("timeout").GetBoolean(), scenario.GetProperty("degenerate").GetBoolean(),
+                    scenario.TryGetProperty("shown", out var shown) && shown.GetBoolean()), 12,
                 () => { ordinary++; return Task.FromResult(scenario.GetProperty("ordinary").GetString()); },
-                () => { retry++; return Task.FromResult(scenario.GetProperty("retry").GetString()); }));
+                () => { retry++; return Task.FromResult(scenario.GetProperty("retry").GetString()); },
+                scenario.TryGetProperty("minWords", out var minWords) ? (uint)minWords.GetInt32() : 0));
             Assert.Equal(scenario.GetProperty("expected").GetString(), result?.Text);
             Assert.Equal(scenario.GetProperty("ordinaryCalls").GetInt32(), ordinary);
             Assert.Equal(scenario.GetProperty("retryCalls").GetInt32(), retry);

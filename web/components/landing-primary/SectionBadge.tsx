@@ -24,7 +24,7 @@ export function SectionBadge({
 
       {/* Jewel-like live indicator pip */}
       <span className="relative flex size-1.5 shrink-0 items-center justify-center">
-        <span className="size-1.5 rounded-full bg-brand-400 shadow-[0_0_8px_#ff5500] animate-pulse" />
+        <span className="size-1.5 rounded-full bg-brand-400 shadow-[0_0_8px_#ff5500]" />
       </span>
 
       {/* Refined optical typography */}

@@ -147,6 +147,20 @@ static SMALL_TALK_PATTERNS: Lazy<RegexSet> = Lazy::new(|| {
         r"(?i)thank(s| you)",
         r"(?i)any questions for (us|me)",
         r"(?i)that('s| is) all",
+        // Pleasantries and check-ins about the moment. Each is bounded by the
+        // end of the sentence (or a short fixed tail) so a work question that
+        // merely starts the same way ("what are you doing to improve
+        // coverage", "how is it going with the migration") is not caught.
+        r"(?i)\bwhat(?:['’]?s| is)\s+up(?:\s+with you)?(?:\s+(?:today|man|dude|buddy|guys))?\s*(?:[?.!,]|$)",
+        r"(?i)\bwhat are you (?:up to|doing)(?:\s+(?:right now|now|today|tonight|these days|at the moment|lately))?\s*(?:[?.!,]|$)",
+        r"(?i)\bhow(?:['’]?s| is) (?:it going|everything|life)(?:\s+(?:today|so far|with you|over there))?\s*(?:[?.!,]|$)",
+        r"(?i)\bhow are (?:things|you doing)(?:\s+(?:today|going|with you|over there|on your end))?\s*(?:[?.!,]|$)",
+        r"(?i)\bhow have you been(?:\s+(?:lately|doing|recently))?\s*(?:[?.!,]|$)",
+        r"(?i)\bhow(?:['’]?s| is) your (?:day|week|morning|afternoon|evening|weekend)(?:\s+(?:going|been))?(?:\s+so far)?\s*(?:[?.!,]|$)",
+        r"(?i)\b(?:plans?|doing|up to)\s+(?:anything\s+|something\s+|much\s+)?(?:fun\s+)?(?:for|over|this|during)\s+(?:the\s+|this\s+|your\s+|next\s+)?(?:weekend|holidays?|vacation|break)\s*(?:[?.!,]|$)",
+        r"(?i)\b(?:weekend|holiday|vacation)\s+plans\s*(?:[?.!,]|$)",
+        r"(?i)\b(?:how(?:['’]?s| is) the weather|what(?:['’]?s| is) the weather like)(?:\s+(?:there|today|where you are|over there))?\s*(?:[?.!,]|$)",
+        r"(?i)\b(?:nice|lovely|beautiful|terrible|awful|crazy) weather\b",
     ])
     .expect("small talk patterns should compile")
 });
@@ -630,6 +644,51 @@ mod tests {
     #[test]
     fn test_small_talk_classification() {
         assert_all_classify(&["How are you doing today?"], QuestionCategory::SmallTalk);
+    }
+
+    #[test]
+    fn social_check_ins_about_the_moment_are_small_talk() {
+        assert_all_classify(
+            &[
+                "Hey, what's up? What are you doing?",
+                "What's up?",
+                "Hey what is up with you",
+                "So what are you up to?",
+                "What are you doing right now?",
+                "What are you up to these days?",
+                "How's it going?",
+                "How is it going today?",
+                "How are things?",
+                "How have you been?",
+                "How's your day going?",
+                "How's your week been so far?",
+                "What's your plan for this weekend?",
+                "Any plans for the weekend?",
+                "Are you doing anything fun this weekend?",
+                "Got any holiday plans?",
+                "How's the weather over there?",
+                "Crazy weather today, isn't it?",
+            ],
+            QuestionCategory::SmallTalk,
+        );
+    }
+
+    #[test]
+    fn work_questions_that_start_like_pleasantries_are_not_small_talk() {
+        for text in [
+            "What are you doing to improve test coverage?",
+            "What's your plan for the migration?",
+            "What's up with the failing build on main?",
+            "How is it going with the migration to Postgres?",
+            "How are things configured in the deploy pipeline?",
+            "What are you doing about the latency regression?",
+            "What do you do in your spare time?",
+            "Do you have a plan for the weekend deploy?",
+        ] {
+            assert_ne!(classify_question(text), QuestionCategory::SmallTalk, "{text}");
+        }
+        // Unchanged by this broadening: still matched by the older pattern.
+        assert_eq!(classify_question("How was your last project?"), QuestionCategory::SmallTalk);
     }
 
     #[test]

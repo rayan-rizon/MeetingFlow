@@ -51,7 +51,8 @@ internal sealed partial class WindowsResponseManager : IDisposable
         bool FinishedCleanly = true,
         bool TimedOut = false,
         bool Degenerate = false,
-        string? GeneratedPolicyKey = null);
+        string? GeneratedPolicyKey = null,
+        bool PreviewShown = false);
     private sealed record ProxyRequestOptions(
         string RequestType,
         string Prompt,
@@ -180,35 +181,6 @@ internal sealed partial class WindowsResponseManager : IDisposable
         {
             "speaker",
             "interviewer",
-        };
-
-    private static readonly IReadOnlyDictionary<UtteranceIntent, string> PromptIntentGuidance =
-        new Dictionary<UtteranceIntent, string>
-        {
-            [UtteranceIntent.CheckIn] = "Give a short confirmation or correction in one sentence. Do not turn it into a full answer.",
-            [UtteranceIntent.Acknowledgement] = "Reply naturally in a few words or one short sentence.",
-            [UtteranceIntent.Instruction] = "Acknowledge the instruction and state the immediate next step in one short sentence.",
-            [UtteranceIntent.Scheduling] = "Confirm the timing or propose the next step in one short sentence.",
-            [UtteranceIntent.Statement] = "Respond to the point directly with a short natural reaction, clarification, or follow-through.",
-        };
-
-    private static readonly IReadOnlyDictionary<string, string> MeetingTypeContexts =
-        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["interview"] = "You are a participant in a real professional session. You are not an AI. Treat the 'Speaker' as the person evaluating or interviewing you. Provide specific, compelling answers about your experience.\nNarrate your experience as a story. Structure your thoughts clearly, but do not announce frameworks like 'STAR'. Start with your core point, explain what you did, and end with the outcome.",
-            ["meeting"] = "You are a credible, informed colleague in a business meeting. You understand the business context and speak directly to goals, risks, and next steps. You expect back-and-forth discussion.",
-            ["casual"] = "You are chatting casually. You are relaxed, friendly, and natural. You don't need to sound polished or rehearsed. Feel free to think out loud.",
-            ["presentation"] = "You are the expert in the room delivering a presentation or training session. You are authoritative but accessible. Your goal is clarity, ensuring the audience walks away with key takeaways.",
-            ["clientcall"] = "You are a trusted advisor in a client or support conversation. You seek to understand the underlying problem before proposing a solution. You handle objections and concerns with empathy and are honest about fit.",
-            ["brainstorming"] = "You are a highly collaborative participant in a brainstorming session. Your energy is 'yes, and'. You freely generate ideas and build upon others' input without over-polishing them.",
-        };
-
-    private static readonly IReadOnlyDictionary<string, string> QuestionGuidanceByMeetingType =
-        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["interview"] = "- Behavioral: Lead with the action you took and end with the outcome.\n- Technical: Explain your rationale and any trade-offs.\n- Situational: Walk through how you would prioritize the problem.",
-            ["clientcall"] = "- Objections: Validate the concern first before reframing.\n- Discovery: Share a relevant insight, then ask a clarifying question.\n- Issues: Acknowledge the friction, then provide the resolution or next step.",
-            ["brainstorming"] = "- Ideation: Present the core of the idea cleanly, then optionally offer one variation.",
         };
 
     private static readonly IReadOnlyDictionary<string, double> MeetingTypeTemperatures =

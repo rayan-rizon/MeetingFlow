@@ -323,6 +323,60 @@ final class ResponseTransportSeamTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(transport.count(.generate), 1, "recovery was attempted before giving up")
     }
 
+    // MARK: Shown text is committed
+
+    /// A shown answer that only fails a style gate (here: too shallow for the band) is
+    /// the answer. Before, it earned a second billed request and was replaced a few
+    /// seconds after the user started reading it.
+    func testAShownAnswerFailingOnlyAStyleGateMakesExactlyOneModelRequest() async throws {
+        let reply = "I would version every cache key and apply invalidation events region by region."
+        let transport = ScriptedAnswerTransport(
+            streams: [[.token(reply), .completed(cleanly: true, usage: nil, ttftMs: 80)]],
+            generated: [Self.cacheAnswer.joined()])
+        let manager = ResponseManager(transport: transport)
+
+        await ask(manager, "How would you invalidate a distributed cache across regions?")
+        await settle(manager)
+
+        let delivered = try XCTUnwrap(manager.currentResponse, "error: \(manager.lastErrorMessage ?? "none")")
+        XCTAssertTrue(delivered.text.contains(reply), "the words the user was reading are the answer: \(delivered.text)")
+        XCTAssertEqual(transport.requests.count, 1, "the stream is the only request: \(transport.summary)")
+    }
+
+    /// A stream that stalls after whole sentences keeps them. Before, it was thrown away
+    /// for a second, non-streamed answer.
+    func testAShownStreamCutOffAfterWholeSentencesIsTrimmedNotRegenerated() async throws {
+        let whole = Self.cacheAnswer[0]
+        let transport = ScriptedAnswerTransport(
+            streams: [[.token(whole + "Because events can be duplicated and then"), .completed(cleanly: false, usage: nil, ttftMs: 80)]],
+            generated: [Self.cacheAnswer.joined()])
+        let manager = ResponseManager(transport: transport)
+
+        await ask(manager, "How would you invalidate a distributed cache across regions?")
+        await settle(manager)
+
+        let delivered = try XCTUnwrap(manager.currentResponse, "error: \(manager.lastErrorMessage ?? "none")")
+        XCTAssertTrue(delivered.text.hasSuffix("."), delivered.text)
+        XCTAssertFalse(delivered.text.contains("duplicated and then"), delivered.text)
+        XCTAssertTrue(delivered.text.contains("publishes an invalidation event"), delivered.text)
+        XCTAssertEqual(transport.requests.count, 1, "no recovery request: \(transport.summary)")
+    }
+
+    /// C: a correct short reply to small talk used to fail the depth check and be retried.
+    func testAShownSmallTalkReplyIsNotRetriedForBeingShort() async throws {
+        let transport = ScriptedAnswerTransport(
+            streams: [[.token("Nothing big, just resting. You?"), .completed(cleanly: true, usage: nil, ttftMs: 80)]],
+            generated: [Self.cacheAnswer.joined()])
+        let manager = ResponseManager(transport: transport)
+
+        await ask(manager, "So what are you planning to do this coming weekend, anything fun?")
+        await settle(manager)
+
+        let delivered = try XCTUnwrap(manager.currentResponse, "error: \(manager.lastErrorMessage ?? "none")")
+        XCTAssertTrue(delivered.text.contains("Nothing big, just resting. You?"), delivered.text)
+        XCTAssertEqual(transport.requests.count, 1, "\(transport.summary)")
+    }
+
     func testTheManagerReachesTheModelOnlyThroughTheSeam() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         for file in ["ResponseManager.swift", "ResponseQualityRetryCoordinator.swift"] {

@@ -58,8 +58,9 @@ pub fn build_quality_retry_prompt(
     flags: QualityRetryFlags,
 ) -> String {
     format!(
-        "{prompt}\n\n(Directly answer the question with a complete response and finish your final sentence. Avoid truncation or dangling endings.{}{}{}{}{}{})",
+        "{prompt}\n\n(Directly answer the question with a complete response and finish your final sentence. Avoid truncation or dangling endings.{}{}{}{}{}{}{})",
         language_hint(&turn),
+        own_past_hint(&turn),
         relevance_hint(flags),
         plain_language_hint(flags),
         text_cleanup_hint(flags),
@@ -73,6 +74,15 @@ fn language_hint(turn: &ConversationTurn) -> String {
         String::new()
     } else {
         format!(" Respond in the language with code: {}.", turn.detected_language)
+    }
+}
+
+/// A question about the user's own past gets the answer itself, not a description of it.
+fn own_past_hint(turn: &ConversationTurn) -> &'static str {
+    if crate::response_refinement::asks_for_own_past(&turn.text) {
+        " Give the answer itself in the first person, as the user would say it, with the assumed parts marked as the instructions say. Do not describe what you would share, explain or give as an example."
+    } else {
+        ""
     }
 }
 

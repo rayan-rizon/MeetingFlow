@@ -79,13 +79,17 @@ extension ResponseManager {
         turn: ConversationTurn,
         profile: UserProfile,
         policy: AdaptiveResponsePolicy,
-        allowsBriefAnswer: Bool = false
+        allowsBriefAnswer: Bool = false,
+        shownToUser: Bool = false
     ) -> Bool {
         // The core's verdict is the one definition. Asking for depth here as well
-        // is what gives a complete one-liner its retry before it is accepted.
-        (allowsBriefAnswer || !needsMoreResponseDepth(text, policy: policy)) &&
+        // is what gives a complete one-liner its retry before it is accepted. It
+        // is a style check, so it does not apply to text the user is already
+        // reading: that is judged by the core's shown-answer rules alone.
+        (allowsBriefAnswer || shownToUser || !needsMoreResponseDepth(text, policy: policy)) &&
             ResponseRefinement(turn: turn, profile: profile, policy: policy,
-                meetingText: ConversationContextManager.shared.humanGroundingContext).deliverableText(text) != nil
+                meetingText: ConversationContextManager.shared.humanGroundingContext,
+                shownToUser: shownToUser).deliverableText(text) != nil
     }
 
     nonisolated static func isUsableFocusedResponse(_ text: String) -> Bool {

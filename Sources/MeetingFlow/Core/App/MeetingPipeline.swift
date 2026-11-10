@@ -116,9 +116,9 @@ final class MeetingPipeline {
         // first inference that can race against the turn commit timer.
         Task.detached(priority: .utility) {
             let engineRaw = UserDefaults.standard.string(forKey: "transcriptionEngine")
-                ?? TranscriptionEngine.whisper.rawValue
+                ?? TranscriptionEngine.defaultEngine.rawValue
             let modeRaw = UserDefaults.standard.string(forKey: "transcriptionRoutingMode")
-                ?? TranscriptionRoutingMode.smartSaver.rawValue
+                ?? TranscriptionRoutingMode.defaultMode.rawValue
             // Only warm Whisper when something will use it. This used to warm for
             // everything except Apple Dictation, so a Nova-3 user paid for a
             // multi-hundred-megabyte model load at every launch — and if the model
@@ -129,8 +129,8 @@ final class MeetingPipeline {
             // left a ~28s cold load for the first meeting.
             // Judge by the engine the meeting will really run, not the raw
             // preference: Cloud Quality never runs Whisper, Local Privacy does.
-            let mode = TranscriptionRoutingMode(rawValue: modeRaw) ?? .smartSaver
-            let selected = TranscriptionEngine(rawValue: engineRaw) ?? .whisper
+            let mode = TranscriptionRoutingMode(rawValue: modeRaw) ?? TranscriptionRoutingMode.defaultMode
+            let selected = TranscriptionEngine(rawValue: engineRaw) ?? TranscriptionEngine.defaultEngine
             let whisperInUse = TranscriptionRoutingMode.usesWhisper(routing: mode, selected: selected)
             guard whisperInUse else {
                 AppLogger.app.info("Skipping Whisper warm-up — engine is \(engineRaw, privacy: .public)")

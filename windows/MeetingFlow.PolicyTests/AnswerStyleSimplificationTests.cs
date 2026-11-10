@@ -52,4 +52,15 @@ public class AnswerStyleSimplificationTests
         Assert.Equal(new[] { "your name", "your notice period" },
             uniffi.meeting_flow_core.MeetingFlowCoreMethods.FillInCues(new() { "I'm «your name».", "Notice is «your notice period»; I'm «your name»." }));
     }
+
+    /// <summary>A drafted interview answer marks what it assumed inside «…». Those clauses
+    /// are not blanks to fill in, so the report leaves them out; the labels stay.</summary>
+    [Fact]
+    public void FillInCuesLeaveDraftedAssumptionsOut()
+    {
+        Assert.Equal(new[] { "your notice period" },
+            uniffi.meeting_flow_core.MeetingFlowCoreMethods.FillInCues(new() {
+                "A teammate and I disagreed about «whether to release the change all at once or in steps». I «suggested we try it with a small group first».",
+                "My notice is «your notice period»." }));
+    }
 }

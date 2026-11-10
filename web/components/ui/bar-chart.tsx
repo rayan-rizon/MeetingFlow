@@ -129,7 +129,7 @@ export function BarChart({
                 />
                 <span
                   className={cn(
-                    "relative w-full rounded-t-[4px] transition-[height,opacity] duration-500 ease-out-expo",
+                    "relative w-full rounded-t-[4px] transition-opacity duration-150 ease-out",
                     fill,
                     point.value === 0 && "bg-white/[0.06]",
                     active !== null && !isActive && "opacity-45",

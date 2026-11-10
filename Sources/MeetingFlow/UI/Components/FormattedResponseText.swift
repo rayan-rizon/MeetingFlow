@@ -55,7 +55,7 @@ struct FormattedResponseText: View {
         var lead: Range<String.Index>?
         let trimmedStart = plain.firstIndex(where: { !$0.isWhitespace }) ?? plain.startIndex
         if !plain[trimmedStart...].hasPrefix("•"),
-           let end = try? NSRegularExpression(pattern: #"[.!?](?=\s|$)|\n"#),
+           let end = try? NSRegularExpression(pattern: #"[.!?][»”’"')\]]*(?=\s|$)|\n"#),
            let match = end.firstMatch(in: plain, range: NSRange(trimmedStart..., in: plain)),
            let stop = Range(match.range, in: plain) {
             let upper = plain[stop] == "\n" ? stop.lowerBound : stop.upperBound
@@ -64,7 +64,7 @@ struct FormattedResponseText: View {
             if plain[sentence].count <= 220, rest.count >= 40 { lead = sentence }
         }
         var example: Range<String.Index>?
-        let examplePattern = #"(?:^|(?<=[.!?]\s))(?:•\s)?((?:for example|for instance|one example|as an example|a good example|to give an example)\b[^\n]*?[.!?])(?=\s|$)"#
+        let examplePattern = #"(?:^|(?<=[.!?][»”’"')\]]?\s))(?:•\s)?((?:for example|for instance|one example|as an example|a good example|to give an example)\b[^\n]*?[.!?][»”’"')\]]*)(?=\s|$)"#
         // The first match that is not the lead: an answer that opens with
         // "One example is…" has its real example further on.
         if let regex = try? NSRegularExpression(pattern: examplePattern, options: [.caseInsensitive, .anchorsMatchLines]) {

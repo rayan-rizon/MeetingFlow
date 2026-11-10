@@ -18,9 +18,10 @@ public sealed class AnswerLifecycleParityTests
             var lifecycle = new AnswerLifecycle(); var id = Guid.NewGuid(); lifecycle.Begin(id);
             if (scenario.GetProperty("spent").GetBoolean()) await lifecycle.RetryAsync(id, () => Task.FromResult<string?>("already spent"));
             bool[] flags = [];
+            bool shown = scenario.TryGetProperty("shown", out var shownValue) && shownValue.GetBoolean();
             var result = await lifecycle.RefineAsync(id, new(
-                Assess(scenario.GetProperty("text").GetString()!, scenario.GetProperty("penalty").GetSingle()), turn,
-                text => Assess(text), retry => {
+                Assess(scenario.GetProperty("text").GetString()!, scenario.GetProperty("penalty").GetSingle(), shown), turn,
+                text => Assess(text, shown: shown), retry => {
                     flags = [retry.forceRelevance, retry.forcePlainLanguage, retry.forceTextCleanup, retry.forceContinuation, retry.forceFactAccuracy];
                     return Task.FromResult(scenario.GetProperty("retry").GetString());
                 }));
@@ -29,6 +30,6 @@ public sealed class AnswerLifecycleParityTests
         }
     }
 
-    private static RefinementAnswer Assess(string text, float penalty = 0) => new(text,
-        new ResponseQualityScore(0.85f, 0, 0, 0, 0, penalty, 0, 0, 0), false, text.Contains("59%"));
+    private static RefinementAnswer Assess(string text, float penalty = 0, bool shown = false) => new(text,
+        new ResponseQualityScore(0.85f, 0, 0, 0, 0, penalty, 0, 0, 0), false, text.Contains("59%"), shown);
 }

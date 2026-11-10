@@ -292,8 +292,8 @@ public final class InterviewPreflightService: ObservableObject {
     /// instead of sitting at "unavailable". Safe to call often: an in-flight load is joined.
     private func startModelIfNeeded() {
         let defaults = UserDefaults.standard
-        let selected = TranscriptionEngine(rawValue: defaults.string(forKey: "transcriptionEngine") ?? "") ?? .whisper
-        let routing = TranscriptionRoutingMode(rawValue: defaults.string(forKey: "transcriptionRoutingMode") ?? "") ?? .smartSaver
+        let selected = TranscriptionEngine(rawValue: defaults.string(forKey: "transcriptionEngine") ?? "") ?? TranscriptionEngine.defaultEngine
+        let routing = TranscriptionRoutingMode(rawValue: defaults.string(forKey: "transcriptionRoutingMode") ?? "") ?? TranscriptionRoutingMode.defaultMode
         guard TranscriptionRoutingMode.usesWhisper(routing: routing, selected: selected),
               WhisperState.shared.phase == .idle else { return }
         Task.detached(priority: .utility) {
@@ -310,12 +310,12 @@ public final class InterviewPreflightService: ObservableObject {
         @unknown default: microphone = .denied
         }
 
-        let engineRaw = UserDefaults.standard.string(forKey: "transcriptionEngine") ?? TranscriptionEngine.whisper.rawValue
-        let selected = TranscriptionEngine(rawValue: engineRaw) ?? .whisper
+        let engineRaw = UserDefaults.standard.string(forKey: "transcriptionEngine") ?? TranscriptionEngine.defaultEngine.rawValue
+        let selected = TranscriptionEngine(rawValue: engineRaw) ?? TranscriptionEngine.defaultEngine
         // The engine the meeting will really run, not the raw preference: Smart Saver is
         // cloud whatever is selected, so judging by the preference called a model that
         // nothing needed "unavailable".
-        let routing = TranscriptionRoutingMode(rawValue: UserDefaults.standard.string(forKey: "transcriptionRoutingMode") ?? "") ?? .smartSaver
+        let routing = TranscriptionRoutingMode(rawValue: UserDefaults.standard.string(forKey: "transcriptionRoutingMode") ?? "") ?? TranscriptionRoutingMode.defaultMode
         let engine = TranscriptionRoutingMode.liveEngine(routing: routing, selected: selected)
         let whisperNeeded = TranscriptionRoutingMode.usesWhisper(routing: routing, selected: selected)
         let speechPermission: InterviewSpeechPermission

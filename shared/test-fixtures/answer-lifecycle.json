@@ -15,7 +15,13 @@
     "spent": false,
     "retry": "The migration reduced incidents by 35% because we tested the rollback plan and checked every release window with the team before we committed to the change.",
     "expected": "The migration reduced incidents by 35% because we tested the rollback plan and checked every release window with the team before we committed to the change.",
-    "flags": [true, false, true, false, true]
+    "flags": [
+      true,
+      false,
+      true,
+      false,
+      true
+    ]
   },
   {
     "name": "a retry that retains the invented fact is withheld",
@@ -24,7 +30,13 @@
     "spent": false,
     "retry": "The migration reduced incidents by 59% because we tested the rollback plan and checked every release window with the team before we committed to the change.",
     "expected": null,
-    "flags": [true, false, true, false, true]
+    "flags": [
+      true,
+      false,
+      true,
+      false,
+      true
+    ]
   },
   {
     "name": "recovery already spent the retry so bad fact is withheld",
@@ -34,5 +46,67 @@
     "retry": null,
     "expected": null,
     "flags": []
+  },
+  {
+    "name": "shown off-topic reply is kept without a retry",
+    "text": "Sure, sounds good",
+    "penalty": 0,
+    "spent": false,
+    "shown": true,
+    "retry": "We should ship the migration on Friday because the rollback plan is already tested and the on-call team has signed off on the checklist before the release window opens.",
+    "expected": "Sure, sounds good",
+    "flags": []
+  },
+  {
+    "name": "unseen off-topic reply gets the relevance retry",
+    "text": "Sure, sounds good",
+    "penalty": 0,
+    "spent": false,
+    "shown": false,
+    "retry": "We should ship the migration on Friday because the rollback plan is already tested and the on-call team has signed off on the checklist before the release window opens.",
+    "expected": "We should ship the migration on Friday because the rollback plan is already tested and the on-call team has signed off on the checklist before the release window opens.",
+    "flags": [
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  {
+    "name": "shown cut-off ending is trimmed to its last sentence without a retry",
+    "text": "We should ship the migration on Friday because the rollback plan is already tested and the on-call team has signed off on the checklist before the release window opens. Then we should move the",
+    "penalty": 0,
+    "spent": false,
+    "shown": true,
+    "retry": "We should ship the migration on Friday because the rollback plan is already tested and the on-call team has signed off on the checklist before the release window opens.",
+    "expected": "We should ship the migration on Friday because the rollback plan is already tested and the on-call team has signed off on the checklist before the release window opens.",
+    "flags": []
+  },
+  {
+    "name": "unseen cut-off ending is withheld",
+    "text": "We should ship the migration on Friday because the rollback plan is already tested and the on-call team has signed off on the checklist before the release window opens. Then we should move the",
+    "penalty": 0,
+    "spent": true,
+    "shown": false,
+    "retry": null,
+    "expected": null,
+    "flags": []
+  },
+  {
+    "name": "shown answer the profile contradicts still gets the retry",
+    "text": "The migration reduced incidents by 59% because we tested the rollback plan and checked every release window with the team before we committed to the change.",
+    "penalty": 0,
+    "spent": false,
+    "shown": true,
+    "retry": "The migration reduced incidents by 35% because we tested the rollback plan and checked every release window with the team before we committed to the change.",
+    "expected": "The migration reduced incidents by 35% because we tested the rollback plan and checked every release window with the team before we committed to the change.",
+    "flags": [
+      true,
+      false,
+      true,
+      false,
+      true
+    ]
   }
 ]

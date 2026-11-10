@@ -469,7 +469,7 @@ export default async function AdminUsersPage({
               pageCount={pageCount}
               hrefFor={hrefFor}
               total={total}
-              unit="accounts"
+              unit={total === 1 ? "account" : "accounts"}
             />
           </>
         )}

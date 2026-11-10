@@ -28,6 +28,13 @@ internal sealed partial class WindowsResponseManager
 
         /// <summary>Characters of <see cref="Text"/> already handed to the UI.</summary>
         internal int PublishedLength;
+
+        /// <summary>
+        /// Words of the answer really reached the screen (macOS <c>previewShown</c>): a
+        /// non-blank preview was published. Text held back by the preview policy is
+        /// not committed to the user.
+        /// </summary>
+        internal bool PreviewShown;
         internal long LastFlushTimestamp;
     }
 
@@ -85,8 +92,21 @@ internal sealed partial class WindowsResponseManager
             policy,
             abortDeadline);
 
-        while (await ConsumeNextStreamLineAsync(state, consumption))
+        try
         {
+            while (await ConsumeNextStreamLineAsync(state, consumption))
+            {
+            }
+        }
+        catch (Exception ex) when (state.Text.Length > 0 && (ex is HttpRequestException or IOException)
+            && !requestOptions.CancellationToken.IsCancellationRequested)
+        {
+            // macOS AIProxyClient.streamFailureRoute: a failure after text arrived must
+            // not switch model (the fallback's words would replace or follow the opening
+            // words already on screen, and mobile sync would get both streams). The
+            // stream ends unclean and the recovery ladder keeps or trims what was shown.
+            AppLogger.AI.Warning($"Stream failed after text arrived; ending it unclean instead of switching model: {ex.Message}");
+            state.FinishedCleanly = false;
         }
 
         FlushRemainingStreamText(state, consumption);
@@ -96,7 +116,9 @@ internal sealed partial class WindowsResponseManager
             state.Usage,
             FinishedCleanly: state.FinishedCleanly,
             TimedOut: state.TimedOut,
-            Degenerate: state.Degenerate);
+            Degenerate: state.Degenerate,
+            // Published text is the only text that reached the screen.
+            PreviewShown: state.PreviewShown);
     }
 
     private void RecordSuccessfulStreamConnection(StreamConnectionContext context)
@@ -200,6 +222,7 @@ internal sealed partial class WindowsResponseManager
     {
         string pending = full[state.PublishedLength..];
         state.PublishedLength = full.Length;
+        if (!string.IsNullOrWhiteSpace(preview)) state.PreviewShown = true;
         state.LastFlushTimestamp = timestamp;
         // The overlay shows the normalized full text; the raw delta still feeds
         // mobile sync, as on macOS.

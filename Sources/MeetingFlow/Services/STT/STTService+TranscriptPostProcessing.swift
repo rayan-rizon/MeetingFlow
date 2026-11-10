@@ -172,14 +172,14 @@ extension STTService {
 
     func currentTranscriptionRoutingMode() -> TranscriptionRoutingMode {
         let raw = UserDefaults.standard.string(forKey: "transcriptionRoutingMode")
-            ?? TranscriptionRoutingMode.smartSaver.rawValue
-        return TranscriptionRoutingMode(rawValue: raw) ?? .smartSaver
+            ?? TranscriptionRoutingMode.defaultMode.rawValue
+        return TranscriptionRoutingMode(rawValue: raw) ?? TranscriptionRoutingMode.defaultMode
     }
 
     private func selectedTranscriptionEngine() -> TranscriptionEngine {
         let raw = UserDefaults.standard.string(forKey: "transcriptionEngine")
-            ?? TranscriptionEngine.whisper.rawValue
-        return TranscriptionEngine(rawValue: raw) ?? .whisper
+            ?? TranscriptionEngine.defaultEngine.rawValue
+        return TranscriptionEngine(rawValue: raw) ?? TranscriptionEngine.defaultEngine
     }
 
     func logCommittedTurn(_ conversationTurn: ConversationTurn, source: AudioSource) {

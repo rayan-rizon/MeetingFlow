@@ -28,7 +28,7 @@ fn a_stored_ask_first_choice_now_gives_fill_in_cues_and_talking_points_stay_list
     let p = profile(serde_json::json!({"missing_details":"Ask me first", "format":"Talking points", "delivery":"Conversational"}));
     let system = crate::context_manager::build_system_prompt(&p);
     assert!(system.contains("PERSONAL DETAILS POLICY:"));
-    assert!(system.contains("give an editable story scaffold"), "{system}");
+    assert!(system.contains("write the real answer to this question in the user's voice and put a cue only where the missing fact goes"), "{system}");
     assert!(!system.contains("**Your input needed**"), "{system}");
     assert!(!system.contains("Write in flowing prose"), "{system}");
     assert!(system.contains("talking points"), "{system}");
@@ -63,7 +63,7 @@ fn check_preference_combination(format: &str, delivery: &str, missing: &str, ton
     let mut question = turn(SpeakerLabel::Interviewer, "Tell me about a time you handled a difficult customer.");
     question.question_category = QuestionCategory::Behavioral;
     let prompt = ContextManager::new().build_prompt_for_turn(question, &p, vec![], String::new());
-    assert!(prompt.contains("give an editable story scaffold"), "{prompt}");
+    assert!(prompt.contains("write the real answer to this question in the user's voice and put a cue only where the missing fact goes"), "{prompt}");
     if format == "Talking points" { assert!(!prompt.contains("Keep the answer in prose"), "{prompt}"); }
     let sample = crate::answer_preferences::answer_preference_preview(p);
     assert!(!sample.answer.contains("zero failed"));
@@ -177,7 +177,7 @@ fn extraction_chips_drop_voice_format_and_scaffolds() {
         for missing in ["Ask me first", "Editable cues"] {
             let plan = chip(task, serde_json::json!({"missing_details": missing, "delivery":"Conversational", "format":"Talking points"}), MeetingType::Casual);
             let system = &plan.system_instruction;
-            for rule in ["YOUR VOICE", "Talk, don't list", "ANSWER FORMAT", "Your input needed", "«your situation»", "EVIDENCE EXAMPLES", "NO PERSONAL BACKGROUND"] {
+            for rule in ["YOUR VOICE", "Talk, don't list", "ANSWER FORMAT", "Your input needed", "put a cue only where the missing fact goes", "EVIDENCE EXAMPLES", "CUE ANSWER EXAMPLE", "NO PERSONAL BACKGROUND"] {
                 assert!(!system.contains(rule), "{task}/{missing}: {rule}");
             }
             assert!(system.contains("This task reports only what participants said"), "{task}");
@@ -195,7 +195,7 @@ fn example_and_result_chips_follow_the_personal_details_policy() {
         let plan = chip(task, serde_json::json!({"missing_details":"Ask me first"}), MeetingType::Interview);
         assert!(plan.prompt.contains("follow PERSONAL DETAILS POLICY"), "{task}");
         assert!(!plan.prompt.contains("keep it general and transparent"), "{task}");
-        assert!(plan.system_instruction.contains("«your situation»"), "{task}");
+        assert!(plan.system_instruction.contains("put a cue only where the missing fact goes"), "{task}");
         assert!(!plan.system_instruction.contains("Your input needed"), "{task}");
         assert!(plan.system_instruction.contains("never evidence, confidentiality or the PERSONAL DETAILS POLICY"), "{task}");
     }
@@ -212,11 +212,100 @@ fn fill_in_cues_are_distinct_in_first_seen_order() {
 }
 
 #[test]
-fn personal_details_policy_uses_supplied_facts_and_keeps_scaffold_for_recounts_only() {
+fn personal_details_policy_states_one_principle_for_every_missing_fact() {
     let policy = crate::answer_preferences::missing_details_policy(&profile(serde_json::json!({})));
-    assert!(policy.contains("Supplied facts come first"));
-    assert!(policy.contains("nothing relevant is supplied"));
-    assert!(policy.contains("current event, incident or project that the supplied facts do not describe, never use the scaffold"));
+    assert!(policy.contains("slot inside a spoken sentence"));
+    assert!(policy.contains("put a cue only where the missing fact goes"));
+    assert!(policy.contains("named for the exact thing it stands for in this question"));
+    assert!(policy.contains("assert nothing unknown"));
+    assert!(policy.contains("A supplied fact is used only when it answers what this question asks"));
+    assert!(policy.contains("write the answer exactly as if none were supplied"));
+    assert!(policy.contains("never a fact about the other person"));
+    assert!(policy.contains("the answer itself, not a description of one"));
+    assert!(policy.contains("each part the question asks for gets its own finished sentence and cue"));
+    assert!(policy.contains("never says the user lacks an example"));
+    assert!(policy.contains("live state of something in this meeting"));
+    assert!(policy.contains("never so for the user's own past"));
+}
+
+/// The old policy prescribed one sentence for every past-experience question. It
+/// must not come back in the policy, the examples, the no-background clause, the
+/// answer-time reminder or the settings preview.
+#[test]
+fn no_fixed_story_scaffold_appears_anywhere_in_the_prompt_or_preview() {
+    let fixed = "When «your situation» happened, I «your actions». The result was «your outcome».";
+    let p = profile(serde_json::json!({}));
+    let system = crate::context_manager::build_system_prompt(&p);
+    let mut question = turn(SpeakerLabel::Interviewer, "Tell me about the project you're proud of.");
+    question.question_category = QuestionCategory::Behavioral;
+    let user = ContextManager::new().build_prompt_for_turn(question, &p, vec![], String::new());
+    for text in [&system, &user] {
+        assert!(!text.contains(fixed), "{text}");
+        assert!(!text.contains("story scaffold"), "{text}");
+        assert!(!text.contains("«your situation»"), "{text}");
+        assert!(!text.contains("The scaffold is the whole reply"), "{text}");
+        assert!(text.contains("put a cue only where the missing fact goes"), "{text}");
+    }
+    // The illustration shows question-shaped cues and says it is only an illustration.
+    assert!(system.contains("«your project»") && system.contains("«your part in it»") && system.contains("«your result»"), "{system}");
+    assert!(system.contains("never wording to reuse"), "{system}");
+    let preview = crate::answer_preferences::answer_preference_preview(p);
+    assert!(!preview.missing_example.contains(fixed) && preview.missing_example.contains("«your project»"), "{}", preview.missing_example);
+    assert!(preview.missing_example.starts_with("Missing past example:"));
+}
+
+/// A résumé never covers every question, so the picture of a cue answer goes to
+/// every profile; the no-background examples and clause stay for empty profiles.
+#[test]
+fn the_cue_answer_example_is_sent_with_every_profile() {
+    let mut with_resume = profile(serde_json::json!({}));
+    with_resume.resume_text = "Backend engineer, 5 years. Led the checkout project.".into();
+    let system = crate::context_manager::build_system_prompt(&with_resume);
+    assert!(system.contains("CUE ANSWER EXAMPLE"), "{system}");
+    // An interview profile with background gets both forms side by side (the label
+    // form for "no background", the anchored draft for "background present").
+    assert!(system.contains("«what you disagreed on»") && system.contains("«whether to release the change all at once or in steps»"), "{system}");
+    assert!(system.contains("Invalid: I don't have an example."), "{system}");
+    // A meeting where no anecdote is drafted keeps the label-only picture.
+    let mut call = with_resume.clone();
+    call.meeting_type = MeetingType::SalesCall;
+    let call_system = crate::context_manager::build_system_prompt(&call);
+    assert!(call_system.contains("«what you disagreed on»") && call_system.contains("«your part in it»") && !call_system.contains("Background supplied"), "{call_system}");
+    assert!(!system.contains("NO PERSONAL BACKGROUND WAS PROVIDED") && !system.contains("EVIDENCE EXAMPLES"), "{system}");
+    let empty = crate::context_manager::build_system_prompt(&profile(serde_json::json!({})));
+    assert!(empty.contains("CUE ANSWER EXAMPLE") && empty.contains("EVIDENCE EXAMPLES") && empty.contains("NO PERSONAL BACKGROUND WAS PROVIDED"));
+}
+
+/// A requested past story and the live state of the meeting are different cases,
+/// and the prompt must not blur them: no sentence may treat a supplied "incident"
+/// as the example asked for, and the evidence contract is conditional on the
+/// supplied facts containing what the question asks.
+#[test]
+fn past_story_rules_do_not_share_words_with_the_live_state_rule() {
+    let mut p = profile(serde_json::json!({}));
+    p.resume_text = "Backend engineer. Led the checkout project.".into();
+    p.meeting_type = MeetingType::Interview;
+    let system = crate::context_manager::build_system_prompt(&p);
+    let mut question = turn(SpeakerLabel::Interviewer, "Tell me about a time you failed.");
+    question.question_category = QuestionCategory::Behavioral;
+    let user = ContextManager::new().build_prompt_for_turn(question, &p, vec![], String::new());
+    for text in [&system, &user] {
+        assert!(!text.contains("supplied incident") && !text.contains("incident is supplied"), "{text}");
+        assert!(!text.contains("current event, incident"), "{text}");
+        assert!(!text.contains("missing details remain unknown"), "{text}");
+    }
+    assert!(user.contains("When the supplied facts contain what the question asks, answer from them"), "{user}");
+    assert!(user.contains("only when they are that example"), "{user}");
+    assert!(system.contains("only when they are the example asked for"), "{system}");
+}
+
+/// The label form (empty profile, or a meeting that does not draft anecdotes) is the
+/// policy as it was; the drafting form has its own pin in `assumed_parts_tests`.
+#[test]
+fn personal_details_policy_is_no_longer_than_the_scaffold_version() {
+    const OLD_POLICY_CHARS: usize = 1987;
+    let policy = crate::answer_preferences::missing_details_policy(&profile(serde_json::json!({})));
+    assert!(policy.chars().count() <= OLD_POLICY_CHARS, "{}", policy.chars().count());
 }
 
 #[test]
@@ -228,7 +317,19 @@ fn every_non_default_tone_repeats_itself_right_before_the_reply() {
     }
     let mut p = profile(serde_json::json!({}));
     p.tone = ResponseTone::Balanced;
-    assert!(crate::answer_preferences::delivery_reminder(&p).is_empty());
+    let reminder = crate::answer_preferences::delivery_reminder(&p);
+    assert!(reminder.contains("PLAIN SPEECH") && reminder.contains("contractions") && !reminder.contains("TONE:"));
+}
+
+#[test]
+fn plain_speech_reaches_every_tone_and_only_formal_forbids_contractions() {
+    for tone in [ResponseTone::Formal, ResponseTone::Casual, ResponseTone::Technical, ResponseTone::Executive, ResponseTone::Balanced] {
+        let mut p = profile(serde_json::json!({}));
+        p.tone = tone;
+        let r = crate::answer_preferences::delivery_reminder(&p);
+        assert_eq!(r.matches("PLAIN SPEECH").count(), 1, "{tone:?}");
+        assert_eq!(r.contains("Use contractions"), tone != ResponseTone::Formal, "{tone:?}");
+    }
 }
 
 #[test]

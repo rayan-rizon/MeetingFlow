@@ -82,8 +82,11 @@ extension STTService {
     /// Recognized continuation words and in-flight finals still defer it.
     func speechBlocksTurnCommit(pipeline: STTPipelineState, turn: TurnFinalization) -> Bool {
         guard pipeline === micPipeline, turn.hasConfirmedText else { return pipeline.isSpeechEffectivelyActive }
+        // The speaker's echo is not a continuation: it kept the user's finished
+        // "I'm good." open for 9s while it played again (2026-11-10).
         return pipeline.isSpeechEffectivelyActive &&
-            !pipeline.lastPartialText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            !pipeline.lastPartialText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            !openMicSegmentIsSpeakerEcho(saying: pipeline.lastPartialText)
     }
 
     private func attributionContextIfNeeded(source: AudioSource, allowed: Bool, turn: TurnFinalization, elapsed: TimeInterval) -> CandidateAttributionDeferralContext? {
@@ -245,6 +248,7 @@ extension STTService {
     /// (2026-11-02 laptop-speaker test, Soniox).
     private func clearMicLiveLineAsEcho() {
         micPipeline.heldLivePartial = ""
+        micPipeline.liveLineRetractedAsEcho = true
         partialTranscript = ""
     }
 

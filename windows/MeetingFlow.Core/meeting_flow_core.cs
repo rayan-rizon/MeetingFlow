@@ -1450,6 +1450,12 @@ static class _UniFFILib {
 
 
 
+
+
+
+
+
+
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
         _UniFFILib.uniffiCheckApiChecksums();
@@ -2465,6 +2471,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_finish_shown_answer(RustBuffer @text,RustBuffer @turn,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern double uniffi_meeting_flow_core_fn_func_first_token_timeout_seconds(RustBuffer @model,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -2910,6 +2920,10 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern sbyte uniffi_meeting_flow_core_fn_func_transcription_uses_cloud(RustBuffer @routingMode,sbyte @isInterviewer,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_trim_shown_answer(RustBuffer @text,uint @minWords,uint @cutOffSignalWords,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -3513,6 +3527,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_finish_shown_answer(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_first_token_timeout_seconds(
     );
 
@@ -3958,6 +3976,10 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_transcription_uses_cloud(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_trim_shown_answer(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -5024,8 +5046,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_fill_in_cues();
-            if (checksum != 28408) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_fill_in_cues` checksum `28408`, library returned `{checksum}`");
+            if (checksum != 9362) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_fill_in_cues` checksum `9362`, library returned `{checksum}`");
             }
         }
         {
@@ -5038,6 +5060,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_finish_code_verification();
             if (checksum != 50583) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_finish_code_verification` checksum `50583`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_finish_shown_answer();
+            if (checksum != 62140) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_finish_shown_answer` checksum `62140`, library returned `{checksum}`");
             }
         }
         {
@@ -5710,6 +5738,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_transcription_uses_cloud();
             if (checksum != 40831) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_transcription_uses_cloud` checksum `40831`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_trim_shown_answer();
+            if (checksum != 2996) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_trim_shown_answer` checksum `2996`, library returned `{checksum}`");
             }
         }
         {
@@ -14126,13 +14160,16 @@ class FfiConverterTypeReferenceExcerpt: FfiConverterRustBuffer<ReferenceExcerpt>
 ///
 /// `needs_more_depth` and `has_profile_fact_conflict` are measured by the
 /// client: depth counts words with the platform's tokenizer, and the fact check
-/// reads the client's profile model.
+/// reads the client's profile model. `shown_to_user` is true only when words of
+/// this answer really reached the screen (a hidden preview does not count), which
+/// the client knows and the core cannot.
 /// </summary>
 internal record RefinementAnswer (
     string @text,
     ResponseQualityScore @quality,
     bool @needsMoreDepth,
-    bool @hasProfileFactConflict
+    bool @hasProfileFactConflict,
+    bool @shownToUser
 ) {
 }
 
@@ -14144,7 +14181,8 @@ class FfiConverterTypeRefinementAnswer: FfiConverterRustBuffer<RefinementAnswer>
             @text: FfiConverterString.INSTANCE.Read(stream),
             @quality: FfiConverterTypeResponseQualityScore.INSTANCE.Read(stream),
             @needsMoreDepth: FfiConverterBoolean.INSTANCE.Read(stream),
-            @hasProfileFactConflict: FfiConverterBoolean.INSTANCE.Read(stream)
+            @hasProfileFactConflict: FfiConverterBoolean.INSTANCE.Read(stream),
+            @shownToUser: FfiConverterBoolean.INSTANCE.Read(stream)
         );
     }
 
@@ -14153,7 +14191,8 @@ class FfiConverterTypeRefinementAnswer: FfiConverterRustBuffer<RefinementAnswer>
             + FfiConverterString.INSTANCE.AllocationSize(value.@text)
             + FfiConverterTypeResponseQualityScore.INSTANCE.AllocationSize(value.@quality)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@needsMoreDepth)
-            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@hasProfileFactConflict);
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@hasProfileFactConflict)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@shownToUser);
     }
 
     public override void Write(RefinementAnswer value, BigEndianStream stream) {
@@ -14161,6 +14200,7 @@ class FfiConverterTypeRefinementAnswer: FfiConverterRustBuffer<RefinementAnswer>
             FfiConverterTypeResponseQualityScore.INSTANCE.Write(value.@quality, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@needsMoreDepth, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@hasProfileFactConflict, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@shownToUser, stream);
     }
 }
 
@@ -20562,6 +20602,8 @@ internal static class MeetingFlowCoreMethods {
     /// The distinct «your …» fill-in cues across a meeting's answers, in order of
     /// first appearance ("your hobbies", "your notice period"). After the meeting
     /// the user fills these into Quick facts once instead of mid-conversation.
+    /// A longer drafted clause («suggested we try a small group first») is an
+    /// assumption the answer already voiced, not a blank, so it is left out.
     /// </summary>
     public static List<string> FillInCues(List<string> @texts) {
         return FfiConverterSequenceString.INSTANCE.Lift(
@@ -20593,6 +20635,22 @@ internal static class MeetingFlowCoreMethods {
         return FfiConverterTypeCodeSolution.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_func_finish_code_verification(FfiConverterTypeCodeSolution.INSTANCE.Lower(@solution), FfiConverterTypeVerificationRun.INSTANCE.Lower(@run), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// Finish text the user has been shown without a model request: repair a text
+    /// integrity problem with the sanitizer and the quality auto-fix, and trim a
+    /// cut-off ending to its last complete sentence. The text is returned unchanged
+    /// when it needs nothing, or when nothing usable would remain (the verdict then
+    /// decides). Call it before `plan_refinement` on a shown answer and deliver what
+    /// it returns.
+    /// </summary>
+    public static string FinishShownAnswer(string @text, RefinementTurn @turn) {
+        return FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_finish_shown_answer(FfiConverterString.INSTANCE.Lower(@text), FfiConverterTypeRefinementTurn.INSTANCE.Lower(@turn), ref _status)
 ));
     }
 
@@ -21899,6 +21957,22 @@ internal static class MeetingFlowCoreMethods {
         return FfiConverterBoolean.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_func_transcription_uses_cloud(FfiConverterString.INSTANCE.Lower(@routingMode), FfiConverterBoolean.INSTANCE.Lower(@isInterviewer), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// Text the user has been shown, cut at its last complete sentence, when that is
+    /// still a usable answer for the band; `None` when little or nothing usable was
+    /// shown. A model request to replace shown text is only justified then.
+    /// `cut_off_signal_words` is the band's `cut_off_signal_threshold`: the cut text
+    /// must not read as cut off by the same measure. If the last whole sentence
+    /// still does (an unclosed bracket), it goes too, and the one before it is tried.
+    /// </summary>
+    public static string? TrimShownAnswer(string @text, uint @minWords, uint @cutOffSignalWords) {
+        return FfiConverterOptionalString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_trim_shown_answer(FfiConverterString.INSTANCE.Lower(@text), FfiConverterUInt32.INSTANCE.Lower(@minWords), FfiConverterUInt32.INSTANCE.Lower(@cutOffSignalWords), ref _status)
 ));
     }
 

@@ -1291,6 +1291,10 @@ enum LiveTranscriptFeed {
         if !stt.partialTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return true
         }
+        // The line was the speaker's echo and was taken back: a mic that is
+        // only busy (noise keeps its detector and transcriber running) must not
+        // keep the retracted words on the row under LISTENING.
+        if stt.micPipeline.liveLineRetractedAsEcho { return false }
         return stt.isMicCloudTranscribing || stt.isMicTranscribing || stt.isSpeechDetected
     }
 

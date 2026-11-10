@@ -12,18 +12,27 @@ struct ResponseRefinement {
     let profile: UserProfile
     let policy: AdaptiveResponsePolicy
     let meetingText: String
+    /// Words of this answer have reached the screen. Shown text is committed: the
+    /// core only lets a profile-fact conflict or an unusable answer rewrite or
+    /// remove it, and finishes it locally otherwise.
+    let shownToUser: Bool
 
-    init(turn: ConversationTurn, profile: UserProfile, policy: AdaptiveResponsePolicy, meetingText: String = "") {
+    init(turn: ConversationTurn, profile: UserProfile, policy: AdaptiveResponsePolicy,
+         meetingText: String = "", shownToUser: Bool = false) {
         self.turn = turn
         self.profile = profile
         self.policy = policy
         self.meetingText = meetingText
+        self.shownToUser = shownToUser
     }
 
     /// The trimmed text if it can be shown. A retry has already had its chance,
     /// so an answer that fails here is withheld.
     func deliverableText(_ text: String) -> String? {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if shownToUser {
+            trimmed = MeetingFlowCore.finishShownAnswer(text: trimmed, turn: refinementTurn)
+        }
         let quality = ResponseQualityValidator.validate(
             trimmed,
             question: turn.text,
@@ -57,7 +66,8 @@ struct ResponseRefinement {
             text: text,
             quality: quality.toRust(),
             needsMoreDepth: ResponseManager.needsMoreResponseDepth(text, policy: policy),
-            hasProfileFactConflict: hasProfileFactConflict(text)
+            hasProfileFactConflict: hasProfileFactConflict(text),
+            shownToUser: shownToUser
         )
     }
 

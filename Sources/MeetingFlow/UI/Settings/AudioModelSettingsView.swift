@@ -26,8 +26,8 @@ public struct AudioModelSettingsView: View {
     @StateObject private var routeObserver = AudioRouteObserver()
 
     // Transcription & Audio settings
-    @AppStorage("transcriptionEngine")    private var transcriptionEngine = TranscriptionEngine.whisper.rawValue
-    @AppStorage("transcriptionRoutingMode") private var transcriptionRoutingMode = TranscriptionRoutingMode.smartSaver.rawValue
+    @AppStorage("transcriptionEngine")    private var transcriptionEngine = TranscriptionEngine.defaultEngine.rawValue
+    @AppStorage("transcriptionRoutingMode") private var transcriptionRoutingMode = TranscriptionRoutingMode.defaultMode.rawValue
     @AppStorage("selectedWhisper")        private var selectedWhisper = WhisperModelResolver.resolvedModel().rawValue
     @AppStorage(MicrophoneRouting.avoidBluetoothKey) private var avoidBluetoothMicrophone = true
     @AppStorage(STTService.transcribeMicrophoneKey) private var transcribeMicrophone = true
@@ -340,7 +340,8 @@ public struct AudioModelSettingsView: View {
                                 options: availableTranscriptionEngines.map(\.rawValue),
                                 selection: $transcriptionEngine,
                                 title: { raw in
-                                    TranscriptionEngine(rawValue: raw)?.displayName ?? raw
+                                    guard let engine = TranscriptionEngine(rawValue: raw) else { return raw }
+                                    return engine.isRecommended ? "\(engine.displayName) · Recommended" : engine.displayName
                                 },
                                 width: 220,
                                 accessibilityName: "Speech recognition engine"
@@ -743,7 +744,7 @@ public struct AudioModelSettingsView: View {
         sttService.refreshTranscriptionConfiguration()
         let requested = WhisperModelSize(rawValue: selectedWhisper) ?? .baseEn
         Task.detached(priority: .userInitiated) {
-            let engine = TranscriptionEngine(rawValue: engineRaw) ?? .whisper
+            let engine = TranscriptionEngine(rawValue: engineRaw) ?? TranscriptionEngine.defaultEngine
             if engine == .whisper {
                 try? await WhisperEngine.shared.loadModel(WhisperModelResolver.compatibleModel(requested), retry: true)
             }
@@ -756,7 +757,7 @@ public struct AudioModelSettingsView: View {
     }
 
     private var activeRoutingMode: TranscriptionRoutingMode {
-        TranscriptionRoutingMode(rawValue: transcriptionRoutingMode) ?? .smartSaver
+        TranscriptionRoutingMode(rawValue: transcriptionRoutingMode) ?? TranscriptionRoutingMode.defaultMode
     }
 
     private var availableTranscriptionEngines: [TranscriptionEngine] {
@@ -790,7 +791,7 @@ public struct AudioModelSettingsView: View {
 
     private func handleRoutingModeChange(_ rawValue: String) {
         defer { sttService.refreshTranscriptionConfiguration() }
-        let mode = TranscriptionRoutingMode(rawValue: rawValue) ?? .smartSaver
+        let mode = TranscriptionRoutingMode(rawValue: rawValue) ?? TranscriptionRoutingMode.defaultMode
         switch mode {
         case .smartSaver:
             handleEngineChange(TranscriptionEngine.whisper.rawValue)

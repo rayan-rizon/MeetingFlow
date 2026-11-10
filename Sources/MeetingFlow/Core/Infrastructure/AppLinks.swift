@@ -49,8 +49,8 @@ enum AppDiagnostics {
         build: String = buildNumber,
         osVersion: String = ProcessInfo.processInfo.operatingSystemVersionString,
         architecture: String = machineArchitecture,
-        routing: String = UserDefaults.standard.string(forKey: "transcriptionRoutingMode") ?? TranscriptionRoutingMode.smartSaver.rawValue,
-        engine: String = UserDefaults.standard.string(forKey: "transcriptionEngine") ?? TranscriptionEngine.whisper.rawValue,
+        routing: String = UserDefaults.standard.string(forKey: "transcriptionRoutingMode") ?? TranscriptionRoutingMode.defaultMode.rawValue,
+        engine: String = UserDefaults.standard.string(forKey: "transcriptionEngine") ?? TranscriptionEngine.defaultEngine.rawValue,
         updatesEnabled: Bool = UpdateService.isConfigured
     ) -> String {
         [

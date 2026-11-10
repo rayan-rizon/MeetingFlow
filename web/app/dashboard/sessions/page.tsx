@@ -145,11 +145,16 @@ export default async function SessionsPage({
 
                 return (
                   <Row key={session.id} className="mf-row-nudge">
-                    <Cell className="font-semibold text-ink">
-                      {session.meeting_type || "General"}
+                    <Cell className="min-w-0 max-w-[200px] font-semibold text-ink">
+                      <span className="block truncate" title={session.meeting_type || "General"}>
+                        {session.meeting_type || "General"}
+                      </span>
                     </Cell>
-                    <Cell className="max-w-sm">
-                      <span className="line-clamp-1 text-ink-tertiary">
+                    <Cell className="min-w-0 max-w-sm">
+                      <span
+                        className="line-clamp-1 text-ink-tertiary"
+                        title={session.summary?.trim() || undefined}
+                      >
                         {session.summary?.trim() || "—"}
                       </span>
                     </Cell>
@@ -182,7 +187,7 @@ export default async function SessionsPage({
               pageCount={pageCount}
               hrefFor={(next) => `/dashboard/sessions?page=${next}`}
               total={total}
-              unit="meetings"
+              unit={total === 1 ? "meeting" : "meetings"}
             />
           </>
         )}

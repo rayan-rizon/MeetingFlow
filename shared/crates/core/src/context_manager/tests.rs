@@ -623,7 +623,7 @@ fn unknown_personal_facts_rule_is_general_and_always_present() {
         },
     ] {
         let prompt = build_system_prompt(&profile);
-        assert!(prompt.contains("About yourself you know only your role above and the profile sections below"));
+        assert!(prompt.contains("About yourself, every checkable fact comes only from your role above"));
         assert!(prompt.contains("This rule outranks any length or detail guidance"));
         // A rule, not a list of questions: new kinds of question need no new text.
         assert!(!prompt.contains("What's your name"));
@@ -1005,7 +1005,7 @@ fn resume_is_background_in_every_meeting_type_but_job_post_is_interview_only() {
     }
     let interview = build_system_prompt(&UserProfile {
         resume_text: "Led churn model at Acme.".to_string(), ..UserProfile::default() });
-    assert!(interview.contains("YOUR BACKGROUND (user-supplied facts; missing details remain unknown)"));
+    assert!(interview.contains("YOUR BACKGROUND (user-supplied facts; anything not stated here is unknown)"));
 }
 
 /// The fact guard must accept a résumé fact wherever the prompt supplied it.

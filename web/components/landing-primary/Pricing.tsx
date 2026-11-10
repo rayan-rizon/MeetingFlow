@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
-import { BorderBeam } from "border-beam";
+import { BorderBeam } from "@/components/ui/landing-effects";
 import { SectionBadge } from "./SectionBadge";
 import { ALL_PLAN_COPY, formatMoney } from "@/lib/plans";
 import { cn } from "@/lib/utils";
@@ -151,7 +151,7 @@ export function Pricing() {
                 {plan.badge ? (
                   <div className="absolute top-0 left-1/2 -translate-x-1/2 z-30 whitespace-nowrap pointer-events-none">
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.14] bg-[#141414]/90 px-3 py-0.5 text-[11px] font-semibold tracking-[-0.01em] text-white shadow-[inset_0_1px_0_0_rgba(255,255,255,0.2),0_4px_16px_rgba(0,0,0,0.6)] backdrop-blur-xl">
-                      <span className="size-1.5 shrink-0 rounded-full bg-brand-400 shadow-[0_0_8px_#ff5500] animate-pulse" />
+                      <span className="size-1.5 shrink-0 rounded-full bg-brand-400 shadow-[0_0_8px_#ff5500]" />
                       <span>{plan.badge}</span>
                     </span>
                   </div>

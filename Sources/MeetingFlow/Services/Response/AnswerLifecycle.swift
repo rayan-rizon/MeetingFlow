@@ -95,9 +95,14 @@ final class AnswerLifecycle {
         requestRetry: @MainActor (QualityRetryFlags) async -> String?
     ) async -> RefinedAnswer? {
         guard isCurrent(id) else { return nil }
+        var replaced = false
         var text = cleaned(answer)
         var cleanedAnswer = answer
         cleanedAnswer.text = text
+        if answer.shownToUser {
+            cleanedAnswer = finishedShownAnswer(cleanedAnswer, turn: turn, assess: assess)
+            text = cleanedAnswer.text
+        }
         switch MeetingFlowCore.planRefinement(answer: cleanedAnswer, turn: turn, canRetry: canRetry(id)) {
         case .withhold:
             return nil
@@ -113,14 +118,36 @@ final class AnswerLifecycle {
             switch outcome {
             case .withhold: return nil
             case .keepOriginal: break
-            case .useRetried(let replacement): text = replacement
+            case .useRetried(let replacement):
+                text = replacement
+                replaced = true
             }
         }
         text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard isCurrent(id), case .deliver = MeetingFlowCore.refinementVerdict(answer: assess(text), turn: turn) else { return nil }
+        // A replacement is new text nobody has seen, so it is judged as unseen.
+        var verdictAnswer = assess(text)
+        if replaced { verdictAnswer.shownToUser = false }
+        guard isCurrent(id), case .deliver = MeetingFlowCore.refinementVerdict(answer: verdictAnswer, turn: turn) else { return nil }
         let confidence: Float = MeetingFlowCore.qualityRequiresReplacement(score: answer.quality)
             ? 0.65 : MeetingFlowCore.qualityAdjustedConfidence(score: answer.quality)
         return RefinedAnswer(text: text, confidence: confidence)
+    }
+
+    /// Text the user is reading is finished, never rewritten: the core repairs it
+    /// locally and trims a cut-off ending to its last sentence, with no request.
+    /// What the trim removed can no longer count against the answer, so the
+    /// cut-off penalty and the profile-fact check are measured again on what stays.
+    private func finishedShownAnswer(
+        _ answer: RefinementAnswer, turn: RefinementTurn,
+        assess: @MainActor (String) -> RefinementAnswer
+    ) -> RefinementAnswer {
+        let finished = MeetingFlowCore.finishShownAnswer(text: answer.text, turn: turn)
+        guard finished != answer.text else { return answer }
+        let fresh = assess(finished)
+        var quality = answer.quality
+        quality.truncationPenalty = fresh.quality.truncationPenalty
+        return RefinementAnswer(text: finished, quality: quality, needsMoreDepth: fresh.needsMoreDepth,
+            hasProfileFactConflict: fresh.hasProfileFactConflict, shownToUser: true)
     }
 
     private func cleaned(_ answer: RefinementAnswer) -> String {

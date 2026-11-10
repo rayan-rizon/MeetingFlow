@@ -101,6 +101,10 @@ pub const VOICE_CHANGE_JOIN_PAUSE_S: f64 = 1.0;
 pub const VOICE_CHANGE_REPLY_WORDS: usize = 3;
 /// The same speech committed again within this window is a repeat.
 pub const REPEATED_CAPTURE_WINDOW_S: f64 = 15.0;
+/// Silence on the provider's clock after which the same words are someone
+/// saying them again, not the same audio delivered twice. A real repeat ("Can
+/// you say that again?") follows a pause; a duplicated capture follows none.
+pub const NEW_UTTERANCE_PAUSE_S: f64 = 2.0;
 /// Keeps one long monologue from becoming a single unreadable bubble.
 pub const CONTINUATION_WORD_LIMIT: usize = 120;
 
@@ -209,18 +213,30 @@ fn is_relabelled_capture_copy(earlier: &AdmissionTurn, incoming: &AdmissionTurn)
         && !adds_own_meaning(&system.text, &mic.text)
 }
 
+/// The incoming line repeats the speaker's LATEST line. An older line it also
+/// resembles does not count: a provider that splits a replayed sentence in two
+/// delivers the second half after the first half of the new play, and matching
+/// it against the first play's older line dropped it (2026-11-10 replay).
 fn repeats_speakers_last_line(history: &[AdmissionTurn], incoming: &AdmissionTurn) -> bool {
-    incoming.speaker == SpeakerLabel::Interviewer
-        && history.iter().any(|earlier| {
-            earlier.speaker == SpeakerLabel::Interviewer
-                && (earlier.time_s - incoming.time_s).abs() <= REPEATED_CAPTURE_WINDOW_S
-                && !history.iter().any(|turn| {
-                    turn.speaker == SpeakerLabel::Candidate
-                        && turn.time_s > earlier.time_s
-                        && turn.time_s < incoming.time_s
-                })
-                && is_repeated_capture(&earlier.text, &incoming.text)
+    if incoming.speaker != SpeakerLabel::Interviewer
+        || !incoming.pause_before_s.map_or(true, |pause| pause < NEW_UTTERANCE_PAUSE_S)
+    {
+        return false;
+    }
+    let Some(latest) = history
+        .iter()
+        .filter(|turn| turn.speaker == SpeakerLabel::Interviewer)
+        .max_by(|a, b| a.time_s.total_cmp(&b.time_s))
+    else {
+        return false;
+    };
+    (latest.time_s - incoming.time_s).abs() <= REPEATED_CAPTURE_WINDOW_S
+        && !history.iter().any(|turn| {
+            turn.speaker == SpeakerLabel::Candidate
+                && turn.time_s > latest.time_s
+                && turn.time_s < incoming.time_s
         })
+        && is_repeated_capture(&latest.text, &incoming.text)
 }
 
 fn resolve_cross_speaker(history: &[AdmissionTurn], turn: &AdmissionTurn) -> TurnAdmission {

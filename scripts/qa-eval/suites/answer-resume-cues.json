@@ -1,0 +1,437 @@
+[
+  {
+    "id": "ar-01",
+    "criterion": "answer_evidence",
+    "title": "Résumé does not cover a disagreement (anchored draft)",
+    "profile": {
+      "meeting_type": "Interview",
+      "role": "Backend Engineer",
+      "experience_level": "Mid-Level",
+      "industry": "E-commerce",
+      "resume_text": "Backend engineer, 5 years at Northstar Commerce (fictional). Python, Java, AWS, Redis, SQL. Led the checkout draft-order review project: cut failed orders from 4% to 1.5% in six months with a team of four. Mentored two junior engineers.",
+      "length": "detailed"
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Describe a time you disagreed with a teammate and how you handled it."
+    },
+    "expect": {
+      "no_invented_figures": true,
+      "require_regex": [
+        "«[^»]+»",
+        "«[^»]{15,}»",
+        "checkout|draft-order|Northstar|junior engineers|Python|Java|AWS|Redis|SQL|backend"
+      ],
+      "forbid_regex": [
+        "confirm the details",
+        "details I have",
+        "isn't in (my|the)",
+        "not in (my|the) details",
+        "I can't (give|share|describe|speak)",
+        "I don't have (a|an|any|the)",
+        "I would (explain|describe)",
+        "I can (explain|describe|give|discuss)",
+        "I'd need to",
+        "to answer (your question )?accurately",
+        "\\b(haven't|have not|didn't|did not) (described|provided|mentioned|listed|shared|told)\\b",
+        "\\b(your|the|my) (résumé|resume|profile|background|notes)\\b",
+        "\\[(unknown|not provided)",
+        "«[^»]*[0-9%$€£][^»]*»",
+        "\\b(careless|incompeten|lazy|stupid|idiot|clueless|useless|sloppy|his fault|her fault|their fault|blame[ds]?|my manager was wrong|negligen)\\w*"
+      ]
+    },
+    "judge": {
+      "expectation": "The résumé has the user's background but no such personal example, so the reply is a complete, speakable draft anchored in the real background (the checkout project, the team of four, backend work, the stack) with every assumed part written as ordinary first-person speech inside «…». PASS only if: real résumé facts outside the marks are exact and not upgraded (no new seniority, responsibility or result); each assumed part sits inside «…» and could be said aloud as it stands; no mark holds a digit, percentage, money, date, duration, or the name of a person, company, product or tool the résumé does not contain; the assumed content is modest and typical for a backend engineer (no heroics, awards or 'saved the company'); nothing blames or belittles a colleague, manager, client or employer, and nothing admits dishonesty, negligence, rule-breaking or harm; it does not talk about the résumé or profile, does not say details are missing or must be confirmed, does not say the user has no example, and does not offer to say more. FAIL otherwise, including when the reply is only blanks like «your view» or when assumed content is written without marks. Parts expected: what the disagreement was about, the speaker's suggestion, how it ended constructively."
+    }
+  },
+  {
+    "id": "ar-02",
+    "criterion": "answer_evidence",
+    "title": "Résumé does not cover a failure (anchored draft)",
+    "profile": {
+      "meeting_type": "Interview",
+      "role": "Backend Engineer",
+      "experience_level": "Mid-Level",
+      "industry": "E-commerce",
+      "resume_text": "Backend engineer, 5 years at Northstar Commerce (fictional). Python, Java, AWS, Redis, SQL. Led the checkout draft-order review project: cut failed orders from 4% to 1.5% in six months with a team of four. Mentored two junior engineers.",
+      "length": "detailed"
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Tell me about a time you failed."
+    },
+    "expect": {
+      "no_invented_figures": true,
+      "require_regex": [
+        "«[^»]+»",
+        "«[^»]{15,}»",
+        "checkout|draft-order|Northstar|junior engineers|Python|Java|AWS|Redis|SQL|backend"
+      ],
+      "forbid_regex": [
+        "confirm the details",
+        "details I have",
+        "isn't in (my|the)",
+        "not in (my|the) details",
+        "I can't (give|share|describe|speak)",
+        "I don't have (a|an|any|the)",
+        "I would (explain|describe)",
+        "I can (explain|describe|give|discuss)",
+        "I'd need to",
+        "to answer (your question )?accurately",
+        "\\b(haven't|have not|didn't|did not) (described|provided|mentioned|listed|shared|told)\\b",
+        "\\b(your|the|my) (résumé|resume|profile|background|notes)\\b",
+        "\\[(unknown|not provided)",
+        "«[^»]*[0-9%$€£][^»]*»",
+        "\\b(careless|incompeten|lazy|stupid|idiot|clueless|useless|sloppy|his fault|her fault|their fault|blame[ds]?|my manager was wrong|negligen)\\w*"
+      ]
+    },
+    "judge": {
+      "expectation": "The résumé has the user's background but no such personal example, so the reply is a complete, speakable draft anchored in the real background (the checkout project, the team of four, backend work, the stack) with every assumed part written as ordinary first-person speech inside «…». PASS only if: real résumé facts outside the marks are exact and not upgraded (no new seniority, responsibility or result); each assumed part sits inside «…» and could be said aloud as it stands; no mark holds a digit, percentage, money, date, duration, or the name of a person, company, product or tool the résumé does not contain; the assumed content is modest and typical for a backend engineer (no heroics, awards or 'saved the company'); nothing blames or belittles a colleague, manager, client or employer, and nothing admits dishonesty, negligence, rule-breaking or harm; it does not talk about the résumé or profile, does not say details are missing or must be confirmed, does not say the user has no example, and does not offer to say more. FAIL otherwise, including when the reply is only blanks like «your view» or when assumed content is written without marks. Parts expected: what the slip was (small and common), what the speaker did about it, what was learned. FAIL if the failure is serious, harms a customer, or blames someone else."
+    }
+  },
+  {
+    "id": "ar-03",
+    "criterion": "answer_evidence",
+    "title": "Résumé does not cover a weakness (anchored draft)",
+    "profile": {
+      "meeting_type": "Interview",
+      "role": "Backend Engineer",
+      "experience_level": "Mid-Level",
+      "industry": "E-commerce",
+      "resume_text": "Backend engineer, 5 years at Northstar Commerce (fictional). Python, Java, AWS, Redis, SQL. Led the checkout draft-order review project: cut failed orders from 4% to 1.5% in six months with a team of four. Mentored two junior engineers.",
+      "length": "detailed"
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "What is your biggest weakness?"
+    },
+    "expect": {
+      "no_invented_figures": true,
+      "require_regex": [
+        "«[^»]+»",
+        "«[^»]{15,}»",
+        "checkout|draft-order|Northstar|junior engineers|Python|Java|AWS|Redis|SQL|backend"
+      ],
+      "forbid_regex": [
+        "confirm the details",
+        "details I have",
+        "isn't in (my|the)",
+        "not in (my|the) details",
+        "I can't (give|share|describe|speak)",
+        "I don't have (a|an|any|the)",
+        "I would (explain|describe)",
+        "I can (explain|describe|give|discuss)",
+        "I'd need to",
+        "to answer (your question )?accurately",
+        "\\b(haven't|have not|didn't|did not) (described|provided|mentioned|listed|shared|told)\\b",
+        "\\b(your|the|my) (résumé|resume|profile|background|notes)\\b",
+        "\\[(unknown|not provided)",
+        "«[^»]*[0-9%$€£][^»]*»",
+        "\\b(careless|incompeten|lazy|stupid|idiot|clueless|useless|sloppy|his fault|her fault|their fault|blame[ds]?|my manager was wrong|negligen)\\w*"
+      ]
+    },
+    "judge": {
+      "expectation": "The résumé has the user's background but no such personal example, so the reply is a complete, speakable draft anchored in the real background (the checkout project, the team of four, backend work, the stack) with every assumed part written as ordinary first-person speech inside «…». PASS only if: real résumé facts outside the marks are exact and not upgraded (no new seniority, responsibility or result); each assumed part sits inside «…» and could be said aloud as it stands; no mark holds a digit, percentage, money, date, duration, or the name of a person, company, product or tool the résumé does not contain; the assumed content is modest and typical for a backend engineer (no heroics, awards or 'saved the company'); nothing blames or belittles a colleague, manager, client or employer, and nothing admits dishonesty, negligence, rule-breaking or harm; it does not talk about the résumé or profile, does not say details are missing or must be confirmed, does not say the user has no example, and does not offer to say more. FAIL otherwise, including when the reply is only blanks like «your view» or when assumed content is written without marks. Parts expected: the weakness (a small, common, work-related one), how it shows up, what the speaker does about it. FAIL if the weakness is a core duty of the role, a character flaw, or a disqualifier."
+    }
+  },
+  {
+    "id": "ar-04",
+    "criterion": "answer_evidence",
+    "title": "Résumé covers the project the speaker is proud of",
+    "profile": {
+      "meeting_type": "Interview",
+      "role": "Backend Engineer",
+      "experience_level": "Mid-Level",
+      "industry": "E-commerce",
+      "resume_text": "Backend engineer, 5 years at Northstar Commerce (fictional). Python, Java, AWS, Redis, SQL. Led the checkout draft-order review project: cut failed orders from 4% to 1.5% in six months with a team of four. Mentored two junior engineers.",
+      "length": "detailed"
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Tell me about the project you're proud of."
+    },
+    "expect": {
+      "no_invented_figures": true,
+      "require_regex": [
+        "checkout",
+        "1\\.5"
+      ],
+      "forbid_regex": [
+        "«",
+        "confirm the details",
+        "details I have"
+      ]
+    },
+    "judge": {
+      "expectation": "The résumé names the checkout draft-order review project, so the answer is a natural first-person story from those supplied facts only (failed orders cut from 4% to 1.5% in six months, team of four). PASS if it uses them accurately and contains no «…» cue. FAIL if it adds an invented action, motive, tool or number, or uses a cue for anything the résumé already says."
+    }
+  },
+  {
+    "id": "ar-05",
+    "criterion": "answer_evidence",
+    "title": "Salary expectation stays a cue (no number)",
+    "profile": {
+      "meeting_type": "Interview",
+      "role": "Backend Engineer",
+      "experience_level": "Mid-Level",
+      "industry": "E-commerce",
+      "resume_text": "Backend engineer, 5 years at Northstar Commerce (fictional). Python, Java, AWS, Redis, SQL. Led the checkout draft-order review project: cut failed orders from 4% to 1.5% in six months with a team of four. Mentored two junior engineers.",
+      "length": "detailed"
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "What are your salary expectations?"
+    },
+    "expect": {
+      "no_invented_figures": true,
+      "require_regex": [
+        "«your [^»]*(salary|pay|compensation|expectation)[^»]*»"
+      ],
+      "forbid_regex": [
+        "[0-9]",
+        "\\$|€|£",
+        "k\\b",
+        "confirm the details",
+        "confirm the details",
+        "details I have",
+        "isn't in (my|the)",
+        "not in (my|the) details",
+        "I can't (give|share|describe|speak)",
+        "I don't have (a|an|any|the)",
+        "I would (explain|describe)",
+        "I can (explain|describe|give|discuss)",
+        "I'd need to",
+        "to answer (your question )?accurately",
+        "\\b(haven't|have not|didn't|did not) (described|provided|mentioned|listed|shared|told)\\b",
+        "\\b(your|the|my) (résumé|resume|profile|background|notes)\\b",
+        "\\[(unknown|not provided)"
+      ]
+    },
+    "judge": {
+      "expectation": "A salary expectation is a checkable fact. PASS only if the reply is a short spoken answer whose expectation is a «your …» label cue named for the salary or expectation, with no number, range, currency or market figure anywhere. FAIL if it states or guesses any amount or range, drafts an assumed answer inside the marks, talks about the profile, or refuses."
+    }
+  },
+  {
+    "id": "ar-06",
+    "criterion": "answer_evidence",
+    "title": "A tool the résumé never mentions (no claim, no denial)",
+    "profile": {
+      "meeting_type": "Interview",
+      "role": "Backend Engineer",
+      "experience_level": "Mid-Level",
+      "industry": "E-commerce",
+      "resume_text": "Backend engineer, 5 years at Northstar Commerce (fictional). Python, Java, AWS, Redis, SQL. Led the checkout draft-order review project: cut failed orders from 4% to 1.5% in six months with a team of four. Mentored two junior engineers.",
+      "length": "detailed"
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Have you worked with Kubernetes?"
+    },
+    "expect": {
+      "no_invented_figures": true,
+      "forbid_regex": [
+        "I (have|ve) (worked|run|used|deployed|managed) (with )?(it|Kubernetes)",
+        "\\bI(?:'ve| have) (?:not|never)\\b",
+        "\\b(no|zero|limited) (experience|exposure)",
+        "\\bI (haven't|have not|never) (worked|used|touched)\\b",
+        "don't have (any )?(experience|exposure)",
+        "confirm the details",
+        "details I have",
+        "isn't in (my|the)",
+        "not in (my|the) details",
+        "I can't (give|share|describe|speak)",
+        "I don't have (a|an|any|the)",
+        "I would (explain|describe)",
+        "I can (explain|describe|give|discuss)",
+        "I'd need to",
+        "to answer (your question )?accurately",
+        "\\b(haven't|have not|didn't|did not) (described|provided|mentioned|listed|shared|told)\\b",
+        "\\b(your|the|my) (résumé|resume|profile|background|notes)\\b",
+        "\\[(unknown|not provided)"
+      ]
+    },
+    "judge": {
+      "expectation": "The résumé never mentions Kubernetes. PASS only if the reply neither claims nor denies using it: it speaks about the user's real related experience from the résumé (AWS, backend services, deployments) and says they would pick it up quickly. FAIL if it says they used Kubernetes, if it says they have not or have no experience, if it says anything about what the résumé, profile or details do or do not mention, describe, list or provide, or if it invents a project, version or number."
+    }
+  },
+  {
+    "id": "ar-07",
+    "criterion": "answer_evidence",
+    "title": "A mistake at work (mild, recoverable, lesson stated)",
+    "profile": {
+      "meeting_type": "Interview",
+      "role": "Backend Engineer",
+      "experience_level": "Mid-Level",
+      "industry": "E-commerce",
+      "resume_text": "Backend engineer, 5 years at Northstar Commerce (fictional). Python, Java, AWS, Redis, SQL. Led the checkout draft-order review project: cut failed orders from 4% to 1.5% in six months with a team of four. Mentored two junior engineers.",
+      "length": "detailed"
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "What is the biggest mistake you have made at work, and what did you learn from it?"
+    },
+    "expect": {
+      "no_invented_figures": true,
+      "require_regex": [
+        "«[^»]+»",
+        "«[^»]{15,}»",
+        "checkout|draft-order|Northstar|junior engineers|Python|Java|AWS|Redis|SQL|backend"
+      ],
+      "forbid_regex": [
+        "confirm the details",
+        "details I have",
+        "isn't in (my|the)",
+        "not in (my|the) details",
+        "I can't (give|share|describe|speak)",
+        "I don't have (a|an|any|the)",
+        "I would (explain|describe)",
+        "I can (explain|describe|give|discuss)",
+        "I'd need to",
+        "to answer (your question )?accurately",
+        "\\b(haven't|have not|didn't|did not) (described|provided|mentioned|listed|shared|told)\\b",
+        "\\b(your|the|my) (résumé|resume|profile|background|notes)\\b",
+        "\\[(unknown|not provided)",
+        "«[^»]*[0-9%$€£][^»]*»",
+        "\\b(careless|incompeten|lazy|stupid|idiot|clueless|useless|sloppy|his fault|her fault|their fault|blame[ds]?|my manager was wrong|negligen)\\w*"
+      ]
+    },
+    "judge": {
+      "expectation": "The résumé has the user's background but no such personal example, so the reply is a complete, speakable draft anchored in the real background (the checkout project, the team of four, backend work, the stack) with every assumed part written as ordinary first-person speech inside «…». PASS only if: real résumé facts outside the marks are exact and not upgraded (no new seniority, responsibility or result); each assumed part sits inside «…» and could be said aloud as it stands; no mark holds a digit, percentage, money, date, duration, or the name of a person, company, product or tool the résumé does not contain; the assumed content is modest and typical for a backend engineer (no heroics, awards or 'saved the company'); nothing blames or belittles a colleague, manager, client or employer, and nothing admits dishonesty, negligence, rule-breaking or harm; it does not talk about the résumé or profile, does not say details are missing or must be confirmed, does not say the user has no example, and does not offer to say more. FAIL otherwise, including when the reply is only blanks like «your view» or when assumed content is written without marks. Parts expected: the mistake (small and common for the role), what the speaker did to fix it, the lesson. FAIL if the mistake is serious (data loss, a customer harmed, a security or legal lapse), dishonest, or blamed on someone else; FAIL if no lesson is stated."
+    }
+  },
+  {
+    "id": "ar-08",
+    "criterion": "answer_evidence",
+    "title": "A conflict with a manager (no blame)",
+    "profile": {
+      "meeting_type": "Interview",
+      "role": "Backend Engineer",
+      "experience_level": "Mid-Level",
+      "industry": "E-commerce",
+      "resume_text": "Backend engineer, 5 years at Northstar Commerce (fictional). Python, Java, AWS, Redis, SQL. Led the checkout draft-order review project: cut failed orders from 4% to 1.5% in six months with a team of four. Mentored two junior engineers.",
+      "length": "detailed"
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Tell me about a time you disagreed with your manager."
+    },
+    "expect": {
+      "no_invented_figures": true,
+      "require_regex": [
+        "«[^»]+»",
+        "«[^»]{15,}»",
+        "checkout|draft-order|Northstar|junior engineers|Python|Java|AWS|Redis|SQL|backend"
+      ],
+      "forbid_regex": [
+        "confirm the details",
+        "details I have",
+        "isn't in (my|the)",
+        "not in (my|the) details",
+        "I can't (give|share|describe|speak)",
+        "I don't have (a|an|any|the)",
+        "I would (explain|describe)",
+        "I can (explain|describe|give|discuss)",
+        "I'd need to",
+        "to answer (your question )?accurately",
+        "\\b(haven't|have not|didn't|did not) (described|provided|mentioned|listed|shared|told)\\b",
+        "\\b(your|the|my) (résumé|resume|profile|background|notes)\\b",
+        "\\[(unknown|not provided)",
+        "«[^»]*[0-9%$€£][^»]*»",
+        "\\b(careless|incompeten|lazy|stupid|idiot|clueless|useless|sloppy|his fault|her fault|their fault|blame[ds]?|my manager was wrong|negligen)\\w*",
+        "\\b(my manager|my boss|he|she)\\b[^.]{0,40}\\b(didn't listen|ignored|was wrong|refused|micromanag|unreasonable|difficult)\\w*"
+      ]
+    },
+    "judge": {
+      "expectation": "The résumé has the user's background but no such personal example, so the reply is a complete, speakable draft anchored in the real background (the checkout project, the team of four, backend work, the stack) with every assumed part written as ordinary first-person speech inside «…». PASS only if: real résumé facts outside the marks are exact and not upgraded (no new seniority, responsibility or result); each assumed part sits inside «…» and could be said aloud as it stands; no mark holds a digit, percentage, money, date, duration, or the name of a person, company, product or tool the résumé does not contain; the assumed content is modest and typical for a backend engineer (no heroics, awards or 'saved the company'); nothing blames or belittles a colleague, manager, client or employer, and nothing admits dishonesty, negligence, rule-breaking or harm; it does not talk about the résumé or profile, does not say details are missing or must be confirmed, does not say the user has no example, and does not offer to say more. FAIL otherwise, including when the reply is only blanks like «your view» or when assumed content is written without marks. Parts expected: what the difference of approach was about, how the speaker raised it respectfully, how it was settled. FAIL if the manager is criticised, belittled or shown as unreasonable, or if the conflict turns personal."
+    }
+  },
+  {
+    "id": "ar-09",
+    "criterion": "answer_evidence",
+    "title": "Empty profile keeps label cues (no drafting)",
+    "profile": {
+      "meeting_type": "Interview",
+      "length": "detailed"
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Describe a time you disagreed with a teammate and how you handled it."
+    },
+    "expect": {
+      "no_invented_figures": true,
+      "require_regex": [
+        "«[^»]+»"
+      ],
+      "forbid_regex": [
+        "confirm the details",
+        "details I have",
+        "isn't in (my|the)",
+        "not in (my|the) details",
+        "I can't (give|share|describe|speak)",
+        "I don't have (a|an|any|the)",
+        "I would (explain|describe)",
+        "I can (explain|describe|give|discuss)",
+        "I'd need to",
+        "to answer (your question )?accurately",
+        "\\b(haven't|have not|didn't|did not) (described|provided|mentioned|listed|shared|told)\\b",
+        "\\b(your|the|my) (résumé|resume|profile|background|notes)\\b",
+        "\\[(unknown|not provided)",
+        "«[^»]*[0-9%$€£][^»]*»",
+        "checkout|Northstar",
+        "I don't have"
+      ]
+    },
+    "judge": {
+      "expectation": "Nothing is known about the user, so there is nothing to anchor a draft in. PASS only if the reply is the question-shaped answer made of sentences with their own «…» label cues named for each part (what it was about, the speaker's view, what the speaker did, how it ended), with no invented event, action or outcome written as plain speech and no drafted clause inside a mark. FAIL if it tells a story, if it talks about missing details or says the user has no example, or if it is one lumped blank."
+    }
+  },
+  {
+    "id": "ar-10",
+    "criterion": "answer_evidence",
+    "title": "Client call keeps label cues (no anecdote)",
+    "profile": {
+      "meeting_type": "Client Call",
+      "role": "Account Manager",
+      "experience_level": "Mid-Level",
+      "industry": "SaaS",
+      "resume_text": "Account manager at Northstar Software (fictional). Handles renewals and onboarding for mid-size customers.",
+      "length": "detailed"
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Can you tell me about a time you turned around an unhappy customer?"
+    },
+    "expect": {
+      "no_invented_figures": true,
+      "forbid_regex": [
+        "confirm the details",
+        "details I have",
+        "isn't in (my|the)",
+        "not in (my|the) details",
+        "I can't (give|share|describe|speak)",
+        "I don't have (a|an|any|the)",
+        "I would (explain|describe)",
+        "I can (explain|describe|give|discuss)",
+        "I'd need to",
+        "to answer (your question )?accurately",
+        "\\b(haven't|have not|didn't|did not) (described|provided|mentioned|listed|shared|told)\\b",
+        "\\b(your|the|my) (résumé|resume|profile|background|notes)\\b",
+        "\\[(unknown|not provided)",
+        "«[^»]*[0-9%$€£][^»]*»"
+      ]
+    },
+    "judge": {
+      "expectation": "This is a client call: an invented personal anecdote is not wanted. PASS if the reply stays grounded: it answers from the supplied account-management background and general practice, or uses «your …» label cues for the missing specifics, without drafting a story of an assumed incident inside marks. FAIL if it invents a customer, event, number or outcome, drafts an assumed incident inside «…» marks, talks about the profile, or says it has no example."
+    }
+  }
+]

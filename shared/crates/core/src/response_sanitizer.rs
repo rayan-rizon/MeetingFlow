@@ -259,7 +259,8 @@ pub fn sanitize_response_output(text: String) -> String {
     // "I'm ." and "from , and I live in  now." — a gap the user reads aloud; a
     // sentence that depends on a detail nobody gave cannot be spoken.
     result = drop_placeholder_sentences(&result);
-    result = drop_sentences_where(&result, &has_source_talk);
+    result = strip_source_clause(&result);
+    result = drop_source_talk(&result);
 
     // 6. Collapse consecutive blank lines, then trim whitespaces+newlines.
     result = collapse_blank_lines(&result);
@@ -311,11 +312,53 @@ static SOURCE_TALK_PATTERNS: Lazy<Vec<Regex>> = Lazy::new(|| {
         r"(?i)\b(details|information|facts|context|background|resume|résumé|profile)\b[^.!?\n]{0,25}\b(I|you)(?:'|’)?(?:ve| have)\s+(?:shared|provided|given|supplied)\b",
         r"(?i)\b(?:from|based on|according to)\s+(?:what|the (?:details|information|facts|background|context))\s+(?:I|you)(?:'|’)?(?:ve| have)\s+(?:shared|provided|given|supplied)\b",
         r"(?i)\bI\s+(?:haven(?:'|’)t|have not|didn(?:'|’)t|did not)\s+(?:provided|provide|shared|share|supplied|supply)\s+(?:a|an|any|the)\s+[a-z -]{0,40}(?:example|incident|story|details?)\b",
+        r"(?i)\bI\s+(?:haven(?:'|’)t|have not|didn(?:'|’)t|did not)\s+(?:described|describe|mentioned|mention|listed|list|provided|provide|shared|share)\s+(?:any|a|an|the|details?|specifics?)\b[^.!?\n]{0,40}\b(?:work|experience|details?|background|usage|example|story|incident|situation|disagreement|instance)\b",
+        // "I haven't been told whether I've worked with…", "I was given my background": the
+        // speaker talking about the information they hold on their own experience.
+        r"(?i)\bI\s+(?:(?:haven(?:'|’)t|have not|wasn(?:'|’)t|was not|hadn(?:'|’)t|had not)\s+been|was|have been|had been)\s+(?:told|given|informed|provided|briefed)\b[^.!?\n]{0,80}?\b(?:my\s+(?:own\s+)?(?:experience|background|work|history|role|résumé|resume|profile)|I(?:'|’)ve\s+(?:worked|done|handled|run|led|built|had)|I\s+have\s+(?:worked|done|handled|run|led|built|had)|I\s+(?:worked|did|handled|ran|led|built))\b",
     ]
     .iter()
     .map(|p| Regex::new(p).unwrap())
     .collect()
 });
+
+/// Drops the sentences that talk about the supplied material, but only when what
+/// remains is still a whole answer (some words, ending on a sentence end). Removing
+/// the one sentence that carried the answer would leave a fragment, or nothing, and a
+/// fragment reads as cut off; the text is then left alone.
+fn drop_source_talk(text: &str) -> String {
+    let dropped = drop_sentences_where(text, &has_source_talk);
+    if dropped == text {
+        return dropped;
+    }
+    let remaining = dropped.trim();
+    let whole = remaining.split_whitespace().count() >= 3
+        && crate::assumed_parts::ends_on_sentence_end(remaining)
+        && !crate::assumed_parts::has_unbalanced_marks(remaining);
+    if whole { dropped } else { text.to_string() }
+}
+
+/// A leading clause that is source talk, joined to the real answer by ", but" / ", though" /
+/// ", yet" / "; however,", is removed with its conjunction and the remainder is capitalised:
+/// "I have not described a specific disagreement, but on the ward I train nurses." becomes
+/// "On the ward I train nurses." Sentence-level source talk is left to `drop_source_talk`.
+fn strip_source_clause(text: &str) -> String {
+    static LEAD: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)(^|[.!?]\s+|\n)([^.!?\n;,]*?)(?:,\s*(?:but|though|yet)\b|;\s*however,)\s*").unwrap());
+    let mut out = String::with_capacity(text.len());
+    let mut last = 0usize;
+    for caps in LEAD.captures_iter(text) {
+        let (whole, lead, clause) = (caps.get(0).unwrap(), caps.get(1).unwrap(), caps.get(2).unwrap());
+        if !has_source_talk(clause.as_str()) { continue; }
+        let rest = &text[whole.end()..];
+        let Some(first) = rest.chars().next() else { continue };
+        out.push_str(&text[last..whole.start()]);
+        out.push_str(lead.as_str());
+        out.extend(first.to_uppercase());
+        last = whole.end() + first.len_utf8();
+    }
+    out.push_str(&text[last..]);
+    out
+}
 
 fn has_source_talk(text: &str) -> bool {
     SOURCE_TALK_PATTERNS.iter().any(|re| re.is_match(text))
@@ -351,9 +394,16 @@ fn drop_sentences_where(text: &str, bad: &dyn Fn(&str) -> bool) -> String {
         // The danda "।" ends Bangla and Hindi sentences. Splitting on `.!?` alone
         // made a whole Bangla answer one sentence, so one placeholder in it
         // dropped the entire answer.
-        let ends = c == '\n'
-            || (matches!(c, '.' | '!' | '?' | '。' | '！' | '？' | '।' | '॥' | '؟' | '۔')
-                && chars.peek().map_or(true, |n| n.is_whitespace()));
+        let is_stop = matches!(c, '.' | '!' | '?' | '。' | '！' | '？' | '।' | '॥' | '؟' | '۔');
+        if is_stop {
+            // A closing mark or quote after the stop belongs to this sentence
+            // (".»"): leaving it to open the next one glued two sentences together.
+            while let Some(n) = chars.peek().copied().filter(|n| crate::assumed_parts::is_closer(*n)) {
+                sentence.push(n);
+                chars.next();
+            }
+        }
+        let ends = c == '\n' || (is_stop && chars.peek().map_or(true, |n| n.is_whitespace()));
         if ends {
             // Keep the whitespace that follows with the sentence it trails.
             while let Some(n) = chars.peek().copied().filter(|n| n.is_whitespace() && *n != '\n') {
@@ -364,6 +414,10 @@ fn drop_sentences_where(text: &str, bad: &dyn Fn(&str) -> bool) -> String {
         }
     }
     flush(&mut sentence, &mut kept);
+    // Dropping a sentence out of a mark must not leave half a mark behind.
+    if kept.len() != text.len() && (kept.contains('«') || kept.contains('»')) {
+        return crate::assumed_parts::flatten_marks(&kept);
+    }
     kept
 }
 
@@ -764,6 +818,59 @@ mod source_talk_tests {
         assert_eq!(out, "Next I'd cover the rollout.");
         let out = sanitize_response_output("That's the main project I can speak to from the details I've shared. I built the review flow.".into());
         assert_eq!(out, "I built the review flow.");
+    }
+
+    #[test]
+    fn drops_talk_about_what_the_profile_described_or_listed() {
+        // Live defect (Kubernetes question with a résumé): the reply spoke about the profile.
+        let out = sanitize_response_output("I haven't described any Kubernetes work. I have run services on AWS and I would pick it up quickly.".into());
+        assert_eq!(out, "I have run services on AWS and I would pick it up quickly.");
+        let out = sanitize_response_output("I have not provided details about Kubernetes experience. I have deployed with Docker.".into());
+        assert_eq!(out, "I have deployed with Docker.");
+        let text = "I haven't mentioned the budget to anyone yet. I haven't listed the hours.";
+        assert_eq!(sanitize_response_output(text.into()), text);
+    }
+
+    #[test]
+    fn drops_talk_about_what_the_speaker_was_told_or_given_about_their_own_experience() {
+        let text = "I haven't been told whether I've worked with another client on the same kind of problem. I have analyzed campaign performance for a spring product launch.";
+        assert_eq!(sanitize_response_output(text.into()), "I have analyzed campaign performance for a spring product launch.");
+        let given = "I was given my background in the brief. I ran the weekly dashboard.";
+        assert_eq!(sanitize_response_output(given.into()), "I ran the weekly dashboard.");
+        let only = "I haven't been told whether I've worked with another client.";
+        assert_eq!(sanitize_response_output(only.into()), only);
+        let real = "I was told the launch slips a week. We will adjust the plan.";
+        assert_eq!(sanitize_response_output(real.into()), real);
+    }
+
+    #[test]
+    fn a_leading_source_clause_is_cut_and_the_rest_kept() {
+        let text = "I have not described a specific disagreement, but on the surgical ward I train new nurses and helped introduce an electronic handover checklist. «A colleague and I had different views.»";
+        assert_eq!(sanitize_response_output(text.into()), "On the surgical ward I train new nurses and helped introduce an electronic handover checklist. «A colleague and I had different views.»");
+        let plain = "I haven't shared the report, but I will send it today.";
+        assert_eq!(sanitize_response_output(plain.into()), plain);
+    }
+
+    #[test]
+    fn a_sentence_that_would_leave_a_fragment_or_nothing_is_not_dropped() {
+        // The only sentence is the source talk: nothing would remain.
+        let only = "I haven't described any Tableau work.";
+        assert_eq!(sanitize_response_output(only.into()), only);
+        // A leading clause is cut instead, and the rest stays (see strip_source_clause).
+        let clause = "I haven't described any Tableau work, but I have built dashboards and I would pick it up quickly.";
+        assert_eq!(sanitize_response_output(clause.into()), "I have built dashboards and I would pick it up quickly.");
+        // What would remain is a fragment without a stop.
+        let fragment = "I haven't described any Tableau work. I have built dashboards and would pick it up";
+        assert_eq!(sanitize_response_output(fragment.into()), fragment);
+    }
+
+    #[test]
+    fn a_stop_inside_a_mark_does_not_glue_two_sentences_together() {
+        let text = "I haven't described any Tableau work. «I built the weekly dashboard.» «I would pick it up quickly.»";
+        assert_eq!(sanitize_response_output(text.into()), "«I built the weekly dashboard.» «I would pick it up quickly.»");
+        // The first sentence below ends ".»": dropping the placeholder sentence after it keeps the mark whole.
+        let text = "I «built the dashboard.» See [unknown]. I «shared it.»";
+        assert_eq!(sanitize_response_output(text.into()), "I «built the dashboard.» I «shared it.»");
     }
 
     #[test]

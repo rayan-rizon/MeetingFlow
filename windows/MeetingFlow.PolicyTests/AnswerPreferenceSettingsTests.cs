@@ -18,7 +18,8 @@ public sealed class AnswerPreferenceSettingsTests
         Assert.Contains("talking points", system);
         // "Ask me first" was retired: missing details are always fill-in cues.
         Assert.DoesNotContain("**Your input needed**", system);
-        Assert.Contains("«your situation»", system);
+        Assert.Contains("put a cue only where the missing fact goes", system);
+        Assert.DoesNotContain("«your situation»", system);
         Assert.DoesNotContain("Write in flowing prose", system);
         var preview = MeetingFlowCoreMethods.AnswerPreferencePreview(profile);
         Assert.StartsWith("• ", preview.answer);
@@ -32,7 +33,8 @@ public sealed class AnswerPreferenceSettingsTests
         var preview = MeetingFlowCoreMethods.AnswerPreferencePreview(Profile(null));
         Assert.Equal("The launch checklist is done. Testing is next. I will share an update after testing. The update will cover the test results.", preview.answer);
         Assert.Contains("Earlier conversation and pinned turns included", preview.details);
-        Assert.Contains("«your actions»", preview.missingExample);
+        Assert.Contains("«your project»", preview.missingExample);
+        Assert.DoesNotContain("«your actions»", preview.missingExample);
     }
     [Fact]
     public void PersistedPreferencesUseTheSameNestedWireShapeAsMac()

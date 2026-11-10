@@ -428,6 +428,8 @@ extension STTService {
                 liveTextPrefix(source: .microphone, turn: application.turn).trimmingCharacters(in: .whitespaces),
                 for: .microphone
             )
+            // Nothing of the line is left: the row must go, not wait on a busy mic.
+            if partialTranscript.isEmpty { micPipeline.liveLineRetractedAsEcho = true }
             scheduleTurnCommit(source: .microphone)
             return .droppedAsEcho
         }

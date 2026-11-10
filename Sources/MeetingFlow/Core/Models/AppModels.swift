@@ -159,6 +159,10 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
     case assemblyAI = "assemblyai"
     case assemblyAIEnglish = "assemblyai_english"
 
+    /// The engine a new install starts on, and the one the settings recommend.
+    public static let defaultEngine: TranscriptionEngine = .soniox
+    public var isRecommended: Bool { self == Self.defaultEngine }
+
     public var displayName: String {
         switch self {
         case .whisper: return "Local Whisper"
@@ -347,6 +351,9 @@ public enum TranscriptionRoutingMode: String, CaseIterable, Sendable {
     case cloudQuality = "cloud_quality"
     case localPrivacy = "local_privacy"
 
+    /// The mode a new install starts on: Cloud Quality with Soniox.
+    public static let defaultMode: TranscriptionRoutingMode = .cloudQuality
+
     public var displayName: String {
         switch self {
         case .smartSaver: return "Smart Saver"
@@ -366,9 +373,9 @@ public enum TranscriptionRoutingMode: String, CaseIterable, Sendable {
         }
     }
 
-    /// The mode suggested to everyone: live captions for the other side at the
-    /// lowest cloud rate, with your own voice kept on this Mac.
-    public var isRecommended: Bool { self == .smartSaver }
+    /// The mode suggested to everyone: both sides on live cloud captions with
+    /// Soniox. Smart Saver stays the cheaper alternative.
+    public var isRecommended: Bool { self == Self.defaultMode }
 
     /// Who should pick this mode, in two or three words.
     public var bestFor: String {

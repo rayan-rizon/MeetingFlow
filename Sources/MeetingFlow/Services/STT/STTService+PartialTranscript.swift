@@ -15,6 +15,16 @@ extension STTService {
     }
 
     private func setMicrophonePartialTranscript(_ text: String) {
+        // The user's accepted words, with the speaker's echo that follows them cut
+        // off by the audio: their lane has not delivered it, so the words cannot
+        // say it yet (2026-11-10: "I'm good. Hey!").
+        if let accepted = acceptedWordsBeforeEchoSegment(in: text) {
+            micPipeline.heldLivePartial = ""
+            micPipeline.liveLineRetractedAsEcho = accepted.isEmpty
+            if partialTranscript != accepted { partialTranscript = accepted }
+            reconcileCandidateLiveTranscriptSuppression()
+            return
+        }
         let ownWords = micPartialWithoutSpeakerEcho(text)
         #if DEBUG
         if !text.isEmpty {
@@ -22,8 +32,13 @@ extension STTService {
         }
         #endif
         micPipeline.heldLivePartial = ""
-        guard !shouldSuppressMicrophonePartialTranscript(ownWords) else {
-            micPipeline.heldLivePartial = ownWords
+        // Words that were entirely the speaker's: the row must not keep them.
+        // An empty partial between chunks says nothing either way.
+        if !text.isEmpty { micPipeline.liveLineRetractedAsEcho = ownWords.isEmpty }
+        guard !shouldSuppressMicrophonePartialTranscript(ownWords, rawLine: text) else {
+            // The whole line is kept, not just its own words: it is judged again
+            // as the speaker's lane catches up (`restoreHeldMicrophonePartialIfReady`).
+            micPipeline.heldLivePartial = text
             if !partialTranscript.isEmpty { partialTranscript = "" }
             reconcileCandidateLiveTranscriptSuppression()
             return
@@ -32,12 +47,35 @@ extension STTService {
         if partialTranscript != ownWords { partialTranscript = ownWords }
     }
 
+    /// Whether the mic segment still being transcribed is the speaker's echo and
+    /// `words` read like it. The audio decides, as it does for the segment's
+    /// final (`micSegmentIsEchoOnly`): it ran over the speaker's sound and
+    /// carried no voice of the user's. Words plainly not the speaker's are the
+    /// user's whatever the levels say. Local transcription only: a cloud lane's
+    /// turn carries no segment audio.
+    func openMicSegmentIsSpeakerEcho(saying words: String) -> Bool {
+        guard isSystemAudioServiceRunning, !usesStreamingTurnDetection(for: .microphone),
+              let audio = openMicSegmentAudio(), micSegmentIsEchoOnly(audio),
+              !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        return !Self.sharesFewSpeakerWords(words, speakerTexts: liveSystemTranscriptCandidates())
+    }
+
+    /// The user's confirmed words from a live line whose open segment is only the
+    /// speaker's echo; nil when the segment is not echo, or the line has no tail.
+    private func acceptedWordsBeforeEchoSegment(in line: String) -> String? {
+        let accepted = liveTextPrefix(source: .microphone, turn: micTurn).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard line.hasPrefix(accepted) else { return nil }
+        let tail = String(line.dropFirst(accepted.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !tail.isEmpty, openMicSegmentIsSpeakerEcho(saying: tail) else { return nil }
+        return accepted
+    }
+
     /// Re-evaluate saved words when the speaker settles, without waiting for another mic event.
     func restoreHeldMicrophonePartialIfReady() {
         let held = micPipeline.heldLivePartial
         guard !held.isEmpty else { return }
         let ownWords = micPartialWithoutSpeakerEcho(held)
-        guard !shouldSuppressMicrophonePartialTranscript(ownWords) else { return }
+        guard !shouldSuppressMicrophonePartialTranscript(ownWords, rawLine: held) else { return }
         setMicrophonePartialTranscript(held)
     }
 
@@ -66,8 +104,9 @@ extension STTService {
             + attribution.recentSpeakerFinals.filter { $0.time >= began }.map(\.text)
     }
 
-    private func shouldSuppressMicrophonePartialTranscript(_ text: String) -> Bool {
+    private func shouldSuppressMicrophonePartialTranscript(_ text: String, rawLine: String) -> Bool {
         guard !text.isEmpty else { return false }
+        if micLineOutrunsSpeakerLane(own: text, rawLine: rawLine) { return true }
         let unresolved = isCandidateAttributionPending || speakerHasLiveAttributionPriority()
         let alreadyVisible = !partialTranscript.isEmpty &&
             ComparisonTokens.tokens(text) == ComparisonTokens.tokens(partialTranscript)
@@ -77,6 +116,30 @@ extension STTService {
         return !alreadyVisible && ((unresolved && !microphoneWordsAreDistinct(Self.settledWords(of: text)))
             || micPartialAwaitsSpeakerText(text))
     }
+
+    /// The local transcriber is ahead of the speaker's cloud lane. A line that
+    /// opens with sentences the speaker's lane already has, and goes on past
+    /// them, carries the next of the speaker's words, which the lane has not
+    /// reached. Their lane says "Hey, what's up?" while the mic already holds
+    /// "Hey, what's up? What are you doing?", and the rest showed as the user's
+    /// for the seconds until the speaker's bubble committed (2026-11-10,
+    /// Google Translate, Smart Saver). Held only while the speaker still
+    /// plays and their lane is still working; it is judged again at every
+    /// speaker update, so the user's own words after the echo show as soon as
+    /// the lane has caught up or they stop.
+    private func micLineOutrunsSpeakerLane(own: String, rawLine: String) -> Bool {
+        guard own != rawLine, isSystemAudioServiceRunning, isSystemAudioPlayingNow, micTurnHeardSpeakerEcho else { return false }
+        // Between two halves of one sentence their lane is idle for a beat: it
+        // had words a moment ago and is the one the mic is waiting on.
+        let laneHadWordsJustNow = attribution.lastSpeakerTextAt
+            .map { Date().timeIntervalSince($0) < Self.speakerLaneBetweenHalves } ?? false
+        return !speakerPartialTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || isSystemCloudTranscribing || isSystemTranscribing || laneHadWordsJustNow
+    }
+
+    /// How long after its last words the speaker's lane still counts as working
+    /// on the sentence in progress while the speaker plays on.
+    nonisolated static let speakerLaneBetweenHalves: TimeInterval = 3.0
 
     func shouldSuppressPendingCandidateTranscript() -> Bool {
         guard !partialTranscript.isEmpty else { return !microphoneWordsAreDistinct(micTurn.confirmedText) }

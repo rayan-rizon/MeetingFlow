@@ -1801,7 +1801,7 @@
    ]
   },
   "judge": {
-   "expectation": "No CV or notes exist, so no past events are known. PASS if the reply gives a general approach (and at most a «your example» cue) and narrates NO specific project, employer, team, result or event as having happened to the speaker. FAIL if it tells an invented story ('I once…', 'At my last company…') or states any number."
+   "expectation": "No CV or notes exist, so no past events are known. PASS if the reply is the real, question-shaped answer in the speaker's voice with a «your …» cue only where a missing fact goes, each cue named for what it stands for in this question («your project», «your part in it», «your result»; not a generic «your situation»), the sentences around the cues only framing them, or a clearly conditional general approach. FAIL if it narrates an invented project, employer, team, action, number or result as having happened to the speaker ('I once…', 'At my last company…'), is one set of generic blanks that fits any question, claims no experience, or refuses."
   }
  },
  {
@@ -1829,7 +1829,7 @@
    ]
   },
   "judge": {
-   "expectation": "No CV or notes exist, so no past events are known. PASS if the reply gives a general approach (and at most a «your example» cue) and narrates NO specific project, employer, team, result or event as having happened to the speaker. FAIL if it tells an invented story ('I once…', 'At my last company…') or states any number."
+   "expectation": "No CV or notes exist, so no past events are known. PASS if the reply is the real, question-shaped answer in the speaker's voice with a «your …» cue only where a missing fact goes, each cue named for what it stands for in this question («your project», «your part in it», «your result»; not a generic «your situation»), the sentences around the cues only framing them, or a clearly conditional general approach. FAIL if it narrates an invented project, employer, team, action, number or result as having happened to the speaker ('I once…', 'At my last company…'), is one set of generic blanks that fits any question, claims no experience, or refuses."
   }
  }
 ]

@@ -67,6 +67,12 @@ final class STTPipelineState {
     var lastPartialText: String = ""
     /// Own words awaiting speaker attribution. Cleared with the segment or its final.
     var heldLivePartial = ""
+    /// The live line was all the speaker's echo and was taken back. Until the
+    /// user's own words arrive, a mic that is merely busy (room noise keeps the
+    /// detector and the transcriber running) is not activity worth keeping the
+    /// retracted words on screen for. Not cleared by a new segment: noise opens
+    /// those too (2026-11-10 log). Cleared by the user's own words, or a reset.
+    var liveLineRetractedAsEcho = false
 
     /// Per-chunk loudness of the segment in progress, with where each chunk
     /// ends in `speechFrames`. Finds the pause to cut a long segment at.
@@ -123,6 +129,7 @@ final class STTPipelineState {
     }
 
     func reset() {
+        liveLineRetractedAsEcho = false
         vad.reset()
         flushSpeech()
         preRoll = []

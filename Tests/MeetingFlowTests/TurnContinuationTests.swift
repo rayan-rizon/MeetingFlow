@@ -104,6 +104,26 @@ final class TurnContinuationTests: XCTestCase {
         XCTAssertFalse(ConversationContextManager.isRepeatedCapture("Why?", "Why?"))
     }
 
+    /// 2026-11-10: the same phrase played again 9s later vanished from the
+    /// transcript as "a repeat of the speaker's last line". It follows silence on
+    /// the provider's clock, so it is said again, not delivered twice.
+    @MainActor
+    func testTheSameLineSaidAgainAfterAPauseKeepsItsOwnBubble() {
+        let context = ConversationContextManager.shared
+        context.clear()
+        let said = "Hey, what's up? What are you doing?"
+        context.addTurn(turn(said, at: 0), now: committedAt)
+        let again = context.addTurn(turn(said, at: 9, pause: 5.0), now: committedAt.addingTimeInterval(9))
+        XCTAssertTrue(context.history.contains { $0.id == again.id }, "the replayed line was removed from the transcript")
+        XCTAssertEqual(context.history.filter { $0.speaker == .interviewer }.count, 2)
+        // The same audio delivered twice follows with no silence: still one bubble.
+        context.clear()
+        context.addTurn(turn(said, at: 0), now: committedAt)
+        context.addTurn(turn(said, at: 9, pause: 0.2), now: committedAt.addingTimeInterval(9))
+        XCTAssertEqual(context.history.filter { $0.speaker == .interviewer }.count, 1)
+        context.clear()
+    }
+
     @MainActor
     func testRepeatOfTheSpeakersLineIsDropped() {
         let context = ConversationContextManager.shared

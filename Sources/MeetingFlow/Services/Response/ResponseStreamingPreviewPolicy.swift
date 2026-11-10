@@ -45,7 +45,8 @@ enum ResponseStreamingPreviewPolicy {
     nonisolated static func hasTerminalEnding(_ text: ResponsePreviewText) -> Bool {
         let trimmed = text.trimmed
         guard let last = trimmed.last else { return false }
-        let terminalCharacters: Set<Character> = [".", "!", "?", ")", "]", "}", "\"", "'"]
+        // "»" closes a drafted-answer mark like a closing quote: ".»" is a finished sentence.
+        let terminalCharacters: Set<Character> = [".", "!", "?", ")", "]", "}", "\"", "'", "»", "”", "’"]
         return terminalCharacters.contains(last)
     }
 

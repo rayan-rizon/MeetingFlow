@@ -54,6 +54,7 @@ struct DebugURLActions {
             "/force-answer": debugForceAnswer,
             "/screen": debugScreen,
             "/profile": debugProfile,
+            "/profile-state": debugProfileState,
             "/pin": debugPin,
             "/route": debugRoute,
             "/reply-mode": debugReplyMode,
@@ -371,7 +372,7 @@ struct DebugURLActions {
 
     private func debugProfile(_ request: DebugURLRequest) {
         let url = request.url
-        // `?mode=empty` runs with factory settings (optionally `&extra=<notes>`
+        // `?mode=empty` runs with factory settings (optionally `&extra=<notes>`, `&role=`, `&resume=`
         // as personal notes), `?mode=restore` returns to the saved profile.
         // In memory only; the saved profiles are never touched.
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
@@ -389,12 +390,31 @@ struct DebugURLActions {
             if let meeting = items.first(where: { $0.name == "meeting" })?.value,
                let type = MeetingType(rawValue: meeting) { profile.meetingType = type }
             if let jd = items.first(where: { $0.name == "jd" })?.value { profile.jobDescription = jd }
+            // `&role=<job title>` and `&resume=<résumé text>`: an empty profile, a
+            // role-only profile and a profile with a résumé are three different cases.
+            if let role = items.first(where: { $0.name == "role" })?.value { profile.role = role }
+            if let resume = items.first(where: { $0.name == "resume" })?.value { profile.resumeText = resume }
+            // `&tone=<ResponseTone raw value>` ("Friendly & Casual", "Balanced",
+            // "Formal & Professional", "Highly Technical", "Executive/Strategic")
+            // and `&length=<ResponseLength raw value>` ("Concise & Direct", ...).
+            if let tone = items.first(where: { $0.name == "tone" })?.value,
+               let value = ResponseTone(rawValue: tone) { profile.tone = value }
+            if let length = items.first(where: { $0.name == "length" })?.value,
+               let value = ResponseLength(rawValue: length) { profile.length = value }
             manager.debugOverrideActiveProfile(profile)
         }
         STTVocabulary.debugFullName = items.first(where: { $0.name == "name" })?.value
         STTVocabulary.refresh()
         AppLogger.app.notice("🧪 vocabulary: \(STTVocabulary.current.joined(separator: " | "), privacy: .public)")
         AppLogger.app.info("Debug profile: role=\(manager.activeProfile.role, privacy: .public) extra=\(manager.activeProfile.extraContext.count, privacy: .public) chars")
+    }
+
+    /// `meetingflow://debug/profile-state` — logs the active profile's answer settings
+    /// (no personal text) as `PROFILESTATE tone=… length=… meeting=… resume=…`.
+    private func debugProfileState(_ request: DebugURLRequest) {
+        let profile = ProfileManager.shared.activeProfile
+        let hasResume = !profile.resumeText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        AppLogger.app.notice("PROFILESTATE tone=\(profile.tone.rawValue, privacy: .public) length=\(profile.length.rawValue, privacy: .public) meeting=\(profile.meetingType.rawValue, privacy: .public) resume=\(hasResume, privacy: .public)")
     }
 
     private func debugPin(_ request: DebugURLRequest) {

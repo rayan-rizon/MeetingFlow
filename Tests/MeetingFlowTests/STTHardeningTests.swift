@@ -88,8 +88,19 @@ final class STTHardeningTests: XCTestCase {
         XCTAssertEqual(AttributionArbiter.gap(system.addingTimeInterval(3), system), 3)
     }
 
-    func testSmartSaverIsRecommendedAndPricedAsOneSonioxLane() {
-        XCTAssertEqual(TranscriptionRoutingMode.allCases.filter(\.isRecommended), [.smartSaver])
+    /// Cloud Quality with Soniox is what a new install starts on and what the
+    /// settings recommend; Smart Saver stays one tap away.
+    func testCloudQualityWithSonioxIsTheDefaultAndRecommended() {
+        XCTAssertEqual(TranscriptionRoutingMode.defaultMode, .cloudQuality)
+        XCTAssertEqual(TranscriptionEngine.defaultEngine, .soniox)
+        XCTAssertEqual(TranscriptionRoutingMode.allCases.filter(\.isRecommended), [.cloudQuality])
+        XCTAssertTrue(TranscriptionEngine.soniox.isRecommended)
+        XCTAssertEqual(TranscriptionEngine.allCases.filter(\.isRecommended), [.soniox])
+        XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: TranscriptionRoutingMode.defaultMode,
+                                                          selected: TranscriptionEngine.defaultEngine), .soniox)
+    }
+
+    func testSmartSaverIsPricedAsOneSonioxLane() {
         XCTAssertEqual(
             TranscriptionRoutingMode.smartSaver.fixedCreditsPerMinute ?? 0,
             TranscriptionEngine.soniox.creditsPerLaneMinute,

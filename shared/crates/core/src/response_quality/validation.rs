@@ -178,7 +178,7 @@ pub fn check_minimum_substance(
     is_role_play: bool,
 ) -> f32 {
     let trimmed = trim_ws_nl(text);
-    let is_complete = trimmed.ends_with('.') || trimmed.ends_with('!') || trimmed.ends_with('?');
+    let is_complete = crate::assumed_parts::strip_trailing_closers(trimmed).ends_with(['.', '!', '?']);
 
     if accepts_role_play_minimum(word_count, is_role_play, is_complete) {
         return 0.0;

@@ -10703,21 +10703,25 @@ public func FfiConverterTypeReferenceExcerpt_lower(_ value: ReferenceExcerpt) ->
  *
  * `needs_more_depth` and `has_profile_fact_conflict` are measured by the
  * client: depth counts words with the platform's tokenizer, and the fact check
- * reads the client's profile model.
+ * reads the client's profile model. `shown_to_user` is true only when words of
+ * this answer really reached the screen (a hidden preview does not count), which
+ * the client knows and the core cannot.
  */
 public struct RefinementAnswer {
     public var text: String
     public var quality: ResponseQualityScore
     public var needsMoreDepth: Bool
     public var hasProfileFactConflict: Bool
+    public var shownToUser: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(text: String, quality: ResponseQualityScore, needsMoreDepth: Bool, hasProfileFactConflict: Bool) {
+    public init(text: String, quality: ResponseQualityScore, needsMoreDepth: Bool, hasProfileFactConflict: Bool, shownToUser: Bool) {
         self.text = text
         self.quality = quality
         self.needsMoreDepth = needsMoreDepth
         self.hasProfileFactConflict = hasProfileFactConflict
+        self.shownToUser = shownToUser
     }
 }
 
@@ -10737,6 +10741,9 @@ extension RefinementAnswer: Equatable, Hashable {
         if lhs.hasProfileFactConflict != rhs.hasProfileFactConflict {
             return false
         }
+        if lhs.shownToUser != rhs.shownToUser {
+            return false
+        }
         return true
     }
 
@@ -10745,6 +10752,7 @@ extension RefinementAnswer: Equatable, Hashable {
         hasher.combine(quality)
         hasher.combine(needsMoreDepth)
         hasher.combine(hasProfileFactConflict)
+        hasher.combine(shownToUser)
     }
 }
 
@@ -10759,7 +10767,8 @@ public struct FfiConverterTypeRefinementAnswer: FfiConverterRustBuffer {
                 text: FfiConverterString.read(from: &buf),
                 quality: FfiConverterTypeResponseQualityScore.read(from: &buf),
                 needsMoreDepth: FfiConverterBool.read(from: &buf),
-                hasProfileFactConflict: FfiConverterBool.read(from: &buf)
+                hasProfileFactConflict: FfiConverterBool.read(from: &buf),
+                shownToUser: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -10768,6 +10777,7 @@ public struct FfiConverterTypeRefinementAnswer: FfiConverterRustBuffer {
         FfiConverterTypeResponseQualityScore.write(value.quality, into: &buf)
         FfiConverterBool.write(value.needsMoreDepth, into: &buf)
         FfiConverterBool.write(value.hasProfileFactConflict, into: &buf)
+        FfiConverterBool.write(value.shownToUser, into: &buf)
     }
 }
 
@@ -18776,6 +18786,8 @@ public func extractLiveFacts(text: String, maxFacts: UInt32) -> [LiveFact] {
  * The distinct «your …» fill-in cues across a meeting's answers, in order of
  * first appearance ("your hobbies", "your notice period"). After the meeting
  * the user fills these into Quick facts once instead of mid-conversation.
+ * A longer drafted clause («suggested we try a small group first») is an
+ * assumption the answer already voiced, not a blank, so it is left out.
  */
 public func fillInCues(texts: [String]) -> [String] {
     return try!  FfiConverterSequenceString.lift(try! rustCall() {
@@ -18809,6 +18821,22 @@ public func finishCodeVerification(solution: CodeSolution, run: VerificationRun)
     uniffi_meeting_flow_core_fn_func_finish_code_verification(
         FfiConverterTypeCodeSolution.lower(solution),
         FfiConverterTypeVerificationRun.lower(run),$0
+    )
+})
+}
+/**
+ * Finish text the user has been shown without a model request: repair a text
+ * integrity problem with the sanitizer and the quality auto-fix, and trim a
+ * cut-off ending to its last complete sentence. The text is returned unchanged
+ * when it needs nothing, or when nothing usable would remain (the verdict then
+ * decides). Call it before `plan_refinement` on a shown answer and deliver what
+ * it returns.
+ */
+public func finishShownAnswer(text: String, turn: RefinementTurn) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_finish_shown_answer(
+        FfiConverterString.lower(text),
+        FfiConverterTypeRefinementTurn.lower(turn),$0
     )
 })
 }
@@ -20082,6 +20110,23 @@ public func transcriptionUsesCloud(routingMode: String, isInterviewer: Bool) -> 
 })
 }
 /**
+ * Text the user has been shown, cut at its last complete sentence, when that is
+ * still a usable answer for the band; `None` when little or nothing usable was
+ * shown. A model request to replace shown text is only justified then.
+ * `cut_off_signal_words` is the band's `cut_off_signal_threshold`: the cut text
+ * must not read as cut off by the same measure. If the last whole sentence
+ * still does (an unclosed bracket), it goes too, and the one before it is tried.
+ */
+public func trimShownAnswer(text: String, minWords: UInt32, cutOffSignalWords: UInt32) -> String? {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_trim_shown_answer(
+        FfiConverterString.lower(text),
+        FfiConverterUInt32.lower(minWords),
+        FfiConverterUInt32.lower(cutOffSignalWords),$0
+    )
+})
+}
+/**
  * Truncate to the last complete sentence (returns whole text when it already
  * ends on a terminator or contains none).
  */
@@ -20469,13 +20514,16 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_extract_live_facts() != 59932) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_func_fill_in_cues() != 28408) {
+    if (uniffi_meeting_flow_core_checksum_func_fill_in_cues() != 9362) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_finalize_response_text() != 56281) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_finish_code_verification() != 50583) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_finish_shown_answer() != 62140) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_first_token_timeout_seconds() != 937) {
@@ -20812,6 +20860,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_transcription_uses_cloud() != 40831) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_trim_shown_answer() != 2996) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_truncate_to_last_complete_sentence() != 45150) {

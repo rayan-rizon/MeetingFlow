@@ -20,6 +20,13 @@ final class LiveTranscriptPresence: ObservableObject {
     /// finished turn doesn't linger next to its committed bubble.
     private static let lingerSeconds: Double = 0.65
 
+    /// Longest a row is held by activity alone, with no new words. Covers the
+    /// gaps between chunks and the cloud-final hand-off. Beyond it the engine
+    /// is only busy (room noise keeps a voice detector and a transcriber
+    /// running for good), and holding the last words then pinned an echo that
+    /// had been taken back on the user's row for 90s (2026-11-10 log).
+    var activityBridge: TimeInterval = 4.0
+
     struct Lane: Equatable {
         var isVisible: Bool = false
         /// Last non-empty partial. Retained through gaps so the bubble never
@@ -56,6 +63,8 @@ final class LiveTranscriptPresence: ObservableObject {
 
     private var speakerHideTask: Task<Void, Never>?
     private var candidateHideTask: Task<Void, Never>?
+    private var speakerBridgeTask: Task<Void, Never>?
+    private var candidateBridgeTask: Task<Void, Never>?
     private var speakerDraft = TranscriptDraftStabilizer()
     private var candidateDraft = TranscriptDraftStabilizer()
 
@@ -86,6 +95,7 @@ final class LiveTranscriptPresence: ObservableObject {
                 ? trimmed
                 : stabilize(trimmed, for: lane)
             cancelHide(lane)
+            cancelBridge(lane)
             mutate(lane) { current in
                 if !current.isVisible {
                     current.isVisible = true
@@ -108,9 +118,12 @@ final class LiveTranscriptPresence: ObservableObject {
         }
 
         if hasActivity {
-            // Mid-turn gap: hold the row and the words it is already showing.
+            // Mid-turn gap: hold the row and the words it is already showing,
+            // for as long as words could still be on their way.
             cancelHide(lane)
+            startBridge(lane)
         } else {
+            cancelBridge(lane)
             scheduleHide(lane)
         }
     }
@@ -207,6 +220,8 @@ final class LiveTranscriptPresence: ObservableObject {
         candidateHideTask?.cancel()
         speakerHideTask = nil
         candidateHideTask = nil
+        cancelBridge(.speaker)
+        cancelBridge(.candidate)
         speakerDraft.reset()
         candidateDraft.reset()
         speaker = Lane()
@@ -254,11 +269,45 @@ final class LiveTranscriptPresence: ObservableObject {
 
     private func hideNow(_ lane: SpeakerLane) {
         cancelHide(lane)
+        cancelBridge(lane)
         switch lane {
         case .speaker:   speakerDraft.reset()
         case .candidate: candidateDraft.reset()
         }
         mutate(lane) { $0 = Lane() }
+    }
+
+    private func cancelBridge(_ lane: SpeakerLane) {
+        switch lane {
+        case .speaker:
+            speakerBridgeTask?.cancel()
+            speakerBridgeTask = nil
+        case .candidate:
+            candidateBridgeTask?.cancel()
+            candidateBridgeTask = nil
+        }
+    }
+
+    /// Starts the clock on a row that is held by activity alone. Words cancel
+    /// it, and an in-flight clock is left running so a busy engine cannot keep
+    /// extending it.
+    private func startBridge(_ lane: SpeakerLane) {
+        guard self[lane].isVisible else { return }
+        switch lane {
+        case .speaker where speakerBridgeTask != nil:     return
+        case .candidate where candidateBridgeTask != nil: return
+        default: break
+        }
+        let task = Task { [weak self] in
+            guard let seconds = self?.activityBridge else { return }
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled, let self else { return }
+            self.hideNow(lane)
+        }
+        switch lane {
+        case .speaker:   speakerBridgeTask = task
+        case .candidate: candidateBridgeTask = task
+        }
     }
 
     private func scheduleHide(_ lane: SpeakerLane) {

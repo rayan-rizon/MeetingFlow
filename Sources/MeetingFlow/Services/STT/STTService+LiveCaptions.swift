@@ -128,7 +128,10 @@ extension STTService {
     func rollbackDuplicate(for source: AudioSource, text: String) -> Bool {
         let turn = turnAssembly(for: source)
         guard turn.removeTrailingSegment(text) else { return false }
-        if source == .microphone { releaseEmptiedMicTurnStart(turn) }
+        if source == .microphone {
+            releaseEmptiedMicTurnStart(turn)
+            if turn.confirmedText.isEmpty { micPipeline.liveLineRetractedAsEcho = true }
+        }
         setPartialTranscript(turn.confirmedText, for: source)
         return true
     }
@@ -210,7 +213,10 @@ extension STTService {
             // The speaker's words can reach their own lane after the mic's copy
             // is already on screen: take the copy back out of the line.
             let ownWords = micPartialWithoutSpeakerEcho(partialTranscript)
-            if ownWords != partialTranscript { partialTranscript = ownWords }
+            if ownWords != partialTranscript {
+                if ownWords.isEmpty { micPipeline.liveLineRetractedAsEcho = true }
+                partialTranscript = ownWords
+            }
         }
     }
 

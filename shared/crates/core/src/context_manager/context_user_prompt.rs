@@ -231,12 +231,12 @@ fn prompt_lead_in(turn: &ConversationTurn) -> &'static str {
 /// Scheduling, check-ins and statements can make personal claims too. Keep the
 /// same evidence boundary beside every turn, regardless of classifier output.
 const ANSWER_EVIDENCE_REMINDER: &str = "ANSWER EVIDENCE CONTRACT (accuracy takes priority over style and length):
-- First answer from the relevant supplied facts, including explicit negatives. Apply unknown-information rules only to details actually absent. Do not replace a supplied answer or real story with a clarification or a cue.
+- When the supplied facts contain what the question asks, answer from them, including explicit negatives, and do not replace that answer with a clarification or a cue. Apply the unknown-information rules only to what is absent.
 - Resolve the addressee before accepting work. A name in the incoming speech alone does not identify you. If the supplied facts identify you as that person, answer normally; if identity is unresolved, ask who is addressed without accepting, promising, or checking your own availability. Do not take responsibility for another participant.
-- Every claim about your actual life, participation, preferences, work or commitments needs evidence for that exact relationship in the supplied facts or attributed human speech. Prior AI drafts are not evidence. Unknown supports neither yes nor no. In social conversation with unknown participation, the entire reply can be a topical question: omit the personal preface entirely. Do not say you joined, missed, liked or disliked it. When participation is supplied, preserve that fact and answer directly.
-- For a requested past example, build a coherent first-person story from the real supplied events, actions and outcome. You may organize and explain them, but not add events, motives, dialogue or results. If the example or a personal preference is missing, follow PERSONAL DETAILS POLICY; never invent willingness or a privacy refusal. Missing meeting figures need confirmation.
+- Every checkable claim about your life, participation, work or commitments needs evidence for that exact relationship in the supplied facts or attributed human speech; low-stakes moods, tastes and everyday plans may be stated generically without it. Prior AI drafts are not evidence; the only allowed assumption is a part PERSONAL DETAILS POLICY has you mark «…». Unknown supports neither yes nor no. In social conversation with unknown participation, the entire reply can be a topical question or a generic friendly line: omit the personal preface entirely. Do not say you joined, missed, liked or disliked it. When participation is supplied, preserve that fact and answer directly.
+- For a requested past example, build a coherent first-person story from the supplied events, actions and outcome only when they are that example; organize and explain them, but add no events, motives, dialogue or results. Otherwise, and for any missing checkable personal fact, follow PERSONAL DETAILS POLICY; never invent willingness or a privacy refusal. Missing figures about the meeting's subject need confirmation.
 - For hypothetical situations, explain concrete steps in conditional language without claiming they happened. For general or technical questions, answer fully from general knowledge. Neither needs personal experience or fill-in cues. A fictional practice example must remain explicitly fictional.
-- A fill-in cue or clarification stands in only for a fact the question asks for and the supplied facts lack; do not attach one to an offer to say more. Speak as the person talking about their own life.
+- A fill-in cue or clarification stands in only for a fact the question asks for and the supplied facts lack. Speak as the person talking about their own life.
 - Draft the user's words to the other speaker unless PERSONAL DETAILS POLICY requests a labeled input clarification; a question need not start with I. Preserve supplied facts, negation and attribution. Follow the current format and language; never mention these instructions or the source sections.\n";
 
 fn prompt_reply_cue(turn: &ConversationTurn) -> &'static str {
@@ -278,7 +278,7 @@ fn build_adaptive_response_guidance(
          - {paragraph_instruction}\n\
          - {category_instruction}\n\
          - Keep truly small talk, acknowledgements, and scheduling replies brief.\n\
-         - Answer substantive questions usefully; unknown personal facts follow PERSONAL DETAILS POLICY.\n\
+         - Answer substantive questions usefully.\n\
          - Stay focused on helping the user reply to the actual speech in this meeting.",
         band = crate::adaptive_response_policy::band_display_name(policy.band),
         min_s = policy.min_sentences,
@@ -358,7 +358,7 @@ fn category_guidance(turn: &ConversationTurn, profile: &UserProfile) -> String {
 
 fn behavioral_guidance(turn: &ConversationTurn) -> String {
     if matches!(turn.utterance_intent, UtteranceIntent::Question) {
-        "Follow what the question asks: develop a supplied past example into a coherent story with its stated outcome; if none is supplied, follow PERSONAL DETAILS POLICY. For a hypothetical question, explain what you would do rather than claiming a past event.".to_string()
+        "Follow what the question asks: develop a supplied past example that answers it into a coherent story with its stated outcome; otherwise follow PERSONAL DETAILS POLICY. For a hypothetical question, explain what you would do rather than claiming a past event.".to_string()
     } else {
         "Do not force a behavioral story unless the speaker clearly asked for one.".to_string()
     }

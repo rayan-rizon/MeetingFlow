@@ -170,9 +170,9 @@ public sealed class FormattedResponseText : ContentControl
     /// <summary>A stretch of one line to tint: the lead sentence or the first example.</summary>
     internal readonly record struct KeyLine(int Line, int Start, int Length, bool IsExample);
 
-    private static readonly Regex SentenceEnd = new(@"[.!?](?=\s|$)", RegexOptions.Compiled);
+    private static readonly Regex SentenceEnd = new(@"[.!?][»”’""')\]]*(?=\s|$)", RegexOptions.Compiled);
     private static readonly Regex ExampleSentence = new(
-        @"(?:^|(?<=[.!?]\s))((?:for example|for instance|one example|as an example|a good example|to give an example)\b[^\n]*?[.!?])(?=\s|$)",
+        @"(?:^|(?<=[.!?][»”’""')\]]?\s))((?:for example|for instance|one example|as an example|a good example|to give an example)\b[^\n]*?[.!?][»”’""')\]]*)(?=\s|$)",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     /// <summary>The text a line renders, without its bullet marker.</summary>
@@ -197,7 +197,7 @@ public sealed class FormattedResponseText : ContentControl
         if (!leadIsBullet)
         {
             var start = leadText.Length - leadText.TrimStart().Length;
-            var end = SentenceEnd.Match(leadText, start) is { Success: true } stop ? stop.Index + 1 : leadText.Length;
+            var end = SentenceEnd.Match(leadText, start) is { Success: true } stop ? stop.Index + stop.Length : leadText.Length;
             var rest = leadText[end..] + string.Join(" ", lines[(first + 1)..]);
             if (end - start <= 220 && rest.Trim().Length >= 40) result.Add(new KeyLine(first, start, end - start, false));
         }
@@ -271,7 +271,21 @@ public sealed class FormattedResponseText : ContentControl
                 AddPlainRuns(inlines, text[lastIndex..match.Index]);
             }
 
-            if (match.Groups[2].Success)
+            if (match.Groups[2].Success && match.Groups[2].Value.Contains('«'))
+            {
+                // A marked assumption inside bold keeps its mark highlight (macOS runs the
+                // cue pass over the whole line); the words stay at body weight like any cue.
+                var span = new Span { FontWeight = FontWeights.SemiBold };
+                AddPlainRuns(span.Inlines, match.Groups[2].Value);
+                inlines.Add(span);
+            }
+            else if (match.Groups[4].Success && match.Groups[4].Value.Contains('«'))
+            {
+                var span = new Span { FontStyle = Windows.UI.Text.FontStyle.Italic };
+                AddPlainRuns(span.Inlines, match.Groups[4].Value);
+                inlines.Add(span);
+            }
+            else if (match.Groups[2].Success)
             {
                 // Bold
                 inlines.Add(new Run

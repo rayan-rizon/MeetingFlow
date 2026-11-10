@@ -4,7 +4,7 @@ import SwiftUI
 struct ModelRecoveryNotice: View {
     @ObservedObject private var state = WhisperState.shared
     @State private var retrying = false
-    @AppStorage("transcriptionRoutingMode") private var routing = TranscriptionRoutingMode.smartSaver.rawValue
+    @AppStorage("transcriptionRoutingMode") private var routing = TranscriptionRoutingMode.defaultMode.rawValue
 
     var body: some View {
         if routing != TranscriptionRoutingMode.cloudQuality.rawValue, let message = state.failureMessage {

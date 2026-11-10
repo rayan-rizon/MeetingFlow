@@ -389,9 +389,21 @@ export function FlutedGlassBackground({
         canvas.height = h;
         gl.viewport(0, 0, w, h);
         set2f("u_res", w, h);
+        if (reduceMotion) {
+          drawFrame(0);
+        }
       }
     }
-    resize();
+
+    const motionQuery = typeof window !== "undefined" ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+    let reduceMotion = motionQuery?.matches ?? false;
+
+    function drawFrame(timeSec: number) {
+      if (!gl || !program) return;
+      gl.useProgram(program);
+      set1f("u_time", timeSec);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
 
     // Render loop with FPS throttle
     let animId = 0;
@@ -403,6 +415,10 @@ export function FlutedGlassBackground({
     function render(now: number) {
       if (!gl || !container) return;
       if (!isVisible) return;
+      if (reduceMotion) {
+        drawFrame(0);
+        return;
+      }
 
       const timeSinceLast = now - lastFrameTime;
       if (timeSinceLast < minFrameInterval) {
@@ -411,20 +427,35 @@ export function FlutedGlassBackground({
       }
       lastFrameTime = now;
 
-      gl.useProgram(program);
-      set1f("u_time", (now - startTime) / 1000);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      drawFrame((now - startTime) / 1000);
 
       animId = requestAnimationFrame(render);
     }
+
+    const onMotionChange = (e: MediaQueryListEvent) => {
+      reduceMotion = e.matches;
+      if (reduceMotion) {
+        cancelAnimationFrame(animId);
+        animId = 0;
+        drawFrame(0);
+      } else if (isVisible && !animId) {
+        lastFrameTime = performance.now();
+        animId = requestAnimationFrame(render);
+      }
+    };
+    motionQuery?.addEventListener("change", onMotionChange);
+
+    resize();
 
     // IntersectionObserver to pause loop completely when offscreen
     const io = new IntersectionObserver(
       ([entry]) => {
         isVisible = entry.isIntersecting;
-        if (isVisible && !animId) {
+        if (isVisible && !animId && !reduceMotion) {
           lastFrameTime = performance.now();
           animId = requestAnimationFrame(render);
+        } else if (isVisible && reduceMotion) {
+          drawFrame(0);
         }
       },
       { threshold: 0.02 },
@@ -436,11 +467,16 @@ export function FlutedGlassBackground({
     ro.observe(container);
 
     // Initial render trigger
-    animId = requestAnimationFrame(render);
+    if (reduceMotion) {
+      drawFrame(0);
+    } else {
+      animId = requestAnimationFrame(render);
+    }
 
     // Cleanup
     return () => {
       cancelAnimationFrame(animId);
+      motionQuery?.removeEventListener("change", onMotionChange);
       themeObserver.disconnect();
       io.disconnect();
       ro.disconnect();

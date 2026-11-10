@@ -1272,6 +1272,11 @@ public actor AIProxyClient {
             return true
         }
 
+        // A closing "»" ends a marked clause: the next word starts a new one.
+        if last == "»" && (first.isLetter || first.isNumber) {
+            return true
+        }
+
         if isStandaloneBulletMarker(in: accumulatedText) && (first.isLetter || first.isNumber) {
             return true
         }

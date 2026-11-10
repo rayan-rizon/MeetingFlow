@@ -50,6 +50,19 @@ fn finalize_prose(
         return cue;
     }
 
+    // A mark that addresses the user instead of speaking as the user is repaired in every meeting type.
+    output = crate::assumed_parts::repair_addressed_marks(&output);
+
+    // A drafted interview answer marks what it assumed inside «…». The prompt
+    // keeps the marks modest; this makes it hold whichever model answered.
+    if crate::assumed_parts::assumed_parts_allowed(&profile) {
+        let language = match turn.detected_language.as_str() {
+            "" | "auto" => profile.interview_language.as_str(),
+            detected => detected,
+        };
+        output = crate::assumed_parts::guard_assumed_parts(&output, &profile, language);
+    }
+
     let group = meeting_group(profile.meeting_type);
     if matches!(group, MeetingGroup::Interview | MeetingGroup::Unknown) {
         // Interview depth comes from verified model output and its resolved
@@ -92,34 +105,86 @@ fn unknown_self_fallback(output: &str, turn: &ConversationTurn, profile: &UserPr
         profile.experience_level == factory.experience_level, profile.resume_text.trim().is_empty(),
         profile.extra_context.trim().is_empty(), profile.job_description.trim().is_empty(),
         profile.company_name.trim().is_empty()].into_iter().all(|absent| absent);
-    if !nothing_known
-        || !matches!(turn.utterance_intent, UtteranceIntent::Question | UtteranceIntent::Unknown)
-        || !crate::adaptive_response_policy::asks_about_self(&turn.text, true)
-    {
+    if !nothing_known || !matches!(turn.utterance_intent, UtteranceIntent::Question | UtteranceIntent::Unknown) {
         return None;
     }
-    Some(cue_only_reply(output))
+    // A question that only asks about free time, mood or plans is answered by the
+    // prompt's rule for low-stakes topics; there is no checkable fact to protect.
+    let asked = crate::adaptive_response_policy::self_question(&turn.text, true);
+    asked.checkable.then(|| reduce_self_reply(output, asked.low_stakes))
 }
 
-/// The first sentence, cut right after its last «cue»: "I'm «your name», and I
-/// don't need a visa. I have been…" becomes "I'm «your name»." Whatever follows a
-/// cue is a claim about the user the prompt could not have supported. No cue, or a
-/// digit (an invented age or year), leaves only the blank to fill in.
+/// The sentence ends the backstop splits on. They include the danda "।" and
+/// CJK/Arabic marks, and a cut keeps the answer's own full stop: a Bangla reply
+/// ends "«আপনার নাম»।".
+fn is_self_reply_sentence_end(c: char) -> bool {
+    matches!(c, '.' | '!' | '?' | '\n' | '。' | '！' | '？' | '।' | '؟' | '۔')
+}
+
+/// The cue sentences of a reply, each cut right after its last «cue»: "I'm «your
+/// name», and I don't need a visa. I have been…" becomes "I'm «your name»."
+/// Whatever follows a cue is a claim about the user the prompt could not have
+/// supported. No cue, or a digit in a cue sentence (an invented age or year),
+/// leaves only the blank to fill in.
 fn cue_only_reply(output: &str) -> String {
-    // Sentence ends include the danda "।" and CJK/Arabic marks, and the cut
-    // keeps the answer's own full stop: a Bangla reply ends "«আপনার নাম»।".
-    let is_end = |c: char| matches!(c, '.' | '!' | '?' | '\n' | '。' | '！' | '？' | '।' | '؟' | '۔');
-    let first_sentence = output.split_inclusive(is_end).next().unwrap_or(output);
-    let stop = match first_sentence.trim_end().chars().last() {
-        Some(c) if matches!(c, '।' | '。' | '۔') => c,
-        _ => '.',
-    };
-    match first_sentence.rfind('»') {
-        Some(end) if !first_sentence.chars().any(|c| c.is_ascii_digit()) => {
-            format!("{}{}", first_sentence[..end + '»'.len_utf8()].trim(), stop)
+    reduce_self_reply(output, false)
+}
+
+/// Reduce a reply to a question that asks for a checkable fact about an unknown
+/// user. Cue sentences stay. With `keep_generic` (the question also asked about a
+/// low-stakes topic) a sentence with no cue stays too, if it is generic: nothing
+/// in it can be checked. Everything else is a claim the user never gave.
+fn reduce_self_reply(output: &str, keep_generic: bool) -> String {
+    const BLANK: &str = "«your answer»";
+    let mut kept: Vec<String> = Vec::new();
+    let mut has_cue = false;
+    for sentence in output.split_inclusive(is_self_reply_sentence_end) {
+        let sentence = sentence.trim();
+        if sentence.is_empty() {
+            continue;
         }
-        _ => "«your answer»".to_string(),
+        if let Some(end) = sentence.rfind('»') {
+            if sentence.chars().any(|c| c.is_ascii_digit()) {
+                return BLANK.to_string();
+            }
+            let stop = match sentence.chars().last() {
+                Some(c) if matches!(c, '।' | '。' | '۔') => c,
+                _ => '.',
+            };
+            has_cue = true;
+            kept.push(format!("{}{}", sentence[..end + '»'.len_utf8()].trim(), stop));
+        } else if keep_generic && is_generic_low_stakes_sentence(sentence) {
+            kept.push(sentence.to_string());
+        }
     }
+    // The checkable fact was asked for and never cued: whatever else the reply
+    // says, it did not answer with a blank.
+    if has_cue { kept.join(" ") } else { BLANK.to_string() }
+}
+
+/// Words that make a sentence about the user's checkable history, however it is
+/// phrased.
+const CHECKABLE_WORDS: &[&str] = &[
+    "work at", "work for", "worked", "employer", "company", "university", "college",
+    "school", "degree", "studied", "graduated", "live in", "lived", "born", "years",
+    "certif", "salary", "visa", "my job", "my role", "my team",
+];
+
+/// A sentence the user could say about an unknown self without claiming anything
+/// specific: no digits, no proper noun beyond "I", no checkable-history wording.
+fn is_generic_low_stakes_sentence(sentence: &str) -> bool {
+    if sentence.chars().any(|c| c.is_ascii_digit()) {
+        return false;
+    }
+    let lowered = sentence.to_lowercase();
+    if CHECKABLE_WORDS.iter().any(|word| lowered.contains(word)) {
+        return false;
+    }
+    let is_i_form = |w: &str| w == "I" || w.starts_with("I'") || w.starts_with("I\u{2019}");
+    !sentence.split_whitespace().skip(1).any(|word| {
+        let word = word.trim_matches(|c: char| !c.is_alphanumeric() && c != '\'' && c != '\u{2019}');
+        word.chars().next().is_some_and(char::is_uppercase) && !is_i_form(word)
+    })
 }
 
 /// A real question (not small talk) — the only turns that get depth,
@@ -175,21 +240,14 @@ fn truncate_prose_to_last_complete_sentence(text: String) -> String {
 
     // Non-ASCII terminators (。！？।؟۔) count too, or an answer in those
     // languages could never be recognised as ending on a complete sentence.
-    let last_terminator = trimmed
-        .char_indices()
-        .rev()
-        .find(|&(_, c)| matches!(c, '.' | '!' | '?' | '。' | '！' | '？' | '．' | '।' | '॥' | '؟' | '۔'))
-        .map(|(index, c)| index + c.len_utf8());
-    match last_terminator {
-        Some(end) => {
+    // The cut is a sentence end outside every mark (a closing » belongs to the
+    // sentence before it), so it never lands inside a mark or leaves an unclosed «.
+    match crate::assumed_parts::safe_sentence_ends(trimmed).last() {
+        Some(&end) => {
             let subset = trimmed[..end].trim();
-            if subset.is_empty() {
-                trimmed.to_string()
-            } else {
-                subset.to_string()
-            }
+            if subset.is_empty() { trimmed.to_string() } else { subset.to_string() }
         }
-        None => trimmed.to_string(),
+        None => crate::assumed_parts::flatten_marks(trimmed),
     }
 }
 
@@ -373,7 +431,24 @@ fn ensure_experience_depth(text: &str, turn: &ConversationTurn, profile: &UserPr
     }
 }
 
+/// The same compaction for text that holds marks: whole sentences (a stop inside a
+/// mark belongs to the mark), original punctuation kept, never a cut inside a mark.
+fn compact_marked_to_target(text: &str, max_words: usize, minimum_words: usize) -> String {
+    let mut selected_end = 0usize;
+    for end in crate::assumed_parts::safe_sentence_ends(text) {
+        if word_count(text[..end].trim()) > max_words && selected_end > 0 {
+            break;
+        }
+        selected_end = end;
+    }
+    let compacted = text[..selected_end].trim();
+    if selected_end == 0 || word_count(compacted) < minimum_words { text.to_string() } else { compacted.to_string() }
+}
+
 fn compact_to_target(text: &str, max_words: usize, minimum_words: usize) -> String {
+    if text.contains('«') {
+        return compact_marked_to_target(text, max_words, minimum_words);
+    }
     let sentences: Vec<&str> = text
         .split(['.', '!', '?'])
         .map(str::trim)
@@ -601,6 +676,33 @@ holding the whole request context and scoped the entries down.";
         assert_eq!(output, "Sure.");
     }
 
+    const LIVE_RESUME: &str = "Marketing analyst, 4 years at Brightleaf Foods (fictional). Built the weekly sales dashboard in Excel and SQL used by the regional managers. Ran the email campaign analysis for the spring product launch. Works with a team of three analysts. BSc in Statistics.";
+
+    #[test]
+    fn live_interview_reply_addressing_the_user_is_rebuilt_as_speech() {
+        let profile = UserProfile { meeting_type: MeetingType::Interview, resume_text: LIVE_RESUME.to_string(), ..UserProfile::default() };
+        let output = finalize_response_text(
+            "I've worked at Brightleaf Foods for four years. «Your previous employer before Brightleaf Foods was …».".to_string(),
+            turn("How many years have you worked at Brightleaf, and where did you work before that?", QuestionCategory::Behavioral),
+            profile,
+            None,
+        );
+        assert_eq!(output, "I've worked at Brightleaf Foods for four years. Before that, I worked at «your previous employer».");
+    }
+
+    #[test]
+    fn live_client_reply_with_told_talk_and_a_cue_as_subject_keeps_the_real_experience() {
+        let profile = UserProfile { meeting_type: MeetingType::SalesCall, resume_text: LIVE_RESUME.to_string(), ..UserProfile::default() };
+        let output = finalize_response_text(
+            "I haven't been told whether I've worked with another client on the same kind of problem. I have analyzed campaign performance for a spring product launch and built sales reporting for regional managers. «Your specific challenge» would help me say whether that experience is relevant.".to_string(),
+            turn("Have you run into a problem like ours with another client before?", QuestionCategory::Behavioral),
+            profile,
+            None,
+        );
+        assert!(output.contains("I have analyzed campaign performance for a spring product launch and built sales reporting for regional managers."), "{output}");
+        assert!(!output.contains("been told") && !output.contains("Your specific challenge") && !output.contains('«'), "{output}");
+    }
+
     #[test]
     fn client_call_keeps_the_answer_and_plain_languages_jargon() {
         let profile = UserProfile {
@@ -761,6 +863,17 @@ mod unknown_self_guard_tests {
         finalize_response_text(answer.to_string(), question(q), profile, None)
     }
 
+    /// A story or motivation question is not a closed fact lookup, so the backstop
+    /// leaves a question-shaped, several-sentence cue answer exactly as written.
+    #[test]
+    fn a_question_shaped_cue_answer_to_an_open_question_is_left_whole() {
+        let p = UserProfile::default();
+        let story = "The project I'm proudest of is «your project». My part in it was «your part in it». What made it hard was «your hardest problem», and in the end «your result».";
+        assert_eq!(finalize(story, "Tell me about the project you're proud of.", p.clone()), story);
+        let why = "What draws me to this role is «your reason». I would bring that to the team.";
+        assert_eq!(finalize(why, "Why do you want this role?", p), why);
+    }
+
     #[test]
     fn an_invented_name_or_age_becomes_a_blank_to_fill_in() {
         let p = UserProfile::default();
@@ -808,6 +921,60 @@ mod unknown_self_guard_tests {
             answer
         );
         assert_eq!(finalize("I'm a staff engineer.", "what's your position at the company", p), "«your answer»");
+    }
+
+    #[test]
+    fn a_generic_free_time_sentence_survives_next_to_a_name_cue() {
+        let p = UserProfile::default();
+        let reply = "I'm «your name». In my free time I mostly unwind and keep it simple.";
+        assert_eq!(finalize(reply, "What's your name and what do you do in your spare time?", p.clone()), reply);
+        // The name is still a blank, and the cue sentence is still cut at its cue.
+        assert_eq!(
+            finalize(
+                "I'm «your name», and I don't need a visa. I mostly unwind and keep it simple.",
+                "What's your name and what do you do in your spare time?",
+                p,
+            ),
+            "I'm «your name». I mostly unwind and keep it simple."
+        );
+    }
+
+    #[test]
+    fn an_invented_name_is_still_reduced_when_the_question_also_asks_about_free_time() {
+        let p = UserProfile::default();
+        let q = "What's your name and what do you do in your spare time?";
+        assert_eq!(finalize("I'm Alex. In my free time I mostly unwind.", q, p.clone()), "«your answer»");
+        // A specific invented claim next to the cue does not ride along.
+        assert_eq!(
+            finalize("I'm «your name». I run marathons with the Boston Athletic Club.", q, p.clone()),
+            "I'm «your name»."
+        );
+        assert_eq!(finalize("I'm «your name». I trained for 3 marathons.", q, p.clone()), "I'm «your name».");
+        assert_eq!(finalize("I'm «your name». I studied at a university downtown.", q, p), "I'm «your name».");
+    }
+
+    #[test]
+    fn a_pure_free_time_question_is_not_a_fact_lookup() {
+        let p = UserProfile::default();
+        for q in [
+            "What do you do in your free time?",
+            "What do you do for fun?",
+            "Do you have any hobbies?",
+            "What do you like to do outside of work?",
+        ] {
+            assert_eq!(finalize("I mostly unwind and keep it simple.", q, p.clone()), "I mostly unwind and keep it simple.", "{q}");
+        }
+        // The same words still ask for a job when no free-time phrase is there.
+        assert_eq!(finalize("I'm a staff engineer.", "What do you do for a living?", p), "«your answer»");
+    }
+
+    #[test]
+    fn generic_sentences_do_not_survive_a_question_with_nothing_low_stakes_in_it() {
+        let p = UserProfile::default();
+        assert_eq!(
+            finalize("I'm «your name». Nice to meet you, I mostly unwind.", "what's your name", p),
+            "I'm «your name»."
+        );
     }
 
     #[test]

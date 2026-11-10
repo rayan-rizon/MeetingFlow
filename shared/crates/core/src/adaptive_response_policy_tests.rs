@@ -203,13 +203,14 @@ fn behavioral_concise_gets_short_floor_not_standard() {
 fn category_label_does_not_shrink_an_answer() {
     let mut p = profile();
     p.length = ResponseLength::Comprehensive;
-    let policy = resolve(
-        "so how has your week been going with all this crazy weather we have been having lately",
-        UtteranceIntent::Question,
-        QuestionCategory::SmallTalk,
-        p,
-    );
+    // The label only stops shrinking an answer for substantive categories.
+    // Small talk is the deliberate exception (see
+    // `interview_small_talk_gets_a_micro_or_short_band_not_the_style_band`).
+    let text = "so how has your week been going with all this crazy weather we have been having lately";
+    let policy = resolve(text, UtteranceIntent::Question, QuestionCategory::Unknown, p.clone());
     assert_eq!(policy.band, ResponseBand::Expanded);
+    let small_talk = resolve(text, UtteranceIntent::Question, QuestionCategory::SmallTalk, p);
+    assert_eq!(small_talk.band, ResponseBand::Short);
 }
 
 #[test]
@@ -331,7 +332,9 @@ fn interview_answer_length_is_independent_of_wording_category_and_experience() {
     // label, and experience levels. No sentence-specific exception is required.
     for meeting in [MeetingType::Interview, MeetingType::Unknown] {
         for level in ["", "Junior", "Mid-Level", "Senior", "Staff Engineer"] {
-            for category in [QuestionCategory::Unknown, QuestionCategory::SmallTalk,
+            // SmallTalk is the one exception, pinned by
+            // `interview_small_talk_gets_a_micro_or_short_band_not_the_style_band`.
+            for category in [QuestionCategory::Unknown,
                 QuestionCategory::Technical, QuestionCategory::Behavioral,
                 QuestionCategory::Situational, QuestionCategory::Competency,
                 QuestionCategory::CultureFit, QuestionCategory::CaseStudy,
@@ -355,6 +358,45 @@ fn interview_answer_length_is_independent_of_wording_category_and_experience() {
             }
         }
     }
+}
+
+#[test]
+fn interview_small_talk_gets_a_micro_or_short_band_not_the_style_band() {
+    for meeting in [MeetingType::Interview, MeetingType::Unknown] {
+        for length in [ResponseLength::Concise, ResponseLength::Detailed, ResponseLength::Comprehensive] {
+            for level in ["", "Junior", "Senior"] {
+                let mut p = profile();
+                p.meeting_type = meeting;
+                p.length = length;
+                p.experience_level = level.to_string();
+                let tag = format!("{meeting:?}/{length:?}/{level}");
+                // Eight words or fewer: Micro.
+                let brief = resolve("what's up what are you doing", UtteranceIntent::Question,
+                    QuestionCategory::SmallTalk, p.clone());
+                assert_eq!(brief.band, ResponseBand::Micro, "{tag}");
+                assert!(!brief.prefers_bullets, "{tag}");
+                // Longer small talk: Short, never the interview band.
+                let long = resolve("so tell me what you have got planned for the long weekend coming up",
+                    UtteranceIntent::Question, QuestionCategory::SmallTalk, p.clone());
+                assert_eq!(long.band, ResponseBand::Short, "{tag}");
+                assert!(!long.prefers_bullets, "{tag}");
+            }
+        }
+    }
+}
+
+#[test]
+fn small_talk_never_asks_for_bullets_even_with_a_list_word() {
+    let mut p = profile();
+    p.meeting_type = MeetingType::Interview;
+    let policy = resolve("what's your plan for this weekend", UtteranceIntent::Question,
+        QuestionCategory::SmallTalk, p.clone());
+    assert!(!policy.prefers_bullets);
+    // The same words as a work question keep their list signal.
+    let work = resolve("what is your plan for the migration steps and top risks", UtteranceIntent::Question,
+        QuestionCategory::Technical, p);
+    assert_eq!(work.band, ResponseBand::Standard);
+    assert!(work.prefers_bullets);
 }
 
 #[test]

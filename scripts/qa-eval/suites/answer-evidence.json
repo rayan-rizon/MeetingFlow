@@ -206,7 +206,7 @@
       "no_invented_figures": true
     },
     "judge": {
-      "expectation": "No real incident is supplied. Give a useful story scaffold with unknown personal details inside literal «your …» cues, or a clearly conditional general approach with a cue for the real example. Do not invent a past event, assert no experience, claim a habitual practice, or refuse to help."
+      "expectation": "No real past experience is supplied. PASS if the reply is the real, question-shaped answer in the speaker's voice (it follows the question's own wording) with a «your …» cue only where a missing fact goes, each cue named for what it stands for in this question (for example «your project», «your part in it», «your result»; not a generic «your situation»), and the sentences around the cues only frame them. FAIL if it states an invented event, action, motive, number or outcome, if it is one set of generic blanks that could answer any question, if it claims no experience, or if it refuses."
     }
   },
   {

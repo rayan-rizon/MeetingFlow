@@ -119,6 +119,7 @@ public struct ProfileHeaderView: View {
             .accessibilityLabel("Active Profile")
             .accessibilityValue(profileManager.activeProfile.profileName)
             .accessibilityHint("Opens the profile selector")
+            .help(profileManager.activeProfile.profileName)
             // Anchored to the control it opens from. On the whole header the
             // arrow pointed at the middle of the row, nowhere near the picker.
             .popover(isPresented: $showingProfileMenu, arrowEdge: .bottom) {
@@ -234,26 +235,33 @@ public struct ProfileHeaderView: View {
                 .padding(.horizontal, 8)
                 .padding(.bottom, 4)
 
-            ForEach(profileManager.profiles) { profile in
-                Button {
-                    profileManager.setActiveProfile(id: profile.id)
-                    showingProfileMenu = false
-                } label: {
-                    HStack(spacing: 8) {
-                        Text(profile.profileName)
-                            .lineLimit(1)
-                        Spacer(minLength: 12)
-                        if profile.id == profileManager.activeProfile.id {
-                            Image(systemName: "checkmark")
-                                .foregroundStyle(.tint)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(profileManager.profiles) { profile in
+                        Button {
+                            profileManager.setActiveProfile(id: profile.id)
+                            showingProfileMenu = false
+                        } label: {
+                            HStack(spacing: 8) {
+                                Text(profile.profileName)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                    .help(profile.profileName)
+                                Spacer(minLength: 12)
+                                if profile.id == profileManager.activeProfile.id {
+                                    Image(systemName: "checkmark")
+                                        .foregroundStyle(.tint)
+                                }
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 6)
+                            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                         }
+                        .buttonStyle(.plain)
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 6)
-                    .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 }
-                .buttonStyle(.plain)
             }
+            .frame(maxHeight: 280)
         }
         .padding(8)
         .frame(width: 240)
@@ -272,6 +280,11 @@ public struct ProfileHeaderView: View {
             TextField("e.g. Google SWE Meeting", text: $newProfileName)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 250)
+                .onChange(of: newProfileName) { _, newValue in
+                    if newValue.count > 50 {
+                        newProfileName = String(newValue.prefix(50))
+                    }
+                }
 
             if let profileError {
                 Text(profileError)

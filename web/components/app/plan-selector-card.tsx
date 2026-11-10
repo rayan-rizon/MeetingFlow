@@ -28,14 +28,13 @@ export function PlanCard({ plan, billing, currentPlanId, requestedPlanId, pendin
   return (
     <div
       id={`plan-${plan.id}`}
-      className="group relative flex h-full flex-col pt-3 transition-all duration-300 ease-out hover:-translate-y-2 scroll-mt-24"
+      className="group relative flex h-full flex-col pt-3 transition-[transform,box-shadow] duration-200 ease-out hover:-translate-y-1 scroll-mt-24"
     >
       {/* Breathing ambient glow (unclipped) */}
       {highlighted ? (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute -top-14 left-1/2 -translate-x-1/2 -z-10 h-44 w-3/4 rounded-full bg-brand-400/[0.16] blur-3xl animate-pulse"
-          style={{ animationDuration: "4s" }}
+          className="pointer-events-none absolute -top-14 left-1/2 -translate-x-1/2 -z-10 h-44 w-3/4 rounded-full bg-brand-400/[0.14] blur-2xl"
         />
       ) : null}
 
@@ -52,7 +51,7 @@ export function PlanCard({ plan, billing, currentPlanId, requestedPlanId, pendin
           >
             {highlighted ? (
               <span
-                className="size-1.5 shrink-0 rounded-full bg-brand-400 shadow-[0_0_8px_#ff5500] animate-pulse"
+                className="size-1.5 shrink-0 rounded-full bg-brand-400 shadow-[0_0_8px_#ff5500]"
                 aria-hidden="true"
               />
             ) : (
@@ -202,7 +201,7 @@ function PlanCheckoutButton({ plan, copy, isCurrent, highlighted, pending, check
       onClick={() => checkout(plan.id)}
       disabled={pending !== null || isCurrent}
       className={cn(
-        "mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full text-[13px] font-bold transition-all duration-200 cursor-pointer disabled:cursor-not-allowed select-none",
+        "mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full text-[13px] font-bold transition-[transform,background-color,border-color,box-shadow,color] duration-150 cursor-pointer disabled:cursor-not-allowed select-none",
         isCurrent
           ? "border border-white/10 bg-white/[0.04] text-ink-tertiary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.02)] [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-black/[0.03] [html[data-theme=light]_&]:text-ink-tertiary"
           : highlighted

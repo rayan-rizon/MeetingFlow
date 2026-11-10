@@ -10,6 +10,10 @@ struct ResponseStreamConsumptionState {
     var usage: AITokenUsage?
     /// Time to first token for this stream, in milliseconds.
     var ttftMs: Int?
+    /// True once any preview of `fullText` was handed to the screen. The preview
+    /// policy hides some (a Micro reply until it has a terminal ending), and text
+    /// that was never displayed is not committed to the user.
+    var previewShown = false
 }
 
 @MainActor
@@ -45,7 +49,9 @@ struct ResponseStreamConsumer {
             }
         }
 
-        flushRemainingBuffer(progress.buffer.tokenBuffer, state: progress.state)
+        if flushRemainingBuffer(progress.buffer.tokenBuffer, state: progress.state) {
+            progress.state.previewShown = true
+        }
         return progress.state
     }
 
@@ -128,6 +134,7 @@ struct ResponseStreamConsumer {
         }
 
         setStreamingText(previewText)
+        progress.state.previewShown = true
         EventBus.shared.publish(.responseToken(token: progress.buffer.tokenBuffer, responseId: responseId))
         progress.buffer.tokenBuffer = ""
         progress.buffer.lastFlushTime = now
@@ -153,8 +160,9 @@ struct ResponseStreamConsumer {
         return true
     }
 
-    private func flushRemainingBuffer(_ tokenBuffer: String, state: ResponseStreamConsumptionState) {
-        guard !tokenBuffer.isEmpty else { return }
+    /// Returns true when it put text on the screen.
+    private func flushRemainingBuffer(_ tokenBuffer: String, state: ResponseStreamConsumptionState) -> Bool {
+        guard !tokenBuffer.isEmpty else { return false }
 
         let previewText = ResponseStreamingPreviewPolicy.normalizedStreamingPreviewText(
             ResponsePreviewText(rawValue: state.fullText)
@@ -173,7 +181,9 @@ struct ResponseStreamConsumer {
         )) || willAccept {
             setStreamingText(previewText)
             EventBus.shared.publish(.responseToken(token: tokenBuffer, responseId: responseId))
+            return !previewText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
+        return false
     }
 
     /// Append one streamed delta to the accumulated answer, exactly as received.

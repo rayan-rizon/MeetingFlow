@@ -117,6 +117,41 @@ fn repeat_of_the_speakers_line_is_dropped_until_someone_answers() {
 }
 
 #[test]
+fn the_same_line_said_again_after_a_pause_is_a_new_turn() {
+    // 2026-11-10: Google Translate played "Hey, what's up? What are you doing?"
+    // again 9s after the first time; the second line vanished from the
+    // transcript as "a repeat". It came after silence on the provider's clock:
+    // someone saying it again, not the same audio delivered twice.
+    let said = "Hey, what's up? What are you doing?";
+    let first = turn(said, 0.0);
+    let again = voice(turn(said, 9.0), "soniox:1", Some(5.0));
+    assert_eq!(admit_turn(vec![first.clone()], again, None, COMMITTED + 9.0), TurnAdmission::Append);
+
+    // The same audio delivered twice follows with no silence, or none reported.
+    let echoed = voice(turn(said, 9.0), "soniox:1", Some(0.2));
+    assert_eq!(admit_turn(vec![first.clone()], echoed, None, COMMITTED + 9.0), TurnAdmission::DropRepeat);
+    let unreported = turn(said, 9.0);
+    assert_eq!(admit_turn(vec![first], unreported, None, COMMITTED + 9.0), TurnAdmission::DropRepeat);
+}
+
+#[test]
+fn the_second_half_of_a_replayed_line_joins_its_own_first_half() {
+    // 2026-11-10 replay: the provider split "Hey, what's up? What are you
+    // doing?" into two turns. On the second play, "What are you doing?" matched
+    // the FIRST play's older line and was dropped as a repeat, so the transcript
+    // kept only "Hey, what's up?". It follows the latest line, so it continues it.
+    let first_play = turn("Hey, what's up? What are you doing?", 0.0);
+    let half = voice(turn("Hey, what's up?", 9.0), "soniox:1", Some(5.0));
+    let second_half = voice(turn("What are you doing?", 10.2), "soniox:1", Some(0.66));
+    let last = LastHumanTurn { id: half.id.clone(), added_at_s: COMMITTED + 9.1 };
+    let decision = admit_turn(vec![first_play, half], second_half, Some(last), COMMITTED + 11.0);
+    assert!(
+        matches!(decision, TurnAdmission::Continue { .. }),
+        "a fragment of the new line was dropped as a repeat of an older one: {decision:?}"
+    );
+}
+
+#[test]
 fn candidate_line_begun_earlier_does_not_split_the_question() {
     let question = turn("What's your name?", -1.0);
     let earlier = candidate("We were talking about the launch.", -20.0);

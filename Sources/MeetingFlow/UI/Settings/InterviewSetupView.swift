@@ -19,8 +19,8 @@ public struct InterviewSetupView: View {
     @AppStorage("onboardingMeetingAudioLanguage") private var meetingAudioLanguage: String = "English"
     // Read here so the language-support notes follow the engine the meeting will
     // actually use when the user changes it in Audio & Models.
-    @AppStorage("transcriptionRoutingMode") private var routingModeRaw: String = TranscriptionRoutingMode.smartSaver.rawValue
-    @AppStorage("transcriptionEngine") private var selectedEngineRaw: String = TranscriptionEngine.whisper.rawValue
+    @AppStorage("transcriptionRoutingMode") private var routingModeRaw: String = TranscriptionRoutingMode.defaultMode.rawValue
+    @AppStorage("transcriptionEngine") private var selectedEngineRaw: String = TranscriptionEngine.defaultEngine.rawValue
     /// Shared with the capture panel's language menu (CodeVerifier.isEnabled).
     @AppStorage(CodeVerifier.defaultsKey) private var runsCodeExamples = true
     @AppStorage(CodingSupport.defaultsKey) private var codingSupport = true
@@ -410,11 +410,11 @@ public struct InterviewSetupView: View {
     // MARK: - Language support
 
     private var routingMode: TranscriptionRoutingMode {
-        TranscriptionRoutingMode(rawValue: routingModeRaw) ?? .smartSaver
+        TranscriptionRoutingMode(rawValue: routingModeRaw) ?? TranscriptionRoutingMode.defaultMode
     }
 
     private var selectedEngine: TranscriptionEngine {
-        TranscriptionEngine(rawValue: selectedEngineRaw) ?? .whisper
+        TranscriptionEngine(rawValue: selectedEngineRaw) ?? TranscriptionEngine.defaultEngine
     }
 
     private func languageCode(forAudioChoice choice: String) -> String {

@@ -155,10 +155,14 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
+const DEFAULT_THEME_CONTEXT: ThemeContextValue = {
+  theme: "dark",
+  preference: "system",
+  setTheme: () => {},
+  toggleTheme: () => {},
+};
+
 export function useTheme() {
   const context = useContext(ThemeContext);
-  if (!context) {
-    throw new Error("useTheme must be used within a ThemeProvider");
-  }
-  return context;
+  return context ?? DEFAULT_THEME_CONTEXT;
 }

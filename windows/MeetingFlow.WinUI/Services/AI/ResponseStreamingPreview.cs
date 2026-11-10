@@ -17,7 +17,7 @@ internal static class ResponseStreamingPreview
     private static readonly HashSet<string> KnownArtifacts = ["\"\"", "(\"\")", "“”", "('')", "''"];
     private static readonly string[] PrefixArtifacts = ["(\"\")", "\"\"", "“”", "('')", "''"];
     private static readonly HashSet<string> Exclusions = ["...", "---", "==="];
-    private static readonly char[] TerminalCharacters = ['.', '!', '?', ')', ']', '}', '"', '\''];
+    private static readonly char[] TerminalCharacters = ['.', '!', '?', ')', ']', '}', '"', '\'', '»', '”', '’'];
 
     private static readonly Regex LeadingBullet = new(
         "(?m)^(\\s*)[\\-\\u2022\\*]\\s*(?=[A-Za-z\"'\\u201C])",

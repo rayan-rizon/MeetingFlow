@@ -1,4 +1,5 @@
 import Foundation
+import MeetingFlowCore   // Shared Rust core — trim_shown_answer
 
 /// A streamed answer when its stream ended.
 struct StreamTextState {
@@ -9,6 +10,11 @@ struct StreamTextState {
     /// Metrics reported by this stream's own terminal event.
     var usage: AITokenUsage?
     var ttftMs: Int?
+    /// True when words of `fullText` really reached the screen as a preview (a
+    /// preview the policy hid does not count). Shown text is committed: recovery
+    /// may trim it but replaces it only when too little of it is usable. A
+    /// replacement written by a request was never shown, so it clears this.
+    var previewShown = false
 }
 
 enum StreamRecoveryOutcome {
@@ -23,6 +29,11 @@ enum StreamRecoveryOutcome {
 /// without its terminal marker, or it reads as cut off. Each keeps the text,
 /// asks for it again once, or gives up. An answer recovered by an earlier rung is
 /// whole, so the later rungs pass it through and nothing is paid for twice.
+///
+/// Text the user has been shown is committed. Where a rung would ask again, a
+/// shown answer cut at its last complete sentence is kept instead when that is
+/// still an answer for the band (`keptShownText`), and nothing is requested. Only
+/// when little or nothing usable was shown does the rung replace it.
 ///
 /// Asking again is the caller's business: `regenerate` is one ordinary request
 /// for the same answer, `qualityRetry` the budgeted retry on the cheaper model.
@@ -56,12 +67,18 @@ struct StreamRecovery {
         state.fullText = ResponseTextProcessor.truncateToLastCompleteSentence(ResponseText(state.fullText))
 
         if isCutOffAfterTimeout(state.fullText) {
-            AppLogger.ai.warning("Timed-out stream appears cut off. Attempting non-stream recovery.")
-            guard let recovered = try await recoverCutOff() else {
-                return nil
+            if let kept = keptShownText(initialState) {
+                AppLogger.ai.info("Timed-out stream: keeping the shown text up to its last complete sentence.")
+                state.fullText = kept
+            } else {
+                AppLogger.ai.warning("Timed-out stream appears cut off. Attempting non-stream recovery.")
+                guard let recovered = try await recoverCutOff() else {
+                    return nil
+                }
+                state.fullText = recovered
+                state.streamTimedOut = false
+                state.previewShown = false
             }
-            state.fullText = recovered
-            state.streamTimedOut = false
         }
 
         state.finishedCleanly = true
@@ -85,20 +102,27 @@ struct StreamRecovery {
         state.fullText = ResponseTextProcessor.truncateToLastCompleteSentence(ResponseText(state.fullText))
         let wordCount = SpokenWordCount.count(state.fullText)
 
-        guard wordCount < 40 else {
+        // Shown text is judged by what the band needs of an answer. Text nobody
+        // saw keeps the fixed 40-word bar it has always had.
+        let kept = keptShownText(initialState)
+        if let kept {
+            state.fullText = kept
+        }
+        guard kept != nil || (!initialState.previewShown && wordCount >= 40) else {
+            AppLogger.ai.info("Degenerate stream: insufficient content (\(wordCount) words), attempting quality retry")
+            guard let retried = await qualityRetry() else {
+                return nil
+            }
+
+            state.fullText = retried
             state.finishedCleanly = true
-            state.streamTimedOut = true
-            AppLogger.ai.info("Degenerate stream: delivering partial (\(wordCount) words)")
+            state.previewShown = false
             return state
         }
 
-        AppLogger.ai.info("Degenerate stream: insufficient content (\(wordCount) words), attempting quality retry")
-        guard let retried = await qualityRetry() else {
-            return nil
-        }
-
-        state.fullText = retried
         state.finishedCleanly = true
+        state.streamTimedOut = true
+        AppLogger.ai.info("Degenerate stream: delivering partial (\(SpokenWordCount.count(state.fullText)) words)")
         return state
     }
 
@@ -107,14 +131,21 @@ struct StreamRecovery {
     private func recoverUncleanCompletedState(_ initialState: StreamTextState) async throws -> StreamTextState? {
         guard endedWithoutItsMarker(initialState) else { return initialState }
 
+        var state = initialState
+        if let kept = keptShownText(initialState) {
+            AppLogger.ai.info("Answer stream ended without terminal marker. Keeping the shown text up to its last complete sentence.")
+            state.fullText = kept
+            return state
+        }
+
         AppLogger.ai.warning("Answer stream ended without terminal marker. Retrying once with non-streaming generation.")
         guard let recovered = try await regenerate(),
               !recovered.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return nil
         }
 
-        var state = initialState
         state.fullText = recovered
+        state.previewShown = false
         return state
     }
 
@@ -134,15 +165,42 @@ struct StreamRecovery {
             minimumWordsForSignal: ResponseStreamingBudget.cutOffSignalThreshold(for: policy)
         ) else { return initialState }
 
+        var state = initialState
+        if let kept = keptShownText(initialState) {
+            AppLogger.ai.info("Response reads as cut off. Keeping the shown text up to its last complete sentence.")
+            state.fullText = kept
+            return state
+        }
+
         AppLogger.ai.warning("Response appears cut off after stream processing. Retrying once before fallback.")
         guard let recovered = try await recoverCutOff() else {
             return nil
         }
 
-        var state = initialState
         state.fullText = recovered
         state.streamTimedOut = false
+        state.previewShown = false
         return state
+    }
+
+    // MARK: - Shown text
+
+    /// What of a shown answer stays, cut at its last complete sentence: `nil` when
+    /// nothing was shown, or when that is not an answer for the band.
+    ///
+    /// "An answer for the band" is the core's measure (`trimShownAnswer`): at least
+    /// half the band's minimum words (the ratio `needsMoreResponseDepth` already
+    /// uses, without its six-word floor so a finished "Got it." still counts), a
+    /// finished sentence, and no cut-off signal at this band's
+    /// `cutOffSignalThreshold`. Below that, too little was shown to be worth
+    /// keeping and the rung asks again, as it does for text nobody saw.
+    private func keptShownText(_ state: StreamTextState) -> String? {
+        guard state.previewShown else { return nil }
+        return MeetingFlowCore.trimShownAnswer(
+            text: state.fullText,
+            minWords: UInt32(max(policy.minWords, 0)),
+            cutOffSignalWords: UInt32(max(ResponseStreamingBudget.cutOffSignalThreshold(for: policy), 0))
+        )
     }
 
     /// Ask again, then retry for quality; the first answer that is not itself cut off wins.

@@ -6,7 +6,8 @@ final class InterviewReplyContractTests: XCTestCase {
     func testEveryInterviewAnswerUsesTheChosenStyleAcrossLabelsAndPromptLengths() {
         for meeting in [MeetingType.interview, .unknown] {
             for level in ["Junior", "Mid-Level", "Senior"] {
-                for category in QuestionCategory.allCases {
+                // Small talk is the one label that sets its own length (next test).
+                for category in QuestionCategory.allCases where category != .smallTalk {
                     for count in [1, 3, 8, 24] {
                         let turn = ConversationTurn(speaker: .interviewer,
                             text: Array(repeating: "topic", count: count).joined(separator: " "),
@@ -22,6 +23,22 @@ final class InterviewReplyContractTests: XCTestCase {
                         XCTAssertFalse(ResponseManager.isUsableFinalResponse("I would check it.",
                             turn: turn, profile: profile, policy: policy))
                     }
+                }
+            }
+        }
+    }
+
+    func testInterviewSmallTalkIsAnsweredBrieflyWhateverTheChosenStyle() {
+        for meeting in [MeetingType.interview, .unknown] {
+            for length in [ResponseLength.concise, .detailed, .comprehensive] {
+                for count in [3, 8, 14] {
+                    let turn = ConversationTurn(speaker: .interviewer,
+                        text: Array(repeating: "topic", count: count).joined(separator: " "),
+                        confidence: 0.95, questionCategory: .smallTalk, utteranceIntent: .question)
+                    let profile = UserProfile(meetingType: meeting, length: length)
+                    let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: profile)
+                    XCTAssertTrue([.micro, .short].contains(policy.band), "\(meeting)/\(length)/\(count): \(policy.band)")
+                    XCTAssertFalse(policy.prefersBullets)
                 }
             }
         }

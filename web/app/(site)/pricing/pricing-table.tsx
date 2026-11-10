@@ -232,7 +232,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
             <article
               className={cn(
                 "relative isolate flex flex-col justify-between rounded-2xl p-5 md:p-5.5 h-full",
-                "backdrop-blur-2xl backdrop-saturate-150 transition-all duration-300 ease-out",
+                "backdrop-blur-2xl backdrop-saturate-150 transition-[border-color,box-shadow,background-color] duration-200 ease-out",
                 plan.featured
                   ? "border border-white/[0.14] bg-gradient-to-b from-white/[0.08] via-surface-overlay/85 to-[#070707]/95 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18),0_16px_44px_-10px_rgba(255,85,0,0.22)] group-hover:border-white/[0.25] group-hover:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.3),0_24px_56px_-12px_rgba(255,85,0,0.32)] [html[data-theme=light]_&]:border-brand-500/40 [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:bg-none [html[data-theme=light]_&]:shadow-[0_16px_44px_-10px_rgba(255,85,0,0.18),0_4px_20px_rgba(0,0,0,0.04)]"
                   : "border border-white/[0.07] bg-gradient-to-b from-white/[0.045] via-surface-overlay/80 to-surface-overlay/95 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12),0_14px_36px_-8px_rgba(0,0,0,0.55)] group-hover:border-white/[0.16] group-hover:bg-gradient-to-b group-hover:from-white/[0.07] group-hover:via-surface-overlay/90 group-hover:to-surface-overlay group-hover:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.2),0_24px_50px_-12px_rgba(0,0,0,0.7)] [html[data-theme=light]_&]:border-black/[0.06] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:bg-none [html[data-theme=light]_&]:shadow-[0_10px_30px_rgba(0,0,0,0.04)]",
@@ -385,14 +385,13 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
           return (
             <div
               key={plan.id}
-              className="group relative flex h-full flex-col pt-3 transition-all duration-300 ease-out hover:-translate-y-2"
+              className="group relative flex h-full flex-col pt-3 transition-[transform,box-shadow] duration-200 ease-out hover:-translate-y-1"
             >
               {/* Breathing ambient glow (unclipped by BorderBeam) */}
               {plan.featured ? (
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute -top-14 left-1/2 -translate-x-1/2 -z-10 h-44 w-3/4 rounded-full bg-brand-400/[0.16] blur-3xl animate-pulse"
-                  style={{ animationDuration: "4s" }}
+                  className="pointer-events-none absolute -top-14 left-1/2 -translate-x-1/2 -z-10 h-44 w-3/4 rounded-full bg-brand-400/[0.14] blur-2xl"
                 />
               ) : null}
 
@@ -409,7 +408,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                   >
                     {plan.featured ? (
                       <span
-                        className="size-1.5 shrink-0 rounded-full bg-brand-400 shadow-[0_0_8px_#ff5500] animate-pulse"
+                        className="size-1.5 shrink-0 rounded-full bg-brand-400 shadow-[0_0_8px_#ff5500]"
                         aria-hidden="true"
                       />
                     ) : (
@@ -479,7 +478,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                 </h3>
                 <div
                   className={cn(
-                    "grid transition-all duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                    "grid transition-[grid-template-rows,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]",
                     open
                       ? "grid-rows-[1fr] opacity-100"
                       : "grid-rows-[0fr] opacity-0",

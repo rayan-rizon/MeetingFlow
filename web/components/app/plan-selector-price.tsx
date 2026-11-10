@@ -47,10 +47,10 @@ function RollingPrice({
             >
               <span className="invisible select-none">8</span>
               <span
-                className="absolute inset-x-0 top-0 flex flex-col items-center will-change-transform transition-transform duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+                className="absolute inset-x-0 top-0 flex flex-col items-center will-change-transform transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
                 style={{
                   transform: `translate3d(0, -${targetIndex * 5}%, 0)`,
-                  transitionDelay: `${staggerIndex * 65}ms`,
+                  transitionDelay: `${staggerIndex * 20}ms`,
                 }}
               >
                 {REEL_DIGITS.map((num, reelIdx) => (

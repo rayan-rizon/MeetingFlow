@@ -1,5 +1,6 @@
 import XCTest
 @testable import MeetingFlow
+import MeetingFlowCore
 
 final class AIProxyClientParserTests: XCTestCase {
 
@@ -278,6 +279,21 @@ final class ResponseManagerReliabilityTests: XCTestCase {
         XCTAssertTrue(ResponseStreamingPreviewPolicy.shouldAcceptCompletedStream(
             ResponseCompletedStream(fullText: "Complete answer", finishedCleanly: true)
         ))
+    }
+
+    /// A drafted answer marks assumed words with «…» and models write the full stop
+    /// inside the mark. A closing mark is a closing quote, not a missing sentence end.
+    func testAClosingMarkIsTransparentToSentenceEndChecks() {
+        let marked = "While analyzing the spring launch, «I focused too much on the overall email results and did not break them down enough to see which parts of the campaign differed. I went back and separated the results into clearer comparisons.»"
+        XCTAssertTrue(ResponseStreamingPreviewPolicy.hasTerminalEnding(ResponsePreviewText(rawValue: marked)))
+        XCTAssertTrue(ResponseStreamingPreviewPolicy.shouldAcceptCompletedStream(
+            ResponseCompletedStream(fullText: marked, finishedCleanly: false)))
+        XCTAssertEqual(MeetingFlowCore.truncateToLastCompleteSentence(text: marked), marked)
+        XCTAssertFalse(MeetingFlowCore.qualityIsLikelyCutOff(responseText: marked, minimumWordsForSignal: 6,
+            isBrief: false, isRolePlay: false, hasPolicy: false))
+        // The cut never lands inside a mark.
+        XCTAssertEqual(MeetingFlowCore.truncateToLastCompleteSentence(text: "I started simple. «I then split the results. That taught"), "I started simple.")
+        XCTAssertEqual(AIProxyClient.joinTextParts(["I compared them.»", "Later I shared it"], mode: .repairWordBoundaries), "I compared them.» Later I shared it")
     }
 
     func testShortVisibleFlashPreviewArmsTimeoutRecovery() {

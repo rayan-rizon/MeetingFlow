@@ -100,7 +100,7 @@ export function CreditPackSelector({
                   <h2 className="font-display text-lg font-bold text-white [html[data-theme=light]_&]:text-[#171717]">{pack.name}</h2>
                   {best ? (
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.14] bg-[#141414] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white shadow-[inset_0_1px_0_0_rgba(255,255,255,0.22),0_2px_12px_rgba(255,85,0,0.3)] [html[data-theme=light]_&]:border-black/[0.1] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:text-[#171717] [html[data-theme=light]_&]:shadow-xs">
-                      <span className="size-1.5 shrink-0 rounded-full bg-brand-400 shadow-[0_0_8px_#ff5500] animate-pulse" aria-hidden="true" />
+                      <span className="size-1.5 shrink-0 rounded-full bg-brand-400 shadow-[0_0_8px_#ff5500]" aria-hidden="true" />
                       Best value
                     </span>
                   ) : (

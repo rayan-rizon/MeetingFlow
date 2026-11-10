@@ -19,10 +19,12 @@ internal sealed partial class WindowsResponseManager
         ProxyGenerationResult streamResult, CancellationToken cancellationToken)
     {
         var recovered = await _answerLifecycle.RecoverAsync(context.ResponseId, new(
-            new(streamResult.Text, streamResult.FinishedCleanly, streamResult.TimedOut, streamResult.Degenerate),
+            new(streamResult.Text, streamResult.FinishedCleanly, streamResult.TimedOut, streamResult.Degenerate,
+                streamResult.PreviewShown),
             (int)MeetingFlowCoreMethods.CutOffSignalThreshold(plan.Policy.Core),
             () => RecoverOrdinaryAnswerAsync(context, plan, cancellationToken),
-            () => RequestQualityRetryTextAsync(context, plan, default, cancellationToken)));
+            () => RequestQualityRetryTextAsync(context, plan, default, cancellationToken),
+            (uint)plan.Policy.MinWords));
         cancellationToken.ThrowIfCancellationRequested();
         if (recovered is null) throw new UserFacingException("The AI response ended before a reliable answer was available.");
 
@@ -30,7 +32,7 @@ internal sealed partial class WindowsResponseManager
         string meetingText = ConversationContextManager.Shared.HumanGroundingContext;
         var quality = ValidateWithSessionCoherence(recovered.Text, context, plan.Policy,
             baseConfidence: recovered.TimedOut ? 0.70f : 0.85f);
-        var evidence = new RefinementEvidence(context, plan.Policy, meetingText);
+        var evidence = new RefinementEvidence(context, plan.Policy, meetingText, recovered.PreviewShown);
         var result = await _answerLifecycle.RefineAsync(context.ResponseId, new(
             AssessCoreAnswer(recovered.Text, evidence, quality),
             CoreRefinementTurn(context, plan.Policy),
@@ -40,7 +42,7 @@ internal sealed partial class WindowsResponseManager
                     flags.forceContinuation, flags.forceFactAccuracy), cancellationToken)));
         cancellationToken.ThrowIfCancellationRequested();
         if (result is null) throw new UserFacingException("The AI returned an unreliable answer. Try again.");
-        return new RefinedGenerationResult(FinalizeAndValidateResponseText(result.Text, context, plan.Policy), result.Confidence, recovered.TimedOut);
+        return new RefinedGenerationResult(FinalizeAndValidateResponseText(result.Text, context, plan.Policy, recovered.PreviewShown), result.Confidence, recovered.TimedOut);
     }
 
     private async Task<string?> RecoverOrdinaryAnswerAsync(
@@ -70,7 +72,9 @@ internal sealed partial class WindowsResponseManager
             ToCoreTurn(context).utteranceIntent, CoreMappings.ParseQuestionCategory(context.Category),
             policy.Core.band, (uint)policy.MinWords);
 
-    private sealed record RefinementEvidence(PrimaryResponseContext Response, AdaptiveResponsePolicy Policy, string MeetingText);
+    /// <summary><c>ShownToUser</c>: words of the answer reached the screen, so it is committed text.</summary>
+    private sealed record RefinementEvidence(PrimaryResponseContext Response, AdaptiveResponsePolicy Policy,
+        string MeetingText, bool ShownToUser = false);
 
     private static RefinementAnswer AssessCoreAnswer(string text, RefinementEvidence evidence, ResponseQualityScore? initial = null)
     {
@@ -83,7 +87,7 @@ internal sealed partial class WindowsResponseManager
             quality.QuestionEchoPenalty, quality.SubstancePenalty, quality.LanguageMismatchPenalty,
             quality.CoherencePenalty, quality.TruncationPenalty), NeedsMoreResponseDepth(text, policy),
             MeetingFlowCoreMethods.AnswerHasFactConflict(new(text, context.Question,
-                context.Profile.ToCoreProfile(), meetingText)));
+                context.Profile.ToCoreProfile(), meetingText)), evidence.ShownToUser);
     }
 
     private static string AutoFixQualityIssues(string current, ResponseQualityScore quality)
@@ -189,7 +193,8 @@ internal sealed partial class WindowsResponseManager
     private string FinalizeAndValidateResponseText(
         string responseText,
         PrimaryResponseContext context,
-        AdaptiveResponsePolicy policy)
+        AdaptiveResponsePolicy policy,
+        bool shownToUser = false)
     {
         var coreTurn = ToCoreTurn(context);
         string? priorResponse = LatestPriorResponse();
@@ -204,13 +209,19 @@ internal sealed partial class WindowsResponseManager
             context.Profile.ToCoreProfile(),
             policy.Core);
 
+        // macOS ResponseRefinement.deliverableText: shown text is judged after the core
+        // has finished it (a cut-off ending trimmed), while the text delivered stays
+        // the finalized one.
+        string judged = shownToUser
+            ? MeetingFlowCoreMethods.FinishShownAnswer(finalized, CoreRefinementTurn(context, policy))
+            : finalized;
         var quality = ResponseQualityValidator.Validate(
-            finalized,
+            judged,
             context.Question,
             policy,
             ExpectedAnswerLanguage(context));
         bool unusable = MeetingFlowCoreMethods.RefinementVerdict(
-            AssessCoreAnswer(finalized, new(context, policy, ConversationContextManager.Shared.HumanGroundingContext), quality),
+            AssessCoreAnswer(judged, new(context, policy, ConversationContextManager.Shared.HumanGroundingContext, shownToUser), quality),
             CoreRefinementTurn(context, policy)) is not RefinementVerdict.Deliver;
         if (unusable)
         {

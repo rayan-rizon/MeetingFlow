@@ -81,7 +81,8 @@ public enum SettingsResetUtility {
         defaults.set(340.0, forKey: "codePanelHeight")
         
         // --- Transcription & AI Settings ---
-        defaults.set("whisper", forKey: "transcriptionEngine")
+        defaults.set(TranscriptionEngine.defaultEngine.rawValue, forKey: "transcriptionEngine")
+        defaults.set(TranscriptionRoutingMode.defaultMode.rawValue, forKey: "transcriptionRoutingMode")
         defaults.removeObject(forKey: "selectedWhisper")
         // Speaker capture has no setting any more; drop the old one.
         defaults.removeObject(forKey: "enableSystemAudio")

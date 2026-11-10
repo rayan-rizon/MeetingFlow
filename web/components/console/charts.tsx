@@ -349,16 +349,13 @@ export function HourLoad({
             <div className="flex flex-1 items-end">
               <span
                 className={cn(
-                  "mf-grow-y w-full rounded-sm transition-colors duration-200",
+                  "w-full rounded-sm transition-colors duration-150",
                   isPeak
                     ? "bg-brand-400"
                     : "bg-white/[0.12] [html[data-theme=light]_&]:bg-black/[0.08] group-hover/hour:bg-white/25 [html[data-theme=light]_&]:group-hover/hour:bg-black/20",
                 )}
                 style={{
                   height: `${Math.max(share, 2)}%`,
-                  // Sweep left to right across the day rather than all 24
-                  // columns popping at once.
-                  animationDelay: `${entry.hour * 12}ms`,
                 }}
               />
             </div>
@@ -461,7 +458,7 @@ export function CohortGrid({
                 return (
                   <td key={week} className="px-0.5">
                     <div
-                      className="group/cell relative grid h-7 place-items-center rounded transition-transform duration-150 hover:scale-105"
+                      className="group/cell relative grid h-7 place-items-center rounded transition-colors duration-150 hover:brightness-125"
                       style={{
                         backgroundColor: mature
                           ? `color-mix(in srgb, var(--color-brand-400) ${

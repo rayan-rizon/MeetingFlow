@@ -248,7 +248,8 @@ impl<'a> FragmentBoundary<'a> {
     }
 
     fn is_sentence_boundary(&self) -> bool {
-        is_sentence_punctuation(self.last) && self.first.is_alphanumeric()
+        // A closing "»" ends a marked clause: the next word starts a new one.
+        (is_sentence_punctuation(self.last) || self.last == '»') && self.first.is_alphanumeric()
     }
 
     fn is_standalone_bullet_boundary(&self) -> bool {
@@ -341,3 +342,14 @@ fn parse_non_streaming_response(json: &serde_json::Value) -> Result<String, AppE
 #[cfg(test)]
 #[path = "gemini_client_tests.rs"]
 mod gemini_client_tests;
+
+#[cfg(test)]
+mod mark_boundary_tests {
+    use super::should_insert_space;
+    #[test]
+    fn a_closing_mark_is_a_sentence_boundary_for_the_next_fragment() {
+        assert!(should_insert_space("I compared them.»", "Later I shared it"));
+        assert!(should_insert_space("I «compared them»", "and shared it"));
+        assert!(!should_insert_space("I «compared them»", ", then shared it"));
+    }
+}

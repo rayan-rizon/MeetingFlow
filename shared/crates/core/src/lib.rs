@@ -20,6 +20,7 @@ pub mod adaptive_model_selector;
 pub mod adaptive_response_policy;
 mod answer_format;
 pub mod answer_preferences;
+mod assumed_parts;
 pub mod answer_diagram;
 pub mod billing_catalogue;
 pub mod capture_follow_up;
@@ -120,3 +121,6 @@ mod answer_contract_tests;
 
 #[cfg(test)]
 mod answer_preferences_tests;
+
+#[cfg(test)]
+mod assumed_parts_tests;

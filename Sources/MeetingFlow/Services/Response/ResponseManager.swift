@@ -1124,7 +1124,8 @@ public final class ResponseManager: ObservableObject {
         guard let processed = await validateAndRefineAnswer(
             streamState.fullText,
             request: request,
-            streamTimedOut: streamState.streamTimedOut
+            streamTimedOut: streamState.streamTimedOut,
+            shownToUser: streamState.previewShown
         ) else {
             return false
         }
@@ -1212,7 +1213,8 @@ public final class ResponseManager: ObservableObject {
             streamTimedOut: consumedStream.streamTimedOut,
             streamDegenerate: consumedStream.streamDegenerate,
             usage: consumedStream.usage,
-            ttftMs: consumedStream.ttftMs
+            ttftMs: consumedStream.ttftMs,
+            previewShown: consumedStream.previewShown
         )
     }
 
@@ -1268,7 +1270,8 @@ public final class ResponseManager: ObservableObject {
         guard let sanitizedText = finalizedResponseText(
             for: request.turn,
             profile: request.profile,
-            text: processed.text
+            text: processed.text,
+            shownToUser: streamState.previewShown
         ) else {
             presentGenerationFailure(
                 for: request.turn,
@@ -1303,7 +1306,7 @@ public final class ResponseManager: ObservableObject {
             )
         }
 
-        await deliver(response: response, streaming: false, turn: request.turn)
+        await deliver(response: response, streaming: false, turn: request.turn, shownToUser: streamState.previewShown)
         await PerformanceProfiler.shared.record(.endToEndLatency, valueMs: Double(metrics.latencyMs))
         await PerformanceProfiler.shared.record(.apiLatency, valueMs: Double(metrics.latencyMs))
         await PerformanceProfiler.shared.record(.responseQuality, valueMs: Double(processed.confidence) * 100)
@@ -1313,7 +1316,8 @@ public final class ResponseManager: ObservableObject {
     private func validateAndRefineAnswer(
         _ rawText: String,
         request: AnswerGenerationRequest,
-        streamTimedOut: Bool = false
+        streamTimedOut: Bool = false,
+        shownToUser: Bool = false
     ) async -> ResponsePostProcessingResult? {
         var fullText = rawText
         #if DEBUG
@@ -1324,7 +1328,7 @@ public final class ResponseManager: ObservableObject {
         #endif
         let refinement = ResponseRefinement(
             turn: request.turn, profile: request.profile, policy: request.policy,
-            meetingText: context.humanGroundingContext)
+            meetingText: context.humanGroundingContext, shownToUser: shownToUser)
         return await answerLifecycle.refine(
             request.responseId,
             answer: refinement.initialAnswer(fullText, timedOut: streamTimedOut,
@@ -1619,7 +1623,7 @@ public final class ResponseManager: ObservableObject {
 
     // MARK: - Response Delivery
 
-    private func finalizedResponseText(for turn: ConversationTurn, profile: UserProfile, text: String, allowsBriefAnswer: Bool = false) -> String? {
+    private func finalizedResponseText(for turn: ConversationTurn, profile: UserProfile, text: String, allowsBriefAnswer: Bool = false, shownToUser: Bool = false) -> String? {
         guard !ResponseTextProcessor.isInvalidGeneratedOutput(ResponseText(text)) else {
             return nil
         }
@@ -1635,18 +1639,19 @@ public final class ResponseManager: ObservableObject {
         // delivered rather than dropped as "unusable".
         guard Self.isUsableFinalResponse(finalized, turn: turn, profile: profile,
                                         policy: policy,
-                                        allowsBriefAnswer: allowsBriefAnswer || MeetingFlowCore.isCompleteShortAnswer(text: finalized)) else { return nil }
+                                        allowsBriefAnswer: allowsBriefAnswer || MeetingFlowCore.isCompleteShortAnswer(text: finalized),
+                                        shownToUser: shownToUser) else { return nil }
         return finalized
     }
 
     @discardableResult
-    private func deliver(response: AIResponse, streaming: Bool, turn: ConversationTurn, allowsBriefAnswer: Bool = false, focusedTask: Bool = false) async -> Bool {
+    private func deliver(response: AIResponse, streaming: Bool, turn: ConversationTurn, allowsBriefAnswer: Bool = false, focusedTask: Bool = false, shownToUser: Bool = false) async -> Bool {
         guard isActiveGeneration(response.id) else {
             AppLogger.ai.debug("Dropping response from superseded generation.")
             return false
         }
         guard let response = await validatedResponseForDelivery(response, turn: turn,
-            allowsBriefAnswer: allowsBriefAnswer, focusedTask: focusedTask) else { return false }
+            allowsBriefAnswer: allowsBriefAnswer, focusedTask: focusedTask, shownToUser: shownToUser) else { return false }
         guard isActiveGeneration(response.id) else { return false }
         #if DEBUG
         AppLogger.ai.info("DEBUG answer for [\(response.questionText ?? "", privacy: .public)] => \(response.text, privacy: .public)")
@@ -1701,10 +1706,10 @@ public final class ResponseManager: ObservableObject {
         return true
     }
 
-    private func validatedResponseForDelivery(_ response: AIResponse, turn: ConversationTurn, allowsBriefAnswer: Bool, focusedTask: Bool) async -> AIResponse? {
+    private func validatedResponseForDelivery(_ response: AIResponse, turn: ConversationTurn, allowsBriefAnswer: Bool, focusedTask: Bool, shownToUser: Bool) async -> AIResponse? {
         focusedTask
             ? validatedFocusedResponse(response, turn: turn)
-            : await validatedAnswerResponse(response, turn: turn, allowsBriefAnswer: allowsBriefAnswer)
+            : await validatedAnswerResponse(response, turn: turn, allowsBriefAnswer: allowsBriefAnswer, shownToUser: shownToUser)
     }
 
     /// A recap or clarification is intentionally different from an answer to the original
@@ -1717,17 +1722,23 @@ public final class ResponseManager: ObservableObject {
         return response
     }
 
-    private func validatedAnswerResponse(_ delivered: AIResponse, turn: ConversationTurn, allowsBriefAnswer: Bool) async -> AIResponse? {
+    /// The last check before an answer is delivered, and a second route to the
+    /// quality retry. A shown answer takes that route only for what the core lets
+    /// rewrite shown text (a profile-fact conflict, an unusable answer); depth and
+    /// relevance are style once the user is reading it.
+    private func validatedAnswerResponse(_ delivered: AIResponse, turn: ConversationTurn, allowsBriefAnswer: Bool, shownToUser: Bool) async -> AIResponse? {
         let profile = ProfileManager.shared.activeProfile
         let policy = Self.responsePolicy(for: turn, profile: profile)
         var response = normalizedResponseForDelivery(delivered, turn: turn)
-        if !Self.isUsableFinalResponse(response.text, turn: turn, profile: profile, policy: policy, allowsBriefAnswer: allowsBriefAnswer),
+        if !Self.isUsableFinalResponse(response.text, turn: turn, profile: profile, policy: policy,
+                                       allowsBriefAnswer: allowsBriefAnswer, shownToUser: shownToUser),
            let repaired = await relevanceRetry(for: response, turn: turn, profile: profile, policy: policy) {
             response = normalizedResponseForDelivery(
                 response.replacingText(repaired, minimumConfidence: 0.75, model: AppConfig.primaryAIModel), turn: turn)
         }
         guard isActiveGeneration(response.id) else { return nil }
-        guard finalizedResponseText(for: turn, profile: profile, text: response.text, allowsBriefAnswer: allowsBriefAnswer) != nil else {
+        guard finalizedResponseText(for: turn, profile: profile, text: response.text,
+                                    allowsBriefAnswer: allowsBriefAnswer, shownToUser: shownToUser) != nil else {
             presentGenerationFailure(for: turn, message: "The AI returned an incomplete answer. Try again.")
             return nil
         }

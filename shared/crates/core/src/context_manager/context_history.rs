@@ -47,9 +47,16 @@ fn recent_history_sections(turns: &[ConversationTurn], mode: PromptMeetingType) 
     if !human.is_empty() {
         sections.push(format!("=== Conversation History ===\n{}", history_lines(&human, mode).join("\n")));
     }
-    if let Some(draft) = turns.iter().rev().find(|turn| turn.speaker == SpeakerLabel::Ai) {
+    let mut drafts = turns.iter().rev().filter(|turn| turn.speaker == SpeakerLabel::Ai);
+    if let Some(draft) = drafts.next() {
         let text = super::context_user_prompt::escape_prompt_data(&prompt_representation(draft));
-        sections.push(format!("=== Prior AI Draft (not human evidence) ===\n<prior_ai_draft>{text}</prior_ai_draft>\nUse this only to understand a reference or edit a draft. It does not establish events, decisions or facts about participants. Ground those in human speech, profile facts, screen or reference evidence. If none supports the requested continuation, ask what to expand or give a clearly hypothetical explanation."));
+        // Older drafts are shown only so their wording is not repeated, clipped to
+        // a few words' worth so the block stays cheap.
+        let earlier: String = drafts.take(2).map(|d| {
+            let clipped: String = prompt_representation(d).chars().take(160).collect();
+            format!("<earlier_ai_draft>{}</earlier_ai_draft>\n", super::context_user_prompt::escape_prompt_data(&clipped))
+        }).collect();
+        sections.push(format!("=== Prior AI Draft (not human evidence) ===\n<prior_ai_draft>{text}</prior_ai_draft>\n{earlier}Use this only to understand a reference or edit a draft. It does not establish events, decisions or facts about participants. Ground those in human speech, profile facts, screen or reference evidence. If none supports the requested continuation, ask what to expand or give a clearly hypothetical explanation. Do not reuse a phrase or sentence pattern from these drafts in a new reply; say it in different words."));
     }
     sections
 }

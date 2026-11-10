@@ -317,6 +317,17 @@ fn resolved_band(context: &PolicyContext) -> ResponseBand {
                 return ResponseBand::Micro;
             }
         }
+        // Small talk has no interview-depth answer. Padding it to the style's
+        // band is how a reply ends up reciting the user's role to fill space.
+        if matches!(context.intent, UtteranceIntent::Question)
+            && context.category == QuestionCategory::SmallTalk
+        {
+            return if is_micro_prompt(&context.lowered, context.word_count, context.category) {
+                ResponseBand::Micro
+            } else {
+                ResponseBand::Short
+            };
+        }
         return match context.intent {
             UtteranceIntent::Acknowledgement | UtteranceIntent::CheckIn
             | UtteranceIntent::Scheduling | UtteranceIntent::Filler => ResponseBand::Micro,
@@ -771,7 +782,7 @@ fn contains_word_phrase(text: &str, phrase: &str) -> bool {
 /// It names the user's own words in the conversation as a source, as the system
 /// prompt's rule 6 does: "profile only" made models blank out a position the
 /// user had stated two lines earlier.
-const SELF_FACT_HINT: &str = "If this asks for a fact about you, use only your profile or your own earlier words; follow PERSONAL DETAILS POLICY for unknown facts. For a general explanation, use general knowledge without inventing personal history. Accuracy may require a shorter answer than the target budget.";
+const SELF_FACT_HINT: &str = "If this asks for a checkable fact about you, use only your profile or your own earlier words; follow PERSONAL DETAILS POLICY for unknown facts. For a general explanation, use general knowledge without inventing personal history. Accuracy may require a shorter answer than the target budget.";
 
 /// The question asks the user for something about themselves. A closed fact (name,
 /// age, school...) is one line; so is an intro ("tell me about yourself") with no CV
@@ -804,12 +815,48 @@ fn is_self_intro(text: &str, word_count: u32) -> bool {
     word_count <= 14 && INTRO.iter().any(|i| text.contains(i))
 }
 
-/// For the answer-side guard: does this question ask the user for a fact about
-/// themselves (or, with no CV or notes behind them, for their background)?
-pub(crate) fn asks_about_self(question: &str, no_background: bool) -> bool {
+/// What a question asks of the user about themselves, split by stakes. The system
+/// prompt allows a generic reply to a low-stakes topic (mood, plans, tastes, free
+/// time) and requires a «your …» cue for anything checkable, so the answer-side
+/// guard has to tell the two apart: "What's your name and what do you do in your
+/// spare time?" asks for both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct SelfQuestion {
+    /// A fact the other person could check: name, age, place, employer, school,
+    /// title, credentials, pay, contact, or (with no background) an intro.
+    pub checkable: bool,
+    /// A topic where a plausible, generic reply is fine.
+    pub low_stakes: bool,
+}
+
+/// Phrases that make a self question low-stakes. Longest first: "what do you do
+/// in your free time" must go whole, or its "what do you do" would read as a
+/// request for the user's job.
+const LOW_STAKES_TOPICS: &[&str] = &[
+    "what do you do when you're not working", "what do you do when you are not working",
+    "what do you do in your spare time", "what do you do in your free time",
+    "what do you do outside of work", "what do you do outside work",
+    "what do you do on the weekends", "what do you do on the weekend",
+    "what do you do on weekends", "what do you do after work", "what do you do for fun",
+    "outside of work", "outside work", "in your spare time", "in your free time",
+    "your spare time", "your free time", "spare time", "free time", "for fun",
+    "hobbies", "hobby", "your weekends", "your weekend", "weekends",
+];
+
+/// For the answer-side guard: what does this question ask the user about
+/// themselves (or, with no CV or notes behind them, about their background)?
+pub(crate) fn self_question(question: &str, no_background: bool) -> SelfQuestion {
     let lowered = question.to_lowercase();
     let words = word_count(&lowered);
-    is_self_fact_lookup(&lowered, words) || (no_background && is_self_intro(&lowered, words))
+    let mut checkable_part = lowered.clone();
+    for topic in LOW_STAKES_TOPICS {
+        checkable_part = checkable_part.replace(topic, " ");
+    }
+    SelfQuestion {
+        checkable: is_self_fact_lookup(&checkable_part, words)
+            || (no_background && is_self_intro(&checkable_part, words)),
+        low_stakes: checkable_part != lowered,
+    }
 }
 
 /// A closed question asking for one fact about the person answering (name, age,
@@ -838,7 +885,7 @@ fn is_self_fact_lookup(text: &str, word_count: u32) -> bool {
         "where do you reside", "neighbourhood", "neighborhood", "area do you live", "live in",
         "where were you born", "last name", "first name", "full name", "where did you train",
         "last job", "previous job", "previous company", "last company", "last role", "previous role",
-        "current employer", "married", "your kids", "children", "health condition", "your health", "visa", "award", "hobbies", "outside of work", "for fun", "certification", "relocat", "work remotely", "where are you currently", "where do you currently", "languages do you", "fluent in",
+        "current employer", "married", "your kids", "children", "health condition", "your health", "visa", "award", "certification", "relocat", "work remotely", "where are you currently", "where do you currently", "languages do you", "fluent in",
     ];
     if word_count > 14 {
         return false;
@@ -899,6 +946,10 @@ fn should_use_bullets(text: &str, band: ResponseBand, category: QuestionCategory
     // conditional — "if you need structure" — so a single-point answer is
     // still prose.
     if band_rank(band) < band_rank(ResponseBand::Short) {
+        return false;
+    }
+    // "What's your plan for the weekend?" is a pleasantry, not a request for steps.
+    if category == QuestionCategory::SmallTalk {
         return false;
     }
     if matches!(

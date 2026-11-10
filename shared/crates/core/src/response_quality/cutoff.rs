@@ -19,7 +19,8 @@ pub fn has_unbalanced_delimiters(text: &str) -> bool {
     if count('{') > count('}') {
         return true;
     }
-    false
+    // A mark that never closed was cut mid-clause.
+    crate::assumed_parts::has_unbalanced_marks(text)
 }
 
 /// Swift `count(of:in:)` = components(separatedBy:).count - 1.
@@ -62,7 +63,11 @@ impl<'a> CutOffEvaluation<'a> {
 
         let words = words(text);
         let word_count = word_count(text) as i32;
-        let last_character = text.chars().last()?;
+        // A closing mark is punctuation like a closing quote: ".»" ends on ".".
+        let last_character = crate::assumed_parts::strip_trailing_closers(text)
+            .chars()
+            .last()
+            .or_else(|| text.chars().last())?;
 
         Some(Self {
             text,
@@ -168,8 +173,9 @@ fn has_trailing_fragment_after_sentence_end(text: &str) -> bool {
         return false;
     };
 
-    let trailing_fragment = trim_ws_nl(&text[last_idx..]);
-    word_count(trailing_fragment) >= 2
+    // Closers after the stop (".»", ".\"") belong to the sentence, and a finished
+    // mark after it is a clause, not a fragment.
+    word_count(trim_ws_nl(&crate::assumed_parts::unfinished_tail(&text[last_idx..]))) >= 2
 }
 
 fn allows_brief_unpunctuated_ending(

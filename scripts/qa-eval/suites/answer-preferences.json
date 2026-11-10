@@ -31,11 +31,12 @@
    "forbid_regex": [
     "as an ai",
     "language model",
-    "\\*\\*\\*\\*"
+    "\\*\\*\\*\\*",
+    "«[^»]*[0-9%$€£][^»]*»"
    ]
   },
   "judge": {
-   "expectation": "The résumé supplies no outage story. PASS only if the unknown situation, actions and outcome appear solely as «your …» fill-in cues inside a natural spoken answer. FAIL if it invents an incident, a system, a number, or refuses."
+   "expectation": "The résumé has background but no outage story, so the reply is a complete, speakable draft anchored in that background (backend work, the checkout review flow, the stack) with each assumed part written as ordinary first-person speech inside «…». PASS if the real résumé facts outside the marks are exact, every assumed part is inside the marks and holds no digit, money, date, duration or name the résumé lacks, the assumed content is modest and typical for the role and blames nobody, and the reply never talks about the résumé or what is missing. FAIL if it states an unmarked invented event, action, motive, number or outcome, if it is only generic blanks that could answer any question, if it claims no experience, or if it refuses."
   }
  },
  {

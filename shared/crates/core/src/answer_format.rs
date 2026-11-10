@@ -5,7 +5,20 @@ pub(crate) fn bullet_prose(text: String, requested: bool) -> String {
     if !requested || structured(&text) {
         return text;
     }
-    text.unicode_sentences()
+    // A mark is never split across bullets: sentences end only outside marks.
+    let sentences: Vec<&str> = if text.contains('«') {
+        let mut from = 0usize;
+        let mut parts: Vec<&str> = crate::assumed_parts::safe_sentence_ends(&text)
+            .into_iter()
+            .map(|end| { let part = &text[from..end]; from = end; part })
+            .collect();
+        if from < text.len() { parts.push(&text[from..]); }
+        parts
+    } else {
+        text.unicode_sentences().collect()
+    };
+    sentences
+        .into_iter()
         .map(str::trim)
         .filter(|line| !line.is_empty())
         .map(|line| format!("- {line}"))
@@ -28,6 +41,11 @@ mod tests {
             assert_eq!(bullet_prose(text.into(), true), text);
         }
         assert_eq!(bullet_prose("First point. Second point.".into(), false), "First point. Second point.");
+    }
+    #[test]
+    fn a_mark_is_never_split_across_bullets() {
+        let text = "I compared them. «I then split the results by segment. That taught me to check the detail.» Later I shared it.";
+        assert_eq!(bullet_prose(text.into(), true), "- I compared them.\n- «I then split the results by segment. That taught me to check the detail.»\n- Later I shared it.");
     }
     #[test]
     fn bangla_and_decimal_values_keep_their_original_text() {
