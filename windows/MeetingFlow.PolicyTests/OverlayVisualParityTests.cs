@@ -19,13 +19,49 @@ public sealed class OverlayVisualParityTests
     }
 
     [Fact]
-    public void AnswerHasNoDuplicatedQuestionOrInventedPanelTitle()
+    public void AnswerCarriesTheMacQuestionLineAboveIt()
     {
+        // macOS activeQuestionLine: an 11pt heavy "Q" and the 13pt medium question on one line above the
+        // answer, or "CURRENT ANSWER" when the question is unknown. The legacy hidden placeholder stays
+        // empty so nothing else writes a second copy of the question.
         var document = Overlay();
-        Assert.DoesNotContain(document.Descendants(), e => e.Attribute("Text")?.Value == "CURRENT ANSWER");
-        var question = document.Descendants().Single(e => e.Attribute(X + "Name")?.Value == "QuestionLine");
-        Assert.Equal("Collapsed", question.Attribute("Visibility")?.Value);
-        Assert.Empty(question.Elements());
+        var placeholder = document.Descendants().Single(e => e.Attribute(X + "Name")?.Value == "QuestionLine");
+        Assert.Equal("Collapsed", placeholder.Attribute("Visibility")?.Value);
+        Assert.Empty(placeholder.Elements());
+
+        var question = document.Descendants().Single(e => e.Attribute("Text")?.Value == "{Binding ActiveQuestionLine}");
+        Assert.Equal("13", question.Attribute("FontSize")?.Value);
+        Assert.Equal("Medium", question.Attribute("FontWeight")?.Value);
+        Assert.Equal("1", question.Attribute("MaxLines")?.Value);
+        var marker = document.Descendants().Single(e => e.Attribute("Text")?.Value == "Q" && e.Name.LocalName == "TextBlock");
+        Assert.Equal("11", marker.Attribute("FontSize")?.Value);
+        Assert.Equal("ExtraBold", marker.Attribute("FontWeight")?.Value);
+        var fallback = document.Descendants().Single(e => e.Attribute("Text")?.Value == "CURRENT ANSWER");
+        Assert.Equal("{Binding ShowCurrentAnswerLabel, Converter={StaticResource BoolToVisibilityConverter}}", fallback.Attribute("Visibility")?.Value);
+    }
+
+    [Fact]
+    public void StartAndTranscriptShortcutsAreDrawnAsTwoKeys()
+    {
+        // Modifiers on one cap and the key on the next ("Ctrl+Alt" "G"), not one long "Ctrl+Alt+G" label.
+        var document = Overlay();
+        var start = document.Descendants().Single(e => e.Attribute(X + "Name")?.Value == "MeetingButtonKeycap");
+        var transcript = document.Descendants().Single(e => e.Attribute(X + "Name")?.Value == "TranscriptKeycap");
+        Assert.Equal("KeycapPair", start.Name.LocalName);
+        Assert.Equal("KeycapPair", transcript.Name.LocalName);
+        Assert.Equal("{Binding StartStopKeyLabel}", start.Attribute("Label")?.Value);
+        Assert.Equal("{Binding ToggleKeyLabel}", transcript.Attribute("Label")?.Value);
+    }
+
+    [Fact]
+    public void RefineChipsUseTheMacCapsuleFillAndStroke()
+    {
+        // macOS InteractionBubblesView chip: Capsule fill primary@0.07 (0.12 hovered), stroke primary@0.16.
+        var style = Overlay().Descendants().Single(e => e.Attribute(X + "Key")?.Value == "OverlayIntentChipStyle");
+        var setters = style.Elements().Where(e => e.Name.LocalName == "Setter")
+            .ToDictionary(e => e.Attribute("Property")!.Value, e => e.Attribute("Value")?.Value);
+        Assert.Equal("#12FFFFFF", setters["Background"]);
+        Assert.Equal("#29FFFFFF", setters["BorderBrush"]);
     }
 
     [Fact]

@@ -14,12 +14,12 @@
   <SolidColorBrush x:Key="TextDimmed" Color="#80FFFFFF"/>
   <SolidColorBrush x:Key="AccentOrange" Color="#FF5500"/>
  </UserControl.Resources>
- <Border x:Name="ReportFrame" Background="{StaticResource ReportCardBg}" BorderBrush="{StaticResource ReportBorder}" BorderThickness="0.6" CornerRadius="14">
+ <Border x:Name="ReportFrame" Background="{StaticResource ReportCardBg}" BorderBrush="{StaticResource ReportBorder}" BorderThickness="1" CornerRadius="14">
   <Grid>
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
    <Grid x:Name="Header" Margin="20,12,20,10" ColumnSpacing="12">
     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-    <Border x:Name="HeaderBadge" Width="34" Height="34" CornerRadius="10" Background="#28FF5500" BorderBrush="#4DFF5500" BorderThickness="0.6">
+    <Border x:Name="HeaderBadge" Width="34" Height="34" CornerRadius="10" Background="#28FF5500" BorderBrush="#4DFF5500" BorderThickness="1">
      <controls:AppIcon Glyph="&#xE8A5;" FontSize="18" Foreground="{StaticResource AccentOrange}"/>
     </Border>
     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">

@@ -28,7 +28,7 @@ public sealed class AutoTopUpCard : UserControl
 {
     private static SubscriptionService Sub => SubscriptionService.Shared;
 
-    private readonly Border _card = new() { CornerRadius = new CornerRadius(12), Padding = new Thickness(12), BorderThickness = new Thickness(0.6) };
+    private readonly Border _card = new() { CornerRadius = new CornerRadius(12), Padding = new Thickness(12), BorderThickness = new Thickness(1) };
     private readonly StackPanel _body = new() { Spacing = 12 };
     private readonly Border _iconBadge = new() { Width = 30, Height = 30, CornerRadius = new CornerRadius(15) };
     private readonly FontIcon _icon = new() { FontFamily = new FontFamily("Segoe Fluent Icons"), FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };

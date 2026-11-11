@@ -597,7 +597,7 @@ public sealed partial class SettingsWindow
             caps.Children.Add(new Border
             {
                 CornerRadius = new CornerRadius(5), Padding = new Thickness(7, 3, 7, 3), MinWidth = 22,
-                Background = White(0x14), BorderBrush = White(0x33), BorderThickness = new Thickness(0.5),
+                Background = White(0x14), BorderBrush = White(0x33), BorderThickness = new Thickness(1),
                 Child = new TextBlock
                 {
                     Text = key, FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, FontFamily = new FontFamily("Consolas"),

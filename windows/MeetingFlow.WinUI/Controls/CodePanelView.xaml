@@ -14,7 +14,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="TabSurface" CornerRadius="14" Padding="{TemplateBinding Padding}" Background="Transparent" BorderThickness="0.5" BorderBrush="Transparent">
+                        <Border x:Name="TabSurface" CornerRadius="14" Padding="{TemplateBinding Padding}" Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
                             <VisualStateManager.VisualStateGroups>
                                 <VisualStateGroup x:Name="CommonStates">
                                     <VisualState x:Name="Normal"/>
@@ -168,11 +168,11 @@
                                 <TextBlock Text="{x:Bind KindLabel, Mode=OneWay}" Foreground="{x:Bind KindBrush, Mode=OneWay}" FontSize="11" FontWeight="SemiBold"/>
                                 <TextBlock Text="{x:Bind SourceName, Mode=OneWay}" FontSize="10" Foreground="{ThemeResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
-                            <Border Grid.Column="1" Width="54" Height="36" CornerRadius="6" BorderBrush="{ThemeResource CardBorder}" BorderThickness="0.5" Visibility="{x:Bind HasCaptureThumbnail, Mode=OneWay}"><Image Source="{x:Bind CaptureThumbnail, Mode=OneWay}" Stretch="UniformToFill" AutomationProperties.Name="Captured preview"/></Border>
+                            <Border Grid.Column="1" Width="54" Height="36" CornerRadius="6" BorderBrush="{ThemeResource CardBorder}" BorderThickness="1" Visibility="{x:Bind HasCaptureThumbnail, Mode=OneWay}"><Image Source="{x:Bind CaptureThumbnail, Mode=OneWay}" Stretch="UniformToFill" AutomationProperties.Name="Captured preview"/></Border>
                         </Grid>
                         <TextBlock Text="{x:Bind Headline, Mode=OneWay}" Foreground="{ThemeResource TextPrimary}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
                         <!-- Say: one sentence to say out loud about this screen. -->
-                        <Border Visibility="{x:Bind HasSay, Mode=OneWay}" Background="#187D7BFF" BorderBrush="#307D7BFF" BorderThickness="0.75" CornerRadius="10" Padding="12,9">
+                        <Border Visibility="{x:Bind HasSay, Mode=OneWay}" Background="#187D7BFF" BorderBrush="#307D7BFF" BorderThickness="1" CornerRadius="10" Padding="12,9">
                             <StackPanel Spacing="4"><TextBlock Text="SAY" FontSize="9" FontWeight="Bold" Foreground="{x:Bind KindBrush, Mode=OneWay}"/><TextBlock Text="{x:Bind Say, Mode=OneWay}" Foreground="{ThemeResource TextPrimary}" FontSize="12.5" TextWrapping="Wrap" IsTextSelectionEnabled="True"/></StackPanel>
                         </Border>
                         <TextBlock Text="{x:Bind KeyPointsText, Mode=OneWay}" Foreground="{ThemeResource TextSecondary}" FontSize="12" LineHeight="20" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
@@ -232,15 +232,15 @@
                         </StackPanel>
 
                         <local:ChipFlowPanel Spacing="8" CenterRows="False">
-                            <Border MaxWidth="360" Background="#2034D399" BorderBrush="#4034D399" BorderThickness="0.5" CornerRadius="10" Padding="9,4" Visibility="{x:Bind HasTimeComplexity, Mode=OneWay}"
+                            <Border MaxWidth="360" Background="#2034D399" BorderBrush="#4034D399" BorderThickness="1" CornerRadius="10" Padding="9,4" Visibility="{x:Bind HasTimeComplexity, Mode=OneWay}"
                                     ToolTipService.ToolTip="Time complexity: how the running time grows as the input size n grows" AutomationProperties.Name="Time complexity">
                                 <Grid ColumnSpacing="6"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="Time" FontSize="10.5" FontWeight="Medium" VerticalAlignment="Center" Foreground="{ThemeResource TextDimmed}"/><TextBlock Grid.Column="1" Text="{x:Bind TimeComplexity, Mode=OneWay}" TextWrapping="Wrap" FontSize="11" FontFamily="Consolas" Foreground="{ThemeResource AccentGreen}"/></Grid>
                             </Border>
-                            <Border MaxWidth="360" Background="#205B9BFF" BorderBrush="#405B9BFF" BorderThickness="0.5" CornerRadius="10" Padding="9,4" Visibility="{x:Bind HasSpaceComplexity, Mode=OneWay}"
+                            <Border MaxWidth="360" Background="#205B9BFF" BorderBrush="#405B9BFF" BorderThickness="1" CornerRadius="10" Padding="9,4" Visibility="{x:Bind HasSpaceComplexity, Mode=OneWay}"
                                     ToolTipService.ToolTip="Space complexity: how much extra memory the code uses as the input size n grows" AutomationProperties.Name="Memory complexity">
                                 <Grid ColumnSpacing="6"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="Memory" FontSize="10.5" FontWeight="Medium" VerticalAlignment="Center" Foreground="{ThemeResource TextDimmed}"/><TextBlock Grid.Column="1" Text="{x:Bind SpaceComplexity, Mode=OneWay}" TextWrapping="Wrap" FontSize="11" FontFamily="Consolas" Foreground="{ThemeResource AccentBlue}"/></Grid>
                             </Border>
-                            <Border MaxWidth="360" Background="{x:Bind ChecksBackground, Mode=OneWay}" BorderThickness="0.5" CornerRadius="10" Padding="9,4" Visibility="{x:Bind HasChecks, Mode=OneWay}"
+                            <Border MaxWidth="360" Background="{x:Bind ChecksBackground, Mode=OneWay}" BorderThickness="1" CornerRadius="10" Padding="9,4" Visibility="{x:Bind HasChecks, Mode=OneWay}"
                                     ToolTipService.ToolTip="{x:Bind ChecksBadgeHelp, Mode=OneWay}" AutomationProperties.Name="Examples">
                                 <Grid ColumnSpacing="6"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{x:Bind ChecksBadgeLabel, Mode=OneWay}" FontSize="10.5" FontWeight="Medium" VerticalAlignment="Center" Foreground="{ThemeResource TextDimmed}"/><TextBlock Grid.Column="1" Text="{x:Bind ChecksSummary, Mode=OneWay}" FontSize="11" FontFamily="Consolas" Foreground="{ThemeResource TextPrimary}"/></Grid>
                             </Border>
@@ -252,7 +252,7 @@
                         </Border>
 
                         <!-- Typing mode: the current line, large, with where you are. -->
-                        <Border Visibility="{x:Bind IsTypingMode, Mode=OneWay}" Background="#1A7DD3FC" BorderBrush="#407DD3FC" BorderThickness="0.75" CornerRadius="10" Padding="12,10">
+                        <Border Visibility="{x:Bind IsTypingMode, Mode=OneWay}" Background="#1A7DD3FC" BorderBrush="#407DD3FC" BorderThickness="1" CornerRadius="10" Padding="12,10">
                             <StackPanel Spacing="6">
                                 <TextBlock Text="{x:Bind TypingPosition, Mode=OneWay}" FontSize="10" FontWeight="SemiBold" Foreground="{ThemeResource AccentBlue}"/>
                                 <TextBlock Text="{x:Bind TypingLineText, Mode=OneWay}" FontSize="18" FontFamily="Cascadia Code, Consolas" Foreground="{ThemeResource TextPrimary}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
@@ -263,14 +263,14 @@
                         <StackPanel x:Name="SolutionCodeSection" Spacing="4" Visibility="{x:Bind HasSolutionCode, Mode=OneWay}">
                             <TextBlock Text="{x:Bind SolutionCodeLabel, Mode=OneWay}" Visibility="{x:Bind HasSolutionCodeLabel, Mode=OneWay}" Style="{StaticResource SectionLabelStyle}" Foreground="{ThemeResource TextDimmed}"/>
                             <TextBlock Text="{x:Bind ChangedLinesText, Mode=OneWay}" Visibility="{x:Bind HasChangedLines, Mode=OneWay}" FontSize="10.5" Foreground="{ThemeResource AccentGreen}"/>
-                            <Border Background="#20000000" BorderBrush="{ThemeResource CardBorder}" BorderThickness="0.5" CornerRadius="10" Padding="12">
+                            <Border Background="#20000000" BorderBrush="{ThemeResource CardBorder}" BorderThickness="1" CornerRadius="10" Padding="12">
                                 <local:SyntaxHighlightedCodeBlock CodeText="{x:Bind SolutionCode, Mode=OneWay}" Language="{x:Bind SolutionLanguageLabel, Mode=OneWay}"/>
                             </Border>
                         </StackPanel>
 
                         <StackPanel x:Name="SolutionChecksSection" Spacing="10" Visibility="{x:Bind HasChecksOrEdgeCases, Mode=OneWay}">
                             <!-- The examples: a card that says what happened. Green only when the code was run. -->
-                            <Border Background="{x:Bind ChecksBackground, Mode=OneWay}" BorderBrush="{ThemeResource CardBorder}" BorderThickness="0.5" CornerRadius="10" Padding="12,9"
+                            <Border Background="{x:Bind ChecksBackground, Mode=OneWay}" BorderBrush="{ThemeResource CardBorder}" BorderThickness="1" CornerRadius="10" Padding="12,9"
                                     Visibility="{x:Bind HasChecksOrNote, Mode=OneWay}">
                                 <StackPanel Spacing="6">
                                     <Grid ColumnSpacing="8">
@@ -299,7 +299,7 @@
 
                     <!-- Follow-ups: the latest note, then numbered chips (the number is the key). -->
                     <StackPanel x:Name="FollowUpSection" Spacing="10" Visibility="{x:Bind ShowFollowUpSection, Mode=OneWay}">
-                        <Border Visibility="{x:Bind HasNote, Mode=OneWay}" Background="#0DFFFFFF" BorderBrush="{ThemeResource CardBorder}" BorderThickness="0.75" CornerRadius="10" Padding="12,10">
+                        <Border Visibility="{x:Bind HasNote, Mode=OneWay}" Background="#0DFFFFFF" BorderBrush="{ThemeResource CardBorder}" BorderThickness="1" CornerRadius="10" Padding="12,10">
                             <StackPanel Spacing="6">
                                 <Grid ColumnSpacing="8">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>

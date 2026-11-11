@@ -378,11 +378,12 @@ public sealed class SettingsViewModelSelectionTests : IClassFixture<WindowsAppRu
     public void SetTone_UpdatesActiveProfile_AndDoesNotThrow()
     {
         var vm = new MeetingFlow.WinUI.ViewModels.SettingsViewModel();
-        vm.SetTone("Highly Technical");
+        // Settings passes the label the user picked (macOS parity); the profile stores the synced value behind it.
+        vm.SetTone("Technical");
         Assert.Equal("Highly Technical", ProfileManager.Shared.ActiveProfile.Tone);
 
         // Idempotent: selecting the same value again is a no-op (no exception, no churn).
-        vm.SetTone("Highly Technical");
+        vm.SetTone("Technical");
         Assert.Equal("Highly Technical", ProfileManager.Shared.ActiveProfile.Tone);
     }
 
@@ -390,7 +391,7 @@ public sealed class SettingsViewModelSelectionTests : IClassFixture<WindowsAppRu
     public void SetResponseLength_UpdatesActiveProfile()
     {
         var vm = new MeetingFlow.WinUI.ViewModels.SettingsViewModel();
-        vm.SetResponseLength("Comprehensive");
+        vm.SetResponseLength("Long");
         Assert.Equal("Comprehensive", ProfileManager.Shared.ActiveProfile.ResponseLength);
     }
 

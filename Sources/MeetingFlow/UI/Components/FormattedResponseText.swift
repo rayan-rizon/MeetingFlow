@@ -175,6 +175,11 @@ struct FormattedResponseText: View {
     /// already say "fill this in", so the colour only has to be noticeable. Vivid
     /// orange on an orange box, and later a dotted underline (read as a spelling
     /// error), both pulled the eye off the words that are actually said.
+    /// Strength of the wash behind a fill-in cue: about 1.5:1 against a dark
+    /// overlay and 1.4:1 against a light one, with the words still above 10:1.
+    /// Windows uses the same value (FormattedResponseText.CueWashAlpha).
+    static let cueWashOpacity: Double = 0.30
+
     static func highlightFillInCues(in attributed: inout AttributedString) {
         let plain = String(attributed.characters)
         guard plain.contains("«"),
@@ -184,11 +189,13 @@ struct FormattedResponseText: View {
                   let lower = AttributedString.Index(range.lowerBound, within: attributed),
                   let upper = AttributedString.Index(range.upperBound, within: attributed) else { continue }
             attributed[lower..<upper].inlinePresentationIntent = nil
-            // The words stay answer-coloured: a sentence with three orange
-            // phrases read as more colour than text. A faint warm wash marks the
-            // spot, and only the guillemets carry the brand colour.
-            attributed[lower..<upper].foregroundColor = Color.primary.opacity(0.92)
-            attributed[lower..<upper].backgroundColor = Color.brandOrange.opacity(0.08)
+            // The words stay full-strength answer-coloured: a sentence with three
+            // orange phrases read as more colour than text. A warm wash marks the
+            // spot, and only the guillemets carry the brand colour. The wash is
+            // `cueWashOpacity`: at 0.08 it measured 1.09:1 against the overlay,
+            // which is no highlight at all (dark and light alike).
+            attributed[lower..<upper].foregroundColor = Color.primary
+            attributed[lower..<upper].backgroundColor = Color.brandOrange.opacity(Self.cueWashOpacity)
             let open = attributed.index(afterCharacter: lower)
             let close = attributed.index(beforeCharacter: upper)
             // Full strength and semibold. At 0.7 opacity the thin guillemets

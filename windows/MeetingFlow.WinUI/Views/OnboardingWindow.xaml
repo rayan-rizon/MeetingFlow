@@ -6,7 +6,7 @@
       Palettes: Ember (dark) and Paper (light), following the Windows setting through
       ThemeManager. macOS parity: OnboardingView. Orange is a signal (progress, selection,
       switches that are on, focus), never a large fill. -->
- <Grid x:Name="RootGrid" Background="{ThemeResource ObBg}">
+ <Grid x:Name="OnboardingScope">
   <Grid.Resources>
    <ResourceDictionary>
     <ResourceDictionary.ThemeDictionaries>
@@ -211,6 +211,8 @@
     </Style>
    </ResourceDictionary>
   </Grid.Resources>
+ <Grid x:Name="RootGrid" Background="{ThemeResource ObBg}">
+  
 
   <Grid>
    <Grid.ColumnDefinitions><ColumnDefinition Width="380"/><ColumnDefinition Width="1"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -323,7 +325,7 @@
        <TextBlock Style="{StaticResource ObSubtitle}" Margin="0,8,0,0" Text="Press it now to open and close the live transcript, as you will during a call."/>
        <Border Background="{ThemeResource ObRow}" BorderBrush="{ThemeResource ObLine}" BorderThickness="1" CornerRadius="14" Padding="0,18" Margin="0,20,0,0">
         <StackPanel Spacing="14" HorizontalAlignment="Center">
-         <StackPanel x:Name="ShortcutKeys" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center"/>
+         <Viewbox StretchDirection="DownOnly" Stretch="Uniform" HorizontalAlignment="Center" MaxWidth="290"><StackPanel x:Name="ShortcutKeys" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center"/></Viewbox>
          <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
           <FontIcon x:Name="PressIdleIcon" Glyph="&#xE765;" FontSize="12" Foreground="{ThemeResource ObFaint}"/>
           <FontIcon x:Name="PressDoneIcon" Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource ObOk}" Visibility="Collapsed"/>
@@ -446,5 +448,6 @@
     </StackPanel>
    </Grid>
   </Grid>
+ </Grid>
  </Grid>
 </Window>

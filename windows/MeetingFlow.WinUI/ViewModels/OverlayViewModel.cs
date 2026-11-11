@@ -448,6 +448,7 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
             {
                 OnPropertyChanged(nameof(ActiveQuestionLine));
                 OnPropertyChanged(nameof(HasActiveQuestion));
+                OnPropertyChanged(nameof(ShowCurrentAnswerLabel));
             }
         }
     }
@@ -458,6 +459,7 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
         ? (_answers.Current?.Question ?? string.Empty).Trim()
         : (_streamingQuestion ?? string.Empty).Trim();
     public bool HasActiveQuestion => ActiveQuestionLine.Length > 0;
+    public bool ShowCurrentAnswerLabel => !HasActiveQuestion && ShowFullResponse;
 
     public bool ShowUndoToast
     {
@@ -555,7 +557,7 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
     /// width (macOS TranscriptTicker). It needs the answer column to sit in, and search
     /// results need the full column.
     public bool UsesTranscriptTicker =>
-        AppPreferences.Shared.OverlayTranscriptMode != "column" && ShowResponsePanel && !IsSearching;
+        (RuntimeLaunchOptions.LayoutPreview || AppPreferences.Shared.OverlayTranscriptMode != "column") && ShowResponsePanel && !IsSearching;
 
     public void ToggleTranscriptLayout()
     {
@@ -574,7 +576,7 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
         get
         {
             var segments = new List<TickerSegment>();
-            foreach (var item in TranscriptItems.TakeLast(4))
+            foreach (var item in TranscriptItems.TakeLast(2)) // macOS committedLineCount
             {
                 var text = item.Text.Trim();
                 var tail = item.LiveTail?.Trim();
@@ -798,7 +800,8 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
     public bool ShowInterviewGuidance => MeetingModePolicy.IsInterview(ProfileManager.Shared.ActiveProfile.MeetingType) && LiveAssist.HasContent && !IsBrowsingEarlierAnswer;
     public ScreenCaptureViewModel ScreenCapture => ScreenCaptureViewModel.Shared;
     public bool StealthEnabled => AppPreferences.Shared.StealthMode;
-    public double TranscriptFontSize => AppPreferences.Shared.TranscriptFontSize;
+    // Layout previews use the standard size, whatever this PC saved, so captures compare with the Mac.
+    public double TranscriptFontSize => RuntimeLaunchOptions.LayoutPreview ? 14.0 : AppPreferences.Shared.TranscriptFontSize;
     public double AdjustedTranscriptFontSize => TranscriptFontSize + (FocusMode ? 8.0 : 0.0);
 
     /// One point above the transcript: the answer is what gets read (macOS StreamingResponseView).
@@ -806,7 +809,7 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
 
     public bool FocusMode
     {
-        get => AppPreferences.Shared.FocusMode;
+        get => !RuntimeLaunchOptions.LayoutPreview && AppPreferences.Shared.FocusMode;
         set
         {
             if (AppPreferences.Shared.FocusMode != value)
@@ -1158,28 +1161,39 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
         OnPropertyChanged(nameof(CurrentMeetingReport));
     }
 
+    private static readonly (string Question, string Category, string Answer)[] SampleAnswers =
+    [
+        ("Why do you want to leave your current role?", "Behavioral",
+         "I\u2019ve learned a lot, and I\u2019m ready for a bigger scope.\nMy team is stable and I\u2019d like to own a product area end to end. For example, I led the billing migration and want more work like that."),
+        ("How would you design a rate limiter?", "System design",
+         "I\u2019d start with a token bucket per user, stored in Redis.\n\u2022 Refill tokens at a fixed rate and reject when the bucket is empty.\n\u2022 For instance, 100 requests a minute with bursts up to 20.\n\u2022 Shard keys by user so one hot user can\u2019t slow everyone."),
+        ("Tell me about a time you met a tight deadline.", "Behavioral",
+         "The clearest one is a billing release we had three weeks to ship. I agreed with stakeholders what had to be in the first version. For example, we moved reporting to a later release so payments could be tested properly. We shipped on time, and the rest followed two weeks later."),
+        ("Tell me about the project you're proud of.", "Behavioral",
+         "I\u2019m proudest of \u00abyour project\u00bb, where I \u00abyour contribution\u00bb to solve \u00abyour problem\u00bb. What made it meaningful was \u00abyour key decision\u00bb, which led to \u00abyour concrete outcome\u00bb while balancing \u00abyour main trade-off\u00bb."),
+    ];
+
     // Process-only visual fixtures. No recording, provider request or history write.
     internal void LoadLayoutPreview(bool report)
     {
         if (!RuntimeLaunchOptions.ReviewUI) return;
-        TranscriptItems.Add(new TranscriptItem
+        // macOS seeds each question with a short candidate line after it; same here.
+        var turnAt = DateTime.Now.AddSeconds(-8 * SampleAnswers.Length);
+        foreach (var (question, _, _) in SampleAnswers)
         {
-            Speaker = SpeakerLabel.Interviewer,
-            Text = "Layout preview: explain how you would design a reliable event-processing service. Include ordering, retries, duplicate delivery, and the tradeoffs you would discuss with the team.",
-            Timestamp = DateTime.Now.AddSeconds(-20)
-        });
-        TranscriptItems.Add(new TranscriptItem
-        {
-            Speaker = SpeakerLabel.Candidate,
-            Text = "I would begin with the delivery guarantees and an idempotent consumer, then describe the recovery path and observable failure states. This sample checks wrapping inside the transcript pane.",
-            Timestamp = DateTime.Now.AddSeconds(-10)
-        });
-        _answers.Record(new ResponseHistoryItem
-        {
-            Text = "Start with delivery guarantees and explicit failure handling.\n\nUse durable events and idempotent consumers.\nPreserve ordering within the required scope.\nBound retries and expose failed work for recovery.\n\nDiscuss throughput, latency, and operating costs before choosing the final design.",
-            Category = "System design", LatencyMs = 800
-        }, replacesLatest: false);
-        QuestionCategory = "System design";
+            TranscriptItems.Add(new TranscriptItem { Speaker = SpeakerLabel.Interviewer, Text = question, Timestamp = turnAt });
+            TranscriptItems.Add(new TranscriptItem { Speaker = SpeakerLabel.Candidate, Text = "Sure, let me think about that.", Timestamp = turnAt.AddSeconds(3) });
+            turnAt = turnAt.AddSeconds(8);
+        }
+        // The same four answered questions as macOS `debug/seed-answers`, so the two overlays can be compared line for line.
+        foreach (var (question, category, answer) in SampleAnswers)
+            _answers.Record(new ResponseHistoryItem { Question = question, Text = answer, Category = category, LatencyMs = 800 }, replacesLatest: false);
+        QuestionCategory = SampleAnswers[^1].Category;
+        // The newest answer is the live one: its question line, its ↻ and its coverage line, as in macOS `seed-answers`.
+        StreamingQuestion = SampleAnswers[^1].Question;
+        _variants.Reset(Guid.NewGuid(), SampleAnswers[^1].Answer);
+        NotifyAlternatives();
+        LiveAssist.LoadPreviewCoverage();
         NotifyResponseChanged();
         OnPropertyChanged(nameof(CompletedResponseText));
         OnPropertyChanged(nameof(ShowFullResponse));

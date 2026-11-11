@@ -11,6 +11,30 @@ internal static class RuntimeLaunchOptions
     // It never changes the user's saved discretion preferences.
     public static bool ReviewUI => Environment.GetCommandLineArgs().Contains("--ui-review", StringComparer.OrdinalIgnoreCase);
     public static bool LayoutPreview => ReviewUI && Environment.GetCommandLineArgs().Contains("--preview-layout", StringComparer.OrdinalIgnoreCase);
+    /// <summary><c>--preview-stealth</c>: draws the Stealth Mode rim without touching the saved preference, for screenshots.</summary>
+    public static bool StealthPreview => ReviewUI && Environment.GetCommandLineArgs().Contains("--preview-stealth", StringComparer.OrdinalIgnoreCase);
+    /// <summary><c>--settings-tab=N</c> (review builds): which Settings tab <c>--settings</c> opens.</summary>
+    public static int? SettingsTab
+    {
+        get
+        {
+            if (!ReviewUI) return null;
+            var arg = Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--settings-tab=", StringComparison.OrdinalIgnoreCase));
+            return arg is not null && int.TryParse(arg[15..], out var n) ? n : null;
+        }
+    }
+    /// <summary><c>--onboarding-step=N</c> (review builds): opens the wizard on step N (0 = first) with a use case picked.</summary>
+    public static int? OnboardingStep
+    {
+        get
+        {
+            if (!ReviewUI) return null;
+            var arg = Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--onboarding-step=", StringComparison.OrdinalIgnoreCase));
+            return arg is not null && int.TryParse(arg[18..], out var n) ? n : null;
+        }
+    }
+    /// <summary><c>--cycle-tabs</c> (review builds): switches Settings through every tab and logs how long each switch took to render.</summary>
+    public static bool CycleTabs => ReviewUI && Environment.GetCommandLineArgs().Contains("--cycle-tabs", StringComparer.OrdinalIgnoreCase);
     public static bool CapturePreview => ReviewUI && Environment.GetCommandLineArgs().Contains("--preview-capture", StringComparer.OrdinalIgnoreCase);
     public static bool AuthPreview => ReviewUI && Environment.GetCommandLineArgs().Contains("--preview-auth", StringComparer.OrdinalIgnoreCase);
     public static bool ReportPreview => ReviewUI && Environment.GetCommandLineArgs().Contains("--preview-report", StringComparer.OrdinalIgnoreCase);

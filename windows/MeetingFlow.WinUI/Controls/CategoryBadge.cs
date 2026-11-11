@@ -32,10 +32,10 @@ public sealed class CategoryBadge : ContentControl
     {
         _border.CornerRadius = new CornerRadius(8); // Half of the compact 16-DIP badge height; never an elongated ellipse
         _border.Padding = new Thickness(8, 0, 8, 0);
-        _border.Height = 18;
+        _border.Height = 16; // macOS: 9pt label + 3pt vertical padding
         HorizontalContentAlignment = HorizontalAlignment.Left;
         VerticalContentAlignment = VerticalAlignment.Center;
-        _border.BorderThickness = new Thickness(0.5);
+        _border.BorderThickness = new Thickness(1);
 
         var panel = new StackPanel
         {
@@ -46,7 +46,7 @@ public sealed class CategoryBadge : ContentControl
         _icon = new AppIcon
         {
             SymbolWeight = AppIconWeight.Regular,
-            FontSize = 8,
+            FontSize = 9,
             VerticalAlignment = VerticalAlignment.Center
         };
 
@@ -77,18 +77,19 @@ public sealed class CategoryBadge : ContentControl
 
         // macOS CategoryBadge: one neutral tone for every category; the label says
         // the type, and a hue per type put another colour on the answer card.
+        // The same symbols as the Mac badge (SF person.2.fill, cpu.fill, ...): Phosphor "fill" weights, drawn on one grid.
         var glyph = cat switch
         {
-            "behavioral" => "\uE77B",
-            "technical" => "\uE943",
-            "situational" => "\uE8F1",
-            "competency" => "\uE730",
-            "role-play" or "roleplay" => "\uE718",
-            "small talk" => "\uE76E",
-            "case study" => "\uE9D9",
-            "system design" => "\uEBC3",
-            "culture fit" => "\uE779",
-            _ => "\uE946",
+            "behavioral" => "ph:users-fill",
+            "technical" => "ph:code-fill",
+            "situational" => "ph:lightbulb-fill",
+            "competency" => "ph:star-fill",
+            "role-play" or "roleplay" => "ph:mask-happy-fill",
+            "small talk" => "ph:chat-circle-fill",
+            "case study" => "ph:puzzle-piece-fill",
+            "system design" => "ph:cpu-fill",
+            "culture fit" => "ph:heart-fill",
+            _ => "ph:question-fill",
         };
         bool light = ActualTheme == ElementTheme.Light;
         var ink = light ? Color.FromArgb(0xFF, 0x00, 0x00, 0x00) : Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF);

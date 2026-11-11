@@ -223,9 +223,10 @@ public sealed class LanguageHandlingTests
     [Fact]
     public void ReturningUserSkipsOnboardingOnlyWhenNothingIsLeftToSetUp()
     {
-        Assert.True(OnboardingState.IsReturningUser(signedIn: true, microphoneGranted: true));
-        Assert.False(OnboardingState.IsReturningUser(signedIn: false, microphoneGranted: true));
-        Assert.False(OnboardingState.IsReturningUser(signedIn: true, microphoneGranted: false));
+        Assert.True(OnboardingState.IsReturningUser(signedIn: true, microphoneGranted: true, personalized: true));
+        Assert.False(OnboardingState.IsReturningUser(signedIn: false, microphoneGranted: true, personalized: true));
+        Assert.False(OnboardingState.IsReturningUser(signedIn: true, microphoneGranted: false, personalized: true));
+        Assert.False(OnboardingState.IsReturningUser(signedIn: true, microphoneGranted: true, personalized: false));
     }
 
     [Theory]

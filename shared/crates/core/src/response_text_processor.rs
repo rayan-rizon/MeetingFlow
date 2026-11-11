@@ -64,6 +64,18 @@ fn finalize_prose(
     }
 
     let group = meeting_group(profile.meeting_type);
+    // A request to promise something to the other party is never answered with a
+    // fill-in cue (see `commitment_requests`); interviews keep their own rules.
+    if group != MeetingGroup::Interview {
+        let language = match turn.detected_language.as_str() {
+            "" | "auto" => profile.interview_language.as_str(),
+            detected => detected,
+        };
+        let english = language.is_empty() || language == "auto" || language.starts_with("en");
+        if let Some(safe) = crate::commitment_requests::without_commitment_cues(&output, &turn.text, english) {
+            output = safe;
+        }
+    }
     if matches!(group, MeetingGroup::Interview | MeetingGroup::Unknown) {
         // Interview depth comes from verified model output and its resolved
         // policy. Do not append canned prose or replace a thin follow-up with

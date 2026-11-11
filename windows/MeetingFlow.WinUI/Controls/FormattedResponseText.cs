@@ -65,15 +65,30 @@ public sealed class FormattedResponseText : ContentControl
         _rtb.FontWeight = FontWeights.Normal;
         _rtb.IsTextSelectionEnabled = true;
         _rtb.TextWrapping = TextWrapping.Wrap;
+        // Bound, not inherited: the inherited colour fell back to the theme's near-black whenever the
+        // text rendered before the window's theme resolved, leaving dark text on the dark glass.
+        _rtb.SetBinding(RichTextBlock.ForegroundProperty,
+            new Microsoft.UI.Xaml.Data.Binding { Source = this, Path = new PropertyPath(nameof(Foreground)) });
         var stack = new StackPanel();
         stack.Children.Add(_rtb);
         stack.Children.Add(_diagramHost);
         Content = stack;
     }
 
+    /// <summary>The first and last run of every fill-in cue in the current render.</summary>
+    private readonly List<(Run Open, Run Close)> _cueRuns = new();
+
+    /// <summary>
+    /// Strength of the warm wash behind a fill-in cue (macOS cueWashOpacity). At 8% it
+    /// measured 1.09:1 against the overlay, which is no highlight at all.
+    /// </summary>
+    internal const byte CueWashAlpha = 0x4D; // 0.30
+
     private void RenderMarkdown()
     {
         _rtb.Blocks.Clear();
+        _rtb.TextHighlighters.Clear();
+        _cueRuns.Clear();
         _diagramHost.Content = null;
         var text = MarkdownText;
         if (string.IsNullOrEmpty(text)) return;
@@ -141,6 +156,72 @@ public sealed class FormattedResponseText : ContentControl
 
             _rtb.Blocks.Add(paragraph);
         }
+        ApplyCueWash();
+    }
+
+    /// <summary>
+    /// One TextHighlighter behind every cue. Run has no background, so the wash is
+    /// positioned by each cue's own TextPointers once its runs are inside the block.
+    /// A failure only costs the wash: the guillemets still mark the cue.
+    /// </summary>
+    private void ApplyCueWash()
+    {
+        if (_cueRuns.Count == 0) return;
+        try
+        {
+            var wash = new TextHighlighter
+            {
+                Background = new SolidColorBrush(Windows.UI.Color.FromArgb(CueWashAlpha, 0xFF, 0x55, 0x00)),
+                // The highlighter paints the words too, in its own default (a dark tone). macOS keeps them at the
+                // full answer colour (Color.primary), so the cue reads above 10:1 on its wash.
+                Foreground = Foreground is SolidColorBrush answer ? new SolidColorBrush(answer.Color) : new SolidColorBrush(Microsoft.UI.Colors.White),
+            };
+            foreach (var (open, close) in _cueRuns)
+            {
+                var start = PlainOffset(open);
+                var end = PlainOffset(close);
+                if (start < 0 || end < 0) continue;
+                var length = end + close.Text.Length - start;
+                if (length > 0) wash.Ranges.Add(new TextRange { StartIndex = start, Length = length });
+            }
+            if (wash.Ranges.Count > 0) _rtb.TextHighlighters.Add(wash);
+        }
+        catch (Exception)
+        {
+            // Pointers are unavailable until the text is laid out; keep the plain cue.
+        }
+    }
+
+    /// <summary>
+    /// Where a run starts in the block text a <see cref="TextHighlighter"/> indexes: plain characters, one for
+    /// each paragraph break and line break. <c>TextPointer.Offset</c> also counts the element boundaries, which
+    /// pushed every wash further right of its cue.
+    /// </summary>
+    private int PlainOffset(Run target)
+    {
+        var position = 0;
+        foreach (var block in _rtb.Blocks)
+        {
+            if (block is Paragraph paragraph && WalkPlain(paragraph.Inlines, target, ref position)) return position;
+            position++;
+        }
+        return -1;
+    }
+
+    private static bool WalkPlain(InlineCollection inlines, Run target, ref int position)
+    {
+        foreach (var inline in inlines)
+        {
+            switch (inline)
+            {
+                case Run run when ReferenceEquals(run, target): return true;
+                case Run run: position += run.Text.Length; break;
+                case Span span when WalkPlain(span.Inlines, target, ref position): return true;
+                case Span: break;
+                default: position++; break; // LineBreak, InlineUIContainer
+            }
+        }
+        return false;
     }
 
     /// <summary>How much larger the bold opening line reads than the body.</summary>
@@ -329,10 +410,10 @@ public sealed class FormattedResponseText : ContentControl
 
     /// <summary>
     /// A «your name» cue marks a fact the app does not know: the speaker says the real
-    /// answer in its place. A soft warm tone at body weight (macOS highlightFillInCues):
-    /// vivid orange words, and later an underline, pulled the eye off the words that are said.
+    /// answer in its place. A warm wash behind the cue (CueWashAlpha) with body-weight words (macOS
+    /// highlightFillInCues): vivid orange words, and later an underline, pulled the eye off the words said.
     /// </summary>
-    private static void AddPlainRuns(InlineCollection inlines, string text)
+    private void AddPlainRuns(InlineCollection inlines, string text)
     {
         int last = 0;
         foreach (Match cue in FillInCue.Matches(text))
@@ -344,9 +425,12 @@ public sealed class FormattedResponseText : ContentControl
             // Full strength and semibold (macOS parity): at 70% the thin guillemets read as a
             // dull tan, dimmer than the words they mark.
             var frame = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0xFF, 0x9D, 0x5C));
-            inlines.Add(new Run { Text = cue.Value[..1], Foreground = frame, FontWeight = FontWeights.SemiBold });
+            var open = new Run { Text = cue.Value[..1], Foreground = frame, FontWeight = FontWeights.SemiBold };
+            var close = new Run { Text = cue.Value[^1..], Foreground = frame, FontWeight = FontWeights.SemiBold };
+            inlines.Add(open);
             inlines.Add(new Run { Text = cue.Value[1..^1], FontWeight = FontWeights.Normal });
-            inlines.Add(new Run { Text = cue.Value[^1..], Foreground = frame, FontWeight = FontWeights.SemiBold });
+            inlines.Add(close);
+            _cueRuns.Add((open, close));
             last = cue.Index + cue.Length;
         }
         if (last < text.Length)

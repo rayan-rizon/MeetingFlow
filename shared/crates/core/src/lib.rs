@@ -21,6 +21,7 @@ pub mod adaptive_response_policy;
 mod answer_format;
 pub mod answer_preferences;
 mod assumed_parts;
+mod commitment_requests;
 pub mod answer_diagram;
 pub mod billing_catalogue;
 pub mod capture_follow_up;

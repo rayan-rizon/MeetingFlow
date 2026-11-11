@@ -386,7 +386,7 @@ public sealed class MacBehaviorParityTests
     {
         var titles = InterviewPreflightService.Current().Checks.Select(check => check.Title).ToArray();
         Assert.Equal(
-            new[] { "Microphone", "Speaker audio", "Transcription", "Internet", "AI access", "Screen context" },
+            new[] { "Microphone", "Speaker audio", "Transcription", "Internet", "AI access" },
             titles);
     }
 

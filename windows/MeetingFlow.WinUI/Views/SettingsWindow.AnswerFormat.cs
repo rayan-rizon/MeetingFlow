@@ -5,7 +5,7 @@ namespace MeetingFlow.WinUI.Views;
 
 public sealed partial class SettingsWindow
 {
-    private static bool IsKeyPoints(string format) => format == "Talking points";
+    private bool IsKeyPoints(string format) => format == "Talking points";
 
     private void AnswerFormat_Checked(object sender, RoutedEventArgs e)
     {

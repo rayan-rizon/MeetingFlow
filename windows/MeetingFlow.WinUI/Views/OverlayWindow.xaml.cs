@@ -584,7 +584,7 @@ public sealed partial class OverlayWindow : Window
         {
             CornerRadius = new CornerRadius(16),
             Padding = new Thickness(14, 12, 14, 12),
-            BorderThickness = new Thickness(0.75),
+            BorderThickness = new Thickness(1),
             Background = popoverBg,
             BorderBrush = stroke,
             Child = new ScrollViewer { Content = panel, MaxHeight = 640, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }
@@ -673,7 +673,8 @@ public sealed partial class OverlayWindow : Window
     private int CompactBarWidth => Math.Max(ExpandedTargetWidth, OverlayLayoutPolicy.SingleColumnWidth);
 
     /// <summary>The transcript folded to a ticker above a full-width answer (macOS overlayTranscriptMode).</summary>
-    private static bool UsesSingleColumn => AppPreferences.Shared.OverlayTranscriptMode != "column";
+    // Layout previews always use the macOS default, whatever the saved preference is, so captures compare.
+    private static bool UsesSingleColumn => RuntimeLaunchOptions.LayoutPreview || AppPreferences.Shared.OverlayTranscriptMode != "column";
 
     /// <summary>One column: fixed at the macOS width. Two columns: the user's saved width.</summary>
     private int ExpandedTargetWidth => UsesSingleColumn
@@ -734,7 +735,8 @@ public sealed partial class OverlayWindow : Window
     private int ResolveExpandedHeight()
     {
         var content = Math.Max(_screenCapture.IsBusy ? 0 : _automaticExpandedHeight, OverlayLayoutPolicy.ContentHeight(
-            AppPreferences.Shared.OverlayHeight, ViewModel.HasTranscriptContent, ViewModel.HasResponse,
+            RuntimeLaunchOptions.LayoutPreview ? double.NaN : AppPreferences.Shared.OverlayHeight, // previews ignore this PC's saved height
+            ViewModel.HasTranscriptContent, ViewModel.HasResponse,
             ViewModel.ShowCodePanel, !_screenCapture.IsBusy && (_screenCapture.HasScreenContext || _screenCapture.HasCodeResult),
             CodePanel?.WantedHeight ?? 0));
         // Screenshots waiting in the composer add a row on top of the chips and the field; without
@@ -1158,7 +1160,10 @@ public sealed partial class OverlayWindow : Window
         PauseButtonKeycap.Visibility = keycaps ? Visibility.Visible : Visibility.Collapsed;
         // Windows key names are about twice as long as the Mac's glyphs ("Ctrl+Shift+Space"), so the
         // Transcript cap takes the profile name's room before a meeting, and in one it needs a wider bar.
-        bool transcriptCap = keycaps && (!live || width >= 920);
+        // Judged on the window's real width: the density width above is the standard 880 even in the 760 single
+        // column, where "Ctrl+Shift+Space" pushed Settings and the collapse button off the right edge.
+        var realWidth = AppWindow.Size.Width / RasterizationScale;
+        bool transcriptCap = keycaps && (live ? realWidth >= 920 : realWidth >= 860);
         TranscriptKeycap.Visibility = transcriptCap ? Visibility.Visible : Visibility.Collapsed;
         // Same rule whether the answer panel is open or not: a name that appeared only with
         // the panel open moved every bar button sideways on Show Transcript (macOS densityWidth).
@@ -1327,22 +1332,20 @@ public sealed partial class OverlayWindow : Window
     /// </summary>
     private void ApplyStealthRim()
     {
-        bool stealth = AppPreferences.Shared.StealthMode;
+        bool stealth = AppPreferences.Shared.StealthMode || RuntimeLaunchOptions.StealthPreview;
         bool playSweep = stealth && _lastStealthRimState == false;
         _lastStealthRimState = stealth;
 
         if (stealth)
         {
-            MainContainer.BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0x6B, 0xCC, 0xDE, 0xFF));
-            MainContainer.BorderThickness = new Thickness(1);
+            if (StealthEdgeLayer is not null) StealthEdgeLayer.Visibility = Visibility.Visible;
             if (StealthGlowLayer is not null) StealthGlowLayer.Visibility = Visibility.Visible;
             if (PanelStrokeLayer is not null) PanelStrokeLayer.BorderThickness = new Thickness(0);
             if (playSweep) AnimationHelper.PlayStealthRimSweep(StealthSweepLayer);
         }
         else
         {
-            MainContainer.BorderBrush = null;
-            MainContainer.BorderThickness = new Thickness(0);
+            if (StealthEdgeLayer is not null) StealthEdgeLayer.Visibility = Visibility.Collapsed;
             if (StealthGlowLayer is not null) StealthGlowLayer.Visibility = Visibility.Collapsed;
             if (StealthSweepLayer is not null) StealthSweepLayer.Visibility = Visibility.Collapsed;
             if (PanelStrokeLayer is not null) PanelStrokeLayer.BorderThickness = new Thickness(ThemeManager.IsDark ? 1.0 : 1.2);
@@ -1570,7 +1573,7 @@ public sealed partial class OverlayWindow : Window
                 Width = 340,
                 CornerRadius = new CornerRadius(16),
                 Padding = new Thickness(16),
-                BorderThickness = new Thickness(0.75),
+                BorderThickness = new Thickness(1),
                 Background = OverlayBrush("GlassPopoverBg"),
                 BorderBrush = OverlayBrush("CardBorder"),
                 Child = body,
@@ -2801,6 +2804,7 @@ public sealed partial class OverlayWindow : Window
         PanelEdgeLayer.CornerRadius = radius;
         PanelStrokeLayer.CornerRadius = radius;
         if (StealthGlowLayer is not null) StealthGlowLayer.CornerRadius = radius;
+        if (StealthEdgeLayer is not null) StealthEdgeLayer.CornerRadius = radius;
         if (StealthSweepLayer is not null) StealthSweepLayer.CornerRadius = radius;
         // Compact acrylic already supplies its outer edge; a second rim draws
         // a parallel curve at the end of the capsule.
@@ -2847,10 +2851,10 @@ public sealed partial class OverlayWindow : Window
         // Chips sit one step LIGHTER than the bar — #2C2C2E on #1C1C1E in the reference. A white
         // overlay gets there without having to know the composited backdrop, and keeps the chip
         // reading as raised rather than as a hole punched in the bar.
-        SetLocalBrush("GlassCapsuleFill", isDark ? Color.FromArgb(38, 255, 255, 255) : Color.FromArgb(204, 255, 255, 255));
+        SetLocalGlassFill("GlassCapsuleFill", GlassFill.Alphas(isDark, hovered: false));
         SetLocalBrush("StatusPillFill", isDark ? Color.FromArgb(0, 255, 255, 255) : Color.FromArgb(140, 255, 255, 255));
         SetLocalBrush("StatusPillStroke", isDark ? Color.FromArgb(0, 255, 255, 255) : Color.FromArgb(31, 17, 24, 39));
-        SetLocalBrush("GlassCapsuleFillHover", isDark ? Color.FromArgb(64, 255, 255, 255) : Color.FromArgb(235, 255, 255, 255));
+        SetLocalGlassFill("GlassCapsuleFillHover", GlassFill.Alphas(isDark, hovered: true));
         SetLocalBrush("ControlBarDivider", isDark ? Color.FromArgb(51, 255, 255, 255) : Color.FromArgb(40, 17, 24, 39));
         SetLocalBrush("ControlBarKeycapFill", isDark ? Color.FromArgb(13, 255, 255, 255) : Color.FromArgb(18, 17, 24, 39));
         SetLocalBrush("ControlBarKeycapBorder", isDark ? Color.FromArgb(51, 255, 255, 255) : Color.FromArgb(45, 17, 24, 39));
@@ -2870,8 +2874,8 @@ public sealed partial class OverlayWindow : Window
         SetLocalBrush("GlassCapsuleStroke", isDark ? Color.FromArgb(36, 255, 255, 255) : Color.FromArgb(36, 17, 24, 39));
         // The chips' Liquid Glass rim (macOS controlBarEdge): lit along the top, gone by the bottom.
         SetLocalGradientEdge("GlassCapsuleEdge",
-            isDark ? Color.FromArgb(56, 255, 255, 255) : Color.FromArgb(64, 17, 24, 39),
-            isDark ? Color.FromArgb(10, 255, 255, 255) : Color.FromArgb(14, 17, 24, 39));
+            isDark ? Color.FromArgb(112, 255, 255, 255) : Color.FromArgb(84, 17, 24, 39),
+            isDark ? Color.FromArgb(42, 255, 255, 255) : Color.FromArgb(34, 17, 24, 39));
         ApplyPanelGlassTheme(isDark);
         WindowHelper.UpdateShapedBackdropTheme(isDark);
         ApplyOverlayOpacity(AppPreferences.Shared.OverlayOpacity);
@@ -2889,6 +2893,13 @@ public sealed partial class OverlayWindow : Window
             brush.GradientStops[0].Color = top;
             brush.GradientStops[1].Color = bottom;
         }
+    }
+
+    /// <summary>The capsule fills are three-stop gradients (top highlight, middle, bottom); alphas are white at each stop.</summary>
+    private void SetLocalGlassFill(string key, byte[] alphas)
+    {
+        if (RootGrid.Resources[key] is not LinearGradientBrush brush || brush.GradientStops.Count != alphas.Length) return;
+        for (var i = 0; i < alphas.Length; i++) brush.GradientStops[i].Color = Color.FromArgb(alphas[i], 255, 255, 255);
     }
 
     private void SetLocalBrush(string key, Color color)

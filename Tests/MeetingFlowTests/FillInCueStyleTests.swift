@@ -35,6 +35,17 @@ final class FillInCueStyleTests: XCTestCase {
         }
     }
 
+    /// A wash of 0.08 measured 1.09:1 against the overlay: invisible. The cue
+    /// has to be seen at a glance while the speaker is already talking.
+    func testTheWashBehindACueIsVisibleAndTheWordsStayFullStrength() {
+        let words = runs("I'm «your name», nice to meet you.").first { $0.0.contains("your name") }
+        let wash = darkRGBA(words?.1.backgroundColor)
+        XCTAssertGreaterThanOrEqual(wash?[3] ?? 0, 0.25, "wash strong enough to see")
+        XCTAssertLessThanOrEqual(wash?[3] ?? 1, 0.40, "but still behind the words, not a button")
+        // The system's own primary label (0.85 alpha in dark), not dimmed further.
+        XCTAssertGreaterThanOrEqual(darkRGBA(words?.1.foregroundColor)?[3] ?? 0, 0.84)
+    }
+
     func testTheWordsInsideTheCueAreNotOrange() {
         let words = runs("I'm «your name», nice to meet you.").first { $0.0.contains("your name") }
         XCTAssertNotNil(words)

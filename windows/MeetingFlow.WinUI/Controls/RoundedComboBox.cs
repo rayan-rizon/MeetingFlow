@@ -15,8 +15,9 @@ public sealed class RoundedComboBox : ComboBox
     public RoundedComboBox()
     {
         DefaultStyleKey = typeof(ComboBox);
-        CornerRadius = new CornerRadius(14);
-        MinHeight = 30;
+        CornerRadius = new CornerRadius(17);
+        MinHeight = 34;
+        Capsule.SetIsOn(this, true);
         Padding = new Thickness(12, 4, 26, 4);
         FontSize = 13;
         FontWeight = Microsoft.UI.Text.FontWeights.Medium;
@@ -48,7 +49,7 @@ public sealed class RoundedComboBox : ComboBox
 
         Background = restFill;
         BorderBrush = restBorder;
-        BorderThickness = new Thickness(0.8);
+        BorderThickness = new Thickness(1);
         Resources["ComboBoxBackground"] = restFill;
         Resources["ComboBoxBackgroundPointerOver"] = hoverFill;
         Resources["ComboBoxBackgroundPressed"] = hoverFill;
@@ -78,6 +79,8 @@ public sealed class RoundedComboBox : ComboBox
     {
         base.OnApplyTemplate();
         RoundPopup();
+        // The closed box's outline is a stroked shape, like the buttons beside it, not a Border ring.
+        if (GetTemplateChild("Background") is Border chrome) CrispBorder.SetIsOn(chrome, true);
     }
 
     private void RoundPopup()

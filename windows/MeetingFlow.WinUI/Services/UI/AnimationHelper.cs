@@ -79,9 +79,12 @@ public static class AnimationHelper
         visual.StartAnimation("Translation.Y", translation);
     }
 
+    /// <summary>Natural period of the sidebar pill's spring. The macOS spring settles in about half a second; a pill that
+    /// people drag through many times a session reads as lag at that speed, so this one is critically damped and quick.</summary>
+    private const int SettingsPillPeriodMs = 180;
+
     /// <summary>
-    /// The shared sidebar pill. macOS slides it with an interpolating spring (mass 1, stiffness 500,
-    /// damping 44) — damping ratio ≈ 0.98, natural period ≈ 280 ms — which is what this reproduces.
+    /// The shared sidebar pill: a critically damped spring (no overshoot) that settles in about 250 ms.
     /// </summary>
     public static void MoveSettingsSelection(UIElement element, double offsetY)
     {
@@ -93,8 +96,8 @@ public static class AnimationHelper
         var motion = visual.Compositor.CreateSpringVector3Animation();
         motion.InitialValue = new Vector3(0, (float)offsetY, 0);
         motion.FinalValue = Vector3.Zero;
-        motion.DampingRatio = (float)(44 / (2 * Math.Sqrt(500)));
-        motion.Period = TimeSpan.FromSeconds(2 * Math.PI / Math.Sqrt(500));
+        motion.DampingRatio = 1f;
+        motion.Period = TimeSpan.FromMilliseconds(SettingsPillPeriodMs);
         visual.Properties.StartAnimation("Translation", motion);
     }
     /// <summary>A glyph arriving in a rolling number: from <paramref name="fromY"/> below to rest, fading in (280 ms, SwiftUI smooth).</summary>
@@ -247,9 +250,14 @@ public static class AnimationHelper
     /// Hover: scale → hoverScale (default 1.02), Press: scale → pressScale (default 0.95).
     /// Uses SpringVector3NaturalMotionAnimation: dampingRatio=0.82, period=350ms.
     /// </summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, object> HoverScaleWired = new();
+
     public static void ApplyHoverScale(UIElement element, float hoverScale = 1.02f, float pressScale = 0.95f)
     {
         if (element is null) return;
+        // A second wiring would fight the first over the same spring; the first one wins.
+        if (HoverScaleWired.TryGetValue(element, out _)) return;
+        HoverScaleWired.Add(element, new object());
         var visual = ElementCompositionPreview.GetElementVisual(element);
         var compositor = visual.Compositor;
 
@@ -344,32 +352,40 @@ public static class AnimationHelper
     }
 
     /// <summary>
-    /// Theme-aware glass capsule hover fill (macOS GlassCapsuleFill: white@0.15 -> white@0.22 in dark mode,
-    /// white@0.85 -> white@0.95 in light mode). Automatically updates when ActualTheme changes.
+    /// Theme-aware glass capsule fill, lit from above (<see cref="GlassFill"/>): a three-stop gradient whose stops
+    /// brighten together on hover. Automatically follows the theme when ActualTheme changes.
     /// </summary>
     public static void ApplyGlassCapsuleHover(Microsoft.UI.Xaml.Controls.Border border)
     {
         if (border is null) return;
-        static Windows.UI.Color RestColor() => ThemeManager.IsDark
-            ? Windows.UI.Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF)
-            : Windows.UI.Color.FromArgb(0xD9, 0xFF, 0xFF, 0xFF);
-        static Windows.UI.Color HoverColor() => ThemeManager.IsDark
-            ? Windows.UI.Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF)
-            : Windows.UI.Color.FromArgb(0xF2, 0xFF, 0xFF, 0xFF);
+        static Windows.UI.Color White(byte alpha) => Windows.UI.Color.FromArgb(alpha, 0xFF, 0xFF, 0xFF);
 
-        var brush = new Microsoft.UI.Xaml.Media.SolidColorBrush(RestColor());
+        var brush = new Microsoft.UI.Xaml.Media.LinearGradientBrush
+        {
+            StartPoint = new Windows.Foundation.Point(0.5, 0),
+            EndPoint = new Windows.Foundation.Point(0.5, 1),
+        };
+        var rest = GlassFill.Alphas(ThemeManager.IsDark, hovered: false);
+        double[] offsets = [0, 0.5, 1];
+        for (var i = 0; i < 3; i++)
+            brush.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = White(rest[i]), Offset = offsets[i] });
         border.Background = brush;
 
         Microsoft.UI.Xaml.DispatcherTimer? timer = null;
-        Windows.UI.Color from = RestColor(), to = RestColor();
+        var from = new double[3];
+        var to = new double[3];
         var clock = new System.Diagnostics.Stopwatch();
         var duration = TimeSpan.FromMilliseconds(140);
 
-        void StartTween(Windows.UI.Color target)
+        void Paint(double[] alphas)
         {
-            from = brush.Color;
-            to = target;
-            if (ReducedMotion) { timer?.Stop(); brush.Color = target; return; }
+            for (var i = 0; i < 3; i++) brush.GradientStops[i].Color = White((byte)Math.Clamp(alphas[i], 0, 255));
+        }
+
+        void StartTween(bool hovered)
+        {
+            for (var i = 0; i < 3; i++) { from[i] = brush.GradientStops[i].Color.A; to[i] = GlassFill.Alphas(ThemeManager.IsDark, hovered)[i]; }
+            if (ReducedMotion) { timer?.Stop(); Paint(to); return; }
             clock.Restart();
             if (timer is null)
             {
@@ -378,20 +394,21 @@ public static class AnimationHelper
                 {
                     var t = Math.Clamp(clock.Elapsed.TotalMilliseconds / duration.TotalMilliseconds, 0.0, 1.0);
                     var e = 1.0 - Math.Pow(1.0 - t, 3.0);
-                    brush.Color = Windows.UI.Color.FromArgb(
-                        (byte)(from.A + (to.A - from.A) * e),
-                        (byte)(from.R + (to.R - from.R) * e),
-                        (byte)(from.G + (to.G - from.G) * e),
-                        (byte)(from.B + (to.B - from.B) * e));
+                    Paint([from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e, from[2] + (to[2] - from[2]) * e]);
                     if (t >= 1.0) timer!.Stop();
                 };
             }
             timer.Start();
         }
 
-        border.PointerEntered += (_, _) => StartTween(HoverColor());
-        border.PointerExited += (_, _) => StartTween(RestColor());
-        border.ActualThemeChanged += (_, _) => { timer?.Stop(); brush.Color = RestColor(); };
+        border.PointerEntered += (_, _) => StartTween(hovered: true);
+        border.PointerExited += (_, _) => StartTween(hovered: false);
+        border.ActualThemeChanged += (_, _) =>
+        {
+            timer?.Stop();
+            var now = GlassFill.Alphas(ThemeManager.IsDark, hovered: false);
+            Paint([now[0], now[1], now[2]]);
+        };
     }
 
     /// <summary>

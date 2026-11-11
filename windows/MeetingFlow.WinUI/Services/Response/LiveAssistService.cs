@@ -129,6 +129,19 @@ public sealed class LiveAssistService : INotifyPropertyChanged, IDisposable
 
     public void MarkAnswerSeen() => HasUnseenAnswer = false;
 
+    /// <summary>Layout preview only: the STAR coverage line of a behavioural answer, nothing covered yet (macOS 0/3).</summary>
+    internal void LoadPreviewCoverage()
+    {
+        if (!RuntimeLaunchOptions.ReviewUI) return;
+        CoverageLabel = "Covers";
+        CoverageItems = new[]
+        {
+            new GuidanceChecklistItem("context", "Context", false),
+            new GuidanceChecklistItem("action", "Action", false),
+            new GuidanceChecklistItem("result", "Result", false),
+        };
+    }
+
     public void Reset()
     {
         HasUnseenAnswer = false;
@@ -347,7 +360,8 @@ public sealed record LiveFactItem(string Kind, string Text)
 }
 public sealed record GuidanceChecklistItem(string Id, string Text, bool IsCovered)
 {
-    public string Marker => IsCovered ? "✓" : "◌";
+    public string Marker => IsCovered ? "✓" : "○";
+    public bool IsNotCovered => !IsCovered;
     /// State reads from glyph and strength, not colour alone.
     public double MarkerOpacity => IsCovered ? 1.0 : 0.45;
     public string AccessibilityLabel => $"{Text}, {(IsCovered ? "covered" : "not covered")}";

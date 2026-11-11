@@ -24,6 +24,16 @@
             <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
             <!-- Focus is a slightly brighter edge, not a colour (matches macOS fieldChrome). -->
             <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#47FFFFFF"/>
+            <!-- Radios are an orange disc with a white mark when chosen, like the macOS reply-mode rows. -->
+            <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFill" Color="#FF5500"/>
+            <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFillPointerOver" Color="#FF7029"/>
+            <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFillPressed" Color="#E64D00"/>
+            <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStroke" Color="#FF5500"/>
+            <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStrokePointerOver" Color="#FF7029"/>
+            <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStrokePressed" Color="#E64D00"/>
+            <SolidColorBrush x:Key="RadioButtonCheckGlyphFill" Color="#FFFFFF"/>
+            <SolidColorBrush x:Key="RadioButtonCheckGlyphFillPointerOver" Color="#FFFFFF"/>
+            <SolidColorBrush x:Key="RadioButtonCheckGlyphFillPressed" Color="#FFFFFF"/>
             <!-- Switches use the brand orange when on, like macOS. -->
             <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#FF5500"/>
             <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#FF7029"/>
@@ -197,7 +207,7 @@
                 <Setter Property="Padding" Value="10,6"/>
                 <Setter Property="Background" Value="{ThemeResource CardBackgroundElevated}"/>
                 <Setter Property="BorderBrush" Value="{StaticResource CardBorder}"/>
-                <Setter Property="BorderThickness" Value="0.75"/>
+                <Setter Property="BorderThickness" Value="1"/>
             </Style>
 
             <!-- Sidebar nav text style — macOS sidebar parity -->
@@ -275,7 +285,7 @@
         <Border x:Name="SettingsSidebar" Grid.Column="0"
                 Background="{StaticResource SidebarBg}"
                 BorderBrush="{StaticResource CardBorder}"
-                BorderThickness="0,0,0.5,0"
+                BorderThickness="0,0,1,0"
                 CornerRadius="0"
                 Margin="0">
             <Grid>
@@ -319,7 +329,7 @@
                          <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
                           <Grid x:Name="NavigationRow" Background="Transparent" RenderTransformOrigin="0.5,0.5">
                            <Grid.RenderTransform><ScaleTransform x:Name="NavigationPressTransform"/></Grid.RenderTransform>
-                           <Border x:Name="HoverSurface" Visibility="{Binding IsSelected, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource UnselectedHoverVisibility}}" CornerRadius="20" Background="{StaticResource SidebarHoverFill}" BorderBrush="{StaticResource SidebarHoverStroke}" BorderThickness="0.5" Opacity="0" IsHitTestVisible="False"/>
+                           <Border x:Name="HoverSurface" Visibility="{Binding IsSelected, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource UnselectedHoverVisibility}}" CornerRadius="20" Background="{StaticResource SidebarHoverFill}" BorderBrush="{StaticResource SidebarHoverStroke}" BorderThickness="1" Opacity="0" IsHitTestVisible="False"/>
                            <ContentPresenter x:Name="NavigationContent" Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}" HorizontalContentAlignment="Stretch"/>
                            <Border x:Name="NavigationFocus" CornerRadius="20" Background="Transparent" BorderBrush="{StaticResource SidebarFocus}" BorderThickness="2" Opacity="0" IsHitTestVisible="False"/>
                            <VisualStateManager.VisualStateGroups>
@@ -467,7 +477,7 @@
 
                 <Grid Grid.Row="3" Margin="12,8,12,12">
                     <Button x:Name="AccountCardButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                            Padding="9,9,12,9" CornerRadius="24" BorderThickness="0.5"
+                            Padding="9,9,12,9" CornerRadius="24" BorderThickness="1"
                             Background="{StaticResource SidebarSelected}" BorderBrush="{StaticResource SidebarSelectedStroke}"
                             Visibility="{x:Bind ViewModel.IsAuthenticated, Mode=OneWay}"
                             AutomationProperties.Name="{x:Bind ViewModel.AccountStatusText, Mode=OneWay}"
@@ -524,7 +534,7 @@
         <!-- ═══ Meetings (macOS parity): a list and a reading pane that each scroll on their own,
              outside the page scroll — inside it they made three nested scroll areas. ═══ -->
         <Border x:Name="MeetingsHost" Grid.Column="1" Margin="0,28,0,0"
-                BorderBrush="{StaticResource CardBorder}" BorderThickness="0,0.5,0,0"
+                BorderBrush="{StaticResource CardBorder}" BorderThickness="0,1,0,0"
                 Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 0), Mode=OneWay}"/>
 
         <!-- ═══ Content Panels ═══ -->
@@ -572,13 +582,13 @@
                                                FontSize="12" Foreground="{StaticResource TextSecondary}"
                                                TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
-                                <controls:PrimaryPillButton x:Name="SyncActionButton" Grid.Column="2" VerticalAlignment="Center" Padding="14,6"
+                                <Button x:Name="SyncActionButton" AutomationProperties.Name="Sync now" Grid.Column="2" VerticalAlignment="Center" Padding="14,6"
                                         Click="SyncAction_Click" MinWidth="112">
                                     <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Center">
                                         <controls:AppIcon x:Name="SyncButtonIcon" Glyph="ph:arrows-clockwise" FontSize="13"/>
                                         <TextBlock x:Name="SyncActionText"/>
                                     </StackPanel>
-                                </controls:PrimaryPillButton>
+                                </Button>
                             </Grid>
                             <StackPanel Spacing="8" Visibility="{x:Bind SyncReviewVisibility(Sync.IsPaid, Sync.HasConflicts), Mode=OneWay}">
                                 <TextBlock Text="{x:Bind SyncConflictText(Sync.ConflictNames), Mode=OneWay}"
@@ -731,7 +741,7 @@
                                         HorizontalAlignment="Stretch"
                                         Padding="12,6"
                                         CornerRadius="14"
-                                        BorderThickness="0.5"
+                                        BorderThickness="1"
                                         BorderBrush="{StaticResource CardBorder}"
                                         Background="Transparent"
                                         Foreground="{StaticResource TextPrimary}">
@@ -831,7 +841,7 @@
                                     HorizontalAlignment="Right"
                                     Padding="12,6"
                                     CornerRadius="14"
-                                    BorderThickness="0.5"
+                                    BorderThickness="1"
                                     BorderBrush="{StaticResource CardBorder}"
                                     Background="Transparent"
                                     Foreground="{StaticResource TextPrimary}"
@@ -845,7 +855,7 @@
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <TextBlock Text="Format" FontSize="13" FontWeight="Medium" VerticalAlignment="Center"/>
                                 <Border Grid.Column="1" Width="230" Padding="2" CornerRadius="18"
-                                    Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" BorderThickness="0.8">
+                                    Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" BorderThickness="1">
                                     <Grid ColumnSpacing="2" AutomationProperties.Name="Answer format">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                         <RadioButton Content="Full answer" Tag="Full answer" GroupName="AnswerFormat"
@@ -1502,7 +1512,7 @@
                     <!-- When to Answer (macOS ReplyModeSettings). -->
                     <controls:ModernSettingsSection Title="When to Answer" IconGlyph="&#xE8BD;">
                         <StackPanel Spacing="14">
-                            <StackPanel Spacing="2" CornerRadius="10" Padding="4" BorderThickness="0.6" BorderBrush="{StaticResource CardBorder}">
+                            <StackPanel Spacing="2" CornerRadius="10" Padding="4" BorderThickness="1" BorderBrush="{StaticResource CardBorder}">
                                 <RadioButton GroupName="ReplyMode" IsChecked="{x:Bind ViewModel.ReplyIsQuestions, Mode=TwoWay}"
                                              AutomationProperties.Name="Questions only" Padding="10,8" HorizontalAlignment="Stretch">
                                     <StackPanel Spacing="3">
@@ -1957,7 +1967,7 @@
                                        Visibility="{x:Bind ViewModel.SubscriptionSubtitleVisibility, Mode=OneWay}"/>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom" Visibility="{x:Bind ViewModel.IsAuthenticated, Mode=OneWay}">
-                            <Border Padding="3" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" BorderThickness="0.5" CornerRadius="17">
+                            <Border Padding="3" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" BorderThickness="1" CornerRadius="17">
                                 <Grid>
                                     <Border x:Name="BillingSelection" Width="76" Height="28" CornerRadius="14" Background="{StaticResource AccentOrange}" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"/>
                                     <StackPanel Orientation="Horizontal" Spacing="2">
@@ -2011,7 +2021,7 @@
                                 <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <TextBlock Text="{x:Bind ViewModel.PlanNameText, Mode=OneWay}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
-                                        <Border CornerRadius="10" Padding="7,3" VerticalAlignment="Center" BorderThickness="0.5"
+                                        <Border CornerRadius="10" Padding="7,3" VerticalAlignment="Center" BorderThickness="1"
                                                 Background="{x:Bind ViewModel.CurrentPlanBadgeFill, Mode=OneWay}"
                                                 BorderBrush="{x:Bind ViewModel.CurrentPlanBadgeStroke, Mode=OneWay}"
                                                 Visibility="{x:Bind ViewModel.CurrentPlanBadgeVisibility, Mode=OneWay}">
@@ -2049,7 +2059,7 @@
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Bottom" Margin="0,0,0,6"
                                                     ToolTipService.ToolTip="Estimated at the default Smart Saver transcription rate. Other engines use credits at different rates.">
-                                            <controls:AppIcon Glyph="clock" FontSize="12" Foreground="{x:Bind ViewModel.HeroRunwayBrush, Mode=OneWay}"/>
+                                            <controls:AppIcon Glyph="ph:clock" FontSize="12" Foreground="{x:Bind ViewModel.HeroRunwayBrush, Mode=OneWay}"/>
                                             <TextBlock Text="{x:Bind ViewModel.HeroMeetingTimeText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{x:Bind ViewModel.HeroRunwayBrush, Mode=OneWay}"/>
                                         </StackPanel>
                                     </Grid>
@@ -2075,7 +2085,7 @@
                                                 <TextBlock Text="{x:Bind ViewModel.HeroBoostText, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource AccentOrange}"/>
                                             </StackPanel>
                                         </StackPanel>
-                                        <controls:AppIcon Grid.Column="1" Glyph="info" FontSize="11" Foreground="{StaticResource TextMuted}"
+                                        <controls:AppIcon Grid.Column="1" Glyph="ph:info" FontSize="11" Foreground="{StaticResource TextMuted}"
                                                           ToolTipService.ToolTip="{x:Bind ViewModel.HeroFinePrintText, Mode=OneWay}"/>
                                     </Grid>
                                     <!-- Low-credit warning (macOS runwayWarning): the reason and the way forward. -->
@@ -2100,7 +2110,7 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" HorizontalAlignment="Right">
-                                    <controls:AppIcon Glyph="lock-simple" FontSize="10" Foreground="{StaticResource TextMuted}"/>
+                                    <controls:AppIcon Glyph="ph:lock-simple" FontSize="10" Foreground="{StaticResource TextMuted}"/>
                                     <TextBlock Text="Secure checkout" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                             </Grid>
@@ -2124,7 +2134,7 @@
                                                             Visibility="{x:Bind ShowCurrentLabel}">
                                                         <StackPanel Orientation="Horizontal" Spacing="4"><controls:AppIcon Glyph="check-circle" FontSize="9" Foreground="{StaticResource AccentGreen}"/><TextBlock Text="CURRENT" FontSize="8.5" FontWeight="Bold" Foreground="{StaticResource AccentGreen}"/></StackPanel>
                                                     </Border>
-                                                    <Border Background="#22D49A28" BorderBrush="#40D49A28" BorderThickness="0.5" CornerRadius="10" Padding="7,3" VerticalAlignment="Center"
+                                                    <Border Background="#22D49A28" BorderBrush="#40D49A28" BorderThickness="1" CornerRadius="10" Padding="7,3" VerticalAlignment="Center"
                                                             Visibility="{x:Bind ShowBestValue}">
                                                         <StackPanel Orientation="Horizontal" Spacing="4"><controls:AppIcon Glyph="crown-fill" FontSize="9" Foreground="#D49A28"/><TextBlock Text="BEST VALUE" FontSize="8.5" FontWeight="Bold" Foreground="#D49A28"/></StackPanel>
                                                     </Border>
@@ -2184,7 +2194,7 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="services:CreditPackRow">
                                         <Border Background="{ThemeResource SubscriptionPackSurface}" CornerRadius="13" Padding="12"
-                                                BorderBrush="{StaticResource CardBorder}" BorderThickness="0.6">
+                                                BorderBrush="{StaticResource CardBorder}" BorderThickness="1">
                                             <StackPanel Spacing="10">
                                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                                     <Border Width="30" Height="30" CornerRadius="15" Background="#29FF5500">
@@ -2374,8 +2384,8 @@
                     <controls:ModernSettingsSection Title="Quick Start Guide" IconGlyph="&#xE8A5;">
                         <StackPanel Spacing="12">
                             <StackPanel Orientation="Horizontal" Spacing="10">
-                                <Border Width="22" Height="22" CornerRadius="11" Background="{StaticResource AccentOrange}" VerticalAlignment="Top" Margin="0,1,0,0">
-                                    <TextBlock Text="1" FontSize="11" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <Border Width="22" Height="22" CornerRadius="11" Background="#29FF5500" VerticalAlignment="Top" Margin="0,1,0,0">
+                                    <TextBlock Text="1" FontSize="11" FontWeight="Bold" Foreground="#FF6A2B" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 </Border>
                                 <StackPanel Spacing="2">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
@@ -2386,8 +2396,8 @@
                                 </StackPanel>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="10">
-                                <Border Width="22" Height="22" CornerRadius="11" Background="{StaticResource AccentOrange}" VerticalAlignment="Top" Margin="0,1,0,0">
-                                    <TextBlock Text="2" FontSize="11" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <Border Width="22" Height="22" CornerRadius="11" Background="#29FF5500" VerticalAlignment="Top" Margin="0,1,0,0">
+                                    <TextBlock Text="2" FontSize="11" FontWeight="Bold" Foreground="#FF6A2B" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 </Border>
                                 <StackPanel Spacing="2">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
@@ -2398,8 +2408,8 @@
                                 </StackPanel>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="10">
-                                <Border Width="22" Height="22" CornerRadius="11" Background="{StaticResource AccentOrange}" VerticalAlignment="Top" Margin="0,1,0,0">
-                                    <TextBlock Text="3" FontSize="11" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <Border Width="22" Height="22" CornerRadius="11" Background="#29FF5500" VerticalAlignment="Top" Margin="0,1,0,0">
+                                    <TextBlock Text="3" FontSize="11" FontWeight="Bold" Foreground="#FF6A2B" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 </Border>
                                 <StackPanel Spacing="2">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
@@ -2416,11 +2426,11 @@
             </Grid>
         </ScrollViewer>
         <!-- macOS StealthRim parity: outer soft silver glow + 1pt inner silver edge + 0.9s white sweep while hidden from screen sharing. -->
-        <Border x:Name="StealthRimGlow" IsHitTestVisible="False" CornerRadius="8" BorderThickness="3.5"
+        <Border x:Name="StealthRimGlow" Grid.ColumnSpan="2" IsHitTestVisible="False" CornerRadius="8" BorderThickness="3.5"
                 BorderBrush="#24CCDEFF" Visibility="Collapsed"/>
-        <Border x:Name="StealthRim" IsHitTestVisible="False" CornerRadius="8" BorderThickness="1"
+        <Border x:Name="StealthRim" Grid.ColumnSpan="2" IsHitTestVisible="False" CornerRadius="8" BorderThickness="1"
                 BorderBrush="#6BCCDEFF" Visibility="Collapsed"/>
-        <Border x:Name="StealthRimSweep" IsHitTestVisible="False" CornerRadius="8" BorderThickness="1.5"
+        <Border x:Name="StealthRimSweep" Grid.ColumnSpan="2" IsHitTestVisible="False" CornerRadius="8" BorderThickness="1.5"
                 Visibility="Collapsed"/>
     </Grid>
 </Window>

@@ -157,12 +157,12 @@ public sealed partial class OverlayWindow
     private void RestoreInitialWindowState()
     {
         // ── Start compact: ControlBar only (~56px), minimum width 540 ──
-        var savedWidth = OverlayLayoutPolicy.PreferredWidth(AppPreferences.Shared.OverlayWidth);
         var savedHeight = ResolveExpandedHeight();
         if (ViewModel.IsBarMinimized && !ViewModel.IsExpanded)
             SetLogicalWindowSize(MinimizedBarWidth, MinimizedBarHeight);
         else if (ViewModel.IsExpanded)
-            SetLogicalWindowSize(savedWidth, savedHeight);
+            // One column is fixed at the macOS width whatever width the user saved for two columns.
+            SetLogicalWindowSize(ExpandedTargetWidth, savedHeight);
         else
             SetLogicalWindowSize(CompactBarWidth, OverlayLayoutPolicy.CollapsedHeight(false, ViewModel.ShowBanner));
 

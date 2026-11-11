@@ -70,8 +70,9 @@ public sealed partial class SettingsWindow
         // Only a sync the user started shows progress. The app also syncs on its own every time it becomes
         // active, which is every time Settings opens; playing "Syncing…" then "Synced" for that made the card
         // flash on each visit. The first run of a session is the exception, since nothing is confirmed yet.
-        if (status.StartsWith("Synced", StringComparison.Ordinal)) _syncConfirmed = true;
-        var syncing = paid && Sync.IsSyncing && (_syncByUser || !_syncConfirmed);
+        if (status.StartsWith("Synced", StringComparison.Ordinal) || Sync.LastSyncedAt is not null) _syncConfirmed = true;
+        var hiddenRun = SyncCardPolicy.IsHiddenBackgroundRun(paid, Sync.IsSyncing, _syncByUser, _syncConfirmed);
+        var syncing = SyncCardPolicy.ShowsProgress(paid, Sync.IsSyncing, _syncByUser, _syncConfirmed);
 
         if (syncing) _syncBeganAt ??= now;
         if (!syncing && _syncShown == SyncVisual.Syncing && _syncBeganAt is { } began && now - began < MinimumSyncingMilliseconds)
@@ -91,7 +92,7 @@ public sealed partial class SettingsWindow
         var visual = !paid ? SyncVisual.Free
             : review ? SyncVisual.Review
             : syncing ? SyncVisual.Syncing
-            : status.StartsWith("Synced", StringComparison.Ordinal) ? SyncVisual.Synced
+            : status.StartsWith("Synced", StringComparison.Ordinal) || hiddenRun ? SyncVisual.Synced
             : SyncVisual.Idle;
 
         // What does not need a transition.
@@ -102,10 +103,21 @@ public sealed partial class SettingsWindow
         SyncActionText.Text = SyncActionLabel(paid, syncing);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SyncActionButton, SyncActionText.Text);
         SyncActionButton.IsEnabled = SyncActionEnabled(paid, syncing);
+        // macOS: a neutral pill while idle/syncing/synced; the brand pill only when it needs the user (Retry, Upgrade).
+        if (visual is SyncVisual.Free or SyncVisual.Review)
+        {
+            SyncActionButton.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0x55, 0x00));
+            SyncActionButton.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF));
+        }
+        else
+        {
+            SyncActionButton.ClearValue(Microsoft.UI.Xaml.Controls.Control.BackgroundProperty);
+            SyncActionButton.ClearValue(Microsoft.UI.Xaml.Controls.Control.ForegroundProperty);
+        }
         SyncButtonIcon.Visibility = paid ? Visibility.Visible : Visibility.Collapsed;
         SetSpinning(SyncButtonIcon, syncing);
 
-        var title = SyncTitle(paid, syncing, status);
+        var title = SyncCardPolicy.Title(paid, syncing, hiddenRun, status);
         var wasShown = _syncShown;
         if (visual != _syncShown)
         {

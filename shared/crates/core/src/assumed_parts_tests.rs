@@ -103,13 +103,13 @@ fn extraction_chips_never_get_the_drafting_rule() {
 
 /// The label form is the old policy plus the skills-clause fix and fits the old pin.
 /// The three-case form carries the whole rule and its limits and cannot: it is raised
-/// deliberately to 2550 (it was 1987 for one rule; the new one has a drafting case, its
+/// deliberately to 2550, then 2700 for the commitment-request case (it was 1987 for one rule; the new one has a drafting case, its
 /// four limits and the never-assumed list). The prompt text paid for elsewhere: see
 /// `the_with_resume_prompts_grew_by_less_than_the_text_removed_elsewhere`.
 #[test]
 fn policy_length_pins() {
-    const LABEL_PIN: usize = 1987;
-    const DRAFT_PIN: usize = 2550;
+    const LABEL_PIN: usize = 2130;
+    const DRAFT_PIN: usize = 2700;
     let label = crate::answer_preferences::missing_details_policy(&profile(MeetingType::Interview, "", ""));
     let draft = crate::answer_preferences::missing_details_policy(&profile(MeetingType::Interview, RESUME, ""));
     assert!(label.chars().count() <= LABEL_PIN, "{}", label.chars().count());

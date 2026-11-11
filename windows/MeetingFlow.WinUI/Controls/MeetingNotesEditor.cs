@@ -519,7 +519,7 @@ internal static class NotesUi
         body.Children.Add(plans);
         return new Border
         {
-            Child = body, Padding = new Thickness(14), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(0.7),
+            Child = body, Padding = new Thickness(14), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1),
             Background = Brush(Color.FromArgb(18, 255, 85, 0)), BorderBrush = Brush(Color.FromArgb(51, 255, 85, 0)),
         };
     }

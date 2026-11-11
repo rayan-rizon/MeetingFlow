@@ -109,7 +109,7 @@ public sealed partial class MeetingReportPanel : UserControl
     };
     private Border Surface(UIElement content, bool accent = false) => new()
     {
-        Child = content, Padding = new Thickness(14), CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(.6),
+        Child = content, Padding = new Thickness(14), CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1),
         BorderBrush = accent ? new SolidColorBrush(Color.FromArgb(64, 255, 85, 0)) : ReportBrush("ReportBorder"),
         Background = new SolidColorBrush(ActualTheme == ElementTheme.Light ? Color.FromArgb(220, 255, 255, 255) : Color.FromArgb(225, 11, 11, 16))
     };

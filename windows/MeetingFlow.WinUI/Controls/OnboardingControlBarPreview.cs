@@ -97,8 +97,8 @@ public sealed class OnboardingControlBarPreview : UserControl
     private static Border BuildStartMeeting()
     {
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-        content.Children.Add(new FontIcon { Glyph = "", FontSize = 13, Foreground = new SolidColorBrush(Colors.White) });
-        content.Children.Add(new TextBlock { Text = "Start Meeting", FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = new SolidColorBrush(Colors.White) });
+        content.Children.Add(new FontIcon { Glyph = "", FontSize = 13, Foreground = new SolidColorBrush(Microsoft.UI.Colors.White) });
+        content.Children.Add(new TextBlock { Text = "Start Meeting", FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = new SolidColorBrush(Microsoft.UI.Colors.White) });
         var fill = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0.5, 0), EndPoint = new Windows.Foundation.Point(0.5, 1) };
         fill.GradientStops.Add(new GradientStop { Color = Color.FromArgb(255, 255, 112, 41), Offset = 0 });
         fill.GradientStops.Add(new GradientStop { Color = Color.FromArgb(255, 255, 85, 0), Offset = 0.5 });

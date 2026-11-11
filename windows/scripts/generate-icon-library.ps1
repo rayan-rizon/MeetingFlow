@@ -20,7 +20,8 @@ $names = @(
     'microphone', 'minus', 'palette', 'pause', 'play', 'plus', 'plus-circle', 'power', 'push-pin', 'question',
     'shield-check', 'shield-warning', 'sign-out', 'sliders-horizontal', 'smiley', 'sparkle', 'speaker-high',
     'speaker-slash', 'star', 'stop', 'tag', 'text-aa', 'translate', 'trash', 'upload-simple', 'user',
-    'user-circle', 'user-list', 'user-plus', 'waveform', 'warning', 'warning-circle', 'wifi-high', 'x', 'x-circle'
+    'user-circle', 'user-list', 'user-plus', 'waveform', 'warning', 'warning-circle', 'wifi-high', 'x', 'x-circle',
+    'users', 'code', 'puzzle-piece', 'heart', 'mask-happy', 'headphones', 'bell', 'key', 'qr-code', 'scan', 'toggle-left', 'hard-drives'
 )
 
 function Get-PathData([string]$weight, [string]$name) {

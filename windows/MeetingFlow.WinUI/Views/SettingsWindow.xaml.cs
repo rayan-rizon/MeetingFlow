@@ -238,7 +238,7 @@ public sealed partial class SettingsWindow : Window
 
     private void ApplyStealthRim()
     {
-        bool stealth = AppPreferences.Shared.StealthMode;
+        bool stealth = AppPreferences.Shared.StealthMode || RuntimeLaunchOptions.StealthPreview;
         bool playSweep = stealth && _lastSettingsStealthState == false;
         _lastSettingsStealthState = stealth;
 
@@ -247,6 +247,63 @@ public sealed partial class SettingsWindow : Window
         if (StealthRimGlow is not null) StealthRimGlow.Visibility = vis;
         if (!stealth && StealthRimSweep is not null) StealthRimSweep.Visibility = Visibility.Collapsed;
         if (playSweep) AnimationHelper.PlayStealthRimSweep(StealthRimSweep);
+    }
+
+    /// <summary>
+    /// A collapsed page is measured, arranged and realised the first time it becomes visible, which froze the UI for
+    /// 90-170 ms on the heavy pages. Once the window is up, lay each page out once in the background (one per idle turn,
+    /// invisible, never the selected one) so the first real switch has nothing left to do.
+    /// </summary>
+    private void WarmTabPages()
+    {
+        // Pages inside a collapsed scroll host (the Meetings tab) cannot be laid out; nothing to warm there.
+        if (ContentGrid is null || ContentScrollViewer?.Visibility != Visibility.Visible) return;
+        var pages = ContentGrid.Children.OfType<FrameworkElement>().Where(page => page.Visibility == Visibility.Collapsed).ToList();
+        var next = 0;
+        void Step()
+        {
+            if (next >= pages.Count) return;
+            var page = pages[next++];
+            if (page.Visibility != Visibility.Collapsed) { DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Step); return; }
+            // Templates, Loaded handlers and the composition tree are realised by a rendered frame, not by UpdateLayout,
+            // so the page stays visible (but see-through and untouchable) for one frame before it is put away again.
+            page.Opacity = 0;
+            page.IsHitTestVisible = false;
+            page.Visibility = Visibility.Visible;
+            page.UpdateLayout();
+            var frame = DispatcherQueue.CreateTimer();
+            frame.Interval = TimeSpan.FromMilliseconds(50);
+            frame.IsRepeating = false;
+            frame.Tick += (_, _) =>
+            {
+                // If the person opened this very page meanwhile it is the only visible one and stays; otherwise put it away.
+                var visible = ContentGrid.Children.OfType<FrameworkElement>().Count(p => p.Visibility == Visibility.Visible);
+                if (visible > 1) page.Visibility = Visibility.Collapsed;
+                page.Opacity = 1;
+                page.IsHitTestVisible = true;
+                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Step);
+            };
+            frame.Start();
+        }
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Step);
+    }
+
+    /// <summary>Review-only: times each tab switch from the selection to the first frame the UI thread was free again.</summary>
+    private void StartTabSwitchProbe()
+    {
+        var timer = new Microsoft.UI.Xaml.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        int step = 0;
+        timer.Interval = TimeSpan.FromSeconds(6); timer.Tick += (_, _) => timer.Interval = TimeSpan.FromSeconds(2);
+        timer.Tick += (_, _) =>
+        {
+            var tab = step++ % 8;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            ViewModel.SelectedTabIndex = tab;
+            var set = clock.ElapsedMilliseconds;
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+                AppLogger.UI.Info($"TABPROBE tab={tab} setMs={set} idleMs={clock.ElapsedMilliseconds}"));
+        };
+        timer.Start();
     }
 
     private bool _entrancePlayed;
@@ -287,6 +344,8 @@ public sealed partial class SettingsWindow : Window
         ViewModel = new SettingsViewModel();
         this.InitializeComponent();
         RootGrid.Loaded += (_, _) => ConsumePendingNewProfile();
+        RootGrid.Loaded += (_, _) => WarmTabPages();
+        if (RuntimeLaunchOptions.CycleTabs) RootGrid.Loaded += (_, _) => StartTabSwitchProbe();
         ApplyStealthRim();
         void OnPreferencesChanged(object? s, PropertyChangedEventArgs e) =>
             DispatcherQueue?.TryEnqueue(ApplyStealthRim);
@@ -1489,18 +1548,15 @@ public sealed partial class SettingsWindow : Window
                     AnimateTabChange(animatePointerSelection);
             });
 
-            if (ViewModel.SelectedTabIndex == SettingsViewModel.HistoryTabIndex)
+            // The page appears first; its data fills in on the next idle turn instead of holding the switch up.
+            var selected = ViewModel.SelectedTabIndex;
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
             {
-                _meetingsPage.Refresh();
-            }
-            else if (ViewModel.SelectedTabIndex == SettingsViewModel.DataPrivacyTabIndex)
-            {
-                ViewModel.LoadSessions();
-            }
-            else if (ViewModel.SelectedTabIndex == SettingsViewModel.SubscriptionTabIndex)
-            {
-                ViewModel.RefreshSubscriptionCommand.Execute(null);
-            }
+                if (navigationVersion != _settingsNavigationVersion) return;
+                if (selected == SettingsViewModel.HistoryTabIndex) _meetingsPage.Refresh();
+                else if (selected == SettingsViewModel.DataPrivacyTabIndex) ViewModel.LoadSessions();
+                else if (selected == SettingsViewModel.SubscriptionTabIndex) ViewModel.RefreshSubscriptionCommand.Execute(null);
+            });
         }
 
     }

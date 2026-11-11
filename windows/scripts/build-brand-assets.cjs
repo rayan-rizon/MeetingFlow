@@ -5,7 +5,7 @@ const root = path.resolve(__dirname, '../..');
 const sharp = require(require.resolve('sharp', { paths: [path.join(root, 'web')] }));
 const assets = path.join(root, 'windows/MeetingFlow.WinUI/Assets');
 async function exportIcon(master, filename) {
-  const sizes = [16, 24, 32, 48, 64, 128, 256];
+  const sizes = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256];
   const frames = await Promise.all(sizes.map(size => sharp(master).resize(size, size, { kernel: 'lanczos3' }).png().toBuffer()));
   const header = Buffer.alloc(6 + 16 * sizes.length);
   header.writeUInt16LE(1, 2); header.writeUInt16LE(sizes.length, 4);

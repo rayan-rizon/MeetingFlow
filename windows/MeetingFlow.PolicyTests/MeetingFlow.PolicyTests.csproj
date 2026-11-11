@@ -8,6 +8,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../MeetingFlow.WinUI/Services/Config/UserProfileModel.cs" Link="UserProfileModel.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/UI/KeycapLabel.cs" Link="KeycapLabel.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/UI/GlassFill.cs" Link="GlassFill.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/UI/SyncCardPolicy.cs" Link="SyncCardPolicy.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/CoreMappings.Meetings.cs" Link="CoreMappings.Meetings.cs" />
     <Content Include="../../shared/test-fixtures/focused-answer-contract.json" Link="focused-answer-contract.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../MeetingFlow.WinUI/Services/AI/ResponseQualityValidator.Relevance.cs" Link="ResponseQualityValidator.Relevance.cs" />

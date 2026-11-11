@@ -113,7 +113,7 @@ internal sealed class MeetingDetectedPromptWindow : Window
         _card = new Grid
         {
             Width = CardWidth, Height = CardHeight, CornerRadius = new CornerRadius(14),
-            BorderThickness = new Thickness(0.75),
+            BorderThickness = new Thickness(1),
             BorderBrush = new LinearGradientBrush
             {
                 StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(0, 1),
@@ -132,7 +132,7 @@ internal sealed class MeetingDetectedPromptWindow : Window
             Width = 18, Height = 18, Padding = new Thickness(0), CornerRadius = new CornerRadius(9),
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
             Background = new SolidColorBrush(Colors.White),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(40, 0, 0, 0)), BorderThickness = new Thickness(0.5),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(40, 0, 0, 0)), BorderThickness = new Thickness(1),
             Content = new FontIcon { Glyph = "", FontSize = 8, Foreground = new SolidColorBrush(Color.FromArgb(200, 255, 255, 255)) },
             Opacity = 0,
         };

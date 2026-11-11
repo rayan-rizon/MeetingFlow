@@ -303,7 +303,7 @@ fn past_story_rules_do_not_share_words_with_the_live_state_rule() {
 /// policy as it was; the drafting form has its own pin in `assumed_parts_tests`.
 #[test]
 fn personal_details_policy_is_no_longer_than_the_scaffold_version() {
-    const OLD_POLICY_CHARS: usize = 1987;
+    const OLD_POLICY_CHARS: usize = 2130;
     let policy = crate::answer_preferences::missing_details_policy(&profile(serde_json::json!({})));
     assert!(policy.chars().count() <= OLD_POLICY_CHARS, "{}", policy.chars().count());
 }

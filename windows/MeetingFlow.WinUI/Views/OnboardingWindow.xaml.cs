@@ -90,6 +90,11 @@ public sealed partial class OnboardingWindow : Window
         // Resume where a relaunch left off, and remember a use case already chosen.
         if (OnboardingUseCases.TryParse(AppPreferences.Shared.OnboardingUseCase, out var chosen)) SelectUseCase(chosen, persist: false);
         _state.GoTo(OnboardingState.ResumeStep(AppPreferences.Shared.OnboardingStep, SupabaseService.Shared.IsAuthenticated));
+        if (RuntimeLaunchOptions.OnboardingStep is { } previewStep)
+        {
+            SelectUseCase(OnboardingUseCase.Meeting, persist: false);
+            _state.GoTo((OnboardingStep)previewStep);
+        }
         RefreshMicrophoneStatus();
 
         SupabaseService.Shared.PropertyChanged += AuthenticationChanged;
@@ -127,8 +132,9 @@ public sealed partial class OnboardingWindow : Window
 
     private static readonly (OnboardingUseCase Case, string Glyph)[] UseCaseGlyphs =
     {
-        (OnboardingUseCase.Interview, ""), (OnboardingUseCase.Meeting, ""),
-        (OnboardingUseCase.ClientCall, ""), (OnboardingUseCase.Presentation, ""),
+        // macOS: person.crop.circle, person.2, headphones, display.
+        (OnboardingUseCase.Interview, "ph:user-circle"), (OnboardingUseCase.Meeting, "ph:users"),
+        (OnboardingUseCase.ClientCall, "ph:headphones"), (OnboardingUseCase.Presentation, "ph:desktop"),
     };
 
     private void BuildUseCaseRows()
@@ -137,12 +143,12 @@ public sealed partial class OnboardingWindow : Window
         {
             var (useCase, glyph) = UseCaseGlyphs[i];
             var text = new StackPanel { Spacing = 2 };
-            text.Children.Add(new TextBlock { Text = OnboardingUseCases.Title(useCase), Style = (Style)RootGrid.Resources["ObRowTitle"] });
-            text.Children.Add(new TextBlock { Text = OnboardingUseCases.Detail(useCase), Style = (Style)RootGrid.Resources["ObRowDetail"] });
+            text.Children.Add(new TextBlock { Text = OnboardingUseCases.Title(useCase), Style = (Style)OnboardingScope.Resources["ObRowTitle"] });
+            text.Children.Add(new TextBlock { Text = OnboardingUseCases.Detail(useCase), Style = (Style)OnboardingScope.Resources["ObRowDetail"] });
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
-            row.Children.Add(new FontIcon { Glyph = glyph, Style = (Style)RootGrid.Resources["ObRowIcon"] });
+            row.Children.Add(new MeetingFlow.WinUI.Controls.AppIcon { Glyph = glyph, FontSize = 18, Width = 24, VerticalAlignment = VerticalAlignment.Center, Foreground = ThemeBrush("ObFg") });
             row.Children.Add(text);
-            var button = new ToggleButton { Style = (Style)RootGrid.Resources["ObOption"], Content = row };
+            var button = new ToggleButton { Style = (Style)OnboardingScope.Resources["ObOption"], Content = row };
             AutomationProperties.SetName(button, $"{OnboardingUseCases.Title(useCase)}. {OnboardingUseCases.Detail(useCase)}");
             var captured = useCase;
             button.Click += (_, _) => SelectUseCase(captured, persist: true);
@@ -155,7 +161,7 @@ public sealed partial class OnboardingWindow : Window
     {
         foreach (var role in Roles)
         {
-            var chip = new ToggleButton { Style = (Style)RootGrid.Resources["ObChip"], Content = role };
+            var chip = new ToggleButton { Style = (Style)OnboardingScope.Resources["ObChip"], Content = role };
             chip.Click += (_, _) =>
             {
                 _state.Role = chip.IsChecked == true ? role : "";
@@ -169,7 +175,7 @@ public sealed partial class OnboardingWindow : Window
         for (int i = 0; i < Experiences.Length; i++)
         {
             var option = Experiences[i];
-            var chip = new ToggleButton { Style = (Style)RootGrid.Resources["ObChip"], Content = option, HorizontalAlignment = HorizontalAlignment.Stretch };
+            var chip = new ToggleButton { Style = (Style)OnboardingScope.Resources["ObChip"], Content = option, HorizontalAlignment = HorizontalAlignment.Stretch };
             AutomationProperties.SetName(chip, $"{option} years");
             Grid.SetColumn(chip, i % 3); Grid.SetRow(chip, i / 3);
             chip.Click += (_, _) =>
@@ -207,8 +213,8 @@ public sealed partial class OnboardingWindow : Window
         var buttons = new System.Collections.Generic.List<ToggleButton>();
         for (int i = 0; i < keys.Length; i++)
         {
-            if (i > 0) ShortcutKeys.Children.Add(new TextBlock { Style = (Style)RootGrid.Resources["ObPlus"] });
-            var key = new ToggleButton { Style = (Style)RootGrid.Resources["ObKey"], Content = keys[i], MinWidth = keys[i].Length > 1 ? 92 : 54 };
+            if (i > 0) ShortcutKeys.Children.Add(new TextBlock { Style = (Style)OnboardingScope.Resources["ObPlus"] });
+            var key = new ToggleButton { Style = (Style)OnboardingScope.Resources["ObKey"], Content = keys[i], MinWidth = keys[i].Length > 1 ? 92 : 54 };
             AutomationProperties.SetName(key, keys[i]);
             key.Click += (_, _) => PressShortcut();
             ShortcutKeys.Children.Add(key);
@@ -222,7 +228,7 @@ public sealed partial class OnboardingWindow : Window
     {
         var theme = RootGrid.ActualTheme == ElementTheme.Light ? "Light" : "Dark";
         ResourceDictionary? palette = null;
-        if (RootGrid.Resources.ThemeDictionaries.TryGetValue(theme, out object? entry)) palette = entry as ResourceDictionary;
+        if (OnboardingScope.Resources.ThemeDictionaries.TryGetValue(theme, out object? entry)) palette = entry as ResourceDictionary;
         object? found = null;
         if (palette is not null && palette.TryGetValue(key, out found) && found is Brush brush) return brush;
         return new SolidColorBrush(Windows.UI.Color.FromArgb(255, 128, 128, 128));

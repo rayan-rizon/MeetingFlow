@@ -97,7 +97,7 @@ public sealed partial class OverlayWindow
                     row.Children.Add(fix);
                 }
                 Grid.SetColumn(statePanel, 3); row.Children.Add(statePanel);
-                return new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 5, 8, 5), Background = OverlayBrush("CardBg"), BorderBrush = OverlayBrush("CardBorder"), BorderThickness = new Thickness(.5), Child = row };
+                return new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 5, 8, 5), Background = OverlayBrush("CardBg"), BorderBrush = OverlayBrush("CardBorder"), BorderThickness = new Thickness(1), Child = row };
     }
 
     private static StackPanel BuildPreflightState(InterviewPreflightCheck check)

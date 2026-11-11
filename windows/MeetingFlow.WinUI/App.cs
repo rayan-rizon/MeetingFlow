@@ -203,7 +203,7 @@ public sealed partial class App : Application
         {
             if (TryShowOnboarding()) return;
         }
-        else if (!AppPreferences.Shared.OnboardingComplete)
+        else if (!AppPreferences.Shared.OnboardingComplete && !(RuntimeLaunchOptions.ReviewUI && RuntimeLaunchOptions.ShowSettings))
         {
             // UI review builds never restore a session, so they show the wizard directly.
             if (RuntimeLaunchOptions.ReviewUI)
@@ -220,7 +220,7 @@ public sealed partial class App : Application
         StartPrimaryShell();
         if (RuntimeLaunchOptions.AuthPreview) _dispatcherQueue?.TryEnqueue(ShowAuthWindow);
         if (RuntimeLaunchOptions.ShowSettings)
-            _dispatcherQueue?.TryEnqueue(() => ShowSettingsWindow());
+            _dispatcherQueue?.TryEnqueue(() => ShowSettingsWindow(RuntimeLaunchOptions.SettingsTab));
     }
 
     private void StartPrimaryShell()

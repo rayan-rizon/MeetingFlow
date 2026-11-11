@@ -169,15 +169,27 @@ public sealed class MeetingsPage : UserControl
         sidebar.RowDefinitions.Add(new() { Height = GridLength.Auto });
         sidebar.RowDefinitions.Add(new() { Height = GridLength.Auto });
 
-        var top = new StackPanel { Spacing = 12, Padding = new Thickness(16, 18, 16, 12), BorderBrush = _ink("CardBorder"), BorderThickness = new Thickness(0, 0, 0, 0.5) };
+        var top = new StackPanel { Spacing = 12, Padding = new Thickness(16, 18, 16, 12), BorderBrush = _ink("CardBorder"), BorderThickness = new Thickness(0, 0, 0, 1) };
         var heading = new StackPanel { Spacing = 3 };
         heading.Children.Add(Label("Meetings", 20, bold: true));
         _countLine.Foreground = _ink("TextSecondary");
         heading.Children.Add(_countLine);
         top.Children.Add(heading);
-        _search.CornerRadius = new CornerRadius(9);
+        // macOS: a capsule with a magnifier at its leading edge.
+        _search.CornerRadius = new CornerRadius(16);
+        _search.MinHeight = 32;
+        _search.Padding = new Thickness(36, 6, 12, 6);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_search, "Search meetings");
-        top.Children.Add(_search);
+        var searchField = new Grid();
+        searchField.Children.Add(_search);
+        searchField.Children.Add(new AppIcon
+        {
+            Glyph = "ph:magnifying-glass", FontSize = 14, Width = 16,
+            Foreground = _ink("TextSecondary"), IsHitTestVisible = false,
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(13, 0, 0, 0),
+        });
+        top.Children.Add(searchField);
         top.Children.Add(_scopes);
         sidebar.Children.Add(top);
 
@@ -232,7 +244,7 @@ public sealed class MeetingsPage : UserControl
         {
             Content = label, Padding = new Thickness(11, 4, 11, 4), CornerRadius = new CornerRadius(14), MinHeight = 0,
             Background = new SolidColorBrush(selected ? Color.FromArgb(36, 255, 85, 0) : Color.FromArgb(14, 128, 128, 128)),
-            BorderBrush = new SolidColorBrush(selected ? Color.FromArgb(90, 255, 85, 0) : Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0.7),
+            BorderBrush = new SolidColorBrush(selected ? Color.FromArgb(90, 255, 85, 0) : Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(1),
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(chip, $"Show {scope.ToString().ToLowerInvariant()}");
         chip.Click += (_, _) => { _scope = scope; RebuildList(); var visible = VisibleItems(); if (_selected is null || !visible.Contains(_selected)) Select(visible.FirstOrDefault()); };
@@ -359,7 +371,7 @@ public sealed class MeetingsPage : UserControl
         layout.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star) });
         _header = Header(item);
         var tabs = TabBar(item); Grid.SetRow(tabs, 1); layout.Children.Add(tabs);
-        var content = new Grid { BorderBrush = _ink("CardBorder"), BorderThickness = new Thickness(0, 0.5, 0, 0) };
+        var content = new Grid { BorderBrush = _ink("CardBorder"), BorderThickness = new Thickness(0, 1, 0, 0) };
         Grid.SetRow(content, 2); layout.Children.Add(content);
         layout.Children.Add(_header);
         _detail.Children.Add(layout);
@@ -550,7 +562,7 @@ public sealed class MeetingsPage : UserControl
         layout.RowDefinitions.Add(new() { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star) });
 
-        var toolbar = new Grid { ColumnSpacing = 12, Padding = new Thickness(24, 8, 24, 8), BorderBrush = _ink("CardBorder"), BorderThickness = new Thickness(0, 0, 0, 0.5) };
+        var toolbar = new Grid { ColumnSpacing = 12, Padding = new Thickness(24, 8, 24, 8), BorderBrush = _ink("CardBorder"), BorderThickness = new Thickness(0, 0, 0, 1) };
         toolbar.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         toolbar.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         var find = new TextBox { PlaceholderText = "Find in transcript", FontSize = 12, MaxWidth = 260, HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new CornerRadius(8) };
@@ -713,7 +725,7 @@ public sealed class MeetingsPage : UserControl
         _undoBar.CornerRadius = new CornerRadius(11);
         _undoBar.Background = _ink("CardBg");
         _undoBar.BorderBrush = _ink("CardBorder");
-        _undoBar.BorderThickness = new Thickness(0.6);
+        _undoBar.BorderThickness = new Thickness(1);
         _undoBar.Visibility = Visibility.Visible;
         _undoTimer.Stop();
         _undoTimer.Start();
@@ -772,7 +784,7 @@ public sealed class MeetingsPage : UserControl
         layout.RowDefinitions.Add(new() { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star) });
 
-        var header = new Grid { ColumnSpacing = 12, Padding = new Thickness(28, 24, 28, 16), BorderBrush = _ink("CardBorder"), BorderThickness = new Thickness(0, 0, 0, 0.5) };
+        var header = new Grid { ColumnSpacing = 12, Padding = new Thickness(28, 24, 28, 16), BorderBrush = _ink("CardBorder"), BorderThickness = new Thickness(0, 0, 0, 1) };
         header.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         var heading = new StackPanel { Spacing = 4 };

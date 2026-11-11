@@ -315,6 +315,9 @@ static SOURCE_TALK_PATTERNS: Lazy<Vec<Regex>> = Lazy::new(|| {
         r"(?i)\bI\s+(?:haven(?:'|’)t|have not|didn(?:'|’)t|did not)\s+(?:described|describe|mentioned|mention|listed|list|provided|provide|shared|share)\s+(?:any|a|an|the|details?|specifics?)\b[^.!?\n]{0,40}\b(?:work|experience|details?|background|usage|example|story|incident|situation|disagreement|instance)\b",
         // "I haven't been told whether I've worked with…", "I was given my background": the
         // speaker talking about the information they hold on their own experience.
+        // "I don't have a specific example of that to describe": the speaker saying the user has
+        // no story, which is the one thing a candidate must never say aloud.
+        r"(?i)\bI\s+(?:don(?:'|’)t|do not|can(?:'|’)t|cannot|haven(?:'|’)t|have not|have no)\s+(?:have\s+|got\s+|had\s+|a\s+)?(?:(?:a|an|any)\s+)?(?:specific|particular|real|concrete|relevant|good)?\s*(?:example|story|incident|instance)s?\b",
         r"(?i)\bI\s+(?:(?:haven(?:'|’)t|have not|wasn(?:'|’)t|was not|hadn(?:'|’)t|had not)\s+been|was|have been|had been)\s+(?:told|given|informed|provided|briefed)\b[^.!?\n]{0,80}?\b(?:my\s+(?:own\s+)?(?:experience|background|work|history|role|résumé|resume|profile)|I(?:'|’)ve\s+(?:worked|done|handled|run|led|built|had)|I\s+have\s+(?:worked|done|handled|run|led|built|had)|I\s+(?:worked|did|handled|ran|led|built))\b",
     ]
     .iter()
@@ -355,6 +358,23 @@ fn strip_source_clause(text: &str) -> String {
         out.push_str(lead.as_str());
         out.extend(first.to_uppercase());
         last = whole.end() + first.len_utf8();
+    }
+    out.push_str(&text[last..]);
+    strip_trailing_source_clause(&out)
+}
+
+/// The same talk after the real answer: "I owned the product and worked with design, but I
+/// don't have a specific example to describe." keeps what is said and loses the clause.
+fn strip_trailing_source_clause(text: &str) -> String {
+    static TAIL: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i),\s*(?:but|though|yet)\s+([^.!?\n]*)([.!?])").unwrap());
+    let mut out = String::with_capacity(text.len());
+    let mut last = 0usize;
+    for caps in TAIL.captures_iter(text) {
+        if !has_source_talk(&caps[1]) { continue; }
+        let (whole, stop) = (caps.get(0).unwrap(), caps.get(2).unwrap());
+        out.push_str(&text[last..whole.start()]);
+        out.push_str(stop.as_str());
+        last = whole.end();
     }
     out.push_str(&text[last..]);
     out
@@ -841,6 +861,21 @@ mod source_talk_tests {
         assert_eq!(sanitize_response_output(only.into()), only);
         let real = "I was told the launch slips a week. We will adjust the plan.";
         assert_eq!(sanitize_response_output(real.into()), real);
+    }
+
+    #[test]
+    fn saying_the_user_has_no_example_is_cut_and_the_real_answer_kept() {
+        let text = "I owned the invoicing product at Harbor Software and worked with design and engineering, but I don't have a specific example of conflicting stakeholders to describe. «We had different views about which billing problem to address first».";
+        assert_eq!(
+            sanitize_response_output(text.into()),
+            "I owned the invoicing product at Harbor Software and worked with design and engineering. «We had different views about which billing problem to address first»."
+        );
+        // A whole sentence of it goes when other sentences remain.
+        let sentence = "I don't have a particular story about that. On the ward I train new nurses.";
+        assert_eq!(sanitize_response_output(sentence.into()), "On the ward I train new nurses.");
+        // Said about something else, or as a plain conditional, it is not touched.
+        let other = "We don't have an example in the docs, so I'd write one with the team.";
+        assert!(sanitize_response_output(other.into()).contains("write one"));
     }
 
     #[test]

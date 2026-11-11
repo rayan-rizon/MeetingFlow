@@ -36,6 +36,8 @@ public sealed class BasicSyncService : INotifyPropertyChanged
         row.Payload["profileName"] is JsonValue name && name.TryGetValue<string>(out var text) ? text
         : row.Key.StartsWith("profile:", StringComparison.Ordinal) ? "Deleted profile" : "Shared preference").Order());
     public bool IsSyncing => _busy;
+    /// <summary>When a sync last completed in this app session. Survives closing Settings, so a fresh window knows a sync is already confirmed.</summary>
+    public System.DateTime? LastSyncedAt { get; private set; }
     private Dictionary<string, BasicSyncRecord> _baseline = new();
     private Dictionary<string, BasicSyncRecord> _conflicts = new();
     private string? _userId;
@@ -179,7 +181,7 @@ public sealed class BasicSyncService : INotifyPropertyChanged
             }
             ProfileManager.Shared.FlushPendingSave();
             if (!SameSnapshot(original, Snapshot())) { Schedule(); return; }
-            Apply(remote); _baseline = remote; Persist(user); _lastSynced = Snapshot(); Status = "Synced across your devices.";
+            Apply(remote); _baseline = remote; Persist(user); _lastSynced = Snapshot(); LastSyncedAt = System.DateTime.UtcNow; Status = "Synced across your devices.";
         } catch (Exception) {
             if (generation == _generation) Status = "Sync paused. Local changes are safe. Check your plan and connection, then retry sync.";
         } finally { _busy = false; if (generation != _generation && _userId is not null) Schedule(); }
