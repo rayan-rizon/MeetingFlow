@@ -19,9 +19,17 @@ public sealed partial class AuthWindow : Window
         ViewModel.CloseRequested += ShowSignedInAndClose;
         ViewModel.PropertyChanged += ModelChanged;
         ThemeManager.Initialize(this);
+        WindowStealthManager.Apply(this, AppPreferences.Shared.StealthMode);
+        void OnPreferences(object? _, PropertyChangedEventArgs e)
+        {
+            if (_closed) return;
+            if (e.PropertyName is null or "" or nameof(AppPreferences.StealthMode))
+                DispatcherQueue.TryEnqueue(() => { if (!_closed) WindowStealthManager.Apply(this, AppPreferences.Shared.StealthMode); });
+        }
+        AppPreferences.Shared.PropertyChanged += OnPreferences;
         ConstrainWindowSize();
         RootGrid.ActualThemeChanged += (_, _) => ApplyTheme();
-        Closed += (_, _) => { _closed = true; ViewModel.PropertyChanged -= ModelChanged; ThemeManager.Unregister(this); _sizeConstraints?.Dispose(); };
+        Closed += (_, _) => { _closed = true; AppPreferences.Shared.PropertyChanged -= OnPreferences; ViewModel.PropertyChanged -= ModelChanged; ThemeManager.Unregister(this); _sizeConstraints?.Dispose(); };
         ApplyTheme(); SetSizeAndCenter();
         RootGrid.Loaded += (_, _) =>
         {

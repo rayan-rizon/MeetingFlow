@@ -29,6 +29,7 @@ internal sealed class FluxLaneTracker
     private readonly Dictionary<SpeakerLabel, DateTime> _lastSpeechAt = [];
     private readonly Dictionary<SpeakerLabel, DateTime> _suspendedAt = [];
     private readonly Dictionary<SpeakerLabel, DateTime> _liveSince = [];
+    private readonly Dictionary<SpeakerLabel, DateTime> _openedAt = [];
     private double _suspendedSeconds;
     private bool _shutdownInProgress;
 
@@ -84,6 +85,7 @@ internal sealed class FluxLaneTracker
             _suspendedAt.Clear();
             _lastSpeechAt.Clear();
             _liveSince.Clear();
+            _openedAt.Clear();
             _shutdownInProgress = false;
             var now = _clock();
             foreach (var lane in lanes.Where(lane => !_fellBack.Contains(lane)))
@@ -113,6 +115,7 @@ internal sealed class FluxLaneTracker
             _suspendedAt.Clear();
             _lastSpeechAt.Clear();
             _liveSince.Clear();
+            _openedAt.Clear();
         }
     }
 
@@ -125,7 +128,12 @@ internal sealed class FluxLaneTracker
         lock (_gate)
         {
             if (_shutdownInProgress || !_required.Contains(lane)) return false;
-            return _connected.Add(lane);
+            var added = _connected.Add(lane);
+            if (added)
+            {
+                _openedAt[lane] = _clock();
+            }
+            return added;
         }
     }
 
@@ -145,6 +153,7 @@ internal sealed class FluxLaneTracker
             _suspendedAt.Remove(lane);
             _lastSpeechAt.Remove(lane);
             _liveSince.Remove(lane);
+            _openedAt.Remove(lane);
             _fellBack.Add(lane);
             return true;
         }
@@ -182,6 +191,7 @@ internal sealed class FluxLaneTracker
             _suspended.Clear();
             _resuming.Clear();
             _suspendedAt.Clear();
+            _openedAt.Clear();
         }
     }
 
@@ -202,7 +212,9 @@ internal sealed class FluxLaneTracker
             if (!_required.Contains(lane)) return false;
             var now = _clock();
             _lastSpeechAt[lane] = now;
-            if (!_suspended.Contains(lane) || _resuming.Contains(lane) || _shutdownInProgress)
+            // A lane suspended to recycle is already being reopened by the recycle task;
+            // note the speech timestamp above, but do not wake or launch a second resume.
+            if (!_suspended.Contains(lane) || !_suspendedAt.ContainsKey(lane) || _resuming.Contains(lane) || _shutdownInProgress)
             {
                 return false;
             }
@@ -239,7 +251,12 @@ internal sealed class FluxLaneTracker
         {
             _suspended.Remove(lane);
             _resuming.Remove(lane);
-            if (resumed) _liveSince[lane] = _clock();
+            if (resumed)
+            {
+                var now = _clock();
+                _liveSince[lane] = now;
+                _openedAt[lane] = now;
+            }
         }
     }
 
@@ -269,6 +286,7 @@ internal sealed class FluxLaneTracker
             if (!IsIdle(lane, now, threshold, preserveSpeakerContext)) return false;
             _suspended.Add(lane);
             _suspendedAt[lane] = now;
+            _openedAt.Remove(lane);
             return true;
         }
     }
@@ -286,6 +304,81 @@ internal sealed class FluxLaneTracker
             if (_suspended.Contains(lane) || _resuming.Contains(lane)) return false;
             _suspended.Add(lane);
             _suspendedAt[lane] = _clock();
+            _openedAt.Remove(lane);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Whether a lane is due to be reopened before the relay's 110-second limit ends it:
+    /// old enough, and in a gap in speech unless the deadline is close.
+    /// <paramref name="turnOpen"/> is whether the provider still has a turn in progress.
+    /// Mirrors macOS StreamingLaneSet.recycleAge.
+    /// </summary>
+    internal (double AgeSeconds, bool MidSpeech)? RecycleAge(SpeakerLabel lane, bool turnOpen)
+    {
+        lock (_gate)
+        {
+            if (_shutdownInProgress || !_connected.Contains(lane) || _suspended.Contains(lane) || _resuming.Contains(lane))
+            {
+                return null;
+            }
+            if (!_openedAt.TryGetValue(lane, out var opened))
+            {
+                return null;
+            }
+            var now = _clock();
+            var age = (now - opened).TotalSeconds;
+            if (age < AppConfig.FluxLaneRecycleSeconds)
+            {
+                return null;
+            }
+            var lastSpeech = _lastSpeechAt.GetValueOrDefault(lane, DateTime.MinValue);
+            bool midSpeech = turnOpen || (now - lastSpeech).TotalSeconds < 1.0;
+            if (midSpeech && age < AppConfig.FluxLaneRecycleDeadlineSeconds)
+            {
+                return null;
+            }
+            return (age, midSpeech);
+        }
+    }
+
+    /// <summary>
+    /// Close a lane only to reopen it at once on a fresh socket. Not an idle saving.
+    /// Mirrors macOS StreamingLaneSet.suspendToRecycle.
+    /// </summary>
+    internal bool TrySuspendToRecycle(SpeakerLabel lane)
+    {
+        lock (_gate)
+        {
+            if (_shutdownInProgress || !_connected.Contains(lane) || _suspended.Contains(lane) || _resuming.Contains(lane))
+            {
+                return false;
+            }
+            _suspended.Add(lane);
+            _openedAt.Remove(lane);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Start reopening a closed lane. False when it is not closed or is already reopening.
+    /// Mirrors macOS StreamingLaneSet.beginResume.
+    /// </summary>
+    internal bool BeginResume(SpeakerLabel lane)
+    {
+        lock (_gate)
+        {
+            if (_shutdownInProgress || !_connected.Contains(lane) || !_suspended.Contains(lane) || _resuming.Contains(lane))
+            {
+                return false;
+            }
+            _resuming.Add(lane);
+            var now = _clock();
+            if (_suspendedAt.Remove(lane, out var startedAt))
+            {
+                _suspendedSeconds += (now - startedAt).TotalSeconds;
+            }
             return true;
         }
     }

@@ -81,6 +81,13 @@ public static class AppConfig
     /// guard window. Mirrors macOS AppConfig.fluxResumeMaxAttempts.</summary>
     public const int FluxResumeMaxAttempts = 5;
     public const double FluxResumeRetryDelaySeconds = 1.0;
+    /// <summary>A live lane's socket is reopened after this long, in a gap in speech.
+    /// Mirrors macOS AppConfig.fluxLaneRecycleSeconds.</summary>
+    public const double FluxLaneRecycleSeconds = 90.0;
+    /// <summary>Past this, the lane is reopened even mid-speech: the relay ends every
+    /// socket at 110 seconds, and a relay-side close is a hard failure that drops the
+    /// meeting to batch transcription. Mirrors macOS AppConfig.fluxLaneRecycleDeadlineSeconds.</summary>
+    public const double FluxLaneRecycleDeadlineSeconds = 104.0;
     /// <summary>Longest wait for the relay to admit a resumed socket (auth, free-tier
     /// check, lease). Admission was measured at 5-20s while the database stalled.</summary>
     public const double FluxResumeHandshakeTimeoutSeconds = 25.0;

@@ -99,7 +99,6 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     private DateTime? _speakerTurnStartedAt;
     private bool _candidateStartedDuringSystemAudio;
     private volatile bool _isLocalDraftLaneAvailable = true;
-    private CancellationTokenSource? _fluxRenewalCts;
 
     public WindowsSpeechPipeline(
         AudioCaptureService microphone,

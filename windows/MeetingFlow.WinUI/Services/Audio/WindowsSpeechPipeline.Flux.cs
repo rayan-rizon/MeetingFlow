@@ -144,8 +144,7 @@ internal sealed partial class WindowsSpeechPipeline
 
         if (!_fluxLanes.AnyLive)
         {
-            // Nothing left to renew or to suspend until a reconnect succeeds.
-            CancelFluxLeaseRenewal();
+            // Nothing left to audit or suspend until a reconnect succeeds.
             StopFluxIdleAudit();
         }
         if (refreshUsage)
@@ -266,7 +265,6 @@ internal sealed partial class WindowsSpeechPipeline
             new TranscriptionStateEvent(source, false, UsesCloudTranscriptionFor(source)));
         EventBus.Shared.PublishPartialTranscription(
             new PartialTranscriptionEvent(string.Empty, source, true));
-        ScheduleFluxLeaseRenewal();
         StartFluxIdleAudit();
         NoteFluxLaneRecovered();
         _ = SubscriptionService.Shared.RefreshAsync();
@@ -374,52 +372,64 @@ internal sealed partial class WindowsSpeechPipeline
             new PartialTranscriptionEvent(TurnFor(source).ConfirmedText, source, true));
     }
 
-    private void ScheduleFluxLeaseRenewal()
+    /// <summary>
+    /// Reopen a lane's socket before the relay's 110-second limit ends it.
+    /// A lane is recycled on its own clock, only while open, and in a gap in
+    /// speech unless the 104s deadline is close. Idle suspended lanes are skipped.
+    /// Mirrors macOS LaneSuspensionController.recycleAgedLanes.
+    /// </summary>
+    private void RecycleAgedFluxLanes()
     {
-        _fluxRenewalCts?.Cancel();
-        _fluxRenewalCts?.Dispose();
-        var cts = new CancellationTokenSource();
-        _fluxRenewalCts = cts;
-        _ = Task.Run(async () =>
+        if (!IsListening) return;
+
+        var lanes = new[] { SpeakerLabel.Candidate, SpeakerLabel.Interviewer };
+        foreach (var lane in lanes)
         {
-            try
+            if (!_fluxLanes.IsLive(lane) || _fluxLanes.IsSuspended(lane)) continue;
+
+            bool turnOpen = TurnFor(lane).IsTurnOpen;
+            if (_fluxLanes.RecycleAge(lane, turnOpen) is { } due)
             {
-                // Free-tier Edge Function workers have a 150s wall-clock cap;
-                // renew before the relay's own 110s handoff boundary.
-                await Task.Delay(TimeSpan.FromSeconds(90), cts.Token).ConfigureAwait(false);
-                if (!IsListening || !_fluxLanes.AnyLive)
-                {
-                    return;
-                }
-                await DisconnectFluxLanesAsync(refreshUsage: true, cancelRenewal: false)
-                    .ConfigureAwait(false);
-                if (IsListening)
-                {
-                    await ConnectFluxLanesAsync().ConfigureAwait(false);
-                }
+                _ = RecycleFluxLaneAsync(lane, due.AgeSeconds, due.MidSpeech);
             }
-            catch (OperationCanceledException)
-            {
-            }
-        }, cts.Token);
+        }
     }
 
-    private void CancelFluxLeaseRenewal()
+    private async Task RecycleFluxLaneAsync(SpeakerLabel lane, double age, bool midSpeech)
     {
-        _fluxRenewalCts?.Cancel();
-        _fluxRenewalCts?.Dispose();
-        _fluxRenewalCts = null;
+        if (!_fluxLanes.TrySuspendToRecycle(lane)) return;
+        AppLogger.STT.Info($"♻️ Recycling {lane} lane at {(int)age}s (midSpeech={midSpeech})");
+        try
+        {
+            await FluxFor(lane).SuspendAsync().ConfigureAwait(false);
+            if (_fluxLanes.BeginResume(lane))
+            {
+                await ResumeFluxLaneAsync(lane).ConfigureAwait(false);
+            }
+            else if (!_fluxLanes.HasFallenBack(lane) && _fluxLanes.IsLive(lane))
+            {
+                _fluxLanes.EndResume(lane);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            _fluxLanes.EndResume(lane);
+        }
+        catch (Exception ex)
+        {
+            _fluxLanes.EndResume(lane);
+            if (!IsListening || _isStopping) return;
+            AppLogger.STT.Error($"Flux lane recycle failed ({lane}): {ex.Message}");
+            await FallBackToBatchAsync(
+                lane,
+                $"Live transcription could not reconnect for {LaneName(lane)}. Choose another transcription model in Settings → Audio & Models.")
+                .ConfigureAwait(false);
+        }
     }
 
-    private async Task DisconnectFluxLanesAsync(
-        bool refreshUsage,
-        bool cancelRenewal = true)
+    private async Task DisconnectFluxLanesAsync(bool refreshUsage)
     {
         _fluxLanes.BeginShutdown();
-        if (cancelRenewal)
-        {
-            CancelFluxLeaseRenewal();
-        }
 
         StopFluxIdleAudit();
 
@@ -479,13 +489,19 @@ internal sealed partial class WindowsSpeechPipeline
                     await Task.Delay(
                         TimeSpan.FromSeconds(AppConfig.FluxIdleAuditIntervalSeconds),
                         cts.Token).ConfigureAwait(false);
-                    SuspendIdleFluxLanes();
+                    AuditFluxLanes();
                 }
             }
             catch (OperationCanceledException)
             {
             }
         }, cts.Token);
+    }
+
+    private void AuditFluxLanes()
+    {
+        SuspendIdleFluxLanes();
+        RecycleAgedFluxLanes();
     }
 
     private void StopFluxIdleAudit()

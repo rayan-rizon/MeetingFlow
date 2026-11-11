@@ -56,6 +56,8 @@ public sealed partial class SettingsWindow : Window
         };
         ExtendsContentIntoTitleBar = true;
         WindowHelper.ApplyDarkWindowChrome(this);
+        WindowStealthManager.Apply(this, AppPreferences.Shared.StealthMode);
+        AppPreferences.Shared.PropertyChanged += OnAppPreferencesPropertyChanged;
         ThemeManager.Initialize(this);
         RootGrid.ActualThemeChanged += (_, _) => ApplyAdaptiveSettingsTheme();
         SideNav.Loaded += (_, _) =>
@@ -298,8 +300,24 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
+    private void OnAppPreferencesPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (_resumeWindowClosed) return;
+        if (e.PropertyName is null or "" or nameof(AppPreferences.StealthMode))
+        {
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (!_resumeWindowClosed)
+                {
+                    WindowStealthManager.Apply(this, AppPreferences.Shared.StealthMode);
+                }
+            });
+        }
+    }
+
     private void Window_Closed(object sender, WindowEventArgs args)
     {
+        AppPreferences.Shared.PropertyChanged -= OnAppPreferencesPropertyChanged;
         _resumeWindowClosed = true;
         StopMicTest();
         EndAppearancePreview();

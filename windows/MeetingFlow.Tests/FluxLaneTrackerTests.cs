@@ -287,4 +287,91 @@ public sealed class FluxLaneTrackerTests
         Assert.False(tracker.MarkConnected(SpeakerLabel.Interviewer));
         Assert.Empty(tracker.IdleCandidates(Idle));
     }
+
+    [Fact]
+    public void RecycleAge_WaitsForGapInSpeechUntilDeadline()
+    {
+        var (tracker, clock) = Create();
+        tracker.Begin([SpeakerLabel.Interviewer]);
+        tracker.MarkConnected(SpeakerLabel.Interviewer);
+
+        clock.Advance(89);
+        Assert.Null(tracker.RecycleAge(SpeakerLabel.Interviewer, turnOpen: false));
+
+        clock.Advance(1); // 90s
+        var due = tracker.RecycleAge(SpeakerLabel.Interviewer, turnOpen: false);
+        Assert.NotNull(due);
+        Assert.False(due.Value.MidSpeech);
+
+        // Turn is active at 90s -> deferred
+        Assert.Null(tracker.RecycleAge(SpeakerLabel.Interviewer, turnOpen: true));
+
+        // Turn active at 104s deadline -> recycles mid-speech
+        clock.Advance(14);
+        var deadlineDue = tracker.RecycleAge(SpeakerLabel.Interviewer, turnOpen: true);
+        Assert.NotNull(deadlineDue);
+        Assert.True(deadlineDue.Value.MidSpeech);
+    }
+
+    [Fact]
+    public void Recycle_IsNotCountedAsSaving_AndSuspendedIdleLaneIsNotRecycled()
+    {
+        var (tracker, clock) = Create();
+        tracker.Begin([SpeakerLabel.Interviewer, SpeakerLabel.Candidate]);
+        tracker.MarkConnected(SpeakerLabel.Interviewer);
+        tracker.MarkConnected(SpeakerLabel.Candidate);
+
+        // Interviewer goes idle and suspends
+        clock.Advance(20);
+        Assert.True(tracker.TrySuspend(SpeakerLabel.Interviewer, Idle));
+
+        // Candidate speaks and reaches 90s
+        clock.Advance(70);
+        var candDue = tracker.RecycleAge(SpeakerLabel.Candidate, turnOpen: false);
+        Assert.NotNull(candDue);
+
+        // Interviewer is idle/suspended, must NOT be recycled or woken
+        Assert.Null(tracker.RecycleAge(SpeakerLabel.Interviewer, turnOpen: false));
+        Assert.True(tracker.IsSuspended(SpeakerLabel.Interviewer));
+
+        // Recycle candidate
+        Assert.True(tracker.TrySuspendToRecycle(SpeakerLabel.Candidate));
+        Assert.True(tracker.BeginResume(SpeakerLabel.Candidate));
+        tracker.EndResume(SpeakerLabel.Candidate, resumed: true);
+
+        // Candidate restart clock: not due at 90s + 10s
+        clock.Advance(10);
+        Assert.Null(tracker.RecycleAge(SpeakerLabel.Candidate, turnOpen: false));
+    }
+
+    [Fact]
+    public void NoteSpeech_WhileLaneIsSuspendedToRecycle_DoesNotWakeOrEnterResuming_AndRecycleSucceeds()
+    {
+        var (tracker, clock) = Create();
+        tracker.Begin([SpeakerLabel.Interviewer]);
+        tracker.MarkConnected(SpeakerLabel.Interviewer);
+        clock.Advance(90);
+
+        // Lane reaches 90s and is suspended to recycle
+        Assert.True(tracker.TrySuspendToRecycle(SpeakerLabel.Interviewer));
+
+        // Speech occurs during the recycle teardown (e.g. before BeginResume or during socket close)
+        bool wakes = tracker.NoteSpeech(SpeakerLabel.Interviewer);
+
+        // NoteSpeech must NOT wake the lane or transition it to resuming:
+        // the recycle pipeline owns the resume.
+        Assert.False(wakes);
+        Assert.True(tracker.IsSuspended(SpeakerLabel.Interviewer));
+
+        // BeginResume by the recycle pipeline must succeed cleanly
+        Assert.True(tracker.BeginResume(SpeakerLabel.Interviewer));
+
+        // NoteSpeech while resuming also does not double-resume
+        Assert.False(tracker.NoteSpeech(SpeakerLabel.Interviewer));
+
+        // Complete resume
+        tracker.EndResume(SpeakerLabel.Interviewer, resumed: true);
+        Assert.False(tracker.IsSuspended(SpeakerLabel.Interviewer));
+        Assert.Equal(0.0, tracker.SuspendedSeconds);
+    }
 }

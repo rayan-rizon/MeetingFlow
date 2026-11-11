@@ -171,25 +171,55 @@ public sealed partial class App
             return;
         }
 
+        var query = HttpUtility.ParseQueryString(uri.Query);
+        bool isCreditPack = string.Equals(query["purchase"], "pack", StringComparison.OrdinalIgnoreCase)
+            || uri.Query.Contains("purchase=pack", StringComparison.OrdinalIgnoreCase);
+
+        bool isSuccess = uri.AbsolutePath.StartsWith("/success", StringComparison.OrdinalIgnoreCase);
+
         _dispatcherQueue?.TryEnqueue(async () =>
         {
-            try
+            if (isSuccess && isCreditPack)
             {
-                await SubscriptionService.Shared.SyncSubscriptionAsync();
-                await SubscriptionService.Shared.RefreshAsync();
+                ShowSettingsWindow(tabIndex: SettingsViewModel.SubscriptionTabIndex);
+                // A credit pack is granted by the webhook, not the sync, and can
+                // land a few seconds after the browser returns. Poll packCreditsAvailable
+                // with macOS parity backoff [1, 2, 3, 4, 5].
+                double before = SubscriptionService.Shared.PackCreditsAvailable;
+                foreach (var delay in new[] { 1, 2, 3, 4, 5 })
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(delay));
+                    try
+                    {
+                        await SubscriptionService.Shared.RefreshAsync();
+                        if (SubscriptionService.Shared.PackCreditsAvailable > before)
+                        {
+                            break;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        AppLogger.Net.Warning($"Post-checkout pack refresh failed: {ex.Message}");
+                    }
+                }
             }
-            catch (Exception ex)
+            else if (isSuccess)
             {
-                AppLogger.Net.Warning($"Post-checkout subscription sync failed: {ex.Message}");
+                try
+                {
+                    await SubscriptionService.Shared.SyncSubscriptionAsync();
+                    await SubscriptionService.Shared.RefreshAsync();
+                }
+                catch (Exception ex)
+                {
+                    AppLogger.Net.Warning($"Post-checkout subscription sync failed: {ex.Message}");
+                }
+                ShowSettingsWindow(tabIndex: SettingsViewModel.SubscriptionTabIndex);
             }
-            ShowSettingsWindow(tabIndex: SettingsViewModel.SubscriptionTabIndex);
-            // A credit pack is granted by the webhook, not the sync, and can
-            // land a few seconds after the browser returns.
-            foreach (var delay in new[] { 3, 6 })
+            else
             {
-                await Task.Delay(TimeSpan.FromSeconds(delay));
-                try { await SubscriptionService.Shared.RefreshAsync(); }
-                catch (Exception ex) { AppLogger.Net.Warning($"Post-checkout refresh failed: {ex.Message}"); }
+                // General subscription activation without /success or /cancel returns to subscription settings.
+                ShowSettingsWindow(tabIndex: SettingsViewModel.SubscriptionTabIndex);
             }
         });
     }

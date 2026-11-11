@@ -58,6 +58,14 @@ public sealed partial class OnboardingWindow : Window
     {
         InitializeComponent();
         ThemeManager.Initialize(this);
+        WindowStealthManager.Apply(this, AppPreferences.Shared.StealthMode);
+        void OnPreferences(object? _, PropertyChangedEventArgs e)
+        {
+            if (_closed) return;
+            if (e.PropertyName is null or "" or nameof(AppPreferences.StealthMode))
+                DispatcherQueue.TryEnqueue(() => { if (!_closed) WindowStealthManager.Apply(this, AppPreferences.Shared.StealthMode); });
+        }
+        AppPreferences.Shared.PropertyChanged += OnPreferences;
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(DragRegion);
         WindowHelper.ApplyWindowChrome(this, ThemeManager.IsDark);
@@ -110,6 +118,7 @@ public sealed partial class OnboardingWindow : Window
         Closed += (_, _) =>
         {
             _closed = true;
+            AppPreferences.Shared.PropertyChanged -= OnPreferences;
             _pollTimer?.Stop(); _signedInTimer?.Stop();
             _useCasePreview.Stop(); _readyPreview.Stop(); StopMicMeter();
             _heroMedia?.Pause(); _heroMedia?.Dispose(); _heroMedia = null;

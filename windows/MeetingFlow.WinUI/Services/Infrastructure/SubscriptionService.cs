@@ -964,7 +964,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         {
             ["pack_id"] = packId,
             ["request_id"] = requestId,
-            ["success_url"] = "meetingflow://subscription/success",
+            ["success_url"] = "meetingflow://subscription/success?purchase=pack",
             ["cancel_url"] = "meetingflow://subscription/cancel",
         });
         var url = result.GetProperty("url").GetString() ?? throw new SupabaseException("No checkout URL");
