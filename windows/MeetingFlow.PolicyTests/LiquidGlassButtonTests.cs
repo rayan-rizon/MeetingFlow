@@ -52,7 +52,7 @@ public sealed class LiquidGlassButtonTests
         // the dark-mode stops.
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "MeetingFlow.WinUI", "Views"))) dir = dir.Parent;
-        var code = File.ReadAllText(Path.Combine(dir!.FullName, "MeetingFlow.WinUI", "Views", "OverlayWindow.xaml.cs"));
+        var code = File.ReadAllText(Path.Combine(dir!.FullName, "MeetingFlow.WinUI", "Views", "OverlayWindow.ThemeResources.cs"));
         Assert.Contains("SetLocalGlassFill(\"GlassCapsuleFill\"", code);
         Assert.Contains("SetLocalGlassFill(\"GlassCapsuleFillHover\"", code);
         Assert.DoesNotContain("SetLocalBrush(\"GlassCapsuleFill\"", code);

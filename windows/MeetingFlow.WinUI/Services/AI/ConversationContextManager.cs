@@ -103,8 +103,7 @@ public sealed class ConversationContextManager
     private string? _cachedSystemPrompt;
     private int _cachedProfileHash;
 
-    // History section cache
-    private string? _cachedHistorySection;
+    // Historical conversation summary.
     private string? _historicalSummary;
     private string _detectedLanguage = "en";
 
@@ -220,7 +219,6 @@ public sealed class ConversationContextManager
                 _history[index] = continued;
                 _core.ObserveTurn(ToCoreTurn(continued));
                 _lastHumanTurn[turn.Speaker] = (continued.Id, addedAt);
-                InvalidatePromptCache();
                 AppLogger.Core.Info($"Context: continued previous turn (+{SpokenText.WordCount(turn.Text)} words)");
                 stored = continued;
                 var (continuedId, incomingId, text) = (continued.Id, turn.Id, continued.Text);
@@ -270,7 +268,6 @@ public sealed class ConversationContextManager
             if (previous != null) { turn.SpeakerName = previous.SpeakerName; turn.SpeakerNameAppliesToVoice = true; }
         }
         PruneHistoryIfNeeded();
-        InvalidatePromptCache();
         return stored;
     }
 
@@ -377,7 +374,6 @@ public sealed class ConversationContextManager
             int index = _history.FindIndex(t => t.Id == id && t.Speaker == "ai");
             if (index < 0) return;
             _history.RemoveAt(index);
-            InvalidatePromptCache();
         }
         EventBus.DispatchUI(() => HistoryChanged?.Invoke());
     }
@@ -396,8 +392,6 @@ public sealed class ConversationContextManager
         lock (_lock)
         {
             _screenContext = context;
-            // Invalidate history cache — screen context is part of the user prompt
-            _cachedHistorySection = null;
         }
     }
 
@@ -415,7 +409,6 @@ public sealed class ConversationContextManager
             var selected = _history.FirstOrDefault(t => t.Id == id);
             if (selected is null) return;
             foreach (var turn in _history.Where(t => t.Id == id || (allVoice && selected.SpeakerIdentityId != null && t.SpeakerIdentityId == selected.SpeakerIdentityId))) { turn.SpeakerName = string.IsNullOrWhiteSpace(name) ? null : name; turn.SpeakerNameAppliesToVoice = allVoice; }
-            _cachedHistorySection = null;
         }
     }
 
@@ -431,7 +424,6 @@ public sealed class ConversationContextManager
             _screenContext = null;
             _historicalSummary = null;
             _cachedSystemPrompt = null;
-            _cachedHistorySection = null;
             AppLogger.Core.Info("Conversation context cleared for new session");
         }
         EventBus.DispatchUI(() => HistoryChanged?.Invoke());
@@ -451,7 +443,6 @@ public sealed class ConversationContextManager
             if (index < 0) return;
             _history[index] = _history[index].WithText(clean);
             _core.ObserveTurn(ToCoreTurn(_history[index]));
-            InvalidatePromptCache();
         }
         EventBus.DispatchUI(() => HistoryChanged?.Invoke());
     }
@@ -472,7 +463,6 @@ public sealed class ConversationContextManager
             _core.RemoveEvidence(id.ToString());
             if (_lastHumanTurn.TryGetValue(removed.Speaker, out var last) && last.Id == id) _lastHumanTurn.Remove(removed.Speaker);
             _pinnedTurnIds.Remove(id);
-            InvalidatePromptCache();
         }
         EventBus.DispatchUI(() => TurnDropped?.Invoke(id));
         EventBus.DispatchUI(() => HistoryChanged?.Invoke());
@@ -493,7 +483,6 @@ public sealed class ConversationContextManager
             if (index < 0 || _history[index].Text == clean) return false;
             _history[index] = _history[index].WithText(clean);
             _core.ObserveTurn(ToCoreTurn(_history[index]));
-            InvalidatePromptCache();
         }
         EventBus.DispatchUI(() => TurnTextReplaced?.Invoke(id, clean));
         EventBus.DispatchUI(() => HistoryChanged?.Invoke());
@@ -515,7 +504,6 @@ public sealed class ConversationContextManager
             foreach (var restored in _history) _core.ObserveTurn(ToCoreTurn(restored));
             foreach (var turn in _history.Where(t => t.SpeakerIdentityId != null))
                 _voiceNumbers[turn.SpeakerIdentityId!] = turn.VoiceNumber ?? (_voiceNumbers.Values.DefaultIfEmpty().Max() + 1);
-            InvalidatePromptCache();
             AppLogger.Core.Info($"Conversation context restored ({_history.Count} turns)");
         }
         EventBus.DispatchUI(() => HistoryChanged?.Invoke());
@@ -962,10 +950,6 @@ public sealed class ConversationContextManager
         }
     }
 
-    private void InvalidatePromptCache()
-    {
-        _cachedHistorySection = null;
-    }
 
     // ── Helpers ───────────────────────────────────────────────────────────
 

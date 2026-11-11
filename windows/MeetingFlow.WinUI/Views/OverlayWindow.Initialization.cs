@@ -58,11 +58,15 @@ public sealed partial class OverlayWindow
         SeparateToolbarFlyout(SettingsGearButton);
         // The capture options open from the header like the other toolbar popovers.
         SeparateToolbarFlyout(CaptureOptionsButton);
+        StealthWindowSweeper.ProtectFlyout(QuickSettingsFlyout);
 
     }
 
     private void InitializeTranscriptSearchShortcut()
     {
+        // Mac retains internal transcript search for verification, without a
+        // public overlay search entry point. Keep this accelerator review-only.
+        if (!RuntimeLaunchOptions.ReviewUI) return;
         var search = new KeyboardAccelerator
         {
             Key = Windows.System.VirtualKey.F,
@@ -277,6 +281,7 @@ public sealed partial class OverlayWindow
             MainContainer.Loaded += (_, _) => DispatcherQueue.TryEnqueue(() =>
             {
                 ViewModel.LoadLayoutPreview(RuntimeLaunchOptions.ReportPreview);
+                if (RuntimeLaunchOptions.VerifyStealthPopovers) _ = VerifyStealthPopoversAsync();
                 if (!RuntimeLaunchOptions.CapturePreview) return;
                 CodePanel.SetAnalysis(new CodeAnalysisResult
                 {

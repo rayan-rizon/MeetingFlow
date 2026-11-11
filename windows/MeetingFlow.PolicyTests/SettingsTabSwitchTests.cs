@@ -14,10 +14,12 @@ public sealed class SettingsTabSwitchTests
         return Path.Combine(dir!.FullName, "MeetingFlow.WinUI");
     }
 
+    private static string SettingsSource() => string.Join("\n", Directory.GetFiles(Path.Combine(Root(), "Views"), "SettingsWindow*.cs").Select(File.ReadAllText));
+
     [Fact]
     public void PagesAreWarmedInTheBackgroundSoTheFirstSwitchIsNotTheFirstLayout()
     {
-        var code = File.ReadAllText(Path.Combine(Root(), "Views", "SettingsWindow.xaml.cs"));
+        var code = SettingsSource();
         Assert.Contains("WarmTabPages", code);
         Assert.Contains("DispatcherQueuePriority.Low", code);
     }
@@ -39,9 +41,9 @@ public sealed class SettingsTabSwitchTests
     {
         // Refreshing the meetings list, the sessions or the subscription ran synchronously inside the selection change,
         // so the page only appeared once that work was done.
-        var code = File.ReadAllText(Path.Combine(Root(), "Views", "SettingsWindow.xaml.cs"));
+        var code = SettingsSource();
         var start = code.IndexOf("if (e.PropertyName == nameof(SettingsViewModel.SelectedTabIndex))", StringComparison.Ordinal);
-        var block = code[start..code.IndexOf("// ── Destructive data actions", start, StringComparison.Ordinal)];
+        var block = code[start..];
         Assert.Contains("DispatcherQueuePriority.Low", block);
         var refresh = block.IndexOf("_meetingsPage.Refresh()", StringComparison.Ordinal);
         Assert.True(refresh > block.IndexOf("DispatcherQueuePriority.Low", StringComparison.Ordinal), "Refresh must sit inside the low-priority callback");

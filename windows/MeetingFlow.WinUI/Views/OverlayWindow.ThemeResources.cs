@@ -1,0 +1,106 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using MeetingFlow.WinUI.Services;
+using MeetingFlow.WinUI.ViewModels;
+using Microsoft.UI;
+using Microsoft.UI.Composition;
+using Microsoft.UI.Input;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Windows.Foundation;
+using Windows.Graphics;
+using Windows.UI;
+
+namespace MeetingFlow.WinUI.Views;
+
+public sealed partial class OverlayWindow
+{
+
+    /// <summary>
+    /// Look up one of the overlay's themed brushes without throwing when the key is absent —
+    /// the ResourceDictionary indexer does throw, and a missing brush must not take a whole
+    /// popover down with it.
+    /// </summary>
+    private Microsoft.UI.Xaml.Media.Brush OverlayBrush(string key)
+        => RootGrid.Resources.TryGetValue(key, out var value)
+            && value is Microsoft.UI.Xaml.Media.Brush brush
+                ? brush
+                : new SolidColorBrush(Colors.White);
+
+    private void ApplyAdaptiveThemeResources()
+    {
+        bool isDark = ThemeManager.IsDark;
+        SetLocalBrush("CardBg", isDark ? Color.FromArgb(64, 0, 0, 0) : Color.FromArgb(210, 255, 255, 255));
+        SetLocalBrush("CardBgElevated", isDark ? Color.FromArgb(89, 0, 0, 0) : Color.FromArgb(235, 255, 255, 255));
+        SetLocalBrush("CardBorder", isDark ? Color.FromArgb(31, 255, 255, 255) : Color.FromArgb(24, 17, 24, 39));
+        SetLocalBrush("CardBorderSubtle", isDark ? Color.FromArgb(20, 255, 255, 255) : Color.FromArgb(12, 17, 24, 39));
+        SetLocalBrush("TextPrimary", isDark ? Color.FromArgb(240, 240, 240, 240) : Color.FromArgb(255, 17, 24, 39));
+        SetLocalBrush("TextSecondary", isDark ? Color.FromArgb(179, 255, 255, 255) : Color.FromArgb(255, 75, 85, 99));
+        SetLocalBrush("TextDimmed", isDark ? Color.FromArgb(128, 255, 255, 255) : Color.FromArgb(255, 107, 114, 128));
+        // Chips sit one step LIGHTER than the bar — #2C2C2E on #1C1C1E in the reference. A white
+        // overlay gets there without having to know the composited backdrop, and keeps the chip
+        // reading as raised rather than as a hole punched in the bar.
+        SetLocalGlassFill("GlassCapsuleFill", GlassFill.Alphas(isDark, hovered: false));
+        SetLocalBrush("StatusPillFill", isDark ? Color.FromArgb(0, 255, 255, 255) : Color.FromArgb(140, 255, 255, 255));
+        SetLocalBrush("StatusPillStroke", isDark ? Color.FromArgb(0, 255, 255, 255) : Color.FromArgb(31, 17, 24, 39));
+        SetLocalGlassFill("GlassCapsuleFillHover", GlassFill.Alphas(isDark, hovered: true));
+        SetLocalBrush("ControlBarDivider", isDark ? Color.FromArgb(51, 255, 255, 255) : Color.FromArgb(40, 17, 24, 39));
+        SetLocalBrush("ControlBarKeycapFill", isDark ? Color.FromArgb(13, 255, 255, 255) : Color.FromArgb(18, 17, 24, 39));
+        SetLocalBrush("ControlBarKeycapBorder", isDark ? Color.FromArgb(51, 255, 255, 255) : Color.FromArgb(45, 17, 24, 39));
+        SetLocalBrush("ControlBarHover", isDark ? Color.FromArgb(20, 255, 255, 255) : Color.FromArgb(18, 17, 24, 39));
+        SetLocalBrush("SettingsActionHoverFill", isDark ? Color.FromArgb(20, 255, 255, 255) : Color.FromArgb(11, 17, 24, 39));
+        SetLocalBrush("SettingsActionHoverStroke", isDark ? Color.FromArgb(15, 255, 255, 255) : Color.FromArgb(15, 17, 24, 39));
+        SetLocalBrush("SettingsActionFocus", isDark ? Color.FromArgb(255, 125, 211, 252) : Color.FromArgb(255, 3, 105, 161));
+        // macOS popovers are white@0.4 / black@0.3 over .ultraThinMaterial — clearly glass.
+        // A near-opaque plate (alpha 242/248) is what made these read as a big flat menu.
+        // Flyout.SystemBackdrop supplies real desktop blur; the tint is the source's
+        // black@0.3 / white@0.4 reflective layer rather than an opaque replacement.
+        SetLocalBrush("GlassPopoverBg", isDark ? Color.FromArgb(77, 20, 21, 26) : Color.FromArgb(102, 250, 251, 253));
+        SetLocalBrush("GlassPopoverDivider", isDark ? Color.FromArgb(31, 255, 255, 255) : Color.FromArgb(28, 17, 24, 39));
+        SetLocalBrush("BrandIconRim", isDark ? Color.FromArgb(61, 255, 255, 255) : Color.FromArgb(128, 184, 92, 0));
+        // macOS MeetingFlowCapsuleGlass: windowBackgroundColor@0.42 under a material, hairline
+        // stroke at primary@0.14. A flat stroke, never a gradient.
+        SetLocalBrush("GlassCapsuleStroke", isDark ? Color.FromArgb(36, 255, 255, 255) : Color.FromArgb(36, 17, 24, 39));
+        // The chips' Liquid Glass rim (macOS controlBarEdge): subtle continuous specular rim all around the capsule.
+        SetLocalGradientEdge("GlassCapsuleEdge",
+            isDark ? Color.FromArgb(36, 255, 255, 255) : Color.FromArgb(32, 17, 24, 39),
+            isDark ? Color.FromArgb(32, 255, 255, 255) : Color.FromArgb(24, 17, 24, 39));
+        ApplyPanelGlassTheme(isDark);
+        WindowHelper.UpdateShapedBackdropTheme(isDark);
+        ApplyOverlayOpacity(AppPreferences.Shared.OverlayOpacity);
+        ViewModel.RefreshThemePresentation();
+        SetComposerFocused(_isComposerFocused);
+        UpdateTranscriptLayoutButton();
+        WindowHelper.UpdateBackdropTheme(isDark);
+        ApplyOverlayOpacity(AppPreferences.Shared.OverlayOpacity);
+    }
+
+    private void SetLocalGradientEdge(string key, Color top, Color bottom)
+    {
+        if (RootGrid.Resources[key] is LinearGradientBrush { GradientStops.Count: >= 2 } brush)
+        {
+            brush.GradientStops[0].Color = top;
+            brush.GradientStops[1].Color = bottom;
+        }
+    }
+
+    /// <summary>The capsule fills are three-stop gradients (top highlight, middle, bottom); alphas are white at each stop.</summary>
+    private void SetLocalGlassFill(string key, byte[] alphas)
+    {
+        if (RootGrid.Resources[key] is not LinearGradientBrush brush || brush.GradientStops.Count != alphas.Length) return;
+        for (var i = 0; i < alphas.Length; i++) brush.GradientStops[i].Color = Color.FromArgb(alphas[i], 255, 255, 255);
+    }
+
+    private void SetLocalBrush(string key, Color color)
+    {
+        if (RootGrid.Resources[key] is SolidColorBrush brush)
+        {
+            brush.Color = color;
+        }
+    }
+}

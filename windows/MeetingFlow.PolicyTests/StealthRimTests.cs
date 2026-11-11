@@ -30,7 +30,7 @@ public sealed class StealthRimTests
     [Fact]
     public void OverlayRimNeverChangesThePanelsBorder()
     {
-        var code = File.ReadAllText(Path.Combine(WinUiRoot(), "Views", "OverlayWindow.xaml.cs"));
+        var code = File.ReadAllText(Path.Combine(WinUiRoot(), "Views", "OverlayWindow.WindowShape.cs"));
         var start = code.IndexOf("private void ApplyStealthRim()", StringComparison.Ordinal);
         var body = code[start..code.IndexOf("private void UpdateContainerShape", start, StringComparison.Ordinal)];
         Assert.DoesNotContain("MainContainer.BorderThickness", body);

@@ -16,12 +16,13 @@ namespace MeetingFlow.WinUI.Services;
 /// Each is its own HWND with default capture visibility, so it showed in a
 /// screen share while the overlay beside it was hidden.
 ///
-/// A sweep, not a hook: while stealth is on, every quarter second it walks the
-/// process's top-level windows and excludes any not excluded yet. Windows it
+/// Popup opening events sweep synchronously, including pre-created hidden
+/// windows, before their first visible content. A quarter-second fallback also
+/// covers windows the framework opens outside those events. Windows it
 /// changed are put back when stealth turns off; windows that manage their own
 /// affinity are left alone. Mirrors macOS <c>StealthWindowSweeper</c>.
 /// </summary>
-internal static class StealthWindowSweeper
+internal static partial class StealthWindowSweeper
 {
     private const uint WdaNone = 0x0;
     private const uint WdaExcludeFromCapture = 0x11;
@@ -33,7 +34,7 @@ internal static class StealthWindowSweeper
 
     internal static bool IsActive { get; private set; }
 
-    internal static void SetActive(bool active)
+    internal static void SetActive(bool active, bool useFallbackTimer = true)
     {
         lock (Gate)
         {
@@ -41,7 +42,9 @@ internal static class StealthWindowSweeper
             IsActive = active;
             if (active)
             {
-                _timer = new Timer(_ => Sweep(), null, TimeSpan.Zero, TickInterval);
+                _timer = useFallbackTimer
+                    ? new Timer(_ => Sweep(), null, TimeSpan.Zero, TickInterval)
+                    : null;
                 return;
             }
             _timer?.Dispose();
@@ -54,7 +57,7 @@ internal static class StealthWindowSweeper
         }
     }
 
-    /// <summary>Exclude every visible top-level window of this process not yet excluded.</summary>
+    /// <summary>Protect owned top-level windows, including hidden popup hosts before they are shown.</summary>
     internal static int Sweep()
     {
         lock (Gate)
@@ -64,7 +67,6 @@ internal static class StealthWindowSweeper
             int changed = 0;
             foreach (IntPtr hwnd in OwnTopLevelWindows())
             {
-                if (!IsWindowVisible(hwnd)) continue;
                 if (GetWindowDisplayAffinity(hwnd, out uint affinity) && affinity != WdaNone) continue;
                 if (!SetWindowDisplayAffinity(hwnd, WdaExcludeFromCapture)) continue;
                 ExcludedBySweep.Add(hwnd);

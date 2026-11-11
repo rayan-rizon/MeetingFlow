@@ -13,6 +13,8 @@ internal static class RuntimeLaunchOptions
     public static bool LayoutPreview => ReviewUI && Environment.GetCommandLineArgs().Contains("--preview-layout", StringComparer.OrdinalIgnoreCase);
     /// <summary><c>--preview-stealth</c>: draws the Stealth Mode rim without touching the saved preference, for screenshots.</summary>
     public static bool StealthPreview => ReviewUI && Environment.GetCommandLineArgs().Contains("--preview-stealth", StringComparer.OrdinalIgnoreCase);
+    /// <summary>Process-local native popup-affinity probe; never changes saved preferences.</summary>
+    public static bool VerifyStealthPopovers => ReviewUI && Environment.GetCommandLineArgs().Contains("--verify-stealth-popovers", StringComparer.OrdinalIgnoreCase);
     /// <summary><c>--settings-tab=N</c> (review builds): which Settings tab <c>--settings</c> opens.</summary>
     public static int? SettingsTab
     {
