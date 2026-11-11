@@ -52,7 +52,13 @@ public static class CrispBorder
 
         // The ring's thickness and the Border's padding both inset the content; the outline reaches the outer edge.
         var padding = border.Padding;
-        outline.Margin = new Thickness(-(padding.Left + thickness.Left), -(padding.Top + thickness.Top), -(padding.Right + thickness.Right), -(padding.Bottom + thickness.Bottom));
+        var requestedRadius = border.CornerRadius.TopLeft;
+        var updatingRadius = false;
+        outline.Margin = new Thickness(
+            -(padding.Left + thickness.Left / 2.0),
+            -(padding.Top + thickness.Top / 2.0),
+            -(padding.Right + thickness.Right / 2.0),
+            -(padding.Bottom + thickness.Bottom / 2.0));
         border.BorderThickness = new Thickness(0);
         border.Padding = new Thickness(padding.Left + thickness.Left, padding.Top + thickness.Top, padding.Right + thickness.Right, padding.Bottom + thickness.Bottom);
         border.Child = host;
@@ -62,11 +68,34 @@ public static class CrispBorder
             var height = border.ActualHeight;
             var width = border.ActualWidth;
             if (height <= 0 || width <= 0) return;
-            var r = Math.Max(0, Math.Min(border.CornerRadius.TopLeft, Math.Min(width, height) / 2) - thickness.Left / 2);
+            if (requestedRadius <= 0 && border.CornerRadius.TopLeft > 0)
+            {
+                requestedRadius = border.CornerRadius.TopLeft;
+            }
+            var outerR = Math.Max(0, Math.Min(requestedRadius > 0 ? requestedRadius : height / 2, Math.Min(width, height) / 2));
+            if (Math.Abs(border.CornerRadius.TopLeft - outerR) > 0.01)
+            {
+                updatingRadius = true;
+                border.CornerRadius = new CornerRadius(outerR);
+                updatingRadius = false;
+            }
+            var r = Math.Max(0, outerR - thickness.Left / 2.0);
             outline.RadiusX = outline.RadiusY = r;
         }
         border.SizeChanged += (_, _) => Round();
-        border.RegisterPropertyChangedCallback(Border.CornerRadiusProperty, (_, _) => Round());
+        border.RegisterPropertyChangedCallback(Border.CornerRadiusProperty, (_, _) =>
+        {
+            if (updatingRadius) return;
+            requestedRadius = border.CornerRadius.TopLeft;
+            Round();
+        });
+        border.RegisterPropertyChangedCallback(Border.BorderThicknessProperty, (_, _) =>
+        {
+            if (border.BorderThickness.Left != 0 || border.BorderThickness.Top != 0 || border.BorderThickness.Right != 0 || border.BorderThickness.Bottom != 0)
+            {
+                border.BorderThickness = new Thickness(0);
+            }
+        });
         Round();
     }
 }

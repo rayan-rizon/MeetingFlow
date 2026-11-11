@@ -1227,7 +1227,7 @@ public sealed partial class SettingsWindow : Window
             {
                 double durationMs = group.Name switch
                 {
-                    "CommonStates" => 160,
+                    "CommonStates" => 60,
                     "SelectionStates" => 0,
                     _ => 0
                 };
@@ -1497,7 +1497,7 @@ public sealed partial class SettingsWindow : Window
         if (AnimationHelper.ReducedMotion) { visual.Offset = new System.Numerics.Vector3(target, visual.Offset.Y, visual.Offset.Z); return; }
         var animation = visual.Compositor.CreateScalarKeyFrameAnimation();
         animation.InsertKeyFrame(1, target, visual.Compositor.CreateCubicBezierEasingFunction(new(.22f, 1), new(.36f, 1)));
-        animation.Duration = TimeSpan.FromMilliseconds(320); // SwiftUI .smooth(duration: 0.32)
+        animation.Duration = TimeSpan.FromMilliseconds(160); // SwiftUI .smooth(duration: 0.16)
         visual.StartAnimation("Offset.X", animation);
     }
 
@@ -1663,6 +1663,21 @@ public sealed partial class SettingsWindow : Window
         SetSettingsBrush("SidebarBg", isLight ? Color.FromArgb(255, 235, 235, 239) : Color.FromArgb(250, 22, 23, 28));
         SetSettingsBrush("CardBg", isLight ? Color.FromArgb(230, 255, 255, 255) : Color.FromArgb(89, 0, 0, 0));
         SetSettingsBrush("CardBorder", isLight ? Color.FromArgb(24, 17, 24, 39) : Color.FromArgb(31, 255, 255, 255));
+        SetSettingsBrush("TextControlBorderBrush", isLight ? Color.FromArgb(31, 17, 24, 39) : Color.FromArgb(36, 255, 255, 255));
+        SetSettingsBrush("TextControlBorderBrushPointerOver", isLight ? Color.FromArgb(46, 17, 24, 39) : Color.FromArgb(51, 255, 255, 255));
+        SetSettingsBrush("TextControlBorderBrushFocused", isLight ? Color.FromArgb(66, 17, 24, 39) : Color.FromArgb(71, 255, 255, 255));
+        SetSettingsBrush("TextControlBorderBrushDisabled", isLight ? Color.FromArgb(18, 17, 24, 39) : Color.FromArgb(20, 255, 255, 255));
+        SetSettingsBrush("TextControlElevationBorderBrush", Color.FromArgb(0, 0, 0, 0));
+        SetSettingsBrush("TextControlElevationBorderFocusedBrush", Color.FromArgb(0, 0, 0, 0));
+        SetSettingsBrush("TextControlBackground", isLight ? Color.FromArgb(230, 255, 255, 255) : Color.FromArgb(89, 0, 0, 0));
+        SetSettingsBrush("TextControlBackgroundPointerOver", isLight ? Color.FromArgb(242, 255, 255, 255) : Color.FromArgb(72, 0, 0, 0));
+        SetSettingsBrush("TextControlBackgroundFocused", isLight ? Color.FromArgb(250, 255, 255, 255) : Color.FromArgb(64, 0, 0, 0));
+        SetSettingsBrush("TextControlBackgroundDisabled", isLight ? Color.FromArgb(160, 255, 255, 255) : Color.FromArgb(51, 0, 0, 0));
+        SetSettingsBrush("ControlElevationBorderBrush", isLight ? Color.FromArgb(31, 17, 24, 39) : Color.FromArgb(36, 255, 255, 255));
+        SetSettingsBrush("CircleElevationBorderBrush", isLight ? Color.FromArgb(31, 17, 24, 39) : Color.FromArgb(36, 255, 255, 255));
+        SetSettingsBrush("ComboBoxBorderBrush", isLight ? Color.FromArgb(31, 17, 24, 39) : Color.FromArgb(36, 255, 255, 255));
+        SetSettingsBrush("ComboBoxBorderBrushPointerOver", isLight ? Color.FromArgb(46, 17, 24, 39) : Color.FromArgb(51, 255, 255, 255));
+        SetSettingsBrush("ComboBoxBorderBrushPressed", isLight ? Color.FromArgb(66, 17, 24, 39) : Color.FromArgb(71, 255, 255, 255));
         SetSettingsBrush("TextPrimary", isLight ? Color.FromArgb(255, 17, 24, 39) : Color.FromArgb(255, 245, 245, 247));
         SetSettingsBrush("TextSecondary", isLight ? Color.FromArgb(255, 75, 85, 99) : Color.FromArgb(191, 255, 255, 255));
         SetSettingsBrush("TextMuted", isLight ? Color.FromArgb(255, 107, 114, 128) : Color.FromArgb(140, 255, 255, 255));

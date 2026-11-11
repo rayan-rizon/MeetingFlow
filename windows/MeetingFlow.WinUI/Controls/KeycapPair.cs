@@ -45,11 +45,12 @@ public sealed class KeycapPair : ContentControl
 
     private Border Cap(string text) => new()
     {
-        CornerRadius = new CornerRadius(9),
-        Padding = new Thickness(5, 1, 5, 2),
+        CornerRadius = new CornerRadius(5),
+        Padding = new Thickness(5, 1, 5, 1),
+        VerticalAlignment = VerticalAlignment.Center,
         BorderThickness = new Thickness(1), // one whole pixel: a fractional hairline snaps unevenly at 100% scale
-        Background = new SolidColorBrush(OnAccent ? Color.FromArgb(0x2E, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
-        BorderBrush = new SolidColorBrush(OnAccent ? Color.FromArgb(0x47, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF)),
+        Background = new SolidColorBrush(OnAccent ? Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
+        BorderBrush = new SolidColorBrush(OnAccent ? Color.FromArgb(0x3D, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF)),
         Child = new TextBlock
         {
             Text = text,

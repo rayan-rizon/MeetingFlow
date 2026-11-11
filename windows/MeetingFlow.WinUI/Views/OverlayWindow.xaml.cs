@@ -1570,7 +1570,7 @@ public sealed partial class OverlayWindow : Window
 
             var card = new Border
             {
-                Width = 340,
+                Width = 380,
                 CornerRadius = new CornerRadius(16),
                 Padding = new Thickness(16),
                 BorderThickness = new Thickness(1),
@@ -1656,11 +1656,15 @@ public sealed partial class OverlayWindow : Window
         {
             Content = action.Value.Title,
             CornerRadius = new CornerRadius(12),
-            Padding = new Thickness(9, 3, 9, 3),
+            Padding = new Thickness(10, 4, 10, 4),
             MinHeight = 24,
             FontSize = 11,
-            Margin = new Thickness(8, 0, 0, 0),
+            FontWeight = Microsoft.UI.Text.FontWeights.Medium,
+            Margin = new Thickness(0, 4, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
+            Background = new SolidColorBrush(Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF)),
+            BorderThickness = new Thickness(1),
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, $"{action.Value.Title}: {check.Title}");
         var run = action.Value.Run;
@@ -2404,6 +2408,10 @@ public sealed partial class OverlayWindow : Window
             AnimationHelper.ApplyGlassCapsuleHover(ShowHideCapsule);
         if (ProfileCapsule is not null)
             AnimationHelper.ApplyGlassCapsuleHover(ProfileCapsule);
+        if (IdleScreenButton is not null)
+            AnimationHelper.ApplyHoverScale(IdleScreenButton, hoverScale: 1.0f, pressScale: 0.95f);
+        if (IdleScreenCapsule is not null)
+            AnimationHelper.ApplyGlassCapsuleHover(IdleScreenCapsule);
 
         // Settings gear — 1.05 scale, 120 ms, no decorative rotation.
         if (SettingsGearButton is not null)
@@ -2415,9 +2423,60 @@ public sealed partial class OverlayWindow : Window
         if (CollapseBarButton is not null)
             AnimationHelper.ApplyHoverScale(CollapseBarButton, hoverScale: 1.05f, pressScale: 0.95f);
 
+        // Live and Minimized Stop buttons (macOS PillPressStyle: pressScale 0.95, hover opacity 0.90/0.92 -> 1.0)
+        if (LiveStopButton is not null)
+        {
+            AnimationHelper.ApplyHoverScale(LiveStopButton, hoverScale: 1.0f, pressScale: 0.95f);
+            LiveStopButton.PointerEntered += (_, _) =>
+            {
+                if (LiveStopBorder is not null)
+                    AnimateElementOpacity(LiveStopBorder, 1.0, 120);
+            };
+            LiveStopButton.PointerExited += (_, _) =>
+            {
+                if (LiveStopBorder is not null)
+                    AnimateElementOpacity(LiveStopBorder, 0.90, 120);
+            };
+        }
+        if (MinimizedStopButton is not null)
+        {
+            AnimationHelper.ApplyHoverScale(MinimizedStopButton, hoverScale: 1.0f, pressScale: 0.95f);
+            MinimizedStopButton.PointerEntered += (_, _) =>
+            {
+                if (MinimizedStopBorder is not null)
+                    AnimateElementOpacity(MinimizedStopBorder, 1.0, 120);
+            };
+            MinimizedStopButton.PointerExited += (_, _) =>
+            {
+                if (MinimizedStopBorder is not null)
+                    AnimateElementOpacity(MinimizedStopBorder, 0.92, 120);
+            };
+        }
+
         // Overlay action buttons
         if (FocusBtn is not null)
             AnimationHelper.ApplyHoverScale(FocusBtn, hoverScale: 1.0f, pressScale: 0.92f);
+    }
+
+    private static void AnimateElementOpacity(UIElement element, double targetOpacity, int durationMs = 120)
+    {
+        if (element is null) return;
+        var storyboard = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+        var anim = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+        {
+            To = targetOpacity,
+            Duration = TimeSpan.FromMilliseconds(durationMs),
+            EnableDependentAnimation = true,
+        };
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(anim, element);
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(anim, "Opacity");
+        storyboard.Children.Add(anim);
+        storyboard.Begin();
+    }
+
+    private void BarSettingsFlyout_Opening(object sender, object e)
+    {
+        ViewModel.NotifyPopoverRowsChanged();
     }
 
     /// <summary>
@@ -2448,11 +2507,11 @@ public sealed partial class OverlayWindow : Window
         if (MeetingButtonIconFill is not null)
             MeetingButtonIconFill.Color = color;
 
-        // macOS: top highlight white@0.16 → 0.22 and edge top white@0.42 → 0.55 on hover.
+        // macOS: subtle continuous specular edge on hover without harsh horizontal lines.
         if (MeetingButtonHighlightTop is not null)
-            MeetingButtonHighlightTop.Color = Color.FromArgb(_isMeetingButtonHovered ? (byte)0x38 : (byte)0x29, 255, 255, 255);
+            MeetingButtonHighlightTop.Color = Color.FromArgb(0, 255, 255, 255);
         if (MeetingButtonEdgeTop is not null)
-            MeetingButtonEdgeTop.Color = Color.FromArgb(_isMeetingButtonHovered ? (byte)0x8C : (byte)0x6B, 255, 255, 255);
+            MeetingButtonEdgeTop.Color = Color.FromArgb(_isMeetingButtonHovered ? (byte)0x3D : (byte)0x2A, 255, 255, 255);
 
         UpdateMeetingButtonHalo();
     }
@@ -2464,62 +2523,147 @@ public sealed partial class OverlayWindow : Window
     /// never while hovered, and never under reduced motion.
     /// </summary>
     private Microsoft.UI.Xaml.Media.Animation.Storyboard? _stopCountdownStoryboard;
+    private DispatcherTimer? _stopRingTimer;
+    private System.Diagnostics.Stopwatch? _stopRingStopwatch;
 
     /// <summary>Drains the armed Stop button over the confirm window. Linear: it is a clock, not a movement.</summary>
     private void UpdateStopCountdown()
     {
         _stopCountdownStoryboard?.Stop();
         _stopCountdownStoryboard = null;
-        MeetingButtonCountdownScale.ScaleX = 1;
+        if (MeetingButtonCountdownScale is not null)
+            MeetingButtonCountdownScale.ScaleX = 1;
+
+        _stopRingTimer?.Stop();
+        _stopRingTimer = null;
+        _stopRingStopwatch = null;
+
         if (!ViewModel.IsStopArmed)
         {
-            MeetingButtonCountdown.Opacity = 0;
+            if (MeetingButtonCountdown is not null)
+                MeetingButtonCountdown.Opacity = 0;
+            SetStopRingArmed(false);
             return;
         }
-        MeetingButtonCountdown.Opacity = 1;
-        var storyboard = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
-        var drain = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+
+        if (MeetingButtonCountdown is not null && MeetingButtonCountdownScale is not null)
         {
-            From = 1,
-            To = 0,
-            Duration = new Duration(OverlayViewModel.StopConfirmWindow),
-            EnableDependentAnimation = true,
+            MeetingButtonCountdown.Opacity = 1;
+            var storyboard = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+            var drain = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+            {
+                From = 1,
+                To = 0,
+                Duration = new Duration(OverlayViewModel.StopConfirmWindow),
+                EnableDependentAnimation = true,
+            };
+            Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(drain, MeetingButtonCountdownScale);
+            Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(drain, "ScaleX");
+            storyboard.Children.Add(drain);
+            _stopCountdownStoryboard = storyboard;
+            storyboard.Begin();
+        }
+
+        SetStopRingArmed(true);
+    }
+
+    private void SetStopRingArmed(bool armed)
+    {
+        if (!armed)
+        {
+            if (LiveStopCountdownCanvas is not null)
+                LiveStopCountdownCanvas.Opacity = 0;
+            if (MinimizedStopCountdownCanvas is not null)
+                MinimizedStopCountdownCanvas.Opacity = 0;
+            if (LiveStopCountdownPath is not null)
+                LiveStopCountdownPath.Data = null;
+            if (MinimizedStopCountdownPath is not null)
+                MinimizedStopCountdownPath.Data = null;
+            return;
+        }
+
+        if (LiveStopCountdownCanvas is not null)
+            LiveStopCountdownCanvas.Opacity = 1;
+        if (MinimizedStopCountdownCanvas is not null)
+            MinimizedStopCountdownCanvas.Opacity = 1;
+
+        _stopRingStopwatch = System.Diagnostics.Stopwatch.StartNew();
+        UpdateStopRingProgress(1.0);
+
+        _stopRingTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        _stopRingTimer.Tick += (_, _) =>
+        {
+            if (_stopRingStopwatch is null || !ViewModel.IsStopArmed)
+            {
+                _stopRingTimer?.Stop();
+                SetStopRingArmed(false);
+                return;
+            }
+
+            double totalSec = OverlayViewModel.StopConfirmWindow.TotalSeconds;
+            double elapsed = _stopRingStopwatch.Elapsed.TotalSeconds;
+            double progress = Math.Clamp(1.0 - (elapsed / totalSec), 0.0, 1.0);
+            UpdateStopRingProgress(progress);
+
+            if (progress <= 0.0)
+            {
+                _stopRingTimer?.Stop();
+                SetStopRingArmed(false);
+            }
         };
-        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(drain, MeetingButtonCountdownScale);
-        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(drain, "ScaleX");
-        storyboard.Children.Add(drain);
-        _stopCountdownStoryboard = storyboard;
-        storyboard.Begin();
+        _stopRingTimer.Start();
+    }
+
+    private void UpdateStopRingProgress(double progress)
+    {
+        if (LiveStopCountdownPath is not null)
+        {
+            // 32x32 button: center (16, 16), radius 14.5, stroke width 2
+            LiveStopCountdownPath.Data = CreateRingArcGeometry(16, 16, 14.5, progress);
+        }
+        if (MinimizedStopCountdownPath is not null)
+        {
+            // 22x22 button: center (11, 11), radius 9.5, stroke width 1.5
+            MinimizedStopCountdownPath.Data = CreateRingArcGeometry(11, 11, 9.5, progress);
+        }
+    }
+
+    private static Geometry? CreateRingArcGeometry(double cx, double cy, double r, double progress)
+    {
+        if (progress <= 0.001) return null;
+
+        double p = Math.Min(0.9999, progress);
+        Point start = new(cx, cy - r);
+        double angle = p * 2.0 * Math.PI;
+        Point end = new(cx + r * Math.Sin(angle), cy - r * Math.Cos(angle));
+
+        var figure = new PathFigure
+        {
+            StartPoint = start,
+            IsClosed = false,
+            IsFilled = false
+        };
+        figure.Segments.Add(new ArcSegment
+        {
+            Point = end,
+            Size = new Size(r, r),
+            IsLargeArc = p > 0.5,
+            SweepDirection = SweepDirection.Clockwise
+        });
+
+        var geometry = new PathGeometry();
+        geometry.Figures.Add(figure);
+        return geometry;
     }
 
     private void UpdateMeetingButtonHalo()
     {
         if (MeetingButtonHalo is null || MeetingButton is null) return;
 
-        bool active = !ViewModel.MeetingButtonIsListening
-            && !_isMeetingButtonHovered
-            && MeetingButton.Visibility == Visibility.Visible
-            && MeetingButton.IsEnabled
-            && !AnimationHelper.ReducedMotion;
-
-        if (!active)
-        {
-            _meetingHaloStoryboard?.Stop();
-            _meetingHaloStoryboard = null;
-            MeetingButtonHalo.Opacity = 0;
-            MeetingButtonHalo.Visibility = Visibility.Collapsed;
-            return;
-        }
-        if (_meetingHaloStoryboard is not null) return;
-
-        MeetingButtonHalo.Visibility = Visibility.Visible;
-        var storyboard = new Microsoft.UI.Xaml.Media.Animation.Storyboard { RepeatBehavior = Microsoft.UI.Xaml.Media.Animation.RepeatBehavior.Forever };
-        AddHaloTween(storyboard, MeetingButtonHalo, "Opacity", 0.40, 0);
-        AddHaloTween(storyboard, MeetingButtonHaloScale, "ScaleX", 1.0, 1.10);
-        // The bar is 44 DIPs tall and the button 32: anything past ~1.25x is clipped flat at the window edge.
-        AddHaloTween(storyboard, MeetingButtonHaloScale, "ScaleY", 1.0, 1.22);
-        _meetingHaloStoryboard = storyboard;
-        storyboard.Begin();
+        _meetingHaloStoryboard?.Stop();
+        _meetingHaloStoryboard = null;
+        MeetingButtonHalo.Opacity = 0;
+        MeetingButtonHalo.Visibility = Visibility.Collapsed;
     }
 
     private static void AddHaloTween(
@@ -2736,7 +2880,9 @@ public sealed partial class OverlayWindow : Window
             StrokeStop0.Color = rim;
             StrokeStop1.Color = rim;
             StrokeStop2.Color = rim;
-            PanelStrokeLayer.BorderThickness = new Thickness(0);
+            PanelStrokeLayer.BorderThickness = AppPreferences.Shared.StealthMode
+                ? new Thickness(0)
+                : new Thickness(isDark ? 1.0 : 1.2);
         }
         catch { /* non-critical */ }
 
@@ -2872,10 +3018,10 @@ public sealed partial class OverlayWindow : Window
         // macOS MeetingFlowCapsuleGlass: windowBackgroundColor@0.42 under a material, hairline
         // stroke at primary@0.14. A flat stroke, never a gradient.
         SetLocalBrush("GlassCapsuleStroke", isDark ? Color.FromArgb(36, 255, 255, 255) : Color.FromArgb(36, 17, 24, 39));
-        // The chips' Liquid Glass rim (macOS controlBarEdge): lit along the top, gone by the bottom.
+        // The chips' Liquid Glass rim (macOS controlBarEdge): subtle continuous specular rim all around the capsule.
         SetLocalGradientEdge("GlassCapsuleEdge",
-            isDark ? Color.FromArgb(112, 255, 255, 255) : Color.FromArgb(84, 17, 24, 39),
-            isDark ? Color.FromArgb(42, 255, 255, 255) : Color.FromArgb(34, 17, 24, 39));
+            isDark ? Color.FromArgb(36, 255, 255, 255) : Color.FromArgb(32, 17, 24, 39),
+            isDark ? Color.FromArgb(32, 255, 255, 255) : Color.FromArgb(24, 17, 24, 39));
         ApplyPanelGlassTheme(isDark);
         WindowHelper.UpdateShapedBackdropTheme(isDark);
         ApplyOverlayOpacity(AppPreferences.Shared.OverlayOpacity);

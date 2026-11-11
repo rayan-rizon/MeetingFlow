@@ -81,7 +81,7 @@ public static class AnimationHelper
 
     /// <summary>Natural period of the sidebar pill's spring. The macOS spring settles in about half a second; a pill that
     /// people drag through many times a session reads as lag at that speed, so this one is critically damped and quick.</summary>
-    private const int SettingsPillPeriodMs = 180;
+    private const int SettingsPillPeriodMs = 80;
 
     /// <summary>
     /// The shared sidebar pill: a critically damped spring (no overshoot) that settles in about 250 ms.
@@ -255,10 +255,19 @@ public static class AnimationHelper
     public static void ApplyHoverScale(UIElement element, float hoverScale = 1.02f, float pressScale = 0.95f)
     {
         if (element is null) return;
+        if (element.OpacityTransition != null || element.ScaleTransition != null || element.TranslationTransition != null || element.RotationTransition != null) return;
         // A second wiring would fight the first over the same spring; the first one wins.
         if (HoverScaleWired.TryGetValue(element, out _)) return;
         HoverScaleWired.Add(element, new object());
-        var visual = ElementCompositionPreview.GetElementVisual(element);
+        Microsoft.UI.Composition.Visual visual;
+        try
+        {
+            visual = ElementCompositionPreview.GetElementVisual(element);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return;
+        }
         var compositor = visual.Compositor;
 
         void AnimateScale(float target, int milliseconds)

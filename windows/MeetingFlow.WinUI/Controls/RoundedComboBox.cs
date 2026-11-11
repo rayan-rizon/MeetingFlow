@@ -21,7 +21,7 @@ public sealed class RoundedComboBox : ComboBox
         Padding = new Thickness(12, 4, 26, 4);
         FontSize = 13;
         FontWeight = Microsoft.UI.Text.FontWeights.Medium;
-        Resources["ComboBoxBorderThemeThickness"] = new Thickness(0.8);
+        Resources["ComboBoxBorderThemeThickness"] = new Thickness(1);
         Loaded += (_, _) => ApplyChrome();
         ActualThemeChanged += (_, _) => ApplyChrome();
         DropDownOpened += (_, _) => { RoundPopup(); ApplyItemStates(); };
@@ -58,6 +58,13 @@ public sealed class RoundedComboBox : ComboBox
         Resources["ComboBoxBorderBrushPointerOver"] = restBorder;
         Resources["ComboBoxBorderBrushPressed"] = restBorder;
         Resources["ComboBoxBorderBrushFocused"] = new SolidColorBrush(Color.FromArgb(0x80, 0xFF, 0x55, 0x00));
+        var transparent = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));
+        Resources["ComboBoxElevationBorderBrush"] = transparent;
+        Resources["ComboBoxElevationBorderFocusedBrush"] = transparent;
+        Resources["ComboBoxElevationBorderPointerOverBrush"] = transparent;
+        Resources["ComboBoxElevationBorderPressedBrush"] = transparent;
+        Resources["ComboBoxElevationBorderThemeThickness"] = new Thickness(0);
+        Resources["ComboBoxElevationBorderThemeThicknessFocused"] = new Thickness(0);
     }
 
     private void ApplyItemStates()
@@ -79,8 +86,16 @@ public sealed class RoundedComboBox : ComboBox
     {
         base.OnApplyTemplate();
         RoundPopup();
+        if (GetTemplateChild("ElevationBorder") is Border elevation)
+        {
+            elevation.Visibility = Visibility.Collapsed;
+        }
         // The closed box's outline is a stroked shape, like the buttons beside it, not a Border ring.
-        if (GetTemplateChild("Background") is Border chrome) CrispBorder.SetIsOn(chrome, true);
+        if (GetTemplateChild("Background") is Border chrome)
+        {
+            chrome.CornerRadius = CornerRadius;
+            CrispBorder.SetIsOn(chrome, true);
+        }
     }
 
     private void RoundPopup()

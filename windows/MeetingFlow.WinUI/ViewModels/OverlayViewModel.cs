@@ -225,7 +225,11 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
                 UpdateVoiceDeliveryIndicator();
                 OnPropertyChanged(e.PropertyName);
                 break;
-            case nameof(AppPreferences.StealthMode) or nameof(AppPreferences.TeleprompterMode)
+            case nameof(AppPreferences.StealthMode):
+            case nameof(AppPreferences.TranscribeMicrophone):
+                NotifyPopoverRowsChanged();
+                break;
+            case nameof(AppPreferences.TeleprompterMode)
                 or nameof(AppPreferences.AutoSuggest) or nameof(AppPreferences.OverlayOpacity):
                 OnPropertyChanged(e.PropertyName);
                 break;
@@ -550,7 +554,7 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
     public bool HasSpeakerPartialTranscript => !string.IsNullOrWhiteSpace(SpeakerPartialTranscript);
     public bool HasPartialTranscript => HasCandidatePartialTranscript || HasSpeakerPartialTranscript;
     public bool HasTranscriptContent => TranscriptItems.Count > 0 || HasPartialTranscript;
-    public bool ShowEmptyState => !ShowTranscriptPanel && !HasResponse && !_isComposingNote;
+    public bool ShowEmptyState => !ShowTranscriptPanel && !ShowResponsePanel;
     public bool ShowTranscriptPanel => (HasTranscriptContent || _hasShownTranscriptPane) && !UsesTranscriptTicker;
 
     /// The transcript folded to one line above the answer, so the answer gets the full
@@ -994,6 +998,18 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
     public string MeetingButtonTooltip => IsStopArmed
         ? "Click again to end the meeting and build the report"
         : ShortcutCatalog.StartStopHelp(IsListening);
+
+    public string LiveStopAccessibilityLabel => IsStopArmed
+        ? "Confirm ending the meeting"
+        : "Stop meeting";
+
+    public string MinimizedStopTooltip => IsStopArmed
+        ? "Click again to end the meeting"
+        : "Stop meeting (asks to confirm)";
+
+    public string MinimizedStopAccessibilityLabel => IsStopArmed
+        ? "Confirm ending the meeting"
+        : "Stop meeting";
     // macOS: "Start Meeting" / "Stop Meeting" capsule, orange / red
     public string MeetingButtonText =>
         IsAuthLoading ? "Connecting..." :
@@ -1047,6 +1063,9 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
         OnPropertyChanged(nameof(MinimizedStopSquareOpacity));
         OnPropertyChanged(nameof(MinimizedStopCheckOpacity));
         OnPropertyChanged(nameof(MeetingButtonTooltip));
+        OnPropertyChanged(nameof(LiveStopAccessibilityLabel));
+        OnPropertyChanged(nameof(MinimizedStopTooltip));
+        OnPropertyChanged(nameof(MinimizedStopAccessibilityLabel));
     }
     public bool CanToggleMeeting => !_isMeetingTransitioning;
 
@@ -2113,6 +2132,11 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
                 CanRetryLastResponse = false;
                 StartSilenceTimer();
                 IsMicrophoneMuted = MicrophoneMuteMonitor.Shared.IsMuted;
+                NotifyPopoverRowsChanged();
+                OnPropertyChanged(nameof(MeetingButtonTooltip));
+                OnPropertyChanged(nameof(MinimizedStopTooltip));
+                OnPropertyChanged(nameof(LiveStopAccessibilityLabel));
+                OnPropertyChanged(nameof(MinimizedStopAccessibilityLabel));
                 break;
             case SessionEventType.Stopped:
                 IsUserPaused = false;
@@ -2124,6 +2148,11 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
                 StatusText = "Stopped";
                 StopSilenceTimer();
                 IsMicrophoneMuted = false;
+                NotifyPopoverRowsChanged();
+                OnPropertyChanged(nameof(MeetingButtonTooltip));
+                OnPropertyChanged(nameof(MinimizedStopTooltip));
+                OnPropertyChanged(nameof(LiveStopAccessibilityLabel));
+                OnPropertyChanged(nameof(MinimizedStopAccessibilityLabel));
                 break;
             case SessionEventType.Paused:
                 IsUserPaused = true;
@@ -2445,8 +2474,12 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
         OnPropertyChanged(nameof(PopoverSystemAudioActionLabel));
         OnPropertyChanged(nameof(PopoverSystemAudioGlyph));
         OnPropertyChanged(nameof(PopoverSystemAudioSubtitleBrush));
+        OnPropertyChanged(nameof(PopoverStealthMode));
+        OnPropertyChanged(nameof(StealthEnabled));
         OnPropertyChanged(nameof(PopoverStealthSubtitle));
         OnPropertyChanged(nameof(PopoverStealthGlyph));
         OnPropertyChanged(nameof(PopoverStealthSubtitleBrush));
+        OnPropertyChanged(nameof(PopoverTranscribeMicrophone));
+        OnPropertyChanged(nameof(PopoverTranscribeMicrophoneSubtitle));
     }
 }

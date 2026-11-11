@@ -74,30 +74,39 @@ public sealed partial class OverlayWindow
 
     private Border BuildPreflightCheckRow(InterviewPreflightCheck check, Action closePreflight, Action refresh)
     {
-                var row = new Grid();
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var row = new Grid();
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-                row.Children.Add(BuildPreflightCheckIcon(check));
+        var icon = BuildPreflightCheckIcon(check);
+        Grid.SetColumn(icon, 0);
+        row.Children.Add(icon);
 
-                var rowText = BuildPreflightCheckText(check);
-                Grid.SetColumn(rowText, 1);
-                row.Children.Add(rowText);
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                // macOS PreflightCheckRow: a filled status glyph (checkmark / minus circle,
-                // warning triangle) beside a semibold state label in the state colour.
-                var statePanel = BuildPreflightState(check);
-                // A one-click way to resolve the check, in its row (macOS parity):
-                // "Limited" with no way forward left the user to guess where the fix lived.
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                var fix = PreflightFix(check, closePreflight, refresh);
-                if (fix is not null)
-                {
-                    Grid.SetColumn(fix, 2);
-                    row.Children.Add(fix);
-                }
-                Grid.SetColumn(statePanel, 3); row.Children.Add(statePanel);
-                return new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 5, 8, 5), Background = OverlayBrush("CardBg"), BorderBrush = OverlayBrush("CardBorder"), BorderThickness = new Thickness(1), Child = row };
+        var rowText = BuildPreflightCheckText(check);
+        var fix = PreflightFix(check, closePreflight, refresh);
+        if (fix is not null)
+        {
+            fix.HorizontalAlignment = HorizontalAlignment.Left;
+            fix.Margin = new Thickness(0, 4, 0, 0);
+            rowText.Children.Add(fix);
+        }
+        Grid.SetColumn(rowText, 1);
+        row.Children.Add(rowText);
+
+        var statePanel = BuildPreflightState(check);
+        Grid.SetColumn(statePanel, 2);
+        row.Children.Add(statePanel);
+
+        return new Border
+        {
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(10, 7, 10, 7),
+            Background = OverlayBrush("CardBg"),
+            BorderBrush = OverlayBrush("CardBorder"),
+            BorderThickness = new Thickness(1),
+            Child = row
+        };
     }
 
     private static StackPanel BuildPreflightState(InterviewPreflightCheck check)
@@ -172,23 +181,101 @@ public sealed partial class OverlayWindow
                 Foreground = OverlayBrush("TextSecondary"),
             };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(cancel, "Cancel");
-            var refresh = new Button { Content = "Refresh", CornerRadius = new CornerRadius(14), Padding = new Thickness(10, 5, 10, 5), MinHeight = 28, FontSize = 12 };
+
+            var refreshIcon = new FontIcon
+            {
+                FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Segoe Fluent Icons"),
+                Glyph = "\uE72C",
+                FontSize = 11,
+                Width = 14,
+                Height = 14,
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                RenderTransformOrigin = new Point(0.5, 0.5),
+                RenderTransform = new RotateTransform(),
+            };
+            var refreshLabel = new TextBlock
+            {
+                Text = "Refresh",
+                FontSize = 12,
+                FontWeight = Microsoft.UI.Text.FontWeights.Medium,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            var refreshStack = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 6,
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center,
+            };
+            refreshStack.Children.Add(refreshIcon);
+            refreshStack.Children.Add(refreshLabel);
+
+            var refresh = new Button
+            {
+                Content = refreshStack,
+                CornerRadius = new CornerRadius(14),
+                Padding = new Thickness(10, 5, 10, 5),
+                MinHeight = 28,
+                FontSize = 12,
+                Background = new SolidColorBrush(Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF)),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF)),
+                BorderThickness = new Thickness(1),
+            };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(refresh, "Refresh preflight checks");
-            refresh.Click += (_, _) => { refreshChecks(); refresh.Content = "Updated"; };
+
+            var isRefreshing = false;
+            refresh.Click += async (_, _) =>
+            {
+                if (isRefreshing) return;
+                isRefreshing = true;
+                refresh.IsEnabled = false;
+
+                var rotateTransform = (RotateTransform)refreshIcon.RenderTransform;
+                var anim = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+                {
+                    From = 0,
+                    To = 360,
+                    Duration = new Duration(TimeSpan.FromMilliseconds(600)),
+                    EasingFunction = new Microsoft.UI.Xaml.Media.Animation.CubicEase { EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseInOut },
+                };
+                var sb = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+                sb.Children.Add(anim);
+                Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(anim, rotateTransform);
+                Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(anim, "Angle");
+                sb.Begin();
+
+                refreshChecks();
+
+                await System.Threading.Tasks.Task.Delay(600);
+                refreshIcon.Glyph = "\uE73E"; // checkmark
+                refreshLabel.Text = "Updated";
+                var successBrush = new SolidColorBrush(Color.FromArgb(255, 0x34, 0xD3, 0x99));
+                refreshIcon.Foreground = successBrush;
+                refreshLabel.Foreground = successBrush;
+
+                await System.Threading.Tasks.Task.Delay(900);
+                refreshIcon.Glyph = "\uE72C";
+                refreshLabel.Text = "Refresh";
+                refreshIcon.Foreground = null;
+                refreshLabel.Foreground = null;
+                rotateTransform.Angle = 0;
+                refresh.IsEnabled = true;
+                isRefreshing = false;
+            };
+
             actions.Children.Add(refresh);
             Grid.SetColumn(cancel, 1); cancel.HorizontalAlignment = HorizontalAlignment.Right;
             cancel.FontSize = 12; cancel.MinHeight = 28;
-            // Escape and outside-click still cancel without an extra action in the compact Mac layout.
 
             var start = new Button
             {
-                // Same words as the control-bar button that opened this.
                 Content = "Start Meeting",
                 Background = new SolidColorBrush(Color.FromArgb(255, 0xFF, 0x55, 0x00)),
                 Foreground = new SolidColorBrush(Colors.White),
                 BorderThickness = new Thickness(0),
                 CornerRadius = new CornerRadius(14),
-                Padding = new Thickness(12, 5, 12, 5),
+                Padding = new Thickness(14, 5, 14, 5),
                 MinHeight = 28, FontSize = 12,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             };
@@ -196,7 +283,6 @@ public sealed partial class OverlayWindow
             Grid.SetColumn(start, 2);
             actions.Children.Add(start);
             return (actions, start, cancel);
-
     }
     private StackPanel BuildPreflightCheckText(InterviewPreflightCheck check)
     {
@@ -209,7 +295,7 @@ public sealed partial class OverlayWindow
                     LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
                     FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                     Foreground = OverlayBrush("TextPrimary"),
-                    TextWrapping = TextWrapping.Wrap,
+                    TextWrapping = TextWrapping.NoWrap,
                 });
                 rowText.Children.Add(new TextBlock
                 {

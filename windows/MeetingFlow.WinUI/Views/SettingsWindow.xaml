@@ -21,9 +21,35 @@
             <SolidColorBrush x:Key="ScrollBarPanningThumbBackground" Color="#FF171719"/>
 
             <CornerRadius x:Key="TextControlCornerRadius">8</CornerRadius>
+            <Thickness x:Key="TextControlBorderThemeThickness">1</Thickness>
             <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
-            <!-- Focus is a slightly brighter edge, not a colour (matches macOS fieldChrome). -->
+            <Thickness x:Key="TextControlElevationBorderThemeThickness">0</Thickness>
+            <Thickness x:Key="TextControlElevationBorderThemeThicknessFocused">0</Thickness>
+            <Thickness x:Key="ComboBoxBorderThemeThickness">1</Thickness>
+            <Thickness x:Key="ComboBoxBorderThemeThicknessFocused">1</Thickness>
+            <Thickness x:Key="ComboBoxElevationBorderThemeThickness">0</Thickness>
+            <Thickness x:Key="ComboBoxElevationBorderThemeThicknessFocused">0</Thickness>
+            <!-- Uniform field chrome (matches macOS FieldChrome): no WinUI bottom elevation underline. -->
+            <SolidColorBrush x:Key="TextControlBorderBrush" Color="#24FFFFFF"/>
+            <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#33FFFFFF"/>
             <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#47FFFFFF"/>
+            <SolidColorBrush x:Key="TextControlBorderBrushDisabled" Color="#14FFFFFF"/>
+            <SolidColorBrush x:Key="TextControlElevationBorderBrush" Color="#00000000"/>
+            <SolidColorBrush x:Key="TextControlElevationBorderFocusedBrush" Color="#00000000"/>
+            <SolidColorBrush x:Key="TextControlBackground" Color="#59000000"/>
+            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#66000000"/>
+            <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#73000000"/>
+            <SolidColorBrush x:Key="TextControlBackgroundDisabled" Color="#33000000"/>
+            <SolidColorBrush x:Key="ControlElevationBorderBrush" Color="#24FFFFFF"/>
+            <SolidColorBrush x:Key="AccentControlElevationBorderBrush" Color="#33FFFFFF"/>
+            <SolidColorBrush x:Key="CircleElevationBorderBrush" Color="#24FFFFFF"/>
+            <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#24FFFFFF"/>
+            <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#33FFFFFF"/>
+            <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#47FFFFFF"/>
+            <SolidColorBrush x:Key="ComboBoxElevationBorderBrush" Color="#00000000"/>
+            <SolidColorBrush x:Key="ComboBoxElevationBorderPointerOverBrush" Color="#00000000"/>
+            <SolidColorBrush x:Key="ComboBoxElevationBorderPressedBrush" Color="#00000000"/>
+            <SolidColorBrush x:Key="ComboBoxElevationBorderFocusedBrush" Color="#00000000"/>
             <!-- Radios are an orange disc with a white mark when chosen, like the macOS reply-mode rows. -->
             <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFill" Color="#FF5500"/>
             <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFillPointerOver" Color="#FF7029"/>
@@ -60,7 +86,7 @@
                 <GradientStop Color="#FF7C3B" Offset="0"/><GradientStop Color="#FF6020" Offset="0.5"/><GradientStop Color="#EC5300" Offset="1"/>
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="PrimaryPillEdge" StartPoint="0.5,0" EndPoint="0.5,1">
-                <GradientStop Color="#6BFFFFFF" Offset="0"/><GradientStop Color="#0FFFFFFF" Offset="0.5"/><GradientStop Color="#2E000000" Offset="1"/>
+                <GradientStop Color="#42FFFFFF" Offset="0"/><GradientStop Color="#28FFFFFF" Offset="0.5"/><GradientStop Color="#1EFFFFFF" Offset="1"/>
             </LinearGradientBrush>
             <SolidColorBrush x:Key="AccentRed" Color="#F87171"/>
             <SolidColorBrush x:Key="AccentPurple" Color="#C084FC"/>
@@ -345,7 +371,7 @@
                              </VisualState.Setters></VisualState>
                              <VisualState x:Name="Disabled"/>
                              <VisualStateGroup.Transitions>
-                              <VisualTransition GeneratedDuration="0:0:0.16"/>
+                              <VisualTransition GeneratedDuration="0:0:0.06"/>
                              </VisualStateGroup.Transitions>
                             </VisualStateGroup>
                             <VisualStateGroup x:Name="SelectionStates">
@@ -742,8 +768,8 @@
                                         Padding="12,6"
                                         CornerRadius="14"
                                         BorderThickness="1"
-                                        BorderBrush="{StaticResource CardBorder}"
-                                        Background="Transparent"
+                                        BorderBrush="{ThemeResource PillSurfaceBorder}"
+                                        Background="{ThemeResource PillSurfaceFill}"
                                         Foreground="{StaticResource TextPrimary}">
                                     <Button.ContentTemplate>
                                         <DataTemplate>
@@ -1056,7 +1082,7 @@
                                     <!-- The device recording, as a compact pill menu (macOS microphonePicker). -->
                                     <StackPanel Orientation="Horizontal" Spacing="8" Margin="-8,0,0,0">
                                         <controls:RoundedComboBox x:Name="MicPickerBox" HorizontalAlignment="Left"
-                                                  FontSize="12" MinHeight="24" Padding="8,1,4,1" CornerRadius="12" MaxWidth="260"
+                                                  FontSize="12" Height="26" MinHeight="26" Padding="8,1,4,1" CornerRadius="13" MaxWidth="260"
                                                   SelectionChanged="MicPickerBox_SelectionChanged" DropDownOpened="MicPickerBox_DropDownOpened"
                                                   AutomationProperties.Name="Microphone" ToolTipService.ToolTip="Choose which microphone Meeting Flow records"/>
                                         <!-- The headset is the selection; the built-in mic is what records, so the headset keeps its sound quality. -->
@@ -1448,19 +1474,21 @@
                                               OnContent="" OffContent="" MinWidth="0"/>
                             </Grid>
                             <!-- macOS StealthProtectionIndicator: green protected pill when On, amber warning pill when Off. -->
-                            <Border HorizontalAlignment="Left" CornerRadius="99" Padding="8,4" Background="#1A34D399"
+                            <Border HorizontalAlignment="Left" CornerRadius="8" Padding="10,4" Background="#1434D399"
+                                    BorderBrush="#2E34D399" BorderThickness="1"
                                     Visibility="{x:Bind VisibilityFor(ViewModel.StealthMode), Mode=OneWay}">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <controls:AppIcon Glyph="&#xEA18;" FontSize="10" Foreground="{StaticResource AccentGreen}"/>
-                                    <TextBlock Text="Screen-share protection on" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource AccentGreen}"/>
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <controls:AppIcon Glyph="&#xEA18;" FontSize="11" Foreground="{StaticResource AccentGreen}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Screen-share protection on" FontSize="11" FontWeight="Medium" Foreground="{StaticResource AccentGreen}" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Border>
                             <!-- Off is a risk, so it reads as a warning rather than a neutral grey. -->
-                            <Border HorizontalAlignment="Left" CornerRadius="99" Padding="8,4" Background="#1FFBBF24"
+                            <Border HorizontalAlignment="Left" CornerRadius="8" Padding="10,4" Background="#14FBBF24"
+                                    BorderBrush="#2EFBBF24" BorderThickness="1"
                                     Visibility="{x:Bind InverseVisibility(ViewModel.StealthMode), Mode=OneWay}">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <controls:AppIcon Glyph="&#xE7BA;" FontSize="10" Foreground="{StaticResource StatusWarning}"/>
-                                    <TextBlock Text="Off — the overlay shows when you share your screen" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusWarning}"/>
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <controls:AppIcon Glyph="&#xE7BA;" FontSize="11" Foreground="{StaticResource StatusWarning}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Off — the overlay shows when you share your screen" FontSize="11" FontWeight="Medium" Foreground="{StaticResource StatusWarning}" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Border>
                             <Grid ColumnSpacing="12">

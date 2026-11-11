@@ -20,8 +20,12 @@ if (-not $NoBuild) {
     if ($LASTEXITCODE -ne 0) { throw 'Windows app build failed.' }
 }
 
-$appPath = Join-Path $repoRoot "windows/MeetingFlow.WinUI/bin/$Configuration/net10.0-windows10.0.19041.0/MeetingFlow.WinUI.exe"
-if (-not (Test-Path -LiteralPath $appPath)) { throw "Build output not found: $appPath" }
+$candidates = @(
+    (Join-Path $repoRoot "windows/MeetingFlow.WinUI/bin/x64/$Configuration/net10.0-windows10.0.19041.0/MeetingFlow.WinUI.exe"),
+    (Join-Path $repoRoot "windows/MeetingFlow.WinUI/bin/$Configuration/net10.0-windows10.0.19041.0/MeetingFlow.WinUI.exe")
+)
+$appPath = $candidates | Where-Object { Test-Path $_ } | Sort-Object { (Get-Item $_).LastWriteTime } -Descending | Select-Object -First 1
+if (-not $appPath) { throw "Build output not found in: $($candidates -join '; ')" }
 
 # WinAppSDK single-instance activation can otherwise redirect to an older checkout.
 Get-Process -Name MeetingFlow.WinUI -ErrorAction SilentlyContinue | Stop-Process

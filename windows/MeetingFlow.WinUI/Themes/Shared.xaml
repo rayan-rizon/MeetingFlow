@@ -10,6 +10,14 @@
     <Thickness x:Key="ComboBoxDropdownBorderPadding">4</Thickness>
     <Thickness x:Key="ComboBoxDropdownBorderThickness">0.5</Thickness>
     <CornerRadius x:Key="ControlCornerRadius">8</CornerRadius>
+    <Thickness x:Key="TextControlBorderThemeThickness">1</Thickness>
+    <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
+    <Thickness x:Key="TextControlElevationBorderThemeThickness">0</Thickness>
+    <Thickness x:Key="TextControlElevationBorderThemeThicknessFocused">0</Thickness>
+    <Thickness x:Key="ComboBoxBorderThemeThickness">1</Thickness>
+    <Thickness x:Key="ComboBoxBorderThemeThicknessFocused">1</Thickness>
+    <Thickness x:Key="ComboBoxElevationBorderThemeThickness">0</Thickness>
+    <Thickness x:Key="ComboBoxElevationBorderThemeThicknessFocused">0</Thickness>
     <!-- macOS PillButtonStyle parity: capsule corners (14), padding 12x6, 13pt Medium,
          pill fill (white@0.12 dark / black@0.07 light) + 0.8pt stroke (white@0.14 dark / black@0.12 light). -->
     <Style x:Key="RoundedButtonStyle" TargetType="Button">

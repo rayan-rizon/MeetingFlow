@@ -32,5 +32,12 @@ public static class ButtonMotion
         Attach(button);
     }
 
-    private static void Attach(Button button) => AnimationHelper.ApplyHoverScale(button, 1f, 0.97f);
+    private static void Attach(Button button)
+    {
+        if (button.OpacityTransition != null || button.ScaleTransition != null || button.TranslationTransition != null || button.RotationTransition != null)
+        {
+            return;
+        }
+        AnimationHelper.ApplyHoverScale(button, 1f, 0.97f);
+    }
 }

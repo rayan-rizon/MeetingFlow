@@ -7,6 +7,27 @@
     <SolidColorBrush x:Key="SubscriptionPackSurface" Color="#0B000000"/>
     <SolidColorBrush x:Key="PillSurfaceFill" Color="#12000000"/>
     <SolidColorBrush x:Key="PillSurfaceBorder" Color="#1F000000"/>
+    <!-- Override WinUI 3 bottom-underline elevation borders on TextBox/ComboBox/Control so inputs have a clean uniform macOS FieldChrome border -->
+    <SolidColorBrush x:Key="TextControlBorderBrush" Color="#1F000000"/>
+    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#2E000000"/>
+    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#42000000"/>
+    <SolidColorBrush x:Key="TextControlBorderBrushDisabled" Color="#12000000"/>
+    <SolidColorBrush x:Key="TextControlElevationBorderBrush" Color="#00000000"/>
+    <SolidColorBrush x:Key="TextControlElevationBorderFocusedBrush" Color="#00000000"/>
+    <SolidColorBrush x:Key="TextControlBackground" Color="#CCFFFFFF"/>
+    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#E6FFFFFF"/>
+    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#F5FFFFFF"/>
+    <SolidColorBrush x:Key="TextControlBackgroundDisabled" Color="#80FFFFFF"/>
+    <SolidColorBrush x:Key="ControlElevationBorderBrush" Color="#1F000000"/>
+    <SolidColorBrush x:Key="AccentControlElevationBorderBrush" Color="#33FFFFFF"/>
+    <SolidColorBrush x:Key="CircleElevationBorderBrush" Color="#1F000000"/>
+    <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#1F000000"/>
+    <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#2E000000"/>
+    <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#42000000"/>
+    <SolidColorBrush x:Key="ComboBoxElevationBorderBrush" Color="#00000000"/>
+    <SolidColorBrush x:Key="ComboBoxElevationBorderFocusedBrush" Color="#00000000"/>
+    <SolidColorBrush x:Key="ComboBoxElevationBorderPointerOverBrush" Color="#00000000"/>
+    <SolidColorBrush x:Key="ComboBoxElevationBorderPressedBrush" Color="#00000000"/>
     <SolidColorBrush x:Key="CaptureTabGroupBackground" Color="#0D000000"/>
     <SolidColorBrush x:Key="ScreenInsightBackground" Color="#FFF7F7F7"/>
     <SolidColorBrush x:Key="CaptureTabSelectedBackground" Color="#CCFFFFFF"/>

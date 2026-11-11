@@ -797,10 +797,12 @@ public sealed class TodayMeetingsStrip : UserControl
         Grid.SetColumn(text, 1);
         grid.Children.Add(text);
 
+        var restBorder = Faded("TextPrimary", 0.10);
+        var hoverBorder = _ink("AccentOrange");
         var card = new Border
         {
             Width = 260, Height = 66, Padding = new Thickness(10), CornerRadius = new CornerRadius(12),
-            Background = _ink("Bg"), BorderBrush = Faded("TextPrimary", 0.10), BorderThickness = new Thickness(1), Child = grid,
+            Background = _ink("Bg"), BorderBrush = restBorder, BorderThickness = new Thickness(1), Child = grid,
         };
         var button = new Button
         {
@@ -811,8 +813,8 @@ public sealed class TodayMeetingsStrip : UserControl
         button.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Colors.Transparent);
         button.Resources["ButtonBorderBrushPointerOver"] = new SolidColorBrush(Colors.Transparent);
         button.Resources["ButtonBorderBrushPressed"] = new SolidColorBrush(Colors.Transparent);
-        button.PointerEntered += (_, _) => card.BorderBrush = new SolidColorBrush(Color.FromArgb(153, Orange.R, Orange.G, Orange.B));
-        button.PointerExited += (_, _) => card.BorderBrush = Faded("TextPrimary", 0.10);
+        button.PointerEntered += (_, _) => card.BorderBrush = hoverBorder;
+        button.PointerExited += (_, _) => card.BorderBrush = restBorder;
         AutomationProperties.SetName(button, title);
         AutomationProperties.SetHelpText(button, caption);
         button.Click += (_, _) => onClick();
