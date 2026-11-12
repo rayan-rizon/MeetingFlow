@@ -32,16 +32,35 @@ public sealed partial class OverlayWindow
                 ? brush
                 : new SolidColorBrush(Colors.White);
 
+    /// <summary>Whether the overlay paints dark: always with the "dark" appearance, the system theme with "system".</summary>
+    private static bool OverlayIsDark => ThemeManager.OverlayIsDark;
+
+    /// <summary>
+    /// The Overlay appearance setting changed (or the system theme did): re-pin the window's theme and repaint every
+    /// overlay brush. "dark" keeps bar and body dark whatever Windows is set to.
+    /// </summary>
+    private void ApplyOverlayAppearance()
+    {
+        ThemeManager.ApplyCurrentTheme();
+        ApplyAdaptiveThemeResources();
+        RenderTranscriptTicker();
+    }
+
+    private static Color Rgb((byte R, byte G, byte B) c, byte alpha = 255) => Color.FromArgb(alpha, c.R, c.G, c.B);
+
     private void ApplyAdaptiveThemeResources()
     {
-        bool isDark = ThemeManager.IsDark;
+        bool isDark = ThemeManager.OverlayIsDark;
         SetLocalBrush("CardBg", isDark ? Color.FromArgb(64, 0, 0, 0) : Color.FromArgb(210, 255, 255, 255));
         SetLocalBrush("CardBgElevated", isDark ? Color.FromArgb(89, 0, 0, 0) : Color.FromArgb(235, 255, 255, 255));
         SetLocalBrush("CardBorder", isDark ? Color.FromArgb(31, 255, 255, 255) : Color.FromArgb(24, 17, 24, 39));
         SetLocalBrush("CardBorderSubtle", isDark ? Color.FromArgb(20, 255, 255, 255) : Color.FromArgb(12, 17, 24, 39));
-        SetLocalBrush("TextPrimary", isDark ? Color.FromArgb(240, 240, 240, 240) : Color.FromArgb(255, 17, 24, 39));
-        SetLocalBrush("TextSecondary", isDark ? Color.FromArgb(179, 255, 255, 255) : Color.FromArgb(255, 75, 85, 99));
-        SetLocalBrush("TextDimmed", isDark ? Color.FromArgb(128, 255, 255, 255) : Color.FromArgb(255, 107, 114, 128));
+        // Explicit opaque colours, never the primary brush at low alpha: each is at least 4.5:1 (primary 7:1) on the
+        // overlay's reading surface at the slider's lowest value (OverlayReadability.WorstCaseContrast).
+        SetLocalBrush("TextPrimary", Rgb(isDark ? OverlayReadability.DarkPrimary : OverlayReadability.LightPrimary));
+        SetLocalBrush("TextSecondary", Rgb(isDark ? OverlayReadability.DarkSecondary : OverlayReadability.LightSecondary));
+        SetLocalBrush("TextDimmed", Rgb(isDark ? OverlayReadability.DarkTertiary : OverlayReadability.LightTertiary));
+        SetLocalBrush("KeycapTextBrush", Rgb(isDark ? OverlayReadability.DarkKeycap : OverlayReadability.LightKeycap));
         // Chips sit one step LIGHTER than the bar — #2C2C2E on #1C1C1E in the reference. A white
         // overlay gets there without having to know the composited backdrop, and keeps the chip
         // reading as raised rather than as a hole punched in the bar.
@@ -49,6 +68,7 @@ public sealed partial class OverlayWindow
         SetLocalBrush("StatusPillFill", isDark ? Color.FromArgb(0, 255, 255, 255) : Color.FromArgb(140, 255, 255, 255));
         SetLocalBrush("StatusPillStroke", isDark ? Color.FromArgb(0, 255, 255, 255) : Color.FromArgb(31, 17, 24, 39));
         SetLocalGlassFill("GlassCapsuleFillHover", GlassFill.Alphas(isDark, hovered: true));
+        SetLocalGlassFill("BarButtonFill", GlassFill.QuietAlphas(isDark, hovered: false));
         SetLocalBrush("ControlBarDivider", isDark ? Color.FromArgb(51, 255, 255, 255) : Color.FromArgb(40, 17, 24, 39));
         SetLocalBrush("ControlBarKeycapFill", isDark ? Color.FromArgb(13, 255, 255, 255) : Color.FromArgb(18, 17, 24, 39));
         SetLocalBrush("ControlBarKeycapBorder", isDark ? Color.FromArgb(51, 255, 255, 255) : Color.FromArgb(45, 17, 24, 39));
@@ -74,6 +94,7 @@ public sealed partial class OverlayWindow
         WindowHelper.UpdateShapedBackdropTheme(isDark);
         ApplyOverlayOpacity(AppPreferences.Shared.OverlayOpacity);
         ViewModel.RefreshThemePresentation();
+        ApplyResponseSurfaceForLayout();
         SetComposerFocused(_isComposerFocused);
         UpdateTranscriptLayoutButton();
         WindowHelper.UpdateBackdropTheme(isDark);

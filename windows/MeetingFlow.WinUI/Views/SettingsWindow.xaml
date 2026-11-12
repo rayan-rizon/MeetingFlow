@@ -1682,6 +1682,34 @@
                                         Value="{x:Bind ViewModel.OverlayOpacity, Mode=TwoWay}"
                                         StepFrequency="0.05"/>
                             </StackPanel>
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="200"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="Overlay size" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="How wide the overlay and the control bar are: Compact 600, Standard 640, Wide 760. The bar never moves when the answer opens." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <controls:RoundedComboBox Grid.Column="1" x:Name="OverlaySizeBox" ItemsSource="{x:Bind ViewModel.OverlaySizeOptions}"
+                                    AutomationProperties.Name="Overlay size"
+                                          SelectionChanged="OverlaySizeBox_SelectionChanged"
+                                          HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+                            </Grid>
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="200"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="Overlay appearance" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Dark keeps the overlay and its bar dark and readable over anything. Match system follows the Windows theme." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <controls:RoundedComboBox Grid.Column="1" x:Name="OverlayAppearanceBox" ItemsSource="{x:Bind ViewModel.OverlayAppearanceOptions}"
+                                    AutomationProperties.Name="Overlay appearance"
+                                          SelectionChanged="OverlayAppearanceBox_SelectionChanged"
+                                          HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+                            </Grid>
                             <StackPanel Spacing="8">
                                 <Grid>
                                     <Grid.ColumnDefinitions>

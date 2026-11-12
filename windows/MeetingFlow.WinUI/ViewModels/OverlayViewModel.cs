@@ -249,6 +249,7 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
         OnPropertyChanged(nameof(ShowMeetingButton));
         OnPropertyChanged(nameof(CurrentUserEmail));
         OnPropertyChanged(nameof(MeetingButtonText));
+        OnPropertyChanged(nameof(MeetingButtonLabelText));
         OnPropertyChanged(nameof(MeetingButtonIsListening));
     }
 
@@ -1016,6 +1017,13 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
         !IsAuthenticated ? "Sign In" :
         IsListening ? "Stop Meeting" : "Start Meeting";
 
+    /// <summary>
+    /// What the bar button shows: "Start" / "Stop" in every density (macOS meetingActionTitle). The full phrase stays in
+    /// <see cref="MeetingButtonText"/> for the automation name; the tooltip is unchanged.
+    /// </summary>
+    public string MeetingButtonLabelText =>
+        IsAuthLoading || !IsAuthenticated ? MeetingButtonText : IsListening ? "Stop" : "Start";
+
     public bool MeetingButtonIsListening => IsListening && IsAuthenticated;
 
     // ── Stop confirmation (macOS StopMeetingConfirmation) ────
@@ -1340,9 +1348,9 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
             if (IsGenerating) return Brush(0xFF, 0x5B, 0x9B, 0xFF);
             if (IsListening) return Brush(0xFF, 0x62, 0xCF, 0x91);
             if (!IsOnline) return Brush(0xFF, 0xFF, 0x5F, 0x56);
-            return ThemeManager.IsDark
-                ? Brush(0x99, 0xFF, 0xFF, 0xFF)
-                : Brush(0xFF, 0x6B, 0x72, 0x80);
+            return ThemeManager.OverlayIsDark
+                ? Brush(0xFF, 0xB0, 0xB0, 0xBC)
+                : Brush(0xFF, 0x4B, 0x55, 0x63);
         }
     }
 
@@ -1350,11 +1358,12 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
     {
         get
         {
-            if (!ThemeManager.IsDark)
+            if (!ThemeManager.OverlayIsDark)
                 return Brush(0xFF, 0x4B, 0x55, 0x63);
+            // Opaque, not white at low alpha: the chip stays 4.5:1 on the bar whatever is behind the window.
             if (IsGenerating || IsListening || !IsOnline)
-                return Brush(0xF0, 0xFF, 0xFF, 0xFF);
-            return Brush(0x99, 0xFF, 0xFF, 0xFF);
+                return Brush(0xFF, 0xF5, 0xF5, 0xF7);
+            return Brush(0xFF, 0xBC, 0xBC, 0xC8);
         }
     }
 
@@ -1415,6 +1424,7 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
             OnPropertyChanged(nameof(ShowSpeakerLiveBubble));
             OnPropertyChanged(nameof(ShowCandidateLiveBubble));
             OnPropertyChanged(nameof(MeetingButtonText));
+        OnPropertyChanged(nameof(MeetingButtonLabelText));
             OnPropertyChanged(nameof(MeetingButtonTooltip));
             OnPropertyChanged(nameof(MeetingButtonIsListening));
             OnPropertyChanged(nameof(ShowMeetingElapsed));

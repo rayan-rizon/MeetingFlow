@@ -146,14 +146,14 @@ public sealed partial class OverlayWindow
 
         // WinUI owns the desktop-acrylic brush and its compositor lifecycle.
         // Native shaping confines the material to the source capsule bounds.
-        _hasShapedBackdrop = WindowHelper.ApplyShapedAcrylicBackdrop(this, CurrentCornerRadius, ThemeManager.IsDark);
+        _hasShapedBackdrop = WindowHelper.ApplyShapedAcrylicBackdrop(this, CurrentCornerRadius, ThemeManager.OverlayIsDark);
         _isSurfaceTransparent = WindowHelper.EnablePerPixelAlpha(this);
         if (_isSurfaceTransparent) WindowHelper.ClearWindowShapeToXaml(this);
 
         AppLogger.UI.Info(
             $"Overlay surface: transparent={_isSurfaceTransparent} acrylic={_hasShapedBackdrop} " +
             $"({WindowHelper.BackdropDiagnostic}); theme pref='{AppPreferences.Shared.Theme}' " +
-            $"windowsDark={ThemeManager.IsWindowsDark} resolvedDark={ThemeManager.IsDark}");
+            $"windowsDark={ThemeManager.IsWindowsDark} resolvedDark={ThemeManager.OverlayIsDark}");
 
         return hwnd;
     }

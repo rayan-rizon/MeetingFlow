@@ -74,15 +74,15 @@ public sealed partial class OverlayWindow
 
         // Glass capsules brighten on hover (macOS GlassCapsuleFill: white@0.15 → white@0.22 dark, white@0.85 → white@0.95 light).
         if (NewSessionCapsule is not null)
-            AnimationHelper.ApplyGlassCapsuleHover(NewSessionCapsule);
+            AnimationHelper.ApplyGlassCapsuleHover(NewSessionCapsule, quiet: true);
         if (ShowHideCapsule is not null)
-            AnimationHelper.ApplyGlassCapsuleHover(ShowHideCapsule);
+            AnimationHelper.ApplyGlassCapsuleHover(ShowHideCapsule, quiet: true);
         if (ProfileCapsule is not null)
-            AnimationHelper.ApplyGlassCapsuleHover(ProfileCapsule);
+            AnimationHelper.ApplyGlassCapsuleHover(ProfileCapsule, quiet: true);
         if (IdleScreenButton is not null)
             AnimationHelper.ApplyHoverScale(IdleScreenButton, hoverScale: 1.0f, pressScale: 0.95f);
         if (IdleScreenCapsule is not null)
-            AnimationHelper.ApplyGlassCapsuleHover(IdleScreenCapsule);
+            AnimationHelper.ApplyGlassCapsuleHover(IdleScreenCapsule, quiet: true);
 
         // Settings gear — 1.05 scale, 120 ms, no decorative rotation.
         if (SettingsGearButton is not null)

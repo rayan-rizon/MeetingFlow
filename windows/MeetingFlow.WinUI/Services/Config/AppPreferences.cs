@@ -267,6 +267,23 @@ public sealed class AppPreferences : INotifyPropertyChanged
 
     /// <summary>"ticker": the transcript folded to one line above a full-width answer;
     /// "column": the transcript beside the answer (macOS overlayTranscriptMode).</summary>
+    /// <summary>
+    /// "compact", "standard" or "wide" (600, 640, 760 DIPs); null until the person chooses.
+    /// <see cref="OverlayLayoutPolicy.ResolvePreset"/> turns the unset state into compact on a 100% display, standard elsewhere.
+    /// </summary>
+    public string? OverlaySizePreset
+    {
+        get => OverlayLayoutPolicy.Normalize(_data.OverlaySizePreset);
+        set => Update(d => d.OverlaySizePreset = OverlayLayoutPolicy.Normalize(value));
+    }
+
+    /// <summary>"dark" (default): the whole overlay is dark whatever Windows is set to. "system": it follows the theme.</summary>
+    public string OverlayAppearance
+    {
+        get => OverlayReadability.NormalizeAppearance(_data.OverlayAppearance);
+        set => Update(d => d.OverlayAppearance = OverlayReadability.NormalizeAppearance(value));
+    }
+
     public string OverlayTranscriptMode
     {
         get => _data.OverlayTranscriptMode;
@@ -525,6 +542,8 @@ public sealed class AppPreferences : INotifyPropertyChanged
             _data.MetronomeEnabled = defaults.MetronomeEnabled;
             _data.OverlayWidth = defaults.OverlayWidth;
             _data.OverlayHeight = defaults.OverlayHeight;
+            _data.OverlaySizePreset = defaults.OverlaySizePreset;
+            _data.OverlayAppearance = defaults.OverlayAppearance;
             _data.FocusMode = defaults.FocusMode;
             _data.CodePanelHeight = defaults.CodePanelHeight;
             _data.TranscriptionEngine = defaults.TranscriptionEngine;
@@ -695,6 +714,8 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public bool PauseMicWhenMuted { get; set; } = true;
         public string ReplyMode { get; set; } = "questions";
         public string OverlayTranscriptMode { get; set; } = "ticker";
+        public string? OverlaySizePreset { get; set; }
+        public string OverlayAppearance { get; set; } = OverlayReadability.DarkAppearance;
         public bool AnswerAfterPause { get; set; }
         public double AnswerPauseSeconds { get; set; } = 3;
         public bool FocusMode { get; set; }

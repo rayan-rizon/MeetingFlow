@@ -57,7 +57,7 @@ public sealed partial class OverlayWindow
         ToolTipService.SetToolTip(TranscriptLayoutButton, tip);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(TranscriptLayoutButton, isColumn ? "Fold transcript" : "Show full transcript");
         if (TranscriptLayoutButton is null) return;
-        var dark = ThemeManager.IsDark;
+        var dark = ThemeManager.OverlayIsDark;
         Color Primary(double alpha) => dark
             ? Color.FromArgb((byte)Math.Round(alpha * 255), 0xFF, 0xFF, 0xFF)
             : Color.FromArgb((byte)Math.Round(alpha * 255), 0x11, 0x18, 0x27);
@@ -82,13 +82,19 @@ public sealed partial class OverlayWindow
         if (TranscriptTickerText is null) return;
         var segments = ViewModel.UsesTranscriptTicker ? ViewModel.TranscriptTicker : Array.Empty<OverlayViewModel.TickerSegment>();
         var light = TranscriptTickerText.ActualTheme == ElementTheme.Light;
-        var primary = light ? Color.FromArgb(255, 0, 0, 0) : Color.FromArgb(255, 255, 255, 255);
+        // Opaque colours chosen for contrast on the reading surface (OverlayReadability), not the primary text at low
+        // alpha: older lines in the secondary colour (4.5:1 or more), the words being spoken now in the primary one.
+        var palette = new TickerPalette(
+            Live: Rgb(light ? OverlayReadability.LightPrimary : OverlayReadability.DarkPrimary),
+            Earlier: Rgb(light ? OverlayReadability.LightSecondary : OverlayReadability.DarkSecondary),
+            Faint: Rgb(light ? OverlayReadability.LightTertiary : OverlayReadability.DarkTertiary));
+        var primary = palette.Live;
 
         if (segments.Count == 0)
         {
             TranscriptTickerText.Inlines.Clear();
             TranscriptTickerText.Text = ViewModel.IsListening ? "Listening\u2026" : "No transcript yet";
-            TranscriptTickerText.Foreground = new SolidColorBrush(Color.FromArgb(191, primary.R, primary.G, primary.B));
+            TranscriptTickerText.Foreground = new SolidColorBrush(palette.Earlier);
             TranscriptTickerDot.Fill = new SolidColorBrush(Color.FromArgb(64, primary.R, primary.G, primary.B));
             return;
         }
@@ -111,15 +117,17 @@ public sealed partial class OverlayWindow
         while (low < high)
         {
             var mid = (low + high) / 2;
-            FillTranscriptTicker(segments, words, mid, primary);
+            FillTranscriptTicker(segments, words, mid, palette);
             TranscriptTickerText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             if (TranscriptTickerText.DesiredSize.Width <= available) high = mid; else low = mid + 1;
         }
-        FillTranscriptTicker(segments, words, low, primary);
+        FillTranscriptTicker(segments, words, low, palette);
     }
 
+    private readonly record struct TickerPalette(Color Live, Color Earlier, Color Faint);
+
     private void FillTranscriptTicker(IReadOnlyList<OverlayViewModel.TickerSegment> segments,
-        List<(string Word, int Segment)> words, int start, Color primary)
+        List<(string Word, int Segment)> words, int start, TickerPalette palette)
     {
         var inlines = TranscriptTickerText.Inlines;
         inlines.Clear();
@@ -127,18 +135,17 @@ public sealed partial class OverlayWindow
             inlines.Add(new Microsoft.UI.Xaml.Documents.Run
             {
                 Text = "\u2026",
-                Foreground = new SolidColorBrush(Color.FromArgb(153, primary.R, primary.G, primary.B))
+                Foreground = new SolidColorBrush(palette.Faint)
             });
         var segment = -1;
         var builder = new System.Text.StringBuilder();
         void Flush()
         {
             if (segment < 0 || builder.Length == 0) return;
-            var alpha = segments[segment].IsLive ? (byte)242 : (byte)204;
             inlines.Add(new Microsoft.UI.Xaml.Documents.Run
             {
                 Text = builder.ToString(),
-                Foreground = new SolidColorBrush(Color.FromArgb(alpha, primary.R, primary.G, primary.B))
+                Foreground = new SolidColorBrush(segments[segment].IsLive ? palette.Live : palette.Earlier)
             });
             builder.Clear();
         }
@@ -152,7 +159,7 @@ public sealed partial class OverlayWindow
                     inlines.Add(new Microsoft.UI.Xaml.Documents.Run
                     {
                         Text = "  \u00B7  ",
-                        Foreground = new SolidColorBrush(Color.FromArgb(56, primary.R, primary.G, primary.B))
+                        Foreground = new SolidColorBrush(palette.Faint)
                     });
                 segment = index;
             }

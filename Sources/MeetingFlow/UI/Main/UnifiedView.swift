@@ -158,7 +158,10 @@ struct UnifiedView: View {
         .clipShape(backgroundShape)
         // One flat surface on every macOS version (see MeetingFlowOverlayGlass):
         // the old glossy sweep, bevel and Liquid Glass read as "liquid".
-        .meetingFlowOverlayGlass(cornerRadius: panelCornerRadius)
+        .meetingFlowOverlayGlass(
+            cornerRadius: panelCornerRadius,
+            readsText: presentation.isTranscriptVisible && !isMinimized
+        )
         // Stealth is shown by the panel's own edge, not a badge: a cool
         // shielded rim while hidden from screen sharing, a thin amber one
         // while visible.
@@ -219,9 +222,8 @@ struct UnifiedView: View {
         RoundedRectangle(cornerRadius: panelCornerRadius, style: .continuous)
     }
 
-    /// A collapsed panel is only 44pt tall (36pt minimized). A 28pt corner
-    /// radius cannot fit inside that frame and was clipped flat by the native
-    /// panel. Use a capsule-safe radius while the transcript is hidden.
+    /// A collapsed panel is only 40pt tall (36pt minimized). The 18pt panel
+    /// radius is not a capsule there, so the bar alone uses half its height.
     private var panelCornerRadius: CGFloat {
         OverlayWindowLayout.cornerRadius(
             transcriptVisible: presentation.isTranscriptVisible,

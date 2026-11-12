@@ -18,10 +18,12 @@ struct ControlBarView: View {
     /// Before a meeting, the single-column overlay uses the same layout as the
     /// bar on its own (keycaps, short name). Showing the transcript used to
     /// swap keycaps for a long profile name, and every button jumped sideways.
+    ///
+    /// The presets are 600-760pt wide and every label and keycap stays: the bar
+    /// is built to fit 600 (see `ControlBarFitTests`), so the density never
+    /// steps down on width. Only the profile name gives way (it truncates).
     private var densityWidth: CGFloat {
-        let laysOutLikeBarOnly = !isTranscriptVisible
-            || barWidth <= OverlayWindowLayout.singleColumnWidth
-        return laysOutLikeBarOnly ? max(barWidth, OverlayWindowLayout.defaultWidth) : barWidth
+        max(barWidth, OverlayWindowLayout.defaultWidth)
     }
     /// Icon-only buttons (the labels no longer fit).
     private var isCompact: Bool { !density.showsActionLabels }
@@ -44,6 +46,10 @@ struct ControlBarView: View {
     @ObservedObject private var authService = SupabaseService.shared
     @ObservedObject private var profileManager = ProfileManager.shared
     @ObservedObject private var liveAssist = LiveAssistService.shared
+    /// Screen shows only once the plan is known (`isPremiumUser`). The bar did not
+    /// observe the plan, so after a launch it stayed without Screen until
+    /// something else redrew it.
+    @ObservedObject private var subscription = SubscriptionService.shared
     @ObservedObject private var systemAudioStatus = SystemAudioStatus.shared
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -260,7 +266,7 @@ struct ControlBarView: View {
     /// padding until it happens to line up.
     private var expandedBar: some View {
         controlBarContent
-            .padding(.horizontal, sttService.isListening ? 8 : 12)
+            .padding(.horizontal, 4)
             .frame(
                 maxWidth: .infinity,
                 minHeight: OverlayWindowLayout.visibleBarHeight(isMinimized: false),
@@ -278,16 +284,19 @@ struct ControlBarView: View {
     /// sat ~3pt left of its padding until a Show/Hide Transcript resize pinned
     /// the surface to the window, then slid back — a visible side-to-side shift
     /// on every toggle. Keep the live minimum comfortably inside the panel.
-    private static let itemSpacing: CGFloat = 7
-    static let liveItemSpacing: CGFloat = 7
+    private static let itemSpacing: CGFloat = 2.5
+    static let liveItemSpacing: CGFloat = 4
     /// Screen is the bar's widest-reaching action (area, window or full
     /// screen), so its capsule is a little wider than its neighbours (9pt).
-    static let screenButtonPadding: CGFloat = 22
+    static let screenButtonPadding: CGFloat = 5
 
     private var controlBarContent: some View {
         Group {
             if #available(macOS 26.0, *) {
-                GlassEffectContainer(spacing: 8) {
+                // 0: only shapes that overlap blend. At 8, any two glass circles
+                // within 8pt of each other (the Large text and Key points toggles,
+                // 4pt apart) were drawn joined by a liquid bridge.
+                GlassEffectContainer(spacing: 0) {
                     controlBarContentBody
                 }
             } else {
@@ -307,10 +316,22 @@ struct ControlBarView: View {
         }
     }
 
+    /// The idle bar's gap between items. The compact presets have no room to
+    /// spare, so it stays tight there; wider overlays open it up to 8pt (the
+    /// stretching Show and Screen buttons absorb whatever the gaps don't use).
+    private var idleItemSpacing: CGFloat {
+        min(8, max(Self.itemSpacing, Self.itemSpacing + (barWidth - 620) * 0.03))
+    }
+
+    /// Show and Screen stretch only when both are on the bar.
+    private var stretchesIdleActions: Bool {
+        barHoldsOverlayTools && ScreenCaptureViewModel.shared.isPremiumUser
+    }
+
     private var idleBarContent: some View {
-        HStack(spacing: Self.itemSpacing) {
+        HStack(spacing: idleItemSpacing) {
             // App logo.
-            BarLogoView(size: 24)
+            BarLogoView(size: 16)
 
             ZStack {
                 if authService.isLoading {
@@ -345,11 +366,11 @@ struct ControlBarView: View {
                             Text("Sign In")
                                 .font(.system(size: 14, weight: .bold, design: .rounded))
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, 12)
                         // Same height as Start Meeting, which takes this
                         // slot once signed in, so the bar doesn't change
                         // height when the user signs in.
-                        .padding(.vertical, 7)
+                        .padding(.vertical, 5)
                         .background(
                             ZStack {
                                 Capsule().fill(Color.brandOrange)
@@ -396,25 +417,25 @@ struct ControlBarView: View {
                 } else {
                     // Start/Stop Meeting Button
                     Button(action: toggleMeeting) {
-                        HStack(spacing: 8) {
+                        HStack(spacing: 5) {
                             if isStartingMeeting {
                                 ProgressView()
                                     .controlSize(.small)
                                     .scaleEffect(0.7)
-                                    .frame(width: 15, height: 15)
+                                    .frame(width: 14, height: 14)
                             } else {
                                 Image(systemName: sttService.isListening ? "stop.circle.fill" : "play.circle.fill")
-                                    .font(.system(size: 15, weight: .bold))
+                                    .font(.system(size: 14, weight: .bold))
                                     .symbolEffect(.bounce, value: isHoveringStart && !reduceMotion)
                             }
                             meetingActionLabel
-                                .font(.system(size: 14, weight: .bold, design: .rounded))
+                                .font(.system(size: 13, weight: .bold, design: .rounded))
                             if showsKeycaps && !sttService.isListening && !isStartingMeeting {
                                 Keycap(ShortcutCatalog.label("startStop"), tone: hints.isShowing ? .hintOnAccent : .onAccent)
                             }
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 7)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 5)
                         .background(
                             ZStack {
                                 Capsule().fill(sttService.isListening ? Color.destructiveAction : Color.brandOrange)
@@ -514,14 +535,6 @@ struct ControlBarView: View {
                     .transition(.opacity.combined(with: .move(edge: .leading)))
             }
 
-            // 0.2 was invisible on the glass, so the leading/trailing split
-            // this is meant to describe never read — the bar just looked like it
-            // had a hole in the middle.
-            Divider()
-                .frame(height: 20)
-                .opacity(0.55)
-                .allowsHitTesting(false)
-            
             // No New Session here: starting a meeting begins a fresh one, and
             // the overlay's trash clears the transcript (with undo).
 
@@ -532,12 +545,13 @@ struct ControlBarView: View {
             // is something in it. It sits on the icon, inside the button: a dot
             // hung off the button's corner was half hidden behind the glass edge.
             controlButton(
-                title: isTranscriptVisible ? "Hide Transcript" : "Show Transcript",
-                titleVariants: ["Show Transcript", "Hide Transcript"],
+                title: isTranscriptVisible ? "Hide" : "Show",
+                titleVariants: ["Show", "Hide"],
                 icon: isTranscriptVisible ? "text.bubble.fill" : "text.bubble",
                 helpText: "\(isTranscriptVisible ? "Hide" : "Show") the live transcript and AI answers (\(ShortcutCatalog.label("toggle")))",
                 badge: liveAssist.hasUnseenAnswer && !isTranscriptVisible ? "An AI answer is ready" : nil,
-                keycap: showsKeycaps ? ShortcutCatalog.label("toggle") : nil
+                keycap: showsKeycaps ? ShortcutCatalog.label("toggle") : nil,
+                fillsWidth: stretchesIdleActions
             ) {
                 NotificationCenter.default.post(name: .toggleTranscript, object: nil)
             }
@@ -551,6 +565,7 @@ struct ControlBarView: View {
                     ControlActionButton(
                         title: "Screen",
                         icon: "camera.viewfinder",
+                        fillsWidth: true,
                         horizontalPadding: Self.screenButtonPadding
                     ) {
                         ScreenCaptureViewModel.shared.beginCapture()
@@ -591,20 +606,23 @@ struct ControlBarView: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.95)))
             }
 
-            // Collapses to its 12pt minimum when the bar is sized to its content
-            // (the pill state), and only opens up once the panel is stretched to
-            // transcript width — where a leading/trailing toolbar split is the
-            // expected shape rather than a hole.
-            // While a meeting runs, the Pause button takes this room instead.
-            Spacer(minLength: sttService.isListening ? 0 : 12)
+            // Show and Screen share the bar's spare width (they stretch), so
+            // there is no hole before the trailing cluster; only a small gap
+            // separates the clusters. Without both of them (signed out, still
+            // connecting, or no Screen) Show alone would balloon across the bar,
+            // so the old flexible gap stays instead.
+            if stretchesIdleActions {
+                Color.clear.frame(width: 6, height: 1)
+            } else {
+                Spacer(minLength: 0)
+            }
 
-            // 0.2 was invisible on the glass, so the leading/trailing split
-            // this is meant to describe never read — the bar just looked like it
-            // had a hole in the middle.
-            Divider()
-                .frame(height: 20)
-                .opacity(0.55)
-                .allowsHitTesting(false)
+            // (No divider here: at the 600pt preset the bar has no points to
+            // spare, and the spacer already separates the two clusters.)
+
+            // Ready / Writing / Offline, in the bar: it used to take a row of its
+            // own under it.
+            BarStatusChip()
 
             profileChipButton
                 .buttonStyle(.plain)
@@ -638,8 +656,8 @@ struct ControlBarView: View {
             // expand. Opposite actions must not share an icon.
             Image(systemName: "arrow.down.right.and.arrow.up.left")
                 .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(isHoveringMinimize ? .primary : .secondary)
-                .frame(width: 28, height: 28)
+                .foregroundStyle(isHoveringMinimize ? OverlayInk.primary(colorScheme) : OverlayInk.secondary(colorScheme))
+                .frame(width: 22, height: 22)
                 .background(
                     Circle()
                         .fill(Color.primary.opacity(isHoveringMinimize ? 0.08 : 0.0))
@@ -668,8 +686,10 @@ struct ControlBarView: View {
     
     private var meetingActionTitle: String {
         if isStartingMeeting { return "Starting…" }
-        if sttService.isListening { return isCompact ? "Stop" : "Stop Meeting" }
-        return isCompact ? "Start" : "Start Meeting"
+        // Short labels in every density: the button's colour and icon already
+        // say "meeting", and the shorter bar leaves the call more room.
+        if sttService.isListening { return "Stop" }
+        return "Start"
     }
 
     /// While a meeting runs, Stop and its confirmation sit in one ZStack so the
@@ -737,10 +757,11 @@ struct ControlBarView: View {
         helpText: String,
         badge: String? = nil,
         keycap: String? = nil,
+        fillsWidth: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
-        ControlActionButton(title: title, titleVariants: titleVariants, icon: icon, showsTitle: !isCompact,
-                            badge: badge, keycap: keycap, action: action)
+        ControlActionButton(title: title, titleVariants: titleVariants, icon: icon, fillsWidth: fillsWidth,
+                            showsTitle: !isCompact, badge: badge, keycap: keycap, action: action)
             .help(helpText)
             .accessibilityLabel(badge.map { "\(title), \($0)" } ?? title)
             .accessibilityHint(helpText)
@@ -748,15 +769,15 @@ struct ControlBarView: View {
 
     private var profileChipButton: some View {
         Button(action: toggleProfilePopover) {
-            HStack(spacing: 7) {
+            HStack(spacing: 5) {
                 Image(systemName: "person.crop.circle.fill")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.primary.opacity(isHoveringProfile ? 1.0 : 0.85))
+                    .foregroundStyle(OverlayInk.primary(colorScheme))
 
                 if showsProfileName {
                     Text(profileManager.activeProfile.profileName)
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.primary.opacity(isHoveringProfile ? 1.0 : 0.95))
+                        .foregroundStyle(OverlayInk.primary(colorScheme))
                         .lineLimit(1)
                         .truncationMode(.tail)
                         // Cap, don't fix. A hard 140pt frame still reserved the full
@@ -770,52 +791,21 @@ struct ControlBarView: View {
                         // overflow is centred, so BOTH ends (logo and collapse button)
                         // were clipped. The name takes a smaller cap then, and the
                         // lowest priority so it gives way before any button does.
-                        .frame(maxWidth: showsKeycaps ? 96 : 140, alignment: .leading)
+                        .frame(maxWidth: showsKeycaps ? 80 : 140, alignment: .leading)
                         .layoutPriority(-1)
                 }
 
                 Image(systemName: "chevron.down")
                     .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(.primary.opacity(isHoveringProfile ? 1.0 : 0.7))
+                    .foregroundStyle(OverlayInk.secondary(colorScheme))
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background {
-                if #unavailable(macOS 26.0) {
-                    ZStack {
-                        Capsule()
-                            .fill(colorScheme == .dark ? Color.black.opacity(0.34) : Color.white.opacity(0.42))
-                        Capsule()
-                            .fill(
-                                LinearGradient(
-                                    colors: [
-                                        Color.white.opacity(colorScheme == .light ? 0.36 : 0.08),
-                                        Color.primary.opacity(isHoveringProfile ? 0.06 : 0.025)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                        Capsule().fill(Color.primary.opacity(0.06))
-                    }
-                }
-            }
-            .overlay {
-                if #unavailable(macOS 26.0) {
-                    ZStack {
-                        Capsule()
-                            .stroke(Color.white.opacity(colorScheme == .light ? 0.35 : 0.10), lineWidth: 0.5)
-                        Capsule()
-                            .strokeBorder(
-                                Color.primary.opacity(colorScheme == .dark ? (isHoveringProfile ? 0.10 : 0.05) : (isHoveringProfile ? 0.25 : 0.15)),
-                                lineWidth: isHoveringProfile ? 0.8 : 0.4
-                            )
-                    }
-                }
-            }
+            .padding(.horizontal, 4)
+            .padding(.vertical, 5)
+            // Flat quiet fill (no glass): the bar's secondary buttons sit back
+            // so Start / Stop stays the one loud thing.
+            .background(Capsule().fill(OverlayInk.quietFill(colorScheme, hovered: isHoveringProfile)))
         }
         .buttonStyle(.plain)
-        .meetingFlowCapsuleGlass()
         .controlBarEdge(Capsule(), isHovered: isHoveringProfile)
         .fixedSize(horizontal: true, vertical: false)
         .help("Active profile: \(profileManager.activeProfile.profileName) — click to switch")
@@ -836,18 +826,49 @@ struct ControlBarView: View {
             // A solid gear at 50% grey blurred into a faded flower on the light
             // glass. The system symbol keeps its crisp teeth and hole at this size.
             Image(systemName: "gearshape.fill")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.primary.opacity(isHoveringSettings ? 1 : 0.8))
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(OverlayInk.primary(colorScheme))
                 .animation(.easeOut(duration: 0.12), value: isHoveringSettings)
-                .frame(minWidth: 32, minHeight: 32)
+                .frame(minWidth: 24, minHeight: 24)
+                .background(Circle().fill(OverlayInk.quietFill(colorScheme, hovered: isHoveringSettings)))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .meetingFlowCircleGlass()
         .controlBarEdge(Circle(), isHovered: isHoveringSettings)
         .help("Quick settings")
         .accessibilityLabel("Settings")
         .accessibilityHint("Opens settings menu")
+    }
+}
+
+/// "Ready" (or Writing / Offline) as a small dot and a label in the bar, in
+/// place of the status row that used to sit under it. Its own view, so only
+/// the chip re-renders while an answer streams.
+private struct BarStatusChip: View {
+    @ObservedObject private var responseManager = ResponseManager.shared
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var state: (label: String, dot: Color) {
+        if responseManager.isGenerating { return ("Writing", Color.statusInfo) }
+        if !responseManager.isOnline { return ("Offline", Color.statusDanger) }
+        return ("Ready", Color.statusSuccess)
+    }
+
+    var body: some View {
+        let state = state
+        HStack(spacing: 4) {
+            Circle()
+                .fill(state.dot)
+                .frame(width: 6, height: 6)
+            Text(state.label)
+                .font(.system(size: 11, weight: .medium, design: .rounded))
+                .foregroundStyle(OverlayInk.secondary(colorScheme))
+                .lineLimit(1)
+        }
+        .fixedSize()
+        .animation(.easeOut(duration: 0.15), value: state.label)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Status: \(state.label)")
     }
 }
 
@@ -1050,11 +1071,12 @@ private struct MeetingButtonSheen: View {
 struct MeetingElapsedLabel: View {
     let startedAt: Date
     @State private var now = Date()
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Text(Self.formatted(now.timeIntervalSince(startedAt)))
             .font(.system(size: 12, weight: .semibold, design: .monospaced))
-            .foregroundStyle(.primary.opacity(0.7))
+            .foregroundStyle(OverlayInk.secondary(colorScheme))
             .monospacedDigit()
             .accessibilityLabel("Meeting running for \(Self.spokenDuration(now.timeIntervalSince(startedAt)))")
             .help("Time elapsed since the meeting started")
@@ -1109,18 +1131,19 @@ struct ControlActionButton: View {
     /// The shortcut, drawn as a keycap after the label; nil hides it.
     var keycap: String? = nil
     /// Side padding inside the capsule; wider for a primary action.
-    var horizontalPadding: CGFloat = 9
+    var horizontalPadding: CGFloat = 5
     let action: () -> Void
 
     @State private var isHovered = false
     @ObservedObject private var hints = ShortcutHintState.shared
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 7) {
+            HStack(spacing: 3) {
                 Image(systemName: icon)
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(.primary.opacity(isHovered ? 1.0 : 0.78))
+                    .foregroundStyle(OverlayInk.primary(colorScheme))
                     .overlay(alignment: .topTrailing) {
                         if badge != nil {
                             NotificationDot()
@@ -1132,20 +1155,21 @@ struct ControlActionButton: View {
 
                 if showsTitle {
                     label
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.primary.opacity(isHovered ? 1.0 : 0.88))
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundStyle(OverlayInk.primary(colorScheme))
                     if let keycap {
                         Keycap(keycap, tone: hints.isShowing ? .hint : .neutral)
                     }
                 }
             }
             .padding(.horizontal, horizontalPadding)
-            .padding(.vertical, 6)
+            .padding(.vertical, 5)
             .frame(maxWidth: fillsWidth ? .infinity : nil)
+            // Flat quiet fill, not glass: only Start / Stop is loud.
+            .background(Capsule().fill(OverlayInk.quietFill(colorScheme, hovered: isHovered)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .meetingFlowCapsuleGlass()
         .controlBarEdge(Capsule(), isHovered: isHovered)
         .accessibilityLabel(title)
         .fixedSize(horizontal: !fillsWidth, vertical: false)
@@ -1678,13 +1702,14 @@ extension ControlBarView {
 
             // The one thing a candidate does most: answer what was just said.
             // Its colour says whether there is something to answer.
-            LiveAnswerButton()
+            LiveAnswerButton(fillsWidth: true)
                 .shortcutHint("answerNow", inline: true)
 
             if ScreenCaptureViewModel.shared.isPremiumUser {
                 ControlActionButton(
                     title: "Screen",
                     icon: "camera.viewfinder",
+                    fillsWidth: true,
                     horizontalPadding: Self.screenButtonPadding
                 ) {
                     ScreenCaptureViewModel.shared.beginCapture()
@@ -1697,6 +1722,7 @@ extension ControlBarView {
                 title: isTranscriptVisible ? "Hide" : "Show",
                 titleVariants: ["Hide", "Show"],
                 icon: isTranscriptVisible ? "eye.slash" : "eye",
+                fillsWidth: true,
                 badge: liveAssist.hasUnseenAnswer && !isTranscriptVisible ? "An AI answer is ready" : nil
             ) {
                 NotificationCenter.default.post(name: .toggleTranscript, object: nil)
@@ -1713,7 +1739,9 @@ extension ControlBarView {
             // used to sit on the overlay's own toolbar).
             LiveReadingToggles()
 
-            Spacer(minLength: 0)
+            // Answer, Screen and Hide stretch into the spare width, so the
+            // trailing cluster only needs a small gap.
+            Color.clear.frame(width: 6, height: 1)
 
             // Settings straight away: the meeting needs nothing else from here.
             liveSettingsButton
@@ -1739,12 +1767,12 @@ extension ControlBarView {
         } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(.primary.opacity(isHoveringMore || showSettingsPopover ? 1 : 0.8))
-                .frame(minWidth: 32, minHeight: 32)
+                .foregroundStyle(OverlayInk.primary(colorScheme))
+                .frame(minWidth: 28, minHeight: 28)
+                .background(Circle().fill(OverlayInk.quietFill(colorScheme, hovered: isHoveringMore || showSettingsPopover)))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .meetingFlowCircleGlass()
         .controlBarEdge(Circle(), isHovered: isHoveringMore)
         .onHover { isHoveringMore = $0 }
         .animation(.easeOut(duration: 0.12), value: isHoveringMore)
@@ -1760,7 +1788,7 @@ extension ControlBarView {
                 .font(.system(size: 11, weight: .black))
                 .foregroundStyle(.white)
                 .contentTransition(.symbolEffect(.replace))
-                .frame(width: 32, height: 32)
+                .frame(width: 28, height: 28)
                 .background(Circle().fill(Color.destructiveAction.opacity(isHoveringStop ? 1 : 0.9)))
                 .overlay(StopCountdownRing(isArmed: stopConfirmation.isArmed))
                 .contentShape(Circle())
@@ -1827,9 +1855,9 @@ private struct LiveMeetingStatusCapsule: View {
                   : "Pause audio capture (\(MeetingShortcut.pauseLabel))")
             .accessibilityLabel(sttService.isPaused ? "Resume listening" : "Pause listening")
         }
-        .padding(.leading, 11)
+        .padding(.leading, 9)
         .padding(.trailing, 4)
-        .frame(height: 32)
+        .frame(height: 30)
         .background(Capsule().fill(tint.opacity(0.14)))
         .overlay(Capsule().strokeBorder(tint.opacity(0.30), lineWidth: 0.75))
         .animation(.easeOut(duration: 0.2), value: isAmber)
@@ -1865,7 +1893,7 @@ private struct LiveReadingToggles: View {
 
     var body: some View {
         // The bar's own gap between controls: at 4pt the two circles touched.
-        HStack(spacing: ControlBarView.liveItemSpacing + 1) {
+        HStack(spacing: ControlBarView.liveItemSpacing) {
             TranscriptActionButton(icon: "textformat.size",
                                    color: isLargeText ? .statusInfo : .secondary,
                                    tooltip: isLargeText ? "Large text: on" : "Large text",
@@ -1890,9 +1918,12 @@ private struct LiveReadingToggles: View {
 /// The live bar's Answer, coloured by what it can do right now. Its own view so
 /// the bar does not re-render on every streamed word.
 private struct LiveAnswerButton: View {
+    /// Stretch to the room the bar has instead of hugging the label.
+    var fillsWidth = false
     @ObservedObject private var responseManager = ResponseManager.shared
     @AppStorage(ReplyMode.defaultsKey) private var modeRaw = ReplyMode.questions.rawValue
     @State private var isHovered = false
+    @Environment(\.colorScheme) private var colorScheme
 
     private enum Phase { case writing, waiting, ready, idle }
 
@@ -1919,8 +1950,8 @@ private struct LiveAnswerButton: View {
         switch state {
         case .waiting: .white
         case .writing: Color.statusInfo
-        case .ready: Color.primary.opacity(isHovered ? 1 : 0.88)
-        case .idle: Color.primary.opacity(isHovered ? 0.75 : 0.5)
+        case .ready: OverlayInk.primary(colorScheme)
+        case .idle: OverlayInk.secondary(colorScheme)
         }
     }
 
@@ -1935,7 +1966,7 @@ private struct LiveAnswerButton: View {
 
     var body: some View {
         Button { UnifiedWindowController.shared.perform(19) } label: {
-            HStack(spacing: 7) {
+            HStack(spacing: 5) {
                 ZStack {
                     if state == .writing {
                         ProgressView().controlSize(.mini).scaleEffect(0.75).tint(ink)
@@ -1947,12 +1978,13 @@ private struct LiveAnswerButton: View {
                 // The label stays "Answer" so the bar never changes width; the
                 // spinner and the blue say it is writing.
                 Text("Answer")
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
                 Keycap(MeetingShortcut.answerNowLabel, tone: state == .waiting ? .onAccent : .neutral)
             }
             .foregroundStyle(ink)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 5)
+            .frame(maxWidth: fillsWidth ? .infinity : nil)
             .background(Capsule().fill(fill))
             .overlay(Capsule().strokeBorder(state == .waiting ? Color.white.opacity(0.35) : Color.primary.opacity(0.14),
                                             lineWidth: 0.6))
@@ -1963,7 +1995,7 @@ private struct LiveAnswerButton: View {
         .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.2), value: state)
         .animation(.easeOut(duration: 0.12), value: isHovered)
-        .fixedSize()
+        .fixedSize(horizontal: !fillsWidth, vertical: true)
         .help(help)
         .accessibilityLabel(state == .writing ? "Answering" : "Answer")
         .accessibilityValue(state == .waiting ? "Something is waiting for an answer" : "")

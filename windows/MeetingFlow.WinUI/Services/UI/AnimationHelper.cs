@@ -364,9 +364,10 @@ public static class AnimationHelper
     /// Theme-aware glass capsule fill, lit from above (<see cref="GlassFill"/>): a three-stop gradient whose stops
     /// brighten together on hover. Automatically follows the theme when ActualTheme changes.
     /// </summary>
-    public static void ApplyGlassCapsuleHover(Microsoft.UI.Xaml.Controls.Border border)
+    public static void ApplyGlassCapsuleHover(Microsoft.UI.Xaml.Controls.Border border, bool quiet = false)
     {
         if (border is null) return;
+        Func<bool, bool, byte[]> alphas = quiet ? GlassFill.QuietAlphas : GlassFill.Alphas;
         static Windows.UI.Color White(byte alpha) => Windows.UI.Color.FromArgb(alpha, 0xFF, 0xFF, 0xFF);
 
         var brush = new Microsoft.UI.Xaml.Media.LinearGradientBrush
@@ -374,7 +375,7 @@ public static class AnimationHelper
             StartPoint = new Windows.Foundation.Point(0.5, 0),
             EndPoint = new Windows.Foundation.Point(0.5, 1),
         };
-        var rest = GlassFill.Alphas(ThemeManager.IsDark, hovered: false);
+        var rest = alphas(ThemeManager.OverlayIsDark, false);
         double[] offsets = [0, 0.5, 1];
         for (var i = 0; i < 3; i++)
             brush.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = White(rest[i]), Offset = offsets[i] });
@@ -393,7 +394,7 @@ public static class AnimationHelper
 
         void StartTween(bool hovered)
         {
-            for (var i = 0; i < 3; i++) { from[i] = brush.GradientStops[i].Color.A; to[i] = GlassFill.Alphas(ThemeManager.IsDark, hovered)[i]; }
+            for (var i = 0; i < 3; i++) { from[i] = brush.GradientStops[i].Color.A; to[i] = alphas(ThemeManager.OverlayIsDark, hovered)[i]; }
             if (ReducedMotion) { timer?.Stop(); Paint(to); return; }
             clock.Restart();
             if (timer is null)
@@ -415,7 +416,7 @@ public static class AnimationHelper
         border.ActualThemeChanged += (_, _) =>
         {
             timer?.Stop();
-            var now = GlassFill.Alphas(ThemeManager.IsDark, hovered: false);
+            var now = alphas(ThemeManager.OverlayIsDark, false);
             Paint([now[0], now[1], now[2]]);
         };
     }

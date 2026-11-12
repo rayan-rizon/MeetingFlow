@@ -38,7 +38,7 @@ public sealed partial class OverlayWindow
     {
         _isComposerFocused = focused;
         if (AnswerNoteBorder is null) return;
-        var dark = ThemeManager.IsDark;
+        var dark = ThemeManager.OverlayIsDark;
         Color Primary(double alpha) => dark
             ? Color.FromArgb((byte)Math.Round(alpha * 255), 0xFF, 0xFF, 0xFF)
             : Color.FromArgb((byte)Math.Round(alpha * 255), 0x11, 0x18, 0x27);

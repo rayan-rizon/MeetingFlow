@@ -45,6 +45,8 @@ struct DebugURLActions {
             "/opacity": debugOpacity,
             "/preview-appearance": debugPreviewAppearance,
             "/width": debugWidth,
+            "/overlay-size": debugOverlaySize,
+            "/overlay-appearance": debugOverlayAppearance,
             "/companion": debugCompanion,
             "/search": debugSearch,
             "/toggle": debugToggle,
@@ -283,6 +285,26 @@ struct DebugURLActions {
             AppearancePreviewController.shared.end()
         } else {
             AppearancePreviewController.shared.begin()
+        }
+    }
+
+    private func debugOverlaySize(_ request: DebugURLRequest) {
+        // `?preset=compact|standard|wide` (no value: forget the choice).
+        let value = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "preset" })?.value
+        if let value, OverlaySizePreset(rawValue: value) != nil {
+            UserDefaults.standard.set(value, forKey: OverlaySizePreset.storageKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: OverlaySizePreset.storageKey)
+        }
+    }
+
+    private func debugOverlayAppearance(_ request: DebugURLRequest) {
+        // `?mode=dark|system`.
+        let value = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "mode" })?.value
+        if let value, OverlayAppearance(rawValue: value) != nil {
+            UserDefaults.standard.set(value, forKey: OverlayAppearance.storageKey)
         }
     }
 

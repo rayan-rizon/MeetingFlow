@@ -76,7 +76,7 @@ public sealed partial class OverlayWindow
         if (!_appearanceDemoActive || _demoReadout is null) return;
         var o = Math.Clamp(opacity ?? AppPreferences.Shared.OverlayOpacity, 0.2, 1.0);
         var size = Math.Clamp(fontSize ?? AppPreferences.Shared.TranscriptFontSize, 10, 24);
-        var isDark = ThemeManager.IsDark;
+        var isDark = ThemeManager.OverlayIsDark;
 
         _demoReadout.Text = $"{(int)Math.Round(o * 100)}% · {(int)size} pt";
 
@@ -165,7 +165,7 @@ public sealed partial class OverlayWindow
         stack.Children.Add(new Border
         {
             CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 8, 12, 8), HorizontalAlignment = align,
-            Background = new SolidColorBrush(Color.FromArgb(ThemeManager.IsDark ? (byte)41 : (byte)28, color.R, color.G, color.B)),
+            Background = new SolidColorBrush(Color.FromArgb(ThemeManager.OverlayIsDark ? (byte)41 : (byte)28, color.R, color.G, color.B)),
             Child = line,
         });
         return stack;

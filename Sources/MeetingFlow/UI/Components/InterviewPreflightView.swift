@@ -58,7 +58,7 @@ struct InterviewPreflightView: View {
             }
         }
         .padding(14)
-        .frame(width: 340)
+        .frame(width: 300)
         .onAppear {
             service.refresh()
             // Plan and usage may not have loaded yet (first open after launch).

@@ -118,10 +118,10 @@ public sealed class OverlayViewModelParityTests
     }
 
     [Fact]
-    public void AnswerLeadingKeepsMacSevenPointSpacingAtNormalAndLargeTextSizes()
+    public void AnswerLeadingIsFivePointsAtNormalAndLargeTextSizes()
     {
-        Assert.Equal(25, MeetingFlow.WinUI.Controls.FormattedResponseText.AnswerLineHeight(15));
-        Assert.Equal(35, MeetingFlow.WinUI.Controls.FormattedResponseText.AnswerLineHeight(23));
+        Assert.Equal(23, MeetingFlow.WinUI.Controls.FormattedResponseText.AnswerLineHeight(15));
+        Assert.Equal(33, MeetingFlow.WinUI.Controls.FormattedResponseText.AnswerLineHeight(23));
     }
 
     [Fact]
@@ -162,7 +162,7 @@ public sealed class OverlayViewModelParityTests
         // macOS corner radii contract
         // Minimized bar: 36 / 2 = 18
         Assert.Equal(18, OverlayLayoutPolicy.MinimizedBarHeight / 2);
-        // Standard compact bar: 44 / 2 = 22
-        Assert.Equal(22, OverlayLayoutPolicy.BarHeight / 2);
+        // Standard compact bar: 40 / 2 = 20
+        Assert.Equal(20, OverlayLayoutPolicy.BarHeight / 2);
     }
 }

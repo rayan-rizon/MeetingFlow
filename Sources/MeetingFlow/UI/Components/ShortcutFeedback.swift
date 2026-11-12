@@ -62,7 +62,7 @@ struct Keycap: View {
         switch tone {
         case .onAccent: return .white.opacity(0.92)
         case .onBrightAccent: return Color(red: 0.03, green: 0.15, blue: 0.26).opacity(0.82)
-        case .neutral: return .primary.opacity(0.62)
+        case .neutral: return OverlayInk.keycap(colorScheme)
         case .hint: return .white
         case .hintOnAccent: return Color.brandOrange
         }
@@ -89,16 +89,16 @@ struct Keycap: View {
 
     var body: some View {
         Text(label)
-            .font(.system(size: 10, weight: .semibold, design: .rounded))
+            .font(.system(size: 9, weight: .semibold, design: .rounded))
             // Glyphs like ⌥⌘ crowd at 10pt; a hair of tracking keeps them apart.
-            .tracking(0.2)
+            .tracking(0)
             .monospacedDigit()
             .foregroundStyle(ink)
             .lineLimit(1)
             .fixedSize()
             // Width matters: the live bar fits the 880pt panel with only a few
             // points to spare, and a wider cap overflows it and shifts the bar.
-            .padding(.horizontal, 5)
+            .padding(.horizontal, 3)
             .padding(.top, 1.5)
             .padding(.bottom, 2)
             .background(

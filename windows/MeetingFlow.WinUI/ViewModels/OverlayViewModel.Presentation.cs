@@ -38,6 +38,7 @@ public sealed partial class OverlayViewModel
                 OnPropertyChanged(nameof(ShowHeaderStatus));
             if (e.PropertyName is nameof(IsListening))
             {
+                OnPropertyChanged(nameof(ShowBarStatus));
                 OnPropertyChanged(nameof(ShowQuestionCategory));
                 OnPropertyChanged(nameof(ShowHeaderActions));
                 OnPropertyChanged(nameof(ShowReasoningSection));
@@ -46,6 +47,10 @@ public sealed partial class OverlayViewModel
             if (e.PropertyName is nameof(HasResponse)) OnPropertyChanged(nameof(ShowQuestionCategory));
             if (e.PropertyName is nameof(UsesTranscriptTicker)) OnPropertyChanged(nameof(ShowTranscriptTicker));
             if (e.PropertyName is nameof(LiveLevel) or nameof(IsUserPaused)) OnPropertyChanged(nameof(LiveDotOpacity));
+        };
+        Whisper.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(WhisperState.IsDownloading)) OnPropertyChanged(nameof(ShowHeaderStatus));
         };
         ScreenCaptureViewModel.Shared.PropertyChanged += (_, e) =>
         {
@@ -61,9 +66,15 @@ public sealed partial class OverlayViewModel
     /// Outside a meeting the header is the overlay's status line and toolbar. In a meeting the bar
     /// carries the status and the tools, so the header returns only when something needs attention.
     /// </summary>
-    public bool ShowHeaderStatus => !IsListening || ShowMicrophoneMuted || ShowDeviceFallingBehind
+    public bool ShowHeaderStatus => ShowMicrophoneMuted || ShowDeviceFallingBehind
         || ShowMetronomeDot || ShowConfidenceCoach || PopoverSystemAudioNeedsAttention || !SystemAudioEnabled
-        || ScreenCapture.IsBusy;
+        || ScreenCapture.IsBusy || Whisper.IsDownloading;
+
+    /// <summary>
+    /// The "Ready" / "Offline" chip lives in the control bar (a dot and a label before the profile and settings),
+    /// so the overlay has no row of its own for it. In a meeting the bar's live capsule says it instead.
+    /// </summary>
+    public bool ShowBarStatus => !IsListening;
 
     /// <summary>
     /// While an answer is written, or is up and nobody has spoken since, the answer is the one

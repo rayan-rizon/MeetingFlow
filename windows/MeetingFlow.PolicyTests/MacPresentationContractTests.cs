@@ -183,8 +183,8 @@ public class MacPresentationContractTests
 
     [Theory]
     [InlineData(false, false, false, false, 260)]
-    [InlineData(true, false, false, false, 360)]
-    [InlineData(false, true, false, false, 360)]
+    [InlineData(true, false, false, false, 260)]   // transcript only: macOS floor 220, clamped to the 260 minimum outside one column
+    [InlineData(false, true, false, false, 260)]
     [InlineData(false, false, true, false, 320)]
     [InlineData(true, false, true, false, 540)]
     [InlineData(false, false, true, true, 520)]

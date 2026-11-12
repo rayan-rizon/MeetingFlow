@@ -59,7 +59,7 @@ public sealed partial class OverlayWindow
         OverlayContentBorder.Opacity = expanded ? 1 : 0;
         transform.Y = expanded ? 0 : -12;
         _contentTransition = null;
-        if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled) return;
+        if (MotionIsInstant) return;
 
         // macOS UnifiedView uses offset(y: -12) + opacity. Both properties use
         // OverlayMotion.surface's curve and duration, matching the reveal mask.
@@ -101,9 +101,26 @@ public sealed partial class OverlayWindow
     // latched after restoring the bar and clipped the bottom of the 44px capsule.
     private const double SurfaceSettleTolerance = 2;
 
+    /// <summary>
+    /// True while a global-hotkey change is applied: showing or hiding the overlay by hotkey skips the resize and fade
+    /// (mouse clicks keep the 280 ms ease-out).
+    /// </summary>
+    private bool _instantMotion;
+
+    /// <summary>Runs <paramref name="change"/> with every resize and fade in it settling at once.</summary>
+    public void RunInstant(Action change)
+    {
+        var previous = _instantMotion;
+        _instantMotion = true;
+        try { change(); }
+        finally { _instantMotion = previous; }
+    }
+
+    private bool MotionIsInstant => _instantMotion || !new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
+
     private void AnimateWindowHeight(int targetHeight, TimeSpan duration, Action? onCompleted = null)
     {
-        if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
+        if (MotionIsInstant)
         {
             StopHeightAnimation();
             _animatedSurfaceHeight = targetHeight;

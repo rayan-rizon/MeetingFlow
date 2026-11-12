@@ -210,17 +210,17 @@ struct OverlayView: View {
             // In a meeting the bar carries the status, Large text and Glance, and
             // Screen; the composer adds screenshots. So this row returns only when
             // something needs attention.
-            if showsHeaderStatus {
+            if showsHeaderRow {
                 headerBar
                     .padding(.horizontal, 14)
-                    .padding(.top, 10)
-                    .padding(.bottom, 4)
+                    .padding(.top, 6)
+                    .padding(.bottom, 2)
                     .transition(.opacity)
             } else {
                 // Keeps the answer surface off the window's top edge, and stays a
                 // drag handle like the header it replaces.
                 Color.clear
-                    .frame(height: 6)
+                    .frame(height: 4)
                     .frame(maxWidth: .infinity)
                     .contentShape(Rectangle())
                     .movesWindowOnDrag()
@@ -487,9 +487,19 @@ struct OverlayView: View {
     /// Outside a meeting the header is the overlay's status line and toolbar. In
     /// a meeting the bar says live / paused / writing and holds the tools, so
     /// the header returns only when something needs attention.
+    ///
+    /// The plain "Ready" / "Writing" / "Offline" status now lives in the bar
+    /// (a dot and a label before the profile), so outside a meeting this row
+    /// only appears when it has something else to say.
     private var showsHeaderStatus: Bool {
-        guard sttService.isListening, !isShowingReport else { return true }
-        return headerNeedsAttention
+        sttService.isListening && headerNeedsAttention
+    }
+
+    /// Whether the row under the bar has anything to show at all.
+    private var showsHeaderRow: Bool {
+        if sttService.isListening { return headerNeedsAttention }
+        return !captureVM.screenContext.isEmpty
+            || (!captureVM.captureStatus.isEmpty && !captureVM.showCodePanel)
     }
 
     private var headerNeedsAttention: Bool {
@@ -895,14 +905,23 @@ struct OverlayView: View {
     private var responsePanel: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                // The panel needs no title: what it holds says what it is. The
-                // line carries the transcript instead, folded to one line.
+                // The panel needs no title: what it holds says what it is. One
+                // row: the toggle on the left, the transcript folded to one
+                // line (cut in the middle) after it, the pager on the right.
                 TranscriptLayoutToggle(isColumn: !usesTranscriptTicker) {
                     setTranscriptMode(usesTranscriptTicker ? .column : .ticker)
                 }
-                // Controls only on this row. The live transcript line used to
-                // share it and was squeezed against the badge and ↻.
-                Spacer(minLength: 8)
+                if usesTranscriptTicker && !answerHoldsFocus {
+                    TranscriptTicker(sttService: sttService, contextManager: contextManager) {
+                        setTranscriptMode(.column)
+                    }
+                    .frame(height: 20)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .layoutPriority(-1)
+                    .transition(.opacity)
+                } else {
+                    Spacer(minLength: 8)
+                }
                 if showsAnswerPager {
                     AnswerPager(
                         position: answerPosition,
@@ -938,23 +957,10 @@ struct OverlayView: View {
             // One height with or without the pager and badge, so the answer
             // below does not drop 3pt when they arrive with a finished answer.
             .frame(height: 26)
-            .padding(.horizontal, 22)
-            .padding(.top, 10)
+            .padding(.horizontal, 18)
+            .padding(.top, 4)
             .animation(OverlayMotion.swap(OverlayMotion.fast), value: responseManager.currentResponse?.questionCategory)
             .animation(OverlayMotion.swap(OverlayMotion.fast), value: showsAnswerPager)
-
-            // The transcript folded to one quiet line of its own, so it never
-            // competes with the controls above or the answer below.
-            if usesTranscriptTicker && !answerHoldsFocus {
-                TranscriptTicker(sttService: sttService, contextManager: contextManager) {
-                    setTranscriptMode(.column)
-                }
-                .frame(height: 20)
-                .padding(.horizontal, 24)
-                .padding(.bottom, 8)
-                .opacity(0.85)
-                .transition(.opacity)
-            }
 
             Group {
                 ScrollViewReader { proxy in
@@ -1084,13 +1090,17 @@ struct OverlayView: View {
         .animation(OverlayMotion.swap(OverlayMotion.fast), value: browsedResponse == nil)
         // The same flat reading surface as the transcript side: no blur, no
         // tinted outline, so the two halves read as one calm panel.
-        .background(
-            // Outer panel radius is 28; an 8pt inset leaves 20, so the inner
-            // corners follow the outer ones instead of looking mismatched.
-            OverlayReadingSurface(cornerRadius: 20)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-        )
+        .background {
+            // One surface: in the single-column overlay the panel itself carries
+            // the reading backing (see `MeetingFlowOverlayGlass.readsText`), so
+            // no rounded card sits inside the rounded panel. Only the two-column
+            // layout keeps its cards, inset to follow the 18pt panel corners.
+            if transcriptMode == TranscriptLayoutMode.column.rawValue {
+                OverlayReadingSurface(cornerRadius: 10)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+            }
+        }
     }
 
     private var responseHistoryList: some View {
@@ -1199,7 +1209,7 @@ struct OverlayView: View {
     @ViewBuilder
     private var activeResponseSection: some View {
         if hasActiveResponse {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 6) {
                 // Which question this answer is for, in the line that used to
                 // repeat the panel title. The transcript may be hidden, scrolled
                 // or already on the next question.
@@ -1224,21 +1234,21 @@ struct OverlayView: View {
         return (question?.isEmpty ?? true) ? nil : question
     }
 
-    /// One line, cut in the middle: the ask is often at the end of a question
+    /// Up to two lines, cut in the middle: the ask is often at the end of a question
     /// ("…how would you handle that?"), so the end must stay visible.
     private var activeQuestionLine: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             if let question = activeQuestionText {
                 Text("Q")
                     .font(.system(size: 11, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(OverlayInk.secondary(colorScheme))
                 // One line: a reminder of what is being answered, not something
                 // to read. The middle is cut, so the ask at the end still shows;
                 // the whole question is in the tooltip.
                 Text(question)
                     .font(.system(size: 13, weight: .medium, design: .rounded))
-                    .foregroundStyle(.secondary.opacity(0.85))
-                    .lineLimit(1)
+                    .foregroundStyle(OverlayInk.secondary(colorScheme))
+                    .lineLimit(2)
                     .truncationMode(.middle)
                     .fixedSize(horizontal: false, vertical: true)
                     .help(question)
@@ -1247,7 +1257,7 @@ struct OverlayView: View {
             } else {
                 Text("CURRENT ANSWER")
                     .font(.system(size: 11, weight: .bold, design: .rounded))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(OverlayInk.secondary(colorScheme))
                     .tracking(1.0)
             }
         }
@@ -1854,7 +1864,9 @@ struct TranscriptActionButton: View {
                 Circle().strokeBorder(ring, lineWidth: 0.75)
 
                 Image(systemName: icon)
-                    .font(.system(size: 13, weight: isActive ? .semibold : .medium))
+                    // Standalone (the live bar's Large text and Key points): the same
+                    // 28pt disc and 14pt glyph as the "···" and Stop buttons beside it.
+                    .font(.system(size: isStandalone ? 14 : 13, weight: isActive ? .semibold : .medium))
                     .foregroundStyle(isActive ? color : (isHovered ? hoverIcon : restingIcon))
 
                 if let badge {
@@ -1868,7 +1880,7 @@ struct TranscriptActionButton: View {
                         .offset(x: 9, y: 8)
                 }
             }
-            .frame(width: isStandalone ? 32 : 28, height: isStandalone ? 32 : 28)
+            .frame(width: 28, height: 28)
             .standaloneSurface(isStandalone, isHovered: isHovered)
         }
         .buttonStyle(TranscriptActionButtonStyle(color: color, isHovered: isHovered, isActive: isActive))

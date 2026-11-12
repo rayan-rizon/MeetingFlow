@@ -47,7 +47,7 @@ internal sealed class RoundedAcrylicBackdrop : SystemBackdrop
         _configuration = new SystemBackdropConfiguration
         {
             IsInputActive = true,
-            Theme = ThemeManager.IsDark ? SystemBackdropTheme.Dark : SystemBackdropTheme.Light
+            Theme = ThemeManager.OverlayIsDark ? SystemBackdropTheme.Dark : SystemBackdropTheme.Light
         };
         _controller.SetSystemBackdropConfiguration(_configuration);
         _themeRoot = _window.Content as FrameworkElement;

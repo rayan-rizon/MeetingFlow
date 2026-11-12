@@ -92,12 +92,12 @@ struct StreamingResponseView: View {
                     }
                     // Generous leading: read in glances between sentences,
                     // the eye must find its next line without hunting.
-                    .lineSpacing(6)
+                    .lineSpacing(5)
                     // A comfortable measure (~70 characters): a full-width line
                     // makes the eye lose its place on the way back.
                     .frame(maxWidth: 640, alignment: .leading)
                     .padding(.horizontal, 4)
-                    .padding(.top, 6)
+                    .padding(.top, 2)
                     .padding(.bottom, 10)
                     .transition(.crossBlur)
                 }
@@ -109,7 +109,7 @@ struct StreamingResponseView: View {
             // The card follows its content line by line instead of snapping.
             .smoothHeight()
         }
-        .padding(.top, 12)
+        .padding(.top, 2)
         // No card of its own: the answer sits on the answer column's surface.
         // A second frosted, outlined box inside the column read as clutter
         // and stacked a second blur on the text.

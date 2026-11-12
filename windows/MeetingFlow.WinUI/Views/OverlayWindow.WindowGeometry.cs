@@ -30,6 +30,7 @@ public sealed partial class OverlayWindow
     /// </summary>
     public void ApplyPreferredWidth()
     {
+        ApplyResponseSurfaceForLayout();
         if (ViewModel.IsBarMinimized || AppWindow is null) return;
         var width = ViewModel.IsExpanded ? ExpandedTargetWidth : CompactBarWidth;
         var height = (int)Math.Round(AppWindow.Size.Height / RasterizationScale);

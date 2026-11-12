@@ -31,6 +31,8 @@ struct QuickSettingsPanel: View {
             Divider()
 
             section("Overlay") {
+                labelled("Overlay size") { OverlaySizePicker() }
+                labelled("Overlay appearance") { OverlayAppearancePicker() }
                 opacityControl
                 fontSizeControl
             }
@@ -59,6 +61,14 @@ struct QuickSettingsPanel: View {
                 .font(.system(size: 10, weight: .bold, design: .rounded))
                 .tracking(0.8)
                 .foregroundStyle(.secondary)
+            content()
+        }
+    }
+
+    private func labelled<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.system(size: 13))
             content()
         }
     }

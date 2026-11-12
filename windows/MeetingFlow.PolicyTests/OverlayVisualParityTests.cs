@@ -32,7 +32,7 @@ public sealed class OverlayVisualParityTests
         var question = document.Descendants().Single(e => e.Attribute("Text")?.Value == "{Binding ActiveQuestionLine}");
         Assert.Equal("13", question.Attribute("FontSize")?.Value);
         Assert.Equal("Medium", question.Attribute("FontWeight")?.Value);
-        Assert.Equal("1", question.Attribute("MaxLines")?.Value);
+        Assert.Equal("2", question.Attribute("MaxLines")?.Value);   // up to two lines directly above the answer
         var marker = document.Descendants().Single(e => e.Attribute("Text")?.Value == "Q" && e.Name.LocalName == "TextBlock");
         Assert.Equal("11", marker.Attribute("FontSize")?.Value);
         Assert.Equal("ExtraBold", marker.Attribute("FontWeight")?.Value);
@@ -71,7 +71,7 @@ public sealed class OverlayVisualParityTests
         var style = document.Descendants().Single(e => e.Attribute(X + "Key")?.Value == "OverlayIntentChipStyle");
         var setters = style.Elements().Where(e => e.Name.LocalName == "Setter")
             .ToDictionary(e => e.Attribute("Property")!.Value, e => e.Attribute("Value")?.Value);
-        Assert.Equal("26", setters["Height"]);
+        Assert.Equal("22", setters["Height"]);
         Assert.Equal("11,0", setters["Padding"]);
         Assert.Equal("11", setters["FontSize"]);
         var chips = document.Descendants().Single(e => e.Attribute("ItemsSource")?.Value == "{Binding MeetingActionChips}");

@@ -73,7 +73,7 @@ struct InteractionBubblesView: View {
                     if isListening {
                         KeyHint("Hold ⌥⌘")
                             .fixedSize()
-                            .frame(height: 26)
+                            .frame(height: 22)
                             .help("Hold ⌥⌘ to see each chip's number, then press ⌥⌘ and the number")
                     }
                 }
@@ -89,6 +89,20 @@ struct InteractionBubblesView: View {
                         responseManager.runMeetingTask(Self.askThemTask)
                     }
                     .help("A good question for you to ask them now. Uses AI credits.")
+                    // Why the last thing said was not answered. One line beside the
+                    // chips: it used to sit above the composer, and its arrival and
+                    // exit moved the composer and this row.
+                    if let notice = responseManager.skippedReplyNotice {
+                        Label(notice, systemImage: "info.circle")
+                            .labelStyle(.titleAndIcon)
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .help(notice)
+                            .transition(.opacity)
+                            .animation(.easeOut(duration: 0.15), value: notice)
+                    }
                     Spacer(minLength: 0)
                 }
                 .disabled(!responseManager.canRunMeetingTask)
@@ -130,6 +144,7 @@ private struct MomentPill: View {
 
     @State private var isHovered = false
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Button(action: action) {
@@ -140,9 +155,11 @@ private struct MomentPill: View {
                     .font(.system(size: 11, weight: .medium))
                 if let keys { KeyHint(keys) }
             }
-            .foregroundStyle(Color.primary.opacity(isEnabled ? (isHovered ? 0.95 : 0.75) : 0.3))
+            .foregroundStyle(isEnabled
+                             ? (isHovered ? OverlayInk.primary(colorScheme) : OverlayInk.secondary(colorScheme))
+                             : Color.primary.opacity(0.3))
             .padding(.horizontal, 11)
-            .frame(height: 26)
+            .frame(height: 22)
             .background(Capsule().fill(Color.primary.opacity(isHovered ? 0.12 : 0.07)))
             .overlay(Capsule().strokeBorder(Color.primary.opacity(0.16), lineWidth: 0.6))
             .contentShape(Capsule())
@@ -162,6 +179,7 @@ struct RegenerateControl: View {
     let showsNumber: Bool
 
     @State private var isHovered = false
+    @Environment(\.colorScheme) private var colorScheme
 
     private var hasVersions: Bool { !responseManager.alternatives.isEmpty }
     private var canRegenerate: Bool {
@@ -191,7 +209,7 @@ struct RegenerateControl: View {
                             .monospacedDigit()
                     }
                 }
-                .foregroundStyle(Color.primary.opacity(isHovered ? 0.95 : 0.7))
+                .foregroundStyle(isHovered ? OverlayInk.primary(colorScheme) : OverlayInk.secondary(colorScheme))
                 .padding(.horizontal, hasVersions ? 9 : 0)
                 .frame(minWidth: 26, minHeight: 26)
                 .background(Capsule().fill(Color.primary.opacity(isHovered ? 0.12 : 0.07)))
@@ -231,7 +249,7 @@ private struct IntentBubbleButton: View {
     /// the answer for the eye. Primary on hover says the chip is live.
     private var labelStyle: Color {
         guard isEnabled else { return Color.primary.opacity(0.3) }
-        return Color.primary.opacity(isHovered ? 0.9 : 0.62)
+        return isHovered ? OverlayInk.primary(colorScheme) : OverlayInk.secondary(colorScheme)
     }
 
     var body: some View {
@@ -254,7 +272,7 @@ private struct IntentBubbleButton: View {
             }
             .foregroundStyle(labelStyle)
             .padding(.horizontal, 11)
-            .frame(height: 26)
+            .frame(height: 22)
             .background {
                 if #unavailable(macOS 26.0) {
                     ZStack {

@@ -115,11 +115,15 @@ public sealed partial class App
                 ShowOverlay();
                 return;
             }
+            // By hotkey (or the tray) the overlay appears and goes at once: no resize, no fade.
             var appWindow = _overlayWindow.AppWindow;
-            if (appWindow?.IsVisible == true)
-                appWindow.Hide();
-            else
-                appWindow?.Show();
+            _overlayWindow.RunInstant(() =>
+            {
+                if (appWindow?.IsVisible == true)
+                    appWindow.Hide();
+                else
+                    appWindow?.Show();
+            });
         });
     }
 

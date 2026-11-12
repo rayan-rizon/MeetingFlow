@@ -71,7 +71,7 @@ public sealed partial class OverlayWindow
 
             var card = new Border
             {
-                Width = 380,
+                Width = 340,
                 CornerRadius = new CornerRadius(16),
                 Padding = new Thickness(16),
                 BorderThickness = new Thickness(1),

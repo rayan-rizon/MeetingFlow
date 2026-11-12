@@ -6,6 +6,17 @@ namespace MeetingFlow.WinUI.Services;
 /// </summary>
 public static class GlassFill
 {
+    /// <summary>
+    /// The control bar's secondary buttons: the same recipe, quieter, so Start/Stop is the only loud thing on the bar.
+    /// </summary>
+    public static byte[] QuietAlphas(bool dark, bool hovered) => (dark, hovered) switch
+    {
+        (true, false) => [26, 17, 11],
+        (true, true) => [52, 38, 30],
+        (false, false) => [200, 176, 158],
+        (false, true) => [240, 222, 204],
+    };
+
     public static byte[] Alphas(bool dark, bool hovered) => (dark, hovered) switch
     {
         (true, false) => [56, 30, 18],

@@ -98,8 +98,13 @@ enum OverlaySurface {
     /// or slide behind the panel read through the answer, word for word. The
     /// panel around the cards stays see-through; only the text gets a calm,
     /// near-solid page.
+    ///
+    /// Raised again (2026-11-12): the backing is the only thing between the
+    /// answer and whatever the window sits on, so at the lowest slider value it
+    /// must still hold body text at 7:1 over a white or black page behind it
+    /// (see `OverlayContrastTests`).
     static func readingSurfaceAlpha(_ opacity: Double) -> Double {
-        0.58 + weight(opacity) * 0.30
+        0.84 + weight(opacity) * 0.12
     }
 
     /// Light mode needs more: dark text over a light, busy page has less
@@ -107,7 +112,7 @@ enum OverlaySurface {
     /// the lowest settings look almost opaque, so the cards barely changed with
     /// the slider; the blur from `readingBlurOpacity` now carries legibility.
     static func readingSurfaceAlpha(_ opacity: Double, colorScheme: ColorScheme) -> Double {
-        colorScheme == .dark ? readingSurfaceAlpha(opacity) : min(0.92, 0.56 + weight(opacity) * 0.32)
+        colorScheme == .dark ? readingSurfaceAlpha(opacity) : min(0.97, 0.88 + weight(opacity) * 0.09)
     }
 
     /// A light blur behind the reading cards, strongest where the card is most
@@ -147,6 +152,10 @@ enum OverlaySurface {
 /// refraction and heavy frost cannot be turned down far enough.
 struct MeetingFlowOverlayGlass: ViewModifier {
     let cornerRadius: CGFloat
+    /// True while the overlay body (answer, transcript) is on screen: the one
+    /// surface then carries the reading backing, so text never depends on what
+    /// is behind the window. The bar-only capsule keeps the slider's range.
+    var readsText: Bool = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -159,7 +168,10 @@ struct MeetingFlowOverlayGlass: ViewModifier {
             content.background(Color(nsColor: .windowBackgroundColor), in: shape)
         } else {
             let boost = colorSchemeContrast == .increased ? 0.12 : 0
-            let alpha = min(1, OverlaySurface.surfaceAlpha(overlayOpacity) + boost)
+            let sliderAlpha = min(1, OverlaySurface.surfaceAlpha(overlayOpacity) + boost)
+            let alpha = readsText
+                ? max(sliderAlpha, OverlaySurface.readingSurfaceAlpha(overlayOpacity, colorScheme: colorScheme))
+                : sliderAlpha
             content
                 .background {
                     ZStack {
@@ -249,8 +261,8 @@ extension View {
         modifier(MeetingFlowCircleGlass(isInteractive: isInteractive))
     }
 
-    func meetingFlowOverlayGlass(cornerRadius: CGFloat) -> some View {
-        modifier(MeetingFlowOverlayGlass(cornerRadius: cornerRadius))
+    func meetingFlowOverlayGlass(cornerRadius: CGFloat, readsText: Bool = false) -> some View {
+        modifier(MeetingFlowOverlayGlass(cornerRadius: cornerRadius, readsText: readsText))
     }
 
     func meetingFlowRoundedGlass(cornerRadius: CGFloat, tint: Color? = nil) -> some View {
@@ -280,5 +292,98 @@ struct OverlayReadingSurface: View {
             }
             shape.fill(colorScheme == .dark ? Color.black.opacity(alpha) : Color.white.opacity(alpha))
         }
+    }
+}
+
+
+// MARK: - Overlay appearance and ink
+
+/// `overlayAppearance`: `dark` (default) renders the whole overlay window in
+/// the dark colour scheme whatever the system setting; `system` follows it.
+enum OverlayAppearance: String, CaseIterable, Identifiable {
+    case dark, system
+
+    static let storageKey = "overlayAppearance"
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .dark: "Dark"
+        case .system: "Match system"
+        }
+    }
+
+    static func current(defaults: UserDefaults = .standard) -> OverlayAppearance {
+        defaults.string(forKey: storageKey).flatMap(OverlayAppearance.init(rawValue:)) ?? .dark
+    }
+
+    /// The window appearance to force; nil follows the system.
+    var nsAppearance: NSAppearance? {
+        self == .dark ? NSAppearance(named: .darkAqua) : nil
+    }
+
+    var colorScheme: ColorScheme? { self == .dark ? .dark : nil }
+}
+
+/// Explicit text colours for the overlay and bar. Secondary text used `.secondary`
+/// or `.primary` at low opacity, whose contrast depends on what is behind the
+/// window; these are fixed per colour scheme and checked against the reading
+/// backing in `OverlayContrastTests` (>= 4.5:1; body text >= 7:1).
+enum OverlayInk {
+    struct RGB: Equatable {
+        let r: Double, g: Double, b: Double
+        var color: Color { Color(.sRGB, red: r, green: g, blue: b, opacity: 1) }
+    }
+
+    /// Body text on the reading backing.
+    static func primaryRGB(dark: Bool) -> RGB { dark ? RGB(r: 0.96, g: 0.96, b: 0.97) : RGB(r: 0.07, g: 0.07, b: 0.09) }
+    /// Q line, pager, status chip, keycap text, moment row, ticker (old words).
+    static func secondaryRGB(dark: Bool) -> RGB { dark ? RGB(r: 0.82, g: 0.82, b: 0.85) : RGB(r: 0.22, g: 0.22, b: 0.26) }
+    /// Words being spoken now: brighter than the committed ones.
+    /// Keycap text sits on the quiet button fill and its own cap fill, which
+    /// together are lighter than the bare panel, so it is a step brighter.
+    static func keycapRGB(dark: Bool) -> RGB { dark ? RGB(r: 0.97, g: 0.97, b: 0.98) : RGB(r: 0.12, g: 0.12, b: 0.15) }
+    static func keycap(_ scheme: ColorScheme) -> Color { keycapRGB(dark: scheme == .dark).color }
+    static func liveRGB(dark: Bool) -> RGB { primaryRGB(dark: dark) }
+    /// The backing colours at full strength (the panel's flat tint).
+    static func backingRGB(dark: Bool) -> RGB { dark ? RGB(r: 0.09, g: 0.095, b: 0.11) : RGB(r: 0.97, g: 0.97, b: 0.98) }
+
+    static func primary(_ scheme: ColorScheme) -> Color { primaryRGB(dark: scheme == .dark).color }
+    static func secondary(_ scheme: ColorScheme) -> Color { secondaryRGB(dark: scheme == .dark).color }
+    static func live(_ scheme: ColorScheme) -> Color { liveRGB(dark: scheme == .dark).color }
+
+    /// Quiet button fill on the bar: a flat tint, not glass.
+    static func quietFill(_ scheme: ColorScheme, hovered: Bool = false) -> Color {
+        Color.primary.opacity(scheme == .dark ? (hovered ? 0.16 : 0.10) : (hovered ? 0.12 : 0.07))
+    }
+
+    // MARK: Contrast maths (WCAG 2.x)
+
+    static func relativeLuminance(_ c: RGB) -> Double {
+        func lin(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        return 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
+    }
+
+    static func contrastRatio(_ a: RGB, _ b: RGB) -> Double {
+        let la = relativeLuminance(a), lb = relativeLuminance(b)
+        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+    }
+
+    /// `backing` laid over `behind` at `alpha`, in sRGB (what the eye gets from
+    /// the flat tint over an arbitrary window colour).
+    static func composite(_ backing: RGB, alpha: Double, over behind: RGB) -> RGB {
+        RGB(r: backing.r * alpha + behind.r * (1 - alpha),
+            g: backing.g * alpha + behind.g * (1 - alpha),
+            b: backing.b * alpha + behind.b * (1 - alpha))
+    }
+}
+
+/// The overlay's root: forces the dark scheme unless the user matches the system.
+struct OverlayRootView: View {
+    @AppStorage(OverlayAppearance.storageKey) private var appearanceRaw = OverlayAppearance.dark.rawValue
+
+    var body: some View {
+        UnifiedView()
+            .preferredColorScheme((OverlayAppearance(rawValue: appearanceRaw) ?? .dark).colorScheme)
     }
 }

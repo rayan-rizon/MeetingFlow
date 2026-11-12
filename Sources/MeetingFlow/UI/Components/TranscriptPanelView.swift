@@ -527,11 +527,11 @@ struct TranscriptPanelView: View {
                 // panel — the overlay's own glass is user-dimmable and cannot be
                 // relied on to keep the transcript legible.
                 .background(
-                    OverlayReadingSurface(cornerRadius: 20)
+                    OverlayReadingSurface(cornerRadius: 10)
                 )
                 // Rows scrolled past the top end at the card's rounded edge
                 // instead of a hard cut under whatever sits above it.
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay(alignment: .bottomTrailing) {
                     if !contextManager.pinnedTurnIDs.isEmpty && !isSearching {
                         pinnedChip
@@ -1385,10 +1385,12 @@ struct TranscriptTicker: View {
         var result = Text("")
         for (index, segment) in segments.enumerated() {
             if index > 0 {
-                result = result + Text("  ·  ").foregroundColor(Color.primary.opacity(0.22))
+                result = result + Text("  ·  ").foregroundColor(OverlayInk.secondary(colorScheme))
             }
+            // Committed words in the secondary ink, the words being spoken now
+            // brighter (both >= 4.5:1 on the reading backing).
             result = result + Text(segment.text)
-                .foregroundColor(Color.primary.opacity(segment.isLive ? 0.95 : 0.8))
+                .foregroundColor(segment.isLive ? OverlayInk.live(colorScheme) : OverlayInk.secondary(colorScheme))
         }
         return result
     }
@@ -1406,7 +1408,7 @@ struct TranscriptTicker: View {
                 Group {
                     if segments.isEmpty {
                         Text(sttService.isListening ? "Listening…" : "No transcript yet")
-                            .foregroundColor(Color.primary.opacity(0.75))
+                            .foregroundColor(OverlayInk.secondary(colorScheme))
                     } else {
                         // The newest words are at the end, so the start is cut.
                         line(segments)
@@ -1418,17 +1420,6 @@ struct TranscriptTicker: View {
                 // were the hardest text on the panel to read.
                 .font(.system(size: 13.5, weight: .regular))
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .mask(
-                    LinearGradient(
-                        stops: [
-                            .init(color: .black.opacity(0.2), location: 0),
-                            .init(color: .black, location: 0.14),
-                            .init(color: .black, location: 1)
-                        ],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                )
             }
             .contentShape(Rectangle())
         }
@@ -1465,6 +1456,7 @@ struct TranscriptLayoutToggle: View {
     let action: () -> Void
 
     @State private var isHovering = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Button(action: action) {
@@ -1475,9 +1467,9 @@ struct TranscriptLayoutToggle: View {
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
                 Image(systemName: isColumn ? "chevron.left" : "chevron.right")
                     .font(.system(size: 8, weight: .bold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(OverlayInk.secondary(colorScheme))
             }
-            .foregroundStyle(AnyShapeStyle(.primary))
+            .foregroundStyle(OverlayInk.primary(colorScheme))
             .padding(.horizontal, 9)
             .frame(height: 24)
             .background(

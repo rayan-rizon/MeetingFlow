@@ -67,6 +67,8 @@
     <Compile Include="../MeetingFlow.WinUI/Services/Infrastructure/FeatureActionLimiter.cs" Link="FeatureActionLimiter.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/UI/LiveTranscriptLane.cs" Link="LiveTranscriptLane.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/UI/OverlayLayoutPolicy.cs" Link="OverlayLayoutPolicy.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/UI/OverlaySurface.cs" Link="OverlaySurface.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/UI/OverlayReadability.cs" Link="OverlayReadability.cs" />
     <Compile Include="../MeetingFlow.WinUI/ViewModels/OnboardingState.cs" Link="OnboardingState.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Config/OverlayShortcut.cs" Link="OverlayShortcut.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Config/ShortcutCatalog.cs" Link="ShortcutCatalog.cs" />

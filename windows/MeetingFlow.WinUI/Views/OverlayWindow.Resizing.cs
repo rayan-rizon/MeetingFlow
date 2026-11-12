@@ -82,7 +82,8 @@ public sealed partial class OverlayWindow
             var edge = _resizeGrip == ResizeGrip.RightEdge ? deltaX : -deltaX;
             width = (int)Math.Round(_resizeStartSize.Width + 2 * edge);
         }
-        width = Math.Clamp(width, OverlayLayoutPolicy.MinWidth, OverlayLayoutPolicy.MaxWidth);
+        // One column has the preset's width and only grows taller; two columns are the user's to widen.
+        width = UsesSingleColumn ? ExpandedTargetWidth : Math.Clamp(width, OverlayLayoutPolicy.MinWidth, OverlayLayoutPolicy.MaxWidth);
 
         SetLogicalWindowSize(width, height);
     }

@@ -48,16 +48,27 @@ public sealed partial class OverlayWindow : Window
     private bool _isComposerHovered;
 
     private double? _horizontalCenterPhysical;
-    /// <summary>The bar keeps the selected layout's width, as on macOS, so collapsing never shifts it.</summary>
-    private int CompactBarWidth => Math.Max(ExpandedTargetWidth, OverlayLayoutPolicy.SingleColumnWidth);
+    /// <summary>
+    /// The size preset in force (Settings, Overlay size): the stored choice, or compact on a 100% display
+    /// and standard elsewhere when none was ever made.
+    /// </summary>
+    private string SizePreset => OverlayLayoutPolicy.ResolvePreset(AppPreferences.Shared.OverlaySizePreset, RasterizationScale);
+
+    /// <summary>
+    /// The bar alone keeps the overlay's width, so showing or hiding the answer never moves its buttons: the preset's width
+    /// in one column, the two-column width in two.
+    /// </summary>
+    private int CompactBarWidth => UsesSingleColumn
+        ? (ViewModel.IsListening ? OverlayLayoutPolicy.LiveBarOnlyWidth(SizePreset) : OverlayLayoutPolicy.BarOnlyWidth(SizePreset))
+        : ExpandedTargetWidth;
 
     /// <summary>The transcript folded to a ticker above a full-width answer (macOS overlayTranscriptMode).</summary>
     // Layout previews always use the macOS default, whatever the saved preference is, so captures compare.
     private static bool UsesSingleColumn => RuntimeLaunchOptions.LayoutPreview || AppPreferences.Shared.OverlayTranscriptMode != "column";
 
-    /// <summary>One column: fixed at the macOS width. Two columns: the user's saved width.</summary>
+    /// <summary>One column: the size preset's width. Two columns: the user's saved width (880 to 1040).</summary>
     private int ExpandedTargetWidth => UsesSingleColumn
-        ? OverlayLayoutPolicy.SingleColumnWidth
+        ? OverlayLayoutPolicy.SingleColumnWidth(SizePreset)
         : (int)OverlayLayoutPolicy.PreferredWidth(AppPreferences.Shared.OverlayWidth);
     private const int MinExpandedWidth = OverlayLayoutPolicy.MinWidth;
     private const int MinimizedBarWidthIdle = OverlayLayoutPolicy.MinimizedWidth;
@@ -65,10 +76,10 @@ public sealed partial class OverlayWindow : Window
 
     private int MinimizedBarWidth =>
         ViewModel.IsListening ? MinimizedBarWidthListening : MinimizedBarWidthIdle;
-    private const int CompactBarHeight = 44;
+    private const int CompactBarHeight = OverlayLayoutPolicy.BarHeight;
     private const int MinimizedBarHeight = OverlayLayoutPolicy.MinimizedBarHeight;
     /// <summary>macOS OverlayWindowLayout.minHeight — the floor a user may drag down to.</summary>
-    private const int MinExpandedHeight = 260;
+    private static int MinExpandedHeight => UsesSingleColumn ? OverlayLayoutPolicy.SingleColumnContentFloor : OverlayLayoutPolicy.MinHeight;
 
     /// <summary>
     /// macOS OverlayWindowLayout.defaultHeight — what the overlay opens at when nothing has
@@ -84,10 +95,10 @@ public sealed partial class OverlayWindow : Window
     // edge, exposing the bare black HWND surface as a "black border". The XAML
     // CornerRadius and the GDI region radius are always driven from these values
     // so the visible pill shape and the physical clip stay pixel-aligned.
-    //   Compact bar  = 44px tall → 22 max
+    //   Compact bar  = 40px tall → 20 max
     //   Minimized    = 32px tall → 16 max
     //   Expanded     = tall card → 22 (matches macOS large container)
-    private const int CompactBarRadius = 22;
+    private const int CompactBarRadius = OverlayLayoutPolicy.BarHeight / 2;
     private const int MinimizedBarRadius = MinimizedBarHeight / 2;
     private const int ExpandedRadius = OverlayLayoutPolicy.ExpandedRadius;
 
@@ -170,8 +181,10 @@ public sealed partial class OverlayWindow : Window
         RestoreInitialWindowState();
 
         // ── Theme ──
-        ThemeManager.Initialize(this);
+        ThemeManager.Initialize(this, () => OverlayIsDark);
         ApplyAdaptiveThemeResources();
+        // "Match system": a Windows theme change repaints the overlay's brushes; "dark" never changes, so it is a no-op.
+        RootGrid.ActualThemeChanged += (_, _) => ApplyAdaptiveThemeResources();
 
         // ── Persist size changes; enforce minimum window size ──
         this.SizeChanged += OnSizeChanged;
@@ -323,7 +336,12 @@ public sealed partial class OverlayWindow : Window
                 ApplyOverlayOpacity(AppPreferences.Shared.OverlayOpacity);
                 break;
             case nameof(AppPreferences.Theme):
-                ApplyAdaptiveThemeResources();
+            case nameof(AppPreferences.OverlayAppearance):
+                ApplyOverlayAppearance();
+                break;
+            case nameof(AppPreferences.OverlaySizePreset):
+                ApplyPreferredWidth();
+                UpdateControlBarDensity();
                 break;
             case nameof(AppPreferences.StealthMode):
                 // Apply stealth (hide from screen capture) live as the user toggles in Settings.

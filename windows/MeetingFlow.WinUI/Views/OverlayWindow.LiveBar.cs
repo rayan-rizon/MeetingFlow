@@ -81,7 +81,7 @@ public sealed partial class OverlayWindow
         // Stop, the timer and Pause, so at the standard width it shows the profile as an
         // icon instead of overflowing.
         bool live = ViewModel.IsListening;
-        var labels = BarVisibility(width >= (live ? 760 : 680));
+        var labels = BarVisibility(true); // labels never go: "Start", "Stop", "Show", "Hide" are short enough for every density
         NewSessionLabel.Visibility = labels;
         TranscriptButtonLabel.Visibility = labels;
         PauseButtonLabel.Visibility = labels;
@@ -96,6 +96,142 @@ public sealed partial class OverlayWindow
         ApplyControlBarProfileName(new ControlBarLayout { Width = width, Live = live, Keycaps = keycaps });
         // The live status capsule carries the time during a meeting.
         ApplyLiveClockAndScreenKeycap(new ControlBarLayout { Width = width });
+        QueueBarFit();
+    }
+
+    // ── Fitting the bar to its width (600 at the narrowest preset) ──
+    //
+    // Every label and keycap stays. When the bar's natural width is more than the window's, spacing gives way first
+    // (two steps of tighter padding and gaps), then the profile name truncates. The status chip trims on its own: it
+    // lives in the bar's flexible column.
+    private bool _barFitQueued;
+    private (double Width, bool Live, bool Meeting, bool Auth, string Profile, bool Keycaps, bool Paused, bool Status)? _barFitKey;
+    private int _barTightness;
+
+    private void QueueBarFit()
+    {
+        if (_barFitQueued || _closed || ExpandedBar is null) return;
+        _barFitQueued = true;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            _barFitQueued = false;
+            if (!_closed) FitBarToWidth();
+        });
+    }
+
+    private void FitBarToWidth()
+    {
+        if (ExpandedBar is null || ExpandedBar.Visibility != Visibility.Visible || ViewModel.IsBarMinimized) return;
+        var available = AppWindow.Size.Width / RasterizationScale;
+        var key = (available, ViewModel.IsListening, ViewModel.ShowMeetingButton, ViewModel.IsAuthenticated,
+            ViewModel.ActiveProfileName ?? "", ViewModel.ShowStartKeycap, ViewModel.IsUserPaused, ViewModel.ShowBarStatus);
+        if (_barFitKey == key) return;
+        _barFitKey = key;
+
+        ProfileNameLabel.MaxWidth = ProfileNameMaxWidth;
+        var level = 0;
+        // Measure from the designed spacing, with no stretch left over from the last fit.
+        ApplyBarTightness(0);
+        var need = MeasureBarNeed();
+        while (need > available + 0.5 && level < 2)
+        {
+            level++;
+            ApplyBarTightness(level);
+            need = MeasureBarNeed();
+        }
+        if (level != _barTightness || level == 0) ApplyBarTightness(level);
+        // Roomy bar: the action buttons share the spare width (macOS fillsWidth) instead of
+        // leaving one hole before the trailing cluster.
+        if (level == 0) StretchBarActions(available, need);
+        // The real numbers, for whoever runs the app: natural width at infinite width vs the window's, and the step used.
+        AppLogger.Core.Debug($"Bar fit: need {need:F0} of {available:F0} DIPs (live={ViewModel.IsListening}, tightness {level})");
+        if (need > available + 0.5 && ProfileNameLabel.Visibility == Visibility.Visible)
+        {
+            var natural = ProfileNameLabel.DesiredSize.Width;
+            ProfileNameLabel.MaxWidth = Math.Max(24, natural - (need - available));
+        }
+    }
+
+    private const double ProfileNameMaxWidth = 96;
+
+    /// <summary>Most extra width one action button takes, so a very wide window does not balloon them.</summary>
+    private const double MaxActionStretch = 80;
+
+    /// <summary>
+    /// macOS stretches Answer, Screen and Hide (live) or Show and Screen (idle) into the bar's spare
+    /// width. A Grid column per button cannot share leftover space by content, so the extra goes
+    /// into each visible capsule's side padding, equally.
+    /// </summary>
+    private void StretchBarActions(double available, double need)
+    {
+        var capsules = new List<(Border Capsule, FrameworkElement Owner)>
+        {
+            (ShowHideCapsule, ShowHideButton), (IdleScreenCapsule, IdleScreenButton),
+            (LiveAnswerFill, LiveAnswerButton), (LiveScreenCapsule, LiveScreenButton),
+        };
+        var shown = new List<Border>();
+        foreach (var (capsule, owner) in capsules)
+            if (IsShownInBar(owner)) shown.Add(capsule);
+        // One lone button (signed out) would just balloon; the old flexible gap is better then.
+        if (shown.Count == 0 || (shown.Count < 2 && !ViewModel.IsListening)) return;
+
+        // The status chip was counted as only its 12 minimum; it keeps its natural width.
+        var chip = BarStatusChip.Visibility == Visibility.Visible
+            ? Math.Max(0, BarStatusChip.DesiredSize.Width + BarStatusChip.Margin.Left + BarStatusChip.Margin.Right - 12)
+            : 0;
+        var free = available - need - chip - 4;
+        if (free <= 0) return;
+
+        var each = Math.Min(free / shown.Count, MaxActionStretch);
+        foreach (var capsule in shown)
+        {
+            var pad = capsule.Padding.Left + each / 2;
+            capsule.Padding = new Thickness(pad, 0, pad, 0);
+        }
+    }
+
+    private bool IsShownInBar(FrameworkElement element)
+    {
+        for (DependencyObject d = element; d is not null && !ReferenceEquals(d, ExpandedBar); d = VisualTreeHelper.GetParent(d))
+            if (d is UIElement { Visibility: not Visibility.Visible }) return false;
+        return true;
+    }
+
+    /// <summary>The bar's width with everything at its natural size, the status chip counted as only its 12 minimum.</summary>
+    private double MeasureBarNeed()
+    {
+        ExpandedBar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var need = ExpandedBar.DesiredSize.Width;
+        if (BarStatusChip.Visibility == Visibility.Visible)
+        {
+            var chip = BarStatusChip.DesiredSize.Width + BarStatusChip.Margin.Left + BarStatusChip.Margin.Right;
+            if (chip > 12) need -= chip - 12;
+        }
+        return need;
+    }
+
+    /// <summary>0 is the designed spacing; 1 and 2 shorten padding and gaps, never a label or a keycap.</summary>
+    private void ApplyBarTightness(int level)
+    {
+        _barTightness = level;
+        double chipPad = level switch { 0 => 9, 1 => 7, _ => 5 };
+        // Before a meeting the buttons sit a little further apart (macOS idleItemSpacing); the
+        // tightness steps still pull them in when the window is narrow.
+        double gap = level switch { 0 => ViewModel.IsListening ? 6 : 8, 1 => 4, _ => 3 };
+        ExpandedBar.Padding = new Thickness(level switch { 0 => 10, 1 => 8, _ => 6 }, 0,
+            level switch { 0 => 10, 1 => 8, _ => 6 }, 0);
+        foreach (var capsule in new[] { ShowHideCapsule, IdleScreenCapsule, LiveAnswerFill, LiveScreenCapsule })
+            capsule.Padding = new Thickness(chipPad, 0, chipPad, 0);
+        ProfileCapsule.Padding = new Thickness(chipPad - 1, 0, chipPad - 1, 0);
+        MeetingButtonCapsule.Padding = new Thickness(level switch { 0 => 12, 1 => 10, _ => 8 }, 0,
+            level switch { 0 => 12, 1 => 10, _ => 8 }, 0);
+        ShowHideButton.Margin = new Thickness(gap, 0, 0, 0);
+        SettingsGearButton.Margin = new Thickness(gap, 0, 0, 0);
+        LiveStopButton.Margin = new Thickness(gap, 0, 0, 0);
+        CollapseBarButton.Margin = new Thickness(gap, 0, 0, 0);
+        LiveReadingToggles.Margin = new Thickness(gap, 0, 0, 0);
+        LiveActionButtons.Spacing = gap;
+        BarLogoMark.Margin = new Thickness(0, 0, level switch { 0 => 8, 1 => 6, _ => 4 }, 0);
     }
 
     /// Long custom keys can overflow the live bar: Screen's keycap gives way first.
@@ -136,7 +272,7 @@ public sealed partial class OverlayWindow
     {
         var live = layout.Live;
         ProfileChipButton.Visibility = IdleBarVisibility(live);
-        TranscriptButtonTail.Visibility = IdleBarVisibility(live);
+        // The toggle reads "Show" / "Hide" in every state; "Transcript" stays in its tooltip and automation name.
         SettingsGearIcon.Glyph = live ? "\uE712" : "\uF8B0";
         ToolTipService.SetToolTip(SettingsGearButton, live ? "Settings: stealth mode, transcribe my voice, all settings" : "Settings");
     }

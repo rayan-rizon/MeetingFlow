@@ -69,7 +69,7 @@ public sealed partial class OverlayWindow
             OverlayEmptyMic.Foreground = (Brush)RootGrid.Resources[ViewModel.IsListening ? "AccentOrange" : "TextSecondary"];
             OverlayEmptyMicBackground.Background = new SolidColorBrush(ViewModel.IsListening
                 ? Color.FromArgb(31, 255, 85, 0)
-                : ThemeManager.IsDark ? Color.FromArgb(8, 255, 255, 255) : Color.FromArgb(8, 0, 0, 0));
+                : ThemeManager.OverlayIsDark ? Color.FromArgb(8, 255, 255, 255) : Color.FromArgb(8, 0, 0, 0));
             if (ViewModel.IsListening) AnimationHelper.StartPulse(OverlayEmptyMic, 1.15f, 4);
             else AnimationHelper.StopPulse(OverlayEmptyMic);
         }

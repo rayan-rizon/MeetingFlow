@@ -44,7 +44,7 @@ public sealed partial class OverlayWindow
             if (StealthEdgeLayer is not null) StealthEdgeLayer.Visibility = Visibility.Collapsed;
             if (StealthGlowLayer is not null) StealthGlowLayer.Visibility = Visibility.Collapsed;
             if (StealthSweepLayer is not null) StealthSweepLayer.Visibility = Visibility.Collapsed;
-            if (PanelStrokeLayer is not null) PanelStrokeLayer.BorderThickness = new Thickness(ThemeManager.IsDark ? 1.0 : 1.2);
+            if (PanelStrokeLayer is not null) PanelStrokeLayer.BorderThickness = new Thickness(ThemeManager.OverlayIsDark ? 1.0 : 1.2);
         }
     }
 
@@ -141,7 +141,7 @@ public sealed partial class OverlayWindow
         ApplyPanelLayerCorners(cr);
         PanelStrokeLayer.BorderThickness = AppPreferences.Shared.StealthMode
             ? new Thickness(0)
-            : new Thickness(ThemeManager.IsDark ? 1.0 : 1.2);
+            : new Thickness(ThemeManager.OverlayIsDark ? 1.0 : 1.2);
         // Border.CornerRadius does not clip the animated canvas or child chrome.
         // Clip the entire XAML surface to the same silhouette as the backdrop.
         var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(MainContainer);

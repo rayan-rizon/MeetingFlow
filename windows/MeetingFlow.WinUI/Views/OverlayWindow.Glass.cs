@@ -21,6 +21,33 @@ namespace MeetingFlow.WinUI.Views;
 public sealed partial class OverlayWindow
 {
 
+    private Color _responseReadingColor = Colors.Transparent;
+
+    /// <summary>
+    /// One column draws the answer straight on the panel: one surface, no card inside it. Two columns keep the answer
+    /// card beside the transcript card.
+    /// </summary>
+    private void ApplyResponseSurfaceForLayout()
+    {
+        if (ResponsePanel is null) return;
+        if (UsesSingleColumn)
+        {
+            ResponsePanel.Background = new SolidColorBrush(Colors.Transparent);
+            ResponsePanel.CornerRadius = new CornerRadius(0);
+            ResponsePanel.BorderThickness = new Thickness(0);
+            ResponsePanel.Margin = new Thickness(0, 0, 0, 0);
+            ResponsePanel.Padding = new Thickness(18, 4, 18, 8);
+        }
+        else
+        {
+            ResponsePanel.Background = new SolidColorBrush(_responseReadingColor);
+            ResponsePanel.CornerRadius = new CornerRadius(20);
+            ResponsePanel.BorderThickness = new Thickness(0);
+            ResponsePanel.Margin = new Thickness(8, 0, 8, 2);
+            ResponsePanel.Padding = new Thickness(14, 6, 14, 8);
+        }
+    }
+
     /// <summary>
     /// Repaint the panel's scrim for the current theme and the user's overlay-opacity
     /// preference, following macOS <c>UnifiedView.panelBackground</c>.
@@ -43,42 +70,14 @@ public sealed partial class OverlayWindow
             // 0.2–1.0 (macOS OverlaySurface.opacityRange). The floor used to be 0.5 with a
             // narrow alpha band, so the slider barely changed anything you could see.
             var clamped = Math.Clamp(opacity, 0.2, 1.0);
-            var normalized = (clamped - 0.2) / 0.8;   // 0 at the slider's floor, 1 at the top
-            bool isDark = ThemeManager.IsDark;
+            bool isDark = ThemeManager.OverlayIsDark;
             bool hasBlur = _hasShapedBackdrop;
 
-            // macOS applies overlayOpacity as a multiplier over the whole panel background,
-            // material included, so a light scrim is all it ever needs: `.thinMaterial` is blur
-            // plus a heavy tint, and it stays light in light appearance no matter what is
-            // behind it.
-            double minAlpha, maxAlpha;
-
-            if (hasBlur)
-            {
-                // macOS OverlaySurface.surfaceAlpha: a flat charcoal (paper in light) from 8% at the slider's floor to 74% at the top.
-                minAlpha = 0.08;
-                maxAlpha = 0.74;
-            }
-            else
-            {
-                // No blur: the scrim is the ONLY thing standing between the panel's text and the
-                // desktop, and unlike a material it inherits whatever is behind it rather than
-                // frosting it.
-                //
-                // The reference screenshots settle the range. The Mac control bar is a dark
-                // charcoal slab that reads as a solid object with a little depth behind it, not
-                // a window onto the wallpaper — its chips, dividers and hairline border are only
-                // legible because the surface behind them is stable. Chasing maximum see-through
-                // is what made the Windows bar look like a tinted pane of nothing.
-                //
-                // The two appearances are also not symmetric. Light text on a dark scrim degrades
-                // gracefully; dark text on a light scrim disappears the moment the scrim thins
-                // over a dark wallpaper. Light mode's floor is therefore a legibility constraint.
-                minAlpha = isDark ? 0.58 : 0.70;
-                maxAlpha = isDark ? 0.94 : 0.96;
-            }
-
-            double alpha = minAlpha + ((maxAlpha - minAlpha) * normalized);
+            // The slider thins the glass (the blur strength below) but never the reading backing: the surface
+            // alpha runs from OverlayReadability.SurfaceAlphaFloor (0.84 dark / 0.88 light) at the slider's lowest
+            // value to near solid at the top, so whatever is behind the window cannot push the answer's contrast
+            // under 7:1 (secondary text 4.5:1). See OverlayReadability.WorstCaseContrast and its tests.
+            double alpha = OverlayReadability.SurfaceAlpha(clamped, isDark);
 
             byte tintAlpha = (byte)Math.Round(Math.Clamp(alpha, 0, 1) * 255.0);
             // Charcoal, not pure black — the Mac bar is #1C1C1E-ish, which is what lets a
@@ -102,7 +101,8 @@ public sealed partial class OverlayWindow
             var readingAlpha = (byte)Math.Round(OverlaySurface.ReadingSurfaceAlpha(clamped, isDark) * 255.0);
             var readingColor = isDark ? Color.FromArgb(readingAlpha, 0, 0, 0) : Color.FromArgb(readingAlpha, 255, 255, 255);
             TranscriptPanel.Background = new SolidColorBrush(readingColor);
-            ResponsePanel.Background = new SolidColorBrush(readingColor);
+            _responseReadingColor = readingColor;
+            ApplyResponseSurfaceForLayout();
 
             MainContainer.Opacity = 1.0;
         }

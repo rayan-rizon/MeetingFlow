@@ -36,7 +36,7 @@ public sealed partial class OverlayWindow
             RuntimeLaunchOptions.LayoutPreview ? double.NaN : AppPreferences.Shared.OverlayHeight, // previews ignore this PC's saved height
             ViewModel.HasTranscriptContent || ViewModel.ShowCodePanel, ViewModel.HasResponse,
             ViewModel.ShowCodePanel, CaptureIsReadyForSizing,
-            CodePanel?.WantedHeight ?? 0));
+            CodePanel?.WantedHeight ?? 0, UsesSingleColumn));
         // Screenshots waiting in the composer add a row on top of the chips and the field; without
         // room for it the pinned composer overflowed the bottom of a short window after a resume.
         if (!ViewModel.ShowCodePanel && AreaCaptureService.Shared.Attachments.Count > 0)
@@ -78,18 +78,46 @@ public sealed partial class OverlayWindow
         if (CannotGrowContent) return;
         var area = GetLogicalWorkArea(AppWindow);
         var height = AppWindow.Size.Height / RasterizationScale;
-        var responseGrowth = MeasureResponseGrowth();
+        var responseDelta = MeasureResponseDelta();
         var transcriptGrowth = MeasureTranscriptGrowth();
-        var compactCap = Math.Min(OverlayLayoutPolicy.TranscriptOnlyMaximumHeight, area.Height * 0.5);
-        var transcriptNeed = Math.Min(compactCap, height + transcriptGrowth);
-        var responseNeed = responseGrowth > 1 ? height + responseGrowth : 0;
-        var proposed = Math.Max(ResolveExpandedHeight(), Math.Max(transcriptNeed, responseNeed));
+        var compactCap = OverlayLayoutPolicy.AutomaticGrowthCap(area.Height);
+        var transcriptNeed = transcriptGrowth > 1 || !UsesSingleColumn ? Math.Min(compactCap, height + transcriptGrowth) : 0;
+        // The window height that shows the answer exactly: an ordinary answer stops at the cap (and scrolls), a long
+        // one may use the 90% maximum Fit applies.
+        var responseNeed = responseDelta is { } delta && (delta > 1 || UsesSingleColumn)
+            ? OverlayLayoutPolicy.AutomaticGrowthTarget(height + delta, area.Height) : 0;
+        var floor = ResolveFloorHeight();
+        // One column follows its content both ways, so a short answer leaves no blank band under it. Two columns
+        // only ever grow, as before.
+        var proposed = UsesSingleColumn && !ViewModel.IsGenerating
+            ? Math.Max(floor, Math.Max(transcriptNeed, responseNeed))
+            : Math.Max(ResolveExpandedHeight(), Math.Max(transcriptNeed, responseNeed));
         var fitted = OverlayLayoutPolicy.Fit((int)Math.Round(AppWindow.Size.Width / RasterizationScale),
             (int)Math.Ceiling(Math.Min(OverlayLayoutPolicy.MaxHeight, proposed)), area.Width, area.Height);
-        if (fitted.Height <= height + 1) return;
+        var grows = fitted.Height > height + 1;
+        // Mid-meeting the window only grows (macOS parity): shrinking when an answer finished moved the
+        // composer and chips the user was looking at.
+        var shrinks = UsesSingleColumn && !ViewModel.IsGenerating && !ViewModel.IsListening
+            && fitted.Height < height - ContentShrinkHysteresis;
+        if (!grows && !shrinks) return;
         _automaticExpandedHeight = fitted.Height - (ViewModel.ShowBanner ? OverlayLayoutPolicy.BannerHeight : 0);
         AnimateWindowHeight(fitted.Height, TimeSpan.FromMilliseconds(280));
     }
+
+    /// <summary>A shrink smaller than this is ignored, so a line wrap or a re-measure never makes the window breathe.</summary>
+    private const int ContentShrinkHysteresis = 8;
+
+    /// <summary>The height without the automatic growth: the floor for this content and the user's own size, if they set one.</summary>
+    private int ResolveFloorHeight()
+    {
+        var saved = RuntimeLaunchOptions.LayoutPreview ? double.NaN : AppPreferences.Shared.OverlayHeight;
+        var floor = OverlayLayoutPolicy.ContentHeight(saved, ViewModel.HasTranscriptContent || ViewModel.ShowCodePanel,
+            ViewModel.HasResponse, ViewModel.ShowCodePanel, CaptureIsReadyForSizing, CodePanel?.WantedHeight ?? 0, UsesSingleColumn);
+        if (!ViewModel.ShowCodePanel && AreaCaptureService.Shared.Attachments.Count > 0)
+            floor = Math.Max(floor, OverlayLayoutPolicy.AttachmentComposerHeight);
+        return floor + (ViewModel.ShowBanner ? OverlayLayoutPolicy.BannerHeight : 0);
+    }
+
     private bool CannotFitCapturePanel => _closed || CodePanel is null || !ViewModel.IsExpanded || !ViewModel.ShowCodePanel || _isResizing;
 
     private bool CannotQueueContentSizing => _closed || _contentSizingQueued || !ViewModel.IsExpanded || ViewModel.ShowMeetingReport || _isResizing;
@@ -98,8 +126,29 @@ public sealed partial class OverlayWindow
 
     private bool CaptureIsReadyForSizing => !_screenCapture.IsBusy && (_screenCapture.HasScreenContext || _screenCapture.HasCodeResult);
 
-    private double MeasureResponseGrowth() => ViewModel.HasResponse && ActiveResponseContent.ActualHeight > _responseExtentAtResize
-            ? Math.Max(0, ActiveResponseContent.ActualHeight - ResponseScrollViewer.ViewportHeight) : 0;
+    /// <summary>
+    /// How much taller (positive) or shorter (negative) the answer viewport should be to show the answer exactly,
+    /// or null when there is nothing to measure. A negative value is the blank band a short answer would leave.
+    /// </summary>
+    private double? MeasureResponseDelta()
+    {
+        if (!ViewModel.HasResponse || ResponseScrollViewer.ViewportHeight <= 0) return null;
+        // A user-dragged size is the baseline: content that still fits it does not move the window.
+        if (!UsesSingleColumn && ActiveResponseContent.ActualHeight <= _responseExtentAtResize) return null;
+        // The answer's natural height from the laid-out children (the column is a vertical StackPanel, so each child
+        // is its own height). Reading ActualHeight never invalidates layout, unlike measuring the ScrollViewer's content.
+        if ((ActiveResponseContent.Parent as FrameworkElement)?.Parent is not StackPanel column) return null;
+        double natural = 0;
+        var shown = 0;
+        foreach (var child in column.Children)
+        {
+            if (child is not FrameworkElement { Visibility: Visibility.Visible } element) continue;
+            natural += element.ActualHeight + element.Margin.Top + element.Margin.Bottom;
+            shown++;
+        }
+        if (shown > 1) natural += column.Spacing * (shown - 1);
+        return natural - ResponseScrollViewer.ViewportHeight;
+    }
 
     private double MeasureTranscriptGrowth() => ViewModel.HasTranscriptContent && TranscriptScrollViewer.ExtentHeight > _transcriptExtentAtResize
             ? Math.Max(0, TranscriptScrollViewer.ExtentHeight - TranscriptScrollViewer.ViewportHeight) : 0;

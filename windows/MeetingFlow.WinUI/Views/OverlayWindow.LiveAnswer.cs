@@ -24,6 +24,7 @@ public sealed partial class OverlayWindow
     {
         ReplyRoutingNotice.Text = message ?? string.Empty;
         ReplyRoutingNotice.Visibility = message is null ? Visibility.Collapsed : Visibility.Visible;
+        ToolTipService.SetToolTip(ReplyRoutingNotice, message);
         _hasReplyNotice = message is not null;
         ApplyReplyMode();
     }

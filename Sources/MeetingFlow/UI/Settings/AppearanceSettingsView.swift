@@ -109,6 +109,26 @@ public struct AppearanceSettingsView: View {
             // --- SECTION 3: OVERLAY APPEARANCE ---
             ModernSettingsSection("Transcript Panel", icon: "macwindow") {
                 VStack(alignment: .leading, spacing: 20) {
+                    // Size and appearance
+                    VStack(alignment: .leading, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Overlay size")
+                                .font(.system(size: 13, weight: .medium))
+                            Text("The width of the bar and the answer. Compact fits small or low-density screens.")
+                                .font(.system(size: 12))
+                                .foregroundStyle(Color.settingsSecondary)
+                            OverlaySizePicker()
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Overlay appearance")
+                                .font(.system(size: 13, weight: .medium))
+                            Text("Dark keeps the overlay dark whatever the system setting, so the answer reads the same on any page.")
+                                .font(.system(size: 12))
+                                .foregroundStyle(Color.settingsSecondary)
+                            OverlayAppearancePicker()
+                        }
+                    }
+
                     // Opacity
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
@@ -202,5 +222,52 @@ public struct AppearanceSettingsView: View {
                 .accessibilityLabel(title)
                 .accessibilityHint(description)
         }
+    }
+}
+
+
+// MARK: - Overlay size and appearance pickers
+
+/// "Overlay size": Compact / Standard / Wide. With no saved choice it shows
+/// the effective default (Compact on a low-density screen, else Standard).
+struct OverlaySizePicker: View {
+    @AppStorage(OverlaySizePreset.storageKey) private var stored = ""
+
+    private var selection: Binding<String> {
+        Binding(
+            get: { OverlaySizePreset.resolve(
+                stored: stored.isEmpty ? nil : stored,
+                backingScaleFactor: NSScreen.main?.backingScaleFactor
+            ).rawValue },
+            set: { stored = $0 }
+        )
+    }
+
+    var body: some View {
+        Picker("Overlay size", selection: selection) {
+            ForEach(OverlaySizePreset.allCases) { preset in
+                Text(preset.title).tag(preset.rawValue)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .accessibilityLabel("Overlay size")
+        .help("Compact \(Int(OverlayWindowLayout.compactWidth)) pt, Standard \(Int(OverlayWindowLayout.standardWidth)) pt, Wide \(Int(OverlayWindowLayout.wideWidth)) pt")
+    }
+}
+
+/// "Overlay appearance": Dark / Match system.
+struct OverlayAppearancePicker: View {
+    @AppStorage(OverlayAppearance.storageKey) private var raw = OverlayAppearance.dark.rawValue
+
+    var body: some View {
+        Picker("Overlay appearance", selection: $raw) {
+            ForEach(OverlayAppearance.allCases) { appearance in
+                Text(appearance.title).tag(appearance.rawValue)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .accessibilityLabel("Overlay appearance")
     }
 }

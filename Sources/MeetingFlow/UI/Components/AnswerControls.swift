@@ -14,6 +14,8 @@ struct AnswerPager: View {
     /// shortcut exists only then).
     var shortcutLabel: String? = nil
 
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
         HStack(spacing: 2) {
             if let shortcutLabel {
@@ -25,7 +27,7 @@ struct AnswerPager: View {
                 Button(action: onLatest) {
                     Text("Latest")
                         .font(.system(size: 9.5, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.primary.opacity(0.8))
+                        .foregroundStyle(OverlayInk.primary(colorScheme))
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
                         .background(Capsule().fill(Color.primary.opacity(0.08)))
@@ -41,7 +43,7 @@ struct AnswerPager: View {
             Text("\(position) of \(count)")
                 .font(.system(size: 10, weight: .semibold, design: .rounded))
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(OverlayInk.secondary(colorScheme))
                 .contentTransition(.numericText())
                 .frame(minWidth: 34)
                 .accessibilityLabel("Answer \(position) of \(count)")
@@ -59,7 +61,7 @@ struct AnswerPager: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.overlayPress)
-        .foregroundStyle(enabled ? Color.primary.opacity(0.75) : Color.secondary.opacity(0.35))
+        .foregroundStyle(enabled ? OverlayInk.secondary(colorScheme) : Color.secondary.opacity(0.35))
         .disabled(!enabled)
         .help(help)
         .accessibilityLabel(delta < 0 ? "Earlier answer" : "Newer answer")
@@ -234,9 +236,10 @@ struct AnswerComposer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if let notice = responseManager.skippedReplyNotice {
-                statusLine(icon: "info.circle", text: notice, color: .secondary)
-            }
+            // The skipped-speech notice is not here any more: it appeared above the
+            // field the moment a greeting was transcribed and pushed the field and
+            // the chips up, then dropped them again when it cleared. It now sits
+            // in the moment row (InteractionBubblesView), which keeps its height.
             if let error = area.errorMessage {
                 statusLine(icon: "exclamationmark.triangle", text: error, color: .statusWarning)
             }
@@ -334,7 +337,6 @@ struct AnswerComposer: View {
         .animation(reduceMotion ? .easeOut(duration: 0.15) : Self.breathe, value: isHovered)
         .animation(reduceMotion ? .easeOut(duration: 0.15) : Self.breathe, value: isAtRest)
         .animation(Self.stateAnimation, value: area.attachments)
-        .animation(Self.stateAnimation, value: responseManager.skippedReplyNotice)
         .onReceive(NotificationCenter.default.publisher(for: .answerNoteFocusRequested)) { _ in
             isFocused = true
         }

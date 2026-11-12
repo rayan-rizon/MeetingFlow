@@ -199,7 +199,8 @@ final class OverlayWindowLayoutTests: XCTestCase {
         )
         XCTAssertEqual(
             OverlayWindowLayout.cornerRadius(transcriptVisible: true, isMinimized: false),
-            28
+            18,
+            "one surface: the panel is 18pt, not 28"
         )
         XCTAssertEqual(
             OverlayWindowLayout.cornerRadius(transcriptVisible: true, isMinimized: true),
@@ -369,8 +370,21 @@ final class OverlayWindowLayoutTests: XCTestCase {
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
     }
 
+    /// The snapshot tests assert the Standard width; an unset preset resolves to
+    /// Compact on a low-density screen, so pin the choice for the test.
+    private func pinStandardPreset() {
+        let defaults = UserDefaults.standard
+        let saved = defaults.string(forKey: OverlaySizePreset.storageKey)
+        defaults.set(OverlaySizePreset.standard.rawValue, forKey: OverlaySizePreset.storageKey)
+        addTeardownBlock {
+            if let saved { UserDefaults.standard.set(saved, forKey: OverlaySizePreset.storageKey) }
+            else { UserDefaults.standard.removeObject(forKey: OverlaySizePreset.storageKey) }
+        }
+    }
+
     @MainActor
     func testInstallingSwiftUIHostRetainsTheRealCollapsedPanelFrame() {
+        pinStandardPreset()
         clearBannerState()
         // The bar alone is sized to its content, not the overlay's width:
         // at 880pt it left a wide empty gap in the middle of the bar.
@@ -387,6 +401,7 @@ final class OverlayWindowLayoutTests: XCTestCase {
 
     @MainActor
     func testShowingAndHidingTranscriptSettlesTheSinglePanelFrame() {
+        pinStandardPreset()
         clearBannerState()
         let controller = UnifiedWindowController.shared
         controller.setup()
@@ -519,5 +534,62 @@ extension OverlayWindowLayoutTests {
         XCTAssertEqual(OverlayWindowLayout.defaultWidth, OverlayWindowLayout.minWidth)
         XCTAssertTrue(ControlBarDensity(width: OverlayWindowLayout.minWidth).showsActionLabels)
         XCTAssertTrue(ControlBarDensity(width: OverlayWindowLayout.minWidth).showsProfileName)
+    }
+
+    // MARK: - Width presets, height and radius (2026-11-12)
+
+    func testWidthPresetsAreSixHundredSixHundredFortyAndSevenSixty() {
+        XCTAssertEqual(OverlaySizePreset.compact.width, 600)
+        XCTAssertEqual(OverlaySizePreset.standard.width, 640)
+        XCTAssertEqual(OverlaySizePreset.wide.width, 760)
+        XCTAssertEqual(OverlaySizePreset.allCases.map(\.rawValue), ["compact", "standard", "wide"])
+    }
+
+    func testBarAloneAndSingleColumnShareTheStandardWidthSoButtonsNeverMove() {
+        XCTAssertEqual(OverlayWindowLayout.singleColumnWidth, OverlayWindowLayout.standardWidth)
+        XCTAssertEqual(OverlayWindowLayout.idleBarOnlyWidth, OverlayWindowLayout.singleColumnWidth)
+        XCTAssertEqual(OverlayWindowLayout.liveBarOnlyWidth, OverlayWindowLayout.singleColumnWidth)
+    }
+
+    func testUnsetPresetIsCompactOnLowDensityScreensAndStandardElsewhere() {
+        XCTAssertEqual(OverlaySizePreset.resolve(stored: nil, backingScaleFactor: 1), .compact)
+        XCTAssertEqual(OverlaySizePreset.resolve(stored: nil, backingScaleFactor: 2), .standard)
+        XCTAssertEqual(OverlaySizePreset.resolve(stored: nil, backingScaleFactor: nil), .standard)
+        XCTAssertEqual(OverlaySizePreset.resolve(stored: "", backingScaleFactor: 1), .compact)
+        // A saved choice always wins, density or not.
+        XCTAssertEqual(OverlaySizePreset.resolve(stored: "wide", backingScaleFactor: 1), .wide)
+        XCTAssertEqual(OverlaySizePreset.resolve(stored: "standard", backingScaleFactor: 1), .standard)
+        XCTAssertEqual(OverlaySizePreset.resolve(stored: "compact", backingScaleFactor: 2), .compact)
+    }
+
+    func testBarAloneKeepsThePresetWidthInsteadOfClampingToTheTwoColumnMinimum() {
+        let fixed = OverlayWindowLayout.constrainedCollapsedSize(
+            NSSize(width: 500, height: 1), isMinimized: false, hasBanner: false,
+            within: visible, fixedWidth: OverlayWindowLayout.compactWidth
+        )
+        XCTAssertEqual(fixed.width, 600)
+        XCTAssertEqual(fixed.height, OverlayWindowLayout.barHeight)
+        let expanded = OverlayWindowLayout.expandedFrame(
+            from: NSRect(x: 420, y: 856, width: 600, height: OverlayWindowLayout.barHeight),
+            within: visible, width: 600, height: 300, minimumWidth: 600
+        )
+        XCTAssertEqual(expanded.width, 600)
+    }
+
+    func testBarHeightIsFortyAndThePillStaysThirtySix() {
+        XCTAssertEqual(OverlayWindowLayout.barHeight, 40)
+        XCTAssertEqual(OverlayWindowLayout.minimizedBarHeight, 36)
+    }
+
+    func testHeightFollowsContentWithATwoHundredTwentyFloor() {
+        XCTAssertEqual(OverlayWindowLayout.transcriptOnlyHeight, 220)
+        XCTAssertLessThanOrEqual(OverlayWindowLayout.idleHeight, 240)
+        // Half the screen, never more than 520.
+        let tall = NSRect(x: 0, y: 0, width: 2_560, height: 1_440)
+        XCTAssertEqual(OverlayWindowLayout.compactMaximumHeight(within: tall), 520)
+        let laptop = NSRect(x: 0, y: 0, width: 1_440, height: 900)
+        XCTAssertEqual(OverlayWindowLayout.compactMaximumHeight(within: laptop), 450)
+        XCTAssertGreaterThan(OverlayWindowLayout.maximumHeight(within: laptop), 450,
+                             "a long answer may still use the full cap")
     }
 }

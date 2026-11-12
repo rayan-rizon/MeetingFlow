@@ -19,10 +19,10 @@ final class OverlayComposerTests: XCTestCase {
         XCTAssertLessThan(OverlaySurface.surfaceAlpha(0.2), 0.2)
         XCTAssertLessThan(OverlaySurface.surfaceAlpha(0.5), 0.5)
         XCTAssertGreaterThanOrEqual(OverlaySurface.surfaceAlpha(1.0), 0.7)
-        XCTAssertGreaterThanOrEqual(OverlaySurface.readingSurfaceAlpha(0.2), 0.3, "text stays readable at the lowest setting")
-        XCTAssertGreaterThanOrEqual(OverlaySurface.readingSurfaceAlpha(0.2, colorScheme: .light), 0.55)
-        XCTAssertLessThan(OverlaySurface.readingSurfaceAlpha(0.2, colorScheme: .light), 0.7,
-                          "the lowest setting must look clearly lighter than before (it was 0.84)")
+        XCTAssertGreaterThanOrEqual(OverlaySurface.readingSurfaceAlpha(0.2), 0.8, "text stays readable at the lowest setting")
+        XCTAssertGreaterThanOrEqual(OverlaySurface.readingSurfaceAlpha(0.2, colorScheme: .light), 0.85,
+                                    "the floor was raised so the page behind cannot push text under 4.5:1")
+        XCTAssertLessThanOrEqual(OverlaySurface.readingSurfaceAlpha(1.0, colorScheme: .light), 0.97)
         XCTAssertGreaterThan(OverlaySurface.readingBlurOpacity(0.2), OverlaySurface.readingBlurOpacity(1.0),
                              "blur carries legibility where the tint is thinnest")
         XCTAssertLessThan(OverlaySurface.materialOpacity(0.5), OverlaySurface.materialOpacity(0.8))

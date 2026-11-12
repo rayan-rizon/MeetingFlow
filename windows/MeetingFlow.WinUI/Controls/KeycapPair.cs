@@ -31,6 +31,8 @@ public sealed class KeycapPair : ContentControl
         VerticalAlignment = VerticalAlignment.Center;
         IsTabStop = false;
         Content = _caps;
+        // The caps' colours follow the element theme (the overlay pins itself dark), so draw again when it changes.
+        ActualThemeChanged += (_, _) => Render();
         Render();
     }
 
@@ -43,22 +45,34 @@ public sealed class KeycapPair : ContentControl
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(this, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
     }
 
-    private Border Cap(string text) => new()
+    private Border Cap(string text)
+    {
+        var light = ActualTheme == ElementTheme.Light;
+        // Opaque text chosen for 4.5:1 on the bar (OverlayReadability); on the orange Start button the caps are a darker
+        // plate under white text, because white on orange alone is only 3:1.
+        var foreground = OnAccent ? Colors.White
+            : light ? Rgb(OverlayReadability.LightKeycap) : Rgb(OverlayReadability.DarkKeycap);
+        return new()
     {
         CornerRadius = new CornerRadius(5),
         Padding = new Thickness(5, 1, 5, 1),
         VerticalAlignment = VerticalAlignment.Center,
         BorderThickness = new Thickness(1), // one whole pixel: a fractional hairline snaps unevenly at 100% scale
-        Background = new SolidColorBrush(OnAccent ? Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
-        BorderBrush = new SolidColorBrush(OnAccent ? Color.FromArgb(0x3D, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF)),
+        Background = new SolidColorBrush(OnAccent ? Color.FromArgb(0x59, 0, 0, 0)
+            : light ? Color.FromArgb(0x12, 0x11, 0x18, 0x27) : Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
+        BorderBrush = new SolidColorBrush(OnAccent ? Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)
+            : light ? Color.FromArgb(0x2D, 0x11, 0x18, 0x27) : Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF)),
         Child = new TextBlock
         {
             Text = text,
             FontSize = 10,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             FontFamily = new FontFamily("Segoe UI Variable Small"),
-            Foreground = new SolidColorBrush(OnAccent ? Color.FromArgb(0xEB, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x9E, 0xFF, 0xFF, 0xFF)),
+            Foreground = new SolidColorBrush(foreground),
             VerticalAlignment = VerticalAlignment.Center,
         },
     };
+    }
+
+    private static Color Rgb((byte R, byte G, byte B) c) => Color.FromArgb(255, c.R, c.G, c.B);
 }

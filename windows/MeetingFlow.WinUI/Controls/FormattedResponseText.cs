@@ -161,8 +161,8 @@ public sealed partial class FormattedResponseText : ContentControl
 
     /// <summary>How much larger the bold opening line reads than the body.</summary>
     internal const double LeadLineBoost = 2;
-    // Mac StreamingResponseView adds seven points of leading to the regular body font.
-    internal static double AnswerLineHeight(double fontSize) => Math.Ceiling(fontSize * 1.2 + 7);
+    // Five points of leading on the regular body font (Mac StreamingResponseView, 7 before the reading-density pass: 15 px reads at 23, not 25).
+    internal static double AnswerLineHeight(double fontSize) => Math.Ceiling(fontSize * 1.2 + 5);
     /// <summary>A stretch of one line to tint: the lead sentence or the first example.</summary>
     internal readonly record struct KeyLine(int Line, int Start, int Length, bool IsExample);
     private static readonly Regex SentenceEnd = new(@"[.!?][»”’""')\]]*(?=\s|$)", RegexOptions.Compiled);

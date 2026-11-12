@@ -2,33 +2,71 @@ namespace MeetingFlow.WinUI.Services;
 
 public static class OverlayLayoutPolicy
 {
-    /// <summary>One standard width for the bar and the overlay (macOS defaultWidth / minWidth).</summary>
+    /// <summary>The two-column overlay's standard width (macOS defaultWidth / minWidth).</summary>
     public const int DefaultWidth = 880;
-    /// <summary>The control bar alone keeps the standard width in both meeting states.</summary>
-    public const int CompactBarWidth = DefaultWidth;
-    public const int CompactLiveBarWidth = DefaultWidth;
     public const int MinWidth = 880;
-    /// <summary>The overlay with one column (the transcript folded to a ticker): the answer alone
-    /// needs no more than the bar's width. Two columns take the standard width (macOS singleColumnWidth).</summary>
-    public const int SingleColumnWidth = 760;
+
+    // ── Width presets (setting OverlaySizePreset) ──
+    // The single-column overlay and the bar alone (idle and live) all take the preset's width, so
+    // showing or hiding the answer never moves the bar's buttons. Two columns keep 880–1040.
+    public const string CompactPreset = "compact";
+    public const string StandardPreset = "standard";
+    public const string WidePreset = "wide";
+    public const int CompactPresetWidth = 600;
+    public const int StandardPresetWidth = 640;
+    public const int WidePresetWidth = 760;
+
+    public static int PresetWidth(string? preset) => Normalize(preset) switch
+    {
+        CompactPreset => CompactPresetWidth,
+        WidePreset => WidePresetWidth,
+        _ => StandardPresetWidth,
+    };
+
+    /// <summary>The stored name in canonical form, or null when it is not one of the three presets.</summary>
+    public static string? Normalize(string? preset)
+    {
+        var name = preset?.Trim().ToLowerInvariant();
+        return name is CompactPreset or StandardPreset or WidePreset ? name : null;
+    }
+
+    /// <summary>
+    /// The preset in force: the stored choice, or, when none was ever made, compact on a 100% display
+    /// (RasterizationScale at most 1.0, where 640 DIPs is a large share of the screen) and standard elsewhere.
+    /// </summary>
+    public static string ResolvePreset(string? stored, double rasterizationScale) =>
+        Normalize(stored) ?? (double.IsFinite(rasterizationScale) && rasterizationScale <= 1.0 ? CompactPreset : StandardPreset);
+
+    /// <summary>The overlay with one column (the transcript folded to a ticker): the preset's width.</summary>
+    public static int SingleColumnWidth(string? preset) => PresetWidth(preset);
+    /// <summary>The control bar alone, before a meeting and in one: the same width as the one-column overlay.</summary>
+    public static int BarOnlyWidth(string? preset) => PresetWidth(preset);
+    public static int LiveBarOnlyWidth(string? preset) => PresetWidth(preset);
     /// <summary>A little larger than the standard is allowed (macOS maxWidth).</summary>
     public const int MaxWidth = 1040;
     public const int DefaultHeight = 580;
     public const int MinHeight = 260;
     public const int MaxHeight = 1000;
-    public const int BarHeight = 44;
+    public const int BarHeight = 40;
     public const int MinimizedBarHeight = 36;
     /// <summary>Two 28 circles with 4 of inset all round (macOS minimizedWidth).</summary>
     public const int MinimizedWidth = 4 + 28 + 4 + 28 + 4;
     public const int MinimizedLiveWidth = 220;
-    public const int ExpandedRadius = 28;
+    public const int ExpandedRadius = 18;
     public const int BannerHeight = 50;
     public const int ScreenMargin = 20;
-    public const int IdleHeight = 240;
+    public const int IdleHeight = 220;
     /// <summary>Bar, transcript header, one live line, the action chips and the composer with its
     /// screenshot row: the least that shows all of it (macOS attachmentComposerHeight).</summary>
     public const int AttachmentComposerHeight = 440;
-    public const int TranscriptOnlyHeight = 360;
+    /// <summary>The least an overlay with a transcript or an answer shows (macOS transcriptOnlyHeight); the content sets the rest.</summary>
+    public const int TranscriptOnlyHeight = 220;
+    /// <summary>One column goes down to that floor; the two-column overlay keeps the 260 minimum.</summary>
+    public const int SingleColumnContentFloor = TranscriptOnlyHeight;
+    /// <summary>Ordinary answers stop growing the window at this height (or half the work area, if less).</summary>
+    public const int AutomaticGrowthMaximumHeight = 520;
+    /// <summary>An answer that needs this much more than the growth cap is a long one: it may use the 90% maximum.</summary>
+    public const double LongAnswerFactor = 1.5;
     public const int TranscriptOnlyMaximumHeight = 520;
     public const int CodeLoadingHeight = 320;
     public const int CodeLoadingWithTranscriptHeight = 540;
@@ -47,15 +85,32 @@ public static class OverlayLayoutPolicy
     /// <see cref="Fit"/>, so a long solution is not cut at an arbitrary 700.
     /// </param>
     public static int ContentHeight(double saved, bool hasTranscript, bool hasResponse,
-        bool hasScreenInsight, bool screenReady, double codeHeight)
+        bool hasScreenInsight, bool screenReady, double codeHeight, bool singleColumn = false)
     {
         var body = double.IsFinite(codeHeight) && codeHeight > 0 ? Math.Max(MinimumCodeBody, (int)Math.Ceiling(codeHeight)) : 340;
         var floor = hasScreenInsight
             ? screenReady ? hasTranscript ? Math.Max(CodeExpandedHeight, (int)body + CodeWithTranscriptChrome) : (int)body + CodeOnlyChrome
                 : hasTranscript ? CodeLoadingWithTranscriptHeight : CodeLoadingHeight
             : hasTranscript || hasResponse ? TranscriptOnlyHeight : IdleHeight;
-        return Math.Max(MinHeight, Math.Max(floor,
+        // One column follows its content: no fixed 360/580 floor, only a 220 one when there is something to show.
+        var minimum = singleColumn && !hasScreenInsight && (hasTranscript || hasResponse) ? SingleColumnContentFloor : MinHeight;
+        return Math.Max(minimum, Math.Max(floor,
             double.IsFinite(saved) && saved >= MinHeight && saved <= MaxHeight ? (int)Math.Round(saved) : 0));
+    }
+
+    /// <summary>The tallest an ordinary answer grows the window on its own: half the work area, at most 520.</summary>
+    public static double AutomaticGrowthCap(double workAreaHeight) =>
+        Math.Min(AutomaticGrowthMaximumHeight, workAreaHeight * 0.5);
+
+    /// <summary>
+    /// The height automatic growth asks for. An ordinary answer stops at <see cref="AutomaticGrowthCap"/> and scrolls;
+    /// one that needs far more than that (<see cref="LongAnswerFactor"/> times the cap) may still use the 90% maximum
+    /// that <see cref="Fit"/> applies.
+    /// </summary>
+    public static double AutomaticGrowthTarget(double needed, double workAreaHeight)
+    {
+        var cap = AutomaticGrowthCap(workAreaHeight);
+        return needed > cap * LongAnswerFactor ? needed : Math.Min(needed, cap);
     }
 
     public static int PreferredWidth(double saved) =>

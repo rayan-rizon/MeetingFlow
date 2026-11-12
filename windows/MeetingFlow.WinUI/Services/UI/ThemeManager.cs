@@ -15,14 +15,18 @@ namespace MeetingFlow.WinUI.Services;
 internal static class ThemeManager
 {
     private static readonly List<WeakReference<Window>> _windows = new();
+    // Windows that pin themselves dark whatever the system theme is (the overlay's "dark" appearance).
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Window, Func<bool>> _darkPins = new();
 
     // Held for the process lifetime: UISettings stops raising events once collected.
     private static Windows.UI.ViewManagement.UISettings? _uiSettings;
     private static DispatcherQueue? _dispatcher;
     private static bool _watchingSystemTheme;
 
-    public static void Initialize(Window window)
+    /// <param name="pinsDark">When it returns true the window is Dark whatever the system theme is.</param>
+    public static void Initialize(Window window, Func<bool>? pinsDark = null)
     {
+        if (pinsDark is not null) { _darkPins.Remove(window); _darkPins.Add(window, pinsDark); }
         _windows.Add(new WeakReference<Window>(window));
         StartWatchingSystemTheme();
         ApplyCurrentTheme();
@@ -90,8 +94,9 @@ internal static class ThemeManager
             {
                 if (wr.TryGetTarget(out var w) && w.Content is FrameworkElement fe)
                 {
-                    fe.RequestedTheme = theme;
-                    WindowHelper.ApplyBrandIcon(w, !useLightTheme);
+                    var pinned = _darkPins.TryGetValue(w, out var pins) && pins();
+                    fe.RequestedTheme = pinned ? ElementTheme.Dark : theme;
+                    WindowHelper.ApplyBrandIcon(w, pinned || !useLightTheme);
                 }
                 else
                     _windows.Remove(wr);
@@ -165,6 +170,12 @@ internal static class ThemeManager
         ShouldUseLightTheme() ? ElementTheme.Light : ElementTheme.Dark;
 
     public static bool IsDark => !ShouldUseLightTheme();
+
+    /// <summary>
+    /// Whether the overlay paints dark: always with the "dark" appearance (the default), the system theme
+    /// with "system". The overlay reads this, the rest of the app reads <see cref="IsDark"/>.
+    /// </summary>
+    public static bool OverlayIsDark => OverlayReadability.IsDark(AppPreferences.Shared.OverlayAppearance, IsDark);
 
     /// <summary>What Windows itself is set to, ignoring any app-level override.</summary>
     public static bool IsWindowsDark => !IsWindowsLightTheme();

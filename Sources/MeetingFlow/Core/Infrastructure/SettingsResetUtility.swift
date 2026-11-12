@@ -77,6 +77,9 @@ public enum SettingsResetUtility {
         // "Start Meeting", "New Session" and the profile name.
         defaults.set(Double(OverlayWindowLayout.defaultWidth), forKey: "overlayWidth")
         defaults.set(280.0, forKey: "overlayHeight")
+        // Back to "never chosen": Compact on a low-density screen, else Standard.
+        defaults.removeObject(forKey: OverlaySizePreset.storageKey)
+        defaults.removeObject(forKey: OverlayAppearance.storageKey)
         defaults.set(false, forKey: "isFocusMode")
         defaults.set(340.0, forKey: "codePanelHeight")
         

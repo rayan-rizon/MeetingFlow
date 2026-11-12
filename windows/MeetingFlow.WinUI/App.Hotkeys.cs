@@ -178,7 +178,8 @@ public sealed partial class App
     {
         if (_overlayWindow is null) ShowOverlay();
         RevealOverlay();
-        _overlayWindow?.ViewModel.ToggleCheatSheet();
+        // By hotkey: the answer area opens and closes at once, with no resize or fade.
+        if (_overlayWindow is { } overlay) overlay.RunInstant(overlay.ViewModel.ToggleCheatSheet);
     }
 
     /// <summary>While Settings records a new key every hotkey is released, so pressing the key being replaced records it.</summary>
