@@ -47,7 +47,7 @@ pub(crate) fn without_commitment_cues(output: &str, question: &str, english: boo
     }
     let mut kept = String::new();
     let mut sentence = String::new();
-    let mut flush = |sentence: &mut String, kept: &mut String| {
+    let flush = |sentence: &mut String, kept: &mut String| {
         if !sentence.trim().is_empty() && !CUE.is_match(sentence) {
             if !kept.is_empty() { kept.push(' '); }
             kept.push_str(sentence.trim());
