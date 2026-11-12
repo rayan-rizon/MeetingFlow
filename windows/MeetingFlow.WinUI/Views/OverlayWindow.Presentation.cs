@@ -172,14 +172,13 @@ public sealed partial class OverlayWindow
 
     private void PresentShowCodePanelChange(PropertyChangedEventArgs e)
     {
-                ConversationColumns.MaxHeight = ViewModel.ShowCodePanel ? 240 : double.PositiveInfinity;
-                // macOS docks the conversation directly above Screen insight;
-                // surplus height belongs above the pair, never between them.
-                ConversationColumns.VerticalAlignment = ViewModel.ShowCodePanel ? VerticalAlignment.Bottom : VerticalAlignment.Stretch;
-                if (!ViewModel.ShowCodePanel) _automaticExpandedHeight = 0;
-                if (ViewModel.IsExpanded && !ViewModel.ShowMeetingReport)
-                    AnimateWindowHeight(ResolveExpandedHeight(), TimeSpan.FromMilliseconds(280));
-                ScheduleContentSizing();
+        ConversationColumns.MinHeight = ViewModel.ShowCodePanel ? 160 : 0;
+        ConversationColumns.MaxHeight = ViewModel.ShowCodePanel ? 260 : double.PositiveInfinity;
+        ConversationColumns.VerticalAlignment = VerticalAlignment.Stretch;
+        if (!ViewModel.ShowCodePanel) _automaticExpandedHeight = 0;
+        if (ViewModel.IsExpanded && !ViewModel.ShowMeetingReport)
+            AnimateWindowHeight(ResolveExpandedHeight(), TimeSpan.FromMilliseconds(280));
+        ScheduleContentSizing();
     }
 
     private void PresentHasTranscriptContentChange(PropertyChangedEventArgs e)

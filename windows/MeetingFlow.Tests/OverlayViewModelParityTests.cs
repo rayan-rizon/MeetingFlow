@@ -123,4 +123,46 @@ public sealed class OverlayViewModelParityTests
         Assert.Equal(25, MeetingFlow.WinUI.Controls.FormattedResponseText.AnswerLineHeight(15));
         Assert.Equal(35, MeetingFlow.WinUI.Controls.FormattedResponseText.AnswerLineHeight(23));
     }
+
+    [Fact]
+    public void ScreenInsightShowsTranscriptPanelAndSuppressesTicker()
+    {
+        using var vm = new OverlayViewModel();
+        Assert.False(vm.ShowCodePanel);
+        Assert.False(vm.ShowTranscriptPanel);
+
+        var changedProperties = new List<string>();
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is not null)
+                changedProperties.Add(e.PropertyName);
+        };
+
+        vm.ShowCodePanel = true;
+
+        Assert.True(vm.ShowCodePanel);
+        Assert.True(vm.ShowTranscriptPanel);
+        Assert.False(vm.UsesTranscriptTicker);
+        Assert.Contains(nameof(OverlayViewModel.ShowTranscriptPanel), changedProperties);
+        Assert.Contains(nameof(OverlayViewModel.UsesTranscriptTicker), changedProperties);
+        Assert.Contains(nameof(OverlayViewModel.TranscriptPanelColumnSpan), changedProperties);
+        Assert.Contains(nameof(OverlayViewModel.ResponsePanelColumn), changedProperties);
+        Assert.Contains(nameof(OverlayViewModel.ResponsePanelColumnSpan), changedProperties);
+    }
+
+    [Fact]
+    public void OverlayMotionSurfaceTokensMatchMacTimingAndRadii()
+    {
+        // 280ms cubic-bezier(0.22, 1, 0.36, 1)
+        Assert.Equal(0.0, OverlayMotionPolicy.SurfaceProgress(0.0));
+        Assert.Equal(1.0, OverlayMotionPolicy.SurfaceProgress(1.0));
+        // Monotonic ease-out progress: t=0.5 must be significantly further than linear (> 0.7)
+        Assert.True(OverlayMotionPolicy.SurfaceProgress(0.5) > 0.7);
+
+        // macOS corner radii contract
+        // Minimized bar: 36 / 2 = 18
+        Assert.Equal(18, OverlayLayoutPolicy.MinimizedBarHeight / 2);
+        // Standard compact bar: 44 / 2 = 22
+        Assert.Equal(22, OverlayLayoutPolicy.BarHeight / 2);
+    }
 }

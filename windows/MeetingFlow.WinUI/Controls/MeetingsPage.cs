@@ -96,14 +96,27 @@ public sealed class MeetingsPage : UserControl
     public void Refresh()
     {
         var keep = _selected?.Id;
-        _items.Clear();
-        _items.AddRange(SessionStore.Shared.LoadAll().Select(session => new SessionHistoryItem(session)).OrderByDescending(item => item.Date));
-        _deleted = SessionStore.Shared.LoadRecentlyDeleted();
-        if (_deleted.Count == 0) _showsDeleted = false;
-        RebuildList();
-        if (_showsDeleted) { RenderDeleted(); return; }
-        var visible = VisibleItems();
-        Select(visible.FirstOrDefault(item => item.Id == keep) ?? visible.FirstOrDefault());
+        Task.Run(() =>
+        {
+            var loaded = SessionStore.Shared.LoadAll().Select(session => new SessionHistoryItem(session)).OrderByDescending(item => item.Date).ToList();
+            var deleted = SessionStore.Shared.LoadRecentlyDeleted();
+            return (loaded, deleted);
+        }).ContinueWith(t =>
+        {
+            if (t.IsFaulted || t.IsCanceled) return;
+            var (loaded, deleted) = t.Result;
+            DispatcherQueue?.TryEnqueue(() =>
+            {
+                _items.Clear();
+                _items.AddRange(loaded);
+                _deleted = deleted;
+                if (_deleted.Count == 0) _showsDeleted = false;
+                RebuildList();
+                if (_showsDeleted) { RenderDeleted(); return; }
+                var visible = VisibleItems();
+                Select(visible.FirstOrDefault(item => item.Id == keep) ?? visible.FirstOrDefault());
+            });
+        });
     }
 
     /// <summary>Full-text hits for the current query (macOS SessionHistoryView.searchHits).</summary>

@@ -135,24 +135,31 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     {
         var timer = System.Diagnostics.Stopwatch.StartNew();
         var selectedId = SelectedSession?.Session.Id;
-        Sessions.Clear();
-        var all = SessionStore.Shared.LoadAll();
-        AppLogger.Core.Info($"History: loaded {all.Count} sessions from disk in {timer.ElapsedMilliseconds} ms");
-        foreach (var s in all)
+        Task.Run(() => SessionStore.Shared.LoadAll()).ContinueWith(t =>
         {
-            Sessions.Add(new SessionHistoryItem(s));
-        }
-        // Publish the new list before choosing a row: the ListView drops its selection whenever its
-        // items are replaced, which used to leave the detail pane on "Select a session" after loading.
-        NotifyHistoryChanged();
-        var visible = VisibleSessions;
-        SelectedSession = selectedId is { } id
-            ? visible.FirstOrDefault(item => item.Session.Id == id) ?? visible.FirstOrDefault()
-            : visible.FirstOrDefault();
-        OnPropertyChanged(nameof(SessionCountText));
-        OnPropertyChanged(nameof(SavedMeetingsLine));
-        OnPropertyChanged(nameof(HasAnySessions));
-        AppLogger.Core.Info($"History: list ready in {timer.ElapsedMilliseconds} ms");
+            if (t.IsFaulted || t.IsCanceled) return;
+            var all = t.Result;
+            _uiQueue?.TryEnqueue(() =>
+            {
+                Sessions.Clear();
+                AppLogger.Core.Info($"History: loaded {all.Count} sessions from disk in {timer.ElapsedMilliseconds} ms");
+                foreach (var s in all)
+                {
+                    Sessions.Add(new SessionHistoryItem(s));
+                }
+                // Publish the new list before choosing a row: the ListView drops its selection whenever its
+                // items are replaced, which used to leave the detail pane on "Select a session" after loading.
+                NotifyHistoryChanged();
+                var visible = VisibleSessions;
+                SelectedSession = selectedId is { } id
+                    ? visible.FirstOrDefault(item => item.Session.Id == id) ?? visible.FirstOrDefault()
+                    : visible.FirstOrDefault();
+                OnPropertyChanged(nameof(SessionCountText));
+                OnPropertyChanged(nameof(SavedMeetingsLine));
+                OnPropertyChanged(nameof(HasAnySessions));
+                AppLogger.Core.Info($"History: list ready in {timer.ElapsedMilliseconds} ms");
+            });
+        });
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

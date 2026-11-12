@@ -555,13 +555,13 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
     public bool HasPartialTranscript => HasCandidatePartialTranscript || HasSpeakerPartialTranscript;
     public bool HasTranscriptContent => TranscriptItems.Count > 0 || HasPartialTranscript;
     public bool ShowEmptyState => !ShowTranscriptPanel && !ShowResponsePanel;
-    public bool ShowTranscriptPanel => (HasTranscriptContent || _hasShownTranscriptPane) && !UsesTranscriptTicker;
+    public bool ShowTranscriptPanel => ShowCodePanel || ((HasTranscriptContent || _hasShownTranscriptPane) && !UsesTranscriptTicker);
 
     /// The transcript folded to one line above the answer, so the answer gets the full
     /// width (macOS TranscriptTicker). It needs the answer column to sit in, and search
     /// results need the full column.
     public bool UsesTranscriptTicker =>
-        (RuntimeLaunchOptions.LayoutPreview || AppPreferences.Shared.OverlayTranscriptMode != "column") && ShowResponsePanel && !IsSearching;
+        !ShowCodePanel && (RuntimeLaunchOptions.LayoutPreview || AppPreferences.Shared.OverlayTranscriptMode != "column") && ShowResponsePanel && !IsSearching;
 
     public void ToggleTranscriptLayout()
     {
@@ -1668,7 +1668,14 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
         set
         {
             if (!SetField(ref _showCodePanel, value)) return;
+            OnPropertyChanged(nameof(ShowTranscriptPanel));
+            OnPropertyChanged(nameof(UsesTranscriptTicker));
+            OnPropertyChanged(nameof(ShowEmptyState));
             OnPropertyChanged(nameof(ShowOverlayEmptyState));
+            OnPropertyChanged(nameof(TranscriptPanelColumnSpan));
+            OnPropertyChanged(nameof(ResponsePanelColumn));
+            OnPropertyChanged(nameof(ResponsePanelColumnSpan));
+            OnPropertyChanged(nameof(ShowContentDivider));
         }
     }
 

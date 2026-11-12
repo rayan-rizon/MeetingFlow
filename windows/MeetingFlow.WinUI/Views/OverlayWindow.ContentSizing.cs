@@ -34,7 +34,7 @@ public sealed partial class OverlayWindow
     {
         var content = Math.Max(_screenCapture.IsBusy ? 0 : _automaticExpandedHeight, OverlayLayoutPolicy.ContentHeight(
             RuntimeLaunchOptions.LayoutPreview ? double.NaN : AppPreferences.Shared.OverlayHeight, // previews ignore this PC's saved height
-            ViewModel.HasTranscriptContent, ViewModel.HasResponse,
+            ViewModel.HasTranscriptContent || ViewModel.ShowCodePanel, ViewModel.HasResponse,
             ViewModel.ShowCodePanel, CaptureIsReadyForSizing,
             CodePanel?.WantedHeight ?? 0));
         // Screenshots waiting in the composer add a row on top of the chips and the field; without
@@ -57,7 +57,7 @@ public sealed partial class OverlayWindow
         var area = GetLogicalWorkArea(AppWindow);
         var width = (int)Math.Round(AppWindow.Size.Width / RasterizationScale);
         var fitted = OverlayLayoutPolicy.Fit(width, Math.Min(OverlayLayoutPolicy.MaxHeight, ResolveExpandedHeight()), area.Width, area.Height);
-        var chrome = ViewModel.HasTranscriptContent ? OverlayLayoutPolicy.CodeWithTranscriptChrome : OverlayLayoutPolicy.CodeOnlyChrome;
+        var chrome = (ViewModel.HasTranscriptContent || ViewModel.ShowCodePanel) ? OverlayLayoutPolicy.CodeWithTranscriptChrome : OverlayLayoutPolicy.CodeOnlyChrome;
         CodePanel.MaximumContentHeight = Math.Max(130, fitted.Height - (ViewModel.ShowBanner ? OverlayLayoutPolicy.BannerHeight : 0) - chrome);
         AnimateWindowHeight(fitted.Height, TimeSpan.FromMilliseconds(280));
     }

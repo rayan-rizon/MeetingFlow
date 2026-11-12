@@ -26,6 +26,7 @@ public sealed partial class App : Application
 {
     // ── Windows ──────────────────────────────────────────────
     private OverlayWindow? _overlayWindow;
+    internal OverlayWindow? ActiveOverlayWindow => _overlayWindow;
     private SettingsWindow? _settingsWindow;
     private bool? _lastObservedAuthentication;
     private AuthWindow? _authWindow;

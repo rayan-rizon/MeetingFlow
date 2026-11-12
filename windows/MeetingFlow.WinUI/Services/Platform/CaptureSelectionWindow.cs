@@ -136,7 +136,15 @@ internal sealed class CaptureSelectionWindow : Window
         root.SizeChanged += (_, _) => Redraw();
         root.IsTabStop = true;
         Content = root;
-        Closed += (_, _) => _result.TrySetResult(null);
+        Closed += (_, _) =>
+        {
+            _result.TrySetResult(null);
+            var activeOverlay = App.Current?.ActiveOverlayWindow;
+            if (activeOverlay is not null && activeOverlay.AppWindow?.IsVisible == true)
+            {
+                WindowHelper.SetTopmost(activeOverlay, true);
+            }
+        };
 
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         SetWindowDisplayAffinity(hwnd, 0x11 /* WDA_EXCLUDEFROMCAPTURE */);
@@ -144,6 +152,13 @@ internal sealed class CaptureSelectionWindow : Window
         AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
         AppWindow.IsShownInSwitchers = false;
         Activate();
+
+        // macOS parity: keep the overlay visible on top during capture selection so the user can read the transcript.
+        var overlay = App.Current?.ActiveOverlayWindow;
+        if (overlay is not null && overlay.AppWindow?.IsVisible == true)
+        {
+            WindowHelper.SetTopmost(overlay, true);
+        }
         AppLogger.Core.Info($"Capture picker opened: {windows.Count} windows, stack={stackOnly}");
     }
 

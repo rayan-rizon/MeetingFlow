@@ -21,6 +21,8 @@ namespace MeetingFlow.WinUI.Views;
 
 public sealed partial class SettingsWindow
 {
+    private bool _userHasNavigated;
+
 
     /// <summary>
     /// A collapsed page is measured, arranged and realised the first time it becomes visible, which froze the UI for
@@ -30,12 +32,12 @@ public sealed partial class SettingsWindow
     private void WarmTabPages()
     {
         // Pages inside a collapsed scroll host (the Meetings tab) cannot be laid out; nothing to warm there.
-        if (ContentGrid is null || ContentScrollViewer?.Visibility != Visibility.Visible) return;
+        if (_userHasNavigated || ContentGrid is null || ContentScrollViewer?.Visibility != Visibility.Visible) return;
         var pages = ContentGrid.Children.OfType<FrameworkElement>().Where(page => page.Visibility == Visibility.Collapsed).ToList();
         var next = 0;
         void Step()
         {
-            if (next >= pages.Count) return;
+            if (_userHasNavigated || next >= pages.Count) return;
             var page = pages[next++];
             if (page.Visibility != Visibility.Collapsed) { DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Step); return; }
             // Templates, Loaded handlers and the composition tree are realised by a rendered frame, not by UpdateLayout,
@@ -127,15 +129,36 @@ public sealed partial class SettingsWindow
         var position = item.TransformToVisual(SettingsNavigationHost).TransformPoint(new Windows.Foundation.Point());
         var offset = animate && _lastNavigationY is { } previous ? previous - position.Y : 0;
         _lastNavigationY = position.Y;
-        NavigationSelectionCapsule.Margin = new Thickness(position.X, position.Y, 0, 0);
-        NavigationSelectionCapsule.Width = item.ActualWidth;
-        NavigationSelectionCapsule.Height = item.ActualHeight;
+        if (NavigationSelectionCapsule.Margin.Top != position.Y || NavigationSelectionCapsule.Margin.Left != position.X)
+            NavigationSelectionCapsule.Margin = new Thickness(position.X, position.Y, 0, 0);
+        if (NavigationSelectionCapsule.Width != item.ActualWidth)
+            NavigationSelectionCapsule.Width = item.ActualWidth;
+        if (NavigationSelectionCapsule.Height != item.ActualHeight)
+            NavigationSelectionCapsule.Height = item.ActualHeight;
         AnimationHelper.MoveSettingsSelection(NavigationSelectionCapsule, offset);
     }
 
     private void SideNav_PointerPressed(object sender, PointerRoutedEventArgs e)
     {
         _animateNextSettingsTabChange = true;
+        _userHasNavigated = true;
+        var pt = e.GetCurrentPoint(SideNav).Position;
+        for (int i = 0; i < SideNav.Items.Count; i++)
+        {
+            if (SideNav.ContainerFromIndex(i) is ListBoxItem item)
+            {
+                var transform = item.TransformToVisual(SideNav);
+                var bounds = transform.TransformBounds(new Windows.Foundation.Rect(0, 0, item.ActualWidth, item.ActualHeight));
+                if (bounds.Contains(pt))
+                {
+                    if (SideNav.SelectedIndex != i)
+                    {
+                        SideNav.SelectedIndex = i;
+                    }
+                    break;
+                }
+            }
+        }
     }
 
     private void SideNav_PointerReleased(object sender, PointerRoutedEventArgs e)
