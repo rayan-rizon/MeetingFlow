@@ -840,7 +840,10 @@ public final class ScreenCaptureViewModel: ObservableObject {
         let subscription = SubscriptionService.shared
         // A failed plan load falls back to Free, which locked the button on
         // people who have the feature. Unknown is not "not included".
+        // Not yet loaded is not "not included": Screen showed up a beat after the
+        // rest of the bar on every launch, once the plan arrived.
         return subscription.canUseVision || subscription.isAccountUnreachable
+            || !subscription.hasLoadedInitialData
     }
 
     #if DEBUG

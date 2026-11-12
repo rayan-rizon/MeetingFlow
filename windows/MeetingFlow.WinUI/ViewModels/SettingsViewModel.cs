@@ -1315,30 +1315,22 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    // Overlay size (Compact 600 / Standard 640 / Wide 760) and appearance (Dark / Match system). The overlay window
+    // Overlay size (Standard 640 / Wide 760); the overlay always matches the system theme. The overlay window
     // listens to AppPreferences and resizes / repaints at once.
-    public List<string> OverlaySizeOptions { get; } = ["Compact", "Standard", "Wide"];
-
-    public List<string> OverlayAppearanceOptions { get; } = ["Dark", "Match system"];
+    public List<string> OverlaySizeOptions { get; } = ["Standard", "Wide"];
 
     /// <summary>The label of the size in force: the stored choice, or compact on a 100% display and standard elsewhere.</summary>
     public string OverlaySizeLabel(double rasterizationScale) =>
         OverlaySizeOptions[Math.Max(0, Array.IndexOf(
-            new[] { OverlayLayoutPolicy.CompactPreset, OverlayLayoutPolicy.StandardPreset, OverlayLayoutPolicy.WidePreset },
+            new[] { OverlayLayoutPolicy.StandardPreset, OverlayLayoutPolicy.WidePreset },
             OverlayLayoutPolicy.ResolvePreset(AppPreferences.Shared.OverlaySizePreset, rasterizationScale)))];
 
     public void SetOverlaySize(string label)
     {
         var index = OverlaySizeOptions.IndexOf(label);
         if (index < 0) return;
-        AppPreferences.Shared.OverlaySizePreset = new[] { OverlayLayoutPolicy.CompactPreset, OverlayLayoutPolicy.StandardPreset, OverlayLayoutPolicy.WidePreset }[index];
+        AppPreferences.Shared.OverlaySizePreset = new[] { OverlayLayoutPolicy.StandardPreset, OverlayLayoutPolicy.WidePreset }[index];
     }
-
-    public string OverlayAppearanceLabel =>
-        AppPreferences.Shared.OverlayAppearance == OverlayReadability.SystemAppearance ? OverlayAppearanceOptions[1] : OverlayAppearanceOptions[0];
-
-    public void SetOverlayAppearance(string label) =>
-        AppPreferences.Shared.OverlayAppearance = label == OverlayAppearanceOptions[1] ? OverlayReadability.SystemAppearance : OverlayReadability.DarkAppearance;
 
     public double OverlayOpacity
     {

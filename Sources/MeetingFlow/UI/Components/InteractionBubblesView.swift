@@ -77,6 +77,8 @@ struct InteractionBubblesView: View {
                             .help("Hold ⌥⌘ to see each chip's number, then press ⌥⌘ and the number")
                     }
                 }
+                // The answer card leads; the refine chips wait a step behind it.
+                .opacity(0.72)
             case .listening:
                 HStack(spacing: 8) {
                     MomentPill(title: "Catch me up", icon: "arrow.counterclockwise") {

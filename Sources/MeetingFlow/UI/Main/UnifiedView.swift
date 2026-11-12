@@ -155,6 +155,10 @@ struct UnifiedView: View {
         // panel height and content shows up as visible empty glass rather than
         // as an invisible region that silently eats clicks.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // The panel is non-activating: its first click makes it key, and the
+        // materials switched from their inactive to their active look, a flash
+        // over the whole surface. Always draw them as active.
+        .environment(\.controlActiveState, .key)
         .clipShape(backgroundShape)
         // One flat surface on every macOS version (see MeetingFlowOverlayGlass):
         // the old glossy sweep, bevel and Liquid Glass read as "liquid".

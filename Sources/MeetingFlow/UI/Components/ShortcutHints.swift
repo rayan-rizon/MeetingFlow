@@ -180,15 +180,16 @@ struct ShortcutHintStrip: View {
     let isWriting: Bool
     @Environment(\.colorScheme) private var colorScheme
 
+    /// Only what matters in the moment; everything else is one key away in the
+    /// cheat sheet. The strip used to list up to eleven keys over the chips and
+    /// the composer.
     private var ids: [String] {
         var ids: [String] = []
         if isWriting { ids.append("stopAnswer") }
         if isMeeting {
-            // Screen, Hide, Pause and Glance carry no keycap on the bar, so
-            // their keys are listed here.
-            ids += ["answerNow", "scroll", "browse", "note", "capture", "toggle", "pause", "glance"]
+            ids += ["answerNow", "toggle", "capture", "note", "pause"]
         } else {
-            ids += ["startStop", "capture", "selectArea"]
+            ids += ["startStop", "capture"]
         }
         return ids + ["cheatSheet"]
     }
@@ -199,6 +200,9 @@ struct ShortcutHintStrip: View {
     }
 
     var body: some View {
+        // Wraps instead of dropping keys. It replaces the composer row while
+        // ⌥⌘ is held: an opaque bar over exactly that row, not text printed
+        // over text.
         FlowLayout(spacing: 10) {
             ForEach(entries) { entry in
                 HStack(spacing: 5) {
@@ -207,20 +211,18 @@ struct ShortcutHintStrip: View {
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.primary.opacity(0.85))
                         .lineLimit(1)
+                        .fixedSize()
                 }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
         .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(colorScheme == .dark ? Color.black.opacity(0.85) : Color.white.opacity(0.94))
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(colorScheme == .dark ? Color(white: 0.07) : Color.white)
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
-        )
-        .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Keyboard shortcuts")
     }

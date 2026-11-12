@@ -539,10 +539,9 @@ extension OverlayWindowLayoutTests {
     // MARK: - Width presets, height and radius (2026-11-12)
 
     func testWidthPresetsAreSixHundredSixHundredFortyAndSevenSixty() {
-        XCTAssertEqual(OverlaySizePreset.compact.width, 600)
         XCTAssertEqual(OverlaySizePreset.standard.width, 640)
         XCTAssertEqual(OverlaySizePreset.wide.width, 760)
-        XCTAssertEqual(OverlaySizePreset.allCases.map(\.rawValue), ["compact", "standard", "wide"])
+        XCTAssertEqual(OverlaySizePreset.allCases.map(\.rawValue), ["standard", "wide"])
     }
 
     func testBarAloneAndSingleColumnShareTheStandardWidthSoButtonsNeverMove() {
@@ -551,15 +550,12 @@ extension OverlayWindowLayoutTests {
         XCTAssertEqual(OverlayWindowLayout.liveBarOnlyWidth, OverlayWindowLayout.singleColumnWidth)
     }
 
-    func testUnsetPresetIsCompactOnLowDensityScreensAndStandardElsewhere() {
-        XCTAssertEqual(OverlaySizePreset.resolve(stored: nil, backingScaleFactor: 1), .compact)
-        XCTAssertEqual(OverlaySizePreset.resolve(stored: nil, backingScaleFactor: 2), .standard)
-        XCTAssertEqual(OverlaySizePreset.resolve(stored: nil, backingScaleFactor: nil), .standard)
-        XCTAssertEqual(OverlaySizePreset.resolve(stored: "", backingScaleFactor: 1), .compact)
-        // A saved choice always wins, density or not.
+    func testUnsetOrRetiredPresetIsStandard() {
+        XCTAssertEqual(OverlaySizePreset.resolve(stored: nil, backingScaleFactor: 1), .standard)
+        XCTAssertEqual(OverlaySizePreset.resolve(stored: "", backingScaleFactor: 2), .standard)
+        // The retired Compact choice falls back to Standard.
+        XCTAssertEqual(OverlaySizePreset.resolve(stored: "compact", backingScaleFactor: 2), .standard)
         XCTAssertEqual(OverlaySizePreset.resolve(stored: "wide", backingScaleFactor: 1), .wide)
-        XCTAssertEqual(OverlaySizePreset.resolve(stored: "standard", backingScaleFactor: 1), .standard)
-        XCTAssertEqual(OverlaySizePreset.resolve(stored: "compact", backingScaleFactor: 2), .compact)
     }
 
     func testBarAloneKeepsThePresetWidthInsteadOfClampingToTheTwoColumnMinimum() {

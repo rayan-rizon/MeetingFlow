@@ -314,7 +314,7 @@ enum OverlayAppearance: String, CaseIterable, Identifiable {
     }
 
     static func current(defaults: UserDefaults = .standard) -> OverlayAppearance {
-        defaults.string(forKey: storageKey).flatMap(OverlayAppearance.init(rawValue:)) ?? .dark
+        defaults.string(forKey: storageKey).flatMap(OverlayAppearance.init(rawValue:)) ?? .system
     }
 
     /// The window appearance to force; nil follows the system.
@@ -380,10 +380,10 @@ enum OverlayInk {
 
 /// The overlay's root: forces the dark scheme unless the user matches the system.
 struct OverlayRootView: View {
-    @AppStorage(OverlayAppearance.storageKey) private var appearanceRaw = OverlayAppearance.dark.rawValue
+    @AppStorage(OverlayAppearance.storageKey) private var appearanceRaw = OverlayAppearance.system.rawValue
 
     var body: some View {
         UnifiedView()
-            .preferredColorScheme((OverlayAppearance(rawValue: appearanceRaw) ?? .dark).colorScheme)
+            .preferredColorScheme((OverlayAppearance(rawValue: appearanceRaw) ?? .system).colorScheme)
     }
 }

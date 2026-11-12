@@ -39,10 +39,12 @@ public sealed class OverlayAnswerFocusTests
     }
 
     [Fact]
-    public void MeetingHintStripListsTheKeysTheBarNoLongerShows()
+    public void MeetingHintStripListsOnlyTheKeysThatMatter()
     {
         var titles = MeetingFlow.WinUI.Services.ShortcutCatalog.HintStrip(isMeeting: true, isWriting: false).Select(hint => hint.Title).ToArray();
-        foreach (var title in new[] { "Read screen", "Show / hide", "Pause", "Key points" })
+        foreach (var title in new[] { "Read screen", "Show / hide", "Pause" })
             Assert.Contains(title, titles);
+        // Scroll, earlier answers and Key points are in the cheat sheet, not over the composer.
+        Assert.DoesNotContain("Key points", titles);
     }
 }

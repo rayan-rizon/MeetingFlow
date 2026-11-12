@@ -276,9 +276,9 @@ public static class ShortcutCatalog
         var ids = new List<string>();
         if (isWriting) ids.Add("stopAnswer");
         ids.AddRange(isMeeting
-            // Screen, Show/hide, Pause and Glance carry no keycap on the live bar, so their keys are listed here.
-            ? ["answerNow", "scroll", "browse", "refine", "note", "capture", "toggle", "pause", "glance"]
-            : ["startStop", "capture", "selectArea"]);
+            // Only what matters in the moment (macOS ShortcutHintStrip); the rest is in the cheat sheet.
+            ? ["answerNow", "toggle", "capture", "note", "pause"]
+            : ["startStop", "capture"]);
         ids.Add("cheatSheet");
         var all = All;
         return [.. ids

@@ -1301,10 +1301,11 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         if desired > height + 2 {
             automaticHeight = desired
             reconcilePanelFrame(animated: !prefersReducedMotion)
-        } else if desired < height - 24, !ResponseManager.shared.isGenerating,
-                  // Mid-meeting the window only grows: shrinking it when an answer
-                  // finished moved the composer and chips the user was looking at.
-                  !STTService.shared.isListening {
+        } else if desired < height - (STTService.shared.isListening ? 48 : 24),
+                  !ResponseManager.shared.isGenerating {
+            // Mid-meeting only a real gap (48pt or more under a short answer)
+            // takes the window back: a small one is not worth moving the composer
+            // and chips the user is looking at.
             automaticHeight = desired
             reconcilePanelFrame(animated: !prefersReducedMotion)
         }
@@ -1819,14 +1820,13 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
 
 /// `overlaySizePreset`: the width of the single-column overlay and the bar.
 enum OverlaySizePreset: String, CaseIterable, Identifiable {
-    case compact, standard, wide
+    case standard, wide
 
     var id: String { rawValue }
     static let storageKey = "overlaySizePreset"
 
     var title: String {
         switch self {
-        case .compact: "Compact"
         case .standard: "Standard"
         case .wide: "Wide"
         }
@@ -1834,11 +1834,10 @@ enum OverlaySizePreset: String, CaseIterable, Identifiable {
 
     var width: CGFloat { OverlayWindowLayout.presetWidth(self) }
 
-    /// The saved choice, or, when none was ever made, `compact` on a
-    /// low-density monitor (`backingScaleFactor < 2`) and `standard` elsewhere.
+    /// Standard or Wide. Anything else, including a saved "compact" from an
+    /// older version, is Standard.
     static func resolve(stored: String?, backingScaleFactor: CGFloat?) -> OverlaySizePreset {
         if let stored, let preset = OverlaySizePreset(rawValue: stored) { return preset }
-        if let backingScaleFactor, backingScaleFactor < 2 { return .compact }
         return .standard
     }
 
@@ -1901,7 +1900,6 @@ enum OverlayWindowLayout {
 
     static func presetWidth(_ preset: OverlaySizePreset) -> CGFloat {
         switch preset {
-        case .compact: compactWidth
         case .standard: standardWidth
         case .wide: wideWidth
         }
@@ -1920,7 +1918,7 @@ enum OverlayWindowLayout {
     /// answer, the 22pt chips row and the composer measure about 282pt (logged
     /// from a real run with 26pt chips: 286). The panel opens at this so it never
     /// has to grow when speech starts.
-    static let liveMeetingHeight: CGFloat = 284
+    static let liveMeetingHeight: CGFloat = 292
     static let transcriptOnlyMaximumHeight: CGFloat = 520
     /// Extra room, about one line of transcript, added whenever the transcript
     /// grows the panel.

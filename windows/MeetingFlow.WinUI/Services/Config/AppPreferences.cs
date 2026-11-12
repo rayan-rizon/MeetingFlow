@@ -280,7 +280,8 @@ public sealed class AppPreferences : INotifyPropertyChanged
     /// <summary>"dark" (default): the whole overlay is dark whatever Windows is set to. "system": it follows the theme.</summary>
     public string OverlayAppearance
     {
-        get => OverlayReadability.NormalizeAppearance(_data.OverlayAppearance);
+        // Always the system theme: the Dark option is retired (macOS parity).
+        get => OverlayReadability.SystemAppearance;
         set => Update(d => d.OverlayAppearance = OverlayReadability.NormalizeAppearance(value));
     }
 

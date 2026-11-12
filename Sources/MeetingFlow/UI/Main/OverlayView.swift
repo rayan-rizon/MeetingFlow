@@ -441,7 +441,8 @@ struct OverlayView: View {
             if shortcutHints.isShowing, !cheatSheet.isPresented {
                 ShortcutHintStrip(isMeeting: sttService.isListening,
                                   isWriting: responseManager.isGenerating || responseManager.isGeneratingIntent)
-                    .padding(10)
+                    .padding(.horizontal, 22)
+                    .padding(.bottom, 10)
                     .transition(.opacity.combined(with: .offset(y: OverlayMotion.enterDistance)))
                     .allowsHitTesting(false)
             }
@@ -957,8 +958,9 @@ struct OverlayView: View {
             // One height with or without the pager and badge, so the answer
             // below does not drop 3pt when they arrive with a finished answer.
             .frame(height: 26)
-            .padding(.horizontal, 18)
-            .padding(.top, 4)
+            .padding(.horizontal, 22)
+            // Air between the bar and the Transcript chip / regenerate button.
+            .padding(.top, 10)
             .animation(OverlayMotion.swap(OverlayMotion.fast), value: responseManager.currentResponse?.questionCategory)
             .animation(OverlayMotion.swap(OverlayMotion.fast), value: showsAnswerPager)
 
@@ -1073,7 +1075,7 @@ struct OverlayView: View {
                     subscriptionService: SubscriptionService.shared,
                     isListening: sttService.isListening
                 )
-                .padding(.horizontal, 18)
+                .padding(.horizontal, 22)
                 .padding(.bottom, 10)
             }
 
@@ -1082,7 +1084,7 @@ struct OverlayView: View {
                                isListening: sttService.isListening,
                                focusOnAppear: isComposingNote,
                                onDismiss: { isComposingNote = false })
-                    .padding(.horizontal, 18)
+                    .padding(.horizontal, 22)
                     .padding(.bottom, 14)
                     .transition(.opacity)
             }
@@ -1216,7 +1218,20 @@ struct OverlayView: View {
                 activeQuestionLine
                     .padding(.horizontal, 4)
 
+                // The answer is the one thing to read: its own raised card, with
+                // the question above it as a caption and the rest dimmed.
                 activeResponseBlock
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(Color.primary.opacity(0.07))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.6)
+                    )
             }
             // Reduce Motion: a fade only, no rise or blur.
             .transition(reduceMotion ? .opacity : .revealRise)
@@ -1246,7 +1261,7 @@ struct OverlayView: View {
                 // to read. The middle is cut, so the ask at the end still shows;
                 // the whole question is in the tooltip.
                 Text(question)
-                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .font(.system(size: 11.5, weight: .regular, design: .rounded))
                     .foregroundStyle(OverlayInk.secondary(colorScheme))
                     .lineLimit(2)
                     .truncationMode(.middle)

@@ -208,16 +208,12 @@ public sealed partial class OverlayWindow
             Show();
             return row;
         }
-        string[] sizeLabels = ["Compact", "Standard", "Wide"];
-        string[] sizePresets = [OverlayLayoutPolicy.CompactPreset, OverlayLayoutPolicy.StandardPreset, OverlayLayoutPolicy.WidePreset];
+        string[] sizeLabels = ["Standard", "Wide"];
+        string[] sizePresets = [OverlayLayoutPolicy.StandardPreset, OverlayLayoutPolicy.WidePreset];
         var widthRow = Segmented("Size", "Overlay size", sizeLabels,
             () => Array.IndexOf(sizePresets, SizePreset),
             index => prefs.OverlaySizePreset = sizePresets[index]);
-        string[] appearanceLabels = ["Dark", "Match system"];
-        var appearanceRow = Segmented("Look", "Overlay appearance", appearanceLabels,
-            () => prefs.OverlayAppearance == OverlayReadability.SystemAppearance ? 1 : 0,
-            index => prefs.OverlayAppearance = index == 1 ? OverlayReadability.SystemAppearance : OverlayReadability.DarkAppearance);
-        panel.Children.Add(Section("Overlay", opacityRow, sizeRow, widthRow, appearanceRow));
+        panel.Children.Add(Section("Overlay", opacityRow, sizeRow, widthRow));
 
         // Gear + link in the info blue, no divider above it (macOS parity).
         var linkContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };

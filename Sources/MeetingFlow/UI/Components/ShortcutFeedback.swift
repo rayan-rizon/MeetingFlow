@@ -15,6 +15,8 @@ struct ShortcutKeys: View {
                 Text(key)
                     .font(.system(size: compact ? 10 : 11, weight: .semibold, design: .rounded))
                     .foregroundStyle(.primary.opacity(0.85))
+                    .lineLimit(1)
+                    .fixedSize()
                     .padding(.horizontal, key.count > 1 ? 7 : 6)
                     .frame(minWidth: compact ? 18 : 22, minHeight: compact ? 18 : 20)
                     .background(

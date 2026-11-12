@@ -36,6 +36,8 @@ public sealed partial class OverlayViewModel
                 or nameof(ShowDeviceFallingBehind) or nameof(ShowMetronomeDot) or nameof(ShowConfidenceCoach)
                 or nameof(PopoverSystemAudioNeedsAttention) or nameof(SystemAudioEnabled))
                 OnPropertyChanged(nameof(ShowHeaderStatus));
+            if (e.PropertyName is nameof(IsGenerating) or nameof(IsOnline))
+                OnPropertyChanged(nameof(ShowBarStatus));
             if (e.PropertyName is nameof(IsListening))
             {
                 OnPropertyChanged(nameof(ShowBarStatus));
@@ -74,7 +76,8 @@ public sealed partial class OverlayViewModel
     /// The "Ready" / "Offline" chip lives in the control bar (a dot and a label before the profile and settings),
     /// so the overlay has no row of its own for it. In a meeting the bar's live capsule says it instead.
     /// </summary>
-    public bool ShowBarStatus => !IsListening;
+    /// <summary>The status chip appears only when it has something to say (Writing, Offline), never for "Ready".</summary>
+    public bool ShowBarStatus => !IsListening && (IsGenerating || !IsOnline);
 
     /// <summary>
     /// While an answer is written, or is up and nobody has spoken since, the answer is the one

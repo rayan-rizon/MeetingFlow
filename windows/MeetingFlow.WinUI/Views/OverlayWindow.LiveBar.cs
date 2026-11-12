@@ -35,6 +35,11 @@ public sealed partial class OverlayWindow
         ApplySignedInBarTools(new ControlBarLayout { Live = live });
         ApplyLiveBarActions(new ControlBarLayout { Live = live });
         ApplyLiveBarNavigation(new ControlBarLayout { Live = live });
+        // Show / Hide sits to the right of Screen in both states (macOS order): in a meeting that is
+        // column 4 (after Answer and Screen) then the toggles; before one, Screen (in the toggles panel)
+        // leads and Show / Hide follows.
+        Grid.SetColumn(ShowHideButton, live ? 4 : 5);
+        Grid.SetColumn(LiveReadingToggles, live ? 5 : 4);
 
         var amber = ViewModel.IsUserPaused || ViewModel.HasUnseenAnswer;
         var tint = amber ? Color.FromArgb(0xFF, 0xFF, 0x55, 0x00) : Color.FromArgb(0xFF, 0xF8, 0x71, 0x71);

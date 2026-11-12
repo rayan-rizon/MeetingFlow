@@ -114,18 +114,10 @@ public struct AppearanceSettingsView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Overlay size")
                                 .font(.system(size: 13, weight: .medium))
-                            Text("The width of the bar and the answer. Compact fits small or low-density screens.")
+                            Text("The width of the bar and the answer.")
                                 .font(.system(size: 12))
                                 .foregroundStyle(Color.settingsSecondary)
                             OverlaySizePicker()
-                        }
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Overlay appearance")
-                                .font(.system(size: 13, weight: .medium))
-                            Text("Dark keeps the overlay dark whatever the system setting, so the answer reads the same on any page.")
-                                .font(.system(size: 12))
-                                .foregroundStyle(Color.settingsSecondary)
-                            OverlayAppearancePicker()
                         }
                     }
 
@@ -228,8 +220,7 @@ public struct AppearanceSettingsView: View {
 
 // MARK: - Overlay size and appearance pickers
 
-/// "Overlay size": Compact / Standard / Wide. With no saved choice it shows
-/// the effective default (Compact on a low-density screen, else Standard).
+/// "Overlay size": Standard / Wide (Standard by default).
 struct OverlaySizePicker: View {
     @AppStorage(OverlaySizePreset.storageKey) private var stored = ""
 
@@ -252,22 +243,7 @@ struct OverlaySizePicker: View {
         .pickerStyle(.segmented)
         .labelsHidden()
         .accessibilityLabel("Overlay size")
-        .help("Compact \(Int(OverlayWindowLayout.compactWidth)) pt, Standard \(Int(OverlayWindowLayout.standardWidth)) pt, Wide \(Int(OverlayWindowLayout.wideWidth)) pt")
+        .help("Standard \(Int(OverlayWindowLayout.standardWidth)) pt, Wide \(Int(OverlayWindowLayout.wideWidth)) pt")
     }
 }
 
-/// "Overlay appearance": Dark / Match system.
-struct OverlayAppearancePicker: View {
-    @AppStorage(OverlayAppearance.storageKey) private var raw = OverlayAppearance.dark.rawValue
-
-    var body: some View {
-        Picker("Overlay appearance", selection: $raw) {
-            ForEach(OverlayAppearance.allCases) { appearance in
-                Text(appearance.title).tag(appearance.rawValue)
-            }
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .accessibilityLabel("Overlay appearance")
-    }
-}

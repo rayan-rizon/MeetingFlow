@@ -330,7 +330,6 @@ struct AnswerComposer: View {
         // chips above it up and down. A critically damped spring (no
         // overshoot, 0.4s response), anchored at the bottom edge.
         .scaleEffect(isAtRest && !reduceMotion ? 0.985 : 1, anchor: .bottom)
-        .shadow(color: Color.black.opacity(isFocused ? 0.28 : 0), radius: isFocused ? 12 : 0, y: isFocused ? 4 : 0)
         // Hover and focus happen tens of times a meeting: a short strong
         // ease-out (180ms) reads as instant feedback, never as a wait.
         .animation(OverlayMotion.surface(0.18), value: isFocused)

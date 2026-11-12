@@ -49,37 +49,34 @@ struct LiveInterviewGuidanceView: View {
                 }
 
                 if !guidance.checklistItems.isEmpty {
-                    HStack {
-                        Text("Your answer checklist")
-                            .font(.system(size: 11, weight: .medium, design: .rounded))
-                        Spacer()
+                    // One quiet line under the answer card: how many points are
+                    // covered, then the points as small pills. It used to be a
+                    // second list as tall as the answer.
+                    HStack(spacing: 6) {
                         Text("\(completedCount)/\(guidance.checklistItems.count)")
                             .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                    }
-                    // Measured 4.8:1 at 10pt as `.secondary` at 0.85; a label this small
-                    // needs to clear 7:1 to be read at arm's length.
-                    .foregroundStyle(.primary.opacity(0.62))
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        // The checklist sits above the answer; it must never be
-                        // what the candidate reads instead of the answer.
+                            .foregroundStyle(.primary.opacity(0.62))
+                        // One row, never two: the pills share the width and cut
+                        // their text; the full point is in the tooltip.
                         ForEach(guidance.checklistItems.prefix(4), id: \.id) { item in
-                            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                            HStack(spacing: 4) {
                                 Image(systemName: item.isCovered ? "checkmark.circle.fill" : "circle")
-                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .font(.system(size: 9, weight: .semibold))
                                     .foregroundStyle(item.isCovered ? .statusSuccess : .secondary.opacity(0.7))
                                 Text(item.text)
-                                    .font(.system(size: 12, weight: item.isCovered ? .regular : .medium))
-                                    // Below the answer's own brightness: unchecked items were
-                                    // full `.primary` (14:1, brighter than the answer itself).
+                                    .font(.system(size: 10.5, weight: .medium, design: .rounded))
                                     .foregroundStyle(item.isCovered ? Color.secondary : Color.primary.opacity(0.74))
-                                    .strikethrough(item.isCovered, color: .secondary.opacity(0.5))
-                                    .lineLimit(2)
+                                    .lineLimit(1)
                                     .truncationMode(.tail)
                             }
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(Color.primary.opacity(0.05)))
+                            .help(item.text)
                             .accessibilityElement(children: .combine)
                             .accessibilityLabel("\(item.text), \(item.isCovered ? "covered" : "not covered")")
                         }
+                        Spacer(minLength: 0)
                     }
                 }
             }

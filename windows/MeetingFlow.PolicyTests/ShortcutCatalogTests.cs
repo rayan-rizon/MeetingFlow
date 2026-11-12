@@ -177,7 +177,7 @@ public sealed class ShortcutCatalogTests
 
         var meeting = ShortcutCatalog.HintStrip(isMeeting: true, isWriting: true);
         Assert.Equal("Esc", meeting[0].Keys);
-        Assert.Contains(meeting, hint => hint.Keys == "Alt+↓ ↑" && hint.Title == "Scroll");
+        Assert.DoesNotContain(meeting, hint => hint.Title == "Scroll");
         Assert.DoesNotContain(ShortcutCatalog.HintStrip(isMeeting: true, isWriting: false), hint => hint.Title == "Stop");
         Assert.Contains(ShortcutCatalog.HintStrip(isMeeting: false, isWriting: false), hint => hint.Title == "Read screen");
     }

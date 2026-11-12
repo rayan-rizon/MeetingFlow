@@ -39,8 +39,8 @@ public class OverlayWidthAndReadabilityTests
     [Theory]
     [InlineData(1.0)]
     [InlineData(0.75)]
-    public void WithoutAChoiceAHundredPercentDisplayGetsCompact(double scale) =>
-        Assert.Equal("compact", OverlayLayoutPolicy.ResolvePreset(null, scale));
+    public void WithoutAChoiceAHundredPercentDisplayGetsStandardToo(double scale) =>
+        Assert.Equal("standard", OverlayLayoutPolicy.ResolvePreset(null, scale));
 
     [Theory]
     [InlineData(1.25)]
@@ -52,8 +52,8 @@ public class OverlayWidthAndReadabilityTests
     [Theory]
     [InlineData("wide", 1.0, "wide")]
     [InlineData("standard", 1.0, "standard")]
-    [InlineData("compact", 2.0, "compact")]
-    [InlineData("garbage", 1.0, "compact")]
+    [InlineData("compact", 2.0, "standard")]   // Compact is retired
+    [InlineData("garbage", 1.0, "standard")]
     public void AChosenPresetWinsOverTheDisplayScale(string stored, double scale, string expected) =>
         Assert.Equal(expected, OverlayLayoutPolicy.ResolvePreset(stored, scale));
 

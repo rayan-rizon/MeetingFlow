@@ -434,6 +434,7 @@ struct ControlBarView: View {
                                 Keycap(ShortcutCatalog.label("startStop"), tone: hints.isShowing ? .hintOnAccent : .onAccent)
                             }
                         }
+                        .frame(minWidth: stretchesIdleActions ? 150 : nil)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 5)
                         .background(
@@ -538,6 +539,22 @@ struct ControlBarView: View {
             // No New Session here: starting a meeting begins a fresh one, and
             // the overlay's trash clears the transcript (with undo).
 
+            // Outside a meeting Screen lives on the bar too; Large text and Glance
+            // are meeting tools and join the bar only in a meeting.
+            if barHoldsOverlayTools {
+                if ScreenCaptureViewModel.shared.isPremiumUser {
+                    ControlActionButton(
+                        title: "Screen",
+                        icon: "camera.viewfinder",
+                        fillsWidth: true,
+                        horizontalPadding: Self.screenButtonPadding
+                    ) {
+                        ScreenCaptureViewModel.shared.beginCapture()
+                    }
+                    .help("Read the screen: drag an area, click a window, or F for full screen (\(MeetingShortcut.captureLabel))")
+                }
+            }
+
             // Transcript visibility
             // Answer-ready cue. An answer takes ten to twenty seconds, and
             // watching a blank panel for that is worse than not looking at
@@ -557,23 +574,6 @@ struct ControlBarView: View {
             }
             .shortcutHint("toggle", inline: showsKeycaps)
             .animation(.easeInOut(duration: 0.18), value: isTranscriptVisible)
-
-            // Outside a meeting Screen lives on the bar too; Large text and Glance
-            // are meeting tools and join the bar only in a meeting.
-            if barHoldsOverlayTools {
-                if ScreenCaptureViewModel.shared.isPremiumUser {
-                    ControlActionButton(
-                        title: "Screen",
-                        icon: "camera.viewfinder",
-                        fillsWidth: true,
-                        horizontalPadding: Self.screenButtonPadding
-                    ) {
-                        ScreenCaptureViewModel.shared.beginCapture()
-                    }
-                    .help("Read the screen: drag an area, click a window, or F for full screen (\(MeetingShortcut.captureLabel))")
-                    .shortcutHint("capture")
-                }
-            }
 
             // Pause keeps the meeting open but stops hearing it: no transcript,
             // no answers, and no credits until it is resumed.
@@ -856,6 +856,8 @@ private struct BarStatusChip: View {
 
     var body: some View {
         let state = state
+        // "Ready" says nothing: the chip appears only for Writing and Offline.
+        if state.label != "Ready" {
         HStack(spacing: 4) {
             Circle()
                 .fill(state.dot)
@@ -869,6 +871,7 @@ private struct BarStatusChip: View {
         .animation(.easeOut(duration: 0.15), value: state.label)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Status: \(state.label)")
+        }
     }
 }
 
@@ -1800,7 +1803,6 @@ extension ControlBarView {
               ? "Click again to end the meeting and build the report"
               : "Stop the meeting (asks to confirm; \(MeetingShortcut.startStopLabel) twice)")
         .accessibilityLabel(stopConfirmation.isArmed ? "Confirm ending the meeting" : "Stop meeting")
-        .shortcutHint("startStop", inline: false)
     }
 }
 
@@ -1910,7 +1912,6 @@ private struct LiveReadingToggles: View {
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) { isGlanceMode.toggle() }
             }
             .accessibilityValue(isGlanceMode ? "On" : "Off")
-            .shortcutHint("glance")
         }
     }
 }

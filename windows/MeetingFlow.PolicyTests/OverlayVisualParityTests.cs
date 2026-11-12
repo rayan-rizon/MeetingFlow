@@ -21,7 +21,7 @@ public sealed class OverlayVisualParityTests
     [Fact]
     public void AnswerCarriesTheMacQuestionLineAboveIt()
     {
-        // macOS activeQuestionLine: an 11pt heavy "Q" and the 13pt medium question on one line above the
+        // macOS activeQuestionLine: an 11pt heavy "Q" and the 11.5pt regular question caption on one line above the
         // answer, or "CURRENT ANSWER" when the question is unknown. The legacy hidden placeholder stays
         // empty so nothing else writes a second copy of the question.
         var document = Overlay();
@@ -30,8 +30,8 @@ public sealed class OverlayVisualParityTests
         Assert.Empty(placeholder.Elements());
 
         var question = document.Descendants().Single(e => e.Attribute("Text")?.Value == "{Binding ActiveQuestionLine}");
-        Assert.Equal("13", question.Attribute("FontSize")?.Value);
-        Assert.Equal("Medium", question.Attribute("FontWeight")?.Value);
+        Assert.Equal("11.5", question.Attribute("FontSize")?.Value);   // a caption above the answer card
+        Assert.Equal("Normal", question.Attribute("FontWeight")?.Value);
         Assert.Equal("2", question.Attribute("MaxLines")?.Value);   // up to two lines directly above the answer
         var marker = document.Descendants().Single(e => e.Attribute("Text")?.Value == "Q" && e.Name.LocalName == "TextBlock");
         Assert.Equal("11", marker.Attribute("FontSize")?.Value);

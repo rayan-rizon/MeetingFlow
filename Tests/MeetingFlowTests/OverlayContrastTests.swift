@@ -73,9 +73,9 @@ final class OverlayContrastTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(OverlaySurface.readingSurfaceAlpha(low, colorScheme: .light), 0.85)
     }
 
-    func testOverlayAppearanceDefaultsToDark() {
+    func testOverlayAppearanceMatchesTheSystemByDefault() {
         let suite = UserDefaults(suiteName: "OverlayContrastTests-\(UUID().uuidString)")!
-        XCTAssertEqual(OverlayAppearance.current(defaults: suite), .dark)
+        XCTAssertEqual(OverlayAppearance.current(defaults: suite), .system)
         suite.set("system", forKey: OverlayAppearance.storageKey)
         XCTAssertEqual(OverlayAppearance.current(defaults: suite), .system)
         XCTAssertNil(OverlayAppearance.system.nsAppearance)

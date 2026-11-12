@@ -31,11 +31,10 @@ public static class OverlayLayoutPolicy
     }
 
     /// <summary>
-    /// The preset in force: the stored choice, or, when none was ever made, compact on a 100% display
-    /// (RasterizationScale at most 1.0, where 640 DIPs is a large share of the screen) and standard elsewhere.
+    /// The preset in force: Standard or Wide. Compact is retired, so a saved "compact" (or no choice) is Standard.
     /// </summary>
     public static string ResolvePreset(string? stored, double rasterizationScale) =>
-        Normalize(stored) ?? (double.IsFinite(rasterizationScale) && rasterizationScale <= 1.0 ? CompactPreset : StandardPreset);
+        Normalize(stored) is { } preset && preset != CompactPreset ? preset : StandardPreset;
 
     /// <summary>The overlay with one column (the transcript folded to a ticker): the preset's width.</summary>
     public static int SingleColumnWidth(string? preset) => PresetWidth(preset);

@@ -39,7 +39,6 @@ public sealed partial class SettingsWindow
             SelectComboValue(WhisperModelBox, ViewModel.SelectedWhisperModel);
             SelectComboValue(ThemeBox, ViewModel.Theme);
             SelectComboValue(OverlaySizeBox, ViewModel.OverlaySizeLabel(RootGrid.XamlRoot?.RasterizationScale ?? 1.0));
-            SelectComboValue(OverlayAppearanceBox, ViewModel.OverlayAppearanceLabel);
             PauseBox.SelectedIndex = ViewModel.PauseIndex;
             if (ProfileBox is not null) ProfileBox.SelectedItem = ViewModel.ActiveProfile;
             if (RoutingModeBox is not null)
@@ -241,12 +240,6 @@ public sealed partial class SettingsWindow
             ViewModel.SetOverlaySize(value);
     }
 
-    private void OverlayAppearanceBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_initializingSelections) return;
-        if (OverlayAppearanceBox?.SelectedItem is string value)
-            ViewModel.SetOverlayAppearance(value);
-    }
 
     private void ThemeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
