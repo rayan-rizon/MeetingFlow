@@ -3,7 +3,7 @@ using Xunit;
 
 namespace MeetingFlow.Tests;
 
-public sealed class FormattedResponseTextTests
+public sealed class FormattedResponseTextTests : IClassFixture<WindowsAppRuntimeFixture>
 {
     [Theory]
     [InlineData("- First", "First", true)]

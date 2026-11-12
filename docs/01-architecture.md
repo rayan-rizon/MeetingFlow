@@ -10,9 +10,10 @@ flowchart LR
   CallVAD --> Arbiter
   Arbiter --> Context["Conversation context"]
   Context --> Response["Response manager"]
+  Context --> Vector["Reference document vector lookup"]
   Response --> Proxy["Supabase AI proxy"]
-  Proxy --> OR["OpenRouter / DeepSeek V4 Flash"]
-  Proxy --> Gemini["Gemini fallback"]
+  Proxy --> Primary["OpenRouter / GPT-6 Luna (Primary)"]
+  Proxy --> Fallback["OpenRouter / DeepSeek V4 Flash (Fallback)"]
   Context --> Report["Session report and local history"]
 ```
 
@@ -35,6 +36,6 @@ When both channels hear the same remote speech, the system-audio transcript is a
 
 ## Model routing
 
-The default response model is the OpenRouter ID `deepseek/deepseek-v4-flash`. Requests stream through the Supabase proxy with provider routing sorted by latency and data-collection providers denied. Model reasoning is disabled for live coaching so the response budget cannot be consumed without visible output. Gemini 2.5 Flash remains the compatibility fallback.
+The primary response model is `openai/gpt-6-luna` via OpenRouter. Requests stream through the Supabase proxy with provider routing sorted by latency and data-collection providers denied. Model reasoning is disabled for live coaching so the response budget cannot be consumed without visible output. `deepseek/deepseek-v4-flash` serves as the automatic circuit-breaker fallback. (Gemini models were retired across the product on 2026-09-24; the proxy maps legacy requests to OpenRouter).
 
-The [macOS ↔ Windows parity audit](2026-08-26-macos-windows-parity.md) is the ownership ledger for shared versus native code.
+The [macOS ↔ Windows parity specification](macos-windows-parity.md) is the ownership ledger for shared versus native code.

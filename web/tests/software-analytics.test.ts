@@ -35,7 +35,7 @@ test("installer handoff records catalogue-owned version data without account or 
   assert.equal(authState.downloadWrites.length, 1);
   const row = authState.downloadWrites[0];
   assert.equal(row.version, appConfig.downloads.macVersion);
-  assert.equal(row.platform, "mac"); assert.equal(row.architecture, "arm64"); assert.equal(row.channel, "beta");
+  assert.equal(row.platform, "mac"); assert.equal(row.architecture, "arm64"); assert.equal(row.channel, "stable");
   assert.ok(!("user_id" in row));
   assert.equal(row.artifact_path, new URL(appConfig.downloads.mac).pathname);
   assert.deepEqual(Object.keys(row).sort(), ["event_id", "platform", "architecture", "version", "channel", "artifact_path"].sort());

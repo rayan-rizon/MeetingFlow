@@ -2,7 +2,7 @@
 
 ## Data boundaries
 
-- Provider keys are server-only Supabase secrets. Desktop and web clients receive no OpenRouter, Gemini, OpenAI, or service-role key.
+- Provider keys are server-only Supabase secrets. Desktop and web clients receive no OpenRouter, Deepgram, Soniox, AssemblyAI, or service-role key.
 - Supabase access tokens and plan checks gate every billable proxy request.
 - AI usage is reserved atomically before the provider call and refunded on proxy failure.
 - Audio remains local unless the user selects cloud transcription or a bounded cloud-rescue path is triggered.
@@ -24,7 +24,7 @@ The app requests microphone, screen recording, speech recognition, and local-net
 
 ## Secret handling
 
-Use Supabase secret management for `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, and `OPENAI_API_KEY`. Never place them in source, migrations, app preferences, logs, crash reports, benchmark output, or committed `.env` files. Rotate any key pasted into a chat or shared terminal after validation.
+Use Supabase secret management for `OPENROUTER_API_KEY`, `DEEPGRAM_API_KEY`, and `SONIOX_API_KEY`. Never place them in source, migrations, app preferences, logs, crash reports, benchmark output, or committed `.env` files. Rotate any key pasted into a chat or shared terminal after validation.
 
 ## Proxy controls
 

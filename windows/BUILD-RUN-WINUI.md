@@ -72,7 +72,7 @@ To verify the build and run parity tests:
 
 ---
 
-For more, see `docs/04-development-workflow.md` and `docs/2026-08-26-macos-windows-parity.md`.
+For more, see `docs/04-development-workflow.md` and `docs/macos-windows-parity.md`.
 
 
 ## Portable policy checks (macOS/Linux)

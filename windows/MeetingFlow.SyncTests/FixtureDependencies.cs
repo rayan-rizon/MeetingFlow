@@ -15,8 +15,13 @@ namespace MeetingFlow.WinUI.Services {
         public static string ProfilesFilePath => Path.Combine(AppDataDirectory, "profiles.json");
         public const string PrimaryGeminiModel = "openai/gpt-6-luna";
         public static string[] PlanAnswerModels = [PrimaryGeminiModel];
+        public static string[] PremiumPlanAnswerModels = [PrimaryGeminiModel];
+        public const int PromptCompanyNameMaxCharacters = 80;
         public const double GenerationTemperature = 0.7;
         public const int MaxOutputTokens = 2048;
+    }
+    internal static class ReferenceDocumentStore {
+        public static void DeleteDocuments(string scopeId, Guid profileId) { }
     }
     internal static class OverlayLayoutPolicy { public const double DefaultWidth = 800; }
     internal static class LocalDataProtection {
@@ -58,5 +63,12 @@ namespace MeetingFlow.WinUI.Services {
             return Task.FromResult(Clone(record));
         }
         public static BasicSyncRecord Clone(BasicSyncRecord row) => new() { Key = row.Key, Revision = row.Revision, Payload = row.Payload.DeepClone().AsObject(), Deleted = row.Deleted };
+    }
+}
+
+namespace uniffi.meeting_flow_core {
+    internal static class MeetingFlowCoreMethods {
+        public static string ProfileAnswerContext(string meetingContext, string extraContext, bool isInterview) =>
+            string.IsNullOrWhiteSpace(meetingContext) ? extraContext : $"{meetingContext}\n\n{extraContext}";
     }
 }

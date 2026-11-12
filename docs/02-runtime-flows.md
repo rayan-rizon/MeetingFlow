@@ -43,6 +43,6 @@ Measure these stages separately. A low model TTFT cannot compensate for a long V
 ## Failure behavior
 
 - System capture unavailable: show a visible degraded mic-only warning; never claim remote speaker attribution.
-- OpenRouter unavailable: retry through Gemini fallback when safe.
+- OpenRouter unavailable: trigger provider circuit-breaker and retry through fallback model (`deepseek/deepseek-v4-flash`) when safe.
 - Usage reservation or auth unavailable: fail closed for billing, except the existing restricted plan-read fail-open behavior.
 - Mid-stream provider error: terminate the stream as an error so fallback/recovery runs; never silently mark an empty stream complete.

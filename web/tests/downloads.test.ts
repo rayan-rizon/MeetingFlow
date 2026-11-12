@@ -45,14 +45,12 @@ test("Windows launch does not change the macOS download", () => {
   assert.equal(buildDownloadCta("Macintosh").href, appConfig.downloads.mac);
 });
 
-test("macOS beta CTA identifies the version and links to its immutable artifact", () => {
+test("macOS CTA identifies the version and links to its artifact", () => {
   const mac = getReleases().find((release) => release.id === "mac");
   const cta = buildDownloadCta("Macintosh");
-  assert.equal(mac?.beta, true);
+  assert.equal(mac?.beta, undefined);
   assert.equal(mac?.version, appConfig.downloads.macVersion);
-  assert.match(cta.detail, /Beta/);
-  assert.ok(cta.detail.includes(appConfig.downloads.macVersion));
-  assert.equal(cta.href, `https://downloads.meetingflowapp.com/mac/MeetingFlow-${mac?.version}.dmg`);
+  assert.equal(cta.href, appConfig.downloads.mac);
 });
 
 

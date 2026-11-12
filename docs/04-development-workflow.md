@@ -26,7 +26,7 @@ Live model work needs a key in the environment — never in the repository:
 
 ```bash
 export OPENROUTER_API_KEY=...
-node scripts/qa-eval/run.mjs --model deepseek-v4-flash --repeat 3   # graded QA suite
+node scripts/qa-eval/run.mjs --model gpt-6-luna --repeat 3         # graded QA suite
 node scripts/benchmark-openrouter.mjs                                # latency smoke
 ```
 
@@ -34,7 +34,7 @@ Neither script prints the key.
 
 ## Cross-platform rule
 
-Business decisions belong in `shared/crates/core` first. Native audio capture, UI, OS permissions, and async transport orchestration remain platform-specific. When native parity code changes, update the [macOS ↔ Windows parity audit](2026-08-26-macos-windows-parity.md) and add matching Swift and C# tests.
+Business decisions belong in `shared/crates/core` first. Native audio capture, UI, OS permissions, and async transport orchestration remain platform-specific. When native parity code changes, consult the [macOS ↔ Windows parity specification](macos-windows-parity.md) and add matching Swift and C# tests.
 
 ## Database and function changes
 

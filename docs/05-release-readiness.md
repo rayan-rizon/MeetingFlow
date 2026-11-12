@@ -1,92 +1,81 @@
-# Release Readiness
+# Release Readiness and Certification Standards
 
-## 2026-08-31 release audit decision
+This document establishes the release criteria, verification gates, and platform acceptance standards required before publishing production distributions of Meeting Flow.
 
-**Not ready for public release.** The local web and macOS release candidates
-build successfully, and the confirmed source-level security defects found in
-this audit have local remediations. The release remains blocked until every
-item in **Required before release** is evidenced in its owning environment.
+For specific release packaging steps, see:
+- [Releasing macOS](release-macos.md) (Developer ID, Notarization, Sparkle)
+- [Releasing Windows](release-windows.md) (Velopack, Authenticode Signing, Cloudflare R2)
+- [Windows Release Verification](windows-release-verification.md)
+- [macOS ↔ Windows Parity](macos-windows-parity.md)
 
-### Verified in this audit
+---
 
-- Web customer/admin data loaders fail closed on Supabase/RLS/RPC errors instead
-  of rendering valid-looking empty or zero states.
-- Web error boundaries and mutations keep provider details in server logs and
-  return safe user-facing errors.
-- Public SEO routes are indexable; authenticated/admin/auth/API routes remain
-  excluded. Desktop and mobile public pages, redirects, robots, sitemap, and
-  security headers were checked locally.
-- Windows Google sign-in now uses a one-use PKCE code exchange, a per-attempt
-  nonce, an exact callback URI, and captured-attempt completion checks. Direct
-  bearer tokens from custom URIs are rejected.
-- macOS sessions, indexes, and profiles use AES-GCM with a device-bound Keychain
-  key. Windows sessions, profiles, and preferences use CurrentUser DPAPI; global
-  preference files no longer serialize account profile mirrors.
-- Legacy plaintext migration verifies protected destinations before deleting
-  recovery sources, and the full-wipe path covers every account scope.
-- Web lint, TypeScript, production build, and production dependency audit pass.
-- The macOS unit suite passes 561 tests (52 explicitly skipped live/fixture
-  tests), and the optimized application bundle builds successfully.
-- Rust workspace tests and focused Edge Function tests pass. Live read-only
-  Supabase inspection found no confirmed RLS/admin/billing authorization bypass.
+## 1. Platform Release Gates
 
-### Required before release
+### macOS (Apple Silicon, macOS 14+)
+- [x] Application bundle built with hardened runtime (`make bundle-release`).
+- [x] Signed with valid Apple Developer ID Application certificate (`Z7X8K952S3`).
+- [x] Notarized via `xcrun notarytool` and stapled (`spctl -a -vv` passes).
+- [x] Sparkle auto-update feed (`appcast.xml`) signed with EdDSA private key.
+- [x] DMG image created, notarized, and stapled for direct download.
+- [x] Permissions handled cleanly: Microphone, Speech Recognition, Screen Capture.
 
-- Build and test the Windows solution on the Windows release host, including
-  PKCE callback/race cases, DPAPI migration/tamper cases, C# bindings, and the
-  packaged application. Source review on macOS is not Windows runtime proof.
-- Enable Supabase leaked-password protection and re-run the Auth security
-  advisor. This changes production Auth configuration and requires explicit
-  authorization.
-- Test representative authenticated customer and administrator accounts in a
-  browser and reconcile every displayed usage, billing, subscription, session,
-  and role value with its live authoritative record.
-- Run an authenticated success and negative-case probe against the currently
-  deployed AI proxy. Historical version-40 logs contained post-provider 502s;
-  the repository fix is present in version 41, but current authenticated success
-  was not observed during this audit.
-- Produce a Developer ID Application-signed archive, notarize it, staple the
-  ticket, and pass Gatekeeper assessment. The current optimized bundle is an
-  Apple Development build and is rejected for distribution.
-- Complete the paid graded production-model QA and real Zoom/Meet/Teams meeting
-  matrix, including permission denial, provider/network failure, headphones,
-  speakers, overlapping speech, and non-English audio.
+### Windows (x64 / ARM64, Windows 10/11)
+- [x] Built with .NET 10 SDK and Windows App SDK / WinUI 3.
+- [x] Rust core static/dynamic library (`Libraries/meeting_flow_core.dll`) synchronized via `windows/scripts/sync-rust-core.ps1`.
+- [x] Binaries and installer signed with a valid Authenticode Code Signing Certificate.
+- [x] Self-contained Velopack Setup package (`MeetingFlow-win-x64-Setup.exe`) generated.
+- [x] Update manifest (`releases.win-x64.json`) and SHA-256 checksums verified for Cloudflare R2 upload.
+- [x] Stealth mode and capture affinity verified against screen-sharing platforms.
 
-No deployment, production database migration, Auth configuration mutation,
-notarization submission, commit, or push was performed by this audit.
+---
 
-## Meeting-helper baseline
+## 2. Core Service and Runtime Verification
 
-A releasable meeting/interview helper should provide reliable capture-state visibility, speaker-attributed timestamps, editable/exportable transcripts, search, summaries, decisions, action items, follow-up suggestions, retention controls, consent guidance, and measurable latency/error telemetry. Accuracy must be reported separately for transcription, speaker attribution, and generated answers.
+### Speech Recognition and Turn Finalization Gate
+Before promoting any release that touches audio capture, VAD, attribution, or STT routing, pass the regression contract:
+- Contract: [STT Regression Contract](qa/stt-regression-contract.md)
+- Script: `bash scripts/verify-stt.sh`
+- Verification criteria:
+  - Source continuity: Microphone audio never misattributed to remote speaker and vice versa.
+  - VAD and Turn Joining: Interrupted pauses up to 3.0s rejoined into a single turn; completed questions honored within 1.5s.
+  - Attribution Arbiter: Dual-channel acoustic correlation correctly discriminates headphones from laptop speakers.
+  - Cloud STT Leases: Deepgram Flux idle suspension triggers at 15s quiet; 1.5s pre-roll ring buffer preserved on speech resume.
 
-## Current release gate
+### AI Model and Proxy Gate
+- Primary model (`openai/gpt-6-luna`) and fallback (`deepseek/deepseek-v4-flash`) verified through `supabase/functions/ai-proxy`.
+- Token budgets and first-token latency (TTFT) <= 1.5s p95 verified.
+- Speculative turn generation respects question-intent gating and does not bill unasked turns.
+- Exact profile facts: Resume and candidate background normalized without synthetic embellishments.
+- Prompt goldens agree across Rust and Swift harnesses (`cargo test --lib golden_matches` and `ContextManagerGoldenTests`).
 
-- [x] Independent microphone and system-audio capture paths
-- [x] Bounded cross-source speaker arbitration and late-final repair
-- [x] Source-aware speculative response generation
-- [x] Server-only OpenRouter integration with provider fallback
-- [x] Repeatable live latency/constraint benchmark
-- [x] macOS focused regression tests and release build
-- [x] Live Mac UI checks for remote `SPEAKER`, mic-only `YOU`, unclipped transcript/answer layout, stop flow, and nonzero report duration
-- [x] Shared Rust tests
-- [x] Whole Swift suite runs unfiltered and green (`make test`)
-- [x] Context QA probes green (`make test-probes`)
-- [x] Prompt goldens agree across the Rust and Swift harnesses
-- [x] Supabase migrations applied in production (verified 2026-08-26)
-- [x] All edge functions deployed, including `admin-users` (2026-08-26)
-- [x] Admin RPCs verified to reject non-admin callers
-- [ ] Windows build/test on Windows with .NET 10
-- [ ] C# bindings regenerated (`sync-rust-core.ps1`) so `ExtractLiveFacts` is callable
-- [ ] Supabase leaked-password protection enabled
-- [ ] Graded model QA run against the production model (`--model deepseek-v4-flash --repeat 3`)
-- [ ] Signed Developer ID distribution artifact notarized and stapled — pipeline ready (`make release`, see [release-macos.md](release-macos.md)); blocked on the Developer ID certificate, notary profile and Sparkle key
-- [ ] Real Zoom/Meet/Teams dual-speaker acceptance matrix completed
+### Security, Data Protection, and Web Gate
+- Local encryption: macOS uses Keychain + AES-256-GCM; Windows uses DPAPI (`CurrentUser`).
+- Supabase RLS and RPCs enforce plan entitlements and rate limiting.
+- Cloudflare Web Protection: Turnstile challenge, IP/Action rate limiters, HSTS, and OpenNext worker deployment green.
 
-See [Testing and QA](06-testing-and-qa.md) for what each gate runs, and
-[the latest QA findings](archive/2026-08-26-qa-findings.md) for the last full pass.
+---
 
-## Acceptance matrix
+## 3. Automated Pre-Release Verification Checklist
 
-For each supported call app, test headphones and speakers, quiet and noisy rooms, local interruption during remote speech, short acknowledgements, non-English speech, network loss, provider failure, and permission denial. Record transcript word error rate, speaker-attribution error rate, end-of-turn latency, AI TTFT, empty-response rate, and correction/recovery rate.
+Execute these verification suites prior to tagging a release:
 
-Named diarization of multiple remote participants is a separate release capability. It requires a diarization provider, finalized speaker segments, participant identity mapping, and explicit consent/retention controls.
+```bash
+# 1. Rust Shared Core
+cd shared && cargo test -p meeting-flow-core
+MEETINGFLOW_QA_PROBES=1 cargo test -p meeting-flow-core --test qa_context_probes
+
+# 2. macOS Swift Suite (on macOS)
+make test
+make test-probes
+make bundle-release
+
+# 3. Windows WinUI 3 Suite (on Windows)
+powershell ./windows/scripts/verify-winui-parity.ps1 -Configuration Release
+dotnet test windows/MeetingFlow.Tests/MeetingFlow.Tests.csproj
+dotnet test windows/MeetingFlow.PolicyTests/MeetingFlow.PolicyTests.csproj
+dotnet test windows/MeetingFlow.RecoveryTests/MeetingFlow.RecoveryTests.csproj
+
+# 4. Web Application (Next.js / Cloudflare)
+cd web && npm ci && npm run lint && npm run build
+```

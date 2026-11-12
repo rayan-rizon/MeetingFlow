@@ -113,8 +113,8 @@ Exports/
 # Local MCP server config (contains access tokens)
 .mcp.json
 
-# QA harness output — reports are regenerated per run; the durable summary
-# lives in docs/archive/. Keep the suites and the runner, not the results.
+# QA harness output — reports are regenerated per run.
+# Keep the suites and the runner, not the results.
 scripts/qa-eval/reports/
 
 # Local scratch space and tool-generated critique output.

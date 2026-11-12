@@ -12,7 +12,7 @@ test('native UI error consumers avoid unchecked exception descriptions',()=>{
  assert.match(s,/response|RetryOfflineModelCommand/);
 });
 test('native account deletion never exposes diagnostic details or claims unconfirmed rollback',()=>{
- for(const p of ['Sources/MeetingFlow/Services/Auth/SupabaseService.swift','windows/MeetingFlow.WinUI/Services/Infrastructure/AccountDeletionException.cs','windows/MeetingFlow.WinUI/Views/SettingsWindow.xaml.cs']) {
+ for(const p of ['Sources/MeetingFlow/Services/Auth/SupabaseService.swift','windows/MeetingFlow.WinUI/Services/Infrastructure/AccountDeletionException.cs','windows/MeetingFlow.WinUI/Views/SettingsWindow.Account.cs']) {
   const s=read(p);assert.doesNotMatch(s,/Nothing was removed/);
   assert.match(s,/Check your account before trying again/);
  }
@@ -54,7 +54,7 @@ test('account restrictions expose support links only for the restricted-account 
  const macPolicy=read('Sources/MeetingFlow/Core/Models/ErrorPresentation.swift');
  const winAuth=read('windows/MeetingFlow.WinUI/Controls/AuthFormView.xaml');
  const winPolicy=read('windows/MeetingFlow.WinUI/ViewModels/AuthViewModel.cs');
- const winDeletion=read('windows/MeetingFlow.WinUI/Views/SettingsWindow.xaml.cs');
+ const winDeletion=read('windows/MeetingFlow.WinUI/Views/SettingsWindow.Account.cs');
  assert.match(macAuth,/if canContactSupport[\s\S]*Link\("Contact support"/);
  assert.match(macPolicy,/user_banned/);
  assert.match(winAuth,/ViewModel\.ShowSupportAction/);

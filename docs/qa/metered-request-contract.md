@@ -40,7 +40,9 @@ real provider billing or production concurrency behavior.
 The production module's tests use real `MeteredCall`/`UsageAccounting` with a
 credential-free recording RPC adapter and scripted provider results. Existing
 edge-boundary tests invoke the real handler. Local database suites additionally
-exercise the actual migrations and concurrent accounting transactions.
+exercise the actual migrations and concurrent accounting transactions:
 
-See [verification record](../validation/metered-request-2026-11-03.md) for commands,
-results, failure sensitivity and native/live limitations.
+```bash
+deno test supabase/functions/ai-proxy/metered-request.test.ts
+deno test Tests/security/edge-boundaries.test.ts
+```

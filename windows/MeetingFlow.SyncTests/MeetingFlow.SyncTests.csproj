@@ -4,6 +4,7 @@
     <Compile Include="../MeetingFlow.WinUI/Services/Infrastructure/BasicSyncService.cs" Link="BasicSyncService.cs"/>
     <Compile Include="../MeetingFlow.WinUI/Services/Infrastructure/LocalDataScope.cs" Link="LocalDataScope.cs"/>
     <Compile Include="../MeetingFlow.WinUI/Services/Config/ProfileManager.cs" Link="ProfileManager.cs"/>
+    <Compile Include="../MeetingFlow.WinUI/Services/Config/UserProfileModel.cs" Link="UserProfileModel.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Config/AppPreferences.cs" Link="AppPreferences.cs"/>
     <Compile Include="../MeetingFlow.WinUI/Services/Config/MeetingModePolicy.cs" Link="MeetingModePolicy.cs"/>
     <Compile Include="../MeetingFlow.WinUI/Services/Config/OverlayShortcut.cs" Link="OverlayShortcut.cs"/>

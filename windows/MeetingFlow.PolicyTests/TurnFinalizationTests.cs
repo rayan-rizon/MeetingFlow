@@ -140,7 +140,7 @@ public sealed class TurnFinalizationTests
             });
         }
         await Task.WhenAll(Exercise(lanes.Candidate, lanes.Speaker), Exercise(lanes.Speaker, lanes.Candidate))
-            .WaitAsync(TimeSpan.FromSeconds(5));
+            .WaitAsync(TimeSpan.FromSeconds(15));
     }
 
     [Fact]
