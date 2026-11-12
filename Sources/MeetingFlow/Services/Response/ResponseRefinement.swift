@@ -45,6 +45,10 @@ struct ResponseRefinement {
             return trimmed
         case .withhold(let reason):
             AppLogger.ai.warning("Final AI text withheld: \(String(describing: reason), privacy: .public).")
+            #if DEBUG
+            // Lets the live battery read what a quality gate held back.
+            AppLogger.ai.info("DEBUG withheld for [\(turn.text, privacy: .public)] => \(trimmed, privacy: .public)")
+            #endif
             return nil
         }
     }

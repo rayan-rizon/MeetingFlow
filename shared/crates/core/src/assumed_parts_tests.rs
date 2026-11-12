@@ -32,7 +32,7 @@ fn the_three_case_rule_is_sent_to_an_interview_profile_with_background_in_both_p
     for p in [profile(MeetingType::Interview, RESUME, ""), profile(MeetingType::Interview, "", "I like calm teams.")] {
         let system = build_system_prompt(&p);
         let user = user_prompt(&p, QUESTION);
-        for text in [&system, &user] {
+        for text in [&format!("{system}\n{user}")] { // sent once, in the system prompt
             assert!(text.contains("1. The supplied facts contain it: answer from them, unmarked"), "{text}");
             assert!(text.contains("draft a complete, speakable answer anchored in the real background"), "{text}");
             assert!(text.contains("Write each assumed part as finished ordinary speech inside «…»"), "{text}");
@@ -61,7 +61,7 @@ fn an_empty_profile_keeps_todays_label_cue_policy_and_example() {
     let p = profile(MeetingType::Interview, "", "");
     let system = build_system_prompt(&p);
     let user = user_prompt(&p, QUESTION);
-    for text in [&system, &user] {
+    for text in [&format!("{system}\n{user}")] { // sent once, in the system prompt
         assert!(text.contains("put a cue only where the missing fact goes"), "{text}");
         assert!(!text.contains("draft a complete") && !text.contains("assumed part"), "{text}");
     }
@@ -77,7 +77,7 @@ fn other_meeting_types_keep_label_cues_even_with_a_resume() {
         let p = profile(meeting, RESUME, "");
         let system = build_system_prompt(&p);
         let user = user_prompt(&p, QUESTION);
-        for text in [&system, &user] {
+        for text in [&format!("{system}\n{user}")] { // sent once, in the system prompt
             assert!(text.contains("put a cue only where the missing fact goes"), "{meeting:?}: {text}");
             assert!(!text.contains("draft a complete") && !text.contains("assumed part"), "{meeting:?}: {text}");
         }
@@ -108,8 +108,10 @@ fn extraction_chips_never_get_the_drafting_rule() {
 /// `the_with_resume_prompts_grew_by_less_than_the_text_removed_elsewhere`.
 #[test]
 fn policy_length_pins() {
-    const LABEL_PIN: usize = 2130;
-    const DRAFT_PIN: usize = 2700;
+    // Both grew by the stakes rule (≈590 chars) that now heads the policy, which is
+    // sent once instead of twice, so the prompt itself got shorter.
+    const LABEL_PIN: usize = 2980; // + own-past rule (≈230)
+    const DRAFT_PIN: usize = 3550;
     let label = crate::answer_preferences::missing_details_policy(&profile(MeetingType::Interview, "", ""));
     let draft = crate::answer_preferences::missing_details_policy(&profile(MeetingType::Interview, RESUME, ""));
     assert!(label.chars().count() <= LABEL_PIN, "{}", label.chars().count());

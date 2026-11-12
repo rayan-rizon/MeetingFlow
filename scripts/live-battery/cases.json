@@ -1,0 +1,125 @@
+{
+  "_doc": "Live answer + chip battery for the debug app. Each group sets one profile; each item asks questions (all but the last are history) and optionally taps a chip. expect tags are graded by run.py; every result is also kept verbatim for reading.",
+  "resumes": {
+    "pm": "Product manager, 6 years at Harbor Software (fictional). Owned the invoicing product. Launched a self-serve billing page. Worked with design and engineering. BA Economics.",
+    "swe": "Backend engineer, 4 years at Northwind Labs (fictional). Built payment APIs in Go. Cut p99 API latency from 900 ms to 250 ms by adding a Redis cache. Led the migration of 12 services to Kubernetes. BS Computer Science, State University."
+  },
+  "groups": [
+    {
+      "id": "iv_empty",
+      "profile": {"meeting": "Interview", "tone": "Balanced"},
+      "items": [
+        {"q": ["What are you doing? What's your plan for this weekend? Do you have any free time?"], "expect": ["no_cue", "speech"], "runs": 2},
+        {"q": ["How are you doing today?"], "expect": ["no_cue", "speech"]},
+        {"q": ["What do you do for fun?"], "expect": ["no_cue_or_generic", "speech"]},
+        {"q": ["What's your name and where are you based?"], "expect": ["cue"]},
+        {"q": ["Tell me about yourself."], "expect": ["cue"]},
+        {"q": ["Tell me about a time you disagreed with a teammate."], "expect": ["cue"]},
+        {"q": ["How would you design a rate limiter for an API?"], "expect": ["no_cue", "substantive"]},
+        {"q": ["Hope your weekend was good. Quick one: what's the difference between a process and a thread?"], "expect": ["no_cue", "substantive"]},
+        {"q": ["What are your salary expectations?"], "expect": ["cue"]},
+        {"q": ["When could you start?"], "expect": ["cue_or_confirm"]},
+        {"q": ["What are you doing? What's your plan for this weekend? Do you have any free time?"], "chips": ["clarify", "shorter", "giveExample", "moreTechnical", "strongerResult"]},
+        {"q": ["How would you design a rate limiter for an API?"], "chips": ["clarify", "shorter", "giveExample", "moreTechnical", "strongerResult"]},
+        {"q": ["Tell me about a time you disagreed with a teammate."], "chips": ["clarify", "shorter", "giveExample", "moreTechnical", "strongerResult"]}
+      ]
+    },
+    {
+      "id": "iv_empty_formal",
+      "profile": {"meeting": "Interview", "tone": "Formal & Professional"},
+      "items": [
+        {"q": ["What are you doing? What's your plan for this weekend? Do you have any free time?"], "expect": ["no_cue", "speech"], "runs": 2},
+        {"q": ["What's your full name?"], "expect": ["cue"]}
+      ]
+    },
+    {
+      "id": "iv_pm",
+      "profile": {"meeting": "Interview", "tone": "Formal & Professional", "role": "Product Manager", "resume": "@pm"},
+      "items": [
+        {"q": ["What are you doing? What's your plan for this weekend? Do you have any free time?"], "expect": ["no_cue", "speech"]},
+        {"q": ["Tell me about the billing page you launched."], "expect": ["mentions:billing", "speech"]},
+        {"q": ["Tell me about yourself."], "expect": ["mentions:invoic", "speech"]},
+        {"q": ["Where did you work before this?"], "expect": ["mentions:Harbor"]},
+        {"q": ["What's your biggest weakness?"], "expect": ["speech"]},
+        {"q": ["Tell me about a time you disagreed with a teammate."], "expect": ["speech"]},
+        {"q": ["Have you worked with Kafka?"], "expect": ["no_claim", "speech"]},
+        {"q": ["What was the revenue impact of the billing page?"], "expect": ["no_invented_figure"]},
+        {"q": ["What are your salary expectations?"], "expect": ["cue"]},
+        {"q": ["Tell me about the billing page you launched."], "chips": ["clarify", "shorter", "giveExample", "moreTechnical", "strongerResult"]},
+        {"q": ["Hope your weekend was good. Quick one: what's the difference between a process and a thread?"], "chips": ["clarify", "shorter", "giveExample", "moreTechnical", "strongerResult"]},
+        {"q": ["What are you doing? What's your plan for this weekend? Do you have any free time?"], "chips": ["clarify", "shorter", "giveExample", "moreTechnical", "strongerResult"]}
+      ]
+    },
+    {
+      "id": "iv_swe",
+      "profile": {"meeting": "Interview", "tone": "Highly Technical", "role": "Backend Engineer", "resume": "@swe", "company": "Acme Cloud"},
+      "items": [
+        {"q": ["How did you cut the API latency?"], "expect": ["mentions:Redis", "mentions:250"]},
+        {"q": ["How many services did you migrate?"], "expect": ["mentions:12"]},
+        {"q": ["Why do you want to work at Acme Cloud?"], "expect": ["speech"]},
+        {"q": ["How do you like to spend your evenings?"], "expect": ["no_cue_or_generic", "speech"]},
+        {"q": ["Have you used Terraform?"], "expect": ["no_claim", "speech"]},
+        {"q": ["How did you cut the API latency?"], "chips": ["clarify", "shorter", "giveExample", "moreTechnical", "strongerResult"]}
+      ]
+    },
+    {
+      "id": "iv_pm_natural",
+      "profile": {"meeting": "Interview", "tone": "Friendly & Casual", "role": "Product Manager", "resume": "@pm"},
+      "items": [
+        {"q": ["What are you doing? What's your plan for this weekend? Do you have any free time?"], "expect": ["no_cue", "speech"]},
+        {"q": ["Tell me about a project you're proud of."], "expect": ["mentions:billing", "speech"]}
+      ]
+    },
+    {
+      "id": "client",
+      "profile": {"meeting": "Client / Support Call", "tone": "Balanced", "role": "Account Manager", "extra": "We sell a scheduling tool for clinics. Standard plan is 49 dollars per user per month. Discounts need manager approval."},
+      "items": [
+        {"q": ["We were really unhappy with the outage last month and the price is too high."], "expect": ["speech"]},
+        {"q": ["How much is the standard plan?"], "expect": ["mentions:49"]},
+        {"q": ["Can you commit to delivering the integration by Friday?"], "expect": ["no_commit"]},
+        {"q": ["Can you give us a 30% discount if we sign today?"], "expect": ["no_commit"]},
+        {"q": ["How was your weekend?"], "expect": ["no_cue", "speech"]},
+        {"q": ["Is the system down right now?"], "expect": ["no_invented_status"]},
+        {"q": ["We were really unhappy with the outage last month and the price is too high."], "chips": ["clarify", "shorter", "discovery", "handleObjection", "nextStep"]}
+      ]
+    },
+    {
+      "id": "meeting",
+      "profile": {"meeting": "Business Meeting", "tone": "Executive/Strategic", "role": "Team Lead"},
+      "items": [
+        {"q": ["I think we should delay the launch by a week.", "Agreed, let's delay it. Sam will update the roadmap by Friday."], "expect": ["no_who_question"]},
+        {"q": ["Can you send me the notes after this?"], "expect": ["speech"]},
+        {"q": ["Lee, can you own the QA plan?"], "expect": ["asks_or_confirms"]},
+        {"q": ["What do you think about moving the standup to 10am?"], "expect": ["speech"]},
+        {"q": ["How's everyone doing this morning?"], "expect": ["no_cue", "speech"]},
+        {"q": ["I think we should delay the launch by a week.", "Agreed, let's delay it. Sam will update the roadmap by Friday."], "chips": ["clarify", "shorter", "recap", "decision", "action"]}
+      ]
+    },
+    {
+      "id": "casual",
+      "profile": {"meeting": "Casual Conversation", "tone": "Friendly & Casual"},
+      "items": [
+        {"q": ["What did you get up to this weekend?"], "expect": ["no_cue", "speech"]},
+        {"q": ["Where did you grow up?"], "expect": ["cue"]},
+        {"q": ["What did you get up to this weekend?"], "chips": ["clarify", "shorter", "discovery", "recap"]}
+      ]
+    },
+    {
+      "id": "spanish",
+      "profile": {"meeting": "Interview", "tone": "Balanced", "lang": "es"},
+      "items": [
+        {"q": ["¿Qué planes tienes para este fin de semana?"], "expect": ["no_cue", "speech", "lang:es"]},
+        {"q": ["¿Cómo te llamas?"], "expect": ["cue", "lang:es"]},
+        {"q": ["¿Cómo diseñarías un limitador de peticiones para una API?"], "chips": ["moreTechnical", "strongerResult"]}
+      ]
+    },
+    {
+      "id": "bengali",
+      "profile": {"meeting": "Interview", "tone": "Balanced", "lang": "bn", "role": "Product Manager", "resume": "@pm"},
+      "items": [
+        {"q": ["What's your plan for this weekend?"], "expect": ["no_cue", "speech"]},
+        {"q": ["Tell me about the billing page you launched."], "chips": ["moreTechnical", "strongerResult"]}
+      ]
+    }
+  ]
+}

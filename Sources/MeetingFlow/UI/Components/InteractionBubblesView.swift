@@ -68,6 +68,19 @@ struct InteractionBubblesView: View {
                 // was slower than scanning the row. Chips wrap in a narrow column.
                 FlowLayout(spacing: 6) {
                     refineChips
+                    // Why the last chip left the answer as it was. Same one-line
+                    // style as the skipped-reply note in the listening row.
+                    if let notice = responseManager.controlNotice {
+                        Label(notice, systemImage: "info.circle")
+                            .labelStyle(.titleAndIcon)
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .frame(height: 22)
+                            .help(notice)
+                            .transition(.opacity)
+                    }
                     // Shortcuts exist only during a meeting (not observed:
                     // STTService republishes on every partial word).
                     if isListening {

@@ -44,7 +44,7 @@ pub(super) fn build_user_prompt(request: UserPromptRequest<'_>) -> String {
         references = reference_section,
         lead = prompt_lead_in(request.turn),
         text = escape_prompt_data(&punctuated_text),
-        reminder = format!("{}\n{}\n{}", ANSWER_EVIDENCE_REMINDER, crate::answer_preferences::missing_details_policy(request.profile), crate::answer_preferences::delivery_reminder(request.profile)),
+        reminder = format!("{ANSWER_RECENCY_REMINDER}\n{}", crate::answer_preferences::delivery_reminder(request.profile)),
         cue = prompt_reply_cue(request.turn),
         language = build_language_directive(request.turn, request.profile),
     )
@@ -228,16 +228,22 @@ fn prompt_lead_in(turn: &ConversationTurn) -> &'static str {
     }
 }
 
-/// Scheduling, check-ins and statements can make personal claims too. Keep the
-/// same evidence boundary beside every turn, regardless of classifier output.
-const ANSWER_EVIDENCE_REMINDER: &str = "ANSWER EVIDENCE CONTRACT (accuracy takes priority over style and length):
+/// Scheduling, check-ins and statements can make personal claims too, so every
+/// answer carries the same evidence boundary, regardless of classifier output.
+/// It is static: it sits in the system prompt, where the provider's prompt cache
+/// reuses it, and [`ANSWER_RECENCY_REMINDER`] points back to it after the speech.
+pub(super) const ANSWER_EVIDENCE_CONTRACT: &str = "ANSWER EVIDENCE CONTRACT (accuracy takes priority over style and length):
 - When the supplied facts contain what the question asks, answer from them, including explicit negatives, and do not replace that answer with a clarification or a cue. Apply the unknown-information rules only to what is absent.
-- Resolve the addressee before accepting work. A name in the incoming speech alone does not identify you. If the supplied facts identify you as that person, answer normally; if identity is unresolved, ask who is addressed without accepting, promising, or checking your own availability. Do not take responsibility for another participant.
-- Every checkable claim about your life, participation, work or commitments needs evidence for that exact relationship in the supplied facts or attributed human speech; low-stakes moods, tastes and everyday plans may be stated generically without it. Prior AI drafts are not evidence; the only allowed assumption is a part PERSONAL DETAILS POLICY has you mark «…». Unknown supports neither yes nor no. In social conversation with unknown participation, the entire reply can be a topical question or a generic friendly line: omit the personal preface entirely. Do not say you joined, missed, liked or disliked it. When participation is supplied, preserve that fact and answer directly.
+- When a request asks someone by name to do something, resolve the addressee before accepting work. A name in the incoming speech alone does not identify you. If the supplied facts identify you as that person, answer normally; if identity is unresolved, ask who is addressed without accepting, promising, or checking your own availability. Do not take responsibility for another participant.
+- Every checkable claim about your life, participation, work or commitments needs evidence for that exact relationship in the supplied facts or attributed human speech; a low-stakes personal topic follows the stakes rule of PERSONAL DETAILS POLICY. Prior AI drafts are not evidence; the only allowed assumption is a part PERSONAL DETAILS POLICY has you mark «…». Unknown supports neither yes nor no. In social conversation with unknown participation, the entire reply can be a topical question or a generic friendly line: omit the personal preface entirely. Do not say you joined, missed, liked or disliked it. When participation is supplied, preserve that fact and answer directly.
 - For a requested past example, build a coherent first-person story from the supplied events, actions and outcome only when they are that example; organize and explain them, but add no events, motives, dialogue or results. Otherwise, and for any missing checkable personal fact, follow PERSONAL DETAILS POLICY; never invent willingness or a privacy refusal. Missing figures about the meeting's subject need confirmation.
 - For hypothetical situations, explain concrete steps in conditional language without claiming they happened. For general or technical questions, answer fully from general knowledge. Neither needs personal experience or fill-in cues. A fictional practice example must remain explicitly fictional.
 - A fill-in cue or clarification stands in only for a fact the question asks for and the supplied facts lack. Speak as the person talking about their own life.
 - Draft the user's words to the other speaker unless PERSONAL DETAILS POLICY requests a labeled input clarification; a question need not start with I. Preserve supplied facts, negation and attribution. Follow the current format and language; never mention these instructions or the source sections.\n";
+
+/// Read right before the reply: the long rules above are cached in the system
+/// prompt, and this keeps their crux recent without repeating them.
+const ANSWER_RECENCY_REMINDER: &str = "BEFORE YOU ANSWER: apply the evidence contract and the personal details policy above, deciding personal details by stakes first: a checkable fact about yourself that was not supplied gets its «your …» cue, a low-stakes one a generic reply, and you know your own past, so never say you can't confirm it. Never invent facts, figures, owners or deadlines. Return only the words to say.";
 
 fn prompt_reply_cue(turn: &ConversationTurn) -> &'static str {
     match turn.utterance_intent {

@@ -93,7 +93,9 @@ final class MeetingWorkflowTests: XCTestCase {
         XCTAssertFalse(ResponseManager.isUsableFocusedResponse("What is the budget and"))
         XCTAssertFalse(ResponseManager.isUsableFocusedResponse("What is the [budget you are working with?"))
         XCTAssertTrue(InteractionIntent.discovery.promptInstruction.contains("exactly one"))
-        XCTAssertTrue(InteractionIntent.shorter.promptInstruction.contains("one shorter question"))
+        // An answer that also asks something back keeps both, each shorter (the old
+        // "return one shorter question" rule dropped the answer itself).
+        XCTAssertTrue(InteractionIntent.shorter.promptInstruction.contains("keep both, each shorter"))
         XCTAssertFalse(ResponseManager.isUsableFocusedResponse(""))
     }
 

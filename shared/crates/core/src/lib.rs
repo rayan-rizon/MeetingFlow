@@ -40,6 +40,7 @@ pub mod focused_answer;
 pub mod answer_visual;
 mod focused_answer_tasks;
 mod focused_answer_validation;
+pub mod output_contract;
 pub mod follow_up_email;
 pub mod follow_up_predictor;
 pub mod gemini_client;
@@ -122,6 +123,9 @@ mod answer_contract_tests;
 
 #[cfg(test)]
 mod answer_preferences_tests;
+
+#[cfg(test)]
+mod prompt_rules_tests;
 
 #[cfg(test)]
 mod assumed_parts_tests;

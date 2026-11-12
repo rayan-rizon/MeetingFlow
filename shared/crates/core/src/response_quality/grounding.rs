@@ -24,7 +24,7 @@ use std::collections::HashSet;
 // or "$200,000 budget" parses as "$200,000 b" — two hundred trillion.
 static FIGURE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(
-        r"(?i)[$£€₹৳]?\d[\d,]*(?:\.\d+)?(?:\s?%|\s?(?:percent|per cent|million|billion|thousand|bn|ms|k|m|b|x)\b)?",
+        r"(?i)[$£€₹৳]?\d[\d,]*(?:\.\d+)?(?:\s?%|\s?(?:percent|per cent|milliseconds?|million|billion|thousand|bn|ms|k|m|b|x)\b)?",
     )
     .expect("static figure regex")
 });
@@ -62,7 +62,7 @@ fn figure_key(token: &str) -> Option<String> {
         "b" | "bn" | "billion" => (value * 1_000_000_000.0, ""),
         "%" | "percent" => (value, "%"),
         "x" => (value, "x"),
-        "ms" => (value, "ms"),
+        "ms" | "millisecond" | "milliseconds" => (value, "ms"),
         other => (value, other),
     };
     Some(format!("{scaled}{unit}"))
@@ -190,6 +190,16 @@ mod tests {
         "Interviewer: The migration came in at $184,000 against a $200,000 budget and cut p99 \
          latency from 1.4 seconds to 310ms. Churn is down 12%."
             .to_string()
+    }
+
+    /// Live battery 2026-11-13: a Stronger-result chip said "900 milliseconds to 250
+    /// milliseconds" for a résumé's "900 ms to 250 ms" and was held back as invented.
+    #[test]
+    fn a_spelled_out_unit_is_the_same_figure_as_its_abbreviation() {
+        let resume = "Cut p99 API latency from 900 ms to 250 ms.";
+        assert!(ungrounded_figures("I cut latency from 900 milliseconds to 250 milliseconds.".into(), resume.into()).is_empty());
+        assert!(ungrounded_figures("It took 250 ms.".into(), "It took 250 milliseconds.".into()).is_empty());
+        assert_eq!(ungrounded_figures("I cut it to 400 milliseconds.".into(), resume.into()), vec!["400 milliseconds"]);
     }
 
     #[test]

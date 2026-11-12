@@ -7,7 +7,7 @@ use crate::turn_admission;
 
 use std::sync::Mutex;
 
-pub(crate) use context_system::language_name;
+pub(crate) use context_system::{is_extraction_task, language_name};
 mod context_adaptive;
 mod context_history;
 mod context_meeting;

@@ -40,7 +40,8 @@ internal static class AnswerDiagramView
             Child = canvas,
             Stretch = Stretch.Uniform,
             StretchDirection = StretchDirection.DownOnly,
-            HorizontalAlignment = HorizontalAlignment.Left,
+            // Centred under the answer's text, as on macOS.
+            HorizontalAlignment = HorizontalAlignment.Center,
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(view, "Diagram: " + string.Join(", ",
             diagram.edges.Select(e => $"{labels.GetValueOrDefault(e.from, e.from)} to {labels.GetValueOrDefault(e.to, e.to)}")));

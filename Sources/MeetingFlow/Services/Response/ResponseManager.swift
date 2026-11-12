@@ -51,6 +51,8 @@ public final class ResponseManager: ObservableObject {
     /// Tracks whether an intent-based interaction bubble response is being generated.
     @Published public private(set) var isGeneratingIntent: Bool = false
     @Published public private(set) var skippedReplyNotice: String?
+    /// Why the last refine control left the answer as it was (shared core text).
+    @Published public private(set) var controlNotice: String?
 
     /// Convenience accessor for the first alternative response.
     public var alternativeResponse: AIResponse? { alternatives.first }
@@ -1579,6 +1581,13 @@ public final class ResponseManager: ObservableObject {
         lastErrorMessage = "Couldn't update the answer. Your previous answer is still available. Try the control again."
     }
 
+    /// A control that had nothing to add without guessing keeps the answer on
+    /// screen and says so in one line; tapping again would only repeat it.
+    private func presentFocusedKept(_ reason: String) {
+        lastErrorMessage = nil
+        controlNotice = MeetingFlowCore.focusedKeepNotice(reason: reason)
+    }
+
     /// Esc: stops the answer being written. What has streamed so far stays as the
     /// answer, so a stopped answer can still be read and copied; a stopped refine
     /// leaves the answer it was reshaping as it was. Returns false when nothing
@@ -1673,6 +1682,8 @@ public final class ResponseManager: ObservableObject {
         }
         appendResponseToHistory(response)
         if !focusedTask { lastDelivered = (turn.id, turn.text, response.id) }
+        // A new answer replaces whatever the last refine control said about the old one.
+        if !focusedTask { controlNotice = nil }
         isGenerating = false
         streamingQuestionText = nil
 
@@ -1878,6 +1889,7 @@ public final class ResponseManager: ObservableObject {
                                   previousResponse: String, turn lastTurn: ConversationTurn) {
         isGeneratingIntent = true
         lastErrorMessage = nil
+        controlNotice = nil
         lastFailedTurn = nil
         canRetryLastResponse = false
         streamingText = ""
@@ -1892,7 +1904,8 @@ public final class ResponseManager: ObservableObject {
         var control = requestedControl
         control.hasImage = currentAnswerImage != nil
         let plan = context.buildFocusedAnswer(control: control, turn: lastTurn, previousResponse: previousResponse)
-        let task = FocusedTask(responseId: responseId, turn: lastTurn, profile: profile, policy: policy, plan: plan, imageBase64: currentAnswerImage)
+        let task = FocusedTask(responseId: responseId, turn: lastTurn, profile: profile, policy: policy, plan: plan,
+                               imageBase64: currentAnswerImage, previousResponse: previousResponse)
         EventBus.shared.publish(.responseGenerationStarted(responseId: responseId))
 
         generationTask = Task { [weak self] in
@@ -1910,6 +1923,7 @@ public final class ResponseManager: ObservableObject {
         let policy: AdaptiveResponsePolicy
         let plan: MeetingFlowCore.FocusedAnswerPlan
         let imageBase64: String?
+        let previousResponse: String
     }
 
     /// The answer on screen and the question it answers, when a focused task can start.
@@ -1948,14 +1962,28 @@ public final class ResponseManager: ObservableObject {
             inputTokensThisSession += inputTokens
             outputTokensThisSession += outputTokens
 
-            guard MeetingFlowCore.focusedAnswerIsValid(result: .init(text: generated.text, plan: task.plan,
-                profile: task.profile.toRust(), question: task.turn.text)) else {
+            // One shared decision (Rust `output_contract`): deliver speech, keep the
+            // answer on screen, or reject an unusable result.
+            let delivery = MeetingFlowCore.finalizeFocusedAnswer(
+                result: .init(text: generated.text, plan: task.plan, profile: task.profile.toRust(), question: task.turn.text),
+                previousResponse: task.previousResponse)
+            let text: String
+            switch delivery {
+            case .deliver(let delivered):
+                text = delivered
+            case .keep(let reason):
+                #if DEBUG
+                AppLogger.ai.info("DEBUG focused kept for [\(task.turn.text, privacy: .public)] task=\(task.plan.task, privacy: .public) reason=\(reason, privacy: .public)")
+                #endif
+                if isActiveGeneration(task.responseId) { presentFocusedKept(reason) }
+                return
+            case .reject:
                 throw AppError.apiResponseMalformed
             }
 
             let response = AIResponse(
                 id: task.responseId,
-                text: generated.text,
+                text: text,
                 questionText: task.turn.text,
                 model: model,
                 confidence: 0.80,

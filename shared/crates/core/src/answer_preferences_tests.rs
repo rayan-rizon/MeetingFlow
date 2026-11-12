@@ -63,7 +63,8 @@ fn check_preference_combination(format: &str, delivery: &str, missing: &str, ton
     let mut question = turn(SpeakerLabel::Interviewer, "Tell me about a time you handled a difficult customer.");
     question.question_category = QuestionCategory::Behavioral;
     let prompt = ContextManager::new().build_prompt_for_turn(question, &p, vec![], String::new());
-    assert!(prompt.contains("write the real answer to this question in the user's voice and put a cue only where the missing fact goes"), "{prompt}");
+    // The policy is sent once, in the cached system prompt.
+    assert!(system.contains("write the real answer to this question in the user's voice and put a cue only where the missing fact goes"), "{system}");
     if format == "Talking points" { assert!(!prompt.contains("Keep the answer in prose"), "{prompt}"); }
     let sample = crate::answer_preferences::answer_preference_preview(p);
     assert!(!sample.answer.contains("zero failed"));
@@ -193,7 +194,7 @@ fn extraction_chips_drop_voice_format_and_scaffolds() {
 fn example_and_result_chips_follow_the_personal_details_policy() {
     for task in ["giveexample", "strongerresult"] {
         let plan = chip(task, serde_json::json!({"missing_details":"Ask me first"}), MeetingType::Interview);
-        assert!(plan.prompt.contains("follow PERSONAL DETAILS POLICY"), "{task}");
+        assert!(plan.prompt.contains("follows PERSONAL DETAILS POLICY"), "{task}");
         assert!(!plan.prompt.contains("keep it general and transparent"), "{task}");
         assert!(plan.system_instruction.contains("put a cue only where the missing fact goes"), "{task}");
         assert!(!plan.system_instruction.contains("Your input needed"), "{task}");
@@ -244,8 +245,9 @@ fn no_fixed_story_scaffold_appears_anywhere_in_the_prompt_or_preview() {
         assert!(!text.contains("story scaffold"), "{text}");
         assert!(!text.contains("«your situation»"), "{text}");
         assert!(!text.contains("The scaffold is the whole reply"), "{text}");
-        assert!(text.contains("put a cue only where the missing fact goes"), "{text}");
     }
+    // The policy is sent once, in the cached system prompt.
+    assert!(system.contains("put a cue only where the missing fact goes"), "{system}");
     // The illustration shows question-shaped cues and says it is only an illustration.
     assert!(system.contains("«your project»") && system.contains("«your part in it»") && system.contains("«your result»"), "{system}");
     assert!(system.contains("never wording to reuse"), "{system}");
@@ -294,8 +296,9 @@ fn past_story_rules_do_not_share_words_with_the_live_state_rule() {
         assert!(!text.contains("current event, incident"), "{text}");
         assert!(!text.contains("missing details remain unknown"), "{text}");
     }
-    assert!(user.contains("When the supplied facts contain what the question asks, answer from them"), "{user}");
-    assert!(user.contains("only when they are that example"), "{user}");
+    // The evidence contract is static and sits in the cached system prompt.
+    assert!(system.contains("When the supplied facts contain what the question asks, answer from them"), "{system}");
+    assert!(system.contains("only when they are that example"), "{system}");
     assert!(system.contains("only when they are the example asked for"), "{system}");
 }
 
@@ -303,7 +306,9 @@ fn past_story_rules_do_not_share_words_with_the_live_state_rule() {
 /// policy as it was; the drafting form has its own pin in `assumed_parts_tests`.
 #[test]
 fn personal_details_policy_is_no_longer_than_the_scaffold_version() {
-    const OLD_POLICY_CHARS: usize = 2130;
+    // 2130 before the stakes rule (≈590 chars) moved to the head of the policy;
+    // the policy is now sent once instead of twice, so the prompt is shorter overall.
+    const OLD_POLICY_CHARS: usize = 2980; // + the one-line own-past rule (≈230)
     let policy = crate::answer_preferences::missing_details_policy(&profile(serde_json::json!({})));
     assert!(policy.chars().count() <= OLD_POLICY_CHARS, "{}", policy.chars().count());
 }

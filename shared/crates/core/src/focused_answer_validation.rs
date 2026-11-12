@@ -83,15 +83,16 @@ fn has_text_fact_conflict(result: &FocusedAnswerResult) -> bool {
             meeting_text: plan.fact_context.clone(),
         },
     );
-    let extractive = matches!(
+    // A figure must come from the facts the model was given. A result is about
+    // the user's own work too, so a stronger-result figure must be supplied.
+    let figure_checked = matches!(
         plan.task.as_str(),
-        "recap" | "decision" | "action" | "handleobjection" | "nextstep"
+        "recap" | "decision" | "action" | "handleobjection" | "nextstep" | "strongerresult"
     );
-    let invented_figure = !crate::response_quality::ungrounded_figures(
-        result.text.clone(),
-        plan.fact_context.clone(),
-    )
-    .is_empty();
+    let profile = &result.profile;
+    let supplied = [plan.fact_context.as_str(), &profile.resume_text, &profile.extra_context, &profile.job_description].join("\n");
+    let invented_figure = !crate::response_quality::ungrounded_figures(result.text.clone(), supplied).is_empty();
+    let extractive = figure_checked;
     personal || (extractive && invented_figure)
 }
 

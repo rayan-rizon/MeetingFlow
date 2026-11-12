@@ -13767,6 +13767,99 @@ extension ExampleOutcome: Equatable, Hashable {}
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
+ * What the platform does with a control's result.
+ */
+
+public enum FocusedDelivery {
+
+    /**
+     * Replace the answer card with this text.
+     */
+    case deliver(text: String
+    )
+    /**
+     * Leave the answer on screen as it is. `reason` is one of `not_applicable`,
+     * `no_question_needed`, `unchanged`, `commentary`, `unsupported`.
+     */
+    case keep(reason: String
+    )
+    /**
+     * Nothing usable came back (empty or cut off): the user may try again.
+     */
+    case reject(reason: String
+    )
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFocusedDelivery: FfiConverterRustBuffer {
+    typealias SwiftType = FocusedDelivery
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FocusedDelivery {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        case 1: return .deliver(text: try FfiConverterString.read(from: &buf)
+        )
+
+        case 2: return .keep(reason: try FfiConverterString.read(from: &buf)
+        )
+
+        case 3: return .reject(reason: try FfiConverterString.read(from: &buf)
+        )
+
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FocusedDelivery, into buf: inout [UInt8]) {
+        switch value {
+
+
+        case let .deliver(text):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(text, into: &buf)
+
+
+        case let .keep(reason):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(reason, into: &buf)
+
+
+        case let .reject(reason):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(reason, into: &buf)
+
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFocusedDelivery_lift(_ buf: RustBuffer) throws -> FocusedDelivery {
+    return try FfiConverterTypeFocusedDelivery.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFocusedDelivery_lower(_ value: FocusedDelivery) -> RustBuffer {
+    return FfiConverterTypeFocusedDelivery.lower(value)
+}
+
+
+
+extension FocusedDelivery: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
  * Conversational intents detected in the focus turn.
  */
 
@@ -18797,6 +18890,17 @@ public func fillInCues(texts: [String]) -> [String] {
 })
 }
 /**
+ * The single delivery decision for a control's result, shared by both apps.
+ */
+public func finalizeFocusedAnswer(result: FocusedAnswerResult, previousResponse: String) -> FocusedDelivery {
+    return try!  FfiConverterTypeFocusedDelivery.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_finalize_focused_answer(
+        FfiConverterTypeFocusedAnswerResult.lower(result),
+        FfiConverterString.lower(previousResponse),$0
+    )
+})
+}
+/**
  * Sanitize + validate + apply meeting/profile footprints to generated text.
  */
 public func finalizeResponseText(generatedText: String, turn: ConversationTurn, profile: UserProfile, priorResponse: String?) -> String {
@@ -18873,6 +18977,16 @@ public func focusedAnswerIsValid(result: FocusedAnswerResult) -> Bool {
     return try!  FfiConverterBool.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_focused_answer_is_valid(
         FfiConverterTypeFocusedAnswerResult.lower(result),$0
+    )
+})
+}
+/**
+ * The one line both apps show beside the chips when a control kept the answer.
+ */
+public func focusedKeepNotice(reason: String) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_focused_keep_notice(
+        FfiConverterString.lower(reason),$0
     )
 })
 }
@@ -20517,6 +20631,9 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_fill_in_cues() != 9362) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_finalize_focused_answer() != 10015) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_finalize_response_text() != 56281) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -20533,6 +20650,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_focused_answer_is_valid() != 12739) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_focused_keep_notice() != 55527) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_focused_response_is_usable() != 61897) {

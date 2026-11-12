@@ -62,11 +62,7 @@ internal sealed partial class WindowsResponseManager
         {
             var result = await GenerateFocusedAnswerAsync(request.Plan, request.Model, visual?.ImageBase64, generation.Token);
             generation.Token.ThrowIfCancellationRequested();
-            if (!uniffi.meeting_flow_core.MeetingFlowCoreMethods.FocusedAnswerIsValid(
-                new(result.Text, request.Plan, request.Profile.ToCoreProfile(), latestTurn.Text)))
-                throw new InvalidOperationException("The answer control returned an unsupported or incomplete result.");
-            await PublishFocusedAnswerAsync(request, generation, result, startedAt);
-            completed = true;
+            completed = await DeliverFocusedResultAsync(request, generation, result, request.Previous, startedAt);
         }
         catch (OperationCanceledException) when (generation.Token.IsCancellationRequested)
         {
@@ -111,7 +107,7 @@ internal sealed partial class WindowsResponseManager
         lock (_requestLock) answerOnScreen = _latestCompletedResponseId;
         var plan = ConversationContextManager.Shared.BuildFocusedAnswer(new(task, string.Empty, false), turn, previous);
         var request = new FocusedRequest(turn, ProfileManager.Shared.ActiveProfile, plan,
-            SubscriptionService.Shared.EffectiveModel(_preferences.SelectedModel), null);
+            SubscriptionService.Shared.EffectiveModel(_preferences.SelectedModel), null, previous);
         var generation = BeginPrimaryGeneration();
         var responseId = generation.ResponseId;
         CaptureAnswerEvidence(responseId, turn.Text, turn.Id);
@@ -123,11 +119,7 @@ internal sealed partial class WindowsResponseManager
         {
             var result = await GenerateFocusedAnswerAsync(plan, request.Model, null, generation.Token);
             generation.Token.ThrowIfCancellationRequested();
-            if (!uniffi.meeting_flow_core.MeetingFlowCoreMethods.FocusedAnswerIsValid(
-                new(result.Text, plan, request.Profile.ToCoreProfile(), turn.Text)))
-                throw new InvalidOperationException("The meeting task returned an unsupported or incomplete result.");
-            await PublishFocusedAnswerAsync(request, generation, result, startedAt);
-            completed = true;
+            completed = await DeliverFocusedResultAsync(request, generation, result, previous, startedAt);
         }
         catch (OperationCanceledException) when (generation.Token.IsCancellationRequested)
         {
@@ -144,7 +136,7 @@ internal sealed partial class WindowsResponseManager
     }
 
     private sealed record FocusedRequest(ConversationTurn Turn, UserProfileModel Profile,
-        uniffi.meeting_flow_core.FocusedAnswerPlan Plan, string Model, VisualAnswer? Visual);
+        uniffi.meeting_flow_core.FocusedAnswerPlan Plan, string Model, VisualAnswer? Visual, string Previous);
 
     private bool CanBeginFocusedTask(Guid expectedResponseId)
     {
@@ -160,7 +152,31 @@ internal sealed partial class WindowsResponseManager
         var plan = ConversationContextManager.Shared.BuildFocusedAnswer(new(note is null ? intent : "note", note ?? string.Empty,
             visual is not null), turn, previous);
         return new(turn, ProfileManager.Shared.ActiveProfile, plan,
-            SubscriptionService.Shared.EffectiveModel(_preferences.SelectedModel), visual);
+            SubscriptionService.Shared.EffectiveModel(_preferences.SelectedModel), visual, previous);
+    }
+
+    /// <summary>One shared decision (Rust <c>output_contract</c>, the same one macOS uses): deliver
+    /// the spoken result, keep the answer on screen with a one-line note, or reject an unusable
+    /// result. Returns whether a new answer was published.</summary>
+    private async Task<bool> DeliverFocusedResultAsync(FocusedRequest request, ActiveGeneration generation,
+        ProxyGenerationResult result, string previous, DateTime startedAt)
+    {
+        var delivery = uniffi.meeting_flow_core.MeetingFlowCoreMethods.FinalizeFocusedAnswer(
+            new(result.Text, request.Plan, request.Profile.ToCoreProfile(), request.Turn.Text), previous);
+        switch (delivery)
+        {
+            case uniffi.meeting_flow_core.FocusedDelivery.Deliver deliver:
+                await PublishFocusedAnswerAsync(request, generation, result with { Text = deliver.text }, startedAt);
+                return true;
+            case uniffi.meeting_flow_core.FocusedDelivery.Keep keep:
+                AppLogger.AI.Info($"Answer control kept the answer: {keep.reason}");
+                if (_answerLifecycle.IsCurrent(generation.ResponseId))
+                    EventBus.Shared.PublishWarning(new WarningEvent("Answer control",
+                        uniffi.meeting_flow_core.MeetingFlowCoreMethods.FocusedKeepNotice(keep.reason)));
+                return false;
+            default:
+                throw new InvalidOperationException("The answer control returned an incomplete result.");
+        }
     }
 
     private async Task PublishFocusedAnswerAsync(FocusedRequest request, ActiveGeneration generation,

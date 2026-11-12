@@ -1456,6 +1456,10 @@ static class _UniFFILib {
 
 
 
+
+
+
+
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
         _UniFFILib.uniffiCheckApiChecksums();
@@ -2463,6 +2467,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_finalize_focused_answer(RustBuffer @result,RustBuffer @previousResponse,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_func_finalize_response_text(RustBuffer @generatedText,RustBuffer @turn,RustBuffer @profile,RustBuffer @priorResponse,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -2484,6 +2492,10 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern sbyte uniffi_meeting_flow_core_fn_func_focused_answer_is_valid(RustBuffer @result,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_focused_keep_notice(RustBuffer @reason,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -3519,6 +3531,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_finalize_focused_answer(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_finalize_response_text(
     );
 
@@ -3540,6 +3556,10 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_focused_answer_is_valid(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_focused_keep_notice(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -5051,6 +5071,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_finalize_focused_answer();
+            if (checksum != 10015) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_finalize_focused_answer` checksum `10015`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_finalize_response_text();
             if (checksum != 56281) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_finalize_response_text` checksum `56281`, library returned `{checksum}`");
@@ -5084,6 +5110,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_focused_answer_is_valid();
             if (checksum != 12739) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_focused_answer_is_valid` checksum `12739`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_focused_keep_notice();
+            if (checksum != 55527) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_focused_keep_notice` checksum `55527`, library returned `{checksum}`");
             }
         }
         {
@@ -16000,6 +16032,102 @@ class FfiConverterTypeExampleOutcome: FfiConverterRustBuffer<ExampleOutcome> {
 
 
 /// <summary>
+/// What the platform does with a control's result.
+/// </summary>
+internal record FocusedDelivery {
+
+    /// <summary>
+    /// Replace the answer card with this text.
+    /// </summary>
+    public record Deliver (
+        string @text
+    ) : FocusedDelivery {}
+
+    /// <summary>
+    /// Leave the answer on screen as it is. `reason` is one of `not_applicable`,
+    /// `no_question_needed`, `unchanged`, `commentary`, `unsupported`.
+    /// </summary>
+    public record Keep (
+        string @reason
+    ) : FocusedDelivery {}
+
+    /// <summary>
+    /// Nothing usable came back (empty or cut off): the user may try again.
+    /// </summary>
+    public record Reject (
+        string @reason
+    ) : FocusedDelivery {}
+
+
+
+}
+
+class FfiConverterTypeFocusedDelivery : FfiConverterRustBuffer<FocusedDelivery>{
+    public static FfiConverterRustBuffer<FocusedDelivery> INSTANCE = new FfiConverterTypeFocusedDelivery();
+
+    public override FocusedDelivery Read(BigEndianStream stream) {
+        var value = stream.ReadInt();
+        switch (value) {
+            case 1:
+                return new FocusedDelivery.Deliver(
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            case 2:
+                return new FocusedDelivery.Keep(
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            case 3:
+                return new FocusedDelivery.Reject(
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeFocusedDelivery.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(FocusedDelivery value) {
+        switch (value) {
+            case FocusedDelivery.Deliver variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.@text);
+            case FocusedDelivery.Keep variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.@reason);
+            case FocusedDelivery.Reject variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.@reason);
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeFocusedDelivery.AllocationSize()", value));
+        }
+    }
+
+    public override void Write(FocusedDelivery value, BigEndianStream stream) {
+        switch (value) {
+            case FocusedDelivery.Deliver variant_value:
+                stream.WriteInt(1);
+                FfiConverterString.INSTANCE.Write(variant_value.@text, stream);
+                break;
+            case FocusedDelivery.Keep variant_value:
+                stream.WriteInt(2);
+                FfiConverterString.INSTANCE.Write(variant_value.@reason, stream);
+                break;
+            case FocusedDelivery.Reject variant_value:
+                stream.WriteInt(3);
+                FfiConverterString.INSTANCE.Write(variant_value.@reason, stream);
+                break;
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeFocusedDelivery.Write()", value));
+        }
+    }
+}
+
+
+
+
+
+
+
+/// <summary>
 /// Conversational intents detected in the focus turn.
 /// </summary>
 internal enum FollowUpIntent: int {
@@ -20614,6 +20742,17 @@ internal static class MeetingFlowCoreMethods {
 
 
     /// <summary>
+    /// The single delivery decision for a control's result, shared by both apps.
+    /// </summary>
+    public static FocusedDelivery FinalizeFocusedAnswer(FocusedAnswerResult @result, string @previousResponse) {
+        return FfiConverterTypeFocusedDelivery.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_finalize_focused_answer(FfiConverterTypeFocusedAnswerResult.INSTANCE.Lower(@result), FfiConverterString.INSTANCE.Lower(@previousResponse), ref _status)
+));
+    }
+
+
+    /// <summary>
     /// Sanitize + validate + apply meeting/profile footprints to generated text.
     /// </summary>
     public static string FinalizeResponseText(string @generatedText, ConversationTurn @turn, UserProfile @profile, string? @priorResponse) {
@@ -20687,6 +20826,17 @@ internal static class MeetingFlowCoreMethods {
         return FfiConverterBoolean.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_func_focused_answer_is_valid(FfiConverterTypeFocusedAnswerResult.INSTANCE.Lower(@result), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// The one line both apps show beside the chips when a control kept the answer.
+    /// </summary>
+    public static string FocusedKeepNotice(string @reason) {
+        return FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_focused_keep_notice(FfiConverterString.INSTANCE.Lower(@reason), ref _status)
 ));
     }
 

@@ -163,3 +163,102 @@ fn focused_recap_rejects_the_observed_wrong_script_without_rejecting_quoted_sour
         }), expected);
     }
 }
+
+fn built(task: &str) -> FocusedAnswerPlan {
+    let input = FocusedAnswerInput {
+        task: task.into(),
+        turn: crate::models::ConversationTurn::new(crate::models::SpeakerLabel::Interviewer, "What's your plan for this weekend?".into(), 1.0),
+        profile: UserProfile::default(),
+        previous_response: "I'm keeping it relaxed this weekend.".into(),
+        note: String::new(),
+        note_language: None,
+        answer_language: "en".into(),
+    };
+    build_plan(input, FocusedEvidence { has_image: false, prompt: String::new(), human_sources: vec![], facts: String::new() })
+}
+
+const SPOKEN_CONTROLS: [&str; 9] = ["shorter", "giveexample", "moretechnical", "strongerresult", "clarify", "discovery", "handleobjection", "nextstep", "note"];
+
+#[test]
+fn every_spoken_control_states_the_one_output_contract_and_its_keep_exit() {
+    for task in SPOKEN_CONTROLS {
+        let plan = built(task);
+        assert!(plan.prompt.contains(crate::output_contract::KEEP_SENTINEL), "{task}");
+        assert!(plan.prompt.contains("never a note about"), "{task}");
+    }
+}
+
+#[test]
+fn extraction_controls_keep_their_own_absent_record_instead_of_the_keep_exit() {
+    for task in ["recap", "decision", "action"] {
+        let plan = built(task);
+        assert!(!plan.prompt.contains(crate::output_contract::KEEP_SENTINEL), "{task}");
+        assert!(plan.prompt.contains("Keep literal field labels"), "{task}");
+    }
+    for task in SPOKEN_CONTROLS {
+        assert!(!built(task).prompt.contains("Keep literal field labels"), "{task}");
+    }
+}
+
+#[test]
+fn clarify_asks_only_what_the_speaker_knows_never_the_users_own_facts() {
+    let instruction = focused_task_instruction("clarify".into());
+    assert!(instruction.contains("the speaker knows"));
+    assert!(instruction.contains("Never ask about the user's own"));
+    assert!(instruction.contains("No question needed"));
+}
+
+#[test]
+fn next_step_is_a_spoken_proposal_not_a_labelled_suggestion_to_the_user() {
+    let instruction = focused_task_instruction("nextstep".into());
+    assert!(!instruction.contains("Label it as a suggestion"));
+    assert!(instruction.contains("words the user can say"));
+}
+
+#[test]
+fn shorter_keeps_the_answer_when_it_also_asks_something_back() {
+    let instruction = focused_task_instruction("shorter".into());
+    assert!(!instruction.contains("if it is a question, return one shorter question"));
+    assert!(instruction.contains("keep both"));
+}
+
+#[test]
+fn additive_controls_name_when_they_do_not_apply() {
+    for task in ["giveexample", "moretechnical", "strongerresult"] {
+        assert!(focused_task_instruction(task.into()).contains("[[KEEP]]"), "{task}");
+    }
+}
+
+/// Live battery 2026-11-13: with "cannot improve without inventing a fact → KEEP",
+/// Add example and Stronger result kept a résumé story instead of drafting the
+/// example or cueing the result. A missing personal detail is never a reason to keep.
+#[test]
+fn a_missing_personal_detail_is_never_a_reason_to_keep() {
+    for task in ["shorter", "giveexample", "moretechnical", "strongerresult", "nextstep", "handleobjection"] {
+        let plan = built(task);
+        assert!(plan.prompt.contains("A missing personal detail is never a reason to keep"), "{task}");
+        assert!(!plan.prompt.contains("without inventing a fact, return exactly"), "{task}");
+    }
+}
+
+#[test]
+fn stronger_result_cues_an_unsupplied_result_and_keeps_only_without_any_outcome() {
+    let instruction = focused_task_instruction("strongerresult".into());
+    assert!(instruction.contains("«your …» cue"), "{instruction}");
+    assert!(instruction.contains("no work or outcome at all"), "{instruction}");
+}
+
+#[test]
+fn shorter_keeps_only_an_answer_that_is_already_one_short_sentence() {
+    assert!(focused_task_instruction("shorter".into()).contains("already one short sentence"));
+}
+
+/// Live battery 2026-11-13: More technical on a fill-in story returned "Tell me what
+/// you disagreed about and how you addressed it, and I can give a specific example",
+/// the copilot talking to the user instead of words the user says.
+#[test]
+fn a_spoken_control_never_asks_the_user_for_details() {
+    for task in SPOKEN_CONTROLS {
+        assert!(built(task).prompt.contains("never a request to the user for details"), "{task}");
+    }
+}

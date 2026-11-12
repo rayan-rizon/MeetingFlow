@@ -22,6 +22,8 @@ struct AnswerDiagramView: View {
             }
             .aspectRatio(size.width / size.height, contentMode: .fit)
         }
+        // Centred under the answer's text, whatever the column width.
+        .frame(maxWidth: .infinity, alignment: .center)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
     }
