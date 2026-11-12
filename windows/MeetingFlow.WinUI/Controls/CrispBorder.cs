@@ -60,9 +60,12 @@ public static class CrispBorder
         var line = thickness.Left;
         void SyncPadding(Thickness designed)
         {
+            // Whole pixels only. A Rectangle draws its stroke inside its own bounds, so the bounds are the Border's outer
+            // edge exactly: reaching only half the line in (the old t/2) left every edge on a half pixel, which layout
+            // rounding then pushed one pixel the wrong way on some sides (the fill poked out past the outline).
             outline.Margin = new Thickness(
-                -(designed.Left + line / 2.0), -(designed.Top + line / 2.0),
-                -(designed.Right + line / 2.0), -(designed.Bottom + line / 2.0));
+                -(designed.Left + line), -(designed.Top + line),
+                -(designed.Right + line), -(designed.Bottom + line));
             updatingPadding = true;
             border.Padding = new Thickness(designed.Left + line, designed.Top + line, designed.Right + line, designed.Bottom + line);
             updatingPadding = false;

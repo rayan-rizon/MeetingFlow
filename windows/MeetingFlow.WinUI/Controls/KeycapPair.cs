@@ -52,7 +52,7 @@ public sealed class KeycapPair : ContentControl
         // plate under white text, because white on orange alone is only 3:1.
         var foreground = OnAccent ? Colors.White
             : light ? Rgb(OverlayReadability.LightKeycap) : Rgb(OverlayReadability.DarkKeycap);
-        return new()
+        var cap = new Border
     {
         CornerRadius = new CornerRadius(5),
         Padding = new Thickness(5, 1, 5, 1),
@@ -72,6 +72,9 @@ public sealed class KeycapPair : ContentControl
             VerticalAlignment = VerticalAlignment.Center,
         },
     };
+        // A ring border drifts in coverage along its corners and looks dotted at 100% scale; a stroked outline does not.
+        CrispBorder.SetIsOn(cap, true);
+        return cap;
     }
 
     private static Color Rgb((byte R, byte G, byte B) c) => Color.FromArgb(255, c.R, c.G, c.B);

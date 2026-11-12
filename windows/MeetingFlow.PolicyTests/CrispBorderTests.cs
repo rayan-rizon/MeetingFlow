@@ -122,6 +122,31 @@ public sealed class CrispBorderTests
         Assert.Contains("SyncPadding", crisp);
     }
 
+    // A Rectangle strokes inside its bounds, so the outline's bounds must be the Border's outer edge. Reaching only half
+    // the line in left the stroke on a half pixel; layout rounding then pushed some sides a whole pixel inside the fill
+    // (a one-pixel fringe of fill showing past the outline, and a smeared top edge).
+    [Fact]
+    public void OutlineSitsOnWholePixelsFlushWithTheFill()
+    {
+        var crisp = File.ReadAllText(Path.Combine(Dir("Controls"), "CrispBorder.cs"));
+        var margin = crisp[crisp.IndexOf("outline.Margin = new Thickness(", StringComparison.Ordinal)..];
+        margin = margin[..margin.IndexOf(");", StringComparison.Ordinal)];
+        Assert.DoesNotContain("/ 2", margin);
+        Assert.Contains("designed.Top + line", margin);
+    }
+
+    [Fact]
+    public void KeycapsDrawTheirOutlineAsAStrokeNotARing()
+    {
+        // The caps inside the Start and Answer buttons are small rounded rectangles: the corners of a 1px ring look dotted.
+        var pair = File.ReadAllText(Path.Combine(Dir("Controls"), "KeycapPair.cs"));
+        Assert.Contains("CrispBorder.SetIsOn(cap, true)", pair);
+        var xaml = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "OverlayWindow.xaml"));
+        var style = xaml[xaml.IndexOf("x:Key=\"KeycapBorder\"", StringComparison.Ordinal)..];
+        style = style[..style.IndexOf("</Style>", StringComparison.Ordinal)];
+        Assert.Contains("controls:CrispBorder.IsOn", style);
+    }
+
     [Fact]
     public void WindowOutlineAndGearRingAreWholePixels()
     {

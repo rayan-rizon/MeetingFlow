@@ -61,6 +61,24 @@ public sealed class OverlayVisualParityTests
     }
 
     [Fact]
+    public void StartButtonIsLitFromAboveWithARimAndAShadowLikeMac()
+    {
+        // macOS Start capsule: state colour + white@0.16 -> clear -> black@0.10 gradient, a 1pt rim of white@0.42 ->
+        // white@0.06 -> black@0.18, and a soft shadow in the state colour.
+        var document = Overlay();
+        var capsule = document.Descendants().Single(e => e.Attribute(X + "Name")?.Value == "MeetingButtonCapsule");
+        var fill = capsule.Descendants().First(e => e.Name.LocalName == "LinearGradientBrush");
+        Assert.Equal(new[] { "MeetingButtonBgTop", "MeetingButtonBgMid", "MeetingButtonBgBottom" },
+            fill.Elements().Select(e => e.Attribute(X + "Name")?.Value).ToArray());
+        var rim = capsule.Elements().Single(e => e.Name.LocalName == "Border.BorderBrush").Elements().Single();
+        var stops = rim.Elements().Select(e => e.Attribute("Color")!.Value).ToArray();
+        Assert.Equal("#6BFFFFFF", stops[0]);   // white@0.42
+        Assert.Equal("#0FFFFFFF", stops[1]);   // white@0.06
+        Assert.Equal("#2E000000", stops[2]);   // black@0.18
+        Assert.Contains(document.Descendants(), e => e.Attribute(X + "Name")?.Value == "MeetingButtonShadowHost");
+    }
+
+    [Fact]
     public void StartAndTranscriptShortcutsAreDrawnAsTwoKeys()
     {
         // Modifiers on one cap and the key on the next ("Ctrl+Alt" "G"), not one long "Ctrl+Alt+G" label.

@@ -46,6 +46,7 @@
                 <Setter Property="Background" Value="#14FFFFFF"/>
                 <Setter Property="BorderBrush" Value="#24FFFFFF"/>
                 <Setter Property="AutomationProperties.AccessibilityView" Value="Raw"/>
+                <Setter Property="controls:CrispBorder.IsOn" Value="True"/>
             </Style>
             <Style x:Key="KeycapOnAccentBorder" TargetType="Border" BasedOn="{StaticResource KeycapBorder}">
                 <Setter Property="Background" Value="#59000000"/>
@@ -774,6 +775,13 @@
 
                                 <!-- Start / Stop Meeting button (authenticated, orange → red capsule) -->
                                 <Grid Grid.Column="1" VerticalAlignment="Center">
+                                <!-- macOS: a soft state-coloured shadow under the capsule. A composition DropShadow shaped by the
+                                     rectangle (OverlayWindow.MeetingIndicators); the rectangle sits 1px inside the capsule so its own
+                                     edge never shows. -->
+                                <Grid x:Name="MeetingButtonShadowHost" Height="30" VerticalAlignment="Center" IsHitTestVisible="False"
+                                      Visibility="{Binding ShowMeetingButton, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <Rectangle x:Name="MeetingButtonShadowShape" Margin="1" RadiusX="14" RadiusY="14" Fill="#FF5500"/>
+                                </Grid>
                                 <!-- macOS StartMeetingHalo: a 2pt brand ring that breathes outward
                                      (x1.14, y1.45) and fades over 2.2 s while the meeting is idle. -->
                                 <Border x:Name="MeetingButtonHalo" CornerRadius="16" BorderThickness="1"
@@ -799,16 +807,23 @@
                                          code-behind) plus a white specular stroke for the glass capsule edge. -->
                                     <Border x:Name="MeetingButtonCapsule"
                                             CornerRadius="15" Height="30" MinWidth="150" Padding="12,0" BorderThickness="1" controls:CrispBorder.IsOn="True">
+                                        <!-- macOS: the state colour with a gradient on top, white@0.16 -> clear -> black@0.10, so the
+                                             capsule is lit from above with a touch of depth below. The three stops are the state
+                                             colour blended with that light/dark (UpdateMeetingButtonColor). -->
                                         <Border.Background>
-                                            <SolidColorBrush x:Name="MeetingButtonBg" Color="#FF5500"/>
+                                            <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
+                                                <GradientStop x:Name="MeetingButtonBgTop" Color="#FF7029" Offset="0"/>
+                                                <GradientStop x:Name="MeetingButtonBgMid" Color="#FF5500" Offset="0.5"/>
+                                                <GradientStop x:Name="MeetingButtonBgBottom" Color="#E64D00" Offset="1"/>
+                                            </LinearGradientBrush>
                                         </Border.Background>
                                         <!-- macOS: inset 1pt hairline, continuous specular rim around the capsule;
                                              UpdateMeetingButtonVisuals drives the hovered top stop. -->
                                         <Border.BorderBrush>
                                             <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
-                                                <GradientStop x:Name="MeetingButtonEdgeTop" Color="#2AFFFFFF" Offset="0"/>
-                                                <GradientStop Color="#24FFFFFF" Offset="0.5"/>
-                                                <GradientStop Color="#1EFFFFFF" Offset="1"/>
+                                                <GradientStop x:Name="MeetingButtonEdgeTop" Color="#6BFFFFFF" Offset="0"/>
+                                                <GradientStop Color="#0FFFFFFF" Offset="0.5"/>
+                                                <GradientStop Color="#2E000000" Offset="1"/>
                                             </LinearGradientBrush>
                                         </Border.BorderBrush>
                                         <Grid>

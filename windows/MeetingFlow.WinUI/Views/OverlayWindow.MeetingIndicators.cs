@@ -10,6 +10,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
@@ -34,7 +35,7 @@ public sealed partial class OverlayWindow
     /// </remarks>
     private void UpdateMeetingButtonColor()
     {
-        if (MeetingButtonBg is null)
+        if (MeetingButtonBgMid is null)
             return;
 
         var color = ViewModel.MeetingButtonIsListening
@@ -45,17 +46,64 @@ public sealed partial class OverlayWindow
                 ? Color.FromArgb(255, 0xFF, 0x6A, 0x1F)
                 : Color.FromArgb(255, 0xFF, 0x55, 0x00));  // Color.brandOrange
 
-        MeetingButtonBg.Color = color;
+        // macOS: the state colour under white@0.16 -> clear -> black@0.10 (the top brightens on hover), a 1pt rim of
+        // white@0.42 -> 0.06 -> black@0.18, and a soft shadow in the state colour.
+        MeetingButtonBgTop.Color = Blend(color, 255, _isMeetingButtonHovered ? 0.22 : 0.16);
+        MeetingButtonBgMid.Color = color;
+        MeetingButtonBgBottom.Color = Blend(color, 0, 0.10);
         if (MeetingButtonIconFill is not null)
             MeetingButtonIconFill.Color = color;
-
-        // macOS: subtle continuous specular edge on hover without harsh horizontal lines.
-        if (MeetingButtonHighlightTop is not null)
-            MeetingButtonHighlightTop.Color = Color.FromArgb(0, 255, 255, 255);
         if (MeetingButtonEdgeTop is not null)
-            MeetingButtonEdgeTop.Color = Color.FromArgb(_isMeetingButtonHovered ? (byte)0x3D : (byte)0x2A, 255, 255, 255);
+            MeetingButtonEdgeTop.Color = Color.FromArgb(_isMeetingButtonHovered ? (byte)0x8C : (byte)0x6B, 255, 255, 255);
+        MeetingButtonShadowShape.Fill = new SolidColorBrush(color);
+        UpdateMeetingButtonShadow(color);
 
         UpdateMeetingButtonHalo();
+    }
+
+    private static Color Blend(Color color, byte toward, double amount) => Color.FromArgb(255,
+        (byte)Math.Round(color.R + (toward - color.R) * amount),
+        (byte)Math.Round(color.G + (toward - color.G) * amount),
+        (byte)Math.Round(color.B + (toward - color.B) * amount));
+
+    private DropShadow? _meetingButtonShadow;
+    private SpriteVisual? _meetingButtonShadowSprite;
+
+    /// <summary>macOS .shadow(color @0.20, radius 2, y 2); hovered 0.32, radius 6, y 3. Decorative: never breaks the bar.</summary>
+    private void UpdateMeetingButtonShadow(Color color)
+    {
+        try
+        {
+            if (_meetingButtonShadow is null)
+            {
+                var compositor = ElementCompositionPreview.GetElementVisual(MeetingButtonShadowHost).Compositor;
+                _meetingButtonShadow = compositor.CreateDropShadow();
+                _meetingButtonShadowSprite = compositor.CreateSpriteVisual();
+                _meetingButtonShadowSprite.Shadow = _meetingButtonShadow;
+                ElementCompositionPreview.SetElementChildVisual(MeetingButtonShadowHost, _meetingButtonShadowSprite);
+                MeetingButtonShadowHost.SizeChanged += (_, _) => SizeMeetingButtonShadow();
+            }
+            _meetingButtonShadow.Color = color;
+            _meetingButtonShadow.Opacity = _isMeetingButtonHovered ? 0.32f : 0.20f;
+            _meetingButtonShadow.BlurRadius = _isMeetingButtonHovered ? 12f : 4f;
+            _meetingButtonShadow.Offset = new System.Numerics.Vector3(0, _isMeetingButtonHovered ? 3f : 2f, 0);
+            SizeMeetingButtonShadow();
+        }
+        catch
+        {
+            // A composition surface that cannot draw a shadow leaves the button without one.
+        }
+    }
+
+    private void SizeMeetingButtonShadow()
+    {
+        if (_meetingButtonShadow is null || _meetingButtonShadowSprite is null) return;
+        var width = MeetingButtonShadowShape.ActualWidth;
+        var height = MeetingButtonShadowShape.ActualHeight;
+        if (width <= 0 || height <= 0) return;
+        _meetingButtonShadowSprite.Size = new System.Numerics.Vector2((float)width, (float)height);
+        _meetingButtonShadowSprite.Offset = new System.Numerics.Vector3(1, 1, 0);
+        _meetingButtonShadow.Mask = MeetingButtonShadowShape.GetAlphaMask();
     }
 
     /// <summary>Drains the armed Stop button over the confirm window. Linear: it is a clock, not a movement.</summary>
