@@ -52,7 +52,7 @@ public sealed partial class MeetingReportPanel : UserControl
         HeaderTitle.Text = report.Recap?.Title ?? "Meeting report";
         ReportMetaText.Text = $"{report.Date:g} · {report.ProfileName}";
         ReportFrame.Background = IsEmbedded ? new SolidColorBrush(Microsoft.UI.Colors.Transparent) : ReportBrush("ReportCardBg");
-        ReportFrame.BorderThickness = IsEmbedded ? new Thickness(0) : new Thickness(.6);
+        ReportFrame.BorderThickness = IsEmbedded ? new Thickness(0) : new Thickness(1);
         BodyPanel.Children.Clear();
         BodyPanel.Margin = IsEmbedded ? new Thickness(24, 20, 24, 28) : new Thickness(20, 12, 20, 28);
         BodyPanel.MaxWidth = IsEmbedded ? 760 : double.PositiveInfinity;

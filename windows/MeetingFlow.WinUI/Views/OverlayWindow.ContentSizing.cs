@@ -137,7 +137,10 @@ public sealed partial class OverlayWindow
         if (!UsesSingleColumn && ActiveResponseContent.ActualHeight <= _responseExtentAtResize) return null;
         // The answer's natural height from the laid-out children (the column is a vertical StackPanel, so each child
         // is its own height). Reading ActualHeight never invalidates layout, unlike measuring the ScrollViewer's content.
-        if ((ActiveResponseContent.Parent as FrameworkElement)?.Parent is not StackPanel column) return null;
+        // The card is a CrispBorder, which wraps its child in a host grid: climb to the card, then to its column.
+        var card = ActiveResponseContent.Parent as FrameworkElement;
+        while (card is not null and not Border) card = card.Parent as FrameworkElement;
+        if (card?.Parent is not StackPanel column) return null;
         double natural = 0;
         var shown = 0;
         foreach (var child in column.Children)

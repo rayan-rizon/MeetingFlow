@@ -17,6 +17,16 @@ public sealed class SettingsTabSwitchTests
     private static string SettingsSource() => string.Join("\n", Directory.GetFiles(Path.Combine(Root(), "Views"), "SettingsWindow*.cs").Select(File.ReadAllText));
 
     [Fact]
+    public void DataAndPrivacyHasNoDeleteAllSessionsRowLikeMac()
+    {
+        // macOS Data & Privacy offers Response cache, Reset everything and Delete account; meetings are removed one at
+        // a time in Meetings, and "Reset everything" still clears them all.
+        var xaml = File.ReadAllText(Path.Combine(Root(), "Views", "SettingsWindow.xaml"));
+        Assert.DoesNotContain("Delete All Sessions", xaml);
+        Assert.Contains("Reset everything", xaml);
+    }
+
+    [Fact]
     public void PagesAreWarmedInTheBackgroundSoTheFirstSwitchIsNotTheFirstLayout()
     {
         var code = SettingsSource();
@@ -27,7 +37,8 @@ public sealed class SettingsTabSwitchTests
     [Fact]
     public void TheSidebarPillSettlesInUnderThreeHundredMilliseconds()
     {
-        var code = File.ReadAllText(Path.Combine(Root(), "Services", "UI", "AnimationHelper.cs"));
+        // A Windows checkout has CRLF line endings; the body search below looks for "}\n".
+        var code = File.ReadAllText(Path.Combine(Root(), "Services", "UI", "AnimationHelper.cs")).Replace("\r\n", "\n");
         var start = code.IndexOf("public static void MoveSettingsSelection", StringComparison.Ordinal);
         var body = code[start..code.IndexOf("}\n", start + 400, StringComparison.Ordinal)];
         Assert.Contains("SettingsPillPeriodMs", code);

@@ -720,7 +720,7 @@
                                        TextWrapping="Wrap"/>
                             <TextBox x:Name="ResumeTextBox"
                                      Text="{x:Bind ViewModel.ResumeText, Mode=TwoWay}" AutomationProperties.Name="Resume or LinkedIn profile"
-                                     PlaceholderText="Paste your resume or LinkedIn profile here..."
+                                     PlaceholderText="Paste text here…"
                                      AcceptsReturn="True"
                                      MinHeight="72" MaxHeight="280"
                                      TextWrapping="Wrap"
@@ -755,12 +755,16 @@
                                              CornerRadius="16" Padding="14,5" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" FontSize="12.5"/>
                                 </Grid>
                             </StackPanel>
-                            <Grid ColumnSpacing="8" HorizontalAlignment="Right">
+                            <Grid ColumnSpacing="8" HorizontalAlignment="Stretch">
                                 <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <Button Grid.Column="0"
+                                <!-- macOS: the hint shows until there is a résumé to parse. -->
+                                <TextBlock Grid.Column="0" x:Name="ResumeHint" Text="Paste or upload a résumé to autofill." FontSize="11"
+                                           Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                <Button Grid.Column="1"
                                         x:Name="UploadResumeBtn"
                                         Content="Upload Resume"
                                         Click="UploadResumeBtn_Click"
@@ -780,7 +784,7 @@
                                         </DataTemplate>
                                     </Button.ContentTemplate>
                                 </Button>
-                                <controls:PrimaryPillButton Grid.Column="1"
+                                <controls:PrimaryPillButton Grid.Column="2"
                                         x:Name="PasteParseBtn"
                                         Content="Parse &amp; Autofill"
                                         Click="PasteParseBtn_Click" IsEnabled="{x:Bind ViewModel.CanParseProfile, Mode=OneWay}"
@@ -1836,23 +1840,6 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
-                                    <TextBlock Text="Delete All Sessions" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Remove every saved meeting transcript and report." FontSize="12" Foreground="{StaticResource TextMuted}"/>
-                                </StackPanel>
-                                <Button Grid.Column="1" Content="Delete All"
-                                        Click="DeleteAllSessions_Click"
-                                        Foreground="{StaticResource AccentRed}"
-                                        VerticalAlignment="Center"/>
-                            </Grid>
-
-                            <Border Background="{StaticResource Divider}" Height="1" Margin="0,2"/>
-
-                            <Grid ColumnSpacing="12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Spacing="2">
                                     <TextBlock Text="Reset everything" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AccentRed}"/>
                                     <TextBlock Text="Clears all history, cache, and resets all settings." FontSize="12" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
@@ -2401,23 +2388,23 @@
                             <StackPanel Spacing="4">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <controls:AppIcon Glyph="&#xE701;" FontSize="12" Foreground="{StaticResource AccentOrange}"/>
-                                    <TextBlock Text="Stays on your Wi-Fi" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Stays on your Wi-Fi" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                 </StackPanel>
-                                <TextBlock Text="Direct to your phone. Nothing touches our servers." FontSize="10" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"/>
+                                <TextBlock Text="Direct to your phone. Nothing touches our servers." FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"/>
                             </StackPanel>
                             <StackPanel Spacing="4">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <controls:AppIcon Glyph="&#xE8D7;" FontSize="12" Foreground="{StaticResource AccentOrange}"/>
-                                    <TextBlock Text="Only your phone" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Only your phone" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                 </StackPanel>
-                                <TextBlock Text="Each link has a private key; other devices can't read it." FontSize="10" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"/>
+                                <TextBlock Text="Each link has a private key; other devices can't read it." FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"/>
                             </StackPanel>
                             <StackPanel Spacing="4">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <controls:AppIcon Glyph="&#xED1A;" FontSize="12" Foreground="{StaticResource AccentOrange}"/>
-                                    <TextBlock Text="Gone when off" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Gone when off" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                 </StackPanel>
-                                <TextBlock Text="Turning it off disconnects the phone and ends the link." FontSize="10" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"/>
+                                <TextBlock Text="Turning it off disconnects the phone and ends the link." FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"/>
                             </StackPanel>
                         </controls:AdaptiveCardPanel>
                     </controls:ModernSettingsSection>
@@ -2432,9 +2419,9 @@
                                 <StackPanel Spacing="2">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <controls:AppIcon Glyph="&#xE8CB;" FontSize="11" Foreground="{StaticResource TextSecondary}"/>
-                                        <TextBlock Text="Turn on Phone Companion" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                        <TextBlock Text="Turn on Phone Companion" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                     </StackPanel>
-                                    <TextBlock Text="Flip the switch above to start the local server on your PC." FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Use the switch above, on the same Wi-Fi." FontSize="11.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="10">
@@ -2444,9 +2431,9 @@
                                 <StackPanel Spacing="2">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <controls:AppIcon Glyph="&#xED14;" FontSize="11" Foreground="{StaticResource TextSecondary}"/>
-                                        <TextBlock Text="Scan the QR code" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                        <TextBlock Text="Scan the QR Code" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                     </StackPanel>
-                                    <TextBlock Text="Open your phone's camera on the same Wi-Fi network and scan the code." FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Point your camera at the QR code and open the link." FontSize="11.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="10">
@@ -2456,9 +2443,9 @@
                                 <StackPanel Spacing="2">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <controls:AppIcon Glyph="&#xE8BD;" FontSize="11" Foreground="{StaticResource TextSecondary}"/>
-                                        <TextBlock Text="Read live answers" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                        <TextBlock Text="Read answers on your phone" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                     </StackPanel>
-                                    <TextBlock Text="Answers stream to your phone in real time during your meeting." FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Keep the page open during the meeting." FontSize="11.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </StackPanel>
                         </StackPanel>

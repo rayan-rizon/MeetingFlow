@@ -38,17 +38,6 @@ public sealed partial class SettingsWindow
 
     // ── Destructive data actions (macOS HistoryDataView parity: confirm before wiping) ──
 
-    private async void DeleteAllSessions_Click(object sender, RoutedEventArgs e)
-    {
-        if (await ConfirmDestructiveAsync(
-                "Delete all sessions?",
-                "This removes every saved meeting transcript and report. This cannot be undone.",
-                "Delete All"))
-        {
-            ViewModel.DeleteAllSessions();
-        }
-    }
-
     private async void WipeAllData_Click(object sender, RoutedEventArgs e)
     {
         if (await ConfirmDestructiveAsync(

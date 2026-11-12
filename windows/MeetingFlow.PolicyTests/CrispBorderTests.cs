@@ -111,6 +111,27 @@ public sealed class CrispBorderTests
         Assert.Contains("Visibility", capsule);
     }
 
+    // The bar stretches its buttons and tightens them on narrow windows by rewriting each capsule's Padding after the
+    // outline was laid out. The outline reaches the outer edge through a negative margin derived from that padding,
+    // so it has to follow every change, or the stroke stays at the old size inside a wider fill (a doubled capsule).
+    [Fact]
+    public void OutlineMarginFollowsEveryPaddingChange()
+    {
+        var crisp = File.ReadAllText(Path.Combine(Dir("Controls"), "CrispBorder.cs"));
+        Assert.Contains("RegisterPropertyChangedCallback(Border.PaddingProperty", crisp);
+        Assert.Contains("SyncPadding", crisp);
+    }
+
+    [Fact]
+    public void WindowOutlineAndGearRingAreWholePixels()
+    {
+        // 1.2 DIP (light theme) and 0.5 DIP (the gear's ring) have no whole-pixel width at 100% scale.
+        var shape = File.ReadAllText(Path.Combine(Dir("Views"), "OverlayWindow.WindowShape.cs"));
+        Assert.DoesNotContain("1.2", shape);
+        var xaml = File.ReadAllText(Path.Combine(Dir("Views"), "OverlayWindow.xaml"));
+        Assert.DoesNotContain("StrokeThickness=\"0.5\"", xaml);
+    }
+
     private static string Dir(string sub)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

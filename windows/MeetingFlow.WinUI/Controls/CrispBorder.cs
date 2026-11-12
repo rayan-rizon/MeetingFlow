@@ -51,16 +51,28 @@ public static class CrispBorder
         host.Children.Add(outline);
 
         // The ring's thickness and the Border's padding both inset the content; the outline reaches the outer edge.
-        var padding = border.Padding;
+        // The padding is the designer's (or a layout pass's, e.g. the bar stretching its buttons): the ring's
+        // thickness is added on top of it, and the outline's margin is derived from it every time it changes, so
+        // the stroke always hugs the outer edge instead of staying at whatever size the padding had at load.
         var requestedRadius = border.CornerRadius.TopLeft;
         var updatingRadius = false;
-        outline.Margin = new Thickness(
-            -(padding.Left + thickness.Left / 2.0),
-            -(padding.Top + thickness.Top / 2.0),
-            -(padding.Right + thickness.Right / 2.0),
-            -(padding.Bottom + thickness.Bottom / 2.0));
+        var updatingPadding = false;
+        var line = thickness.Left;
+        void SyncPadding(Thickness designed)
+        {
+            outline.Margin = new Thickness(
+                -(designed.Left + line / 2.0), -(designed.Top + line / 2.0),
+                -(designed.Right + line / 2.0), -(designed.Bottom + line / 2.0));
+            updatingPadding = true;
+            border.Padding = new Thickness(designed.Left + line, designed.Top + line, designed.Right + line, designed.Bottom + line);
+            updatingPadding = false;
+        }
         border.BorderThickness = new Thickness(0);
-        border.Padding = new Thickness(padding.Left + thickness.Left, padding.Top + thickness.Top, padding.Right + thickness.Right, padding.Bottom + thickness.Bottom);
+        SyncPadding(border.Padding);
+        border.RegisterPropertyChangedCallback(Border.PaddingProperty, (_, _) =>
+        {
+            if (!updatingPadding) SyncPadding(border.Padding);
+        });
         border.Child = host;
 
         void Round()

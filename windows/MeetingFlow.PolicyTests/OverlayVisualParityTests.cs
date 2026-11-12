@@ -41,6 +41,26 @@ public sealed class OverlayVisualParityTests
     }
 
     [Fact]
+    public void QuestionAndCoverageSitOutsideTheAnswerCardLikeOnMac()
+    {
+        // macOS activeResponseSection: the question caption is above the raised card, the card holds only the answer,
+        // and the coverage footnote follows below it.
+        var document = Overlay();
+        var card = document.Descendants().Single(e => e.Attribute(X + "Name")?.Value == "ActiveResponseContent")
+            .Ancestors().First(a => a.Name.LocalName == "Border");
+        var question = document.Descendants().Single(e => e.Attribute("Text")?.Value == "{Binding ActiveQuestionLine}");
+        var covers = document.Descendants().Single(e => e.Attribute("Text")?.Value == "Covers");
+        Assert.DoesNotContain(card.Descendants(), e => e == question);
+        Assert.DoesNotContain(card.Descendants(), e => e == covers);
+        var column = card.Parent!;
+        Assert.Same(column, question.Ancestors().First(a => a.Parent == column).Parent);
+        var order = column.Elements().ToList();
+        var questionIndex = order.IndexOf(question.Ancestors().First(a => a.Parent == column));
+        var coversIndex = order.IndexOf(covers.Ancestors().First(a => a.Parent == column));
+        Assert.True(questionIndex < order.IndexOf(card) && order.IndexOf(card) < coversIndex);
+    }
+
+    [Fact]
     public void StartAndTranscriptShortcutsAreDrawnAsTwoKeys()
     {
         // Modifiers on one cap and the key on the next ("Ctrl+Alt" "G"), not one long "Ctrl+Alt+G" label.

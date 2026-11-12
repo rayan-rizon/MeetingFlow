@@ -121,6 +121,7 @@ public sealed partial class SettingsWindow : Window
             workArea.Y + (workArea.Height - height) / 2));
 
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+        UpdateResumeHint();
         InitializeUpdateMotion();
         WireAppearanceSliders();
         InitializeSyncCard();
@@ -165,9 +166,15 @@ public sealed partial class SettingsWindow : Window
 
     private bool _resumeWindowClosed;
 
+    /// <summary>macOS shows "Paste or upload a résumé to autofill." until there is a résumé to parse.</summary>
+    private void UpdateResumeHint() =>
+        ResumeHint.Visibility = ViewModel.CanParseProfile ? Visibility.Collapsed : Visibility.Visible;
+
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         HandleUpdateMotion(e.PropertyName);
+        if (e.PropertyName is nameof(SettingsViewModel.CanParseProfile) or nameof(SettingsViewModel.ResumeText) or null or "")
+            UpdateResumeHint();
         if (e.PropertyName is nameof(SettingsViewModel.ModelOptionItems)
             or nameof(SettingsViewModel.SelectedModel))
         {

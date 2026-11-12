@@ -2172,16 +2172,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         ResponseCache.Shared.Clear();
     }
 
-    // Public so the View can gate these behind a confirmation dialog (irreversible actions).
-    public void DeleteAllSessions()
-    {
-        SessionStore.Shared.DeleteAll();
-        SessionHistory.Clear();
-        Sessions.Clear();
-        SelectedSession = null;
-        NotifyHistoryChanged();
-    }
-
     /// <summary>
     /// Full reset matching macOS HistoryDataView.wipeAllData(): clears the response cache,
     /// every saved session, all profiles, resets preferences, and signs the user out.
