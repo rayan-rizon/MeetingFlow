@@ -25,8 +25,10 @@ export interface RelayClock {
 const clock: RelayClock = {
   now: Date.now,
   monotonic: () => performance.now(),
-  setTimeout,
-  clearTimeout,
+  // Arrow wrappers: Deno's timers throw "Illegal invocation" when called with
+  // this === clock, so they must not be installed as bare methods.
+  setTimeout: (action, ms) => setTimeout(action, ms),
+  clearTimeout: (id) => clearTimeout(id as number),
 };
 
 interface SessionOptions {
