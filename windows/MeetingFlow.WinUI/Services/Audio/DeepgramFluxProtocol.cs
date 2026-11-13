@@ -95,7 +95,13 @@ internal static class DeepgramFluxProtocol
     private static DeepgramFluxEvent? TextEvent(DeepgramFluxEventType type, JsonElement root)
     {
         string text = Transcript(root);
-        return string.IsNullOrWhiteSpace(text) ? null : new DeepgramFluxEvent(type, Text: text);
+        // Flux times draft words too; the watchdog needs them to tell a second
+        // identical reply from the hypothesis it already committed.
+        return string.IsNullOrWhiteSpace(text)
+            ? null
+            : new DeepgramFluxEvent(type, Text: text,
+                SpeechStart: Seconds(root, "speech_start") ?? WordSeconds(root, first: true),
+                SpeechEnd: Seconds(root, "speech_end") ?? WordSeconds(root, first: false));
     }
 
     private static DeepgramFluxEvent? FinalEvent(JsonElement root)

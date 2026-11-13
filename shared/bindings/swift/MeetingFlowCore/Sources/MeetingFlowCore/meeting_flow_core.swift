@@ -7332,12 +7332,22 @@ public func FfiConverterTypeDiagramNode_lower(_ value: DiagramNode) -> RustBuffe
 public struct EchoResult {
     public var samples: [Float]
     public var processed: Bool
+    public var bypass: EchoBypassReason
+    /**
+     * Worker time spent on this capture's DSP, excluding queueing and reference wait.
+     */
+    public var processingMicros: UInt64
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(samples: [Float], processed: Bool) {
+    public init(samples: [Float], processed: Bool, bypass: EchoBypassReason,
+        /**
+         * Worker time spent on this capture's DSP, excluding queueing and reference wait.
+         */processingMicros: UInt64) {
         self.samples = samples
         self.processed = processed
+        self.bypass = bypass
+        self.processingMicros = processingMicros
     }
 }
 
@@ -7351,12 +7361,20 @@ extension EchoResult: Equatable, Hashable {
         if lhs.processed != rhs.processed {
             return false
         }
+        if lhs.bypass != rhs.bypass {
+            return false
+        }
+        if lhs.processingMicros != rhs.processingMicros {
+            return false
+        }
         return true
     }
 
     public func hash(into hasher: inout Hasher) {
         hasher.combine(samples)
         hasher.combine(processed)
+        hasher.combine(bypass)
+        hasher.combine(processingMicros)
     }
 }
 
@@ -7369,13 +7387,17 @@ public struct FfiConverterTypeEchoResult: FfiConverterRustBuffer {
         return
             try EchoResult(
                 samples: FfiConverterSequenceFloat.read(from: &buf),
-                processed: FfiConverterBool.read(from: &buf)
+                processed: FfiConverterBool.read(from: &buf),
+                bypass: FfiConverterTypeEchoBypassReason.read(from: &buf),
+                processingMicros: FfiConverterUInt64.read(from: &buf)
         )
     }
 
     public static func write(_ value: EchoResult, into buf: inout [UInt8]) {
         FfiConverterSequenceFloat.write(value.samples, into: &buf)
         FfiConverterBool.write(value.processed, into: &buf)
+        FfiConverterTypeEchoBypassReason.write(value.bypass, into: &buf)
+        FfiConverterUInt64.write(value.processingMicros, into: &buf)
     }
 }
 
@@ -12898,6 +12920,92 @@ extension AppError: Foundation.LocalizedError {
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
+ * What the operating system says the default output device is. Only a
+ * device the OS names as headphones or a headset counts as headphones;
+ * built-in, HDMI, USB, external and aggregate outputs, and anything the
+ * query could not read, may play into the room.
+ */
+
+public enum AudioOutputKind {
+
+    /**
+     * The query failed or the device does not say what it is.
+     */
+    case unknown
+    /**
+     * A loudspeaker the OS reports as such (for example built-in speakers).
+     */
+    case speakers
+    /**
+     * Headphones or a headset: playback does not reach the room.
+     */
+    case headphones
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAudioOutputKind: FfiConverterRustBuffer {
+    typealias SwiftType = AudioOutputKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AudioOutputKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        case 1: return .unknown
+
+        case 2: return .speakers
+
+        case 3: return .headphones
+
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AudioOutputKind, into buf: inout [UInt8]) {
+        switch value {
+
+
+        case .unknown:
+            writeInt(&buf, Int32(1))
+
+
+        case .speakers:
+            writeInt(&buf, Int32(2))
+
+
+        case .headphones:
+            writeInt(&buf, Int32(3))
+
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAudioOutputKind_lift(_ buf: RustBuffer) throws -> AudioOutputKind {
+    return try FfiConverterTypeAudioOutputKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAudioOutputKind_lower(_ value: AudioOutputKind) -> RustBuffer {
+    return FfiConverterTypeAudioOutputKind.lower(value)
+}
+
+
+
+extension AudioOutputKind: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
  * The "Answers" setting. Named `AutoReplyMode` so it does not collide with the
  * platforms' own `ReplyMode` types, which keep their titles and storage.
  */
@@ -13674,6 +13782,297 @@ public func FfiConverterTypeDiagramShape_lower(_ value: DiagramShape) -> RustBuf
 
 
 extension DiagramShape: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * Why a capture left the canceller as it arrived, or `Processed` when it did not.
+ */
+
+public enum EchoBypassReason {
+
+    case processed
+    /**
+     * Capture processing is switched off.
+     */
+    case disabled
+    /**
+     * Empty, oversized, non-finite or not a whole number of 10 ms frames.
+     */
+    case notAdmitted
+    /**
+     * Nothing audible has played yet: there is no echo to remove.
+     */
+    case silentReference
+    /**
+     * Playback has happened but no reference covers this capture's time.
+     */
+    case missingReference
+    /**
+     * The worker did not answer within the capture budget, or its queue was full.
+     */
+    case deadlineMissed
+    /**
+     * The backend failed or produced invalid audio.
+     */
+    case processingFailed
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEchoBypassReason: FfiConverterRustBuffer {
+    typealias SwiftType = EchoBypassReason
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EchoBypassReason {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        case 1: return .processed
+
+        case 2: return .disabled
+
+        case 3: return .notAdmitted
+
+        case 4: return .silentReference
+
+        case 5: return .missingReference
+
+        case 6: return .deadlineMissed
+
+        case 7: return .processingFailed
+
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: EchoBypassReason, into buf: inout [UInt8]) {
+        switch value {
+
+
+        case .processed:
+            writeInt(&buf, Int32(1))
+
+
+        case .disabled:
+            writeInt(&buf, Int32(2))
+
+
+        case .notAdmitted:
+            writeInt(&buf, Int32(3))
+
+
+        case .silentReference:
+            writeInt(&buf, Int32(4))
+
+
+        case .missingReference:
+            writeInt(&buf, Int32(5))
+
+
+        case .deadlineMissed:
+            writeInt(&buf, Int32(6))
+
+
+        case .processingFailed:
+            writeInt(&buf, Int32(7))
+
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEchoBypassReason_lift(_ buf: RustBuffer) throws -> EchoBypassReason {
+    return try FfiConverterTypeEchoBypassReason.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEchoBypassReason_lower(_ value: EchoBypassReason) -> RustBuffer {
+    return FfiConverterTypeEchoBypassReason.lower(value)
+}
+
+
+
+extension EchoBypassReason: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * Whether the microphone goes through the canceller, and if not, why.
+ */
+
+public enum EchoCancellationDecision {
+
+    case cancel
+    case forcedOff
+    /**
+     * No playback is captured, so there is no reference to cancel against.
+     */
+    case noSystemAudio
+    /**
+     * The on-device Whisper path trims echo from its own segments.
+     */
+    case onDeviceMic
+    /**
+     * The OS reports the default output as headphones or a headset.
+     */
+    case headphones
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEchoCancellationDecision: FfiConverterRustBuffer {
+    typealias SwiftType = EchoCancellationDecision
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EchoCancellationDecision {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        case 1: return .cancel
+
+        case 2: return .forcedOff
+
+        case 3: return .noSystemAudio
+
+        case 4: return .onDeviceMic
+
+        case 5: return .headphones
+
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: EchoCancellationDecision, into buf: inout [UInt8]) {
+        switch value {
+
+
+        case .cancel:
+            writeInt(&buf, Int32(1))
+
+
+        case .forcedOff:
+            writeInt(&buf, Int32(2))
+
+
+        case .noSystemAudio:
+            writeInt(&buf, Int32(3))
+
+
+        case .onDeviceMic:
+            writeInt(&buf, Int32(4))
+
+
+        case .headphones:
+            writeInt(&buf, Int32(5))
+
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEchoCancellationDecision_lift(_ buf: RustBuffer) throws -> EchoCancellationDecision {
+    return try FfiConverterTypeEchoCancellationDecision.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEchoCancellationDecision_lower(_ value: EchoCancellationDecision) -> RustBuffer {
+    return FfiConverterTypeEchoCancellationDecision.lower(value)
+}
+
+
+
+extension EchoCancellationDecision: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * A user or debug choice that outranks the automatic policy.
+ */
+
+public enum EchoCancellationOverride {
+
+    case automatic
+    case forcedOn
+    case forcedOff
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEchoCancellationOverride: FfiConverterRustBuffer {
+    typealias SwiftType = EchoCancellationOverride
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EchoCancellationOverride {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        case 1: return .automatic
+
+        case 2: return .forcedOn
+
+        case 3: return .forcedOff
+
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: EchoCancellationOverride, into buf: inout [UInt8]) {
+        switch value {
+
+
+        case .automatic:
+            writeInt(&buf, Int32(1))
+
+
+        case .forcedOn:
+            writeInt(&buf, Int32(2))
+
+
+        case .forcedOff:
+            writeInt(&buf, Int32(3))
+
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEchoCancellationOverride_lift(_ buf: RustBuffer) throws -> EchoCancellationOverride {
+    return try FfiConverterTypeEchoCancellationOverride.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEchoCancellationOverride_lower(_ value: EchoCancellationOverride) -> RustBuffer {
+    return FfiConverterTypeEchoCancellationOverride.lower(value)
+}
+
+
+
+extension EchoCancellationOverride: Equatable, Hashable {}
 
 
 
@@ -18779,6 +19178,23 @@ public func detectSpokenLanguage(text: String, fallback: String) -> String {
     )
 })
 }
+/**
+ * Echo cancellation runs for a cloud streaming microphone lane in a meeting
+ * whose playback is captured, unless the OS reports the output device as
+ * headphones. Mic-level guesses about the room never switch it off: on real
+ * laptop speakers they read "headphones" and the echo reached the transcript
+ * (2026-11-13). Unknown output cancels, since a missed echo is the costly error.
+ */
+public func echoCancellationDecision(preference: EchoCancellationOverride, capturesSystemAudio: Bool, micStreamsToCloud: Bool, output: AudioOutputKind) -> EchoCancellationDecision {
+    return try!  FfiConverterTypeEchoCancellationDecision.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_echo_cancellation_decision(
+        FfiConverterTypeEchoCancellationOverride.lower(preference),
+        FfiConverterBool.lower(capturesSystemAudio),
+        FfiConverterBool.lower(micStreamsToCloud),
+        FfiConverterTypeAudioOutputKind.lower(output),$0
+    )
+})
+}
 public func effectiveAnswerLanguage(settings: AnswerLanguageSettings) -> String {
     return try!  FfiConverterString.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_effective_answer_language(
@@ -20599,6 +21015,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_detect_spoken_language() != 58610) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_echo_cancellation_decision() != 54727) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_effective_answer_language() != 55680) {

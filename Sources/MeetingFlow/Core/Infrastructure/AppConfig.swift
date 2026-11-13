@@ -42,7 +42,7 @@ public enum AppConfig {
     /// the detector was clipped. 0.6s is two chunks.
     public static let speechPreRollSeconds: Double = 0.6
     /// How long to wait after last speech before committing the accumulated turn (seconds).
-    /// Used for local engines (Whisper, Apple Speech). Cloud engines use cloudTurnCommitDelay.
+    /// Used for local engines (Whisper). Nova-3 batch turns use cloudTurnCommitDelay.
     public static let turnCommitDelay: TimeInterval = 2.0
     /// Extended commit delay for cloud STT engines to cover API round-trip latency.
     /// Tuned for live meetings: enough for cloud STT finalization without adding long handoff lag.
@@ -131,10 +131,8 @@ public enum AppConfig {
     public static let streamingInterval: Double = 0.3
 
     // MARK: Online Nova live captions
-    /// Fallback cadence only. Nova live captions are normally drafted on-device
-    /// (see `STTService.executionEngine`), which costs nothing and updates several
-    /// times a second; these limits apply when no on-device recognizer is
-    /// available for the meeting's language.
+    /// Live-caption cadence for Nova-3 while its stream is not connected (relay
+    /// admission, or the batch fallback after a drop).
     ///
     /// Nova is called through an authenticated HTTP endpoint rather than a
     /// provider token stream, so each caption is a billed request. These limits

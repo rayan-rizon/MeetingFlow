@@ -20,6 +20,11 @@ extension STTService {
         // Before any lane opens: resumes and recycles reuse the same list.
         STTVocabulary.refresh()
         lanes.begin(Set(sources), at: Date())
+        // Echo cancellation follows the lanes: a cloud mic lane gets it, the
+        // on-device mic path keeps its own segment echo trim.
+        acousticEcho.configure(preference: MeetingEchoFrontEnd.storedPreference(),
+                               capturesSystemAudio: isSystemAudioServiceRunning,
+                               micStreamsToCloud: sources.contains(.microphone))
         activeStreamingKind = kind
         streamingGeneration = UUID()
         isFluxShutdownInProgress = false
@@ -51,24 +56,12 @@ extension STTService {
             // `Connected` frame flips the flag instead.
             AppLogger.stt.info("⚡ \(kind.logName, privacy: .public) connecting (\(languageHint, privacy: .public))…")
             scheduleStreamingHandshakeDeadline()
-
-            // Prepare the batch path's draft lane too: it stays in charge until
-            // the socket confirms, and takes over again if it ever drops.
-            await prepareAppleSpeechLanes(announce: false)
-            guard isListening, !Task.isCancelled else {
-                disconnectFluxLanes()
-                return
-            }
-            refreshLocalDraftLaneAvailability()
         } catch {
             lanes.failToOpen()
             disconnectFluxLanes()
             guard isListening, !Task.isCancelled else { return }
             AppLogger.stt.error("⚡ \(kind.logName, privacy: .public) unavailable, falling back to batch transcription: \(error.localizedDescription, privacy: .public)")
             handleStreamingFallbackNotice()
-            // The batch path still needs its on-device draft lane resolved.
-            await prepareAppleSpeechLanes(announce: false)
-            guard isListening, !Task.isCancelled else { return }
         }
     }
 
@@ -104,8 +97,11 @@ extension STTService {
         case .turnStarted:
             handleStreamingTurnStarted(source: source, now: now)
 
-        case .draft(let text), .eagerEnd(let text):
-            handleStreamingDraft(text, source: source, now: now)
+        case .draft(let text, let audioWindow):
+            handleStreamingDraft(text, audioWindow: audioWindow, source: source, now: now)
+
+        case .eagerEnd(let text):
+            handleStreamingDraft(text, audioWindow: nil, source: source, now: now)
 
         case .turnResumed:
             // The speaker was not finished. Nothing was committed on the eager
@@ -149,13 +145,16 @@ extension STTService {
     }
 
     private func markStreamedTurnOnset(_ turn: TurnFinalization, source: AudioSource) {
-        turn.startedAt = attribution.streamedTurnOnset(
-            for: source,
-            lastCommitAt: source == .microphone
-                ? (lastStreamedWordsEndAt[source] ?? lastStreamedCommitAt[source])
-                : lastStreamedCommitAt[source],
-            at: Date()
-        )
+        let now = Date()
+        let lastCommitAt = source == .microphone
+            ? (lastStreamedWordsEndAt[source] ?? lastStreamedCommitAt[source])
+            : lastStreamedCommitAt[source]
+        let onset = attribution.streamedTurnOnset(for: source, lastCommitAt: lastCommitAt, at: now)
+        turn.startedAt = onset
+        // A burst of the speaker's own sound, begun after the previous commit (not
+        // the `now` fallback, not clamped to the commit).
+        turn.startedFromLocalSound = source == .systemAudio && attribution.speakerBurstStartedAt != nil
+            && onset < now && onset > (lastCommitAt ?? .distantPast)
         if source == .microphone {
             markMicTurnEvidenceStart()
             turn.startedDuringSystemAudioActivity = isSystemAudioRecentlyActiveForAttribution
@@ -164,17 +163,32 @@ extension STTService {
         }
     }
 
-    private func handleStreamingDraft(_ text: String, source: AudioSource, now: Date) {
+    private func handleStreamingDraft(_ text: String, audioWindow: ClosedRange<Double>?, source: AudioSource, now: Date) {
         if !text.isEmpty, !liveWordsLoggedSources.contains(source) {
             liveWordsLoggedSources.insert(source)
             AppLogger.stt.info("⏱ first live words (\(source == .microphone ? "mic" : "system", privacy: .public))")
         }
+        // The provider still revising a turn the watchdog already committed is not a new hypothesis.
+        let revisesForcedTurn = source == .microphone && forcedStreamEnds[.microphone].map {
+            Self.textSimilarity(.init(lhs: $0.text, rhs: text)) >= 0.8
+                && $0.coversSameAudio(as: audioWindow, earliestWallStart: nil)
+        } == true
+        // A draft proves the provider has a turn open. Flux opened the first of two
+        // "No."s with drafts and no StartOfTurn (2026-11-13): without an onset its
+        // commit was stamped when committed, after the speaker's next question.
+        // Only the onset: a real StartOfTurn's other effects (retiring a forced
+        // end) must wait for the provider to say so.
+        let turn = turnAssembly(for: source)
+        if !text.isEmpty, !revisesForcedTurn, turn.startedAt == nil {
+            markStreamedTurnOnset(turn, source: source)
+        }
         // Flux revises freely inside a turn, so this is the same kind of
         // hypothesis the local draft lane produces — show it, do not commit it.
         applyStreamingPartial(fullPartial: text, processedText: text, source: source, now: now)
-        if source == .microphone {
-            draftWatchdogs[.microphone, default: StreamedDraftWatchdog()].hear(text, at: now)
-            armStaleDraftCheck()
+        if revisesForcedTurn { return }
+        if source == .microphone,
+           draftWatchdogs[.microphone, default: StreamedDraftWatchdog()].hear(text, window: audioWindow, at: now) {
+            armStaleDraftCheck(now: now)
         }
     }
 
@@ -204,7 +218,11 @@ extension STTService {
     private func endsATurnAlreadyCommittedFromItsDraft(_ end: StreamingTurnEnd, now: Date) -> Bool {
         guard let forced = forcedStreamEnds.removeValue(forKey: .microphone),
               now.timeIntervalSince(forced.at) < Self.forcedEndDuplicateWindow,
-              Self.textSimilarity(.init(lhs: forced.text, rhs: end.text)) >= 0.8 else { return false }
+              Self.textSimilarity(.init(lhs: forced.text, rhs: end.text)) >= 0.8,
+              forced.coversSameAudio(
+                as: end.audioWindow,
+                earliestWallStart: end.audioWindow.flatMap { streamClocks[.microphone]?.wallSpan(of: $0)?.lowerBound })
+        else { return false }
         // A revised hypothesis may have reopened the row after the watchdog committed.
         // Retire only this turn's text, preserving unrelated newer live words.
         if Self.textSimilarity(.init(lhs: partialTranscript, rhs: end.text)) >= 0.65 {
@@ -225,7 +243,13 @@ extension STTService {
         handleStreamingFallbackNotice()
         laneSuspension.startAudit()
         Task { await SubscriptionService.shared.refresh() }
-        if activeStreamingKind == .nova3 { closeLocalDraftsForNova() }
+        // Nova owns the live row once the relay is ready: clear any batch-path
+        // caption shown during admission so it cannot sit over Nova's interim.
+        if activeStreamingKind == .nova3 {
+            for connectedSource in lanes.required {
+                setPartialTranscript("", for: connectedSource)
+            }
+        }
         finishBatchSegmentsOnConnectedLanes()
         if lanes.required.contains(.microphone) { resetVoiceAnalysis() }
         let readySource = readiness == .relay ? "relay" : "provider"
@@ -234,16 +258,6 @@ extension STTService {
         if warningMessage == Self.streamingUnavailableWarning
             || warningMessage == Self.captionServiceUnreachableWarning
             || warningMessage == Self.offlineWarning { warningMessage = nil }
-    }
-
-    /// Nova owns the live row once the relay is ready. An Apple fallback session may have been
-    /// opened during admission, so close it before its callback can overwrite Nova's interim.
-    private func closeLocalDraftsForNova() {
-        for connectedSource in lanes.required {
-            endLocalDraftSession(source: connectedSource)
-            setPartialTranscript("", for: connectedSource)
-        }
-        refreshLocalDraftLaneAvailability()
     }
 
     /// Chunks captured on the batch engine before this lane set started connecting (a reconnect
@@ -275,10 +289,6 @@ extension STTService {
         disconnectFluxLanes()
         for (lane, samples) in lostSpeech {
             recoverLostStreamingSpeech(samples, source: lane)
-        }
-        Task { [weak self] in
-            await self?.prepareAppleSpeechLanes(announce: false)
-            await MainActor.run { self?.refreshLocalDraftLaneAvailability() }
         }
         scheduleStreamingReconnect()
     }
@@ -350,10 +360,11 @@ extension STTService {
     /// has not (see ``StreamedDraftWatchdog``). Speaker lanes are left to the
     /// provider: noise committed there would be answered as a question.
     func commitStaleMicDraftIfNeeded(now: Date) {
-        guard let draft = draftWatchdogs[.microphone]?.staleDraft(at: now) else { return }
+        guard let watchdog = draftWatchdogs[.microphone], let draft = watchdog.staleDraft(at: now) else { return }
         draftWatchdogs[.microphone]?.clear()
         AppLogger.stt.info("⏱ Mic hypothesis unchanged for \(Int(StreamedDraftWatchdog.staleAfter), privacy: .public)s and no end of turn — committing it")
-        forcedStreamEnds[.microphone] = (draft, now)
+        forcedStreamEnds[.microphone] = ForcedStreamEnd(
+            text: draft, at: now, window: watchdog.window, heardAt: watchdog.heardAt ?? now)
         finishStreamingTurn(
             StreamingTurnEnd(text: draft, confidence: 0.6, speakerID: nil, audioWindow: nil),
             source: .microphone,
@@ -362,10 +373,13 @@ extension STTService {
     }
 
     /// Checks again once the hypothesis could have gone stale.
-    func armStaleDraftCheck() {
+    /// Armed when the hypothesis changes, for the moment it goes stale; an unchanged
+    /// repeat leaves the deadline where it is.
+    func armStaleDraftCheck(now: Date = Date()) {
         staleDraftTask?.cancel()
+        let due = draftWatchdogs[.microphone]?.deadline ?? now.addingTimeInterval(StreamedDraftWatchdog.staleAfter)
         staleDraftTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(StreamedDraftWatchdog.staleAfter + 0.2))
+            try? await Task.sleep(for: .seconds(max(0, due.timeIntervalSince(now)) + 0.2))
             guard !Task.isCancelled, let self else { return }
             self.commitStaleMicDraftIfNeeded(now: Date())
         }
@@ -402,6 +416,14 @@ extension STTService {
                 endedAt: endedAt,
                 speechSeconds: window.upperBound - window.lowerBound
             )
+        // The speaker lane's own sound is on the wall clock already; a provider's
+        // first-word time is not (AssemblyAI Universal ran ~1s early, and the
+        // clock's typical lag added more: 2026-11-13). Use the clock only without it,
+        // or when that sound began longer before the words than any provider delay
+        // explains (a burst held open by earlier audio).
+        if source == .systemAudio, turn.startedFromLocalSound,
+           start >= AttributionArbiter.earliestStreamedOnset(
+               endedAt: endedAt, speechSeconds: window.upperBound - window.lowerBound) { return }
         guard source == .systemAudio || start < earliest else { return }
         AppLogger.stt.info("🕰 Streamed turn start moved \(String(format: "%.1f", earliest.timeIntervalSince(start)), privacy: .public)s — its words only span \(String(format: "%.1f", window.upperBound - window.lowerBound), privacy: .public)s")
         turn.startedAt = earliest
@@ -542,7 +564,6 @@ extension STTService {
     /// in the call.
     func suspendMicrophoneLaneForCallMute() {
         commitPendingTurn(source: .microphone, allowAttributionDeferral: false)
-        endLocalDraftSession(source: .microphone)
         micPipeline.reset()
         partialTranscript = ""
         laneSuspension.suspendMicrophoneForCallMute(now: Date())
@@ -679,94 +700,6 @@ extension STTService {
         }
     }
 
-    /// Re-resolve whether live captions can be drafted on-device, and say so in
-    /// the log either way.
-    ///
-    /// When this is false the user gets the billed cloud cadence, which is capped
-    /// per speech segment and produces few enough hypotheses that the live row can
-    /// stay empty for a whole utterance. That is a large, visible difference in
-    /// behaviour, so it must never be a silent fallback.
-    func refreshLocalDraftLaneAvailability() {
-        guard currentTranscriptionEngine() == .nova3 else {
-            isLocalDraftLaneAvailable = false
-            return
-        }
-
-        let languageCode = WhisperModelResolver.currentLanguageCode()
-        let available = AppleSpeechEngine.isDraftLaneAvailable(languageCode: languageCode)
-        guard available != isLocalDraftLaneAvailable || !available else {
-            isLocalDraftLaneAvailable = available
-            return
-        }
-
-        isLocalDraftLaneAvailable = available
-        guard !available else {
-            AppLogger.stt.info("☁️ Nova-3 finals + on-device live drafts (\(languageCode, privacy: .public))")
-            return
-        }
-
-        AppLogger.stt.warning(
-            """
-            ☁️ Nova-3 without an on-device draft lane for \(languageCode, privacy: .public) — \
-            live captions fall back to the capped cloud cadence and will lag. \
-            Speech Recognition authorization: \
-            \(AppleSpeechEngine.authorizationStateDescription, privacy: .public)
-            """
-        )
-
-        // Say so in the UI, not only the log. Without the on-device lane the live
-        // transcript can trail a speaker by many seconds, and "the app is slow" is
-        // not something a user can act on — "grant this permission" is.
-        if isListening, warningMessage == nil, AppleSpeechEngine.isDeniedOrRestricted {
-            warningMessage = "Live captions are delayed: Meeting Flow needs Speech Recognition access to transcribe as you speak. Grant it in System Settings › Privacy & Security › Speech Recognition."
-        }
-    }
-
-    /// Authorize and point both capture lanes at the meeting's language.
-    ///
-    /// `announce` drives the "Preparing speech engine…" hint: it is honest when
-    /// Apple Dictation *is* the transcript, and noise when it is only drafting
-    /// underneath a cloud engine that will answer regardless.
-    func prepareAppleSpeechLanes(announce: Bool) async {
-        let languageCode = WhisperModelResolver.currentLanguageCode()
-        let microphoneLoaded = await AppleSpeechEngine.microphone.isLoaded
-        let systemAudioLoaded = await AppleSpeechEngine.systemAudio.isLoaded
-
-        if !microphoneLoaded || !systemAudioLoaded {
-            if announce {
-                AppLogger.stt.info("⏳ Preparing independent Apple Speech capture lanes…")
-                isModelLoading = true
-            }
-            if !microphoneLoaded {
-                try? await AppleSpeechEngine.microphone.loadModel(promptIfNeeded: announce)
-            }
-            if !systemAudioLoaded {
-                try? await AppleSpeechEngine.systemAudio.loadModel(promptIfNeeded: announce)
-            }
-            if announce {
-                isModelLoading = false
-            }
-        }
-
-        await AppleSpeechEngine.microphone.configure(languageCode: languageCode)
-        await AppleSpeechEngine.systemAudio.configure(languageCode: languageCode)
-
-        // Installed once up front rather than per segment: the continuous draft
-        // session (`beginLocalDraftSession`) only needs one actor hop to start,
-        // so the very first audio chunk of a segment can never race ahead of it.
-        await installApplePartialCallback(on: .microphone, source: .microphone)
-        await installApplePartialCallback(on: .systemAudio, source: .systemAudio)
-    }
-
-    /// Nova's live caption is drafted on-device only until the authenticated
-    /// relay confirms readiness. Once Nova is live, its revisable interim
-    /// result is the sole source for the row.
-    func usesLocalDraftLane(for source: AudioSource) -> Bool {
-        currentTranscriptionEngine(for: source) == .nova3 &&
-            isLocalDraftLaneAvailable &&
-            !lanes.connected.contains(source)
-    }
-
     /// A connected Deepgram stream owns segmentation end to end: it decides when
     /// a turn starts and ends, so the local VAD hangover and batch path are
     /// bypassed for both Flux and Nova-3.
@@ -791,9 +724,6 @@ extension STTService {
         pipeline.beginSegment()
         turn.segmentID += 1
 
-        if usesLocalDraftLane(for: source) {
-            beginLocalDraftSession(source: source)
-        }
         // Preserve the first audio timestamp across short pauses. Cloud/system
         // finals may complete out of order, but the transcript must follow when
         // each person actually spoke rather than when recognition finished.

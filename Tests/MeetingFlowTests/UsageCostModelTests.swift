@@ -96,9 +96,7 @@ final class UsageCostModelTests: XCTestCase {
         // The settings picker presents this as the headline difference, so it
         // must stay true if an engine is ever added or re-routed.
         XCTAssertEqual(TranscriptionEngine.whisper.creditsPerLaneMinute, 0)
-        XCTAssertEqual(TranscriptionEngine.appleDictation.creditsPerLaneMinute, 0)
         XCTAssertTrue(TranscriptionEngine.whisper.runsOnDevice)
-        XCTAssertTrue(TranscriptionEngine.appleDictation.runsOnDevice)
 
         XCTAssertGreaterThan(TranscriptionEngine.nova3.creditsPerLaneMinute, 0)
         XCTAssertGreaterThan(TranscriptionEngine.deepgramFlux.creditsPerLaneMinute, 0)

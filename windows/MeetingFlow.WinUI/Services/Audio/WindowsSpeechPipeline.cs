@@ -59,7 +59,8 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
 
     private CancellationTokenSource? _micCommitCts;
     private CancellationTokenSource? _systemCommitCts;
-    private readonly MeetingEchoFrontEnd _acousticEcho = new(AppPreferences.Shared.NeuralEchoPreviewEnabled);
+    private readonly MeetingEchoFrontEnd _acousticEcho = new();
+    private AudioOutputRouteWatcher? _outputRoute;
     private SerialAudioChunkQueue? _microphoneChunks;
     private SerialAudioChunkQueue? _systemAudioChunks;
     private Task? _microphoneProcessor;
@@ -88,6 +89,8 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     private DateTime _micSpeakerOverlapAt = DateTime.MinValue;
     // When the speaker's lane last produced words, live or final.
     private DateTime _lastSpeakerTextAt = DateTime.MinValue;
+    // When the speaker's lane last delivered a final.
+    private DateTime _lastSpeakerFinalAt = DateTime.MinValue;
     private DateTime _candidateLastCommitAt = DateTime.MinValue;
     private DateTime _speakerLastCommitAt = DateTime.MinValue;
     private float _lastMicLevel;
@@ -418,6 +421,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         _micSpeakerOverlapRun = 0;
         _micSpeakerOverlapAt = DateTime.MinValue;
         _lastSpeakerTextAt = DateTime.MinValue;
+        _lastSpeakerFinalAt = DateTime.MinValue;
         ResetEchoState();
         SpeakerLaneActivity.Reset();
         _candidateLastCommitAt = DateTime.MinValue;
@@ -428,8 +432,10 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
 
     private void StartSourceProcessors()
     {
-        _acousticEcho.SetNeuralEnabled(AppPreferences.Shared.NeuralEchoPreviewEnabled);
-        _acousticEcho.SetEnabled(AppPreferences.Shared.AcousticEchoCancellationEnabled);
+        _acousticEcho.BeginMeeting();
+        _outputRoute ??= new AudioOutputRouteWatcher(_acousticEcho.SetOutputRoute);
+        _outputRoute.Start();
+        ConfigureEchoCancellation();
         _microphoneChunks = new SerialAudioChunkQueue();
         _systemAudioChunks = new SerialAudioChunkQueue();
         ResetPipelineLag();
@@ -1182,8 +1188,9 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     /// nothing exists to compare the mic's words with.
     /// </summary>
     private bool EchoAwaitsSpeakerText() =>
-        SpeakerAttributionPolicy.OverlapIsInTurn(_candidateTurnStartedAt, _micSpeakerOverlapAt)
-        && _lastSpeakerTextAt < _micSpeakerOverlapAt;
+        SpeakerAttributionPolicy.EchoAwaitsSpeakerText(
+            _candidateTurnStartedAt, _micSpeakerOverlapAt,
+            _lastSpeakerTextAt, _lastSpeakerFinalAt, _lastSystemEnergyAt);
 
     /// <summary>Whether the microphone said something the speaker has not.</summary>
     private bool CandidateTextIsDistinctFromSpeaker(string candidateText)
@@ -1324,6 +1331,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     public void Dispose()
     {
         Stop();
+        _outputRoute?.Dispose();
         _acousticEcho.Dispose();
         // A start that failed before listening never reaches StopAsync's detach.
         DetachFluxReconnect();

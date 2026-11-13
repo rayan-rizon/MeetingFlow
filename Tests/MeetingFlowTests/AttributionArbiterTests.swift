@@ -72,13 +72,13 @@ final class AttributionArbiterTests: XCTestCase {
 
     func testMicSpeechOverTheSpeakerForTwoChunksIsPossibleEcho() {
         var arbiter = capturing()
-        arbiter.hearVoiceDecision(on: .systemAudio, isSpeech: true, at: at(0))
+        speakerTalks(&arbiter, from: 0, for: 0.1)
         XCTAssertFalse(arbiter.hearVoiceDecision(on: .microphone, isSpeech: true, at: at(0.1)))
-        arbiter.hearVoiceDecision(on: .systemAudio, isSpeech: true, at: at(0.3))
+        speakerTalks(&arbiter, from: 0.3, for: 0.1)
         XCTAssertTrue(arbiter.hearVoiceDecision(on: .microphone, isSpeech: true, at: at(0.4)))
         XCTAssertEqual(arbiter.micSpeakerOverlapAt, at(0.4))
         // Reported once per run.
-        arbiter.hearVoiceDecision(on: .systemAudio, isSpeech: true, at: at(0.6))
+        speakerTalks(&arbiter, from: 0.6, for: 0.1)
         XCTAssertFalse(arbiter.hearVoiceDecision(on: .microphone, isSpeech: true, at: at(0.7)))
     }
 
@@ -107,6 +107,67 @@ final class AttributionArbiterTests: XCTestCase {
         XCTAssertFalse(arbiter.echoAwaitsSpeakerText(turnStartedAt: turnStart))
         // A turn that began after the echo is not affected by it.
         XCTAssertFalse(arbiter.micTurnCouldBeBleed(startedAt: at(4), startedDuringSpeakerSound: false, at: at(5)))
+    }
+
+    /// The speaker's voice detector keeps saying "speech" for over a second
+    /// after their audio stops. Mic speech in that hangover ran over silence,
+    /// so it must not re-open a wait the speaker's final has already answered:
+    /// "I would start with the slow query log." waited 5s for the speaker's
+    /// next question (soniox replay, 2026-11-13).
+    func testVoiceDetectorHangoverAfterTheSpeakersSoundIsNotOverlap() {
+        var arbiter = capturing()
+        speakerTalks(&arbiter, from: 0, for: 2)
+        for t in stride(from: 0.1, to: 3.4, by: chunk) {
+            if t >= 2 { arbiter.hearVoiceDecision(on: .systemAudio, isSpeech: true, at: at(t)) }
+            arbiter.hearVoiceDecision(on: .microphone, isSpeech: true, at: at(t + 0.05))
+        }
+        _ = arbiter.recordSpeakerFinal("What would you check first?", capturedAt: at(1.8), at: at(2.9))
+        XCTAssertLessThan(try XCTUnwrap(arbiter.micSpeakerOverlapAt), at(2.9))
+        XCTAssertFalse(arbiter.echoAwaitsSpeakerText(turnStartedAt: at(0.1)))
+    }
+
+    /// Once the speaker's lane has delivered a final after their last sound, it
+    /// has transcribed everything it heard: waiting longer cannot change who
+    /// said the mic's words.
+    func testASpeakerFinalAfterTheirLastSoundEndsTheWaitForTheirWords() {
+        var arbiter = capturing()
+        speakerTalks(&arbiter, from: 0, for: 2)
+        for t in stride(from: 0.1, to: 2.0, by: chunk) {
+            arbiter.hearVoiceDecision(on: .microphone, isSpeech: true, at: at(t))
+        }
+        // The mic's last chunk still runs over the speaker's last sound.
+        arbiter.hearVoiceDecision(on: .microphone, isSpeech: true, at: at(2.1))
+        _ = arbiter.recordSpeakerFinal("What would you check first?", capturedAt: at(1.8), at: at(2.0))
+        XCTAssertGreaterThan(try XCTUnwrap(arbiter.micSpeakerOverlapAt), at(2.0))
+        XCTAssertFalse(arbiter.echoAwaitsSpeakerText(turnStartedAt: at(0.1)))
+        // The speaker talking on after that final is audio their lane has not
+        // transcribed yet: the wait is back.
+        arbiter.hearSpeakerChunk(rms: 0.05, at: at(2.4))
+        XCTAssertTrue(arbiter.echoAwaitsSpeakerText(turnStartedAt: at(0.1)))
+    }
+
+    /// Ending the wait early must not let the speaker's own words, heard by the
+    /// mic, stay under "You": they match the final that ended the wait.
+    func testEchoOfTheSpeakersFinalWordsIsStillTheirsAfterTheWaitEnds() {
+        var arbiter = capturing()
+        speakerTalks(&arbiter, from: 0, for: 2)
+        for t in stride(from: 0.1, to: 2, by: chunk) {
+            arbiter.hearVoiceDecision(on: .microphone, isSpeech: true, at: at(t))
+        }
+        _ = arbiter.recordSpeakerFinal("Can you walk me through the design?", capturedAt: at(1.8), at: at(2.5))
+        XCTAssertFalse(arbiter.echoAwaitsSpeakerText(turnStartedAt: at(0.1)))
+        XCTAssertTrue(arbiter.micTurnCouldBeBleed(startedAt: at(0.1), startedDuringSpeakerSound: true, at: at(3)))
+
+        let echo = "Can you walk me through the design"
+        let speakerTexts = arbiter.speakerTexts(livePartial: "", openTurn: "", at: at(3))
+        XCTAssertTrue(STTService.candidateTextMatchesSpeakerText(.init(candidateText: echo, speakerTexts: speakerTexts)))
+        let context = STTService.CandidateAttributionDeferralContext(
+            systemAudioEnabled: true, hasSpeakerOverride: false, micClearlyDominant: false,
+            systemSpeechActive: false, systemFinalPending: false, systemTranscribing: false,
+            recentSystemActivity: false, elapsed: 0, startedDuringSystemAudioActivity: true,
+            textDistinctFromSpeaker: false, hasCurrentSpeakerText: false, echoAwaitsSpeakerText: false)
+        XCTAssertTrue(STTService.shouldResolveCandidateAsInterviewerAfterDeferral(context))
+        XCTAssertEqual(arbiter.recordMicFinal(echo, capturedAt: at(1.9), couldBeBleed: true), .repeatsSpeakerFinal)
     }
 
     // MARK: Bursts

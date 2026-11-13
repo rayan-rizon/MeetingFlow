@@ -177,7 +177,7 @@ internal sealed partial class WindowsSpeechPipeline
 
             case DeepgramFluxEventType.Draft:
             case DeepgramFluxEventType.EagerEnd:
-                PublishFluxDraft(source, fluxEvent.Text);
+                PublishFluxDraft(source, fluxEvent);
                 break;
 
             case DeepgramFluxEventType.TurnResumed:
@@ -188,7 +188,7 @@ internal sealed partial class WindowsSpeechPipeline
                 NoteProviderPause(source, fluxEvent);
                 if (source == SpeakerLabel.Candidate)
                 {
-                    if (CandidateTurnEndIsAlreadyCommitted(fluxEvent.Text)) break;
+                    if (CandidateTurnEndIsAlreadyCommitted(fluxEvent)) break;
                     NoteStreamedCandidateTurnEnd(fluxEvent);
                 }
                 CommitFluxTurn(source, fluxEvent.Text, fluxEvent.Confidence, fluxEvent.SpeakerIdentityId);
@@ -278,8 +278,7 @@ internal sealed partial class WindowsSpeechPipeline
         if (source == SpeakerLabel.Candidate)
         {
             _candidateTurnPeakRms = 0;
-            _candidateTurnStartedAt ??= StreamedTurnOnset(source);
-            _candidateEvidenceStartedAt ??= _candidateTurnStartedAt;
+            MarkFluxTurnOnset(source);
             _candidatePreviousTurnEndedAt = _candidateLastTurnEndAt;
             _candidateStartedDuringSystemAudio = _systemAudioEnabled &&
                 DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450);
@@ -287,26 +286,46 @@ internal sealed partial class WindowsSpeechPipeline
         else
         {
             _speakerTurnPeakRms = 0;
-            if (_speakerTurnStartedAt is null)
-            {
-                var onset = StreamedTurnOnset(source);
-                _speakerTurnStartedAt = onset;
-                _attribution.ClaimSpeakerBursts(onset);
-            }
+            MarkFluxTurnOnset(source);
             _isSpeakerSpeechActive = true;
             _lastSystemSpeechAt = DateTime.UtcNow;
         }
     }
 
-    private void PublishFluxDraft(SpeakerLabel source, string text)
+    /// <summary>
+    /// Where the lane's open turn began, once. A draft proves a turn is open: Flux
+    /// opened the first of two "No."s with drafts and no StartOfTurn (2026-11-13),
+    /// and without an onset its commit was filed after the speaker's next question.
+    /// </summary>
+    private void MarkFluxTurnOnset(SpeakerLabel source)
     {
-        string normalized = text.Trim();
+        if (source == SpeakerLabel.Candidate)
+        {
+            _candidateTurnStartedAt ??= StreamedTurnOnset(source);
+            _candidateEvidenceStartedAt ??= _candidateTurnStartedAt;
+        }
+        else if (_speakerTurnStartedAt is null)
+        {
+            var onset = StreamedTurnOnset(source);
+            _speakerTurnStartedAt = onset;
+            _attribution.ClaimSpeakerBursts(onset);
+        }
+    }
+
+    private void PublishFluxDraft(SpeakerLabel source, DeepgramFluxEvent draft)
+    {
+        string normalized = draft.Text.Trim();
         if (source == SpeakerLabel.Candidate)
         {
             // A hypothesis in another script than the meeting's is never shown: its
             // final is dropped the same way, so the row would only flash it.
             if (normalized.Length > 0 && IsOffScriptMicrophoneText(normalized)) return;
-            NoteCandidateDraft(normalized);
+            NoteCandidateDraft(normalized,
+                draft.SpeechStart is { } first && draft.SpeechEnd is { } last && first <= last ? (first, last) : null);
+        }
+        else if (normalized.Length > 0)
+        {
+            MarkFluxTurnOnset(source);
         }
         // Flux/Nova emits revised full hypotheses. Consensus would hide every
         // changing frame; macOS renders this provider's words immediately.

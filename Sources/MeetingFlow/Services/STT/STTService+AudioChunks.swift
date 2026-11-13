@@ -21,6 +21,7 @@ extension STTService {
     func handleAudioChunk(
         _ chunk: AudioChunk,
         precomputedRMS: Float = -1.0,
+        attributionRMS: Float = -1.0,
         decision: VADDecision,
         source: AudioSource
     ) {
@@ -30,7 +31,7 @@ extension STTService {
             microphoneTranscribed: isMicrophoneTranscriptionEnabled,
             microphoneMutedInCall: isMicrophoneMutedInCall()
         ) else { return }
-        observe(chunk, precomputedRMS: precomputedRMS, decision: decision, source: source)
+        observe(chunk, precomputedRMS: precomputedRMS, attributionRMS: attributionRMS, decision: decision, source: source)
 
         let pipeline = pipeline(for: source)
         let turn = turnAssembly(for: source)
@@ -69,7 +70,8 @@ extension STTService {
     /// That property is preserved now that detection runs on the capture queue:
     /// it is driven by *arrival*, upstream of every rule in `handleAudioChunk`,
     /// so no suppression path can skip a frame.
-    private func observe(_ chunk: AudioChunk, precomputedRMS: Float, decision: VADDecision, source: AudioSource) {
+    private func observe(_ chunk: AudioChunk, precomputedRMS: Float, attributionRMS: Float,
+                         decision: VADDecision, source: AudioSource) {
         recordPipelineLag(for: chunk, source: source)
         if source == .systemAudio {
             processSystemAudioEnergy(from: chunk, precomputedRMS: precomputedRMS)
@@ -85,7 +87,10 @@ extension STTService {
         if source == .microphone {
             let level = Self.level(of: chunk.samples, precomputed: precomputedRMS)
             publishMicLevel(level)
-            attribution.hearMicChunk(rms: level, isSpeech: decision.isSpeech, at: Date())
+            // Raw level when echo cancellation ran: the judge must hear the echo.
+            let heard = attributionRMS >= 0 ? attributionRMS : level
+            attribution.hearMicChunk(rms: heard, isSpeech: decision.isSpeech, at: Date())
+            acousticEcho.setRoomEchoes(attribution.echoVerdictForCancellation)
         }
     }
 
@@ -250,23 +255,9 @@ extension STTService {
             isSpeechDetected = true
         }
 
-        feedLiveCaption(chunk, source: source)
+        scheduleStreamingPartialIfNeeded(for: source)
         cutLongSpeechSegmentIfDue(pipeline: pipeline, source: source)
         pipeline.boundSpeechBuffer(.standard)
-    }
-
-    private func feedLiveCaption(_ chunk: AudioChunk, source: AudioSource) {
-        guard usesLocalDraftLane(for: source) else {
-            scheduleStreamingPartialIfNeeded(for: source)
-            return
-        }
-        // Feed just the newest slice into the open continuous session —
-        // never the whole growing window. That is the entire fix: the
-        // recognizer decodes incrementally instead of re-decoding an
-        // ever-larger batch on every tick.
-        // Ordered for the same reason as the Flux path: a recognizer fed
-        // shuffled audio produces late or wrong text.
-        Self.appleSpeechEngine(for: source).appendStreamingAudio(chunk.samples)
     }
 
     private func cutLongSpeechSegmentIfDue(pipeline: STTPipelineState, source: AudioSource) {
@@ -357,12 +348,6 @@ extension STTService {
         pipeline.partialProcessingTask?.cancel()
         pipeline.partialProcessingTask = nil
         pipeline.partialRefreshQueued = false
-        if usesLocalDraftLane(for: source) {
-            // The draft session transcribes from its own start; restart it so
-            // the head is not shown twice once its final is confirmed.
-            endLocalDraftSession(source: source)
-            beginLocalDraftSession(source: source)
-        }
 
         let generation = pipeline.beginFinalGeneration()
         let srcName = source == .microphone ? "🎤" : "🔊"
@@ -406,29 +391,10 @@ extension STTService {
         return parts.isEmpty ? "" : parts.joined(separator: " ") + " "
     }
 
-    func beginLocalDraftSession(source: AudioSource) {
-        // Locale and the partial callback are both installed once, up front,
-        // by `prepareAppleSpeechLanes()` when the meeting starts — a single
-        // actor hop here is what keeps this ahead of the first chunk's
-        // `appendStreamingAudio` call, which races it on the same actor.
-        let engine = Self.appleSpeechEngine(for: source)
-        Task { await engine.beginStreamingSegment() }
-    }
-
-    func endLocalDraftSession(source: AudioSource) {
-        let engine = Self.appleSpeechEngine(for: source)
-        Task { await engine.endStreamingSegment() }
-    }
-
     func finishSpeechSegment(pipeline: STTPipelineState, turn: TurnFinalization, source: AudioSource) {
         let durationSec = Double(pipeline.speechFrames.count) / AppConfig.audioSampleRate
         let srcName = source == .microphone ? "🎤 Mic" : "🔊 System"
         AppLogger.stt.debug("\(srcName): Speech END — \(String(format: "%.2f", durationSec))s → Whisper")
-
-        // Safe unconditionally — a no-op if no draft session is open. The
-        // committed final still comes from Nova/Whisper below; this only ever
-        // fed the live row.
-        endLocalDraftSession(source: source)
 
         markSpeechSegmentEnded(pipeline: pipeline, source: source)
 
@@ -481,7 +447,6 @@ extension STTService {
         let srcName = source == .microphone ? "🎤 Mic" : "🔊 System"
         AppLogger.stt.debug("\(srcName): Speech END — segment already cut, \(pipeline.finalization.tasks.count) final(s) pending")
 
-        endLocalDraftSession(source: source)
         markSpeechSegmentEnded(pipeline: pipeline, source: source)
         pipeline.beginSegment()
         pipeline.lastTranscribedFrameCount = 0

@@ -353,12 +353,12 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         slug: "keep-audio-on-my-mac",
         symptom: "I do not want my audio leaving my computer",
-        aliases: ["privacy", "local", "whisper", "offline", "on-device", "dictation"],
+        aliases: ["privacy", "local", "whisper", "offline", "on-device"],
         cause:
           "The cloud engines are the fastest, so they are used for the other side's voice by default. Local Privacy transcribes both sides on your Mac, and transcription then uses no credits.",
         steps: [
           "Open Settings → Audio & Models → Speech Recognition and choose Local Privacy.",
-          "Pick Local Whisper Model or Apple System Dictation as the engine. Both are on-device, and Whisper lets you trade accuracy against memory.",
+          "Local Privacy runs the Local Whisper Model on your Mac, and you can trade accuracy against memory with the model size.",
           "Answers still need the cloud: transcript text, never audio, is sent to the answer model.",
         ],
         link: { label: "How we handle audio", href: "/privacy" },

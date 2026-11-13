@@ -237,21 +237,6 @@ final class LiveTranscriptStreamingTests: XCTestCase {
         XCTAssertTrue(draft.text.isEmpty)
     }
 
-    /// So the lane that drafts Nova's live captions must not carry a per-segment
-    /// budget at all — it is on-device and free, and it has to out-produce the
-    /// stabilizer's agreement threshold to put words on screen.
-    func testNovaLiveDraftLaneHasNoPerSegmentBudget() {
-        let draftEngine = STTService.executionEngine(
-            selectedEngine: .nova3,
-            isFinal: false,
-            isLocalDraftLaneAvailable: true
-        )
-        let policy = STTService.streamingPartialPolicy(for: draftEngine)
-
-        XCTAssertNil(policy.maximumRequestsPerSegment)
-        XCTAssertEqual(policy.intervalSeconds, AppConfig.streamingInterval)
-    }
-
     /// `intervalSeconds` is the spacing *between* passes. Charging it to the very
     /// first pass too meant the opening caption waited for the longer of the two
     /// gates — 2.4s of speech under Nova, when 1.0s was already transcribable.

@@ -150,10 +150,6 @@ struct InterviewPreflightView: View {
             return PreflightFix(title: SystemAudioStatus.grantButtonTitle == "Open Settings" ? "Open Settings" : "Allow") {
                 _ = SystemAudioStatus.requestMissingSpeakerAccess()
             }
-        case "transcription" where check.state == .needsAttention && check.detail.contains("Speech Recognition"):
-            return PreflightFix(title: "Open Settings") {
-                Self.openPrivacyPane("Privacy_SpeechRecognition")
-            }
         case "ai-response":
             return PreflightFix(title: SupabaseService.shared.isAuthenticated ? "Add Credits" : "Sign In") {
                 isPresented = false

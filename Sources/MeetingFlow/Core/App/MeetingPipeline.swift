@@ -120,7 +120,7 @@ final class MeetingPipeline {
             let modeRaw = UserDefaults.standard.string(forKey: "transcriptionRoutingMode")
                 ?? TranscriptionRoutingMode.defaultMode.rawValue
             // Only warm Whisper when something will use it. This used to warm for
-            // everything except Apple Dictation, so a Nova-3 user paid for a
+            // every engine, so a Nova-3 user paid for a
             // multi-hundred-megabyte model load at every launch — and if the model
             // was not on disk yet, `loadModel` downloads it, which is why a cloud
             // user saw a model-download banner for an engine they never selected.

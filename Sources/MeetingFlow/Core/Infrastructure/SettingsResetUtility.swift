@@ -52,7 +52,7 @@ public enum SettingsResetUtility {
         }
         // Apple Dictation is no longer offered (2026-11-02 replay: 34% word
         // error on the speaker's side, no punctuation, invented words).
-        if defaults.string(forKey: "transcriptionEngine") == TranscriptionEngine.appleDictation.rawValue {
+        if defaults.string(forKey: "transcriptionEngine") == "apple_dictation" {
             defaults.set(TranscriptionEngine.whisper.rawValue, forKey: "transcriptionEngine")
             AppLogger.app.info("Migrated the Apple Dictation preference to Local Whisper")
         }

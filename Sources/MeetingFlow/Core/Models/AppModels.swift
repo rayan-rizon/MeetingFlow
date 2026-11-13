@@ -152,7 +152,6 @@ public enum InteractionIntent: String, CaseIterable, Identifiable, Sendable {
 /// Available Speech-to-Text engines.
 public enum TranscriptionEngine: String, CaseIterable, Sendable {
     case whisper = "whisper"
-    case appleDictation = "apple_dictation"
     case nova3 = "nova_3"
     case deepgramFlux = "deepgram_flux"
     case soniox = "soniox"
@@ -166,7 +165,6 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
     public var displayName: String {
         switch self {
         case .whisper: return "Local Whisper"
-        case .appleDictation: return "Apple Dictation"
         case .nova3: return "Deepgram Nova-3"
         case .deepgramFlux: return "Deepgram Flux"
         case .soniox: return "Soniox"
@@ -179,8 +177,6 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
         switch self {
         case .whisper:
             return "Runs on your Mac. Private and free, but uses more memory."
-        case .appleDictation:
-            return "Built-in macOS dictation. Free and efficient; may miss technical terms."
         case .nova3:
             return "Live cloud transcription with revisable interim words. Uses credits and sends audio for processing."
         case .deepgramFlux:
@@ -221,7 +217,7 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
     /// audio), so the figure a user actually spends is roughly double this.
     public var creditsPerLaneMinute: Double {
         switch self {
-        case .whisper, .appleDictation:
+        case .whisper:
             return 0
         case .nova3:
             return AppConfig.novaMonolingualLanguages.contains(WhisperModelResolver.currentLanguageCode())
@@ -243,7 +239,7 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
     /// Whether audio leaves the machine. This belongs next to the price because
     /// for some users it is the deciding factor and for others it is a blocker.
     public var runsOnDevice: Bool {
-        self == .whisper || self == .appleDictation
+        self == .whisper
     }
 
     public enum AccuracyGrade: String, Sendable {
@@ -273,7 +269,6 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
         case .assemblyAI:     return "Fast — live"
         case .assemblyAIEnglish: return "Fast — live"
         case .whisper:        return "Slower — depends on your Mac"
-        case .appleDictation: return "Fast — live"
         }
     }
 
@@ -286,7 +281,6 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
         case .nova3:          return "Highest accuracy"
         case .deepgramFlux:   return "Fastest captions"
         case .whisper:        return "Most private"
-        case .appleDictation: return "Lightest on your Mac"
         }
     }
 
@@ -308,7 +302,6 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
     public var expectedLatencyMs: Int {
         switch self {
         case .whisper: return 130
-        case .appleDictation: return 50
         case .nova3: return 300
         case .deepgramFlux: return 260
         // Measured 2026-09-27: first words ~0.9s after speech onset, turn end
@@ -326,7 +319,6 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
     public var accuracy: Double {
         switch self {
         case .whisper: return 0.89
-        case .appleDictation: return 0.90
         case .nova3: return 0.98
         // Deepgram documents Flux as matching Nova-3's word error rate; it trades
         // features (diarization, smart formatting) for turn detection, not accuracy.

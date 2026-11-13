@@ -323,3 +323,64 @@ fn selected_neural_preview_warms_without_enabling_capture() {
         "a selected preview must prepare its model before capture is enabled"
     );
 }
+
+#[test]
+fn automatic_cancellation_runs_only_on_cloud_mic_lanes_that_hear_playback() {
+    use AudioOutputKind as K;
+    use EchoCancellationDecision as D;
+    use EchoCancellationOverride as O;
+    let decide = echo_cancellation_decision;
+    assert_eq!(decide(O::Automatic, true, true, K::Unknown), D::Cancel);
+    assert_eq!(decide(O::Automatic, true, true, K::Speakers), D::Cancel);
+    assert_eq!(decide(O::Automatic, true, true, K::Headphones), D::Headphones);
+    assert_eq!(decide(O::Automatic, false, true, K::Speakers), D::NoSystemAudio);
+    assert_eq!(decide(O::Automatic, true, false, K::Speakers), D::OnDeviceMic);
+}
+
+#[test]
+fn only_an_os_reported_headset_stands_cancellation_aside() {
+    use AudioOutputKind as K;
+    // Unknown output (aggregate, USB, HDMI, a failed query) is treated as a
+    // room speaker: the canceller stays on.
+    for kind in [K::Unknown, K::Speakers] {
+        assert_eq!(
+            echo_cancellation_decision(EchoCancellationOverride::Automatic, true, true, kind),
+            EchoCancellationDecision::Cancel
+        );
+    }
+}
+
+#[test]
+fn an_explicit_override_beats_every_automatic_input() {
+    use AudioOutputKind as K;
+    use EchoCancellationDecision as D;
+    use EchoCancellationOverride as O;
+    for (system, cloud, kind) in [(true, true, K::Speakers), (false, false, K::Headphones), (true, true, K::Headphones)] {
+        assert_eq!(echo_cancellation_decision(O::ForcedOff, system, cloud, kind), D::ForcedOff);
+        assert_eq!(echo_cancellation_decision(O::ForcedOn, system, cloud, kind), D::Cancel);
+    }
+}
+
+#[test]
+fn every_capture_names_why_it_was_or_was_not_processed() {
+    let disabled = AcousticEchoProcessor::new(false).process_capture(vec![0.02; 160], 10);
+    assert_eq!(disabled.bypass, EchoBypassReason::Disabled);
+
+    let processor = AcousticEchoProcessor::new(true);
+    assert_eq!(processor.process_capture(vec![0.02; 150], 10).bypass, EchoBypassReason::NotAdmitted);
+    assert_eq!(processor.process_capture(vec![f32::NAN; 160], 10).bypass, EchoBypassReason::NotAdmitted);
+
+    processor.push_render(vec![0.0; 160], 10);
+    assert_eq!(processor.process_capture(vec![0.02; 160], 10).bypass, EchoBypassReason::SilentReference);
+
+    processor.push_render(vec![0.04; 160], 20);
+    let processed = processor.process_capture(vec![0.02; 160], 20);
+    assert!(processed.processed);
+    assert_eq!(processed.bypass, EchoBypassReason::Processed);
+    assert!(processed.processing_micros < 20_000);
+
+    // Playback has happened, but nothing was rendered for this capture's time.
+    let missing = processor.process_capture(vec![0.02; 160], 30);
+    assert_eq!(missing.bypass, EchoBypassReason::MissingReference);
+    assert_eq!(missing.samples, vec![0.02; 160]);
+}

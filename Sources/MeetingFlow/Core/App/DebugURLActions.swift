@@ -26,16 +26,17 @@ struct DebugURLActions {
 
     private var actions: [String: (DebugURLRequest) -> Void] {
         [
+            // `enabled=1|0` forces echo cancellation on or off; `enabled=default`
+            // returns it to automatic. AEC3 is retired: the backend is always neural.
             "/aec": { request in
-                if let backend = query(request, "backend"), ["neural", "aec3"].contains(backend) {
-                    let neural = backend == "neural"
-                    UserDefaults.standard.set(neural, forKey: MeetingEchoFrontEnd.neuralPreferenceKey)
-                    STTService.shared.acousticEcho.setNeuralEnabled(neural)
-                }
                 if let value = query(request, "enabled") {
-                    let enabled = value == "1"
-                    UserDefaults.standard.set(enabled, forKey: MeetingEchoFrontEnd.preferenceKey)
-                    STTService.shared.acousticEcho.setEnabled(enabled)
+                    switch value {
+                    case "1": UserDefaults.standard.set(true, forKey: MeetingEchoFrontEnd.preferenceKey)
+                    case "0": UserDefaults.standard.set(false, forKey: MeetingEchoFrontEnd.preferenceKey)
+                    case "default": UserDefaults.standard.removeObject(forKey: MeetingEchoFrontEnd.preferenceKey)
+                    default: break
+                    }
+                    STTService.shared.acousticEcho.setPreference(MeetingEchoFrontEnd.storedPreference())
                 }
                 writeDebugReport("aec-state", STTService.shared.acousticEcho.diagnostics)
             },

@@ -248,6 +248,33 @@ final class SpeakerEchoTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(service.systemTurn.startedAt).timeIntervalSince(now), -4.2, accuracy: 0.001)
     }
 
+    /// AssemblyAI Universal reported "Are you sure?" from ~1s before its audio, and
+    /// the clock's typical lag moved it 3.3s ahead of where the speaker's own sound
+    /// began: it sorted above the user's earlier "No." (live replay 2026-11-13).
+    @MainActor
+    func testASpeakerTurnKeepsTheOnsetItsOwnSoundGaveIt() throws {
+        let service = STTService.shared
+        defer { resetEchoState(service); service.streamClocks.removeAll(); service.lastStreamedCommitAt.removeAll() }
+        resetEchoState(service)
+        service.streamClocks.removeAll()
+        service.lastStreamedCommitAt.removeAll()
+        let now = Date()
+        let soundBegan = now.addingTimeInterval(-1.5)
+        service.attribution.hearVoiceDecision(on: .systemAudio, isSpeech: true, at: soundBegan)
+        service.handleStreamingEvent(.turnStarted, source: .systemAudio, now: now)
+        service.restrainStreamedOnset(of: service.systemTurn, source: .systemAudio, window: 10...13, endedAt: now)
+        XCTAssertEqual(try XCTUnwrap(service.systemTurn.startedAt).timeIntervalSince(soundBegan), 0, accuracy: 0.05,
+                       "the provider's clock does not override the lane's own sound")
+
+        // Sound that began before the previous commit belongs to that turn: the clock decides.
+        resetEchoState(service)
+        service.attribution.hearVoiceDecision(on: .systemAudio, isSpeech: true, at: soundBegan)
+        service.lastStreamedCommitAt[.systemAudio] = now.addingTimeInterval(-1)
+        service.handleStreamingEvent(.turnStarted, source: .systemAudio, now: now)
+        service.restrainStreamedOnset(of: service.systemTurn, source: .systemAudio, window: 10...13, endedAt: now)
+        XCTAssertEqual(try XCTUnwrap(service.systemTurn.startedAt).timeIntervalSince(now), -4.2, accuracy: 0.05)
+    }
+
     /// After a few turns the lane's clock is known, and a start stamped from a
     /// burst held open since long before is put where the words really began.
     @MainActor
@@ -329,6 +356,10 @@ final class SpeakerEchoTests: XCTestCase {
 
         let began = Date().addingTimeInterval(-2)
         for (source, offset) in [(AudioSource.systemAudio, 0.0), (.microphone, 0.1), (.systemAudio, 0.3), (.microphone, 0.4)] {
+            // The mic runs over the speaker's sound, not only their voice detector.
+            if source == .systemAudio {
+                service.attribution.hearSpeakerChunk(rms: 0.05, at: began.addingTimeInterval(offset))
+            }
             service.attribution.hearVoiceDecision(on: source, isSpeech: true, at: began.addingTimeInterval(offset))
         }
         XCTAssertTrue(service.micTurnHeardSpeakerEcho)

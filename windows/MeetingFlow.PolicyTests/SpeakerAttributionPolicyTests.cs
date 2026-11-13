@@ -77,7 +77,8 @@ public sealed class SpeakerAttributionPolicyTests
         bool unresolved = false,
         bool speakerText = false,
         bool dominant = false,
-        double elapsed = 1.0) =>
+        double elapsed = 1.0,
+        bool echoAwaits = false) =>
         SpeakerAttributionPolicy.ShouldHoldCandidateAttribution(new(
             SystemAudioEnabled: true,
             UnresolvedSystemFinal: unresolved,
@@ -87,7 +88,8 @@ public sealed class SpeakerAttributionPolicyTests
             TextDistinctFromSpeaker: distinct,
             SystemSpeechOverlapsTurn: overlaps,
             HasCurrentSpeakerText: speakerText,
-            ElapsedSeconds: elapsed));
+            ElapsedSeconds: elapsed,
+            EchoAwaitsSpeakerText: echoAwaits));
 
     [Fact]
     public void ReplyAfterTheSpeakerStoppedIsNotHeldForTheirNextQuestion()
@@ -101,8 +103,8 @@ public sealed class SpeakerAttributionPolicyTests
     public void DistinctWordsOverAnOpenSpeakerTurnWaitForItsFinal_Bounded()
     {
         Assert.True(Holds(distinct: true, unresolved: true));
-        Assert.True(Holds(distinct: true, speakerText: true, elapsed: 5.9));
-        Assert.False(Holds(distinct: true, speakerText: true, elapsed: 6.0));
+        Assert.True(Holds(distinct: true, unresolved: true, elapsed: 5.9));
+        Assert.False(Holds(distinct: true, unresolved: true, elapsed: 6.0));
         // Nothing open on the speaker side: nothing to wait for.
         Assert.False(Holds(distinct: true));
         // A clearly louder local voice is the candidate either way.
@@ -130,5 +132,63 @@ public sealed class SpeakerAttributionPolicyTests
             startedDuringSystemAudio: false, systemAudioRecentlyActive: false));
         Assert.True(SpeakerAttributionPolicy.CandidateTurnCouldBeSpeakerBleed(
             startedDuringSystemAudio: true, systemAudioRecentlyActive: false));
+    }
+
+    [Fact]
+    public void DistinctWordsAreReleasedOnceTheSpeakersTextHasArrived()
+    {
+        // macOS shouldDeferCandidateAttribution: the speaker's words are there and
+        // the mic's are not among them, so waiting cannot change who spoke.
+        Assert.False(Holds(distinct: true, speakerText: true, elapsed: 0.2));
+        Assert.False(Holds(distinct: true, unresolved: true, speakerText: true, elapsed: 0.2));
+        // The mic heard the speaker and their lane has no words for it yet: wait.
+        Assert.True(Holds(distinct: true, speakerText: true, echoAwaits: true, elapsed: 0.2));
+    }
+
+    private static readonly DateTime T0 = new(2026, 11, 13, 0, 0, 0, DateTimeKind.Utc);
+    private static DateTime At(double seconds) => T0.AddSeconds(seconds);
+
+    [Fact]
+    public void ASpeakerFinalAfterTheirLastSoundEndsTheWaitForTheirWords()
+    {
+        // Mic overlap last stamped at 2.1s; the speaker's sound ended at 1.8s.
+        Assert.True(SpeakerAttributionPolicy.EchoAwaitsSpeakerText(
+            At(0.1), At(2.1), lastSpeakerTextAt: At(1.5), lastSpeakerFinalAt: DateTime.MinValue, lastSpeakerSoundAt: At(1.8)));
+        // Their final landed after their last sound: everything they said is transcribed.
+        Assert.False(SpeakerAttributionPolicy.EchoAwaitsSpeakerText(
+            At(0.1), At(2.1), lastSpeakerTextAt: At(2.0), lastSpeakerFinalAt: At(2.0), lastSpeakerSoundAt: At(1.8)));
+        // They talked on after that final: audio their lane has not transcribed yet.
+        Assert.True(SpeakerAttributionPolicy.EchoAwaitsSpeakerText(
+            At(0.1), At(2.1), lastSpeakerTextAt: At(2.0), lastSpeakerFinalAt: At(2.0), lastSpeakerSoundAt: At(2.4)));
+    }
+
+    [Fact]
+    public void EchoOfTheSpeakersFinalWordsIsStillTheirsAfterTheWaitEnds()
+    {
+        const string echo = "Can you walk me through the design";
+        Assert.True(SpeakerAttributionPolicy.CandidateTextMatchesSpeaker(
+            echo, new[] { "Can you walk me through the design?" }, isEnglish: true));
+        // Not distinct, so the reconciliation window still holds it, then it goes to the speaker.
+        Assert.True(Holds(distinct: false, elapsed: 0.2));
+        Assert.True(SpeakerAttributionPolicy.ShouldResolveCandidateAsInterviewer(new(
+            SystemAudioEnabled: true,
+            StartedDuringSystemAudio: true,
+            UnresolvedSystemFinal: false,
+            MicClearlyDominant: false,
+            RecentSystemActivity: false,
+            TextDistinctFromSpeaker: false)));
+    }
+
+    [Fact]
+    public void SpeakerTextMatchesByWholeWordsOnly()
+    {
+        // The speaker's next question opened as the draft "A,": a letter inside
+        // "start" is not their words (macOS AssemblyAI replay, 2026-11-13).
+        Assert.False(SpeakerAttributionPolicy.CandidateTextMatchesSpeaker(
+            "I would start with the slow query log.", new[] { "A," }, isEnglish: true));
+        Assert.False(SpeakerAttributionPolicy.CandidateTextMatchesSpeaker(
+            "This item is fine.", new[] { "Is it" }, isEnglish: true));
+        Assert.True(SpeakerAttributionPolicy.CandidateTextMatchesSpeaker(
+            "on the orders table", new[] { "The database shows high lock contention on the orders table." }, isEnglish: true));
     }
 }

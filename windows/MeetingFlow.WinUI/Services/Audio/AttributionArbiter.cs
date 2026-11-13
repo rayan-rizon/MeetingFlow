@@ -48,6 +48,12 @@ internal sealed class AttributionArbiter
     /// </summary>
     public const int RoomEchoSamples = 10;
     public const double RoomEchoCorrelation = 0.3;
+    /// <summary>
+    /// macOS headphoneWindowsForCancellation: flat windows in a row before echo
+    /// cancellation treats the mic as behind headphones. Echo replays read their
+    /// first window as headphones and the next as echo (2026-11-13).
+    /// </summary>
+    public const int HeadphoneWindowsForCancellation = 3;
     public const int EchoRatioLimit = 60;
     public const int OwnVoiceLimit = 400;
     /// <summary>The voice detector hears speech this long after it began.</summary>
@@ -76,6 +82,7 @@ internal sealed class AttributionArbiter
     private float _lastSpeakerRms;
     private readonly List<double> _echoRatios = [];
     private bool? _roomEchoes;
+    private int _flatEchoWindows;
     private readonly List<(double Speaker, double Mic)> _echoJudgeSamples = [];
     private readonly List<DateTime> _ownVoiceTimes = [];
 
@@ -351,14 +358,40 @@ internal sealed class AttributionArbiter
             _echoRatios.Clear();
             _ownVoiceTimes.Clear();
             _roomEchoes = null;
+            _flatEchoWindows = 0;
             _echoJudgeSamples.Clear();
         }
     }
 
-    /// <summary>macOS judgeRoomEcho: decide once whether the speaker's sound reaches the mic.</summary>
+    /// <summary>Whether the speaker's sound reaches the mic, judged from raw levels (null while undecided).</summary>
+    public bool? RoomEchoes
+    {
+        get { lock (_gate) return _roomEchoes; }
+    }
+
+    /// <summary>
+    /// macOS echoVerdictForCancellation: echo once a window says so, headphones only
+    /// after several flat windows, undecided (cancel) between.
+    /// </summary>
+    public bool? EchoVerdictForCancellation
+    {
+        get
+        {
+            lock (_gate)
+            {
+                if (_roomEchoes == true) return true;
+                return _flatEchoWindows >= HeadphoneWindowsForCancellation ? false : null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// macOS judgeRoomEcho: whether the speaker's sound reaches the mic. "No echo"
+    /// stays open to revision; a later window that follows the speaker overturns it.
+    /// </summary>
     private void JudgeRoomEcho(float micRms)
     {
-        if (_roomEchoes is not null) return;
+        if (_roomEchoes == true) return;
         _echoJudgeSamples.Add((_lastSpeakerRms, micRms));
         if (_echoJudgeSamples.Count < RoomEchoSamples) return;
         if (LevelCorrelation(_echoJudgeSamples) is not { } correlation)
@@ -367,9 +400,13 @@ internal sealed class AttributionArbiter
             _echoJudgeSamples.RemoveAt(0);
             return;
         }
-        _roomEchoes = correlation >= RoomEchoCorrelation;
+        bool echoes = correlation >= RoomEchoCorrelation;
+        bool wasJudged = _roomEchoes is not null;
+        _roomEchoes = echoes;
+        _flatEchoWindows = echoes ? 0 : _flatEchoWindows + 1;
         _echoJudgeSamples.Clear();
-        if (_roomEchoes == false) _echoRatios.Clear();
+        // What was learned before the first verdict was the user's voice or the room.
+        if (!echoes && !wasJudged) _echoRatios.Clear();
     }
 
     /// <summary>Pearson correlation of the two lanes' chunk levels: 0 for a flat mic, null for a flat speaker.</summary>

@@ -8,10 +8,7 @@ extension TranscriptionRoutingMode {
     /// Settings, so what Settings says about language support is about the
     /// engine that will really be used.
     ///
-    /// Local Privacy runs Whisper. Apple Dictation is no longer offered: on the
-    /// 2026-11-02 live replay it got a third of the speaker's words wrong, added
-    /// no punctuation and invented words, and a setting saved with it (migrated
-    /// at launch) still runs on Whisper.
+    /// Local Privacy runs Whisper.
     /// Whether the meeting will run the on-device Whisper model. Smart Saver always
     /// transcribes the microphone with it, whatever the engine preference says; Cloud
     /// Quality never does unless the live engine is Whisper itself. Launch warm-up and the
@@ -85,14 +82,13 @@ enum TranscriptionLanguageSupport {
     /// language. Named in one place so the wording can change in one place when
     /// engine names leave the UI.
     static func suggestedEngine(replacing engine: TranscriptionEngine) -> TranscriptionEngine {
-        engine == .appleDictation ? .whisper : .soniox
+        .soniox
     }
 
     /// `code` is a `SupportedLanguage` code or `auto`.
     static func level(
         for engine: TranscriptionEngine,
-        languageCode code: String,
-        hasAppleLocale: (String) -> Bool = { AppleSpeechEngine.hasOnDeviceRecognizer(for: $0) }
+        languageCode code: String
     ) -> Level {
         let isAuto = code == WhisperModelResolver.automaticLanguageCode
         let name = SupportedLanguage.all.first { $0.code == code }?.displayName ?? code
@@ -136,14 +132,6 @@ enum TranscriptionLanguageSupport {
             return code == "en"
                 ? .supported
                 : .supportedWithNote("\(name) uses at least the Small on-device model for accuracy, so it may download once.")
-
-        case .appleDictation:
-            if isAuto {
-                return .unsupported("This setting stays on one language and can't follow a change. Pick a specific language, or choose \(better).")
-            }
-            return hasAppleLocale(code)
-                ? .supported
-                : .unsupported("\(name) isn't installed on this Mac's dictation. Choose \(better) to use it.")
         }
     }
 
@@ -181,8 +169,7 @@ enum TranscriptionLanguageSupport {
     private static func distinctEngines(
         routing: TranscriptionRoutingMode,
         selected: TranscriptionEngine,
-        languageCode: String,
-        hasAppleLocale: (String) -> Bool
+        languageCode: String
     ) -> [TranscriptionEngine] {
         let pair = lanes(routing: routing, selected: selected, languageCode: languageCode)
         return pair.microphone == pair.speaker ? [pair.speaker] : [pair.microphone, pair.speaker]
@@ -193,11 +180,10 @@ enum TranscriptionLanguageSupport {
     static func blockingEngine(
         routing: TranscriptionRoutingMode,
         selected: TranscriptionEngine,
-        languageCode: String,
-        hasAppleLocale: (String) -> Bool = { AppleSpeechEngine.hasOnDeviceRecognizer(for: $0) }
+        languageCode: String
     ) -> TranscriptionEngine {
-        let engines = distinctEngines(routing: routing, selected: selected, languageCode: languageCode, hasAppleLocale: hasAppleLocale)
-        return engines.first { !level(for: $0, languageCode: languageCode, hasAppleLocale: hasAppleLocale).isSupported }
+        let engines = distinctEngines(routing: routing, selected: selected, languageCode: languageCode)
+        return engines.first { !level(for: $0, languageCode: languageCode).isSupported }
             ?? engines[0]
     }
 
@@ -206,10 +192,9 @@ enum TranscriptionLanguageSupport {
     static func level(
         routing: TranscriptionRoutingMode,
         selected: TranscriptionEngine,
-        languageCode: String,
-        hasAppleLocale: (String) -> Bool = { AppleSpeechEngine.hasOnDeviceRecognizer(for: $0) }
+        languageCode: String
     ) -> Level {
-        summary(routing: routing, selected: selected, languageCode: languageCode, hasAppleLocale: hasAppleLocale).level
+        summary(routing: routing, selected: selected, languageCode: languageCode).level
     }
 
     /// What a grayed-out row tells the user to switch to: a setting, not an
@@ -217,11 +202,10 @@ enum TranscriptionLanguageSupport {
     static func pickerSuggestion(
         routing: TranscriptionRoutingMode,
         selected: TranscriptionEngine,
-        languageCode: String,
-        hasAppleLocale: (String) -> Bool = { AppleSpeechEngine.hasOnDeviceRecognizer(for: $0) }
+        languageCode: String
     ) -> String {
         if routing == .localPrivacy { return "Cloud Quality" }
-        let blocking = blockingEngine(routing: routing, selected: selected, languageCode: languageCode, hasAppleLocale: hasAppleLocale)
+        let blocking = blockingEngine(routing: routing, selected: selected, languageCode: languageCode)
         return suggestedEngine(replacing: blocking).shortName
     }
 
@@ -232,34 +216,17 @@ enum TranscriptionLanguageSupport {
     static func summary(
         routing: TranscriptionRoutingMode,
         selected: TranscriptionEngine,
-        languageCode code: String,
-        hasAppleLocale: (String) -> Bool = { AppleSpeechEngine.hasOnDeviceRecognizer(for: $0) }
+        languageCode code: String
     ) -> Summary {
-        let engines = distinctEngines(routing: routing, selected: selected, languageCode: code, hasAppleLocale: hasAppleLocale)
-        let summaries = engines.map { summary(for: $0, languageCode: code, hasAppleLocale: hasAppleLocale) }
+        let engines = distinctEngines(routing: routing, selected: selected, languageCode: code)
+        let summaries = engines.map { summary(for: $0, languageCode: code) }
 
         // Everything stays on this Mac in Local Privacy, so a language Whisper
         // cannot transcribe accurately has no accurate option here at all.
         if routing == .localPrivacy, engines.contains(.whisper), WhisperEngine.lowAccuracyLanguages.contains(code) {
             let name = SupportedLanguage.all.first { $0.code == code }?.displayName ?? code
-            let appleNote = selected == .appleDictation && engines == [.whisper] && !hasAppleLocale(code)
-                ? "Apple Dictation has no \(name). " : ""
-            let message = "\(appleNote)\(name) isn't accurate on this Mac. Use Cloud Quality for accurate \(name)."
+            let message = "\(name) isn't accurate on this Mac. Use Cloud Quality for accurate \(name)."
             return Summary(engine: .whisper, level: .unsupported(message), message: message)
-        }
-
-        // Apple Dictation without an on-device model for this language: the
-        // meeting runs on Whisper instead, and the picker says so.
-        if routing == .localPrivacy, selected == .appleDictation, engines == [.whisper],
-           let whisper = summaries.first {
-            let name = SupportedLanguage.all.first { $0.code == code }?.displayName ?? "This language"
-            let level: Level = whisper.level.isSupported ? .supportedWithNote(whisper.message) : whisper.level
-            return Summary(
-                engine: .whisper,
-                level: level,
-                message: "Apple Dictation has no on-device model for \(name), so this meeting uses Local Whisper on this Mac."
-                    + (whisper.level == .supported ? "" : " " + whisper.message)
-            )
         }
 
         if let blocked = summaries.first(where: { !$0.level.isSupported }) { return blocked }
@@ -287,10 +254,9 @@ enum TranscriptionLanguageSupport {
 
     static func summary(
         for engine: TranscriptionEngine,
-        languageCode code: String,
-        hasAppleLocale: (String) -> Bool = { AppleSpeechEngine.hasOnDeviceRecognizer(for: $0) }
+        languageCode code: String
     ) -> Summary {
-        let level = level(for: engine, languageCode: code, hasAppleLocale: hasAppleLocale)
+        let level = level(for: engine, languageCode: code)
         let name = code == WhisperModelResolver.automaticLanguageCode
             ? "any language"
             : (SupportedLanguage.all.first { $0.code == code }?.displayName ?? code)
@@ -324,8 +290,6 @@ enum TranscriptionLanguageSupport {
             return isAuto
                 ? "Auto-detect works on this Mac."
                 : "Live captions work in \(name), processed on this Mac."
-        case .appleDictation:
-            return "Live captions work in \(name) with the macOS recognizer."
         }
     }
 }
@@ -335,7 +299,6 @@ extension TranscriptionEngine {
     var shortName: String {
         switch self {
         case .whisper: return "Local Whisper"
-        case .appleDictation: return "Apple Dictation"
         case .nova3: return "Nova-3"
         case .deepgramFlux: return "Flux"
         case .soniox: return "Soniox"

@@ -40,7 +40,7 @@ internal sealed partial class WindowsSpeechPipeline
     // their words may be echo; whether the user also spoke in them.
     private readonly Dictionary<Guid, (bool UserSpoke, DateTime At)> _echoSuspects = new();
     private readonly StreamedDraftWatchdog _candidateDraftWatchdog = new();
-    private (string Text, DateTime At)? _forcedCandidateEnd;
+    private ForcedStreamEnd? _forcedCandidateEnd;
     private CancellationTokenSource? _staleDraftCts;
 
     /// <summary>How long after committing a stale hypothesis the provider's own end of that turn is still the same turn.</summary>
@@ -152,15 +152,26 @@ internal sealed partial class WindowsSpeechPipeline
     private void CommitStaleCandidateDraftIfNeeded(DateTime now)
     {
         if (_candidateDraftWatchdog.StaleDraft(now) is not { } draft) return;
+        var window = _candidateDraftWatchdog.Window;
+        var heardAt = _candidateDraftWatchdog.HeardAt ?? now;
         _candidateDraftWatchdog.Clear();
         AppLogger.STT.Info($"Mic hypothesis unchanged for {StreamedDraftWatchdog.StaleAfter:F0}s and no end of turn — committing it");
-        _forcedCandidateEnd = (draft, now);
+        _forcedCandidateEnd = new ForcedStreamEnd(draft, now, window, heardAt);
         CommitFluxTurn(SpeakerLabel.Candidate, draft, 0.6f, null);
     }
 
-    private void NoteCandidateDraft(string text)
+    private void NoteCandidateDraft(string text, (double Start, double End)? window)
     {
-        _candidateDraftWatchdog.Hear(text, DateTime.UtcNow);
+        var now = DateTime.UtcNow;
+        // The provider still revising a turn the watchdog already committed is not a new hypothesis.
+        if (_forcedCandidateEnd is { } forced &&
+            SpeakerAttributionPolicy.WordSimilarity(forced.Text, text) >= 0.8 &&
+            forced.CoversSameAudio(window, null)) return;
+        if (text.Length > 0) MarkFluxTurnOnset(SpeakerLabel.Candidate);
+        // Armed when the hypothesis changes, for the moment it goes stale; an
+        // unchanged repeat leaves the deadline where it is.
+        if (!_candidateDraftWatchdog.Hear(text, now, window)) return;
+        var due = _candidateDraftWatchdog.Deadline ?? now.AddSeconds(StreamedDraftWatchdog.StaleAfter);
         _staleDraftCts?.Cancel();
         _staleDraftCts?.Dispose();
         var cts = new CancellationTokenSource();
@@ -169,7 +180,7 @@ internal sealed partial class WindowsSpeechPipeline
         {
             try
             {
-                await Task.Delay(TimeSpan.FromSeconds(StreamedDraftWatchdog.StaleAfter + 0.2), cts.Token).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromSeconds(Math.Max(0, (due - now).TotalSeconds) + 0.2), cts.Token).ConfigureAwait(false);
                 CommitStaleCandidateDraftIfNeeded(DateTime.UtcNow);
             }
             catch (OperationCanceledException)
@@ -182,14 +193,22 @@ internal sealed partial class WindowsSpeechPipeline
     /// The provider ended the turn itself. Returns true when it is the end of a turn
     /// already committed from its last hypothesis, which must not commit twice.
     /// </summary>
-    private bool CandidateTurnEndIsAlreadyCommitted(string text)
+    private bool CandidateTurnEndIsAlreadyCommitted(DeepgramFluxEvent ended)
     {
+        string text = ended.Text;
         _candidateDraftWatchdog.Clear();
         _staleDraftCts?.Cancel();
         if (_forcedCandidateEnd is not { } forced) return false;
         _forcedCandidateEnd = null;
         if ((DateTime.UtcNow - forced.At).TotalSeconds >= ForcedEndDuplicateWindow ||
             SpeakerAttributionPolicy.WordSimilarity(forced.Text, text) < 0.8) return false;
+        (double Start, double End)? words = ended.SpeechStart is { } first && ended.SpeechEnd is { } last && first <= last
+            ? (first, last)
+            : null;
+        DateTime? earliestWallStart = words is { } span && _streamClocks.TryGetValue(SpeakerLabel.Candidate, out var clock)
+            ? clock.WallSpan(span.Start, span.End)?.Start
+            : null;
+        if (!forced.CoversSameAudio(words, earliestWallStart)) return false;
         AppLogger.STT.Info("Provider ended a turn already committed from its last hypothesis — ignored");
         return true;
     }

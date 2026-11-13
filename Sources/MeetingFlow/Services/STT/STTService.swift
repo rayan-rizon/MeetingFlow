@@ -356,8 +356,9 @@ public final class STTService: ObservableObject {
     var draftWatchdogs: [AudioSource: StreamedDraftWatchdog] = [:]
     var staleDraftTask: Task<Void, Never>?
     /// A turn committed from a stale hypothesis; the provider's own end of the
-    /// same turn, if it comes, must not commit it a second time.
-    var forcedStreamEnds: [AudioSource: (text: String, at: Date)] = [:]
+    /// same turn, if it comes, must not commit it a second time. `window` is the
+    /// hypothesis's words on the stream clock when timed; `heardAt` is when it was first shown.
+    var forcedStreamEnds: [AudioSource: ForcedStreamEnd] = [:]
     /// End of the last committed turn on each live socket's audio clock. A new
     /// socket starts its clock at zero, so a connection clears its lane.
     var lastStreamedTurnAudioEnd: [AudioSource: Double] = [:]
@@ -367,15 +368,6 @@ public final class STTService: ObservableObject {
 
     /// Whether system audio is actually flowing (chunks with speech arrived recently).
     var isSystemAudioFlowing: Bool { attribution.isSpeakerFlowing(at: Date()) }
-
-    /// Throttling for high-frequency Apple Speech partial updates (jitter prevention).
-    var lastApplePartialUpdateTime: [AudioSource: Date] = [:]
-    let applePartialThrottleInterval: TimeInterval = 0.166 // ~6Hz updates
-
-    /// Whether live captions can be drafted on-device while a cloud engine owns
-    /// the finals. Re-evaluated when a meeting starts and cleared if the lane
-    /// ever fails, so one bad pass cannot keep costing latency all session.
-    var isLocalDraftLaneAvailable: Bool = false
 
     /// Judges capture-to-processing lag over time; see `PipelineLagMonitor`.
     var pipelineLag = PipelineLagMonitor()
@@ -484,7 +476,7 @@ public final class STTService: ObservableObject {
             || warningMessage == Self.streamingDroppedWarning
         if !isOnline {
             let engine = currentTranscriptionEngine()
-            let onDevice = engine == .whisper || engine == .appleDictation
+            let onDevice = engine == .whisper
             if ownsWarning { warningMessage = onDevice ? Self.offlineLocalWarning : Self.offlineWarning }
             return
         }
@@ -582,7 +574,10 @@ public final class STTService: ObservableObject {
     public func startListening() {
         guard !isListening else { return }
         listeningEpoch += 1
-        acousticEcho.setEnabled(UserDefaults.standard.bool(forKey: MeetingEchoFrontEnd.preferenceKey))
+        // Lanes connect after this: the mic counts as a cloud lane once they begin.
+        acousticEcho.beginMeeting()
+        acousticEcho.configure(preference: MeetingEchoFrontEnd.storedPreference(),
+                               capturesSystemAudio: isSystemAudioServiceRunning, micStreamsToCloud: false)
         runningConfiguration = transcriptionConfigurationKey
         isListening = true
         resetVoiceAnalysis()
@@ -621,16 +616,6 @@ public final class STTService: ObservableObject {
         forcedStreamEnds.removeAll()
         staleDraftTask?.cancel()
         lastSpeakerSpeechEndTime = nil
-        lastApplePartialUpdateTime.removeAll()
-
-        // Resolve the draft lane *synchronously*, before any audio can arrive.
-        // `isDraftLaneAvailable` only reads authorization status and the locale
-        // list, so it needs no await; deciding this inside the async pre-load left
-        // a window where the first speech segment of a meeting saw the flag as
-        // false, took the billed cloud-partial path, and showed nothing live.
-        // The pre-load re-evaluates it afterwards in case this is the very first
-        // run and authorization was only just granted.
-        refreshLocalDraftLaneAvailability()
 
         if !isSystemAudioServiceRunning {
             warningMessage = "Speaker capture is off. Microphone text is not attributed to you or the speaker; turn on System Audio for speaker transcripts and AI answers."
@@ -711,11 +696,6 @@ public final class STTService: ObservableObject {
         // Commit any accumulated transcript before stopping
         commitPendingTurn(source: .systemAudio, allowAttributionDeferral: false)
         commitPendingTurn(source: .microphone, allowAttributionDeferral: false)
-
-        // Defensive — `finishSpeechSegment` normally already closed these, but
-        // a meeting can be stopped mid-utterance.
-        endLocalDraftSession(source: .microphone)
-        endLocalDraftSession(source: .systemAudio)
         disconnectFluxLanes()
 
         isListening      = false
@@ -779,8 +759,6 @@ public final class STTService: ObservableObject {
 
         commitPendingTurn(source: .systemAudio, allowAttributionDeferral: false)
         commitPendingTurn(source: .microphone, allowAttributionDeferral: false)
-        endLocalDraftSession(source: .microphone)
-        endLocalDraftSession(source: .systemAudio)
 
         preloadTask?.cancel()
         preloadTask = nil
@@ -805,7 +783,7 @@ public final class STTService: ObservableObject {
     /// Start hearing the meeting again after ``pauseListening()``.
     public func resumeListening() {
         guard isListening, isPaused else { return }
-        acousticEcho.setEnabled(UserDefaults.standard.bool(forKey: MeetingEchoFrontEnd.preferenceKey))
+        acousticEcho.setPreference(MeetingEchoFrontEnd.storedPreference())
         runningConfiguration = transcriptionConfigurationKey
         isPaused = false
         resetVoiceAnalysis()
@@ -873,7 +851,6 @@ extension STTService: EnginePreloadHost {
     var preloadEngine: TranscriptionEngine { currentTranscriptionEngine() }
     var preloadsSmartSaver: Bool { currentTranscriptionRoutingMode() == .smartSaver }
     var isCapturingSpeaker: Bool { isSystemAudioServiceRunning }
-    var lanesAreLive: Bool { lanes.isLive }
 
     /// A load that failed earlier (low disk or memory at launch, say) blocks
     /// every later attempt until Retry in Settings. Starting a meeting is an

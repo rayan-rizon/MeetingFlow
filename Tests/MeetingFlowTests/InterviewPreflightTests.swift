@@ -199,23 +199,6 @@ final class InterviewPreflightTests: XCTestCase {
         XCTAssertEqual(snapshot.checks.first(where: { $0.id == "transcription" })?.state, .ready)
     }
 
-    func testAppleDictationIsExplicitlyFreeAndHonorsSpeechPermission() {
-        let snapshot = InterviewPreflightEngine.snapshot(for: InterviewPreflightInputs(
-            microphone: .authorized,
-            screenRecordingGranted: false,
-            transcriptionEngine: .appleDictation,
-            transcriptionReady: true,
-            speechPermission: .denied,
-            networkOnline: false,
-            aiReady: false
-        ))
-
-        let transcription = snapshot.checks.first(where: { $0.id == "transcription" })
-        XCTAssertEqual(transcription?.state, .needsAttention)
-        XCTAssertEqual(transcription?.detail, "Allow Speech Recognition in System Settings")
-        XCTAssertEqual(snapshot.checks.first(where: { $0.id == "network" })?.state, .needsAttention)
-    }
-
     // MARK: Granting speaker access
 
     func testGrantUsesTheSystemPromptOnceThenSendsTheUserToSettings() {

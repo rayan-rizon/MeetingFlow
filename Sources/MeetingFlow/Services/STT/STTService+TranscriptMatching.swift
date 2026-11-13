@@ -515,12 +515,21 @@ extension STTService {
         return Double(previous[speaker.count]) / Double(tokens.count) >= 0.75
     }
 
+    /// One line sits whole, word for word, inside the other. Whatever is
+    /// contained must itself be words someone said: a draft such as "A," is a
+    /// letter of "start", and filed the candidate's answer under Speaker
+    /// (2026-11-13).
     nonisolated private static func isShortContainedEnglishFragment(_ context: ShortContainedEnglishFragmentContext) -> Bool {
-        !context.isNonEnglish &&
-            context.micWordCount <= 10 &&
-            context.normalizedMic.count >= 6 &&
-            (context.normalizedSystem.contains(context.normalizedMic) ||
-                context.normalizedMic.contains(context.normalizedSystem))
+        guard !context.isNonEnglish, context.micWordCount <= 10 else { return false }
+        let mic = context.normalizedMic.split(separator: " ").map(String.init)
+        let system = context.normalizedSystem.split(separator: " ").map(String.init)
+        return containsWordRun(system, run: mic) || containsWordRun(mic, run: system)
+    }
+
+    /// `run` appears unbroken in `words`, and is long enough to be a phrase.
+    nonisolated private static func containsWordRun(_ words: [String], run: [String]) -> Bool {
+        guard run.count >= 2, run.joined(separator: " ").count >= 6, run.count <= words.count else { return false }
+        return (0...(words.count - run.count)).contains { Array(words[$0..<($0 + run.count)]) == run }
     }
 
     nonisolated private static func hasOneSidedSpeakerContainment(_ context: OneSidedSpeakerContainmentContext) -> Bool {
@@ -719,27 +728,6 @@ extension STTService {
             : AppConfig.cloudMinAudioDurationSeconds
         return gate.durationSeconds + 0.001 >= minimumDuration &&
             gate.rms >= AppConfig.cloudMinRMSThreshold
-    }
-
-    nonisolated static func executionEngine(
-        selectedEngine: TranscriptionEngine,
-        isFinal: Bool,
-        isLocalDraftLaneAvailable: Bool = false
-    ) -> TranscriptionEngine {
-        // Every Nova call is a billed HTTP round-trip, so live captions were
-        // capped at two per speech segment — which is why the caption appeared
-        // seconds late in two lumps and then froze until the speaker stopped.
-        // Drafts now come from the on-device recognizer: free, sub-second, and
-        // revised word by word. The text that gets *committed* is still Nova-3,
-        // so accuracy is unchanged; only the in-progress hypothesis is local.
-        //
-        // Whisper was tried here before and rejected: it is far too slow to draft
-        // with, so its text landed only after the final and visibly disagreed.
-        if selectedEngine == .nova3, !isFinal, isLocalDraftLaneAvailable {
-            return .appleDictation
-        }
-
-        return selectedEngine
     }
 
     struct StreamingPartialPolicy: Equatable, Sendable {

@@ -40,8 +40,8 @@ export default function SecurityPage() {
         </li>
         <li>
           <strong>You can make it fully on-device.</strong> Settings → Speech
-          Recognition offers a local Whisper model and macOS dictation. With
-          either selected, audio frames are processed in memory on your own
+          Recognition offers a local Whisper model. With it selected, audio
+          frames are processed in memory on your own
           hardware and nothing is transmitted. The picker labels each engine with
           whether audio leaves your machine.
         </li>

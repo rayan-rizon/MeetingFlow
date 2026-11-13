@@ -232,20 +232,10 @@ final class LanguageHandlingTests: XCTestCase {
         XCTAssertEqual(TranscriptionLanguageSupport.level(routing: .smartSaver, selected: .whisper, languageCode: "en"), .supported)
     }
 
-    func testLocalPrivacyExplainsTheWhisperFallbackForApplesMissingLanguages() {
-        let summary = TranscriptionLanguageSupport.summary(
-            routing: .localPrivacy, selected: .appleDictation, languageCode: "es", hasAppleLocale: { $0 == "en" }
-        )
-        XCTAssertTrue(summary.level.isSupported)
-        XCTAssertEqual(summary.engine, .whisper)
-        XCTAssertTrue(summary.message.contains("Apple Dictation has no on-device model for Spanish"), summary.message)
-        XCTAssertTrue(summary.message.contains("Local Whisper"), summary.message)
-    }
-
     func testLocalPrivacyAdmitsBengaliIsNotAccurateAndNamesTheSettingThatIs() {
-        for selected in [TranscriptionEngine.whisper, .appleDictation] {
+        for selected in [TranscriptionEngine.whisper] {
             let summary = TranscriptionLanguageSupport.summary(
-                routing: .localPrivacy, selected: selected, languageCode: "bn", hasAppleLocale: { $0 == "en" }
+                routing: .localPrivacy, selected: selected, languageCode: "bn"
             )
             guard case .unsupported = summary.level else { return XCTFail("\(selected): \(summary.level)") }
             XCTAssertTrue(summary.message.contains("Cloud Quality"), summary.message)
@@ -277,12 +267,6 @@ final class LanguageHandlingTests: XCTestCase {
         XCTAssertTrue(summary.message.contains("Soniox"), summary.message)
     }
 
-    func testAppleDictationUsesInstalledLocalesAndCannotAutoDetect() {
-        XCTAssertTrue(TranscriptionLanguageSupport.level(for: .appleDictation, languageCode: "en", hasAppleLocale: { _ in true }).isSupported)
-        XCTAssertFalse(TranscriptionLanguageSupport.level(for: .appleDictation, languageCode: "bn", hasAppleLocale: { $0 == "en" }).isSupported)
-        XCTAssertFalse(TranscriptionLanguageSupport.level(for: .appleDictation, languageCode: "auto", hasAppleLocale: { _ in true }).isSupported)
-    }
-
     func testWhisperNotesTheHeavierModelForNonLatinScripts() {
         if case .supportedWithNote = TranscriptionLanguageSupport.level(for: .whisper, languageCode: "ja") {} else {
             XCTFail("Japanese on Whisper should carry the larger-model note")
@@ -296,8 +280,6 @@ final class LanguageHandlingTests: XCTestCase {
         XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: .cloudQuality, selected: .deepgramFlux), .deepgramFlux)
         XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: .cloudQuality, selected: .whisper), .soniox)
         XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: .localPrivacy, selected: .soniox), .whisper)
-        // Apple Dictation is not offered: a setting saved with it runs Whisper on this Mac.
-        XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: .localPrivacy, selected: .appleDictation), .whisper)
     }
 
     @MainActor
@@ -306,7 +288,7 @@ final class LanguageHandlingTests: XCTestCase {
         let saved = defaults.string(forKey: "transcriptionEngine")
         defer { defaults.set(saved, forKey: "transcriptionEngine") }
 
-        defaults.set(TranscriptionEngine.appleDictation.rawValue, forKey: "transcriptionEngine")
+        defaults.set("apple_dictation", forKey: "transcriptionEngine")
         SettingsResetUtility.migrateLegacySettings()
         XCTAssertEqual(defaults.string(forKey: "transcriptionEngine"), TranscriptionEngine.whisper.rawValue)
 
@@ -366,7 +348,6 @@ final class MeetingCreditEstimateTests: XCTestCase {
 
     func testOnDeviceEnginesHaveNoMinuteEstimate() {
         XCTAssertNil(MeetingCreditEstimate.minutes(credits: 100, engine: .whisper))
-        XCTAssertNil(MeetingCreditEstimate.minutes(credits: 100, engine: .appleDictation))
     }
 
     func testNegativeBalanceHasNoEstimate() {

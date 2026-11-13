@@ -20,7 +20,7 @@ The app must show an unambiguous capture state and explain whether microphone, s
 
 ## macOS permissions
 
-The app requests microphone, screen recording, speech recognition, and local-network access with purpose strings in `Sources/MeetingFlow/Info.plist`. Distribution uses App Sandbox, hardened runtime, outbound networking, inbound local-companion networking, microphone/audio input, and scoped file entitlements from `Sources/MeetingFlow/Resources/MeetingFlow.entitlements`.
+The app requests microphone, screen recording, and local-network access with purpose strings in `Sources/MeetingFlow/Info.plist`. Distribution uses App Sandbox, hardened runtime, outbound networking, inbound local-companion networking, microphone/audio input, and scoped file entitlements from `Sources/MeetingFlow/Resources/MeetingFlow.entitlements`.
 
 ## Secret handling
 

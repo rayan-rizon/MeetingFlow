@@ -235,6 +235,33 @@ public sealed class EchoOwnVoiceTests
     }
 
     [Fact]
+    public void AnIdenticalRepeatedDraftDoesNotMoveTheDeadline()
+    {
+        var watchdog = new StreamedDraftWatchdog();
+        Assert.True(watchdog.Hear("no", At(0)));
+        Assert.False(watchdog.Hear("no", At(2.5)), "an unchanged repeat is not news");
+        Assert.Equal(At(StreamedDraftWatchdog.StaleAfter), watchdog.Deadline);
+        Assert.Equal(At(0), watchdog.HeardAt);
+    }
+
+    [Fact]
+    public void ASecondIdenticalReplyIsNotTheForcedDraftWhenItsWordsComeLater()
+    {
+        var forced = new ForcedStreamEnd("no", At(5), (30.5, 30.8), At(0));
+        Assert.False(forced.CoversSameAudio((36.0, 36.32), null), "later words are a new reply");
+        Assert.True(forced.CoversSameAudio((30.5, 30.9), null), "the same words commit once");
+    }
+
+    [Fact]
+    public void WithoutDraftWordTimesTheLaneClockDecidesAndTextIsTheLastResort()
+    {
+        var forced = new ForcedStreamEnd("no", At(5), null, At(0));
+        Assert.False(forced.CoversSameAudio((37.0, 37.3), At(4)), "began after the draft was shown");
+        Assert.True(forced.CoversSameAudio((29.7, 30.0), At(-2.3)));
+        Assert.True(forced.CoversSameAudio(null, null));
+    }
+
+    [Fact]
     public void AClearedOrEmptyDraftHasNothingToCommit()
     {
         var watchdog = new StreamedDraftWatchdog();

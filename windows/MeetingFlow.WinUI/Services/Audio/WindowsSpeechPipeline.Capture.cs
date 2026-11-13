@@ -16,8 +16,23 @@ internal sealed partial class WindowsSpeechPipeline
         bool systemSpeechActive,
         bool micHasSpeechInProgress);
 
+    /// <summary>
+    /// macOS: neural echo cancellation follows the lanes. A cloud streaming mic
+    /// lane that hears captured playback gets it; the on-device mic path keeps its
+    /// own echo handling. Repeating this is cheap: the worker resets only when
+    /// cancellation becomes possible or impossible (system audio lost or back).
+    /// </summary>
+    private void ConfigureEchoCancellation() => _acousticEcho.Configure(
+        MeetingEchoFrontEnd.PreferenceFrom(AppPreferences.Shared.AcousticEchoCancellationOverride),
+        _systemAudioEnabled, UsesFluxFor(SpeakerLabel.Candidate));
+
     private void ProcessMicrophoneChunk(AudioChunk chunk)
     {
+        ConfigureEchoCancellation();
+        // The room-echo judge reads the raw mic: once echo is cancelled the
+        // processed level no longer follows the speaker and would read as
+        // headphones. VAD, drafts and recognizers get the processed samples.
+        float rawLevel = chunk.RMSEnergy;
         chunk = _acousticEcho.Capture(chunk);
         _lastMicLevel = chunk.RMSEnergy;
         var vad = _micVad.Process(chunk.Samples);
@@ -27,7 +42,8 @@ internal sealed partial class WindowsSpeechPipeline
         NoteMicSpeakerOverlap(vad.IsSpeech);
         // Echo is told from the user by the audio: how far the mic rode above the
         // speaker's share of it (AttributionArbiter.HearMicChunk).
-        _attribution.HearMicChunk(chunk.RMSEnergy, vad.IsSpeech, DateTime.UtcNow);
+        _attribution.HearMicChunk(rawLevel, vad.IsSpeech, DateTime.UtcNow);
+        _acousticEcho.SetRoomEchoes(_attribution.EchoVerdictForCancellation);
         UpdateSpeechState(SpeakerLabel.Candidate, vad);
 
         // Drop only fresh bleed-through chunks. Never flush an in-progress mic turn:

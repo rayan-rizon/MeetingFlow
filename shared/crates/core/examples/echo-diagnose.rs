@@ -1,15 +1,36 @@
 //! Offline diagnostic: the exact production engine, without VAD/STT/attribution.
 //! Usage: echo-diagnose MIC.f32 RENDER.f32 OUTPUT.f32 (16 kHz mono).
 // Local result carrier keeps the diagnostic from widening the shipped FFI API.
+#[allow(dead_code)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EchoBypassReason {
+    Processed,
+    SilentReference,
+    MissingReference,
+    ProcessingFailed,
+}
+#[allow(dead_code)]
 struct EchoResult {
     samples: Vec<f32>,
     processed: bool,
+    bypass: EchoBypassReason,
+    processing_micros: u64,
 }
 impl EchoResult {
-    fn bypass(samples: Vec<f32>) -> Self {
+    fn bypass(samples: Vec<f32>, reason: EchoBypassReason) -> Self {
         Self {
             samples,
             processed: false,
+            bypass: reason,
+            processing_micros: 0,
+        }
+    }
+    fn processed(samples: Vec<f32>) -> Self {
+        Self {
+            samples,
+            processed: true,
+            bypass: EchoBypassReason::Processed,
+            processing_micros: 0,
         }
     }
 }

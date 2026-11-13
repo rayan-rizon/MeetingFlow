@@ -55,6 +55,8 @@ final class StaleDraftTests: XCTestCase {
         service.attribution.reset()
         service.partialTranscript = ""
         service.isSystemAudioServiceRunning = false
+        service.lastStreamedCommitAt.removeAll()
+        service.lastStreamedWordsEndAt.removeAll()
         let committed = Committed()
         let subscription = EventBus.shared.subscribe(
             on: .main,
@@ -69,6 +71,9 @@ final class StaleDraftTests: XCTestCase {
             service.partialTranscript = ""
             service.draftWatchdogs.removeAll()
             service.forcedStreamEnds.removeAll()
+            service.staleDraftTask?.cancel()
+            service.streamClocks.removeAll()
+            service.streamedFinalLedgers.removeAll()
             service.isSystemAudioServiceRunning = wasRunning
         }
         try await body(service, committed)
@@ -104,6 +109,105 @@ final class StaleDraftTests: XCTestCase {
             service.handleStreamingEvent(.turnEnded(text: "Weekend?", confidence: 0.9), source: .microphone, now: Date())
             try await Task.sleep(for: .milliseconds(150))
             XCTAssertEqual(committed.all.map(\.text), ["Weekend?"])
+        }
+    }
+
+    // MARK: Two identical short replies (live replay 2026-11-13: Flux sent the
+    // first "No." as drafts for 6s and never ended it; each identical draft
+    // restarted the stale check, so it never fired and the reply was lost)
+
+    @MainActor
+    func testAnIdenticalRepeatedDraftDoesNotPostponeTheStaleCommit() async throws {
+        try await withMicLane { service, committed in
+            service.handleStreamingEvent(.turnStarted, source: .microphone)
+            service.handleStreamingEvent(.draft("no"), source: .microphone)
+            try await Task.sleep(for: .seconds(2.5))
+            service.handleStreamingEvent(.draft("no"), source: .microphone)
+            try await Task.sleep(for: .seconds(StreamedDraftWatchdog.staleAfter - 2.5 + 0.9))
+            XCTAssertEqual(committed.all.map(\.text), ["no"], "due 4s after the text last changed")
+        }
+    }
+
+    @MainActor
+    func testASecondIdenticalReplyAfterAForcedDraftStillCommits() async throws {
+        try await withMicLane { service, committed in
+            let start = Date()
+            service.handleStreamingEvent(.turnStarted, source: .microphone, now: start)
+            service.handleStreamingEvent(.draft("no", audioWindow: 30.5...30.8), source: .microphone, now: start)
+            service.commitStaleMicDraftIfNeeded(now: start.addingTimeInterval(StreamedDraftWatchdog.staleAfter + 0.5))
+            try await Task.sleep(for: .milliseconds(150))
+
+            // No StartOfTurn in between: the provider kept one turn open across both.
+            service.handleStreamingEvent(.turnEnded(text: "no", confidence: 0.9, audioWindow: 36.0...36.32),
+                                         source: .microphone, now: Date())
+            try await Task.sleep(for: .milliseconds(200))
+            XCTAssertEqual(committed.all.map(\.text), ["no", "no"], "later words are a new reply")
+        }
+    }
+
+    @MainActor
+    func testAFinalCoveringTheForcedDraftsAudioCommitsOnce() async throws {
+        try await withMicLane { service, committed in
+            let start = Date()
+            service.handleStreamingEvent(.turnStarted, source: .microphone, now: start)
+            service.handleStreamingEvent(.draft("no", audioWindow: 30.5...30.8), source: .microphone, now: start)
+            service.commitStaleMicDraftIfNeeded(now: start.addingTimeInterval(StreamedDraftWatchdog.staleAfter + 0.5))
+            try await Task.sleep(for: .milliseconds(150))
+
+            service.handleStreamingEvent(.turnEnded(text: "no", confidence: 0.9, audioWindow: 30.5...30.9),
+                                         source: .microphone, now: Date())
+            try await Task.sleep(for: .milliseconds(200))
+            XCTAssertEqual(committed.all.map(\.text), ["no"])
+        }
+    }
+
+    /// Relayed providers send drafts without word times. The lane's clock then
+    /// places the final: words that began after the draft was heard are new.
+    @MainActor
+    func testWithoutDraftWordTimesTheLaneClockSeparatesALaterReply() async throws {
+        try await withMicLane { service, committed in
+            let start = Date()
+            var clock = StreamClock()
+            for _ in 0..<StreamClock.settledAfter { clock.observe(arrivedAt: start, streamEnd: 30.0) }
+            service.streamClocks[.microphone] = clock
+            service.handleStreamingEvent(.turnStarted, source: .microphone, now: start)
+            service.handleStreamingEvent(.draft("no"), source: .microphone, now: start)
+            service.commitStaleMicDraftIfNeeded(now: start.addingTimeInterval(StreamedDraftWatchdog.staleAfter + 0.5))
+            try await Task.sleep(for: .milliseconds(150))
+
+            // Same audio: words began before the draft showed them.
+            service.handleStreamingEvent(.turnEnded(text: "no", confidence: 0.9, audioWindow: 29.7...30.0),
+                                         source: .microphone, now: Date())
+            try await Task.sleep(for: .milliseconds(150))
+            XCTAssertEqual(committed.all.map(\.text), ["no"])
+
+            service.handleStreamingEvent(.turnStarted, source: .microphone, now: Date())
+            service.handleStreamingEvent(.draft("no"), source: .microphone, now: start.addingTimeInterval(1))
+            service.commitStaleMicDraftIfNeeded(now: start.addingTimeInterval(StreamedDraftWatchdog.staleAfter + 1.5))
+            try await Task.sleep(for: .milliseconds(150))
+            // Words 6s later on the stream than anything the draft could have shown.
+            service.handleStreamingEvent(.turnEnded(text: "no", confidence: 0.9, audioWindow: 37.0...37.3),
+                                         source: .microphone, now: Date())
+            try await Task.sleep(for: .milliseconds(200))
+            XCTAssertEqual(committed.all.map(\.text), ["no", "no", "no"])
+        }
+    }
+
+    /// Flux opened the first "No." with drafts and no StartOfTurn (live replay
+    /// 2026-11-13). The turn had no onset, so its stale commit was stamped when
+    /// committed and filed after the speaker's next question.
+    @MainActor
+    func testADraftWithoutStartOfTurnIsStampedWhereItsSoundBegan() async throws {
+        try await withMicLane { service, committed in
+            let start = Date()
+            let spoke = start.addingTimeInterval(-1)
+            service.attribution.hearVoiceDecision(on: .microphone, isSpeech: true, at: spoke)
+            service.handleStreamingEvent(.draft("no", audioWindow: 30.5...30.8), source: .microphone, now: start)
+            service.commitStaleMicDraftIfNeeded(now: start.addingTimeInterval(StreamedDraftWatchdog.staleAfter + 0.5))
+            try await Task.sleep(for: .milliseconds(150))
+            let turn = try XCTUnwrap(committed.all.first)
+            XCTAssertEqual(turn.text, "no")
+            XCTAssertEqual(turn.timestamp.timeIntervalSince(spoke), 0, accuracy: 0.3, "where it was said, not when committed")
         }
     }
 

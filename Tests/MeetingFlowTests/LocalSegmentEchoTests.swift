@@ -229,6 +229,21 @@ final class HeadphoneEchoLevelTests: XCTestCase {
         XCTAssertEqual(arbiter.roomEchoes, true)
     }
 
+    /// Every echo replay on 2026-11-13 read its first window as headphones and
+    /// the next as echo: one window must not switch echo cancellation off.
+    func testEchoCancellationHearsHeadphonesOnlyAfterSeveralFlatWindows() {
+        var arbiter = AttributionArbiter()
+        arbiter.isCapturingSpeaker = true
+        XCTAssertNil(arbiter.echoVerdictForCancellation)
+        speakerTalks(&arbiter, from: 0, to: 3.3) { _ in (0.003, false) }
+        XCTAssertEqual(arbiter.roomEchoes, false)
+        XCTAssertNil(arbiter.echoVerdictForCancellation, "one flat window is not yet headphones")
+        speakerTalks(&arbiter, from: 3.3, to: 9.6) { _ in (0.003, false) }
+        XCTAssertEqual(arbiter.echoVerdictForCancellation, false)
+        speakerTalks(&arbiter, from: 9.6, to: 13) { t in (self.level(t) / 20, true) }
+        XCTAssertEqual(arbiter.echoVerdictForCancellation, true, "a window that follows the speaker brings it back")
+    }
+
     func testTheMicTranscribingTheSpeakerConfirmsTheRoomEchoes() {
         var arbiter = AttributionArbiter()
         arbiter.isCapturingSpeaker = true

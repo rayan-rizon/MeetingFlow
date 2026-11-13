@@ -1,5 +1,5 @@
 //! Single-worker AEC3 state and discontinuity/reference admission.
-use super::{neural::NeuralEcho, EchoResult};
+use super::{neural::NeuralEcho, EchoBypassReason, EchoResult};
 use aec3::{
     nodes::audio::AudioFormat,
     pipelines::linear::{self, LinearPipeline},
@@ -88,18 +88,18 @@ impl EchoEngine {
         // Before any playback there can be no acoustic echo. Avoid AEC's
         // startup attenuation/latency on candidate-only speech. Once playback
         // has occurred keep processing silence too: room echo has a tail.
-        if !self.render_has_played || !self.has_reference(end_ms, samples.len()) {
-            return EchoResult::bypass(samples.to_vec());
+        if !self.render_has_played {
+            return EchoResult::bypass(samples.to_vec(), EchoBypassReason::SilentReference);
+        }
+        if !self.has_reference(end_ms, samples.len()) {
+            return EchoResult::bypass(samples.to_vec(), EchoBypassReason::MissingReference);
         }
         match self.process_frames(samples, end_ms) {
-            Some(samples) => EchoResult {
-                samples,
-                processed: true,
-            },
+            Some(samples) => EchoResult::processed(samples),
             None => {
                 self.pipeline = None;
                 self.neural = None;
-                EchoResult::bypass(samples.to_vec())
+                EchoResult::bypass(samples.to_vec(), EchoBypassReason::ProcessingFailed)
             }
         }
     }

@@ -18,7 +18,7 @@ For specific release packaging steps, see:
 - [x] Notarized via `xcrun notarytool` and stapled (`spctl -a -vv` passes).
 - [x] Sparkle auto-update feed (`appcast.xml`) signed with EdDSA private key.
 - [x] DMG image created, notarized, and stapled for direct download.
-- [x] Permissions handled cleanly: Microphone, Speech Recognition, Screen Capture.
+- [x] Permissions handled cleanly: Microphone, Screen Capture.
 
 ### Windows (x64 / ARM64, Windows 10/11)
 - [x] Built with .NET 10 SDK and Windows App SDK / WinUI 3.

@@ -50,6 +50,36 @@ Deno.test("the empty closing turn the English model sends is ignored", () => {
   assertEquals(frames(t, turn({ end_of_turn: true, transcript: "", words: [] })).length, 0);
 });
 
+Deno.test("a close with an empty transcript keeps the words the provider recognised", () => {
+  const t = new AssemblyAITurnTranslator();
+  const end = frames(t, turn({
+    end_of_turn: true,
+    turn_is_formatted: false,
+    transcript: "",
+    words: [{ text: "no", start: 30800, end: 30880, confidence: 0.9 }],
+  }));
+  assertEquals(end.map((f) => f.event), ["StartOfTurn", "Update"]);
+  assertEquals(end[1].transcript, "no");
+  const formatted = frames(t, turn({ end_of_turn: true, transcript: "" }));
+  assertEquals(formatted.map((f) => f.event), ["EndOfTurn"]);
+  assertEquals(formatted[0].transcript, "no");
+});
+
+Deno.test("a repeated one-word reply closes as its own turn each time", () => {
+  const t = new AssemblyAITurnTranslator();
+  const word = [{ text: "No.", start: 100, end: 200 }];
+  const first = frames(t, turn({ turn_order: 2, end_of_turn: true, transcript: "", words: word }));
+  const second = frames(t, turn({ turn_order: 3, end_of_turn: true, transcript: "", words: word }));
+  assertEquals(first.map((f) => f.event), ["StartOfTurn", "EndOfTurn"]);
+  assertEquals(second.map((f) => f.event), ["StartOfTurn", "EndOfTurn"]);
+  assertEquals(second[1].turn_index, 1);
+});
+
+Deno.test("a partial with only an in-flight word shows nothing yet", () => {
+  const t = new AssemblyAITurnTranslator();
+  assertEquals(frames(t, turn({ end_of_turn: false, transcript: "", words: [{ text: "no" }] })).length, 0);
+});
+
 Deno.test("turn indexes advance only on a real turn", () => {
   const t = new AssemblyAITurnTranslator();
   frames(t, turn({ end_of_turn: true, transcript: "One." }));

@@ -22,7 +22,7 @@ enum MeetingCreditEstimate {
     /// count and there is no useful minute estimate.
     static func creditsPerMinute(engine: TranscriptionEngine, lanes: Int = 2) -> Double? {
         switch engine {
-        case .whisper, .appleDictation:
+        case .whisper:
             return nil
         case .soniox:
             return AppConfig.estimatedMixedCreditsPerMinute

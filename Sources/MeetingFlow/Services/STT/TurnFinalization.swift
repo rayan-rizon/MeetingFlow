@@ -24,6 +24,9 @@ final class TurnFinalization {
     var segmentID: Int = 0
     var commitDeferredUntilFinalsComplete = false
     var startedAt: Date?
+    /// The speaker lane's onset came from its own sound, begun after the lane's
+    /// previous commit. That beats a provider's word clock (see `restrainStreamedOnset`).
+    var startedFromLocalSound = false
     var startedDuringSystemAudioActivity = false
     /// A segment of this turn was heard while the speaker's lane was quiet, so
     /// the turn is the user's whatever words it shares with the speaker.
@@ -78,6 +81,7 @@ final class TurnFinalization {
         segmentID = 0
         commitDeferredUntilFinalsComplete = false
         startedAt = nil
+        startedFromLocalSound = false
         startedDuringSystemAudioActivity = false
         holdsSpeechClearOfSpeaker = false
         holdsPossibleEcho = false

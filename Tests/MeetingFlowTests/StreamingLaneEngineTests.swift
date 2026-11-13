@@ -146,7 +146,7 @@ final class StreamingLaneEngineTests: XCTestCase {
         XCTAssertTrue(TranscriptionEngine.deepgramFlux.detectsEndOfTurn)
         XCTAssertTrue(TranscriptionEngine.nova3.detectsEndOfTurn)
         XCTAssertTrue(TranscriptionEngine.soniox.detectsEndOfTurn)
-        for engine in [TranscriptionEngine.whisper, .appleDictation] {
+        for engine in [TranscriptionEngine.whisper] {
             XCTAssertFalse(engine.detectsEndOfTurn, "\(engine.rawValue) has no turn detection")
         }
     }

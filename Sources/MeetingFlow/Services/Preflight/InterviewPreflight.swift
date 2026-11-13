@@ -1,7 +1,6 @@
 import AVFoundation
 import Foundation
 import Combine
-import Speech
 
 // MARK: - Interview preflight
 
@@ -57,12 +56,6 @@ public enum InterviewMicrophonePermission: String, Equatable, Sendable {
     case denied
 }
 
-public enum InterviewSpeechPermission: String, Equatable, Sendable {
-    case authorized
-    case notDetermined
-    case denied
-}
-
 public struct InterviewPreflightInputs: Equatable, Sendable {
     public let microphone: InterviewMicrophonePermission
     public let screenRecordingGranted: Bool
@@ -73,7 +66,6 @@ public struct InterviewPreflightInputs: Equatable, Sendable {
     /// Whether the meeting will run the on-device model at all (Smart Saver always does,
     /// for the microphone). A model nothing will use is not a limitation.
     public let whisperNeeded: Bool
-    public let speechPermission: InterviewSpeechPermission
     public let networkOnline: Bool
     public let networkLatencyMs: Int
     public let aiReady: Bool
@@ -91,7 +83,6 @@ public struct InterviewPreflightInputs: Equatable, Sendable {
         transcriptionDetail: String? = nil,
         transcriptionLoading: Bool = false,
         whisperNeeded: Bool = true,
-        speechPermission: InterviewSpeechPermission = .authorized,
         networkOnline: Bool,
         networkLatencyMs: Int = 0,
         aiReady: Bool,
@@ -105,7 +96,6 @@ public struct InterviewPreflightInputs: Equatable, Sendable {
         self.transcriptionDetail = transcriptionDetail
         self.transcriptionLoading = transcriptionLoading
         self.whisperNeeded = whisperNeeded
-        self.speechPermission = speechPermission
         self.networkOnline = networkOnline
         self.networkLatencyMs = networkLatencyMs
         self.aiReady = aiReady
@@ -158,21 +148,6 @@ public enum InterviewPreflightEngine {
                 "waveform.and.mic",
                 state
             ))
-        case .appleDictation:
-            let state: InterviewPreflightState
-            let detail: String
-            switch inputs.speechPermission {
-            case .authorized:
-                state = .ready
-                detail = "Apple Dictation ready · uses no credits"
-            case .notDetermined:
-                state = .limited
-                detail = "Permission will be requested when you start"
-            case .denied:
-                state = .needsAttention
-                detail = "Allow Speech Recognition in System Settings"
-            }
-            checks.append(check("transcription", "Transcription", detail, "waveform.and.mic", state))
         case .nova3, .deepgramFlux, .soniox, .assemblyAI, .assemblyAIEnglish:
             let captions = inputs.networkOnline
                 ? "Live cloud captions · uses credits"
@@ -318,13 +293,6 @@ public final class InterviewPreflightService: ObservableObject {
         let routing = TranscriptionRoutingMode(rawValue: UserDefaults.standard.string(forKey: "transcriptionRoutingMode") ?? "") ?? TranscriptionRoutingMode.defaultMode
         let engine = TranscriptionRoutingMode.liveEngine(routing: routing, selected: selected)
         let whisperNeeded = TranscriptionRoutingMode.usesWhisper(routing: routing, selected: selected)
-        let speechPermission: InterviewSpeechPermission
-        switch SFSpeechRecognizer.authorizationStatus() {
-        case .authorized: speechPermission = .authorized
-        case .notDetermined: speechPermission = .notDetermined
-        case .denied, .restricted: speechPermission = .denied
-        @unknown default: speechPermission = .denied
-        }
 
         let monitor = NetworkMonitorService.shared.currentSnapshot()
         let isScreenRecordingGranted = SystemAudioStatus.hasSpeakerPermissions()
@@ -338,7 +306,6 @@ public final class InterviewPreflightService: ObservableObject {
             transcriptionDetail: WhisperState.shared.failureMessage,
             transcriptionLoading: InterviewPreflightEngine.isModelPreparing(phase: WhisperState.shared.phase, isDownloading: WhisperState.shared.isDownloading),
             whisperNeeded: whisperNeeded,
-            speechPermission: speechPermission,
             networkOnline: monitor.isOnline,
             networkLatencyMs: monitor.lastLatencyMs,
             aiReady: aiReady,

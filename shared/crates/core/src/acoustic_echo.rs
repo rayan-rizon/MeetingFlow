@@ -14,17 +14,111 @@ const MAX_CHUNK: usize = 16_000;
 const QUEUE_CAPACITY: usize = 8;
 const CAPTURE_DEADLINE: Duration = Duration::from_millis(20);
 
+/// Why a capture left the canceller as it arrived, or `Processed` when it did not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum EchoBypassReason {
+    Processed,
+    /// Capture processing is switched off.
+    Disabled,
+    /// Empty, oversized, non-finite or not a whole number of 10 ms frames.
+    NotAdmitted,
+    /// Nothing audible has played yet: there is no echo to remove.
+    SilentReference,
+    /// Playback has happened but no reference covers this capture's time.
+    MissingReference,
+    /// The worker did not answer within the capture budget, or its queue was full.
+    DeadlineMissed,
+    /// The backend failed or produced invalid audio.
+    ProcessingFailed,
+}
+
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct EchoResult {
     pub samples: Vec<f32>,
     pub processed: bool,
+    pub bypass: EchoBypassReason,
+    /// Worker time spent on this capture's DSP, excluding queueing and reference wait.
+    pub processing_micros: u64,
 }
 impl EchoResult {
-    fn bypass(samples: Vec<f32>) -> Self {
+    fn bypass(samples: Vec<f32>, reason: EchoBypassReason) -> Self {
         Self {
             samples,
             processed: false,
+            bypass: reason,
+            processing_micros: 0,
         }
+    }
+    fn processed(samples: Vec<f32>) -> Self {
+        Self {
+            samples,
+            processed: true,
+            bypass: EchoBypassReason::Processed,
+            processing_micros: 0,
+        }
+    }
+}
+
+/// A user or debug choice that outranks the automatic policy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum EchoCancellationOverride {
+    Automatic,
+    ForcedOn,
+    ForcedOff,
+}
+
+/// What the operating system says the default output device is. Only a
+/// device the OS names as headphones or a headset counts as headphones;
+/// built-in, HDMI, USB, external and aggregate outputs, and anything the
+/// query could not read, may play into the room.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum AudioOutputKind {
+    /// The query failed or the device does not say what it is.
+    Unknown,
+    /// A loudspeaker the OS reports as such (for example built-in speakers).
+    Speakers,
+    /// Headphones or a headset: playback does not reach the room.
+    Headphones,
+}
+
+/// Whether the microphone goes through the canceller, and if not, why.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum EchoCancellationDecision {
+    Cancel,
+    ForcedOff,
+    /// No playback is captured, so there is no reference to cancel against.
+    NoSystemAudio,
+    /// The on-device Whisper path trims echo from its own segments.
+    OnDeviceMic,
+    /// The OS reports the default output as headphones or a headset.
+    Headphones,
+}
+
+/// Echo cancellation runs for a cloud streaming microphone lane in a meeting
+/// whose playback is captured, unless the OS reports the output device as
+/// headphones. Mic-level guesses about the room never switch it off: on real
+/// laptop speakers they read "headphones" and the echo reached the transcript
+/// (2026-11-13). Unknown output cancels, since a missed echo is the costly error.
+#[uniffi::export]
+pub fn echo_cancellation_decision(
+    preference: EchoCancellationOverride,
+    captures_system_audio: bool,
+    mic_streams_to_cloud: bool,
+    output: AudioOutputKind,
+) -> EchoCancellationDecision {
+    match preference {
+        EchoCancellationOverride::ForcedOn => EchoCancellationDecision::Cancel,
+        EchoCancellationOverride::ForcedOff => EchoCancellationDecision::ForcedOff,
+        EchoCancellationOverride::Automatic if !captures_system_audio => {
+            EchoCancellationDecision::NoSystemAudio
+        }
+        EchoCancellationOverride::Automatic if !mic_streams_to_cloud => {
+            EchoCancellationDecision::OnDeviceMic
+        }
+        EchoCancellationOverride::Automatic if output == AudioOutputKind::Headphones => {
+            EchoCancellationDecision::Headphones
+        }
+        EchoCancellationOverride::Automatic => EchoCancellationDecision::Cancel,
     }
 }
 struct CaptureRequest {
@@ -105,11 +199,11 @@ impl AcousticEchoProcessor {
         }
     }
     pub fn process_capture(&self, samples: Vec<f32>, end_ms: u64) -> EchoResult {
-        if samples.len() % 160 != 0 {
-            return EchoResult::bypass(samples);
+        if !self.enabled.load(Ordering::Acquire) {
+            return EchoResult::bypass(samples, EchoBypassReason::Disabled);
         }
-        if !self.admits(&samples) {
-            return EchoResult::bypass(samples);
+        if samples.len() % 160 != 0 || !self.admits(&samples) {
+            return EchoResult::bypass(samples, EchoBypassReason::NotAdmitted);
         }
         // Even the first capture gets the existing bounded worker wait.
         // An unset readiness flag previously leaked its raw echo immediately,
@@ -124,11 +218,11 @@ impl AcousticEchoProcessor {
         });
         if self.sender.try_send(request).is_err() {
             self.reset();
-            return EchoResult::bypass(samples);
+            return EchoResult::bypass(samples, EchoBypassReason::DeadlineMissed);
         }
         match receiver.recv_timeout(CAPTURE_DEADLINE) {
             Ok(result) if self.epoch.load(Ordering::Acquire) == epoch => result,
-            _ => EchoResult::bypass(samples),
+            _ => EchoResult::bypass(samples, EchoBypassReason::DeadlineMissed),
         }
     }
 }
@@ -169,10 +263,13 @@ fn run(receiver: mpsc::Receiver<Command>, neural: Arc<AtomicBool>) {
             }),
             Command::Capture(request) => {
                 await_reference(engine, &receiver, &mut pending, &request);
-                let _ = request.response.try_send(engine.capture(TimedAudio {
+                let started = Instant::now();
+                let mut result = engine.capture(TimedAudio {
                     samples: &request.samples,
                     end_ms: request.end_ms,
-                }));
+                });
+                result.processing_micros = started.elapsed().as_micros() as u64;
+                let _ = request.response.try_send(result);
             }
         }
     }

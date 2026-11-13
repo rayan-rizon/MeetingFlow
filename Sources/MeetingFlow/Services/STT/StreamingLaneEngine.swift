@@ -61,8 +61,10 @@ public actor StreamingLaneEngine {
         case disconnected(reason: String)
         /// The speaker started a new turn.
         case turnStarted
-        /// Revised in-progress text for the live row.
-        case draft(String)
+        /// Revised in-progress text for the live row. `audioWindow` is where its
+        /// words lie on the stream's audio clock when the provider times draft
+        /// words (Flux does; the relayed providers do not).
+        case draft(String, audioWindow: ClosedRange<Double>? = nil)
         /// Flux believes the turn is over but will retract if speech resumes.
         /// Safe to start generating an answer; not safe to commit history.
         case eagerEnd(String)
@@ -825,6 +827,9 @@ public actor StreamingLaneEngine {
         case .string(let text): data = Data(text.utf8)
         @unknown default: return
         }
+        #if DEBUG
+        if lane == "microphone" { Self.logRawMicFrame(data) }
+        #endif
 
         if kind == .nova3 {
             handleNova(data)
@@ -832,6 +837,20 @@ public actor StreamingLaneEngine {
             emit(event)
         }
     }
+
+    #if DEBUG
+    /// Every relay frame on the microphone lane: type, turn event, text, word times.
+    private nonisolated static func logRawMicFrame(_ data: Data) {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+        let type = json["type"] as? String ?? "?"
+        let event = json["event"] as? String ?? "-"
+        let text = (json["transcript"] as? String) ?? novaTranscript(from: json)
+        let words = (json["words"] as? [[String: Any]])?.count ?? -1
+        let start = (json["speech_start"] as? NSNumber).map { String(format: "%.2f", $0.doubleValue) } ?? "-"
+        let end = (json["speech_end"] as? NSNumber).map { String(format: "%.2f", $0.doubleValue) } ?? "-"
+        AppLogger.stt.notice("🧪 micFrame type=\(type, privacy: .public) event=\(event, privacy: .public) turn=\(String(describing: json["turn_index"] ?? "-"), privacy: .public) words=\(words, privacy: .public) speech=\(start, privacy: .public)–\(end, privacy: .public) text=\"\(text, privacy: .public)\"")
+    }
+    #endif
 
     /// Nova's `is_final` frames are stable segments, while `speech_final`
     /// marks the end of the utterance. Keep the stable segments in the engine
@@ -926,7 +945,7 @@ public actor StreamingLaneEngine {
             return .turnResumed
         case "Update":
             let text = transcript(from: json)
-            return text.isEmpty ? nil : .draft(text)
+            return text.isEmpty ? nil : .draft(text, audioWindow: audioWindow(from: json))
         case "EagerEndOfTurn":
             let text = transcript(from: json)
             return text.isEmpty ? nil : .eagerEnd(text)

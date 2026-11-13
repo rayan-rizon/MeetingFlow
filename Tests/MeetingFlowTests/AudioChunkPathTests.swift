@@ -43,6 +43,24 @@ final class AudioChunkPathTests: XCTestCase {
 
     // MARK: Admission
 
+    /// Echo cancellation empties the mic of the speaker's sound. The room-echo
+    /// judge must still read the raw mic, or it calls the room "headphones" and
+    /// the echo rules stand down while the canceller is running.
+    func testTheRoomEchoJudgeReadsTheRawMicNotTheEchoCancelledOne() {
+        withQuietService { service in
+            service.attribution.isCapturingSpeaker = true
+            for index in 0..<24 {
+                let speaker = 0.06 + 0.06 * Float(abs(sin(Double(index) * 2.3)))
+                service.handleAudioChunk(chunk(amplitude: speaker), precomputedRMS: speaker,
+                                         decision: speech(true), source: .systemAudio)
+                service.handleAudioChunk(chunk(amplitude: 0.0005), precomputedRMS: 0.0005,
+                                         attributionRMS: speaker / 4,
+                                         decision: speech(false), source: .microphone)
+            }
+            XCTAssertEqual(service.attribution.roomEchoes, true)
+        }
+    }
+
     func testSmartSaverLocalMicSpeechKeepsSonioxContextWithoutOpeningAMicSocket() {
         withQuietService { service in
             let previous = service.lanes

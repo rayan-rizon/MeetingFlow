@@ -95,6 +95,7 @@ internal sealed partial class WindowsSpeechPipeline
         _speakerTurn.Confirm(final);
         var now = DateTime.UtcNow;
         _lastSpeakerTextAt = now;
+        _lastSpeakerFinalAt = now;
         if (_attribution.RecordSpeakerFinal(final.Text, final.AudioEnd ?? now) is { } micCopy)
         {
             AppLogger.STT.Info("Replacing duplicate microphone line with the speaker's");

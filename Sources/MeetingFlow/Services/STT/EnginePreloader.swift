@@ -7,15 +7,11 @@ protocol EnginePreloadHost: AnyObject {
     var preloadEngine: TranscriptionEngine { get }
     var preloadsSmartSaver: Bool { get }
     var isCapturingSpeaker: Bool { get }
-    var lanesAreLive: Bool { get }
     /// A failed load is retried once by starting a meeting.
     var retriesFailedWhisperLoad: Bool { get }
     var isModelLoading: Bool { get set }
-    var isLocalDraftLaneAvailable: Bool { get set }
 
     func connectLanes(kind: StreamingLaneEngine.StreamKind) async
-    func prepareAppleSpeechLanes(announce: Bool) async
-    func refreshLocalDraftLaneAvailability()
     /// Transcription is ready: the silence countdown starts now, not at launch.
     func engineIsReady()
 }
@@ -59,7 +55,6 @@ struct EnginePreloader {
     func preload() async {
         guard shouldContinue, let host else { return }
         let engine = host.preloadEngine
-        host.isLocalDraftLaneAvailable = false
 
         if host.preloadsSmartSaver {
             // The interviewer's lane does not need the microphone's model. It
@@ -100,21 +95,10 @@ struct EnginePreloader {
             }
             host.engineIsReady()
 
-        case .appleDictation:
-            await host.prepareAppleSpeechLanes(announce: true)
-            guard shouldContinue else { return }
-            host.engineIsReady()
-
         case .nova3:
-            // Nova-3 now owns the live WebSocket transcript. Keep the Apple
-            // lane ready as a bounded fallback if relay admission fails.
+            // Nova-3 owns the live WebSocket transcript.
             await host.connectLanes(kind: .nova3)
             guard shouldContinue else { return }
-            if !host.lanesAreLive {
-                await host.prepareAppleSpeechLanes(announce: false)
-                guard shouldContinue else { return }
-                host.refreshLocalDraftLaneAvailability()
-            }
             host.engineIsReady()
 
         case .deepgramFlux:

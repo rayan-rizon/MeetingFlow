@@ -5,7 +5,6 @@ import Foundation
 struct SegmentRecognizers {
     var batch: @Sendable (_ samples: [Float], _ isFinal: Bool) async throws -> TranscriptionResult
     var whisper: (_ samples: [Float], _ isFinal: Bool, _ source: AudioSource) async throws -> TranscriptionResult
-    var apple: (_ samples: [Float], _ source: AudioSource, _ isFinal: Bool) async throws -> TranscriptionEnvelope
     var loadWhisper: () async throws -> Void
 }
 
@@ -13,13 +12,12 @@ struct SegmentRecognizers {
 @MainActor
 protocol SegmentTranscriptionHost: AnyObject {
     func selectedEngine(for source: AudioSource) -> TranscriptionEngine
-    var isLocalDraftLaneAvailable: Bool { get set }
     func beginCloudRequest(for source: AudioSource)
     func endCloudRequest(for source: AudioSource)
 }
 
-/// Turns one segment of audio into text: picks the engine, falls back when the
-/// draft lane or a socket is down, and skips audio not worth a cloud request.
+/// Turns one segment of audio into text: picks the engine, falls back when a
+/// socket is down, and skips audio not worth a cloud request.
 ///
 /// Local Whisper is explicitly sold and labelled as on-device, free, and
 /// private, so it never uploads a final for a cloud rescue: users who want
@@ -42,36 +40,11 @@ struct SegmentTranscriber {
         durationSeconds: Double
     ) async throws -> TranscriptionEnvelope? {
         guard let host else { return nil }
-        let selectedEngine = host.selectedEngine(for: source)
-        let engine = STTService.executionEngine(
-            selectedEngine: selectedEngine,
-            isFinal: isFinal,
-            isLocalDraftLaneAvailable: host.isLocalDraftLaneAvailable
-        )
+        let engine = host.selectedEngine(for: source)
 
-        AppLogger.stt.info("⚙️ Selected Engine: \(selectedEngine.rawValue), execution: \(engine.rawValue)")
+        AppLogger.stt.info("⚙️ Selected Engine: \(engine.rawValue)")
 
         switch engine {
-        case .appleDictation:
-            do {
-                return try await recognizers.apple(samples, source, isFinal)
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                // A draft lane that stops working must not take the live caption
-                // down with it. Stop drafting locally and let the selected engine
-                // answer this pass — Nova falls back to its own bounded cadence.
-                guard selectedEngine != .appleDictation else { throw error }
-                AppLogger.stt.warning("🎙️ On-device draft lane unavailable — falling back to \(selectedEngine.rawValue, privacy: .public): \(error.localizedDescription, privacy: .public)")
-                host.isLocalDraftLaneAvailable = false
-                return try await transcribe(
-                    samples: samples,
-                    isFinal: isFinal,
-                    source: source,
-                    durationSeconds: durationSeconds
-                )
-            }
-
         case .nova3:
             return try await batchEnvelope(
                 samples: samples,

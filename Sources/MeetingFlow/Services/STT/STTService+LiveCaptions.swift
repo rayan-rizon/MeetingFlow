@@ -18,15 +18,10 @@ extension STTService {
         startStreamingPartialTask(pipeline: pipeline, source: source)
     }
 
-    /// The engine that actually runs a live caption pass. For Nova this is the
-    /// on-device draft lane whenever it is available, so the cadence, the window
-    /// and the per-segment budget below are all the cheap local ones.
+    /// The engine that runs a live caption pass: the one transcribing this
+    /// source. Its cadence, window and per-segment budget apply below.
     func partialExecutionEngine(for source: AudioSource) -> TranscriptionEngine {
-        Self.executionEngine(
-            selectedEngine: currentTranscriptionEngine(for: source),
-            isFinal: false,
-            isLocalDraftLaneAvailable: isLocalDraftLaneAvailable
-        )
+        currentTranscriptionEngine(for: source)
     }
 
     func shouldStartStreamingPartial(pipeline: STTPipelineState, source: AudioSource) -> Bool {
@@ -89,13 +84,6 @@ extension STTService {
     /// the two sources in separate lanes is what allows the speaker transcript to
     /// keep streaming while the candidate is also being transcribed.
     nonisolated static func whisperLane(for source: AudioSource) -> WhisperEngine.Lane {
-        source == .microphone ? .microphone : .systemAudio
-    }
-
-    /// Maps each capture source to an independent Apple Speech actor. A shared
-    /// actor has one callback and one serial task chain, which caused the system
-    /// transcript to remain at “Listening” whenever microphone work overlapped.
-    nonisolated static func appleSpeechEngine(for source: AudioSource) -> AppleSpeechEngine {
         source == .microphone ? .microphone : .systemAudio
     }
 

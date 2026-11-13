@@ -227,17 +227,16 @@ public sealed class AppPreferences : INotifyPropertyChanged
         set => Update(d => d.AutoSuggest = value);
     }
 
-    // Preview remains off until the acoustic double-talk acceptance gate passes.
-    public bool NeuralEchoPreviewEnabled
+    /// <summary>
+    /// Neural echo cancellation override: null is automatic (on for cloud mic lanes
+    /// that hear playback), true / false force it on / off. Replaces the preview's
+    /// AcousticEchoCancellationEnabled / NeuralEchoPreviewEnabled, which every
+    /// install stored as false; those keys are no longer read.
+    /// </summary>
+    public bool? AcousticEchoCancellationOverride
     {
-        get => _data.NeuralEchoPreviewEnabled;
-        set => Update(d => d.NeuralEchoPreviewEnabled = value);
-    }
-
-    public bool AcousticEchoCancellationEnabled
-    {
-        get => _data.AcousticEchoCancellationEnabled;
-        set => Update(d => d.AcousticEchoCancellationEnabled = value);
+        get => _data.AcousticEchoCancellationOverride;
+        set => Update(d => d.AcousticEchoCancellationOverride = value);
     }
 
     /// <summary>
@@ -700,8 +699,7 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public bool CalendarRemindersEnabled { get; set; } = true;
         public bool CalendarAIMeetingType { get; set; }
         public bool AutoSuggest { get; set; } = true;
-        public bool AcousticEchoCancellationEnabled { get; set; }
-        public bool NeuralEchoPreviewEnabled { get; set; }
+        public bool? AcousticEchoCancellationOverride { get; set; }
         public bool EnableSystemAudio { get; set; }
         public bool TeleprompterMode { get; set; }
         public bool MetronomeEnabled { get; set; } = true;

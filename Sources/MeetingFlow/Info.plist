@@ -81,8 +81,6 @@
     <key>NSScreenCaptureUsageDescription</key>
     <string>Meeting Flow uses Screen Recording to capture system audio from Zoom, Google Meet, or Teams so it can hear your interviewer's voice.</string>
 
-    <key>NSSpeechRecognitionUsageDescription</key>
-    <string>Meeting Flow needs Speech Recognition access to use Apple's built-in dictation engine for transcribing your speech.</string>
 
 <!-- High-resolution display support -->
     <key>NSHighResolutionCapable</key>

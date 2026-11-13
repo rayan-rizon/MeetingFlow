@@ -1,3 +1,5 @@
+using EchoCancellationOverride = uniffi.meeting_flow_core.EchoCancellationOverride;
+using EchoCancellationDecision = uniffi.meeting_flow_core.EchoCancellationDecision;
 using MeetingFlow.WinUI.Models;
 using MeetingFlow.WinUI.Services;
 using Xunit;
@@ -9,28 +11,36 @@ public class MeetingEchoFrontEndTests
     public void NativeFragmentsReachWorkerBeforeIndependentlyPhasedCapture()
     {
         using var frontend = new MeetingEchoFrontEnd();
-        frontend.SetEnabled(true);
-        int count = 0;
-        for (int fragment = 0; fragment < 50; fragment++)
+        frontend.BeginMeeting();
+        frontend.Configure(EchoCancellationOverride.Automatic, capturesSystemAudio: true, micStreamsToCloud: true);
+        // One continuous stream: native-sized render fragments, STT-sized
+        // captures a little behind, until the neural model has loaded.
+        int rendered = 0, captured = 0, fragment = 0;
+        bool processed = false;
+        while (!processed && captured < 100 * 4800)
         {
-            int size = fragment % 3 == 0 ? 170 : 171;
-            count += size;
-            frontend.Render(new AudioChunk(Enumerable.Repeat(0.04f, size).ToArray(),
-                0.04f, SpeakerLabel.Interviewer, 10000UL + (ulong)(count / 16)));
-            Thread.Sleep(2);
+            while (rendered < captured + 4800 + 1600)
+            {
+                int size = fragment++ % 3 == 0 ? 170 : 171;
+                rendered += size;
+                frontend.Render(new AudioChunk(Enumerable.Repeat(0.04f, size).ToArray(),
+                    0.04f, SpeakerLabel.Interviewer, 10000UL + (ulong)(rendered / 16)));
+            }
+            captured += 4800;
+            var result = frontend.Capture(new AudioChunk(Enumerable.Repeat(0.025f, 4800).ToArray(),
+                0.025f, SpeakerLabel.Candidate, 10000UL + (ulong)(captured / 16)));
+            Assert.Equal(4800, result.Samples.Length);
+            processed = result.EchoProcessed;
+            Thread.Sleep(5);
         }
-        var result = frontend.Capture(new AudioChunk(Enumerable.Repeat(0.025f, 4800).ToArray(),
-            0.025f, SpeakerLabel.Candidate, 10448));
-        Assert.True(result.EchoProcessed);
-        Assert.Equal(4800, result.Samples.Length);
+        Assert.True(processed, frontend.Diagnostics);
     }
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void DisabledProcessorKeepsAudioAndTimestamp(bool neural)
+    [Fact]
+    public void DisabledProcessorKeepsAudioAndTimestamp()
     {
-        using var frontend = new MeetingEchoFrontEnd(neural);
-        frontend.SetNeuralEnabled(neural);
+        using var frontend = new MeetingEchoFrontEnd();
+        frontend.BeginMeeting();
+        frontend.Configure(EchoCancellationOverride.ForcedOff, capturesSystemAudio: true, micStreamsToCloud: true);
         var chunk = new AudioChunk(new[] { 0.1f, -0.2f }, 0.16f, SpeakerLabel.Candidate, 12000);
         var result = frontend.Capture(chunk);
         Assert.Same(chunk.Samples, result.Samples);
@@ -59,7 +69,8 @@ public class MeetingEchoFrontEndTests
     public void UnstampedAndMissingReferenceAudioIsNotDiscarded()
     {
         using var frontend = new MeetingEchoFrontEnd();
-        frontend.SetEnabled(true);
+        frontend.BeginMeeting();
+        frontend.Configure(EchoCancellationOverride.Automatic, capturesSystemAudio: true, micStreamsToCloud: true);
         var chunk = new AudioChunk(Enumerable.Repeat(0.04f, 4800).ToArray(), 0.04f, SpeakerLabel.Candidate);
         Assert.Same(chunk.Samples, frontend.Capture(chunk).Samples);
         var stamped = chunk with { CaptureEndMs = 1000 };

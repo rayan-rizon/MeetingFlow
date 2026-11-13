@@ -47,6 +47,8 @@ fixtures: keep them out of Git. Keep actual regression tests and model licenses.
    clock; native render references reach the echo worker before STT batching.
    Reset on pause/reconfiguration; missing reference or missed processing
    deadlines fail open to original microphone samples. Speaker audio is unchanged.
+   Room-echo and own-voice evidence is read from the **raw** microphone level;
+   VAD, drafts and recognizers get the echo-cancelled samples.
 
 Do not replace these rules with keyword exceptions, a longer blanket hold timer,
 or an extra LLM transcript-cleanup request.
@@ -128,10 +130,18 @@ The follow-up Windows fixes cover final-held live text, provider/VAD ownership,
 detector-only commit, and ended-speaker-burst overlap. Native Windows device
 acceptance is still required; do not label it physically verified from Mac tests.
 
-AEC3 and neural AEC remain **off by default**. Successful tests of a locally
-enabled preview do not authorize enabling it by default. Quiet-speech and broad
-device acceptance are incomplete. See [acoustic-echo-preview.md](acoustic-echo-preview.md)
-for backend architecture, provenance, limitations and replay instructions.
+Neural echo cancellation is **on by default for cloud streaming microphone lanes
+that hear captured playback**, macOS and Windows (2026-11-13), and bypassed only
+when the OS reports the default output as headphones (Core Audio transport/data
+source; Windows endpoint form factor). Unknown output cancels. The mic-level
+room-echo judge must never disable it. The on-device Whisper mic path keeps its segment echo trim. AEC3 is
+retired: it deleted a candidate sentence talked over a speaker with no echo
+present. The evidence is replay-only (scripted voices, a synthetic echo path) plus
+one real-loudspeaker run with nobody speaking. Not yet verified: physical
+double-talk with a human voice, headsets, device and route changes mid-meeting,
+long sessions, and native Windows audio. See
+[acoustic-echo-preview.md](acoustic-echo-preview.md) for the policy, overrides,
+diagnostics, provenance and replay instructions.
 
 When a regression is reported, first capture the visible draft/final/source
 timeline and provider events, reproduce it with a failing test or bounded replay,

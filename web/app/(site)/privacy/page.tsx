@@ -96,9 +96,8 @@ export default function PrivacyPage() {
 
       <h3>You can turn that off</h3>
       <p>
-        <strong>Settings → Speech Recognition</strong> offers on-device engines
-        (a local Whisper model, or macOS dictation). With one of those selected,
-        audio is processed in memory on your own hardware and never transmitted.
+        <strong>Settings → Speech Recognition</strong> offers an on-device
+        engine (a local Whisper model). With it selected, audio is processed in memory on your own hardware and never transmitted.
         The settings screen labels each engine with whether audio leaves your
         machine, and the app indicates when a cloud engine is active during a
         meeting.

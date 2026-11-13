@@ -44,6 +44,8 @@ struct AttributionArbiter {
     private var speakerSoundSpans: [(start: Date, end: Date)] = []
     /// When the speaker's lane last produced words, live or final.
     private(set) var lastSpeakerTextAt: Date?
+    /// When the speaker's lane last delivered a final.
+    private(set) var lastSpeakerFinalAt: Date?
     /// The energy of the speaker's lane at its last sound, and the mic's share
     /// of it in recent chunks that were their echo.
     private var lastSpeakerRMS: Float = 0
@@ -56,6 +58,8 @@ struct AttributionArbiter {
     private(set) var echoLevelKnownAt: Date?
     /// Whether the speaker's sound reaches the mic, once judged: nil until then.
     private(set) var roomEchoes: Bool?
+    /// Judged windows in a row that found no echo; any echo evidence clears it.
+    private(set) var flatEchoWindows = 0
     private var echoJudgeSamples: [(speaker: Float, mic: Float)] = []
 
     // MARK: - Recent finals
@@ -109,6 +113,11 @@ struct AttributionArbiter {
     static let roomEchoSamples = 10
     /// Correlation at or above which the mic is following the speaker: echo.
     static let roomEchoCorrelation: Float = 0.3
+    /// Flat windows in a row before echo cancellation treats the mic as behind
+    /// headphones. Every echo replay on 2026-11-13 read its first window as
+    /// headphones and the next as echo (levels are paired by arrival, not by
+    /// capture time), so one window is not enough to stop cancelling.
+    static let headphoneWindowsForCancellation = 3
     /// The mic is the user's when it rides this far above the echo's usual share.
     static let ownVoiceMargin: Float = 2.5
     static let echoRatioSamplesNeeded = 5
@@ -140,9 +149,13 @@ struct AttributionArbiter {
     mutating func hearVoiceDecision(on source: AudioSource, isSpeech: Bool, at now: Date) -> Bool {
         var overlapJustBegan = false
         if source == .microphone {
-            let speakerSpeaking = now.timeIntervalSince(lastSpeakerSpeechAt ?? .distantPast)
+            // The speaker's sound, not their voice detector: it holds "speech"
+            // for over a second after the audio stops, and mic speech in that
+            // silence held a finished reply for the speaker's next question
+            // (2026-11-13). Windows judges the same way.
+            let speakerSounding = now.timeIntervalSince(lastSpeakerSoundAt ?? .distantPast)
                 < AppConfig.audioChunkDuration * 1.2
-            micOverlapRun = isSpeech && speakerSpeaking ? micOverlapRun + 1 : 0
+            micOverlapRun = isSpeech && speakerSounding ? micOverlapRun + 1 : 0
             if micOverlapRun >= Self.micSpeakerOverlapChunks {
                 overlapJustBegan = micOverlapRun == Self.micSpeakerOverlapChunks
                 micSpeakerOverlapAt = now
@@ -176,6 +189,7 @@ struct AttributionArbiter {
         recentSpeakerFinals.removeAll { Self.gap($0.time, capturedAt) > Self.speakerFinalRetention }
         recentSpeakerFinals.append((text, capturedAt))
         lastSpeakerTextAt = now
+        lastSpeakerFinalAt = now
         recentSpeakerFinals = Array(recentSpeakerFinals.suffix(Self.recentSpeakerFinalLimit))
         var repeatedMicText: String?
         if let lastMic = lastMicFinal, lastMic.couldBeBleed,
@@ -285,6 +299,7 @@ struct AttributionArbiter {
         let echoes = correlation >= Self.roomEchoCorrelation
         let wasJudged = roomEchoes != nil
         roomEchoes = echoes
+        flatEchoWindows = echoes ? 0 : flatEchoWindows + 1
         echoJudgeSamples.removeAll()
         if !echoes, !wasJudged {
             // What was learned before this was the user's voice or the room.
@@ -298,7 +313,15 @@ struct AttributionArbiter {
     mutating func confirmRoomEchoes() {
         guard roomEchoes != true else { return }
         roomEchoes = true
+        flatEchoWindows = 0
         echoJudgeSamples.removeAll()
+    }
+
+    /// The room verdict echo cancellation acts on: echo once any evidence says
+    /// so, headphones only after several flat windows, undecided (cancel) between.
+    var echoVerdictForCancellation: Bool? {
+        if roomEchoes == true { return true }
+        return flatEchoWindows >= Self.headphoneWindowsForCancellation ? false : nil
     }
 
     /// Pearson correlation of the speaker's and the mic's chunk levels: 0 for a
@@ -405,6 +428,15 @@ struct AttributionArbiter {
     func echoAwaitsSpeakerText(turnStartedAt: Date?) -> Bool {
         Self.micTurnOverlappedSpeaker(turnStartedAt: turnStartedAt, overlapAt: micSpeakerOverlapAt)
             && (lastSpeakerTextAt ?? .distantPast) < (micSpeakerOverlapAt ?? .distantPast)
+            && !speakerFinalCoversTheirSound
+    }
+
+    /// The speaker's lane delivered a final after their last sound: it has
+    /// transcribed everything it heard, so no more of their words can arrive
+    /// for the mic's to be compared with.
+    var speakerFinalCoversTheirSound: Bool {
+        guard let lastSpeakerFinalAt, let lastSpeakerSoundAt else { return false }
+        return lastSpeakerFinalAt >= lastSpeakerSoundAt
     }
 
     static func micTurnOverlappedSpeaker(turnStartedAt: Date?, overlapAt: Date?) -> Bool {
@@ -497,10 +529,12 @@ struct AttributionArbiter {
         micOverlapRun = 0
         micSpeakerOverlapAt = nil
         lastSpeakerTextAt = nil
+        lastSpeakerFinalAt = nil
         echoRatios.removeAll()
         ownVoiceTimes.removeAll()
         echoLevelKnownAt = nil
         roomEchoes = nil
+        flatEchoWindows = 0
         echoJudgeSamples.removeAll()
     }
 
@@ -510,6 +544,7 @@ struct AttributionArbiter {
         lastSpeakerSoundAt = nil
         speakerSoundSpans.removeAll()
         lastSpeakerFinal = nil
+        lastSpeakerFinalAt = nil
         lastMicFinal = nil
     }
 

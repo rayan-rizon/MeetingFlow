@@ -1,4 +1,3 @@
-import Speech
 import XCTest
 import WhisperKit
 @testable import MeetingFlow
@@ -266,71 +265,6 @@ final class STTHardeningTests: XCTestCase {
         )
     }
 
-    func testAppleFinalTextWinsOverPartialHypothesis() {
-        XCTAssertEqual(
-            AppleSpeechEngine.resolvedFinalText(
-                finalText: "What experience do you have?",
-                latestPartialText: "What experience do you"
-            ),
-            "What experience do you have?"
-        )
-    }
-
-    func testAppleEmptyFinalFallsBackToLatestPartialHypothesis() {
-        XCTAssertEqual(
-            AppleSpeechEngine.resolvedFinalText(
-                finalText: "  ",
-                latestPartialText: "  Tell me about your last role  "
-            ),
-            "Tell me about your last role"
-        )
-    }
-
-    func testAppleEmptyFinalAndPartialStayEmpty() {
-        XCTAssertEqual(
-            AppleSpeechEngine.resolvedFinalText(finalText: "", latestPartialText: " \n "),
-            ""
-        )
-    }
-
-    func testAppleSpeechUsesIndependentMicrophoneAndSystemAudioActors() {
-        let microphone = STTService.appleSpeechEngine(for: .microphone)
-        let systemAudio = STTService.appleSpeechEngine(for: .systemAudio)
-
-        XCTAssertTrue(microphone === AppleSpeechEngine.microphone)
-        XCTAssertTrue(systemAudio === AppleSpeechEngine.systemAudio)
-        XCTAssertFalse(microphone === systemAudio)
-    }
-
-    /// The continuous draft session (`beginStreamingSegment`/`appendStreamingAudio`/
-    /// `endStreamingSegment`) is driven from VAD speech-start/chunk/speech-end,
-    /// which never checks whether the engine is actually loaded or authorized
-    /// first. Every entry point has to be a safe no-op without one — a crash or
-    /// hang here would take the whole live caption down, not just the draft.
-    func testStreamingSessionLifecycleIsSafeWithoutAnAuthorizedRecognizer() async {
-        // No loadModel() call has been made in this offline test run — isLoaded
-        // is false, mirroring a fresh engine that has never obtained Speech
-        // Recognition authorization. `AppleSpeechEngine.init` is private, so
-        // this exercises the same shared instance STTService drives.
-        let engine = AppleSpeechEngine.microphone
-        let wasLoaded = await engine.isLoaded
-        try? XCTSkipIf(wasLoaded, "Speech Recognition already authorized in this environment")
-
-        await engine.beginStreamingSegment()
-        engine.appendStreamingAudio([Float](repeating: 0.01, count: 1_600))
-        await engine.endStreamingSegment()
-
-        // Ending twice, or appending after ending, must also stay inert.
-        await engine.endStreamingSegment()
-        engine.appendStreamingAudio([Float](repeating: 0.01, count: 1_600))
-    }
-
-    /// Appending an empty chunk (e.g. a dropped/zero-length audio buffer) must
-    /// not be handed to the recognizer as a zero-length PCM buffer.
-    func testAppendingEmptyAudioToAStreamingSessionIsANoOp() async {
-        AppleSpeechEngine.systemAudio.appendStreamingAudio([])
-    }
-
     func testSpeakerOverridePersistsThroughCommitRouting() {
         let speaker = STTService.inferredSpeaker(
             source: .microphone,
@@ -552,6 +486,28 @@ final class STTHardeningTests: XCTestCase {
         )
     }
 
+    /// The speaker's next question opened as the draft "A,". A letter inside
+    /// "start" is not the speaker's words: the candidate's line was filed under
+    /// Speaker (AssemblyAI replay, 2026-11-13, both runs).
+    func testASingleLetterSpeakerDraftDoesNotMatchTheCandidatesLine() {
+        XCTAssertFalse(STTService.candidateTextMatchesSpeakerText(.init(
+            candidateText: "I would start with the slow query log.",
+            speakerTexts: ["A,"]
+        )))
+        // Containment is by whole words: "is it" runs across "this item".
+        XCTAssertFalse(STTService.candidateTextMatchesSpeakerText(.init(
+            candidateText: "This item is fine.",
+            speakerTexts: ["Is it"]
+        )))
+    }
+
+    func testAFragmentOfTheSpeakersSentenceStillMatches() {
+        XCTAssertTrue(STTService.candidateTextMatchesSpeakerText(.init(
+            candidateText: "on the orders table",
+            speakerTexts: ["The database shows high lock contention on the orders table."]
+        )))
+    }
+
     func testCandidateTextIsDistinctFromSpeakerSentenceItInterrupted() {
         XCTAssertFalse(STTService.candidateTextMatchesSpeakerText(.init(
             candidateText: "Okay, thank you.",
@@ -663,77 +619,6 @@ final class STTHardeningTests: XCTestCase {
             rms: 0.02,
             isFinal: false
         )))
-    }
-
-    /// Nova finals are never drafted away — only the in-progress caption is.
-    func testNovaDraftsLivePartialsOnDeviceButAlwaysCommitsNovaFinals() {
-        XCTAssertEqual(
-            STTService.executionEngine(
-                selectedEngine: .nova3,
-                isFinal: false,
-                isLocalDraftLaneAvailable: true
-            ),
-            .appleDictation
-        )
-        XCTAssertEqual(
-            STTService.executionEngine(
-                selectedEngine: .nova3,
-                isFinal: true,
-                isLocalDraftLaneAvailable: true
-            ),
-            .nova3
-        )
-    }
-
-    /// With no on-device recognizer for the meeting language, live captions fall
-    /// back to Nova's own bounded cloud cadence rather than disappearing.
-    func testNovaKeepsCloudPartialsWhenNoLocalDraftLaneExists() {
-        XCTAssertEqual(
-            STTService.executionEngine(
-                selectedEngine: .nova3,
-                isFinal: false,
-                isLocalDraftLaneAvailable: false
-            ),
-            .nova3
-        )
-    }
-
-    /// The draft lane must follow the meeting's language. Pinned to en-US it
-    /// answered non-English speech with confident English nonsense, and the
-    /// language policy had no reason to reject a real language code.
-    func testDraftLaneResolvesARecognizerLocaleForTheMeetingLanguage() throws {
-        try XCTSkipIf(
-            SFSpeechRecognizer.supportedLocales().isEmpty,
-            "No Speech locales available in this environment"
-        )
-
-        let english = try XCTUnwrap(AppleSpeechEngine.bestLocale(for: "en"))
-        XCTAssertEqual(english.identifier.prefix(2), "en")
-
-        // Locale tags normalize the same way transcript language codes do.
-        XCTAssertEqual(
-            AppleSpeechEngine.bestLocale(for: "en-GB")?.identifier.prefix(2),
-            "en"
-        )
-
-        XCTAssertNil(AppleSpeechEngine.bestLocale(for: ""))
-        XCTAssertNil(AppleSpeechEngine.bestLocale(for: "zz"))
-    }
-
-    /// A locally-selected engine is never rerouted.
-    func testLocalEnginesAreUnaffectedByTheDraftLane() {
-        for engine in [TranscriptionEngine.whisper, .appleDictation] {
-            for isFinal in [true, false] {
-                XCTAssertEqual(
-                    STTService.executionEngine(
-                        selectedEngine: engine,
-                        isFinal: isFinal,
-                        isLocalDraftLaneAvailable: true
-                    ),
-                    engine
-                )
-            }
-        }
     }
 
     func testSystemAudioRecoveryUsesBoundedBackoff() {

@@ -127,6 +127,22 @@ interface AssemblyAIWord {
   confidence?: unknown;
 }
 
+// The English model's `transcript` carries only finalized words; a word still
+// in flight lives in `words` alone. A one-word reply ("No.") shows no partial
+// at all, so a close whose `transcript` is empty while `words` still holds the
+// provider's own recognition would drop the whole reply. A close keeps those
+// words; a partial does not, since its in-flight word may still change.
+export function closingTranscript(message: Record<string, unknown>): string {
+  const transcript = typeof message.transcript === "string" ? message.transcript.trim() : "";
+  if (transcript || message.end_of_turn !== true || !Array.isArray(message.words)) return transcript;
+  const fromWords = (message.words as AssemblyAIWord[])
+    .map((w) => (typeof w.text === "string" ? w.text.trim() : ""))
+    .filter((text) => text !== "")
+    .join(" ");
+  if (fromWords) console.log(`assemblyai close kept ${message.words.length} words its transcript left out`);
+  return fromWords;
+}
+
 export class AssemblyAITurnTranslator {
   private turnOpen = false;
   private lastDraft = "";
@@ -178,7 +194,7 @@ export class AssemblyAITurnTranslator {
     if (message.type === "Begin") return { kind: "frames", frames: [], ready: true };
     if (message.type !== "Turn") return { kind: "frames", frames: [] };
 
-    const transcript = typeof message.transcript === "string" ? message.transcript.trim() : "";
+    const transcript = closingTranscript(message);
     const frames: string[] = [];
     const pending = this.unformattedClose;
     if (pending && pending.order !== message.turn_order) {

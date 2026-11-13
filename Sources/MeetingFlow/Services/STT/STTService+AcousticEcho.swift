@@ -12,13 +12,20 @@ extension STTService {
             // stateful detector needs; running it here means the decision
             // reflects capture time rather than post-queueing time, and the
             // main actor is handed a result instead of a workload.
-            let chunk = self.acousticEcho.capture(chunk)
-            let precomputedRMS = STTService.computeRMS(.init(samples: chunk.samples))
-            let decision = self.vads.microphone.process(chunk)
+            // The room-echo judge reads the raw mic: once echo is cancelled
+            // the processed level no longer follows the speaker, and it would
+            // call the room "headphones". Everything after the judge (VAD,
+            // drafts, recognizers) gets the processed samples.
+            let rawRMS = STTService.computeRMS(.init(samples: chunk.samples))
+            let processed = self.acousticEcho.capture(chunk)
+            let precomputedRMS = processed.echoProcessed
+                ? STTService.computeRMS(.init(samples: processed.samples)) : rawRMS
+            let decision = self.vads.microphone.process(processed)
             DispatchQueue.main.async { [weak self] in
                 self?.handleAudioChunk(
-                    chunk,
+                    processed,
                     precomputedRMS: precomputedRMS,
+                    attributionRMS: rawRMS,
                     decision: decision,
                     source: .microphone
                 )

@@ -1,8 +1,12 @@
 # Acoustic echo cancellation preview
 
-Status: implemented on macOS and Windows, **disabled by default**. The original six-engine AEC3 double-talk acceptance check did not preserve the complete candidate
-script; the new neural preview passed the short real overlap recording across six engines, but quiet-speech
-acceptance and native Windows verification remain open. This is a development preview, not an approved accuracy improvement.
+Status (2026-11-13): **neural echo cancellation is on by default for cloud
+streaming microphone lanes on loudspeakers**, macOS and Windows. AEC3 is retired
+from the app: it removed a candidate sentence spoken over the speaker when no
+echo was present (replay scenario B, Soniox and Flux). The on-device Whisper mic
+path (Smart Saver, Local Privacy) is unchanged. Earlier sections below record
+how the preview got here; "Default on for cloud lanes" has today's evidence and
+what is still unverified.
 
 ## Architecture
 
@@ -26,17 +30,40 @@ energy-based audio-drop rule before every local/cloud STT engine. Text-based
 attribution and deduplication remain in place. Pause/stop/reconfiguration reset
 processor state. An idle worker is retained while the owner is alive.
 
-## Enabling for a bounded development test
+## When it runs, and overrides
 
-The preference `acousticEchoCancellationEnabled` defaults to false on macOS.
-A DEBUG build accepts `meetingflow://debug/aec?enabled=1`; `?enabled=0` turns it
-off. `/debug/aec` writes enabled/processed/bypassed counters into the existing
-Downloads diagnostic report folder. This setting is not an invitation to turn
-on a failed preview for normal meetings.
+The shared core's `echo_cancellation_decision` decides, per microphone capture:
+cancel when the meeting captures system audio **and** the mic is a cloud
+streaming lane, unless the **OS** reports the default output as headphones
+(`AudioOutputKind`). macOS reads the default output device through Core Audio:
+Bluetooth / Bluetooth LE, or the built-in device on data source `hdpn`, is
+headphones; built-in `ispk` is speakers; USB, HDMI, DisplayPort, aggregate,
+virtual or a failed read is unknown. Windows reads the default render
+endpoint's `PKEY_AudioEndpoint_FormFactor`: Headphones or Headset is headphones,
+Speakers is speakers, the rest unknown. Unknown cancels. Both re-read on every
+default-output change (macOS also on a data-source change, i.e. the jack).
+A Bluetooth speaker therefore counts as headphones on macOS (known gap).
 
-Windows uses the local `AcousticEchoCancellationEnabled` preference, also false.
-It is read when source processors start. No settings UI or remote sync was
-added. Native Windows audio/UI verification is still required.
+The room-echo judge (mic-vs-speaker level correlation) no longer switches
+cancellation off: on real MacBook speakers it read three flat windows as
+headphones, AEC never ran, and the speaker's words were committed on You
+(2026-11-13). It still feeds text attribution. It reads the **raw** microphone
+level; VAD, drafts and recognizers get the processed samples.
+
+macOS: the `acousticEchoCancellationEnabled` default is now tri-state. Absent
+means automatic, `true` forces it on, `false` forces it off. DEBUG URLs:
+`meetingflow://debug/aec?enabled=1|0|default`, where `default` returns to
+automatic. The `backend` parameter and `neuralEchoPreviewEnabled` are gone.
+Windows: `AcousticEchoCancellationOverride` (null means automatic). The preview's
+`AcousticEchoCancellationEnabled` and `NeuralEchoPreviewEnabled` were stored as
+false on every install, so they are no longer read. There is no settings UI.
+
+`/debug/aec` (and `aec-state`) writes the mode, decision, output kind with its
+raw device detail (`output=speakers(bltn/ispk)`), room verdict, captures processed and
+bypassed by reason (disabled, headphones, notAdmitted, silentReference,
+missingReference, deadline, failed), and the worker's DSP time (count, mean,
+max) plus the longest whole capture call. Windows exposes the same in
+`MeetingEchoFrontEnd.Diagnostics`.
 
 `/debug/replay?recording=NAME&begin=1` replays paired bounded float32 captures
 from `Downloads/meetingflow-aec-debug/NAME/{mic,sys}.f32`. Names cannot escape
@@ -109,11 +136,7 @@ disabled. Do not infer a full overlap fix from the resampling regression tests.
 
 The shared core also offers an explicitly selected Microsoft ICASSP 2022 baseline
 backend. `set_neural_enabled` resets processing; it does not enable capture AEC.
-Both flags default to false. macOS DEBUG URL:
-`meetingflow://debug/aec?backend=neural&enabled=1`; restore with
-`meetingflow://debug/aec?backend=aec3&enabled=0`. Windows uses the local
-`NeuralEchoPreviewEnabled` preference together with
-`AcousticEchoCancellationEnabled`. No settings UI or remote sync was added.
+Since 2026-11-13 the app always selects it; see "When it runs, and overrides".
 
 A pinned unmodified 5,201,196-byte MIT model is embedded in the shared Rust core.
 Its source commit, checksum and license are in `resources/neural-aec/`.
@@ -244,3 +267,41 @@ so another neural test cannot prewarm its process-wide model cache first.
 Provider replays remain separate from deterministic/native-FFI gates. This
 correction does not establish accuracy for every room, hardware route, accent,
 quiet overlapping voice or native Windows capture. AEC remains off by default.
+
+## Default on for cloud lanes (2026-11-13)
+
+Replay harness, `echo=0.25|0.05` (scenario C, both talk) unless noted, one run
+per cell. "Clean" means all four candidate lines on You, no speaker words on You,
+nothing filed on the wrong side.
+
+| Setting | Soniox | Flux | Nova 3 | AssemblyAI |
+|---|---|---|---|---|
+| Off (today's text fixes) | clean | 2 lines lost, speaker words on You | "Sorry" lost, line merged | speaker words merged into "Sorry" |
+| AEC3 forced | clean | clean | clean | clean |
+| Neural forced | clean | clean | clean | clean |
+| Neural automatic (shipped) | clean | clean | clean | clean |
+
+- Quiet candidate (mic gain 0.3). Off: Soniox merged a line and Flux lost two.
+  Neural, forced and automatic: clean on both.
+- Weaker, longer echo (`0.08|0.12`, `micfloor=0.01`). Off: Soniox committed a
+  phantom You line. Neural: clean on both.
+- No echo, both talk (scenario B). **AEC3 deleted "Sorry, could you say that
+  again?"** on Soniox and Flux. Neural forced kept every line. Automatic mode
+  switched to headphones after three flat windows and was clean on all four engines.
+- No overlap (scenario A) and Smart Saver C: unchanged and clean. Smart Saver's
+  path reports `decision=onDeviceMic`.
+- Neural DSP time per 300 ms chunk: mean 6.3–7.5 ms, worst 21 ms. Worst whole
+  capture call: 33 ms. Mic commit latency after audio end: median 1.8–2.8 s,
+  worst 3.8 s.
+- Real loudspeaker, nobody speaking (Soniox): You stayed empty and Speaker text
+  was intact. 132 captures processed, 49 bypassed: 48 `silentReference`, 1
+  `disabled`, no `missingReference`, no `deadline`. `silentReference` means
+  nothing audible has played yet, so there is no echo to remove. 48 chunks is
+  about 14 s, the stretch between meeting start and playback. The earlier run's
+  49 bypasses (27%) had the same setup and count. No capture was bypassed for a
+  missing reference or a missed deadline during playback.
+
+Still unverified: physical double-talk with a human voice, headsets (the bypass
+rests on the level judge), device and route changes mid-meeting, long sessions,
+and native Windows audio. The Windows pipeline wiring is type-checked on this
+Mac but has never run on Windows.

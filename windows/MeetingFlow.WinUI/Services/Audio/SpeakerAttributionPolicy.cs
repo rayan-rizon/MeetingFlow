@@ -85,6 +85,10 @@ internal static class SpeakerAttributionPolicy
         // exempt it: room echo can read louder on the mic than on the tap.
         if (context.EchoAwaitsSpeakerText)
             return context.ElapsedSeconds < AppConfig.SpeakerAttributionOverlapWindow;
+        // macOS early exit: the speaker's words have arrived and the mic's are not
+        // among them (or the mic carried the user's own voice), so waiting longer
+        // cannot change who spoke.
+        if (context.TextDistinctFromSpeaker && context.HasCurrentSpeakerText) return false;
         if (context.TextDistinctFromSpeaker)
         {
             bool speakerTurnOpen = context.UnresolvedSystemFinal || context.HasCurrentSpeakerText;
@@ -130,6 +134,23 @@ internal static class SpeakerAttributionPolicy
     public static bool OverlapIsInTurn(DateTime? turnStartedAt, DateTime overlapAt)
         => turnStartedAt is { } start && overlapAt != DateTime.MinValue
             && overlapAt >= start.AddSeconds(-AppConfig.AudioChunkDuration);
+
+    /// <summary>
+    /// The mic overlapped the speaker and their lane has no words for it yet:
+    /// nothing exists to compare the mic's words with (macOS echoAwaitsSpeakerText).
+    /// A final delivered after the speaker's last sound means their lane has
+    /// transcribed everything it heard, so waiting cannot change the outcome.
+    /// </summary>
+    public static bool EchoAwaitsSpeakerText(
+        DateTime? turnStartedAt, DateTime micSpeakerOverlapAt,
+        DateTime lastSpeakerTextAt, DateTime lastSpeakerFinalAt, DateTime lastSpeakerSoundAt)
+        => OverlapIsInTurn(turnStartedAt, micSpeakerOverlapAt)
+            && lastSpeakerTextAt < micSpeakerOverlapAt
+            && !SpeakerFinalCoversTheirSound(lastSpeakerFinalAt, lastSpeakerSoundAt);
+
+    private static bool SpeakerFinalCoversTheirSound(DateTime lastSpeakerFinalAt, DateTime lastSpeakerSoundAt)
+        => lastSpeakerFinalAt != DateTime.MinValue && lastSpeakerSoundAt != DateTime.MinValue
+            && lastSpeakerFinalAt >= lastSpeakerSoundAt;
 
     /// <summary>
     /// Every sentence of a multi-sentence microphone line is the speaker's

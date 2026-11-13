@@ -1460,6 +1460,8 @@ static class _UniFFILib {
 
 
 
+
+
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
         _UniFFILib.uniffiCheckApiChecksums();
@@ -2424,6 +2426,10 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_func_detect_spoken_language(RustBuffer @text,RustBuffer @fallback,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_echo_cancellation_decision(RustBuffer @preference,sbyte @capturesSystemAudio,sbyte @micStreamsToCloud,RustBuffer @output,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -3488,6 +3494,10 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_detect_spoken_language(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_echo_cancellation_decision(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -5008,6 +5018,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_detect_spoken_language();
             if (checksum != 58610) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_detect_spoken_language` checksum `58610`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_echo_cancellation_decision();
+            if (checksum != 54727) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_echo_cancellation_decision` checksum `54727`, library returned `{checksum}`");
             }
         }
         {
@@ -12472,9 +12488,17 @@ class FfiConverterTypeDiagramNode: FfiConverterRustBuffer<DiagramNode> {
 
 
 
+/// <param name="processing_micros">
+/// Worker time spent on this capture's DSP, excluding queueing and reference wait.
+/// </param>
 internal record EchoResult (
     List<float> @samples,
-    bool @processed
+    bool @processed,
+    EchoBypassReason @bypass,
+    /// <summary>
+    /// Worker time spent on this capture's DSP, excluding queueing and reference wait.
+    /// </summary>
+    ulong @processingMicros
 ) {
 }
 
@@ -12484,19 +12508,25 @@ class FfiConverterTypeEchoResult: FfiConverterRustBuffer<EchoResult> {
     public override EchoResult Read(BigEndianStream stream) {
         return new EchoResult(
             @samples: FfiConverterSequenceFloat.INSTANCE.Read(stream),
-            @processed: FfiConverterBoolean.INSTANCE.Read(stream)
+            @processed: FfiConverterBoolean.INSTANCE.Read(stream),
+            @bypass: FfiConverterTypeEchoBypassReason.INSTANCE.Read(stream),
+            @processingMicros: FfiConverterUInt64.INSTANCE.Read(stream)
         );
     }
 
     public override int AllocationSize(EchoResult value) {
         return 0
             + FfiConverterSequenceFloat.INSTANCE.AllocationSize(value.@samples)
-            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@processed);
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@processed)
+            + FfiConverterTypeEchoBypassReason.INSTANCE.AllocationSize(value.@bypass)
+            + FfiConverterUInt64.INSTANCE.AllocationSize(value.@processingMicros);
     }
 
     public override void Write(EchoResult value, BigEndianStream stream) {
             FfiConverterSequenceFloat.INSTANCE.Write(value.@samples, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@processed, stream);
+            FfiConverterTypeEchoBypassReason.INSTANCE.Write(value.@bypass, stream);
+            FfiConverterUInt64.INSTANCE.Write(value.@processingMicros, stream);
     }
 }
 
@@ -15617,6 +15647,55 @@ class FfiConverterTypeAppError : FfiConverterRustBuffer<AppException>, CallStatu
 
 
 /// <summary>
+/// What the operating system says the default output device is. Only a
+/// device the OS names as headphones or a headset counts as headphones;
+/// built-in, HDMI, USB, external and aggregate outputs, and anything the
+/// query could not read, may play into the room.
+/// </summary>
+internal enum AudioOutputKind: int {
+
+    /// <summary>
+    /// The query failed or the device does not say what it is.
+    /// </summary>
+    Unknown,
+    /// <summary>
+    /// A loudspeaker the OS reports as such (for example built-in speakers).
+    /// </summary>
+    Speakers,
+    /// <summary>
+    /// Headphones or a headset: playback does not reach the room.
+    /// </summary>
+    Headphones
+}
+
+class FfiConverterTypeAudioOutputKind: FfiConverterRustBuffer<AudioOutputKind> {
+    public static FfiConverterTypeAudioOutputKind INSTANCE = new FfiConverterTypeAudioOutputKind();
+
+    public override AudioOutputKind Read(BigEndianStream stream) {
+        var value = stream.ReadInt() - 1;
+        if (Enum.IsDefined(typeof(AudioOutputKind), value)) {
+            return (AudioOutputKind)value;
+        } else {
+            throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeAudioOutputKind.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(AudioOutputKind value) {
+        return 4;
+    }
+
+    public override void Write(AudioOutputKind value, BigEndianStream stream) {
+        stream.WriteInt((int)value + 1);
+    }
+}
+
+
+
+
+
+
+
+/// <summary>
 /// The "Answers" setting. Named `AutoReplyMode` so it does not collide with the
 /// platforms' own `ReplyMode` types, which keep their titles and storage.
 /// </summary>
@@ -15977,6 +16056,150 @@ class FfiConverterTypeDiagramShape: FfiConverterRustBuffer<DiagramShape> {
     }
 
     public override void Write(DiagramShape value, BigEndianStream stream) {
+        stream.WriteInt((int)value + 1);
+    }
+}
+
+
+
+
+
+
+
+/// <summary>
+/// Why a capture left the canceller as it arrived, or `Processed` when it did not.
+/// </summary>
+internal enum EchoBypassReason: int {
+
+    Processed,
+    /// <summary>
+    /// Capture processing is switched off.
+    /// </summary>
+    Disabled,
+    /// <summary>
+    /// Empty, oversized, non-finite or not a whole number of 10 ms frames.
+    /// </summary>
+    NotAdmitted,
+    /// <summary>
+    /// Nothing audible has played yet: there is no echo to remove.
+    /// </summary>
+    SilentReference,
+    /// <summary>
+    /// Playback has happened but no reference covers this capture's time.
+    /// </summary>
+    MissingReference,
+    /// <summary>
+    /// The worker did not answer within the capture budget, or its queue was full.
+    /// </summary>
+    DeadlineMissed,
+    /// <summary>
+    /// The backend failed or produced invalid audio.
+    /// </summary>
+    ProcessingFailed
+}
+
+class FfiConverterTypeEchoBypassReason: FfiConverterRustBuffer<EchoBypassReason> {
+    public static FfiConverterTypeEchoBypassReason INSTANCE = new FfiConverterTypeEchoBypassReason();
+
+    public override EchoBypassReason Read(BigEndianStream stream) {
+        var value = stream.ReadInt() - 1;
+        if (Enum.IsDefined(typeof(EchoBypassReason), value)) {
+            return (EchoBypassReason)value;
+        } else {
+            throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeEchoBypassReason.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(EchoBypassReason value) {
+        return 4;
+    }
+
+    public override void Write(EchoBypassReason value, BigEndianStream stream) {
+        stream.WriteInt((int)value + 1);
+    }
+}
+
+
+
+
+
+
+
+/// <summary>
+/// Whether the microphone goes through the canceller, and if not, why.
+/// </summary>
+internal enum EchoCancellationDecision: int {
+
+    Cancel,
+    ForcedOff,
+    /// <summary>
+    /// No playback is captured, so there is no reference to cancel against.
+    /// </summary>
+    NoSystemAudio,
+    /// <summary>
+    /// The on-device Whisper path trims echo from its own segments.
+    /// </summary>
+    OnDeviceMic,
+    /// <summary>
+    /// The OS reports the default output as headphones or a headset.
+    /// </summary>
+    Headphones
+}
+
+class FfiConverterTypeEchoCancellationDecision: FfiConverterRustBuffer<EchoCancellationDecision> {
+    public static FfiConverterTypeEchoCancellationDecision INSTANCE = new FfiConverterTypeEchoCancellationDecision();
+
+    public override EchoCancellationDecision Read(BigEndianStream stream) {
+        var value = stream.ReadInt() - 1;
+        if (Enum.IsDefined(typeof(EchoCancellationDecision), value)) {
+            return (EchoCancellationDecision)value;
+        } else {
+            throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeEchoCancellationDecision.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(EchoCancellationDecision value) {
+        return 4;
+    }
+
+    public override void Write(EchoCancellationDecision value, BigEndianStream stream) {
+        stream.WriteInt((int)value + 1);
+    }
+}
+
+
+
+
+
+
+
+/// <summary>
+/// A user or debug choice that outranks the automatic policy.
+/// </summary>
+internal enum EchoCancellationOverride: int {
+
+    Automatic,
+    ForcedOn,
+    ForcedOff
+}
+
+class FfiConverterTypeEchoCancellationOverride: FfiConverterRustBuffer<EchoCancellationOverride> {
+    public static FfiConverterTypeEchoCancellationOverride INSTANCE = new FfiConverterTypeEchoCancellationOverride();
+
+    public override EchoCancellationOverride Read(BigEndianStream stream) {
+        var value = stream.ReadInt() - 1;
+        if (Enum.IsDefined(typeof(EchoCancellationOverride), value)) {
+            return (EchoCancellationOverride)value;
+        } else {
+            throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeEchoCancellationOverride.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(EchoCancellationOverride value) {
+        return 4;
+    }
+
+    public override void Write(EchoCancellationOverride value, BigEndianStream stream) {
         stream.WriteInt((int)value + 1);
     }
 }
@@ -20622,6 +20845,21 @@ internal static class MeetingFlowCoreMethods {
         return FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_func_detect_spoken_language(FfiConverterString.INSTANCE.Lower(@text), FfiConverterString.INSTANCE.Lower(@fallback), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// Echo cancellation runs for a cloud streaming microphone lane in a meeting
+    /// whose playback is captured, unless the OS reports the output device as
+    /// headphones. Mic-level guesses about the room never switch it off: on real
+    /// laptop speakers they read "headphones" and the echo reached the transcript
+    /// (2026-11-13). Unknown output cancels, since a missed echo is the costly error.
+    /// </summary>
+    public static EchoCancellationDecision EchoCancellationDecision(EchoCancellationOverride @preference, bool @capturesSystemAudio, bool @micStreamsToCloud, AudioOutputKind @output) {
+        return FfiConverterTypeEchoCancellationDecision.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_echo_cancellation_decision(FfiConverterTypeEchoCancellationOverride.INSTANCE.Lower(@preference), FfiConverterBoolean.INSTANCE.Lower(@capturesSystemAudio), FfiConverterBoolean.INSTANCE.Lower(@micStreamsToCloud), FfiConverterTypeAudioOutputKind.INSTANCE.Lower(@output), ref _status)
 ));
     }
 

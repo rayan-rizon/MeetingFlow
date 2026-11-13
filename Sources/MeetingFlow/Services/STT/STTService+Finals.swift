@@ -45,9 +45,8 @@ extension STTService {
                 samples: samples,
                 isFinal: isFinal,
                 source: source,
-                // Both local engines are pinned to the meeting's language — the
-                // Apple lane by locale, Whisper by decode language — so foreign
-                // script coming back from either is a hallucination, not speech.
+                // Whisper is pinned to the meeting's language by decode language,
+                // so foreign script coming back from it is a hallucination, not speech.
                 origin: rawEnvelope.engine == .nova3 ? .autoDetecting : .pinnedLocal,
                 pinnedFallback: nil,
                 allowsLocalTranslation: rawEnvelope.engine != .nova3
@@ -64,7 +63,7 @@ extension STTService {
             AppLogger.stt.info("📝 \(srcName) Transcribed \(resolvedEnvelope.text.count, privacy: .public) chars conf=\(resolvedEnvelope.confidence, privacy: .public)")
 
             guard !Task.isCancelled else { return }
-            if !isFinal, let capturedAt, partialExecutionEngine(for: source) != .appleDictation,
+            if !isFinal, let capturedAt,
                partialIsHeldByNoise(resolvedEnvelope, source: source, capturedAt: capturedAt) {
                 return
             }
@@ -603,71 +602,6 @@ extension STTService {
         reclaimCommittedMicEcho()
     }
 
-    func appleTranscriptionEnvelope(
-        samples: [Float],
-        source: AudioSource,
-        isFinal: Bool
-    ) async throws -> TranscriptionEnvelope {
-        let engine = Self.appleSpeechEngine(for: source)
-        try await ensureAppleSpeechModelLoaded(engine: engine, source: source)
-        await engine.configure(languageCode: WhisperModelResolver.currentLanguageCode())
-        await installApplePartialCallback(on: engine, source: source)
-
-        do {
-            let result = try await engine.transcribe(samples, supersedeActive: !isFinal)
-            await engine.setOnPartial(nil)
-            return TranscriptionEnvelope(result: result, engine: .appleDictation)
-        } catch {
-            await engine.setOnPartial(nil)
-            throw error
-        }
-    }
-
-    func ensureAppleSpeechModelLoaded(
-        engine: AppleSpeechEngine,
-        source: AudioSource
-    ) async throws {
-        let loaded = await engine.isLoaded
-        guard !loaded else { return }
-
-        AppLogger.stt.info("⏳ Preparing Apple Dictation lane for \(source.rawValue, privacy: .public)…")
-        isModelLoading = true
-        defer { isModelLoading = false }
-        try await engine.loadModel()
-    }
-
-    func installApplePartialCallback(
-        on engine: AppleSpeechEngine,
-        source: AudioSource
-    ) async {
-        let capturedSource = source
-        await engine.setOnPartial { @Sendable [weak self] partialText in
-            Task { @MainActor in
-                self?.handleApplePartial(partialText, source: capturedSource)
-            }
-        }
-    }
-
-    func handleApplePartial(_ partialText: String, source: AudioSource) {
-        if let last = lastApplePartialUpdateTime[source],
-           Date().timeIntervalSince(last) < applePartialThrottleInterval {
-            return
-        }
-        lastApplePartialUpdateTime[source] = Date()
-
-        let turn = turnAssembly(for: source)
-        let prefix = liveTextPrefix(source: source, turn: turn)
-        let fullPartial = prefix + partialText
-
-        if !partialText.isEmpty {
-            applyStreamingPartial(
-                fullPartial: fullPartial,
-                processedText: partialText,
-                source: source
-            )
-        }
-    }
-
     /// Re-runs the local recognizer in translate mode.
     var languageGate: TranscriptLanguageGate {
         TranscriptLanguageGate(translate: { [weak self] samples, isFinal, source in
@@ -688,10 +622,6 @@ extension STTService {
             },
             whisper: { samples, isFinal, source in
                 try await WhisperEngine.shared.transcribe(samples, isFinal: isFinal, lane: Self.whisperLane(for: source))
-            },
-            apple: { [weak self] samples, source, isFinal in
-                guard let self else { throw CancellationError() }
-                return try await self.appleTranscriptionEnvelope(samples: samples, source: source, isFinal: isFinal)
             },
             loadWhisper: { [weak self] in try await self?.ensureWhisperModelLoaded() }
         ))

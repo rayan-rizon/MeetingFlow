@@ -55,7 +55,6 @@ final class STTModuleSplitTests: XCTestCase {
 
     private final class TranscriberHost: SegmentTranscriptionHost {
         var engine: TranscriptionEngine = .nova3
-        var isLocalDraftLaneAvailable = true
         var cloudRequests = 0
         func selectedEngine(for source: AudioSource) -> TranscriptionEngine { engine }
         func beginCloudRequest(for source: AudioSource) { cloudRequests += 1 }
@@ -67,15 +66,13 @@ final class STTModuleSplitTests: XCTestCase {
     }
 
     private func recognizers(
-        batch: String = "batch",
-        apple: @escaping () async throws -> TranscriptionEnvelope = { throw URLError(.badURL) }
+        batch: String = "batch"
     ) -> SegmentRecognizers {
         SegmentRecognizers(
             batch: { [text = batch] _, _ in
                 TranscriptionResult(text: text, confidence: 0.9, detectedLanguage: "en", isFinal: true)
             },
             whisper: { [weak self] _, _, _ in self?.result("whisper") ?? TranscriptionResult(text: "", confidence: 0, isFinal: true) },
-            apple: { _, _, _ in try await apple() },
             loadWhisper: {}
         )
     }
@@ -101,14 +98,6 @@ final class STTModuleSplitTests: XCTestCase {
         XCTAssertEqual(host.cloudRequests, 0)
     }
 
-    func testAFailedDraftLaneIsTurnedOffAndTheSelectedEngineAnswers() async throws {
-        let host = TranscriberHost()
-        let envelope = try await SegmentTranscriber(host: host, recognizers: recognizers())
-            .transcribe(samples: speech, isFinal: false, source: .microphone, durationSeconds: 3)
-        XCTAssertFalse(host.isLocalDraftLaneAvailable)
-        XCTAssertEqual(envelope?.text, "batch")
-    }
-
     // MARK: - Engine preloader
 
     private final class FakeHost: EnginePreloadHost {
@@ -116,15 +105,11 @@ final class STTModuleSplitTests: XCTestCase {
         var preloadEngine: TranscriptionEngine = .whisper
         var preloadsSmartSaver = false
         var isCapturingSpeaker = true
-        var lanesAreLive = true
         var retriesFailedWhisperLoad = false
         var isModelLoading = false
-        var isLocalDraftLaneAvailable = true
         var steps: [String] = []
 
         func connectLanes(kind: StreamingLaneEngine.StreamKind) async { steps.append("connect \(kind)") }
-        func prepareAppleSpeechLanes(announce: Bool) async { steps.append("apple \(announce)") }
-        func refreshLocalDraftLaneAvailability() { steps.append("refresh") }
         func engineIsReady() { steps.append("ready") }
     }
 
@@ -161,13 +146,11 @@ final class STTModuleSplitTests: XCTestCase {
         XCTAssertFalse(host.isModelLoading)
     }
 
-    func testNovaFallsBackToTheAppleLaneWhenTheSocketIsNotLive() async {
+    func testNovaIsReadyOnceItsLanesAreAskedToConnect() async {
         let host = FakeHost()
         host.preloadEngine = .nova3
-        host.lanesAreLive = false
         await EnginePreloader(host: host, whisper: LoadedWhisper()).preload()
-        XCTAssertEqual(host.steps, ["connect nova3", "apple false", "refresh", "ready"])
-        XCTAssertFalse(host.isLocalDraftLaneAvailable)
+        XCTAssertEqual(host.steps, ["connect nova3", "ready"])
     }
 
     func testNothingStartsOnceTheMeetingHasStopped() async {
