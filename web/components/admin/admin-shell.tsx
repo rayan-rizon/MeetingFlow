@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 import { ThemeToggle } from "@/components/site/theme-toggle";
+import { SwipeableMobileDrawer } from "@/components/ui/swipeable-mobile-drawer";
 import { cn } from "@/lib/utils";
 import { useUnreadPurchases } from "@/components/admin/purchase-notifications";
 
@@ -370,23 +371,13 @@ export function AdminShell({
         {sidebar(collapsed)}
       </aside>
 
-      {open ? (
-        <>
-          <button
-            type="button"
-            aria-label="Close navigation"
-            onClick={() => setOpen(false)}
-            className="fixed inset-0 z-40 bg-black/70 [html[data-theme=light]_&]:bg-black/30 backdrop-blur-sm lg:hidden"
-          />
-          <aside
-            aria-label="Admin navigation"
-            className="fixed inset-y-0 start-0 z-50 border-r border-hairline bg-surface-sunken pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] lg:hidden"
-            style={{ width: WIDTH_OPEN }}
-          >
-            {sidebar(false)}
-          </aside>
-        </>
-      ) : null}
+      <SwipeableMobileDrawer
+        open={open}
+        onClose={() => setOpen(false)}
+        ariaLabel="Admin navigation"
+      >
+        {sidebar(false)}
+      </SwipeableMobileDrawer>
 
       <div className="lg:ps-(--sidebar-width)">
         <header className="sticky top-0 z-20 flex h-12 items-center gap-3 border-b border-hairline-subtle bg-surface-base/85 px-4 backdrop-blur-xl md:px-6 transform-gpu">
@@ -394,7 +385,7 @@ export function AdminShell({
             type="button"
             onClick={() => setOpen((value) => !value)}
             aria-label={open ? "Close navigation" : "Open navigation"}
-            className="relative grid size-8 place-items-center rounded-md border border-hairline bg-white/[0.04] text-ink transition-[scale] duration-150 ease-out active:scale-[0.96] hover:bg-white/[0.08] [html[data-theme=light]_&]:border-black/[0.1] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:shadow-xs lg:hidden"
+            className="relative grid size-8 place-items-center rounded-md border border-hairline bg-white/[0.04] text-ink transition-[scale] duration-150 ease-out before:absolute before:-inset-1.5 active:scale-[0.96] hover:bg-white/[0.08] [html[data-theme=light]_&]:border-black/[0.1] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:shadow-xs lg:hidden"
           >
             {open ? <X className="size-3.5" /> : <Menu className="size-3.5" />}
             {unreadPurchases > 0 ? <span aria-hidden="true" className="absolute end-0 top-0 size-2 rounded-full bg-brand-400" /> : null}

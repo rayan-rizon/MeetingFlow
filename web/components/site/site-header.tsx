@@ -3,7 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, m as motion } from "framer-motion";
+import {
+  AnimatePresence,
+  m as motion,
+  useDragControls,
+  useMotionValue,
+  useReducedMotion,
+  useTransform,
+} from "framer-motion";
 import { ArrowRight, Download, LayoutDashboard, Menu, X } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 import { AppleIcon, WindowsIcon } from "@/components/ui/platform-icons";
@@ -419,6 +426,10 @@ function MobileMenuDrawer({
 }) {
   const pathname = usePathname();
   const { scrollTo } = useSmoothScroll();
+  const reduceMotion = useReducedMotion();
+  const dragControls = useDragControls();
+  const y = useMotionValue(0);
+  const dragBackdropOpacity = useTransform(y, [-160, 0], [0, 1]);
 
   const handleMobileNavClick = (
     e: React.MouseEvent<HTMLAnchorElement>,
@@ -458,8 +469,13 @@ function MobileMenuDrawer({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
             onClick={onClose}
-            className="fixed inset-0 z-40 bg-black/60 [html[data-theme=light]_&]:bg-black/30 backdrop-blur-sm lg:hidden pointer-events-auto"
-          />
+            className="fixed inset-0 z-40 lg:hidden pointer-events-auto"
+          >
+            <motion.div
+              style={{ opacity: dragBackdropOpacity }}
+              className="h-full w-full bg-black/60 [html[data-theme=light]_&]:bg-black/30 backdrop-blur-sm"
+            />
+          </motion.div>
 
           {/* Floating Glass Dropdown Card */}
           <motion.div
@@ -467,7 +483,23 @@ function MobileMenuDrawer({
             initial={{ opacity: 0, y: -12, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -12, scale: 0.97 }}
-            transition={{ type: "spring", stiffness: 420, damping: 32 }}
+            transition={
+              reduceMotion
+                ? { duration: 0.15, ease: "easeOut" }
+                : { type: "spring", stiffness: 420, damping: 32 }
+            }
+            drag="y"
+            dragControls={dragControls}
+            dragListener={false}
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0.8, bottom: 0.04 }}
+            dragMomentum={false}
+            onDragEnd={(_, info) => {
+              if (info.offset.y < -60 || info.velocity.y < -350) {
+                onClose();
+              }
+            }}
+            style={{ y }}
             data-lenis-prevent
             className="fixed origin-top inset-x-3 top-[calc(var(--nav-height)+env(safe-area-inset-top,0px)+0.75rem)] z-50 mx-auto max-w-sm max-h-[calc(100dvh-var(--nav-height)-env(safe-area-inset-top,0px)-1.5rem)] overflow-y-auto overscroll-contain rounded-3xl border border-white/[0.08] bg-[#08080a]/80 [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white/95 [html[data-theme=light]_&]:shadow-[0_20px_50px_-12px_rgba(0,0,0,0.12),0_4px_16px_rgba(255,85,0,0.06)] p-3.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08),0_24px_60px_-12px_rgba(0,0,0,0.95)] backdrop-blur-2xl backdrop-saturate-150 lg:hidden pointer-events-auto"
           >
@@ -525,6 +557,13 @@ function MobileMenuDrawer({
                 </div>
               </div>
             </nav>
+            <div
+              aria-hidden="true"
+              onPointerDown={(e) => dragControls.start(e)}
+              className="mt-1.5 -mb-1.5 flex cursor-grab touch-none justify-center py-2.5 active:cursor-grabbing"
+            >
+              <span className="h-1 w-10 rounded-full bg-white/20 [html[data-theme=light]_&]:bg-black/15" />
+            </div>
           </motion.div>
         </>
       ) : null}

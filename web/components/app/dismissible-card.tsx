@@ -56,7 +56,7 @@ export function DismissibleCard({
           onClick={dismiss}
           aria-label={label}
           title="Dismiss"
-          className="absolute right-3 top-3 grid size-7 cursor-pointer place-items-center rounded-md text-ink-tertiary transition-colors hover:bg-white/[0.06] hover:text-ink active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400"
+          className="absolute right-3 top-3 grid size-7 cursor-pointer place-items-center rounded-md text-ink-tertiary transition-colors before:absolute before:-inset-2 hover:bg-white/[0.06] hover:text-ink active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400"
         >
           <X className="size-4" aria-hidden="true" />
         </button>

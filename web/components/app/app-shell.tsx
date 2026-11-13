@@ -24,6 +24,7 @@ import { BrandLogo } from "@/components/brand-logo";
 import { GetAppButton } from "@/components/app/get-app-button";
 import { ThemeToggle } from "@/components/site/theme-toggle";
 import { Meter } from "@/components/ui/primitives";
+import { SwipeableMobileDrawer } from "@/components/ui/swipeable-mobile-drawer";
 import type { DownloadCta } from "@/lib/downloads";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -495,50 +496,20 @@ export function AppShell({
       </aside>
 
       {/* ── Mobile drawer ───────────────────────────────────────────────── */}
-      <AnimatePresence>
-        {drawerOpen ? (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setDrawerOpen(false)}
-              className="fixed inset-0 z-40 bg-black/70 [html[data-theme=light]_&]:bg-black/30 backdrop-blur-sm lg:hidden"
-            />
-            <motion.aside
-              aria-label="Dashboard navigation"
-              initial={{ x: "-100%" }}
-              animate={{ x: 0 }}
-              exit={{ x: "-100%" }}
-              transition={{ type: "spring", stiffness: 420, damping: 40 }}
-              // Swipe left to dismiss: tracks 1:1 toward the edge, rubber-bands
-              // the other way, and a flick closes it even when short. The exit
-              // spring starts from the dragged position and inherits its velocity.
-              drag="x"
-              dragDirectionLock
-              dragConstraints={{ left: 0, right: 0 }}
-              dragElastic={{ left: 1, right: 0.04 }}
-              dragMomentum={false}
-              onDragEnd={(_, info) => {
-                if (info.offset.x < -90 || info.velocity.x < -400) {
-                  setDrawerOpen(false);
-                }
-              }}
-              style={{ width: WIDTH_OPEN, touchAction: "pan-y" }}
-              className="fixed inset-y-0 start-0 z-50 border-r border-hairline bg-surface-sunken pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] lg:hidden"
-            >
-              <SidebarContent
-                pathname={pathname}
-                plan={plan}
-                isAdmin={isAdmin}
-                user={user}
-                onSignOut={signOut}
-                onNavigate={() => setDrawerOpen(false)}
-              />
-            </motion.aside>
-          </>
-        ) : null}
-      </AnimatePresence>
+      <SwipeableMobileDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        ariaLabel="Dashboard navigation"
+      >
+        <SidebarContent
+          pathname={pathname}
+          plan={plan}
+          isAdmin={isAdmin}
+          user={user}
+          onSignOut={signOut}
+          onNavigate={() => setDrawerOpen(false)}
+        />
+      </SwipeableMobileDrawer>
 
       {/* ── Content column ──────────────────────────────────────────────── */}
       <div className="lg:ps-(--sidebar-width)">
@@ -547,7 +518,7 @@ export function AppShell({
             type="button"
             onClick={() => setDrawerOpen(true)}
             aria-label="Open navigation"
-            className="flex size-9 items-center justify-center rounded-lg border border-hairline bg-white/[0.04] text-ink transition-[scale,background-color] duration-150 ease-out active:scale-[0.96] hover:bg-white/[0.08] [html[data-theme=light]_&]:border-black/[0.1] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:shadow-xs lg:hidden"
+            className="relative flex size-9 items-center justify-center rounded-lg border border-hairline bg-white/[0.04] text-ink transition-[scale,background-color] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96] hover:bg-white/[0.08] [html[data-theme=light]_&]:border-black/[0.1] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:shadow-xs lg:hidden"
           >
             <Menu className="size-4" />
           </button>
