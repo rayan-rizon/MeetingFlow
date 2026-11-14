@@ -110,7 +110,7 @@ fn extraction_chips_never_get_the_drafting_rule() {
 fn policy_length_pins() {
     // Both grew by the stakes rule (≈590 chars) that now heads the policy, which is
     // sent once instead of twice, so the prompt itself got shorter.
-    const LABEL_PIN: usize = 2980; // + own-past rule (≈230)
+    const LABEL_PIN: usize = 3200; // + own-past rule (≈230) + cue-economy rule (≈160, 2026-11-14)
     const DRAFT_PIN: usize = 3550;
     let label = crate::answer_preferences::missing_details_policy(&profile(MeetingType::Interview, "", ""));
     let draft = crate::answer_preferences::missing_details_policy(&profile(MeetingType::Interview, RESUME, ""));

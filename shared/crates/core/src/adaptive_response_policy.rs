@@ -782,7 +782,7 @@ fn contains_word_phrase(text: &str, phrase: &str) -> bool {
 /// It names the user's own words in the conversation as a source, as the system
 /// prompt's rule 6 does: "profile only" made models blank out a position the
 /// user had stated two lines earlier.
-const SELF_FACT_HINT: &str = "If this asks for a checkable fact about you, use only your profile or your own earlier words; follow PERSONAL DETAILS POLICY for unknown facts. For a general explanation, use general knowledge without inventing personal history. Accuracy may require a shorter answer than the target budget.";
+const SELF_FACT_HINT: &str = "If this asks for a checkable fact about you, use only your profile or your own earlier words; follow PERSONAL DETAILS POLICY for unknown facts. For a general explanation, use general knowledge without inventing personal history. The target is a ceiling, not a quota: when most of the answer would be missing personal facts, say less, with no more than two «your …» cues.";
 
 /// The question asks the user for something about themselves. A closed fact (name,
 /// age, school...) is one line; so is an intro ("tell me about yourself") with no CV
