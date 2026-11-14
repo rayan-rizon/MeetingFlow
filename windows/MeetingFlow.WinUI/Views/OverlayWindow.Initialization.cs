@@ -168,7 +168,7 @@ public sealed partial class OverlayWindow
             // One column is fixed at the macOS width whatever width the user saved for two columns.
             SetLogicalWindowSize(ExpandedTargetWidth, savedHeight);
         else
-            SetLogicalWindowSize(CompactBarWidth, OverlayLayoutPolicy.CollapsedHeight(false, ViewModel.ShowBanner));
+            SetLogicalWindowSize(CompactBarWidth, OverlayLayoutPolicy.CollapsedHeight(false, ViewModel.ShowBanner, IsRefinedLayout));
 
         // OverlayContentBorder visibility is code-driven (see OnExpansionChanged).
         OverlayContentBorder.Visibility = ViewModel.IsExpanded && !ViewModel.ShowMeetingReport

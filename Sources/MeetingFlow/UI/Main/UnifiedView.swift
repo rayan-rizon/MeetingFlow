@@ -50,10 +50,14 @@ struct UnifiedView: View {
 
     @AppStorage(OverlayLayoutStyle.defaultsKey) private var layoutRaw = OverlayLayoutStyle.classic.rawValue
 
-    /// Refined, in a meeting, answers showing: the bar floats as its own pill
-    /// above the answer card instead of being the top strip of one surface.
+    /// Refined (when not minimized): the bar floats as its own pill above any
+    /// separate card below it, both before and during a meeting.
     private var isFloatingBar: Bool {
-        OverlayLayoutStyle.resolve(layoutRaw) == .refined && sttService.isListening && !isMinimized
+        OverlayLayoutStyle.resolve(layoutRaw) == .refined && !isMinimized
+    }
+
+    private var isStandaloneBannerCard: Bool {
+        isFloatingBar && !presentation.isTranscriptVisible
     }
 
     /// Banners under the bar, then the answer panel.
@@ -71,7 +75,8 @@ struct UnifiedView: View {
                     settingsTab: "Audio & Models",
                     onDismiss: {
                         withAnimation(.easeOut(duration: 0.2)) { sttService.errorMessage = nil }
-                    }
+                    },
+                    isStandaloneCard: isStandaloneBannerCard
                 )
                 .transition(bannerTransition)
             } else if showsPermissionBanner {
@@ -87,7 +92,8 @@ struct UnifiedView: View {
                         } else {
                             SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)
                         }
-                    }
+                    },
+                    isStandaloneCard: isStandaloneBannerCard
                 )
                 .transition(bannerTransition)
             } else if let error = responseManager.lastErrorMessage {
@@ -105,7 +111,8 @@ struct UnifiedView: View {
                         withAnimation(.easeOut(duration: 0.2)) {
                             responseManager.dismissError()
                         }
-                    }
+                    },
+                    isStandaloneCard: isStandaloneBannerCard
                 )
                 .transition(bannerTransition)
             } else if let warning = sttWarning {
@@ -116,7 +123,8 @@ struct UnifiedView: View {
                     showsAction: STTService.warningOpensSettings(warning),
                     onDismiss: {
                         withAnimation(.easeOut(duration: 0.2)) { sttService.warningMessage = nil }
-                    }
+                    },
+                    isStandaloneCard: isStandaloneBannerCard
                 )
                 .transition(bannerTransition)
             } else if let call = callDetection.current {
@@ -124,7 +132,8 @@ struct UnifiedView: View {
                     meeting: call,
                     visibleSeconds: TimeInterval(defaultMeetingPromptTiming().visibleMs) / 1000,
                     onStart: { callDetection.start() },
-                    onDismiss: { withAnimation(.easeOut(duration: 0.15)) { callDetection.notNow() } }
+                    onDismiss: { withAnimation(.easeOut(duration: 0.15)) { callDetection.notNow() } },
+                    isStandaloneCard: isStandaloneBannerCard
                 )
                 .id(call.displayName)
                 .transition(bannerTransition)
@@ -138,7 +147,8 @@ struct UnifiedView: View {
                     action: { calendarReminder.startCurrent() },
                     onDismiss: {
                         withAnimation(.easeOut(duration: 0.2)) { calendarReminder.dismiss() }
-                    }
+                    },
+                    isStandaloneCard: isStandaloneBannerCard
                 )
                 .transition(bannerTransition)
             }
@@ -153,8 +163,8 @@ struct UnifiedView: View {
             }
     }
 
-    /// The flat overlay surface for one piece (the answer card in Refined).
-    private func chromed<V: View>(_ content: V, radius: CGFloat) -> some View {
+    /// The flat overlay surface for one piece (the answer card or banner in Refined).
+    private func chromed<V: View>(_ content: V, radius: CGFloat, showsResizeGrip: Bool = true) -> some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .environment(\.controlActiveState, .key)
@@ -162,25 +172,34 @@ struct UnifiedView: View {
             .meetingFlowOverlayGlass(cornerRadius: radius, readsText: true)
             .overlay { StealthRim(cornerRadius: radius) }
             .overlay(alignment: .bottomTrailing) {
-                WindowResizeGrip().padding(.trailing, 6).padding(.bottom, 6)
+                if showsResizeGrip {
+                    WindowResizeGrip().padding(.trailing, 6).padding(.bottom, 6)
+                }
             }
     }
 
-    /// Refined, in a meeting: the control bar is its own floating pill, the
-    /// answer panel its own surface, with a little air between them.
+    /// Refined (idle and live): the control bar is its own floating pill, and
+    /// any panel or banner below it renders on a separate card with air above.
     private var floatingSurface: some View {
         VStack(spacing: 0) {
             ControlBarView(isTranscriptVisible: presentation.isTranscriptVisible)
                 .fixedSize(horizontal: false, vertical: true)
                 .layoutPriority(2)
                 .zIndex(1)
-            // Hidden answers: only the bar (and any banner) remain, no empty card.
+            // Hidden answers: only the pill remains unless a feedback banner is up,
+            // in which case the banner gets its own card below the pill.
             if presentation.isTranscriptVisible {
                 chromed(
                     // Empty space anywhere on the card moves the overlay;
                     // buttons, chips and selectable text keep their own clicks.
                     VStack(spacing: 0) { lowerContent }.movesWindowOnDragGesture(),
                     radius: panelCornerRadius
+                )
+            } else if isBannerVisible {
+                chromed(
+                    VStack(spacing: 0) { lowerContent }.movesWindowOnDragGesture(),
+                    radius: 14,
+                    showsResizeGrip: false
                 )
             } else {
                 lowerContent

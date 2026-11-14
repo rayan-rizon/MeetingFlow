@@ -895,9 +895,17 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         guard let contentView = view ?? panel?.contentView else { return }
         contentView.wantsLayer = true
         guard let layer = contentView.layer else { return }
+        let isMinimized = UserDefaults.standard.bool(forKey: "isControlBarMinimized")
+        if OverlayLayoutStyle.current == .refined && !isMinimized {
+            // Refined draws its own floating Capsule pill and chromed card corners in SwiftUI;
+            // masking the NSPanel layer at barHeight/2 (18pt) clips 14pt standalone banner corners.
+            layer.cornerRadius = 0
+            layer.masksToBounds = false
+            return
+        }
         let radius = OverlayWindowLayout.cornerRadius(
             transcriptVisible: presentation.isTranscriptVisible,
-            isMinimized: UserDefaults.standard.bool(forKey: "isControlBarMinimized")
+            isMinimized: isMinimized
         )
         if animated, layer.cornerRadius != radius {
             let morph = CABasicAnimation(keyPath: "cornerRadius")
@@ -1083,6 +1091,17 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             .dropFirst()
             .sink { [weak self] _ in
                 guard let self else { return }
+                self.refreshCollapsedBarFrame()
+                self.reconcilePanelFrame(animated: !self.prefersReducedMotion)
+            }
+            .store(in: &cancellables)
+        defaultsChanged
+            .map { _ in OverlayLayoutStyle.current }
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.applyPanelCornerMask()
                 self.refreshCollapsedBarFrame()
                 self.reconcilePanelFrame(animated: !self.prefersReducedMotion)
             }
@@ -1901,6 +1920,8 @@ enum OverlayWindowLayout {
     /// absorbed anywhere — it shows up as visible empty glass below the row
     /// of buttons. This was previously 56, 12pt taller than the bar ever drew.
     static let barHeight: CGFloat = 36
+    static let refinedPillHeight: CGFloat = 34
+    static let refinedBarHeight: CGFloat = 40
     static let minimizedBarHeight: CGFloat = 36
     /// Idle pill: logo + expand, two 28 pt circles with 4 pt insets all round.
     /// It used to be 96, which left ~25 pt of empty glass around the two
@@ -1917,6 +1938,7 @@ enum OverlayWindowLayout {
         isLive ? minimizedLiveWidth : minimizedWidth
     }
     static let bannerHeight: CGFloat = 50
+    static let refinedBannerHeight: CGFloat = 44
     /// The full labelled toolbar needs room for the active Meeting state (the
     /// stop action and elapsed time are wider than its idle state). This is a
     /// comfortable default; smaller windows adapt their toolbar and columns.
@@ -2078,8 +2100,9 @@ enum OverlayWindowLayout {
     /// One surface: the rounded panel itself, no nested card inside it.
     static let panelCornerRadius: CGFloat = 18
 
-    static func visibleBarHeight(isMinimized: Bool) -> CGFloat {
-        isMinimized ? minimizedBarHeight : barHeight
+    static func visibleBarHeight(isMinimized: Bool, isRefined: Bool = OverlayLayoutStyle.current == .refined) -> CGFloat {
+        if isMinimized { return minimizedBarHeight }
+        return isRefined ? refinedBarHeight : barHeight
     }
 
     static func collapsedSize(isMinimized: Bool, hasBanner: Bool, isLive: Bool = false) -> NSSize {
@@ -2107,10 +2130,11 @@ enum OverlayWindowLayout {
         )
     }
 
-    static func collapsedHeight(isMinimized: Bool, hasBanner: Bool) -> CGFloat {
+    static func collapsedHeight(isMinimized: Bool, hasBanner: Bool, isRefined: Bool = OverlayLayoutStyle.current == .refined) -> CGFloat {
         // The minimized pill has no room for a banner; it shows an attention
         // badge instead, so no banner height is reserved while collapsed.
-        visibleBarHeight(isMinimized: isMinimized) + (hasBanner && !isMinimized ? bannerHeight : 0)
+        let banner = isRefined ? refinedBannerHeight : bannerHeight
+        return visibleBarHeight(isMinimized: isMinimized, isRefined: isRefined) + (hasBanner && !isMinimized ? banner : 0)
     }
 
     /// The panel may never be taller than what `UnifiedView` actually draws, and

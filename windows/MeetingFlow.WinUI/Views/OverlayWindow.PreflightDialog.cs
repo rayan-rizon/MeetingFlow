@@ -48,32 +48,48 @@ public sealed partial class OverlayWindow
                 _ => (Color.FromArgb(255, 0xF8, 0x71, 0x71), "\uE783"),
             };
 
-            var body = new StackPanel { Spacing = 8 };
+            var body = new StackPanel { Spacing = 7 };
 
             body.Children.Add(BuildPreflightHeader(snapshot, badgeColor, badgeGlyph));
 
-            // ── One row per check ──
-            var checks = new StackPanel { Spacing = 5 };
+            // ── One grouped card for all checks (compact, single border) ──
+            var checks = new StackPanel { Spacing = 0 };
             Flyout? preflightFlyout = null;
             void RenderChecks(InterviewPreflightSnapshot current)
             {
                 checks.Children.Clear();
-            foreach (var check in current.Checks)
-            {
-                checks.Children.Add(BuildPreflightCheckRow(check, () => preflightFlyout?.Hide(), () => RenderChecks(InterviewPreflightService.Current())));
-            }
+                for (int i = 0; i < current.Checks.Count; i++)
+                {
+                    checks.Children.Add(BuildPreflightCheckRow(current.Checks[i], () => preflightFlyout?.Hide(), () => RenderChecks(InterviewPreflightService.Current())));
+                    if (i < current.Checks.Count - 1)
+                    {
+                        checks.Children.Add(new Border
+                        {
+                            Height = 1,
+                            Background = OverlayBrush("CardBorder"),
+                            Opacity = 0.6,
+                        });
+                    }
+                }
             }
             RenderChecks(snapshot);
-            body.Children.Add(checks);
+            body.Children.Add(new Border
+            {
+                CornerRadius = new CornerRadius(10),
+                Background = OverlayBrush("CardBg"),
+                BorderBrush = OverlayBrush("CardBorder"),
+                BorderThickness = new Thickness(1),
+                Child = checks,
+            });
 
             var (actions, start, cancel) = BuildPreflightActions(() => RenderChecks(InterviewPreflightService.Current()));
             body.Children.Add(actions);
 
             var card = new Border
             {
-                Width = 340,
-                CornerRadius = new CornerRadius(16),
-                Padding = new Thickness(16),
+                Width = 304,
+                CornerRadius = new CornerRadius(14),
+                Padding = new Thickness(12),
                 BorderThickness = new Thickness(1),
                 Background = OverlayBrush("GlassPopoverBg"),
                 BorderBrush = OverlayBrush("CardBorder"),

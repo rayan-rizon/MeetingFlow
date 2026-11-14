@@ -11,28 +11,48 @@ struct InterviewPreflightView: View {
     @State private var refreshRotation: Double = 0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             header
 
-            VStack(spacing: 4) {
-                ForEach(service.snapshot.checks) { check in
+            VStack(spacing: 0) {
+                let checks = service.snapshot.checks
+                ForEach(Array(checks.enumerated()), id: \.element.id) { index, check in
                     PreflightCheckRow(check: check, fix: fix(for: check)) {
                         service.refresh()
                     }
+                    if index < checks.count - 1 {
+                        Divider().opacity(0.14)
+                    }
                 }
             }
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.primary.opacity(0.055))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.75)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
             HStack(spacing: 8) {
                 Button {
                     refreshFromButton()
                 } label: {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 4) {
                         Image(systemName: refreshIcon)
+                            .font(.system(size: 11, weight: .semibold))
                             .rotationEffect(.degrees(refreshRotation))
                         Text("Refresh")
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
                     }
+                    .padding(.horizontal, 10)
+                    .frame(height: 26)
+                    .background(Capsule().fill(Color.primary.opacity(0.08)))
+                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.75))
+                    .contentShape(Capsule())
                 }
-                .buttonStyle(.pill)
+                .buttonStyle(.plain)
                 .foregroundStyle(refreshPhase == .completed ? Color.statusSuccess : Color.primary)
                 .disabled(refreshPhase == .refreshing)
                 .accessibilityLabel("Refresh")
@@ -42,23 +62,28 @@ struct InterviewPreflightView: View {
                 Spacer()
 
                 // Same words as the control bar button that opened this.
-                Button("Start Meeting") {
+                Button {
                     isPresented = false
                     onStart()
+                } label: {
+                    Text("Start Meeting")
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .frame(height: 26)
+                        .background(Capsule().fill(Color.brandOrange))
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.28), lineWidth: 0.75))
+                        .contentShape(Capsule())
                 }
-                // Was `.borderedProminent` + `.tint`, which let AppKit blend
-                // the brand colour with its own material and come out duller
-                // than the identical orange on "Parse & Autofill". One style,
-                // one fill.
-                .buttonStyle(.pillProminent)
+                .buttonStyle(.plain)
                 .keyboardShortcut(.return, modifiers: [])
                 .accessibilityLabel("Start Meeting")
                 .accessibilityValue(service.snapshot.statusLabel)
                 .accessibilityHint("Starts audio capture using the settings shown above")
             }
         }
-        .padding(14)
-        .frame(width: 300)
+        .padding(12)
+        .frame(width: 288)
         .onAppear {
             service.refresh()
             // Plan and usage may not have loaded yet (first open after launch).
@@ -106,19 +131,19 @@ struct InterviewPreflightView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 10) {
+        HStack(alignment: .center, spacing: 9) {
             Image(systemName: overallIcon)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(overallColor)
-                .frame(width: 26, height: 26)
+                .frame(width: 24, height: 24)
                 .background(overallColor.opacity(0.12), in: Circle())
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 1.5) {
                 Text(service.snapshot.statusLabel)
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
                 Text(headerDetail)
-                    .font(.system(size: 12, weight: .regular, design: .rounded))
-                    .foregroundStyle(Color.primary.opacity(0.72))
+                    .font(.system(size: 11, weight: .regular, design: .rounded))
+                    .foregroundStyle(Color.primary.opacity(0.70))
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
@@ -207,19 +232,19 @@ private struct PreflightCheckRow: View {
     /// fix button never squeezes the row: the text column is the only part that
     /// grows, and the button sits under it instead of beside it.
     var body: some View {
-        HStack(alignment: .top, spacing: 9) {
+        HStack(alignment: .center, spacing: 8) {
             Image(systemName: check.icon)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(check.state == .ready ? Color.primary.opacity(0.7) : statusColor)
-                .frame(width: 20, height: 18)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(check.state == .ready ? Color.primary.opacity(0.68) : statusColor)
+                .frame(width: 18, height: 16)
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(check.title)
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
                     .foregroundStyle(.primary)
                 Text(check.detail)
-                    .font(.system(size: 11.5, design: .rounded))
-                    .foregroundStyle(Color.primary.opacity(0.72))
+                    .font(.system(size: 11, design: .rounded))
+                    .foregroundStyle(Color.primary.opacity(0.68))
                     .fixedSize(horizontal: false, vertical: true)
                 if let fix {
                     Button(fix.title) {
@@ -227,28 +252,21 @@ private struct PreflightCheckRow: View {
                         afterFix()
                     }
                     .buttonStyle(.pill)
-                    .controlSize(.small)
-                    .padding(.top, 3)
+                    .controlSize(.mini)
+                    .padding(.top, 2)
                     .accessibilityHint("Fixes \(check.title.lowercased())")
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Image(systemName: statusIcon)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(statusColor)
-                .frame(width: 20, height: 18)
+                .frame(width: 18, height: 16)
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill((check.state == .ready || check.state == .checking) ? Color.primary.opacity(0.07) : statusColor.opacity(0.12))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke((check.state == .ready || check.state == .checking) ? Color.primary.opacity(0.08) : statusColor.opacity(0.35), lineWidth: 0.75)
-        )
+        .padding(.vertical, 5.5)
+        .background((check.state == .ready || check.state == .checking) ? Color.clear : statusColor.opacity(0.10))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(check.title): \(check.state.label). \(check.detail)")
     }

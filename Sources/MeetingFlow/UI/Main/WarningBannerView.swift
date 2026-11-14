@@ -15,21 +15,29 @@ struct WarningBannerView: View {
     var actionTitle: String? = nil
     var action: (() -> Void)? = nil
     var onDismiss: (() -> Void)? = nil
+    /// When true, `UnifiedView` already wraps this banner in its own floating
+    /// glass card, so it omits the inner rounded border and outer insets.
+    var isStandaloneCard: Bool = false
     /// A dismissible notice clears itself after this long; it is not a place
     /// the user has to go and close.
     var autoDismissAfter: TimeInterval = 6
 
+    @State private var isHoveringAction = false
+    @State private var isHoveringDismiss = false
+
+    private var accent: Color { isError ? Color.statusDanger : Color.brandOrange }
+
     var body: some View {
-        HStack(spacing: 9) {
+        HStack(spacing: isStandaloneCard ? 8 : 9) {
             // Icon with subtle glow
             ZStack {
                 Circle()
-                    .fill((isError ? Color.statusDanger : Color.brandOrange).opacity(0.15))
+                    .fill(accent.opacity(0.16))
                     .frame(width: 22, height: 22)
                 
                 Image(systemName: icon ?? (isError ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill"))
                     .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(isError ? Color.statusDanger : Color.brandOrange)
+                    .foregroundStyle(accent)
             }
             
             Text(message)
@@ -37,7 +45,7 @@ struct WarningBannerView: View {
                 .foregroundColor(.primary)
                 .fixedSize(horizontal: false, vertical: true)
             
-            Spacer()
+            Spacer(minLength: 8)
             
             // Action Button
             if showsAction {
@@ -53,19 +61,22 @@ struct WarningBannerView: View {
                         Image(systemName: "chevron.right")
                             .font(.system(size: 10, weight: .bold))
                     }
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
                     .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
+                    .frame(height: 24)
                     .background(
                         Capsule()
-                            .fill(Color.primary.opacity(0.05))
+                            .fill(Color.primary.opacity(isHoveringAction ? 0.12 : 0.07))
                     )
                     .overlay(
                         Capsule()
-                            .stroke(Color.primary.opacity(0.1), lineWidth: 0.5)
+                            .strokeBorder(Color.primary.opacity(isHoveringAction ? 0.18 : 0.11), lineWidth: 0.5)
                     )
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .onHover { isHoveringAction = $0 }
+                .animation(.easeOut(duration: 0.12), value: isHoveringAction)
                 .accessibilityLabel(actionTitle ?? "Open settings")
                 .accessibilityHint(actionTitle == nil ? "Open settings to resolve this issue" : actionTitle!)
                 .help(actionTitle == nil ? "Open Settings to resolve this issue" : actionTitle!)
@@ -76,32 +87,45 @@ struct WarningBannerView: View {
                 Button(action: onDismiss) {
                     Image(systemName: "xmark")
                         .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 20, height: 20)
-                        .contentShape(Rectangle())
+                        .foregroundStyle(isHoveringDismiss ? .primary : .secondary)
+                        .frame(width: 22, height: 22)
+                        .background(
+                            Circle()
+                                .fill(Color.primary.opacity(isHoveringDismiss ? 0.10 : 0.0))
+                        )
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .onHover { isHoveringDismiss = $0 }
+                .animation(.easeOut(duration: 0.12), value: isHoveringDismiss)
                 .help("Dismiss")
                 .accessibilityLabel("Dismiss \(isError ? "error" : "warning")")
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(
-            ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill((isError ? Color.statusDanger : Color.brandOrange).opacity(0.05))
+        .padding(.horizontal, isStandaloneCard ? 12 : 10)
+        .padding(.vertical, isStandaloneCard ? 0 : 6)
+        .frame(maxWidth: .infinity, maxHeight: isStandaloneCard ? .infinity : nil)
+        .background {
+            if isStandaloneCard {
+                accent.opacity(0.06)
+            } else {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                    
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(accent.opacity(0.05))
+                }
             }
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke((isError ? Color.statusDanger : Color.brandOrange).opacity(0.15), lineWidth: 0.5)
-        )
-        .padding(.horizontal, 8)
-        .padding(.top, 6)
+        }
+        .overlay {
+            if !isStandaloneCard {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(accent.opacity(0.15), lineWidth: 0.5)
+            }
+        }
+        .padding(.horizontal, isStandaloneCard ? 0 : 8)
+        .padding(.top, isStandaloneCard ? 0 : 6)
         .task(id: message) {
             guard let onDismiss else { return }
             try? await Task.sleep(for: .seconds(autoDismissAfter))

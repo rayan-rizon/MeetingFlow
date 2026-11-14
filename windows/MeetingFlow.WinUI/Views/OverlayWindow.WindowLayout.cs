@@ -86,7 +86,7 @@ public sealed partial class OverlayWindow
             var w = ViewModel.IsExpanded ? ExpandedTargetWidth : CompactBarWidth;
             var barH = ViewModel.IsExpanded
                 ? ResolveExpandedHeight()
-                : OverlayLayoutPolicy.CollapsedHeight(false, ViewModel.ShowBanner);
+                : OverlayLayoutPolicy.CollapsedHeight(false, ViewModel.ShowBanner, IsRefinedLayout);
             UpdateContainerShape(
                 cornerRadius: ViewModel.IsExpanded ? ExpandedRadius : CompactBarRadius,
                 showBorder: ViewModel.IsExpanded);
@@ -149,7 +149,7 @@ public sealed partial class OverlayWindow
             // Keep the existing width: hiding content must not move the bar's
             // ends or cross density thresholds and replace its visible labels.
             AnimateContentTransition(false);
-            AnimateWindowHeight(OverlayLayoutPolicy.CollapsedHeight(ViewModel.IsBarMinimized, ViewModel.ShowBanner), TimeSpan.FromMilliseconds(280),
+            AnimateWindowHeight(OverlayLayoutPolicy.CollapsedHeight(ViewModel.IsBarMinimized, ViewModel.ShowBanner, IsRefinedLayout), TimeSpan.FromMilliseconds(280),
                 onCompleted: () => OverlayContentBorder.Visibility = Visibility.Collapsed);
         }
     }

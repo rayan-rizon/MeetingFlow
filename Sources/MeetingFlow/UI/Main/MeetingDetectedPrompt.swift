@@ -213,6 +213,7 @@ struct CallDetectedBanner: View {
     let visibleSeconds: TimeInterval
     let onStart: () -> Void
     let onDismiss: () -> Void
+    var isStandaloneCard: Bool = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -261,13 +262,14 @@ struct CallDetectedBanner: View {
             startButton
             closeButton
         }
-        .padding(.leading, 10)
-        .padding(.trailing, 6)
-        .padding(.vertical, 6)
+        .padding(.leading, isStandaloneCard ? 14 : 10)
+        .padding(.trailing, isStandaloneCard ? 12 : 6)
+        .padding(.vertical, isStandaloneCard ? 0 : 6)
+        .frame(maxWidth: .infinity, maxHeight: isStandaloneCard ? .infinity : nil)
         .overlay(alignment: .bottom) { countdown }
-        .modifier(BannerGlass(shape: shape, reduceTransparency: reduceTransparency))
-        .padding(.horizontal, 8)
-        .padding(.top, 8)
+        .modifier(BannerGlass(enabled: !isStandaloneCard, shape: shape, reduceTransparency: reduceTransparency))
+        .padding(.horizontal, isStandaloneCard ? 0 : 8)
+        .padding(.top, isStandaloneCard ? 0 : 8)
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(meeting.displayName) call detected. Start Meeting Flow?")
@@ -402,28 +404,34 @@ final class RemoteCallIcon: ObservableObject {
 /// Native Liquid Glass on macOS 26+, a thin material elsewhere, and a near-solid
 /// pane when Reduce Transparency is on. Always a lit top edge.
 private struct BannerGlass: ViewModifier {
+    var enabled: Bool = true
     let shape: RoundedRectangle
     let reduceTransparency: Bool
 
+    @ViewBuilder
     func body(content: Content) -> some View {
-        Group {
-            if reduceTransparency {
-                content.background(shape.fill(Color(white: 0.17)))
-            } else if #available(macOS 26.0, *) {
-                content.glassEffect(.regular.tint(.white.opacity(0.06)).interactive(), in: shape)
-            } else {
-                content.background {
-                    shape.fill(.ultraThinMaterial)
-                    shape.fill(.white.opacity(0.07))
+        if enabled {
+            Group {
+                if reduceTransparency {
+                    content.background(shape.fill(Color(white: 0.17)))
+                } else if #available(macOS 26.0, *) {
+                    content.glassEffect(.regular.tint(.white.opacity(0.06)).interactive(), in: shape)
+                } else {
+                    content.background {
+                        shape.fill(.ultraThinMaterial)
+                        shape.fill(.white.opacity(0.07))
+                    }
                 }
             }
+            .overlay {
+                shape.strokeBorder(
+                    LinearGradient(colors: [.white.opacity(0.28), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom),
+                    lineWidth: 0.75
+                )
+            }
+            .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
+        } else {
+            content
         }
-        .overlay {
-            shape.strokeBorder(
-                LinearGradient(colors: [.white.opacity(0.28), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom),
-                lineWidth: 0.75
-            )
-        }
-        .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
     }
 }

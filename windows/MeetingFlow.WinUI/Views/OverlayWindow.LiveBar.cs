@@ -110,7 +110,7 @@ public sealed partial class OverlayWindow
     // (two steps of tighter padding and gaps), then the profile name truncates. The status chip trims on its own: it
     // lives in the bar's flexible column.
     private bool _barFitQueued;
-    private (double Width, bool Live, bool Meeting, bool Auth, string Profile, bool Keycaps, bool Paused, bool Status)? _barFitKey;
+    private (double Width, bool Live, bool Meeting, bool Auth, string Profile, bool Keycaps, bool Paused, bool Status, bool Refined)? _barFitKey;
     private int _barTightness;
 
     private void QueueBarFit()
@@ -128,8 +128,10 @@ public sealed partial class OverlayWindow
     {
         if (ExpandedBar is null || ExpandedBar.Visibility != Visibility.Visible || ViewModel.IsBarMinimized) return;
         var available = AppWindow.Size.Width / RasterizationScale;
+        var style = AppPreferences.Shared.OverlayLayoutStyle;
+        var refined = OverlayLayoutStyles.IsRefined(style);
         var key = (available, ViewModel.IsListening, ViewModel.ShowMeetingButton, ViewModel.IsAuthenticated,
-            ViewModel.ActiveProfileName ?? "", ViewModel.ShowStartKeycap, ViewModel.IsUserPaused, ViewModel.ShowBarStatus);
+            ViewModel.ActiveProfileName ?? "", ViewModel.ShowStartKeycap, ViewModel.IsUserPaused, ViewModel.ShowBarStatus, refined);
         if (_barFitKey == key) return;
         _barFitKey = key;
 
@@ -145,9 +147,10 @@ public sealed partial class OverlayWindow
             need = MeasureBarNeed();
         }
         if (level != _barTightness || level == 0) ApplyBarTightness(level);
-        // Roomy bar: the action buttons share the spare width (macOS fillsWidth) instead of
-        // leaving one hole before the trailing cluster.
-        if (level == 0) StretchBarActions(available, need);
+        // Roomy bar: the action buttons share the spare width (macOS fillsWidth) in Classic instead of
+        // leaving one hole before the trailing cluster. Refined's floating pill hugs its buttons instead.
+        if (level == 0 && OverlayLayoutStyles.StretchesBarActions(style, ViewModel.IsBarMinimized))
+            StretchBarActions(available, need);
         // The real numbers, for whoever runs the app: natural width at infinite width vs the window's, and the step used.
         AppLogger.Core.Debug($"Bar fit: need {need:F0} of {available:F0} DIPs (live={ViewModel.IsListening}, tightness {level})");
         if (need > available + 0.5 && ProfileNameLabel.Visibility == Visibility.Visible)
@@ -219,24 +222,25 @@ public sealed partial class OverlayWindow
     private void ApplyBarTightness(int level)
     {
         _barTightness = level;
-        double chipPad = level switch { 0 => 9, 1 => 7, _ => 5 };
-        // Before a meeting the buttons sit a little further apart (macOS idleItemSpacing); the
-        // tightness steps still pull them in when the window is narrow.
-        double gap = level switch { 0 => ViewModel.IsListening ? 6 : 8, 1 => 4, _ => 3 };
-        ExpandedBar.Padding = new Thickness(level switch { 0 => 10, 1 => 8, _ => 6 }, 0,
-            level switch { 0 => 10, 1 => 8, _ => 6 }, 0);
+        bool pill = level == 0 && IsFloatingPill;
+        double chipPad = pill ? 8 : level switch { 0 => 9, 1 => 7, _ => 5 };
+        // Before a meeting the buttons sit a little further apart (macOS idleItemSpacing);
+        // Refined's floating pill keeps slim 26px items spaced comfortably inside a 34px capsule.
+        double gap = pill ? 6 : level switch { 0 => ViewModel.IsListening ? 6 : 8, 1 => 4, _ => 3 };
+        double endPad = pill ? 5 : level switch { 0 => 10, 1 => 8, _ => 6 };
+        ExpandedBar.Padding = new Thickness(endPad, 0, endPad, 0);
         foreach (var capsule in new[] { ShowHideCapsule, IdleScreenCapsule, LiveAnswerFill, LiveScreenCapsule })
             capsule.Padding = new Thickness(chipPad, 0, chipPad, 0);
         ProfileCapsule.Padding = new Thickness(chipPad - 1, 0, chipPad - 1, 0);
-        MeetingButtonCapsule.Padding = new Thickness(level switch { 0 => 12, 1 => 10, _ => 8 }, 0,
-            level switch { 0 => 12, 1 => 10, _ => 8 }, 0);
+        double meetingPad = pill ? 10 : level switch { 0 => 12, 1 => 10, _ => 8 };
+        MeetingButtonCapsule.Padding = new Thickness(meetingPad, 0, meetingPad, 0);
         ShowHideButton.Margin = new Thickness(gap, 0, 0, 0);
         SettingsGearButton.Margin = new Thickness(gap, 0, 0, 0);
         LiveStopButton.Margin = new Thickness(gap, 0, 0, 0);
         CollapseBarButton.Margin = new Thickness(gap, 0, 0, 0);
         LiveReadingToggles.Margin = new Thickness(gap, 0, 0, 0);
         LiveActionButtons.Spacing = gap;
-        BarLogoMark.Margin = new Thickness(0, 0, level switch { 0 => 8, 1 => 6, _ => 4 }, 0);
+        BarLogoMark.Margin = new Thickness(0, 0, pill ? 6 : level switch { 0 => 8, 1 => 6, _ => 4 }, 0);
     }
 
     /// Long custom keys can overflow the live bar: Screen's keycap gives way first.
@@ -267,9 +271,11 @@ public sealed partial class OverlayWindow
     private void ApplyLiveBarActions(ControlBarLayout layout)
     {
         var live = layout.Live;
-        // Refined: Large text and Glance leave the bar (Glance and Copy are in the answer header).
+        var style = AppPreferences.Shared.OverlayLayoutStyle;
+        // Refined: Large text and Glance leave the live bar (they moved to the answer header);
+        // Minimize leaves the floating pill in both idle and live states.
         ReadingToggleButtons.Visibility = BarVisibility(live && !RefinedLiveBar(live));
-        CollapseBarButton.Visibility = BarVisibility(!RefinedLiveBar(live));
+        CollapseBarButton.Visibility = BarVisibility(OverlayLayoutStyles.ShowsMinimizeButton(style));
         MeetingButton.Visibility = BarVisibility(!live && ViewModel.ShowMeetingButton);
         if (live) MeetingButtonHalo.Visibility = Visibility.Collapsed;
         LiveScreenButton.Visibility = Visibility.Visible;
@@ -280,7 +286,7 @@ public sealed partial class OverlayWindow
         var live = layout.Live;
         ProfileChipButton.Visibility = IdleBarVisibility(live);
         // The toggle reads "Show" / "Hide" in every state; "Transcript" stays in its tooltip and automation name.
-        SettingsGearIcon.Glyph = live ? (RefinedLiveBar(live) ? "\uE713" : "\uE712") : "\uF8B0";
+        SettingsGearIcon.Glyph = OverlayLayoutStyles.SettingsGlyph(AppPreferences.Shared.OverlayLayoutStyle, live);
         ToolTipService.SetToolTip(SettingsGearButton, live ? "Settings: stealth mode, transcribe my voice, all settings" : "Settings");
     }
 
@@ -307,7 +313,7 @@ public sealed partial class OverlayWindow
         var width = layout.Width;
         var live = layout.Live;
         var keycaps = layout.Keycaps;
-        ProfileNameLabel.Visibility = BarVisibility(width >= (live ? 860 : 780) && !keycaps && !(ViewModel.IsAuthenticated && !live));
+        ProfileNameLabel.Visibility = BarVisibility(!IsRefinedLayout && width >= (live ? 860 : 780) && !keycaps && !(ViewModel.IsAuthenticated && !live));
     }
 
     private void ApplyLiveClockAndScreenKeycap(ControlBarLayout layout)

@@ -156,7 +156,7 @@ public sealed partial class OverlayWindow
                 UpdateMeetingButtonHalo();
                 // Signing in swaps Sign In for Start: a bar shown alone follows its content's width.
                 if (e.PropertyName == nameof(OverlayViewModel.ShowMeetingButton) && IsCompactBarVisible)
-                    SetLogicalWindowSize(CompactBarWidth, OverlayLayoutPolicy.CollapsedHeight(false, ViewModel.ShowBanner));
+                    SetLogicalWindowSize(CompactBarWidth, OverlayLayoutPolicy.CollapsedHeight(false, ViewModel.ShowBanner, IsRefinedLayout));
     }
 
     private void PresentIsStopArmedChange(PropertyChangedEventArgs e)
@@ -168,7 +168,7 @@ public sealed partial class OverlayWindow
     {
                 if (!ViewModel.IsBarMinimized)
                     AnimateWindowHeight(ViewModel.IsExpanded ? ResolveExpandedHeight()
-                        : OverlayLayoutPolicy.CollapsedHeight(false, ViewModel.ShowBanner), TimeSpan.FromMilliseconds(280));
+                        : OverlayLayoutPolicy.CollapsedHeight(false, ViewModel.ShowBanner, IsRefinedLayout), TimeSpan.FromMilliseconds(280));
     }
 
     private void PresentShowCodePanelChange(PropertyChangedEventArgs e)
@@ -306,7 +306,7 @@ public sealed partial class OverlayWindow
                 if (ViewModel.IsBarMinimized && !ViewModel.IsExpanded)
                     SetLogicalWindowSize(MinimizedBarWidth, MinimizedBarHeight);
                 else if (!ViewModel.IsExpanded)
-                    SetLogicalWindowSize(CompactBarWidth, OverlayLayoutPolicy.CollapsedHeight(false, ViewModel.ShowBanner));
+                    SetLogicalWindowSize(CompactBarWidth, OverlayLayoutPolicy.CollapsedHeight(false, ViewModel.ShowBanner, IsRefinedLayout));
                 UpdateControlBarDensity();
                 UpdateMinimizedDot();
     }

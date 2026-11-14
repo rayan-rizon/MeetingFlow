@@ -40,7 +40,7 @@ struct ControlBarView: View {
     private var barHoldsOverlayTools: Bool { authService.isAuthenticated && !sttService.isListening }
 
     private var showsProfileName: Bool {
-        density.showsProfileName && !(sttService.isListening && showsKeycaps) && !barHoldsOverlayTools
+        !isRefinedLayout && density.showsProfileName && !(sttService.isListening && showsKeycaps) && !barHoldsOverlayTools
     }
     @ObservedObject private var sttService = STTService.shared
     @ObservedObject private var stopConfirmation = StopMeetingConfirmation.shared
@@ -267,18 +267,18 @@ struct ControlBarView: View {
     /// drawn bar and its native frame are always exactly the same height. That is
     /// what removes the empty strip under the buttons, rather than trimming
     /// padding until it happens to line up.
-    /// Refined, in a meeting, answers showing: the bar is its own floating pill
-    /// (UnifiedView draws the answer card as a separate surface below it).
+    /// Refined (idle and live): the bar is its own floating pill that hugs its
+    /// buttons above any separate card (UnifiedView draws the card below it).
     private var isFloatingPill: Bool {
-        isRefinedLayout && sttService.isListening && authService.isAuthenticated
+        isRefinedLayout
     }
 
     @ViewBuilder
     private var expandedBar: some View {
         if isFloatingPill {
-            let pillHeight = OverlayWindowLayout.visibleBarHeight(isMinimized: false) - 6
+            let pillHeight = OverlayWindowLayout.refinedPillHeight
             controlBarContent
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 5)
                 // Hugs its buttons: no empty stretch in the middle.
                 .fixedSize(horizontal: true, vertical: false)
                 .frame(height: pillHeight)
@@ -288,7 +288,8 @@ struct ControlBarView: View {
                 .clipShape(Capsule())
                 .meetingFlowOverlayGlass(cornerRadius: pillHeight / 2)
                 .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75).allowsHitTesting(false))
-                .padding(.vertical, 3)
+                .padding(.top, 1)
+                .padding(.bottom, 5)
                 .frame(maxWidth: .infinity)
                 // ...and so does the empty space on either side of it. (No
                 // clear SwiftUI shape here: it would take the click before the
@@ -322,6 +323,7 @@ struct ControlBarView: View {
     /// on every toggle. Keep the live minimum comfortably inside the panel.
     private static let itemSpacing: CGFloat = 2.5
     static let liveItemSpacing: CGFloat = 4
+    static let refinedItemSpacing: CGFloat = 5
     /// Screen is the bar's widest-reaching action (area, window or full
     /// screen), so its capsule is a little wider than its neighbours (9pt).
     static let screenButtonPadding: CGFloat = 5
@@ -359,15 +361,15 @@ struct ControlBarView: View {
         min(8, max(Self.itemSpacing, Self.itemSpacing + (barWidth - 620) * 0.03))
     }
 
-    /// Show and Screen stretch only when both are on the bar.
+    /// Show and Screen stretch only when both are on the bar in Classic.
     private var stretchesIdleActions: Bool {
-        barHoldsOverlayTools && ScreenCaptureViewModel.shared.isPremiumUser
+        !isRefinedLayout && barHoldsOverlayTools && ScreenCaptureViewModel.shared.isPremiumUser
     }
 
     private var idleBarContent: some View {
-        HStack(spacing: idleItemSpacing) {
-            // App logo.
-            BarLogoView(size: 16)
+        HStack(spacing: isRefinedLayout ? Self.refinedItemSpacing : idleItemSpacing) {
+            // App logo (14pt glyph -> 26pt backplate in Refined for 4pt pill clearance).
+            BarLogoView(size: isRefinedLayout ? 14 : 16)
 
             ZStack {
                 if authService.isLoading {
@@ -402,11 +404,12 @@ struct ControlBarView: View {
                             Text("Sign In")
                                 .font(.system(size: 14, weight: .bold, design: .rounded))
                         }
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, isRefinedLayout ? 10 : 12)
                         // Same height as Start Meeting, which takes this
                         // slot once signed in, so the bar doesn't change
                         // height when the user signs in.
-                        .padding(.vertical, 5)
+                        .padding(.vertical, isRefinedLayout ? 0 : 5)
+                        .frame(height: isRefinedLayout ? 26 : nil)
                         .background(
                             ZStack {
                                 Capsule().fill(Color.brandOrange)
@@ -471,8 +474,9 @@ struct ControlBarView: View {
                             }
                         }
                         .frame(minWidth: stretchesIdleActions ? 150 : nil)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 5)
+                        .padding(.horizontal, isRefinedLayout ? 9 : 7)
+                        .padding(.vertical, isRefinedLayout ? 0 : 5)
+                        .frame(height: isRefinedLayout ? 26 : nil)
                         .background(
                             ZStack {
                                 Capsule().fill(sttService.isListening ? Color.destructiveAction : Color.brandOrange)
@@ -577,21 +581,28 @@ struct ControlBarView: View {
 
             // Outside a meeting Screen lives on the bar too; Large text and Glance
             // are meeting tools and join the bar only in a meeting.
+            if isRefinedLayout {
+                Color.clear.frame(width: 0, height: 1)
+            }
             if barHoldsOverlayTools {
                 if ScreenCaptureViewModel.shared.isPremiumUser {
                     // A refusal ("Start a meeting first") is said on the button
                     // that was pressed, not in a badge across the window.
                     let refusal = captureVM.captureStatusIsNotice ? captureVM.captureStatus : nil
-                    ControlActionButton(
-                        title: refusal ?? "Screen",
-                        icon: refusal == nil ? "camera.viewfinder" : "video.slash",
-                        fillsWidth: true,
-                        horizontalPadding: Self.screenButtonPadding
-                    ) {
-                        ScreenCaptureViewModel.shared.beginCapture()
+                    if isRefinedLayout && refusal == nil {
+                        liveCameraButton
+                    } else {
+                        ControlActionButton(
+                            title: refusal ?? "Screen",
+                            icon: refusal == nil ? "camera.viewfinder" : "video.slash",
+                            fillsWidth: !isRefinedLayout,
+                            horizontalPadding: Self.screenButtonPadding
+                        ) {
+                            ScreenCaptureViewModel.shared.beginCapture()
+                        }
+                        .animation(.easeOut(duration: 0.15), value: refusal)
+                        .help("Read the screen: drag an area, click a window, or F for full screen (\(MeetingShortcut.captureLabel))")
                     }
-                    .animation(.easeOut(duration: 0.15), value: refusal)
-                    .help("Read the screen: drag an area, click a window, or F for full screen (\(MeetingShortcut.captureLabel))")
                 }
             }
 
@@ -651,7 +662,9 @@ struct ControlBarView: View {
             // separates the clusters. Without both of them (signed out, still
             // connecting, or no Screen) Show alone would balloon across the bar,
             // so the old flexible gap stays instead.
-            if stretchesIdleActions {
+            if isRefinedLayout {
+                Color.clear.frame(width: 0, height: 1)
+            } else if stretchesIdleActions {
                 Color.clear.frame(width: 6, height: 1)
             } else {
                 Spacer(minLength: 0)
@@ -682,8 +695,10 @@ struct ControlBarView: View {
                     ControlBarSettingsPopover(isPresented: $showSettingsPopover)
                 }
 
-            // Minimize / collapse button
-            minimizeButton
+            // Minimize / collapse button (Refined omits Minimize from the floating pill)
+            if !isRefinedLayout {
+                minimizeButton
+            }
         }
         // Background and border moved to UnifiedView
     }
@@ -839,8 +854,9 @@ struct ControlBarView: View {
                     .font(.system(size: 9, weight: .bold))
                     .foregroundStyle(OverlayInk.secondary(colorScheme))
             }
-            .padding(.horizontal, 4)
-            .padding(.vertical, 5)
+            .padding(.horizontal, isRefinedLayout ? 7 : 4)
+            .padding(.vertical, isRefinedLayout ? 0 : 5)
+            .frame(height: isRefinedLayout ? 26 : nil)
             // Flat quiet fill (no glass): the bar's secondary buttons sit back
             // so Start / Stop stays the one loud thing.
             .background(Capsule().fill(OverlayInk.quietFill(colorScheme, hovered: isHoveringProfile)))
@@ -865,11 +881,13 @@ struct ControlBarView: View {
         }) {
             // A solid gear at 50% grey blurred into a faded flower on the light
             // glass. The system symbol keeps its crisp teeth and hole at this size.
-            Image(systemName: "gearshape.fill")
-                .font(.system(size: 13, weight: .semibold))
+            // In Refined, both idle and live bars share the same 26pt outline gear.
+            let gearSize: CGFloat = isRefinedLayout ? 26 : 24
+            Image(systemName: isRefinedLayout ? "gearshape" : "gearshape.fill")
+                .font(.system(size: isRefinedLayout ? 12.5 : 13, weight: isRefinedLayout ? .bold : .semibold))
                 .foregroundStyle(OverlayInk.primary(colorScheme))
                 .animation(.easeOut(duration: 0.12), value: isHoveringSettings)
-                .frame(minWidth: 24, minHeight: 24)
+                .frame(minWidth: gearSize, minHeight: gearSize)
                 .background(Circle().fill(OverlayInk.quietFill(colorScheme, hovered: isHoveringSettings)))
                 .contentShape(Rectangle())
         }
@@ -1051,7 +1069,10 @@ private struct NotificationDot: View {
 /// A soft ring that breathes around the idle Start Meeting button.
 private struct StartMeetingHalo: View {
     let isActive: Bool
+    @AppStorage(OverlayLayoutStyle.defaultsKey) private var layoutRaw = OverlayLayoutStyle.classic.rawValue
     @State private var expanded = false
+
+    private var isRefined: Bool { OverlayLayoutStyle.resolve(layoutRaw) == .refined }
 
     var body: some View {
         // Grows by padding rather than scaling, so the ring keeps an even
@@ -1059,7 +1080,7 @@ private struct StartMeetingHalo: View {
         // taller than the bar, which clipped it into a boxy outline.
         Capsule()
             .stroke(Color.brandOrange.opacity(expanded ? 0 : 0.40), lineWidth: 1.5)
-            .padding(expanded ? -4 : 0)
+            .padding(expanded ? (isRefined ? -2.5 : -4) : 0)
             .opacity(isActive ? 1 : 0)
             .allowsHitTesting(false)
             .onAppear { restart() }
@@ -1178,12 +1199,15 @@ struct ControlActionButton: View {
     let action: () -> Void
 
     @State private var isHovered = false
+    @AppStorage(OverlayLayoutStyle.defaultsKey) private var layoutRaw = OverlayLayoutStyle.classic.rawValue
     @ObservedObject private var hints = ShortcutHintState.shared
     @Environment(\.colorScheme) private var colorScheme
 
+    private var isRefined: Bool { OverlayLayoutStyle.resolve(layoutRaw) == .refined }
+
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 3) {
+            HStack(spacing: isRefined ? 5 : 3) {
                 Image(systemName: icon)
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(OverlayInk.primary(colorScheme))
@@ -1205,9 +1229,10 @@ struct ControlActionButton: View {
                     }
                 }
             }
-            .padding(.horizontal, horizontalPadding)
-            .padding(.vertical, 5)
+            .padding(.horizontal, isRefined ? max(horizontalPadding, 8) : horizontalPadding)
+            .padding(.vertical, isRefined ? 0 : 5)
             .frame(maxWidth: fillsWidth ? .infinity : nil)
+            .frame(height: isRefined ? 26 : nil)
             // Flat quiet fill, not glass: only Start / Stop is loud.
             .background(Capsule().fill(OverlayInk.quietFill(colorScheme, hovered: isHovered)))
             .contentShape(Rectangle())
@@ -1736,14 +1761,15 @@ extension ControlBarView {
     /// Refined: the status capsule, Answer, a camera, then Hide, settings and
     /// stop. Reading toggles moved into the answer header, Minimize is gone.
     private var refinedLiveBar: some View {
-        HStack(spacing: Self.liveItemSpacing) {
+        HStack(spacing: Self.refinedItemSpacing) {
             LiveMeetingStatusCapsule(sttService: sttService, isAmber: sttService.isPaused || liveAssist.hasUnseenAnswer)
+            Color.clear.frame(width: 0, height: 1)
             LiveAnswerButton()
                 .shortcutHint("answerNow", inline: true)
             if ScreenCaptureViewModel.shared.isPremiumUser {
                 liveCameraButton
             }
-            Color.clear.frame(width: 6, height: 1)
+            Color.clear.frame(width: 0, height: 1)
             ControlActionButton(
                 title: isTranscriptVisible ? "Hide" : "Show",
                 titleVariants: ["Hide", "Show"],
@@ -1764,11 +1790,12 @@ extension ControlBarView {
     }
 
     private var liveCameraButton: some View {
-        Button { ScreenCaptureViewModel.shared.beginCapture() } label: {
+        let diameter: CGFloat = isRefinedLayout ? 26 : 28
+        return Button { ScreenCaptureViewModel.shared.beginCapture() } label: {
             Image(systemName: "camera.viewfinder")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: isRefinedLayout ? 12 : 13, weight: .semibold))
                 .foregroundStyle(OverlayInk.primary(colorScheme))
-                .frame(minWidth: 28, minHeight: 28)
+                .frame(minWidth: diameter, minHeight: diameter)
                 .background(Circle().fill(OverlayInk.quietFill(colorScheme, hovered: false)))
                 .contentShape(Circle())
         }
@@ -1855,14 +1882,15 @@ extension ControlBarView {
     }
 
     private var liveSettingsButton: some View {
-        Button {
+        let size: CGFloat = isRefinedLayout ? 26 : 28
+        return Button {
             showProfilePopover = false
             showSettingsPopover.toggle()
         } label: {
             Image(systemName: isRefinedLayout ? "gearshape" : "ellipsis")
-                .font(.system(size: 14, weight: .bold))
+                .font(.system(size: isRefinedLayout ? 12.5 : 14, weight: .bold))
                 .foregroundStyle(OverlayInk.primary(colorScheme))
-                .frame(minWidth: 28, minHeight: 28)
+                .frame(minWidth: size, minHeight: size)
                 .background(Circle().fill(OverlayInk.quietFill(colorScheme, hovered: isHoveringMore || showSettingsPopover)))
                 .contentShape(Rectangle())
         }
@@ -1877,12 +1905,13 @@ extension ControlBarView {
     /// A small red stop: the meeting's last action, not its biggest button.
     /// Same two-step confirmation as everywhere else.
     private var liveStopButton: some View {
-        Button(action: stopMeetingFromPill) {
+        let size: CGFloat = isRefinedLayout ? 26 : 28
+        return Button(action: stopMeetingFromPill) {
             Image(systemName: stopConfirmation.isArmed ? "checkmark" : "stop.fill")
-                .font(.system(size: 11, weight: .black))
+                .font(.system(size: isRefinedLayout ? 10 : 11, weight: .black))
                 .foregroundStyle(.white)
                 .contentTransition(.symbolEffect(.replace))
-                .frame(width: 28, height: 28)
+                .frame(width: size, height: size)
                 .background(Circle().fill(Color.destructiveAction.opacity(isHoveringStop ? 1 : 0.9)))
                 .overlay(StopCountdownRing(isArmed: stopConfirmation.isArmed))
                 .contentShape(Circle())
@@ -1902,8 +1931,11 @@ extension ControlBarView {
 private struct LiveMeetingStatusCapsule: View {
     @ObservedObject var sttService: STTService
     let isAmber: Bool
+    @AppStorage(OverlayLayoutStyle.defaultsKey) private var layoutRaw = OverlayLayoutStyle.classic.rawValue
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHoveringPause = false
+
+    private var isRefined: Bool { OverlayLayoutStyle.resolve(layoutRaw) == .refined }
 
     var body: some View {
         let tint = isAmber ? Color.brandOrange : Color.statusDanger
@@ -1926,15 +1958,15 @@ private struct LiveMeetingStatusCapsule: View {
                 let paused = sttService.isPaused
                 HStack(spacing: 6) {
                     Image(systemName: paused ? "play.fill" : "pause.fill")
-                        .font(.system(size: 12, weight: .heavy))
+                        .font(.system(size: isRefined ? 11 : 12, weight: .heavy))
                         .foregroundStyle(paused ? Color.white : Color.primary)
                         .frame(width: 12)
                         .contentTransition(.symbolEffect(.replace))
                 }
                 // The key is in the tooltip and the hold-⌥⌘ hints: the bar keeps
                 // one keycap, on Answer.
-                .padding(.horizontal, 9)
-                .frame(height: 24)
+                .padding(.horizontal, isRefined ? 8 : 9)
+                .frame(height: isRefined ? 20 : 24)
                 .background(Capsule().fill(paused ? Color.brandOrange : Color.primary.opacity(isHoveringPause ? 0.24 : 0.17)))
                 .overlay(Capsule().strokeBorder(Color.primary.opacity(paused ? 0 : 0.12), lineWidth: 0.5))
                 .contentShape(Capsule())
@@ -1949,8 +1981,8 @@ private struct LiveMeetingStatusCapsule: View {
             .accessibilityLabel(sttService.isPaused ? "Resume listening" : "Pause listening")
         }
         .padding(.leading, 9)
-        .padding(.trailing, 4)
-        .frame(height: 30)
+        .padding(.trailing, isRefined ? 3 : 4)
+        .frame(height: isRefined ? 26 : 30)
         .background(Capsule().fill(tint.opacity(0.14)))
         .overlay(Capsule().strokeBorder(tint.opacity(0.30), lineWidth: 0.75))
         .animation(.easeOut(duration: 0.2), value: isAmber)
@@ -2013,9 +2045,12 @@ private struct LiveAnswerButton: View {
     /// Stretch to the room the bar has instead of hugging the label.
     var fillsWidth = false
     @ObservedObject private var responseManager = ResponseManager.shared
+    @AppStorage(OverlayLayoutStyle.defaultsKey) private var layoutRaw = OverlayLayoutStyle.classic.rawValue
     @AppStorage(ReplyMode.defaultsKey) private var modeRaw = ReplyMode.questions.rawValue
     @State private var isHovered = false
     @Environment(\.colorScheme) private var colorScheme
+
+    private var isRefined: Bool { OverlayLayoutStyle.resolve(layoutRaw) == .refined }
 
     private enum Phase { case writing, waiting, ready, idle }
 
@@ -2076,9 +2111,10 @@ private struct LiveAnswerButton: View {
                 Keycap(MeetingShortcut.answerNowLabel, tone: state == .waiting ? .onAccent : .neutral)
             }
             .foregroundStyle(ink)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 5)
+            .padding(.horizontal, isRefined ? 8 : 7)
+            .padding(.vertical, isRefined ? 0 : 5)
             .frame(maxWidth: fillsWidth ? .infinity : nil)
+            .frame(height: isRefined ? 26 : nil)
             .background(Capsule().fill(fill))
             .overlay(Capsule().strokeBorder(state == .waiting ? Color.white.opacity(0.35) : Color.primary.opacity(0.14),
                                             lineWidth: 0.6))

@@ -28,7 +28,7 @@ public sealed partial class OverlayWindow
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-            var badge = new Grid { Width = 26, Height = 26, VerticalAlignment = VerticalAlignment.Top };
+            var badge = new Grid { Width = 24, Height = 24, VerticalAlignment = VerticalAlignment.Center };
             badge.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse
             {
                 Fill = new SolidColorBrush(Color.FromArgb(31, badgeColor.R, badgeColor.G, badgeColor.B)),
@@ -37,18 +37,18 @@ public sealed partial class OverlayWindow
             {
                 FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Segoe Fluent Icons"),
                 Glyph = badgeGlyph,
-                FontSize = 15,
+                FontSize = 13,
                 Foreground = new SolidColorBrush(badgeColor),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             });
             header.Children.Add(badge);
 
-            var headerText = new StackPanel { Spacing = 3, Margin = new Thickness(11, 0, 0, 0) };
+            var headerText = new StackPanel { Spacing = 1.5, Margin = new Thickness(9, 0, 0, 0) };
             headerText.Children.Add(new TextBlock
             {
                 Text = snapshot.StatusLabel,
-                FontSize = 15,
+                FontSize = 14,
                 FontWeight = Microsoft.UI.Text.FontWeights.Bold,
                 Foreground = OverlayBrush("TextPrimary"),
                 TextWrapping = TextWrapping.Wrap,
@@ -100,11 +100,8 @@ public sealed partial class OverlayWindow
 
         return new Border
         {
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(10, 7, 10, 7),
-            Background = OverlayBrush("CardBg"),
-            BorderBrush = OverlayBrush("CardBorder"),
-            BorderThickness = new Thickness(1),
+            Padding = new Thickness(10, 5.5, 10, 5.5),
+            Background = new SolidColorBrush(Colors.Transparent),
             Child = row
         };
     }
@@ -266,7 +263,7 @@ public sealed partial class OverlayWindow
 
             actions.Children.Add(refresh);
             Grid.SetColumn(cancel, 1); cancel.HorizontalAlignment = HorizontalAlignment.Right;
-            cancel.FontSize = 12; cancel.MinHeight = 28;
+            cancel.FontSize = 11.5; cancel.MinHeight = 26;
 
             var start = new Button
             {
@@ -274,9 +271,9 @@ public sealed partial class OverlayWindow
                 Background = new SolidColorBrush(Color.FromArgb(255, 0xFF, 0x55, 0x00)),
                 Foreground = new SolidColorBrush(Colors.White),
                 BorderThickness = new Thickness(0),
-                CornerRadius = new CornerRadius(14),
-                Padding = new Thickness(14, 5, 14, 5),
-                MinHeight = 28, FontSize = 12,
+                CornerRadius = new CornerRadius(13),
+                Padding = new Thickness(11, 3, 11, 3),
+                MinHeight = 26, FontSize = 11.5,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(start, "Start Meeting");

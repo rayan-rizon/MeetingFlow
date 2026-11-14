@@ -47,12 +47,15 @@ public static class OverlayLayoutPolicy
     public const int MinHeight = 260;
     public const int MaxHeight = 1000;
     public const int BarHeight = 36;
+    /// Refined floating pill (34px) plus 6px air gap above the card below it.
+    public const int RefinedBarHeight = 40;
     public const int MinimizedBarHeight = 36;
     /// <summary>Two 28 circles with 4 of inset all round (macOS minimizedWidth).</summary>
     public const int MinimizedWidth = 4 + 28 + 4 + 28 + 4;
     public const int MinimizedLiveWidth = 220;
     public const int ExpandedRadius = 18;
     public const int BannerHeight = 50;
+    public const int RefinedBannerHeight = 44;
     public const int ScreenMargin = 20;
     public const int IdleHeight = 220;
     /// <summary>Bar, transcript header, one live line, the action chips and the composer with its
@@ -127,8 +130,8 @@ public static class OverlayLayoutPolicy
         double.IsFinite(saved) && saved >= MinHeight && saved <= MaxHeight
             ? (int)Math.Round(saved) : DefaultHeight;
 
-    public static int CollapsedHeight(bool minimized, bool hasBanner) =>
-        minimized ? MinimizedBarHeight : BarHeight + (hasBanner ? BannerHeight : 0);
+    public static int CollapsedHeight(bool minimized, bool hasBanner, bool isRefined = false) =>
+        minimized ? MinimizedBarHeight : (isRefined ? RefinedBarHeight : BarHeight) + (hasBanner ? (isRefined ? RefinedBannerHeight : BannerHeight) : 0);
 
     public static (int Width, int Height) Fit(int width, int height, double availableWidth, double availableHeight) =>
         (Math.Min(width, Math.Max(1, (int)Math.Floor(availableWidth - ScreenMargin * 2))),

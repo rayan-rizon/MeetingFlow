@@ -52,6 +52,34 @@ final class ControlBarFitTests: XCTestCase {
         }
     }
 
+    func testRefinedIdleAndLivePillFitTheCompactPreset() {
+        let defaults = UserDefaults.standard
+        let previousStyle = defaults.object(forKey: OverlayLayoutStyle.defaultsKey)
+        defaults.set(OverlayLayoutStyle.refined.rawValue, forKey: OverlayLayoutStyle.defaultsKey)
+        defer {
+            if let previousStyle {
+                defaults.set(previousStyle, forKey: OverlayLayoutStyle.defaultsKey)
+            } else {
+                defaults.removeObject(forKey: OverlayLayoutStyle.defaultsKey)
+            }
+        }
+
+        XCTAssertEqual(OverlayWindowLayout.visibleBarHeight(isMinimized: false, isRefined: true), 40)
+        XCTAssertEqual(OverlayWindowLayout.collapsedHeight(isMinimized: false, hasBanner: false, isRefined: true), 40)
+
+        withSignedInPremiumBar {
+            STTService.shared.isListening = false
+            let idleWidth = contentWidth()
+            XCTAssertLessThanOrEqual(idleWidth, OverlayWindowLayout.compactWidth,
+                                     "refined idle bar needs \(idleWidth)pt; the compact preset is \(OverlayWindowLayout.compactWidth)pt")
+
+            STTService.shared.isListening = true
+            let liveWidth = contentWidth()
+            XCTAssertLessThanOrEqual(liveWidth, OverlayWindowLayout.compactWidth,
+                                     "refined live bar needs \(liveWidth)pt; the compact preset is \(OverlayWindowLayout.compactWidth)pt")
+        }
+    }
+
     func testDensityNeverDropsLabelsOrKeycapsAtPresetWidths() {
         for width in [OverlayWindowLayout.compactWidth, OverlayWindowLayout.standardWidth, OverlayWindowLayout.wideWidth] {
             // ControlBarView feeds `max(barWidth, defaultWidth)` to the density.
