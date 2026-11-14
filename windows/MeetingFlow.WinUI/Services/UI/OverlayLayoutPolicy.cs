@@ -46,7 +46,7 @@ public static class OverlayLayoutPolicy
     public const int DefaultHeight = 580;
     public const int MinHeight = 260;
     public const int MaxHeight = 1000;
-    public const int BarHeight = 40;
+    public const int BarHeight = 36;
     public const int MinimizedBarHeight = 36;
     /// <summary>Two 28 circles with 4 of inset all round (macOS minimizedWidth).</summary>
     public const int MinimizedWidth = 4 + 28 + 4 + 28 + 4;
@@ -115,6 +115,13 @@ public static class OverlayLayoutPolicy
     public static int PreferredWidth(double saved) =>
         double.IsFinite(saved) && saved >= MinWidth && saved <= MaxWidth
             ? (int)Math.Round(saved) : DefaultWidth;
+
+    /// <summary>Refined, one column: the width is the user's to drag, from the size preset's width (the old fixed width)
+    /// up to <see cref="MaxWidth"/> (macOS overlaySingleWidth / refinedSingleColumnMinWidth). Anything outside that
+    /// range, or no saved value, reads as the preset's width.</summary>
+    public static int RefinedSingleWidth(double saved, int presetWidth) =>
+        double.IsFinite(saved) && saved >= presetWidth && saved <= MaxWidth
+            ? (int)Math.Round(saved) : presetWidth;
 
     public static int PreferredHeight(double saved) =>
         double.IsFinite(saved) && saved >= MinHeight && saved <= MaxHeight

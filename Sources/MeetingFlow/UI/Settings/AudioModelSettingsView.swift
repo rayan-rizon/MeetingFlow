@@ -341,7 +341,7 @@ public struct AudioModelSettingsView: View {
                                 selection: $transcriptionEngine,
                                 title: { raw in
                                     guard let engine = TranscriptionEngine(rawValue: raw) else { return raw }
-                                    return engine.isRecommended ? "\(engine.displayName) · Recommended" : engine.displayName
+                                    return engine.displayName
                                 },
                                 width: 220,
                                 accessibilityName: "Speech recognition engine"

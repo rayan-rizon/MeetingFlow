@@ -11,6 +11,7 @@ struct FormattedResponseText: View {
     /// Tint the line to say first and the example, so a finished answer can be
     /// read at a glance. Off while text streams: highlights must not jump.
     var highlightsKeyLines = false
+    @AppStorage(OverlayLayoutStyle.defaultsKey) private var layoutRaw = OverlayLayoutStyle.classic.rawValue
 
     var body: some View {
         // A design answer ends with a Mermaid block: the prose is shown as text
@@ -43,7 +44,8 @@ struct FormattedResponseText: View {
     }
 
     private func parsedMarkdown(_ text: String) -> AttributedString? {
-        Self.attributedAnswer(text, highlightsKeyLines: highlightsKeyLines)
+        Self.attributedAnswer(text, highlightsKeyLines: highlightsKeyLines,
+                              underlinesLead: OverlayLayoutStyle.resolve(layoutRaw) == .refined)
             .map { Self.withEmphasisFonts($0, size: fontSize, weight: weight) }
     }
 
@@ -75,7 +77,7 @@ struct FormattedResponseText: View {
         return (lead, example)
     }
 
-    static func highlightKeyLines(in attributed: inout AttributedString) {
+    static func highlightKeyLines(in attributed: inout AttributedString, underlinesLead: Bool = false) {
         let plain = String(attributed.characters)
         // The line to say first stays at full brightness and the rest steps
         // back one level, like a primary and secondary label. No tint (blue
@@ -88,6 +90,12 @@ struct FormattedResponseText: View {
         // the body must still read in one glance.
         attributed[attributed.startIndex..<lower].foregroundColor = Color.primary.opacity(0.86)
         attributed[upper..<attributed.endIndex].foregroundColor = Color.primary.opacity(0.86)
+        // Refined layout: the line to say first sits in a soft box and is
+        // semibold, as in the reference design.
+        if underlinesLead {
+            attributed[lower..<upper].backgroundColor = Color.white.opacity(0.14)
+            attributed[lower..<upper].foregroundColor = Color.white
+        }
     }
 
     /// Gives bold and italic runs a font of their own.
@@ -139,13 +147,13 @@ struct FormattedResponseText: View {
     /// therefore kept as literal "•" lines, and a bullet the model wrote in the
     /// middle of a line ("…customers. • Being a role model…") is moved onto its
     /// own line. Bold and italics still render.
-    static func attributedAnswer(_ text: String, highlightsKeyLines: Bool = false) -> AttributedString? {
+    static func attributedAnswer(_ text: String, highlightsKeyLines: Bool = false, underlinesLead: Bool = false) -> AttributedString? {
         guard var attributed = try? AttributedString(
             markdown: displayLines(text),
             options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         ) else { return nil }
         emphasizeLeadLine(in: &attributed)
-        if highlightsKeyLines { highlightKeyLines(in: &attributed) }
+        if highlightsKeyLines { highlightKeyLines(in: &attributed, underlinesLead: underlinesLead) }
         // Last, so a fill-in cue inside a key line keeps its own warning colour.
         highlightFillInCues(in: &attributed)
         return attributed

@@ -267,7 +267,9 @@ public sealed partial class OverlayWindow
     private void ApplyLiveBarActions(ControlBarLayout layout)
     {
         var live = layout.Live;
-        ReadingToggleButtons.Visibility = BarVisibility(live);
+        // Refined: Large text and Glance leave the bar (Glance and Copy are in the answer header).
+        ReadingToggleButtons.Visibility = BarVisibility(live && !RefinedLiveBar(live));
+        CollapseBarButton.Visibility = BarVisibility(!RefinedLiveBar(live));
         MeetingButton.Visibility = BarVisibility(!live && ViewModel.ShowMeetingButton);
         if (live) MeetingButtonHalo.Visibility = Visibility.Collapsed;
         LiveScreenButton.Visibility = Visibility.Visible;
@@ -278,7 +280,7 @@ public sealed partial class OverlayWindow
         var live = layout.Live;
         ProfileChipButton.Visibility = IdleBarVisibility(live);
         // The toggle reads "Show" / "Hide" in every state; "Transcript" stays in its tooltip and automation name.
-        SettingsGearIcon.Glyph = live ? "\uE712" : "\uF8B0";
+        SettingsGearIcon.Glyph = live ? (RefinedLiveBar(live) ? "\uE713" : "\uE712") : "\uF8B0";
         ToolTipService.SetToolTip(SettingsGearButton, live ? "Settings: stealth mode, transcribe my voice, all settings" : "Settings");
     }
 

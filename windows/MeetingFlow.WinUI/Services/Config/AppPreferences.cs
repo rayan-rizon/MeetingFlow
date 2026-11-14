@@ -93,6 +93,14 @@ public sealed class AppPreferences : INotifyPropertyChanged
         set => Update(d => d.OnboardingUseCase = value ?? "");
     }
 
+    /// <summary>The Refined single-column width the person dragged the window to (0 until they do): the Classic width stays
+    /// fixed. See <see cref="OverlayLayoutPolicy.RefinedSingleWidth"/>.</summary>
+    public double OverlaySingleWidth
+    {
+        get => _data.OverlaySingleWidth;
+        set => Update(d => d.OverlaySingleWidth = value);
+    }
+
     public double OverlayWidth
     {
         get => _data.OverlayWidth;
@@ -274,6 +282,14 @@ public sealed class AppPreferences : INotifyPropertyChanged
     {
         get => OverlayLayoutPolicy.Normalize(_data.OverlaySizePreset);
         set => Update(d => d.OverlaySizePreset = OverlayLayoutPolicy.Normalize(value));
+    }
+
+    /// <summary>"classic" (default) or "refined": the overlay layout style (macOS overlayLayoutStyle).
+    /// Anything else reads as classic.</summary>
+    public string OverlayLayoutStyle
+    {
+        get => OverlayLayoutStyles.Normalize(_data.OverlayLayoutStyle);
+        set => Update(d => d.OverlayLayoutStyle = OverlayLayoutStyles.Normalize(value));
     }
 
     /// <summary>"dark" (default): the whole overlay is dark whatever Windows is set to. "system": it follows the theme.</summary>
@@ -541,8 +557,10 @@ public sealed class AppPreferences : INotifyPropertyChanged
             _data.TeleprompterMode = defaults.TeleprompterMode;
             _data.MetronomeEnabled = defaults.MetronomeEnabled;
             _data.OverlayWidth = defaults.OverlayWidth;
+            _data.OverlaySingleWidth = defaults.OverlaySingleWidth;
             _data.OverlayHeight = defaults.OverlayHeight;
             _data.OverlaySizePreset = defaults.OverlaySizePreset;
+            _data.OverlayLayoutStyle = defaults.OverlayLayoutStyle;
             _data.OverlayAppearance = defaults.OverlayAppearance;
             _data.FocusMode = defaults.FocusMode;
             _data.CodePanelHeight = defaults.CodePanelHeight;
@@ -680,6 +698,7 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public string OnboardingUseCase { get; set; } = "";
         public string? SyncSettingsAccount { get; set; }
         public double OverlayWidth { get; set; } = OverlayLayoutPolicy.DefaultWidth;
+        public double OverlaySingleWidth { get; set; }
         public double OverlayHeight { get; set; }
         public string OverlayShortcutId { get; set; } = OverlayShortcut.DefaultId;
         public string? ShortcutBindingsJson { get; set; }
@@ -714,6 +733,7 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public string ReplyMode { get; set; } = "questions";
         public string OverlayTranscriptMode { get; set; } = "ticker";
         public string? OverlaySizePreset { get; set; }
+        public string? OverlayLayoutStyle { get; set; }
         public string OverlayAppearance { get; set; } = OverlayReadability.DarkAppearance;
         public bool AnswerAfterPause { get; set; }
         public double AnswerPauseSeconds { get; set; } = 3;

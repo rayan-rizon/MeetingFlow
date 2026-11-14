@@ -111,14 +111,7 @@ public struct AppearanceSettingsView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     // Size and appearance
                     VStack(alignment: .leading, spacing: 14) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Overlay size")
-                                .font(.system(size: 13, weight: .medium))
-                            Text("The width of the bar and the answer.")
-                                .font(.system(size: 12))
-                                .foregroundStyle(Color.settingsSecondary)
-                            OverlaySizePicker()
-                        }
+                        OverlayLayoutStylePicker()
                     }
 
                     // Opacity

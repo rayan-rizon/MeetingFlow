@@ -48,14 +48,17 @@ struct UnifiedView: View {
             || callDetection.current != nil
     }
 
-    var body: some View {
-        VStack(spacing: 0) {
-            // ── Top Control Bar ──────────────────────────────────
-            ControlBarView(isTranscriptVisible: presentation.isTranscriptVisible)
-                .fixedSize(horizontal: false, vertical: true)
-                .layoutPriority(2)
-                .zIndex(1) // Keep bar on top
+    @AppStorage(OverlayLayoutStyle.defaultsKey) private var layoutRaw = OverlayLayoutStyle.classic.rawValue
 
+    /// Refined, in a meeting, answers showing: the bar floats as its own pill
+    /// above the answer card instead of being the top strip of one surface.
+    private var isFloatingBar: Bool {
+        OverlayLayoutStyle.resolve(layoutRaw) == .refined && sttService.isListening && !isMinimized
+    }
+
+    /// Banners under the bar, then the answer panel.
+    @ViewBuilder
+    private var lowerContent: some View {
             // Keep stop/permission feedback below the control bar. The bar is
             // the stable top edge of the overlay; banners grow downward with
             // the native panel instead of appearing clipped above it.
@@ -148,6 +151,53 @@ struct UnifiedView: View {
                 OverlayView()
                     .transition(transcriptTransition)
             }
+    }
+
+    /// The flat overlay surface for one piece (the answer card in Refined).
+    private func chromed<V: View>(_ content: V, radius: CGFloat) -> some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .environment(\.controlActiveState, .key)
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .meetingFlowOverlayGlass(cornerRadius: radius, readsText: true)
+            .overlay { StealthRim(cornerRadius: radius) }
+            .overlay(alignment: .bottomTrailing) {
+                WindowResizeGrip().padding(.trailing, 6).padding(.bottom, 6)
+            }
+    }
+
+    /// Refined, in a meeting: the control bar is its own floating pill, the
+    /// answer panel its own surface, with a little air between them.
+    private var floatingSurface: some View {
+        VStack(spacing: 0) {
+            ControlBarView(isTranscriptVisible: presentation.isTranscriptVisible)
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(2)
+                .zIndex(1)
+            // Hidden answers: only the bar (and any banner) remain, no empty card.
+            if presentation.isTranscriptVisible {
+                chromed(
+                    // Empty space anywhere on the card moves the overlay;
+                    // buttons, chips and selectable text keep their own clicks.
+                    VStack(spacing: 0) { lowerContent }.movesWindowOnDragGesture(),
+                    radius: panelCornerRadius
+                )
+            } else {
+                lowerContent
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private var classicSurface: some View {
+        VStack(spacing: 0) {
+            // ── Top Control Bar ──────────────────────────────────
+            ControlBarView(isTranscriptVisible: presentation.isTranscriptVisible)
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(2)
+                .zIndex(1) // Keep bar on top
+
+            lowerContent
         }
         // Fill the panel *before* the chrome is applied. The glass then covers
         // the entire native window, so the visible surface and the clickable
@@ -187,6 +237,12 @@ struct UnifiedView: View {
             }
             .clipShape(shape)
             .allowsHitTesting(false)
+        }
+    }
+
+    var body: some View {
+        Group {
+            if isFloatingBar { floatingSurface } else { classicSurface }
         }
         // During a resize the window already covers the old and new frames;
         // the surface animates between them here (see
@@ -236,9 +292,17 @@ struct UnifiedView: View {
     }
 
     private var transcriptTransition: AnyTransition {
+        // Hide/Show is a keyboard shortcut used all meeting: short and quiet.
+        // It opens from the bar (scale from the top edge, 0.97 and a fade) and
+        // leaves with a plain fade so it gets out of the way.
         reduceMotion
-            ? .identity
-            : .offset(y: -12).combined(with: .opacity)
+            ? .opacity
+            : .asymmetric(
+                // A touch of blur bridges the two states, so the card reads
+                // as one surface settling rather than two fading over each other.
+                insertion: .scale(scale: 0.97, anchor: .top).combined(with: AnyTransition.blurIn),
+                removal: .opacity.animation(.easeOut(duration: OverlayMotion.quick))
+            )
     }
 
     /// Banners drop out from under the bar and leave the same way, a little

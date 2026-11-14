@@ -96,6 +96,14 @@ extension AnyTransition {
         )
     }
 
+    /// A fade that un-blurs in place (no travel): bridges two states of one surface.
+    static var blurIn: AnyTransition {
+        .modifier(
+            active: BlurFade(opacity: 0, blur: OverlayMotion.swapBlur, offsetY: 0),
+            identity: BlurFade(opacity: 1, blur: 0, offsetY: 0)
+        )
+    }
+
     /// A card or block arriving: rises a short distance and un-blurs. Leaves
     /// with a plain quick fade — an exit should get out of the way.
     static var revealRise: AnyTransition {

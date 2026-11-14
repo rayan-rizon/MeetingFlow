@@ -9,6 +9,7 @@ struct ReplyModeSettings: View {
     @AppStorage(ReplyMode.answerAfterPauseKey) private var answerAfterPause = false
     @AppStorage(ReplyMode.pauseSecondsKey) private var pauseSeconds: Double = 3
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var mode: ReplyMode { ReplyMode(rawValue: modeRaw) ?? .questions }
 
@@ -24,41 +25,46 @@ struct ReplyModeSettings: View {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(Color.primary.opacity(colorScheme == .dark ? 0.04 : 0.03))
             )
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.6)
             )
 
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Answer After a Pause")
-                        .font(.system(size: 13, weight: .medium))
-                    Text(mode == .questions
-                         ? "If something was skipped and they stay quiet, answer it anyway."
-                         : "Only for Questions only. The other modes already decide on their own.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Color.settingsSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+            // Only meaningful for "Questions only", so it exists only then.
+            if mode == .questions {
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Answer After a Pause")
+                            .font(.system(size: 13, weight: .medium))
+                        Text("If something was skipped and they stay quiet, answer it anyway.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color.settingsSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 12)
+                    // The delay shows only while the switch is on.
+                    if answerAfterPause {
+                        PillPicker(
+                            options: ReplyMode.pauseChoices,
+                            selection: $pauseSeconds,
+                            title: { "After \(Int($0)) s" },
+                            width: 118,
+                            accessibilityName: "Pause length"
+                        )
+                        .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .trailing)))
+                    }
+                    Toggle("", isOn: $answerAfterPause)
+                        .toggleStyle(.switch)
+                        .tint(Color.brandOrange)
+                        .labelsHidden()
+                        .accessibilityLabel("Answer after a pause")
                 }
-                Spacer(minLength: 12)
-                PillPicker(
-                    options: ReplyMode.pauseChoices,
-                    selection: $pauseSeconds,
-                    title: { "After \(Int($0)) s" },
-                    width: 110,
-                    accessibilityName: "Pause length"
-                )
-                .disabled(!answerAfterPause || mode != .questions)
-                .opacity(answerAfterPause && mode == .questions ? 1 : 0.8)
-                Toggle("", isOn: $answerAfterPause)
-                    .toggleStyle(.switch)
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .accessibilityLabel("Answer after a pause")
+                .transition(.opacity)
             }
-            .disabled(mode != .questions)
-            .opacity(mode == .questions ? 1 : 0.7)
         }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: mode)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: answerAfterPause)
     }
 
     private func row(_ option: ReplyMode) -> some View {

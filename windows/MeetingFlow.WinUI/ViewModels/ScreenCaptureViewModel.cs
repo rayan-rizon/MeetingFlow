@@ -171,6 +171,9 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
     public bool PanelHasKeyboard { get; set; }
 
     /// <summary>The panel should take the keyboard (Ctrl+Alt+T, first press).</summary>
+    /// <summary>Screen pressed outside a meeting: the bar says so on its own button instead of raising an error banner.</summary>
+    public event Action? NoMeetingRefused;
+
     public event Action? FocusRequested;
     /// <summary>Switch the panel's tab (Ctrl+Alt+T once the panel has the keyboard, or T / Tab in it).</summary>
     public event Action? TabCycleRequested;
@@ -204,7 +207,9 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
         if (_isSelecting || _area.IsSelecting) return;
         if (AreaCaptureService.BlockReason() is { } reason)
         {
-            if (stackOnly) _area.Report(reason); else ReportError(reason);
+            if (stackOnly) _area.Report(reason);
+            else if (reason == AreaCaptureService.NoMeetingReason) NoMeetingRefused?.Invoke();
+            else ReportError(reason);
             return;
         }
         if (stackOnly && !_area.CanAddAttachment)

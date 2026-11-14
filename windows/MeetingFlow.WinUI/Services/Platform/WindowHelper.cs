@@ -694,6 +694,11 @@ public static class WindowHelper
         if (!_shapedBackdrops.ContainsKey(WindowNative.GetWindowHandle(window))) return;
         if (window.SystemBackdrop is RoundedAcrylicBackdrop backdrop) backdrop.Resize(cornerRadius, visibleHeight);
     }
+    /// <summary>Refined layout: mask the acrylic to a floating pill plus a card below it (see RoundedAcrylicBackdrop.SetFloating).</summary>
+    public static void SetShapedBackdropFloating(Window window, bool floating, double cardTopDip, Windows.Foundation.Rect pillDip)
+    {
+        if (window.SystemBackdrop is RoundedAcrylicBackdrop backdrop) backdrop.SetFloating(floating, cardTopDip, pillDip);
+    }
     /// <summary>The blur strength of the shaped acrylic, 0 (clear) to 1 (full). macOS <c>OverlaySurface.materialOpacity</c>.</summary>
     public static void SetShapedBackdropStrength(Window window, double strength)
     {

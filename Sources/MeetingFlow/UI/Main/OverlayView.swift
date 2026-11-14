@@ -71,6 +71,8 @@ struct OverlayView: View {
     @State private var deliveryCueTask: Task<Void, Never>?
     @AppStorage("isFocusMode")              private var isFocusMode: Bool = false
     @AppStorage("isGlanceMode")             private var isGlanceMode: Bool = false
+    @AppStorage(OverlayLayoutStyle.defaultsKey) private var layoutRaw = OverlayLayoutStyle.classic.rawValue
+    private var isRefinedLayout: Bool { OverlayLayoutStyle.resolve(layoutRaw) == .refined }
 
     /// Glance mode compresses the answer to fragments for reading while you
     /// speak — which is the wrong trade when you're muted and can read properly.
@@ -116,6 +118,15 @@ struct OverlayView: View {
     private var usesTranscriptTicker: Bool {
         transcriptMode == TranscriptLayoutMode.ticker.rawValue && hasResponse && !isSearching
     }
+    /// The transcript column arriving beside the answer: it eases in from its
+    /// own edge (a short 12pt, ease-out) and leaves with a plain fade, so the
+    /// answer column it makes room for does the moving. Reduce Motion: fade only.
+    static func transcriptPaneTransition(reduceMotion: Bool, stacked: Bool) -> AnyTransition {
+        if reduceMotion { return .opacity }
+        let from = stacked ? AnyTransition.offset(y: -10) : AnyTransition.offset(x: -12)
+        return .asymmetric(insertion: from.combined(with: .opacity), removal: .opacity)
+    }
+
     private func setTranscriptMode(_ mode: TranscriptLayoutMode) {
         withAnimation(OverlayMotion.surface()) { transcriptMode = mode.rawValue }
     }
@@ -223,7 +234,7 @@ struct OverlayView: View {
                     .frame(height: 4)
                     .frame(maxWidth: .infinity)
                     .contentShape(Rectangle())
-                    .movesWindowOnDrag()
+                    .movesWindowOnDragGesture()
             }
 
                 // ── Undo Toast ──────────────────────────────────
@@ -317,7 +328,8 @@ struct OverlayView: View {
                                                 isSearching: $isSearching
                                             )
                                             .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                            .transition(.opacity)
+                                            .transition(Self.transcriptPaneTransition(reduceMotion: reduceMotion,
+                                                                                      stacked: usesStackedColumns))
                                         }
 
                                         if showsTranscriptPane && hasResponse {
@@ -335,6 +347,10 @@ struct OverlayView: View {
                                     }
                                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                                     .frame(minHeight: 160)
+                                    // The second column opens and closes on the
+                                    // overlay's surface timing, so the answer
+                                    // column glides over instead of jumping.
+                                    .animation(OverlayMotion.surface(OverlayMotion.fast), value: showsTranscriptPane)
                                 }
 
                                 reasoningHintsSection
@@ -593,7 +609,7 @@ struct OverlayView: View {
         .onChange(of: deliveryCue) { _, cue in steadyDeliveryCue(cue) }
         // The transcript header is a title bar too: empty space in it drags
         // the whole overlay.
-        .movesWindowOnDrag()
+        .movesWindowOnDragGesture()
         .animation(OverlayMotion.surface(), value: sttService.isDeviceFallingBehind)
     }
 
@@ -616,7 +632,7 @@ struct OverlayView: View {
             // Large text and Glance are on the bar, Screen is the bar's Screen
             // button, and the composer adds screenshots: in a meeting the row
             // only reports a capture that is under way.
-            if !captureVM.captureStatus.isEmpty && !captureVM.showCodePanel {
+            if !captureVM.captureStatus.isEmpty && !captureVM.showCodePanel && !captureVM.captureStatusIsNotice {
                 CaptureStatusBadge(
                     status: captureVM.captureStatus,
                     isBusy: captureVM.isCapturing || captureVM.isAnalyzing || captureVM.isSolving,
@@ -635,7 +651,7 @@ struct OverlayView: View {
             // (in a meeting and out of one), and search went with the toolbar.
                 // Capture status badge — only when the code panel isn't already
                 // carrying the same text a few points below it.
-                if !captureVM.captureStatus.isEmpty && !captureVM.showCodePanel {
+                if !captureVM.captureStatus.isEmpty && !captureVM.showCodePanel && !captureVM.captureStatusIsNotice {
                     CaptureStatusBadge(
                         status: captureVM.captureStatus,
                         isBusy: captureVM.isCapturing || captureVM.isAnalyzing || captureVM.isSolving,
@@ -949,6 +965,9 @@ struct OverlayView: View {
                 }
                 // ↻ at the top right: a new version of the answer on screen
                 // (⌥⌘6). Only for the latest finished answer.
+                if isRefinedLayout {
+                    RefinedReadingPills()
+                }
                 if browsedResponse == nil, !responseManager.isGenerating, !responseManager.isGeneratingIntent,
                    responseManager.displayedResponse != nil, reportService.currentReport == nil {
                     RegenerateControl(responseManager: responseManager, showsNumber: sttService.isListening)
@@ -961,6 +980,10 @@ struct OverlayView: View {
             .padding(.horizontal, 22)
             // Air between the bar and the Transcript chip / regenerate button.
             .padding(.top, 10)
+            // The header row is the card's title bar: its empty space, and the
+            // air around it, drags the whole overlay.
+            .padding(.bottom, 4)
+            .movesWindowOnDragGesture()
             .animation(OverlayMotion.swap(OverlayMotion.fast), value: responseManager.currentResponse?.questionCategory)
             .animation(OverlayMotion.swap(OverlayMotion.fast), value: showsAnswerPager)
 
@@ -992,6 +1015,17 @@ struct OverlayView: View {
                                 if browsedResponse == nil {
                                     LiveInterviewGuidanceView()
                                         .padding(.top, 8)
+                                }
+
+                                // Refined: the chips follow the answer directly
+                                // instead of waiting at the panel's bottom edge.
+                                if isRefinedLayout && browsedResponse == nil && (sttService.isListening || isComposingNote) {
+                                    InteractionBubblesView(
+                                        responseManager: responseManager,
+                                        subscriptionService: SubscriptionService.shared,
+                                        isListening: sttService.isListening
+                                    )
+                                    .padding(.top, 10)
                                 }
                             }
                             .padding(.bottom, 10)
@@ -1069,7 +1103,7 @@ struct OverlayView: View {
             // composer below: after Stop, the last answer stays readable but its
             // refine chips are gone, so nothing clickable spends a request on a
             // meeting that has ended.
-            if browsedResponse == nil && (sttService.isListening || isComposingNote) {
+            if !isRefinedLayout && browsedResponse == nil && (sttService.isListening || isComposingNote) {
                 InteractionBubblesView(
                     responseManager: responseManager,
                     subscriptionService: SubscriptionService.shared,
@@ -1097,11 +1131,9 @@ struct OverlayView: View {
             // the reading backing (see `MeetingFlowOverlayGlass.readsText`), so
             // no rounded card sits inside the rounded panel. Only the two-column
             // layout keeps its cards, inset to follow the 18pt panel corners.
-            if transcriptMode == TranscriptLayoutMode.column.rawValue {
-                OverlayReadingSurface(cornerRadius: 10)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-            }
+            // Two columns used to add a second, darker reading card here. The
+            // panel already carries the reading backing (`readsText`), so one
+            // and two columns now share one opacity.
         }
     }
 
@@ -1211,6 +1243,9 @@ struct OverlayView: View {
     @ViewBuilder
     private var activeResponseSection: some View {
         if hasActiveResponse {
+            if isRefinedLayout {
+                refinedAnswerCard
+            } else {
             VStack(alignment: .leading, spacing: 6) {
                 // Which question this answer is for, in the line that used to
                 // repeat the panel title. The transcript may be hidden, scrolled
@@ -1235,7 +1270,45 @@ struct OverlayView: View {
             }
             // Reduce Motion: a fade only, no rise or blur.
             .transition(reduceMotion ? .opacity : .revealRise)
+            }
         }
+    }
+
+    /// Refined: the question and its Copy button sit inside the answer's card,
+    /// as in the reference layout.
+    private var refinedAnswerCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if let question = activeQuestionText {
+                    (Text("Q: ").fontWeight(.bold) + Text(question))
+                        .font(.system(size: 12.5, design: .rounded))
+                        .foregroundStyle(OverlayInk.secondary(colorScheme))
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                        .help(question)
+                }
+                Spacer(minLength: 8)
+                if hasCopyableResponse {
+                    Button(action: copyResponse) {
+                        Text(copyConfirm ? "Copied" : "Copy")
+                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                            .foregroundStyle(OverlayInk.secondary(colorScheme))
+                            .padding(.horizontal, 10)
+                            .frame(height: 24)
+                            .background(Capsule().fill(Color.primary.opacity(0.09)))
+                    }
+                    .buttonStyle(.overlayPress)
+                    .help("Copy the answer")
+                }
+            }
+            activeResponseBlock
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.07)))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75))
+        .transition(reduceMotion ? .opacity : .revealRise)
     }
 
     private var activeQuestionText: String? {
@@ -2408,5 +2481,30 @@ private struct PointingHandCursor: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+
+// MARK: - Refined layout pieces
+
+/// Glance as one icon in the answer header (it used to be a circle on the bar).
+private struct RefinedReadingPills: View {
+    @AppStorage("isGlanceMode") private var isGlanceMode: Bool = false
+
+    var body: some View {
+        Button {
+            withAnimation(.easeOut(duration: 0.15)) { isGlanceMode.toggle() }
+        } label: {
+            Image(systemName: isGlanceMode ? "list.bullet.rectangle.fill" : "list.bullet.rectangle")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(isGlanceMode ? Color.statusInfo : Color.primary.opacity(0.85))
+                .frame(width: 26, height: 26)
+                .background(Circle().fill(isGlanceMode ? Color.statusInfo.opacity(0.16) : Color.primary.opacity(0.09)))
+                .overlay(Circle().strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.6))
+        }
+        .buttonStyle(.overlayPress)
+        .help("Key points only (\(MeetingShortcut.glanceLabel))")
+        .accessibilityLabel("Glance")
+        .accessibilityValue(isGlanceMode ? "On" : "Off")
     }
 }

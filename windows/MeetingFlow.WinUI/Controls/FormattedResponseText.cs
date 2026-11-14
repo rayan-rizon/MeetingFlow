@@ -30,6 +30,11 @@ public sealed partial class FormattedResponseText : ContentControl
     public static readonly DependencyProperty HighlightsKeyLinesProperty = DependencyProperty.Register(nameof(HighlightsKeyLines), typeof(bool), typeof(FormattedResponseText), new PropertyMetadata(false, OnTextChanged));
     public bool HighlightsKeyLines { get => (bool)GetValue(HighlightsKeyLinesProperty); set => SetValue(HighlightsKeyLinesProperty, value); }
 
+    /// <summary>Refined layout: the line to say first sits in a soft white box (macOS highlightKeyLines, white 14% background,
+    /// white text). Needs HighlightsKeyLines.</summary>
+    public static readonly DependencyProperty SoftBoxLeadProperty = DependencyProperty.Register(nameof(SoftBoxLead), typeof(bool), typeof(FormattedResponseText), new PropertyMetadata(false, OnTextChanged));
+    public bool SoftBoxLead { get => (bool)GetValue(SoftBoxLeadProperty); set => SetValue(SoftBoxLeadProperty, value); }
+
     private static void OnTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is FormattedResponseText block)
@@ -83,6 +88,56 @@ public sealed partial class FormattedResponseText : ContentControl
         }
 
         ApplyCueWash();
+        if (SoftBoxLead && HighlightsKeyLines) ApplyLeadBox(keyLines);
+    }
+
+    internal const byte LeadBoxAlpha = 0x24; // 0.14
+
+    /// <summary>The soft box behind the lead sentence. Like the cue wash, a failure only costs the box.</summary>
+    private void ApplyLeadBox(List<KeyLine> keyLines)
+    {
+        try
+        {
+            var lead = keyLines.FirstOrDefault(k => !k.IsExample && k.Length > 0);
+            if (lead.Length <= 0) return;
+            var offset = 0;
+            var block = 0;
+            foreach (var b in _rtb.Blocks)
+            {
+                if (block == lead.Line) break;
+                offset += (b is Paragraph p ? PlainLength(p.Inlines) : 0) + 1;
+                block++;
+            }
+            if (block != lead.Line || _rtb.Blocks[block] is not Paragraph target) return;
+            // A bullet line starts with its own "•  " run, which the key-line start does not count.
+            var prefix = target.Inlines.Count > 0 && target.Inlines[0] is Run first && first.Text == "•  " ? first.Text.Length : 0;
+            var box = new TextHighlighter
+            {
+                Background = new SolidColorBrush(Windows.UI.Color.FromArgb(LeadBoxAlpha, 0xFF, 0xFF, 0xFF)),
+                Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
+            };
+            box.Ranges.Add(new TextRange { StartIndex = offset + prefix + lead.Start, Length = lead.Length });
+            _rtb.TextHighlighters.Add(box);
+        }
+        catch (Exception)
+        {
+        // Pointers and offsets need laid-out text; keep the plain lead line.
+        }
+    }
+
+    private static int PlainLength(InlineCollection inlines)
+    {
+        var length = 0;
+        foreach (var inline in inlines)
+        {
+            switch (inline)
+            {
+                case Run run: length += run.Text.Length; break;
+                case Span span: length += PlainLength(span.Inlines); break;
+                default: length++; break;
+            }
+        }
+        return length;
     }
 
     /// <summary>

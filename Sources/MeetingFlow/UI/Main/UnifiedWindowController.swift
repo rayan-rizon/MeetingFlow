@@ -399,6 +399,9 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             }
             if !UserDefaults.standard.bool(forKey: "isControlBarMinimized"), !usesSingleColumn {
                 UserDefaults.standard.set(fitted.width, forKey: "overlayWidth")
+            } else if !UserDefaults.standard.bool(forKey: "isControlBarMinimized"),
+                      OverlayWindowLayout.refinedSingleColumnMinWidth != nil {
+                UserDefaults.standard.set(fitted.width, forKey: "overlaySingleWidth")
             }
             collapsedBarFrame = fitted
             applyPanelSizeConstraints(for: fitted)
@@ -414,6 +417,9 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         }
         // A one-column overlay has a fixed width; only the two-column width is the user's.
         if !usesSingleColumn { UserDefaults.standard.set(fitted.width, forKey: "overlayWidth") }
+        else if OverlayWindowLayout.refinedSingleColumnMinWidth != nil {
+            UserDefaults.standard.set(fitted.width, forKey: "overlaySingleWidth")
+        }
         UserDefaults.standard.set(fitted.height, forKey: "overlayHeight")
         automaticHeight = fitted.height
         // The user's size is the new baseline; earlier lines must not grow it back.
@@ -747,12 +753,16 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     /// One column: the bar's width. Two columns (transcript beside the answer):
     /// the standard or the user's saved width.
     private var preferredExpandedWidth: CGFloat {
-        usesSingleColumn
+        if usesSingleColumn, OverlayWindowLayout.refinedSingleColumnMinWidth != nil {
+            let saved = CGFloat(UserDefaults.standard.double(forKey: "overlaySingleWidth"))
+            return min(max(saved, presetWidth), OverlayWindowLayout.maxWidth)
+        }
+        return usesSingleColumn
             ? presetWidth
             : OverlayWindowLayout.preferredWidth(saved: UserDefaults.standard.overlayWidth)
     }
     private var expandedFixedWidth: CGFloat? {
-        usesSingleColumn ? presetWidth : nil
+        usesSingleColumn && OverlayWindowLayout.refinedSingleColumnMinWidth == nil ? presetWidth : nil
     }
     /// The chosen size preset's width, resolved against the panel's screen.
     private var presetWidth: CGFloat {
@@ -847,6 +857,40 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     /// too so the desktop never appears as a square backdrop around the overlay.
     /// `animated` morphs the radius over the same duration and curve as the
     /// frame animation, so a bar → pill change does not snap its corners.
+    #if DEBUG
+    /// Which view takes a click at a few spots on the overlay (top-left origin,
+    /// points). Used to check that empty bar/card space reaches the drag lane.
+    func debugHitTestReport() -> String {
+        guard let panel, let content = panel.contentView else { return "no panel" }
+        let size = content.bounds.size
+        let spots: [(String, CGFloat, CGFloat)] = [
+            ("bar-left-empty", 24, 20), ("bar-center", size.width / 2, 20),
+            ("bar-right-empty", size.width - 24, 20),
+            ("card-top-gap", size.width / 2, 70), ("card-middle", size.width / 2, size.height * 0.6),
+            ("card-bottom-gap", size.width / 2, size.height - 30),
+        ]
+        var lines = ["frame=\(panel.frame) content=\(size) flipped=\(content.isFlipped)"]
+        for (name, x, yTop) in spots {
+            let y = content.isFlipped ? yTop : size.height - yTop
+            let hit = content.hitTest(NSPoint(x: x, y: y))
+            let chain = sequence(first: hit, next: { $0?.superview }).prefix(3).map { String(describing: type(of: $0 as Any)) }
+            lines.append("\(name) (\(Int(x)),\(Int(yTop))): \(hit.map { String(describing: type(of: $0)) } ?? "nil") <- \(chain.joined(separator: " < "))")
+        }
+        for yTop in [6.0, 20.0, 36.0, 60.0, 120.0, size.height * 0.6, size.height - 30] {
+            var runs: [(String, CGFloat)] = []
+            var x: CGFloat = 0
+            while x < size.width {
+                let y = content.isFlipped ? CGFloat(yTop) : size.height - CGFloat(yTop)
+                let name = content.hitTest(NSPoint(x: x, y: y)).map { String(describing: type(of: $0)).replacingOccurrences(of: "NSHostingView<OverlayRootView>", with: "Host") } ?? "nil"
+                if runs.last?.0 != name { runs.append((name, x)) }
+                x += 4
+            }
+            lines.append("y=\(Int(yTop)): " + runs.map { "\($0.0)@\(Int($0.1))" }.joined(separator: " "))
+        }
+        return lines.joined(separator: "\n")
+    }
+    #endif
+
     private func applyPanelCornerMask(to view: NSView? = nil, animated: Bool = false) {
         guard let contentView = view ?? panel?.contentView else { return }
         contentView.wantsLayer = true
@@ -1856,7 +1900,7 @@ enum OverlayWindowLayout {
     /// `UnifiedView` top-aligns its content, so any excess here is not
     /// absorbed anywhere — it shows up as visible empty glass below the row
     /// of buttons. This was previously 56, 12pt taller than the bar ever drew.
-    static let barHeight: CGFloat = 40
+    static let barHeight: CGFloat = 36
     static let minimizedBarHeight: CGFloat = 36
     /// Idle pill: logo + expand, two 28 pt circles with 4 pt insets all round.
     /// It used to be 96, which left ~25 pt of empty glass around the two
@@ -1952,7 +1996,20 @@ enum OverlayWindowLayout {
     }
     /// Below 900pt the toolbar keeps the primary action labelled and renders
     /// secondary actions as accessible icons. Content columns stack below 600pt.
-    static let minWidth: CGFloat = 880
+    static var minWidth: CGFloat {
+        // Refined, one column: the width is the user's to drag, from the size
+        // preset (the old fixed width) up to `maxWidth`.
+        if let resizable = refinedSingleColumnMinWidth { return min(resizable, 880) }
+        return 880
+    }
+
+    /// The preset width when the overlay is Refined and one column, else nil.
+    static var refinedSingleColumnMinWidth: CGFloat? {
+        let defaults = UserDefaults.standard
+        guard OverlayLayoutStyle.current == .refined,
+              defaults.string(forKey: "overlayTranscriptMode") != "column" else { return nil }
+        return OverlaySizePreset.current().width
+    }
     /// The standard width is also the smallest; users may widen it a little,
     /// by dragging the edge or with Settings › Panel Width. Far wider only
     /// stretched the bar with empty space.

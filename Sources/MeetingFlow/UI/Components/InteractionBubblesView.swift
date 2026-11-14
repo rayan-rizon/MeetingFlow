@@ -93,34 +93,36 @@ struct InteractionBubblesView: View {
                 // The answer card leads; the refine chips wait a step behind it.
                 .opacity(0.72)
             case .listening:
-                HStack(spacing: 8) {
-                    MomentPill(title: "Catch me up", icon: "arrow.counterclockwise") {
-                        responseManager.runMeetingTask(Self.catchUpTask)
+                // The chips on one line, the reason below them in full: beside
+                // the chips it was cut to "…what the other p…" at 11pt grey.
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(spacing: 8) {
+                        MomentPill(title: "Catch me up", icon: "arrow.counterclockwise") {
+                            responseManager.runMeetingTask(Self.catchUpTask)
+                        }
+                        .help("What has been said so far, in at most three lines. Uses AI credits.")
+                        // Not "Ask them": next to Clarify that read as the same thing.
+                        // This one is a question for you to ask them.
+                        MomentPill(title: "Your question", icon: "person.wave.2") {
+                            responseManager.runMeetingTask(Self.askThemTask)
+                        }
+                        .help("A good question for you to ask them now. Uses AI credits.")
+                        Spacer(minLength: 0)
                     }
-                    .help("What has been said so far, in at most three lines. Uses AI credits.")
-                    // Not "Ask them": next to Clarify that read as the same thing.
-                    // This one is a question for you to ask them.
-                    MomentPill(title: "Your question", icon: "person.wave.2") {
-                        responseManager.runMeetingTask(Self.askThemTask)
-                    }
-                    .help("A good question for you to ask them now. Uses AI credits.")
-                    // Why the last thing said was not answered. One line beside the
-                    // chips: it used to sit above the composer, and its arrival and
-                    // exit moved the composer and this row.
+                    .disabled(!responseManager.canRunMeetingTask)
                     if let notice = responseManager.skippedReplyNotice {
                         Label(notice, systemImage: "info.circle")
                             .labelStyle(.titleAndIcon)
-                            .font(.system(size: 11, weight: .medium, design: .rounded))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
+                            .font(.system(size: 12.5, weight: .medium, design: .rounded))
+                            .foregroundStyle(Color.primary.opacity(0.85))
+                            .lineLimit(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             .help(notice)
-                            .transition(.opacity)
-                            .animation(.easeOut(duration: 0.15), value: notice)
+                            .transition(.opacity.combined(with: .offset(y: 4)))
+                            .animation(.easeOut(duration: 0.18), value: notice)
                     }
-                    Spacer(minLength: 0)
                 }
-                .disabled(!responseManager.canRunMeetingTask)
             case .none:
                 EmptyView()
             }
@@ -146,6 +148,13 @@ struct InteractionBubblesView: View {
             ) {
                 responseManager.generateIntentResponse(intent: intent)
             }
+            // Chips arrive in a short cascade (35ms apart, ease-out), then
+            // leave together with a plain fade.
+            .transition(.asymmetric(
+                insertion: AnyTransition.opacity.combined(with: .offset(y: 5))
+                    .animation(.easeOut(duration: 0.2).delay(Double(index) * 0.035)),
+                removal: .opacity
+            ))
         }
     }
 }

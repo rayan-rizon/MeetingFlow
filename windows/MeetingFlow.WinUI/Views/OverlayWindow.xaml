@@ -989,8 +989,8 @@
                                         <Border x:Name="IdleScreenCapsule" CornerRadius="14" Height="28" Padding="9,0" BorderThickness="1"
                                                 Background="{StaticResource BarButtonFill}" BorderBrush="{StaticResource GlassCapsuleEdge}" controls:CrispBorder.IsOn="True">
                                             <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE722;" FontSize="14" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
-                                                <TextBlock Text="Screen" FontSize="13" FontWeight="SemiBold" FontFamily="{StaticResource RoundedFont}"
+                                                <controls:AppIcon x:Name="IdleScreenIcon" FontFamily="Segoe Fluent Icons" Glyph="&#xE722;" FontSize="14" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                                                <TextBlock x:Name="IdleScreenLabel" Text="Screen" FontSize="13" FontWeight="SemiBold" FontFamily="{StaticResource RoundedFont}"
                                                            Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
                                             </StackPanel>
                                         </Border>
@@ -2569,8 +2569,29 @@
                                      question category on the right. The question itself is the
                                      first line inside the answer column. -->
                                 <StackPanel Grid.Row="0" Spacing="0">
-                                <Grid Height="26" ColumnSpacing="8" Margin="0,0,0,2">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <Grid x:Name="ResponseHeaderDragArea" Background="Transparent" Height="26" ColumnSpacing="8" Margin="0,0,0,2">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <!-- Refined layout only (code-behind shows it): Copy and Glance as icons in the answer header,
+                                     where the bar's reading toggles used to be. The empty header space drags the window. -->
+                                <StackPanel Grid.Column="5" x:Name="RefinedHeaderActions" Orientation="Horizontal" Spacing="6"
+                                            VerticalAlignment="Center" Visibility="Collapsed">
+                                    <Button Click="RefinedCopy_Click" AutomationProperties.Name="Copy the answer"
+                                            ToolTipService.ToolTip="Copy the answer (Ctrl+Alt+C)"
+                                            Height="26" Padding="10,0" MinWidth="0" MinHeight="0" CornerRadius="13"
+                                            BorderThickness="1" BorderBrush="#29FFFFFF" Background="#12FFFFFF">
+                                        <TextBlock Text="Copy" FontSize="12" FontWeight="Medium" FontFamily="{StaticResource RoundedFont}"
+                                                   Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                                    </Button>
+                                    <Button Command="{Binding ToggleGlanceCommand}" AutomationProperties.Name="Toggle glance mode"
+                                            ToolTipService.ToolTip="Key points only (Ctrl+Alt+B)"
+                                            Width="26" Height="26" Padding="0" MinWidth="0" MinHeight="0" CornerRadius="13"
+                                            BorderThickness="1" BorderBrush="#29FFFFFF" Background="#12FFFFFF">
+                                        <Grid Width="26" Height="26">
+                                            <Ellipse Fill="#267DD3FC" Visibility="{Binding LiveAssist.IsGlanceMode, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                            <controls:AppIcon Glyph="ph:list-bullets" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
+                                        </Grid>
+                                    </Button>
+                                </StackPanel>
                                 <!-- One row (toggle, ticker, pager): the Transcript toggle on the left, the one-line ticker trimmed
                                      in the middle column, "‹ 2 of 5 ›" on the right. -->
                                 <!-- "‹ 2 of 5 ›" steps through earlier answers in the answer's own
@@ -2921,7 +2942,7 @@
                                 <StackPanel Orientation="Horizontal" Spacing="6" Opacity="0.72"
                                             Visibility="{Binding ShowMomentAnswer, Converter={StaticResource BoolToVisibilityConverter}}">
                                 <!-- Every chip one click away (no "More" menu mid-meeting); they wrap in a narrow column. -->
-                                <ItemsControl ItemsSource="{Binding MeetingActionChips}">
+                                <ItemsControl x:Name="MeetingChipsList" ItemsSource="{Binding MeetingActionChips}">
                                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:FlowLayoutPanel Alignment="Leading" HorizontalSpacing="6" VerticalSpacing="6"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate><DataTemplate>
                                         <Button Style="{StaticResource OverlayIntentChipStyle}" Tag="{Binding Key}" Click="MeetingAction_Click"
@@ -2948,8 +2969,9 @@
                                         <TextBlock Style="{StaticResource KeycapText}" Text="Hold Ctrl+Alt"/>
                                     </Border>
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal" Spacing="8"
+                                <StackPanel Orientation="Vertical" Spacing="6" x:Name="MomentListeningRow"
                                             Visibility="{Binding ShowMomentListening, Converter={StaticResource BoolToVisibilityConverter}}">
+                                  <StackPanel Orientation="Horizontal" Spacing="8">
                                     <Button Style="{StaticResource OverlayIntentChipStyle}" Command="{Binding CatchUpCommand}" IsEnabled="{Binding CanRunMeetingTask}"
                                             AutomationProperties.Name="Catch me up"
                                             ToolTipService.ToolTip="What has been said so far, in at most three lines. Uses AI credits."
@@ -2973,9 +2995,11 @@
                                     </Button>
                                     <!-- Why the last thing said was not answered (macOS: beside the chips). It sat above the
                                          composer, so its arrival and exit moved the composer and this row. One line, trimmed. -->
-                                    <TextBlock x:Name="ReplyRoutingNotice" FontSize="11" MaxLines="1" MaxWidth="320"
-                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                                               Foreground="{StaticResource TextSecondary}" Visibility="Collapsed"/>
+                                  </StackPanel>
+                                    <!-- The chips stay on one row; the notice sits below them in full (up to three lines). -->
+                                    <TextBlock x:Name="ReplyRoutingNotice" FontSize="12.5" MaxLines="3" TextWrapping="Wrap"
+                                               TextTrimming="CharacterEllipsis" HorizontalAlignment="Left"
+                                               Foreground="#D9FFFFFF" Visibility="Collapsed"/>
                                 </StackPanel>
                                                                 <Grid Visibility="{Binding ShowAnswerNote, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <Border x:Name="AnswerNoteFocusHalo" CornerRadius="18" Margin="-2" BorderThickness="3.5" BorderBrush="#12FFFFFF" Opacity="0" IsHitTestVisible="False"/>

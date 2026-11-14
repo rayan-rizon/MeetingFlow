@@ -38,7 +38,7 @@ public sealed partial class SettingsWindow
             MeetingAudioLangBox.ItemLabel = item => ViewModel.MeetingAudioLanguageLabel(item as string);
             SelectComboValue(WhisperModelBox, ViewModel.SelectedWhisperModel);
             SelectComboValue(ThemeBox, ViewModel.Theme);
-            SelectComboValue(OverlaySizeBox, ViewModel.OverlaySizeLabel(RootGrid.XamlRoot?.RasterizationScale ?? 1.0));
+            SelectComboValue(OverlayLayoutStyleBox, ViewModel.OverlayLayoutStyleLabel);
             PauseBox.SelectedIndex = ViewModel.PauseIndex;
             if (ProfileBox is not null) ProfileBox.SelectedItem = ViewModel.ActiveProfile;
             if (RoutingModeBox is not null)
@@ -233,13 +233,12 @@ public sealed partial class SettingsWindow
             ViewModel.SetMeetingAudioLanguage(value);
     }
 
-    private void OverlaySizeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void OverlayLayoutStyleBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_initializingSelections) return;
-        if (OverlaySizeBox?.SelectedItem is string value)
-            ViewModel.SetOverlaySize(value);
+        if (OverlayLayoutStyleBox?.SelectedItem is string value)
+            ViewModel.SetOverlayLayoutStyle(value);
     }
-
 
     private void ThemeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {

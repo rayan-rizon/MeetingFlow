@@ -20,6 +20,28 @@ namespace MeetingFlow.WinUI.Views;
 
 public sealed partial class OverlayWindow
 {
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _noMeetingTimer;
+
+    /// <summary>Says "Start a meeting first" on the Screen button for a moment, then restores it.</summary>
+    private void OnNoMeetingRefused()
+    {
+        IdleScreenLabel.Text = "Start a meeting first";
+        IdleScreenIcon.Glyph = "\uE7B2";
+        _noMeetingTimer ??= DispatcherQueue.CreateTimer();
+        _noMeetingTimer.Stop();
+        _noMeetingTimer.Interval = TimeSpan.FromSeconds(2.5);
+        _noMeetingTimer.IsRepeating = false;
+        _noMeetingTimer.Tick -= RestoreScreenButton;
+        _noMeetingTimer.Tick += RestoreScreenButton;
+        _noMeetingTimer.Start();
+    }
+
+    private void RestoreScreenButton(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
+    {
+        sender.Stop();
+        IdleScreenLabel.Text = "Screen";
+        IdleScreenIcon.Glyph = "\uE722";
+    }
 
     private void OnScreenCapturePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {

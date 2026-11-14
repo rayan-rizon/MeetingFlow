@@ -24,6 +24,7 @@ public sealed partial class OverlayWindow
     private void OnSizeChanged(object sender, WindowSizeChangedEventArgs args)
     {
         UpdateControlBarDensity();
+        if (_floatingPillApplied) UpdateFloatingBackdrop(true);
         // Enforce minimum window size (macOS min 540×250 for overlay, 160×36 for minimized pill).
         // While the expand/collapse height animation is running we deliberately drive the
         // window between the bar height (56) and the expanded height — the floor must
@@ -32,7 +33,7 @@ public sealed partial class OverlayWindow
         // overlay has the standard minimum.
         int minW = ViewModel.IsBarMinimized
             ? MinimizedBarWidth
-            : ViewModel.IsExpanded ? (UsesSingleColumn ? ExpandedTargetWidth : MinExpandedWidth)
+            : ViewModel.IsExpanded ? (UsesSingleColumn ? SingleColumnPresetWidth : MinExpandedWidth)
             : Math.Min(MinExpandedWidth, CompactBarWidth);
         int minH;
         if (ViewModel.IsBarMinimized)

@@ -83,7 +83,10 @@ public sealed partial class OverlayWindow
             width = (int)Math.Round(_resizeStartSize.Width + 2 * edge);
         }
         // One column has the preset's width and only grows taller; two columns are the user's to widen.
-        width = UsesSingleColumn ? ExpandedTargetWidth : Math.Clamp(width, OverlayLayoutPolicy.MinWidth, OverlayLayoutPolicy.MaxWidth);
+        // Refined's single column may be dragged from the preset's width up to the maximum.
+        width = UsesSingleColumn
+            ? (IsRefinedLayout ? Math.Clamp(width, SingleColumnPresetWidth, OverlayLayoutPolicy.MaxWidth) : ExpandedTargetWidth)
+            : Math.Clamp(width, OverlayLayoutPolicy.MinWidth, OverlayLayoutPolicy.MaxWidth);
 
         SetLogicalWindowSize(width, height);
     }
@@ -99,6 +102,8 @@ public sealed partial class OverlayWindow
         if (AppWindow is { } appWindow)
         {
             // The single column has a fixed width; only the two-column width is the user's.
+            if (UsesSingleColumn && IsRefinedLayout) AppPreferences.Shared.OverlaySingleWidth = Math.Clamp(
+                Math.Round(appWindow.Size.Width / RasterizationScale), SingleColumnPresetWidth, OverlayLayoutPolicy.MaxWidth);
             if (!UsesSingleColumn) AppPreferences.Shared.OverlayWidth = Math.Clamp(
                 Math.Round(appWindow.Size.Width / RasterizationScale), OverlayLayoutPolicy.MinWidth, OverlayLayoutPolicy.MaxWidth);
             _horizontalCenterPhysical = appWindow.Position.X + appWindow.Size.Width / 2.0;

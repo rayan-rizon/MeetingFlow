@@ -10,6 +10,8 @@ struct ControlBarView: View {
     /// What fits depends on the meeting state too: a live bar adds Stop, the
     /// timer and Pause, and at the standard width its labels overflowed and
     /// clipped the logo and the gear.
+    @AppStorage(OverlayLayoutStyle.defaultsKey) private var layoutRaw = OverlayLayoutStyle.classic.rawValue
+    private var isRefinedLayout: Bool { OverlayLayoutStyle.resolve(layoutRaw) == .refined }
     private var density: ControlBarDensity { ControlBarDensity(width: densityWidth, isLive: sttService.isListening) }
     /// With only the bar showing, the window is sized to the bar's full
     /// content (`OverlayWindowLayout.idleBarOnlyWidth`), so it keeps its full
@@ -58,6 +60,7 @@ struct ControlBarView: View {
     @State private var isHoveringProfile = false
     @State private var isHoveringSettings = false
     @State private var isHoveringStart = false
+    @ObservedObject private var captureVM = ScreenCaptureViewModel.shared
     @State private var startButtonSize = CGSize(width: 150, height: 32)
     @State private var isHoveringSignIn = false
     @State private var isHoveringMinimize = false
@@ -264,7 +267,40 @@ struct ControlBarView: View {
     /// drawn bar and its native frame are always exactly the same height. That is
     /// what removes the empty strip under the buttons, rather than trimming
     /// padding until it happens to line up.
+    /// Refined, in a meeting, answers showing: the bar is its own floating pill
+    /// (UnifiedView draws the answer card as a separate surface below it).
+    private var isFloatingPill: Bool {
+        isRefinedLayout && sttService.isListening && authService.isAuthenticated
+    }
+
+    @ViewBuilder
     private var expandedBar: some View {
+        if isFloatingPill {
+            let pillHeight = OverlayWindowLayout.visibleBarHeight(isMinimized: false) - 6
+            controlBarContent
+                .padding(.horizontal, 12)
+                // Hugs its buttons: no empty stretch in the middle.
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(height: pillHeight)
+                // The drag lane sits behind the buttons and above the glass, so
+                // the pill's gaps move the window...
+                .movesWindowOnDragGesture()
+                .clipShape(Capsule())
+                .meetingFlowOverlayGlass(cornerRadius: pillHeight / 2)
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75).allowsHitTesting(false))
+                .padding(.vertical, 3)
+                .frame(maxWidth: .infinity)
+                // ...and so does the empty space on either side of it. (No
+                // clear SwiftUI shape here: it would take the click before the
+                // drag lane behind it.)
+                .movesWindowOnDragGesture()
+                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+        } else {
+            classicExpandedBar
+        }
+    }
+
+    private var classicExpandedBar: some View {
         controlBarContent
             .padding(.horizontal, 4)
             .frame(
@@ -543,14 +579,18 @@ struct ControlBarView: View {
             // are meeting tools and join the bar only in a meeting.
             if barHoldsOverlayTools {
                 if ScreenCaptureViewModel.shared.isPremiumUser {
+                    // A refusal ("Start a meeting first") is said on the button
+                    // that was pressed, not in a badge across the window.
+                    let refusal = captureVM.captureStatusIsNotice ? captureVM.captureStatus : nil
                     ControlActionButton(
-                        title: "Screen",
-                        icon: "camera.viewfinder",
+                        title: refusal ?? "Screen",
+                        icon: refusal == nil ? "camera.viewfinder" : "video.slash",
                         fillsWidth: true,
                         horizontalPadding: Self.screenButtonPadding
                     ) {
                         ScreenCaptureViewModel.shared.beginCapture()
                     }
+                    .animation(.easeOut(duration: 0.15), value: refusal)
                     .help("Read the screen: drag an area, click a window, or F for full screen (\(MeetingShortcut.captureLabel))")
                 }
             }
@@ -1688,7 +1728,58 @@ private struct StopCountdownRing: View {
 /// what a candidate reaches for — answer, read the screen, pause, hide, stop —
 /// and the rest sits one click away in "···".
 extension ControlBarView {
+    @ViewBuilder
     var liveBarContent: some View {
+        if isRefinedLayout { refinedLiveBar } else { classicLiveBar }
+    }
+
+    /// Refined: the status capsule, Answer, a camera, then Hide, settings and
+    /// stop. Reading toggles moved into the answer header, Minimize is gone.
+    private var refinedLiveBar: some View {
+        HStack(spacing: Self.liveItemSpacing) {
+            LiveMeetingStatusCapsule(sttService: sttService, isAmber: sttService.isPaused || liveAssist.hasUnseenAnswer)
+            LiveAnswerButton()
+                .shortcutHint("answerNow", inline: true)
+            if ScreenCaptureViewModel.shared.isPremiumUser {
+                liveCameraButton
+            }
+            Color.clear.frame(width: 6, height: 1)
+            ControlActionButton(
+                title: isTranscriptVisible ? "Hide" : "Show",
+                titleVariants: ["Hide", "Show"],
+                icon: isTranscriptVisible ? "eye.slash" : "eye",
+                fillsWidth: false,
+                badge: liveAssist.hasUnseenAnswer && !isTranscriptVisible ? "An AI answer is ready" : nil
+            ) {
+                NotificationCenter.default.post(name: .toggleTranscript, object: nil)
+            }
+            .help("\(isTranscriptVisible ? "Hide" : "Show") the answers (\(ShortcutCatalog.label("toggle")))")
+            .shortcutHint("toggle", inline: true)
+            liveSettingsButton
+                .popover(isPresented: $showSettingsPopover, arrowEdge: .bottom) {
+                    ControlBarSettingsPopover(isPresented: $showSettingsPopover)
+                }
+            liveStopButton
+        }
+    }
+
+    private var liveCameraButton: some View {
+        Button { ScreenCaptureViewModel.shared.beginCapture() } label: {
+            Image(systemName: "camera.viewfinder")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(OverlayInk.primary(colorScheme))
+                .frame(minWidth: 28, minHeight: 28)
+                .background(Circle().fill(OverlayInk.quietFill(colorScheme, hovered: false)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(PillPressStyle())
+        .controlBarEdge(Circle(), isHovered: false)
+        .help("Read the screen: drag an area, click a window, or F for full screen (\(MeetingShortcut.captureLabel))")
+        .shortcutHint("capture", inline: true)
+        .accessibilityLabel("Read the screen")
+    }
+
+    private var classicLiveBar: some View {
         // The live bar's natural width is ~761pt with its 12pt side padding, a
         // hair over the 760pt overlay; the overflow was centred, so the bar sat
         // ~1pt off until a Hide/Show resize re-pinned it. The live bar's side
@@ -1768,7 +1859,7 @@ extension ControlBarView {
             showProfilePopover = false
             showSettingsPopover.toggle()
         } label: {
-            Image(systemName: "ellipsis")
+            Image(systemName: isRefinedLayout ? "gearshape" : "ellipsis")
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(OverlayInk.primary(colorScheme))
                 .frame(minWidth: 28, minHeight: 28)
@@ -1927,6 +2018,8 @@ private struct LiveAnswerButton: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private enum Phase { case writing, waiting, ready, idle }
+
+
 
     /// writing: an answer is being written. waiting: something was said that
     /// will not be answered on its own (skipped, or answers only on request).

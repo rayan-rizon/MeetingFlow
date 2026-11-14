@@ -40,6 +40,12 @@ struct DebugURLActions {
                 }
                 writeDebugReport("aec-state", STTService.shared.acousticEcho.diagnostics)
             },
+            // `style=classic|refined`: the overlay layout style (Settings → Layout style).
+            "/layout-style": { request in
+                let style = OverlayLayoutStyle.resolve(query(request, "style") ?? "")
+                UserDefaults.standard.set(style.rawValue, forKey: OverlayLayoutStyle.defaultsKey)
+            },
+            "/hit-test": { _ in writeDebugReport("overlay-hit-test", UnifiedWindowController.shared.debugHitTestReport()) },
             "/pause": debugPause,
             "/resume": debugResume,
             "/show": debugShow,

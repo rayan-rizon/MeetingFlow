@@ -1576,17 +1576,17 @@
                                     </StackPanel>
                                 </RadioButton>
                             </StackPanel>
-                            <Grid ColumnSpacing="12" IsHitTestVisible="{x:Bind ViewModel.CanAnswerAfterPause, Mode=OneWay}" Opacity="{x:Bind ViewModel.AnswerAfterPauseOpacity, Mode=OneWay}">
+                            <Grid ColumnSpacing="12" Visibility="{x:Bind ViewModel.AnswerAfterPauseRowVisibility, Mode=OneWay}">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <StackPanel Spacing="2">
                                     <TextBlock Text="Answer After a Pause" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="{x:Bind ViewModel.AnswerAfterPauseDetail, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="If something was skipped and they stay quiet, answer it anyway." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <controls:RoundedComboBox x:Name="PauseBox" Grid.Column="1" AutomationProperties.Name="Pause length"
                                                           ItemsSource="{x:Bind ViewModel.PauseOptions}" SelectionChanged="PauseBox_SelectionChanged"
-                                                          IsEnabled="{x:Bind ViewModel.AnswerAfterPause, Mode=OneWay}"
+                                                          Visibility="{x:Bind ViewModel.AnswerAfterPauseBoxVisibility, Mode=OneWay}"
                                                           Width="120" CornerRadius="14" Padding="10,4" VerticalAlignment="Center"/>
-                                <ToggleSwitch Grid.Column="2" IsOn="{x:Bind ViewModel.AnswerAfterPause, Mode=TwoWay}"
+                                <ToggleSwitch Grid.Column="2" VerticalAlignment="Center" IsOn="{x:Bind ViewModel.AnswerAfterPause, Mode=TwoWay}"
                                               AutomationProperties.Name="Answer after a pause" OnContent="" OffContent="" MinWidth="0"/>
                             </Grid>
                         </StackPanel>
@@ -1692,12 +1692,12 @@
                                     <ColumnDefinition Width="200"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-                                    <TextBlock Text="Overlay size" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="How wide the overlay and the control bar are: Standard 640, Wide 760. The bar never moves when the answer opens." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Layout style" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Classic: the bar is attached to the answer panel. Refined: a slimmer bar, Copy on the answer, Glance as an icon. Applies at once." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                 </StackPanel>
-                                <controls:RoundedComboBox Grid.Column="1" x:Name="OverlaySizeBox" ItemsSource="{x:Bind ViewModel.OverlaySizeOptions}"
-                                    AutomationProperties.Name="Overlay size"
-                                          SelectionChanged="OverlaySizeBox_SelectionChanged"
+                                <controls:RoundedComboBox Grid.Column="1" x:Name="OverlayLayoutStyleBox" ItemsSource="{x:Bind ViewModel.OverlayLayoutStyleOptions}"
+                                    AutomationProperties.Name="Layout style"
+                                          SelectionChanged="OverlayLayoutStyleBox_SelectionChanged"
                                           HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
                             </Grid>
                             <StackPanel Spacing="8">

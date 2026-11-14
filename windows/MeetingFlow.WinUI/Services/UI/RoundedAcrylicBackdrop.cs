@@ -26,6 +26,7 @@ internal sealed class RoundedAcrylicBackdrop : SystemBackdrop
     private readonly Window _window;
     private readonly DesktopAcrylicController _controller = new();
     private CompositionRoundedRectangleGeometry? _geometry;
+    private CompositionRoundedRectangleGeometry? _pillGeometry;
     private ShapeVisual? _shape;
     private CompositionVisualSurface? _surface;
     private CompositionEffectBrush? _brush;
@@ -69,7 +70,12 @@ internal sealed class RoundedAcrylicBackdrop : SystemBackdrop
         _geometry.Size = new Vector2(1, 1);
         var sprite = compositor.CreateSpriteShape(_geometry);
         sprite.FillBrush = compositor.CreateColorBrush(Microsoft.UI.Colors.White);
-        _shape = compositor.CreateShapeVisual(); _shape.Size = new Vector2(1, 1); _shape.Shapes.Add(sprite);
+        // A second shape for the floating control-bar pill (Refined layout). Zero-sized, so it draws nothing, until asked.
+        _pillGeometry = compositor.CreateRoundedRectangleGeometry();
+        _pillGeometry.Size = Vector2.Zero;
+        var pillSprite = compositor.CreateSpriteShape(_pillGeometry);
+        pillSprite.FillBrush = compositor.CreateColorBrush(Microsoft.UI.Colors.White);
+        _shape = compositor.CreateShapeVisual(); _shape.Size = new Vector2(1, 1); _shape.Shapes.Add(sprite); _shape.Shapes.Add(pillSprite);
         _surface = compositor.CreateVisualSurface(); _surface.SourceVisual = _shape; _surface.SourceSize = new Vector2(1, 1);
         var masked = new AlphaMaskEffect { Source = new CompositionEffectSourceParameter("Material"), AlphaMask = new CompositionEffectSourceParameter("Shape") };
         // The material fades with the opacity slider: at low opacity the panel is clear glass with a faint
@@ -97,9 +103,24 @@ internal sealed class RoundedAcrylicBackdrop : SystemBackdrop
         _brush?.Properties.InsertScalar("Fade.Opacity", _strength);
     }
 
+    // Floating layout (Refined, in a meeting): the control bar is its own pill, the answer a separate card below it.
+    // Both are logical (DIP) values; the mask is in physical pixels.
+    private bool _floating;
+    private double _cardTop;
+    private Windows.Foundation.Rect _pill;
+    private double? _lastVisibleHeight;
+
+    /// <summary>Mask the acrylic to a pill plus a card starting <paramref name="cardTopDip"/> down, instead of one shape.</summary>
+    public void SetFloating(bool floating, double cardTopDip, Windows.Foundation.Rect pillDip)
+    {
+        _floating = floating; _cardTop = cardTopDip; _pill = pillDip;
+        Resize(_radius, _lastVisibleHeight);
+    }
+
     public void Resize(double radius, double? visibleHeight = null)
     {
         _radius = radius;
+        _lastVisibleHeight = visibleHeight;
         if (_geometry is null || _shape is null || _surface is null) return;
         var size = _window.AppWindow.Size;
         float scale = (float)WindowHelper.GetRasterizationScale(_window);
@@ -114,6 +135,20 @@ internal sealed class RoundedAcrylicBackdrop : SystemBackdrop
         var shapeHeight = (float)Math.Clamp(visibleHeight * scale ?? physical.Y, 1, physical.Y);
         _shape.Size = physical;
         _surface.SourceSize = physical;
+        if (_floating && _pillGeometry is not null)
+        {
+            var top = (float)Math.Clamp(_cardTop * scale, 0, physical.Y);
+            var cardHeight = Math.Max(0, shapeHeight - top);
+            _geometry.Offset = new Vector2(0, top);
+            _geometry.Size = new Vector2(physical.X, cardHeight);
+            _geometry.CornerRadius = new Vector2((float)Math.Min(radius * scale, Math.Min(physical.X, cardHeight) / 2));
+            _pillGeometry.Offset = new Vector2((float)(_pill.X * scale), (float)(_pill.Y * scale));
+            _pillGeometry.Size = new Vector2((float)(_pill.Width * scale), (float)(_pill.Height * scale));
+            _pillGeometry.CornerRadius = new Vector2((float)(_pill.Height * scale / 2));
+            return;
+        }
+        if (_pillGeometry is not null) _pillGeometry.Size = Vector2.Zero;
+        _geometry.Offset = Vector2.Zero;
         _geometry.Size = new Vector2(physical.X, shapeHeight);
         _geometry.CornerRadius = new Vector2((float)Math.Min(radius * scale, Math.Min(physical.X, shapeHeight) / 2));
     }
@@ -123,7 +158,7 @@ internal sealed class RoundedAcrylicBackdrop : SystemBackdrop
         if (_themeRoot is not null) _themeRoot.ActualThemeChanged -= ThemeChanged;
         _target = null;
         _controller.RemoveSystemBackdropTarget(_source); _controller.Dispose();
-        _brush?.Dispose(); _surface?.Dispose(); _shape?.Dispose(); _geometry?.Dispose();
+        _brush?.Dispose(); _surface?.Dispose(); _shape?.Dispose(); _geometry?.Dispose(); _pillGeometry?.Dispose();
     }
 
     private void ThemeChanged(FrameworkElement sender, object args)

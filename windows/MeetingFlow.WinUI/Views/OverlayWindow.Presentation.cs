@@ -26,6 +26,7 @@ public sealed partial class OverlayWindow
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         UpdateControlBarDensity();
+        ApplyRefinedMotion(e);
         if (e.PropertyName == nameof(OverlayViewModel.IsBarMinimized)) UpdateResizeEdges();
         if (ApplyMeetingStateChange(e)) return;
         if (ApplyContentStateChange(e)) return;

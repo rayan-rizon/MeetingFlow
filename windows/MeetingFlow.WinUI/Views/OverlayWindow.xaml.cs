@@ -59,7 +59,10 @@ public sealed partial class OverlayWindow : Window
     /// in one column, the two-column width in two.
     /// </summary>
     private int CompactBarWidth => UsesSingleColumn
-        ? (ViewModel.IsListening ? OverlayLayoutPolicy.LiveBarOnlyWidth(SizePreset) : OverlayLayoutPolicy.BarOnlyWidth(SizePreset))
+        ? (IsRefinedLayout
+            // Refined's width is the user's: the bar alone keeps the answer's width too, so Hide never moves it.
+            ? Math.Max(ExpandedTargetWidth, ViewModel.IsListening ? OverlayLayoutPolicy.LiveBarOnlyWidth(SizePreset) : OverlayLayoutPolicy.BarOnlyWidth(SizePreset))
+            : (ViewModel.IsListening ? OverlayLayoutPolicy.LiveBarOnlyWidth(SizePreset) : OverlayLayoutPolicy.BarOnlyWidth(SizePreset)))
         : ExpandedTargetWidth;
 
     /// <summary>The transcript folded to a ticker above a full-width answer (macOS overlayTranscriptMode).</summary>
@@ -68,8 +71,13 @@ public sealed partial class OverlayWindow : Window
 
     /// <summary>One column: the size preset's width. Two columns: the user's saved width (880 to 1040).</summary>
     private int ExpandedTargetWidth => UsesSingleColumn
-        ? OverlayLayoutPolicy.SingleColumnWidth(SizePreset)
+        ? (IsRefinedLayout
+            ? OverlayLayoutPolicy.RefinedSingleWidth(AppPreferences.Shared.OverlaySingleWidth, SingleColumnPresetWidth)
+            : SingleColumnPresetWidth)
         : (int)OverlayLayoutPolicy.PreferredWidth(AppPreferences.Shared.OverlayWidth);
+
+    /// <summary>The size preset's single-column width: Classic's fixed width, and Refined's narrowest.</summary>
+    private int SingleColumnPresetWidth => OverlayLayoutPolicy.SingleColumnWidth(SizePreset);
     private const int MinExpandedWidth = OverlayLayoutPolicy.MinWidth;
     private const int MinimizedBarWidthIdle = OverlayLayoutPolicy.MinimizedWidth;
     private const int MinimizedBarWidthListening = OverlayLayoutPolicy.MinimizedLiveWidth;
@@ -183,6 +191,8 @@ public sealed partial class OverlayWindow : Window
         // ── Theme ──
         ThemeManager.Initialize(this, () => OverlayIsDark);
         ApplyAdaptiveThemeResources();
+        // Classic needs nothing here; Refined re-applies its bar, header and Send styling.
+        if (IsRefinedLayout) ApplyLayoutStyle();
         // "Match system": a Windows theme change repaints the overlay's brushes; "dark" never changes, so it is a no-op.
         RootGrid.ActualThemeChanged += (_, _) => ApplyAdaptiveThemeResources();
 
@@ -317,6 +327,7 @@ public sealed partial class OverlayWindow : Window
         ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
         ViewModel.ExpansionChanged -= OnExpansionChanged;
         _screenCapture.PropertyChanged -= OnScreenCapturePropertyChanged;
+        _screenCapture.NoMeetingRefused -= OnNoMeetingRefused;
         _screenCapture.FocusRequested -= FocusCapturePanel;
         _screenCapture.TabCycleRequested -= CycleCapturePanelTab;
         _screenCapture.ScrollRequested -= ScrollCapturePanel;
@@ -338,6 +349,9 @@ public sealed partial class OverlayWindow : Window
             case nameof(AppPreferences.Theme):
             case nameof(AppPreferences.OverlayAppearance):
                 ApplyOverlayAppearance();
+                break;
+            case nameof(AppPreferences.OverlayLayoutStyle):
+                ApplyLayoutStyle();
                 break;
             case nameof(AppPreferences.OverlaySizePreset):
                 ApplyPreferredWidth();

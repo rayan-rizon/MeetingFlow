@@ -715,7 +715,19 @@ private struct ComposerRoundButton: View {
         return false
     }
 
+    @AppStorage(OverlayLayoutStyle.defaultsKey) private var layoutRaw = OverlayLayoutStyle.classic.rawValue
+
+    /// Refined: Send is the orange disc, as in the reference layout.
+    private var isEmberSend: Bool { OverlayLayoutStyle.resolve(layoutRaw) == .refined && isSolid }
+
+    private var readyFill: AnyShapeStyle {
+        isEmberSend ? AnyShapeStyle(Color.brandOrange) : AnyShapeStyle(Color.infoFill)
+    }
+
+    private var readyGlow: Double { isReady && !isEmberSend ? 0.22 : 0 }
+
     private var iconInk: Color {
+        if isEmberSend { return .white }
         if isReady { return .inkOnInfo(colorScheme) }
         if isActive { return .statusInfo }
         return isHovering && isEnabled ? .primary.opacity(0.9) : .secondary.opacity(0.85)
@@ -729,11 +741,11 @@ private struct ComposerRoundButton: View {
                 .frame(width: 32, height: 32)
                 .background(
                     Circle().fill(Color.primary.opacity(restingFill))
-                        .overlay(Circle().fill(Color.infoFill).opacity(isReady ? 1 : 0))
+                        .overlay(Circle().fill(readyFill).opacity(isReady || isEmberSend ? 1 : 0))
                         .overlay(Circle().fill(Color.statusInfo.opacity(isActive ? 0.16 : 0)))
                 )
                 .overlay(Circle().strokeBorder(Color.topLitEdge, lineWidth: 0.75).opacity(isReady ? 1 : 0))
-                .shadow(color: Color.statusInfo.opacity(isReady ? 0.22 : 0), radius: 5, y: 1.5)
+                .shadow(color: Color.statusInfo.opacity(readyGlow), radius: 5, y: 1.5)
                 // Send arms the moment there is something to send: it fills
                 // and settles up to full size, so "ready" is felt, not hunted for.
                 .scaleEffect(isSolid && !isReady && !reduceMotion ? 0.92 : 1)

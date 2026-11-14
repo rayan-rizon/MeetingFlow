@@ -1196,21 +1196,20 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         if (CurrentReplyMode == mode) return;
         AppPreferences.Shared.ReplyMode = ReplyModePolicy.Key(mode);
         foreach (var name in new[] { nameof(ReplyIsQuestions), nameof(ReplyIsEverything), nameof(ReplyIsOnRequest),
-                                     nameof(CanAnswerAfterPause), nameof(AnswerAfterPauseOpacity), nameof(AnswerAfterPauseDetail) })
+                                     nameof(CanAnswerAfterPause), nameof(AnswerAfterPauseRowVisibility), nameof(AnswerAfterPauseBoxVisibility) })
             OnPropertyChanged(name);
     }
 
     public bool AnswerAfterPause
     {
         get => AppPreferences.Shared.AnswerAfterPause;
-        set { AppPreferences.Shared.AnswerAfterPause = value; OnPropertyChanged(); }
+        set { AppPreferences.Shared.AnswerAfterPause = value; OnPropertyChanged(); OnPropertyChanged(nameof(AnswerAfterPauseBoxVisibility)); }
     }
 
     public bool CanAnswerAfterPause => CurrentReplyMode == ReplyMode.Questions;
-    public double AnswerAfterPauseOpacity => CanAnswerAfterPause ? 1 : 0.55;
-    public string AnswerAfterPauseDetail => CanAnswerAfterPause
-        ? "If something was skipped and they stay quiet, answer it anyway."
-        : "Only for Questions only. The other modes already decide on their own.";
+    // The row only exists for "Questions only"; the delay box only while the switch is on.
+    public Visibility AnswerAfterPauseRowVisibility => CanAnswerAfterPause ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility AnswerAfterPauseBoxVisibility => AnswerAfterPause ? Visibility.Visible : Visibility.Collapsed;
     public List<string> PauseOptions { get; } = ReplyModePolicy.PauseChoices.Select(seconds => $"After {(int)seconds} s").ToList();
     public int PauseIndex => Array.IndexOf(ReplyModePolicy.PauseChoices, ReplyModePolicy.ValidPauseSeconds(AppPreferences.Shared.AnswerPauseSeconds));
     public void SetPauseIndex(int index)
@@ -1331,6 +1330,16 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         if (index < 0) return;
         AppPreferences.Shared.OverlaySizePreset = new[] { OverlayLayoutPolicy.StandardPreset, OverlayLayoutPolicy.WidePreset }[index];
     }
+
+    // Layout style: Classic (the current overlay) or Refined (floating-style bar, answer card with Copy,
+    // Glance as an icon). Applies at once, in a meeting too.
+    public List<string> OverlayLayoutStyleOptions { get; } = ["Classic", "Refined"];
+
+    public string OverlayLayoutStyleLabel =>
+        OverlayLayoutStyles.IsRefined(AppPreferences.Shared.OverlayLayoutStyle) ? "Refined" : "Classic";
+
+    public void SetOverlayLayoutStyle(string label) =>
+        AppPreferences.Shared.OverlayLayoutStyle = label == "Refined" ? OverlayLayoutStyles.Refined : OverlayLayoutStyles.Classic;
 
     public double OverlayOpacity
     {

@@ -526,9 +526,6 @@ struct TranscriptPanelView: View {
                 // this is what separates the words from the desktop behind the
                 // panel — the overlay's own glass is user-dimmable and cannot be
                 // relied on to keep the transcript legible.
-                .background(
-                    OverlayReadingSurface(cornerRadius: 10)
-                )
                 // Rows scrolled past the top end at the card's rounded edge
                 // instead of a hard cut under whatever sits above it.
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))

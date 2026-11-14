@@ -202,6 +202,7 @@ public sealed partial class OverlayWindow
         // ScreenCaptureViewModel runs the capture→analyze→solve pipeline; mirror its
         // results into the overlay's CodePanelView and toggle ShowCodePanel.
         _screenCapture.PropertyChanged += OnScreenCapturePropertyChanged;
+        _screenCapture.NoMeetingRefused += OnNoMeetingRefused;
         _screenCapture.FocusRequested += FocusCapturePanel;
         _screenCapture.TabCycleRequested += CycleCapturePanelTab;
         _screenCapture.ScrollRequested += ScrollCapturePanel;
@@ -270,6 +271,14 @@ public sealed partial class OverlayWindow
         TranscriptHeaderDragArea.PointerReleased += ControlBarDragArea_PointerReleased;
         TranscriptHeaderDragArea.PointerCanceled += ControlBarDragArea_PointerCanceled;
         TranscriptHeaderDragArea.PointerCaptureLost += ControlBarDragArea_PointerCaptureLost;
+        // The answer card's header row drags the window too (empty space only: buttons keep their clicks).
+        // The floating pill's blur mask follows the pill as it grows and shrinks with its buttons.
+        ExpandedBar.SizeChanged += (_, _) => { if (_floatingPillApplied) UpdateFloatingBackdrop(true); };
+        ResponseHeaderDragArea.PointerPressed += ControlBarDragArea_PointerPressed;
+        ResponseHeaderDragArea.PointerMoved += ControlBarDragArea_PointerMoved;
+        ResponseHeaderDragArea.PointerReleased += ControlBarDragArea_PointerReleased;
+        ResponseHeaderDragArea.PointerCanceled += ControlBarDragArea_PointerCanceled;
+        ResponseHeaderDragArea.PointerCaptureLost += ControlBarDragArea_PointerCaptureLost;
 
     }
 

@@ -208,12 +208,8 @@ public sealed partial class OverlayWindow
             Show();
             return row;
         }
-        string[] sizeLabels = ["Standard", "Wide"];
-        string[] sizePresets = [OverlayLayoutPolicy.StandardPreset, OverlayLayoutPolicy.WidePreset];
-        var widthRow = Segmented("Size", "Overlay size", sizeLabels,
-            () => Array.IndexOf(sizePresets, SizePreset),
-            index => prefs.OverlaySizePreset = sizePresets[index]);
-        panel.Children.Add(Section("Overlay", opacityRow, sizeRow, widthRow));
+        // The Overlay size picker is gone from the UI (as on macOS); the stored preset stays the default width.
+        panel.Children.Add(Section("Overlay", opacityRow, sizeRow));
 
         // Gear + link in the info blue, no divider above it (macOS parity).
         var linkContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };

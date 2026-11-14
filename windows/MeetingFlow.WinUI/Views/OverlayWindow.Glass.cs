@@ -40,7 +40,9 @@ public sealed partial class OverlayWindow
         }
         else
         {
-            ResponsePanel.Background = new SolidColorBrush(_responseReadingColor);
+            // No extra reading-card backing (macOS removed OverlayReadingSurface here): one and two columns share the
+            // panel's own opacity, so the Window Opacity slider reads the same in both.
+            ResponsePanel.Background = new SolidColorBrush(Colors.Transparent);
             ResponsePanel.CornerRadius = new CornerRadius(20);
             ResponsePanel.BorderThickness = new Thickness(0);
             ResponsePanel.Margin = new Thickness(8, 0, 8, 2);
@@ -100,7 +102,7 @@ public sealed partial class OverlayWindow
             // They were fixed theme brushes, so at 20% the cards stayed as opaque as at 100%.
             var readingAlpha = (byte)Math.Round(OverlaySurface.ReadingSurfaceAlpha(clamped, isDark) * 255.0);
             var readingColor = isDark ? Color.FromArgb(readingAlpha, 0, 0, 0) : Color.FromArgb(readingAlpha, 255, 255, 255);
-            TranscriptPanel.Background = new SolidColorBrush(readingColor);
+            TranscriptPanel.Background = new SolidColorBrush(Colors.Transparent);
             _responseReadingColor = readingColor;
             ApplyResponseSurfaceForLayout();
 
