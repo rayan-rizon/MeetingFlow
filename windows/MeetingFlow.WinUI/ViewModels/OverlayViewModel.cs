@@ -48,6 +48,8 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
     private bool _isSpeechDetected;
     private bool _isGenerating;
     private bool _hasShownTranscriptPane;
+    // Preview starts compact, but subsequent clicks must control both content and native bounds.
+    private string? _previewTranscriptMode = RuntimeLaunchOptions.LayoutPreview ? "ticker" : null;
     private bool _isLoadingFollowUps;
     private bool _isOnline = true;
     private bool _isExpanded = AppPreferences.Shared.OverlayExpanded;
@@ -556,17 +558,22 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
     public bool HasPartialTranscript => HasCandidatePartialTranscript || HasSpeakerPartialTranscript;
     public bool HasTranscriptContent => TranscriptItems.Count > 0 || HasPartialTranscript;
     public bool ShowEmptyState => !ShowTranscriptPanel && !ShowResponsePanel;
-    public bool ShowTranscriptPanel => ShowCodePanel || ((HasTranscriptContent || _hasShownTranscriptPane) && !UsesTranscriptTicker);
+    public bool ShowTranscriptPanel => ShowCodePanel || ((ShowResponsePanel || HasTranscriptContent || _hasShownTranscriptPane) && !UsesTranscriptTicker);
+
+    public bool UsesSingleColumnLayout => (_previewTranscriptMode ?? AppPreferences.Shared.OverlayTranscriptMode) != "column";
 
     /// The transcript folded to one line above the answer, so the answer gets the full
     /// width (macOS TranscriptTicker). It needs the answer column to sit in, and search
     /// results need the full column.
     public bool UsesTranscriptTicker =>
-        !ShowCodePanel && (RuntimeLaunchOptions.LayoutPreview || AppPreferences.Shared.OverlayTranscriptMode != "column") && ShowResponsePanel && !IsSearching;
+        !ShowCodePanel && UsesSingleColumnLayout && ShowResponsePanel && !IsSearching;
 
     public void ToggleTranscriptLayout()
     {
-        AppPreferences.Shared.OverlayTranscriptMode = UsesTranscriptTicker ? "column" : "ticker";
+        var mode = UsesSingleColumnLayout ? "column" : "ticker";
+        if (RuntimeLaunchOptions.LayoutPreview) _previewTranscriptMode = mode;
+        else AppPreferences.Shared.OverlayTranscriptMode = mode;
+        OnPropertyChanged(nameof(UsesSingleColumnLayout));
         OnPropertyChanged(nameof(UsesTranscriptTicker));
         NotifyOverlayStateChanged();
         OnPropertyChanged(nameof(TranscriptTicker));

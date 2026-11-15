@@ -67,7 +67,7 @@ public sealed partial class OverlayWindow : Window
 
     /// <summary>The transcript folded to a ticker above a full-width answer (macOS overlayTranscriptMode).</summary>
     // Layout previews always use the macOS default, whatever the saved preference is, so captures compare.
-    private static bool UsesSingleColumn => RuntimeLaunchOptions.LayoutPreview || AppPreferences.Shared.OverlayTranscriptMode != "column";
+    private bool UsesSingleColumn => ViewModel.UsesSingleColumnLayout;
 
     /// <summary>One column: the size preset's width. Two columns: the user's saved width (880 to 1040).</summary>
     private int ExpandedTargetWidth => UsesSingleColumn
@@ -87,7 +87,7 @@ public sealed partial class OverlayWindow : Window
     private const int CompactBarHeight = OverlayLayoutPolicy.BarHeight;
     private const int MinimizedBarHeight = OverlayLayoutPolicy.MinimizedBarHeight;
     /// <summary>macOS OverlayWindowLayout.minHeight — the floor a user may drag down to.</summary>
-    private static int MinExpandedHeight => UsesSingleColumn ? OverlayLayoutPolicy.SingleColumnContentFloor : OverlayLayoutPolicy.MinHeight;
+    private int MinExpandedHeight => UsesSingleColumn ? OverlayLayoutPolicy.SingleColumnContentFloor : OverlayLayoutPolicy.MinHeight;
 
     /// <summary>
     /// macOS OverlayWindowLayout.defaultHeight — what the overlay opens at when nothing has

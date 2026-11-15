@@ -7,6 +7,28 @@ namespace MeetingFlow.PolicyTests;
 // missing-glyph boxes (seen next to "Secure checkout" and "~35 h of meetings").
 public sealed class IconGlyphTests
 {
+    [Fact]
+    public void EveryPhosphorReferenceExistsInAllBundledWeights()
+    {
+        var missing = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(Root(), "*", SearchOption.AllDirectories)
+                     .Where(f => Path.GetExtension(f) is ".cs" or ".xaml")
+                     .Where(f => !f.Split(Path.DirectorySeparatorChar).Any(p => p is "bin" or "obj")))
+        {
+            var source = Regex.Replace(File.ReadAllText(file), @"//[^\r\n]*", "");
+            foreach (Match match in Regex.Matches(source, """["']ph:([a-z0-9-]+)["']"""))
+            {
+                var glyph = match.Groups[1].Value;
+                var name = glyph.EndsWith("-fill", StringComparison.Ordinal) ? glyph[..^5] : glyph;
+                if (!MeetingFlow.WinUI.Controls.AppIconLibrary.Regular.ContainsKey(name)
+                    || !MeetingFlow.WinUI.Controls.AppIconLibrary.Bold.ContainsKey(name)
+                    || !MeetingFlow.WinUI.Controls.AppIconLibrary.Fill.ContainsKey(name))
+                    missing.Add($"{Path.GetFileName(file)}: {glyph}");
+            }
+        }
+        Assert.True(missing.Count == 0, "missing bundled icons: " + string.Join(", ", missing.Distinct()));
+    }
+
     private static string Root()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

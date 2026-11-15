@@ -11,14 +11,14 @@ Param(
 $ErrorActionPreference = 'Stop'
 
 $names = @(
-    'address-book', 'app-window', 'brain', 'ear', 'chart-bar', 'chat-circle-dots', 'clock', 'file-magnifying-glass', 'funnel', 'arrow-clockwise', 'arrow-right', 'arrow-square-out', 'arrows-clockwise',
+    'address-book', 'app-window', 'brain', 'ear', 'chart-bar', 'chat-circle-dots', 'clock', 'file-magnifying-glass', 'funnel', 'arrow-clockwise', 'arrow-counter-clockwise', 'arrow-right', 'arrow-square-out', 'arrows-clockwise',
     'arrows-in-simple', 'arrows-out-simple', 'books', 'briefcase', 'browsers', 'camera', 'caret-down', 'caret-left', 'caret-right',
     'chat-circle', 'chat-text', 'chats-circle', 'check', 'check-circle', 'circle', 'clock-counter-clockwise', 'cloud',
-    'copy', 'cpu', 'credit-card', 'crown', 'desktop', 'device-mobile', 'download-simple', 'envelope-simple',
+    'copy', 'cpu', 'credit-card', 'crown', 'desktop', 'device-mobile', 'download-simple', 'envelope-simple', 'export',
     'eye', 'eye-slash', 'file', 'file-arrow-up', 'file-text', 'folder', 'gear-six', 'globe', 'identification-card',
-    'info', 'keyboard', 'laptop', 'lightbulb', 'lightning', 'list-bullets', 'lock-simple', 'magnifying-glass',
+    'info', 'keyboard', 'laptop', 'lightbulb', 'lightning', 'list-bullets', 'lock-simple', 'magnifying-glass', 'magic-wand',
     'microphone', 'minus', 'palette', 'pause', 'play', 'plus', 'plus-circle', 'power', 'push-pin', 'question',
-    'shield-check', 'shield-warning', 'sign-out', 'sliders-horizontal', 'smiley', 'sparkle', 'speaker-high',
+    'shield-check', 'shield-warning', 'share-network', 'sign-out', 'sliders-horizontal', 'smiley', 'sparkle', 'speaker-high',
     'speaker-slash', 'star', 'stop', 'tag', 'text-aa', 'translate', 'trash', 'upload-simple', 'user',
     'user-circle', 'user-list', 'user-plus', 'waveform', 'warning', 'warning-circle', 'wifi-high', 'x', 'x-circle',
     'users', 'code', 'puzzle-piece', 'heart', 'mask-happy', 'headphones', 'bell', 'key', 'qr-code', 'scan', 'toggle-left', 'hard-drives'

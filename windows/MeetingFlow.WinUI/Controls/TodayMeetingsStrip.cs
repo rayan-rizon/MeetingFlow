@@ -1039,7 +1039,7 @@ public sealed class TodayMeetingsStrip : UserControl
         }
         if (CalendarCreditCheck.Check(meeting, CalendarCreditCheck.CreditsRemaining(SubscriptionService.Shared)) is { } shortfall)
         {
-            row.Children.Add(new AppIcon { Glyph = "ph:bolt", FontSize = 11, Foreground = _ink("AccentOrange"), VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new AppIcon { Glyph = "ph:lightning", FontSize = 11, Foreground = _ink("AccentOrange"), VerticalAlignment = VerticalAlignment.Center });
             row.Children.Add(FooterLabel($"Covers ~{shortfall.CoversMinutes} of {shortfall.NeedsMinutes} min", "AccentOrange"));
             ToolTipService.SetToolTip(row, $"Your credits cover about {shortfall.CoversMinutes} of this meeting's {shortfall.NeedsMinutes} minutes. Add credits in Plan & Billing.");
             return row;
