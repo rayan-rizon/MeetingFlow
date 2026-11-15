@@ -20,6 +20,8 @@ struct AutoTopUpSettingRow: View {
     /// Brief confirmation after a pack change while on.
     @State private var justSaved = false
     @State private var isSaving = false
+    /// Slider position while the finger/pointer is down, before it commits.
+    @State private var dragX: CGFloat?
     @State private var errorMessage: String?
 
     private var status: AutoTopUpStatus? { subscription.autoTopUp }
@@ -118,44 +120,90 @@ struct AutoTopUpSettingRow: View {
 
     // MARK: - Pack choice
 
+    /// A real stepped slider: labels above a thin track, a fill up to a round
+    /// knob. Tap a stop or drag the knob (it follows the pointer, then springs to
+    /// the nearest stop). The pick commits on release: on, it applies at once;
+    /// off, it becomes the draft until Turn on.
     private var packChips: some View {
-        HStack(spacing: 6) {
-            ForEach(subscription.creditPacks.prefix(3)) { pack in
-                let selected = pack.id == selectedPackId
-                Button {
-                    guard !selected else { return }
-                    // On: the chip names the price, so the pick is the consent
-                    // and applies now. Otherwise it is a draft until Turn on.
-                    if isOn { save(enabled: true, packId: pack.id, confirmChange: true) } else { draftPackId = pack.id }
-                } label: {
-                    VStack(spacing: 1) {
-                        Text("\(pack.credits.formatted()) credits")
-                            .font(.system(size: 11.5, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                        Text(price(pack))
-                            .font(.system(size: 10, weight: .medium, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(selected ? Color.brandOrange.opacity(0.85) : Color.settingsSecondary)
+        let packs = Array(subscription.creditPacks.prefix(3))
+        let committed = packs.firstIndex { $0.id == selectedPackId } ?? 0
+        let spring: Animation = reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.3, bounce: 0.12)
+        return GeometryReader { geo in
+            let count = max(packs.count, 1)
+            let w = geo.size.width / CGFloat(count)
+            let minX = w / 2, maxX = geo.size.width - w / 2
+            let stopX = { (i: Int) in w * (CGFloat(i) + 0.5) }
+            let knobX = min(max(dragX ?? stopX(committed), minX), maxX)
+            let nearest = min(max(Int(knobX / w), 0), count - 1)
+            let shown = dragX == nil ? committed : nearest
+            VStack(spacing: 10) {
+                HStack(spacing: 0) {
+                    ForEach(Array(packs.enumerated()), id: \.element.id) { index, pack in
+                        let selected = index == shown
+                        VStack(spacing: 1) {
+                            Text("\(pack.credits.formatted()) credits")
+                                .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                            Text(price(pack))
+                                .font(.system(size: 10, weight: .medium, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(selected ? Color.brandOrange.opacity(0.85) : Color.settingsSecondary)
+                        }
+                        .frame(width: w)
+                        .foregroundStyle(selected ? Color.brandOrange : Color.primary.opacity(0.85))
+                        .animation(.easeOut(duration: 0.18), value: selected)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(pack.name), \(pack.credits.formatted()) credits for \(price(pack))")
+                        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+                        .accessibilityAction { commitPack(packs[index]) }
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                    .foregroundStyle(selected ? Color.brandOrange : Color.primary)
-                    .background(
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .fill(selected ? Color.brandOrange.opacity(0.14) : Color.primary.opacity(0.04))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .strokeBorder(selected ? Color.brandOrange.opacity(0.55) : Color.primary.opacity(0.10),
-                                          lineWidth: selected ? 1 : 0.6)
-                    )
                 }
-                .buttonStyle(.overlayPress)
-                .disabled(isSaving)
-                .accessibilityLabel("\(pack.name), \(pack.credits.formatted()) credits for \(price(pack))")
-                .accessibilityAddTraits(selected ? .isSelected : [])
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.primary.opacity(0.14)).frame(height: 4)
+                        .padding(.horizontal, minX)
+                    Capsule().fill(Color.brandOrange).frame(width: max(knobX - minX, 0) + 2, height: 4)
+                        .offset(x: minX - 1)
+                    ForEach(0..<count, id: \.self) { i in
+                        Circle()
+                            .fill(i <= shown ? Color.brandOrange : Color.primary.opacity(0.3))
+                            .frame(width: 8, height: 8)
+                            .offset(x: stopX(i) - 4)
+                    }
+                    Circle()
+                        .fill(Color.white)
+                        .frame(width: 20, height: 20)
+                        .overlay(Circle().strokeBorder(Color.brandOrange, lineWidth: 2.5))
+                        .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+                        .scaleEffect(dragX == nil ? 1 : 1.12)
+                        .offset(x: knobX - 10)
+                }
+                .frame(height: 22)
+                .animation(dragX == nil ? spring : nil, value: knobX)
+                .animation(.easeOut(duration: 0.16), value: dragX == nil)
             }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        guard !isSaving else { return }
+                        dragX = min(max(value.location.x, minX), maxX)
+                    }
+                    .onEnded { value in
+                        let i = min(max(Int(value.location.x / w), 0), count - 1)
+                        withAnimation(spring) { dragX = nil }
+                        if !isSaving, packs.indices.contains(i) { commitPack(packs[i]) }
+                    }
+            )
         }
+        .frame(height: 62)
+        .opacity(isSaving ? 0.7 : 1)
+    }
+
+    private func commitPack(_ pack: CreditPackRow) {
+        guard pack.id != selectedPackId else { return }
+        // On: the slider names the price, so the pick is the consent and
+        // applies now. Otherwise it is a draft until Turn on.
+        if isOn { save(enabled: true, packId: pack.id, confirmChange: true) } else { draftPackId = pack.id }
     }
 
     // MARK: - This month, or why it stopped

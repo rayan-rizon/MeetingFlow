@@ -41,6 +41,48 @@ export default async function AdminSoftwarePage({
   // Limit initial account rows to 20 for scrolling responsiveness, matching overview limits
   const visibleAccounts = data ? data.accounts.slice(0, 20) : [];
 
+  // The RPC groups by build, so one release shows up once per build number.
+  // Merge to one row per release and list the builds underneath. Accounts can
+  // overlap between builds (an upgrade), so take the max rather than a sum.
+  const versionRows = (() => {
+    const merged = new Map<
+      string,
+      {
+        platform: NonNullable<typeof data>["versions"][number]["platform"];
+        architecture: string;
+        version: string;
+        channel: string;
+        users: number;
+        devices: number;
+        last_seen: string;
+        builds: string[];
+      }
+    >();
+    for (const v of data?.versions ?? []) {
+      const key = `${v.platform}-${v.architecture}-${v.version}-${v.channel}`;
+      const row = merged.get(key);
+      if (!row) {
+        merged.set(key, {
+          platform: v.platform,
+          architecture: v.architecture,
+          version: v.version,
+          channel: v.channel,
+          users: v.users,
+          devices: v.devices,
+          last_seen: v.last_seen,
+          builds: [v.build],
+        });
+        continue;
+      }
+      row.users = Math.max(row.users, v.users);
+      row.devices += v.devices;
+      if (v.last_seen > row.last_seen) row.last_seen = v.last_seen;
+      if (!row.builds.includes(v.build)) row.builds.push(v.build);
+    }
+    return [...merged.values()].sort((a, b) => (a.last_seen < b.last_seen ? 1 : -1));
+  })();
+  const maxInstalls = Math.max(1, ...versionRows.map((r) => r.devices));
+
   return (
     <div className="space-y-4">
       <PageHead
@@ -78,8 +120,8 @@ export default async function AdminSoftwarePage({
             <RailCell
               label="Desktop users"
               value={num(data.totals.app_users)}
-              sub={`${num(data.totals.devices)} total devices`}
-              tip="Distinct signed-in accounts that checked in from an updated desktop app."
+              sub={`${num(data.totals.devices)} installs · all time`}
+              tip="Distinct signed-in accounts that checked in from an updated desktop app. Installs are app-generated IDs, not physical devices: reinstalling or resetting the app creates a new one."
             />
             <RailCell
               label="Active users"
@@ -117,7 +159,9 @@ export default async function AdminSoftwarePage({
                             <WindowsIcon size={12} />
                           )}
                         </span>
-                        <Chip tone="idle">{activeShare}% active</Chip>
+                        <Chip tone={platform.active_users > 0 ? "ok" : "idle"}>
+                          {platform.active_users > 0 ? "Active" : "No activity"}
+                        </Chip>
                       </div>
                     </DeckHeader>
 
@@ -137,7 +181,7 @@ export default async function AdminSoftwarePage({
                         <p className="mt-0.5 text-[10.5px] text-ink-faint">in {days}d</p>
                       </div>
                       <div className="px-4 py-3.5">
-                        <p className="text-[11.5px] font-medium text-ink-tertiary">Devices</p>
+                        <p className="text-[11.5px] font-medium text-ink-tertiary">Installs</p>
                         <p className={cn(NUM, "mt-1 text-[19px] font-bold text-ink")}>
                           {num(platform.devices)}
                         </p>
@@ -149,8 +193,10 @@ export default async function AdminSoftwarePage({
                   {/* Subtle active proportion bar */}
                   <div className="border-t border-hairline-subtle px-4 py-2.5">
                     <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-ink-tertiary">Share of active users</span>
-                      <span className={cn(NUM, "font-semibold text-ink")}>{activeShare}%</span>
+                      <span className="text-ink-tertiary">Active accounts on this platform</span>
+                      <span className={cn(NUM, "font-semibold text-ink")}>
+                        {num(platform.active_users)} of {num(data.totals.active_window)}
+                      </span>
                     </div>
                     <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-white/[0.06]">
                       <div
@@ -170,10 +216,10 @@ export default async function AdminSoftwarePage({
             <Deck className="col-span-12 overflow-hidden lg:col-span-7">
               <DeckHeader
                 title="Versions in use"
-                label={`${data.versions.length} ${data.versions.length === 1 ? "build" : "builds"}`}
+                label={`${versionRows.length} ${versionRows.length === 1 ? "release" : "releases"}`}
                 note={`Observed in the last ${days} days`}
               />
-              {!data.versions.length ? (
+              {!versionRows.length ? (
                 <Blank icon={Monitor} title="No app check-ins yet">
                   Users will appear here after signing in with an updated desktop client.
                 </Blank>
@@ -185,14 +231,12 @@ export default async function AdminSoftwarePage({
                     { key: "version", label: "Version" },
                     { key: "channel", label: "Channel" },
                     { key: "users", label: "Accounts", align: "right" },
-                    { key: "devices", label: "Devices", align: "right" },
+                    { key: "devices", label: "Installs", align: "right" },
                     { key: "seen", label: "Last seen", align: "right" },
                   ]}
                 >
-                  {data.versions.map((v) => (
-                    <Row
-                      key={`${v.platform}-${v.architecture}-${v.version}-${v.build}-${v.channel}`}
-                    >
+                  {versionRows.map((v) => (
+                    <Row key={`${v.platform}-${v.architecture}-${v.version}-${v.channel}`}>
                       <Cell>
                         <div className="flex items-center gap-1.5">
                           <span className="flex size-5 shrink-0 items-center justify-center rounded border border-white/10 bg-white/[0.04] text-ink">
@@ -210,8 +254,13 @@ export default async function AdminSoftwarePage({
                           </span>
                         </div>
                       </Cell>
-                      <Cell className={cn(NUM, "font-semibold text-ink")}>
-                        {softwareVersionName(v.version)}
+                      <Cell>
+                        <p className={cn(NUM, "font-semibold text-ink")}>
+                          {softwareVersionName(v.version)}
+                        </p>
+                        <p className={cn(NUM, "mt-0.5 text-[10.5px] text-ink-faint")}>
+                          {v.builds.length === 1 ? "build" : "builds"} {v.builds.join(", ")}
+                        </p>
                       </Cell>
                       <Cell>
                         <Chip
@@ -230,7 +279,15 @@ export default async function AdminSoftwarePage({
                         {num(v.users)}
                       </Cell>
                       <Cell align="right" className={cn(NUM, "text-ink-secondary")}>
-                        {num(v.devices)}
+                        <div className="flex items-center justify-end gap-2">
+                          <span className="h-1 w-10 overflow-hidden rounded-full bg-white/[0.06]">
+                            <span
+                              className="block h-full origin-left rounded-full bg-brand-400/80"
+                              style={{ width: `${Math.max((v.devices / maxInstalls) * 100, 8)}%` }}
+                            />
+                          </span>
+                          {num(v.devices)}
+                        </div>
                       </Cell>
                       <Cell align="right" className="text-[11.5px] text-ink-tertiary">
                         {ago(v.last_seen)}
@@ -328,7 +385,7 @@ export default async function AdminSoftwarePage({
                   minWidth={460}
                   columns={[
                     { key: "account", label: "Account" },
-                    { key: "devices", label: "Devices", align: "right" },
+                    { key: "devices", label: "Installs", align: "right" },
                     { key: "first", label: "First seen", align: "right" },
                     { key: "seen", label: "Last seen", align: "right" },
                   ]}

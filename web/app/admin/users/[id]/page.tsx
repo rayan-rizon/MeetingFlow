@@ -187,7 +187,7 @@ export default async function AdminUserDetailPage({
 
   if (!detail?.user) notFound();
 
-  const { user, usage, sessions, recent_requests: requests, role } = detail;
+  const { user, usage, sessions, role } = detail;
   const subscription = (detail.subscription ?? {}) as Subscription;
   const current = usage[0];
   const readOnly = session.role !== "admin";
@@ -195,8 +195,6 @@ export default async function AdminUserDetailPage({
   // last_seen were measured on, so the lifespan track stays internally
   // consistent (and reading Date.now() during render would not be pure).
   const now = new Date(economics.generated_at).getTime();
-
-  const activePacks = packs.filter((pack) => pack.status === "active");
 
   const currentPlan = planRows?.find(
     (plan) => plan.id === subscription.plan_id,
@@ -297,12 +295,6 @@ export default async function AdminUserDetailPage({
                     <span className={NUM}>{user.country_code}</span>
                   </>
                 ) : null}
-                <span aria-hidden="true" className="text-ink-faint">
-                  ·
-                </span>
-                <span className={NUM}>
-                  {(user.currency ?? "usd").toUpperCase()}
-                </span>
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 {role ? <Chip tone="brand">{role}</Chip> : null}
@@ -359,20 +351,8 @@ export default async function AdminUserDetailPage({
         </div>
       </Deck>
 
-      <Deck>
-        <DeckHeader title="Desktop app" label="Last 90 days" />
-        <div className="space-y-2 px-4 py-3 text-xs text-ink-secondary">
-          {!software ? <p>Software tracking setup is pending.</p> : !software.versions.length ? <p>No recent app version reported. Older releases do not send app check-ins.</p> : software.versions.map(v =>
-            <p key={`${v.platform}-${v.architecture}-${v.version}-${v.build}-${v.channel}`}>
-              <strong className="text-ink">{softwarePlatformName(v.platform)} {softwareVersionName(v.version)}</strong>
-              {" · "}{v.architecture}{" · Build "}{v.build}{" · "}{v.channel}{" · "}{num(v.devices)} installation(s){" · Last seen "}{ago(v.last_seen)}
-            </p>
-          )}
-        </div>
-      </Deck>
-
-      {/* ── Counters ───────────────────────────────────────────────────── */}
-      <Rail>
+      {/* ── Four numbers that answer "is this account healthy and worth it" ── */}
+      <Rail className="lg:grid-cols-4">
         <RailCell
           label="Credits this period"
           value={num(Math.round(current?.total_credits ?? 0))}
@@ -385,31 +365,13 @@ export default async function AdminUserDetailPage({
         <RailCell
           label="AI cost · 30d"
           value={cost(economics.cost_30d)}
-          sub={`${cost(economics.lifetime_cost_usd)} lifetime`}
-          tip="Estimated provider cost of everything this account has run, at list prices."
-        />
-        <RailCell
-          label="Monthly margin"
-          value={
+          tone={monthlyMargin !== null && monthlyMargin < 0 ? "danger" : undefined}
+          sub={
             monthlyMargin === null
-              ? "—"
-              : `${monthlyMargin < 0 ? "−" : ""}${cost(Math.abs(monthlyMargin))}`
+              ? `${cost(economics.lifetime_cost_usd)} lifetime`
+              : `${monthlyMargin < 0 ? "−" : "+"}${cost(Math.abs(monthlyMargin))} margin vs ${formatMoney(planCents)} plan`
           }
-          tone={
-            monthlyMargin === null
-              ? "idle"
-              : monthlyMargin < 0
-              ? "danger"
-              : planCents > 0
-                ? "ok"
-                : "idle"
-          }
-          sub={`${formatMoney(planCents)}/mo plan · ${cost(economics.cost_30d)} USD cost`}
-          tip={
-            monthlyMargin === null
-              ? "Revenue and provider cost use different currencies. Margin requires an accounting exchange rate, so no conversion is guessed here."
-              : "What this account pays per month, minus what it cost to serve over the last 30 days."
-          }
+          tip="Estimated provider cost of everything this account ran in the last 30 days, at list prices. Margin is the monthly plan price minus that cost."
         />
         <RailCell
           label="Active days"
@@ -422,36 +384,11 @@ export default async function AdminUserDetailPage({
           }
           tip="Distinct calendar days with at least one request — a habit, rather than time since signup."
         />
-
-        <RailCell
-          label="Requests"
-          value={compact(economics.requests)}
-          sub={`${compact(economics.requests_30d)} in the last 30 days`}
-        />
         <RailCell
           label="Meetings"
           value={num(economics.sessions)}
-          sub={`${num(economics.meeting_minutes)} min assisted`}
+          sub={`${num(economics.meeting_minutes)} min · ${compact(economics.requests_30d)} requests in 30d`}
           tip="Meetings the desktop app reported as finished, and the wall-clock time inside them."
-        />
-        <RailCell
-          label="Audio transcribed"
-          value={num(economics.audio_minutes, 1)}
-          unit="min"
-          sub="lifetime, STT lanes only"
-          tip="Real audio duration through the transcription lanes. This is not comparable to the runtime figure in usage history, which counts every request's duration including model latency."
-        />
-        <RailCell
-          label="Credit packs"
-          value={num(economics.pack_credits, 0)}
-          sub={
-            activePacks.length > 0
-              ? `${activePacks.map((pack) => pack.pack_name).join(", ")} active`
-              : economics.pack_spend_cents > 0
-                ? `${formatMoney(economics.pack_spend_cents)} spent on packs`
-                : "no packs purchased"
-          }
-          tip="Credits bought outside the subscription. Spent after plan credits, soonest-expiring first; packs bought since 26 Oct 2026 expire after 30 days."
         />
       </Rail>
 
@@ -673,59 +610,6 @@ export default async function AdminUserDetailPage({
             )}
           </Deck>
 
-          <Deck className="overflow-hidden">
-            <DeckHeader
-              label="Diagnostics"
-              title="Recent requests"
-              note="The last 15 AI calls charged to this account."
-            />
-            {requests.length === 0 ? (
-              <Blank icon={Sparkles} title="No requests recorded">
-                Individual calls appear here as soon as the account uses the
-                assistant.
-              </Blank>
-            ) : (
-              <Grid
-                minWidth={520}
-                columns={[
-                  { key: "type", label: "Lane" },
-                  { key: "model", label: "Model" },
-                  { key: "cost", label: "Credits", align: "right" },
-                  { key: "when", label: "When", align: "right" },
-                ]}
-              >
-                {requests.map((request, index) => (
-                  <Row
-                    key={`${request.created_at}-${index}`}
-                    className="mf-row-nudge"
-                  >
-                    <Cell>
-                      <span className="flex items-center gap-2">
-                        <span
-                          aria-hidden="true"
-                          className={cn(
-                            "size-1.5 shrink-0 rounded-full bg-ink-faint",
-                          )}
-                        />
-                        <span className={cn(NUM, "text-ink")}>
-                          {request.request_type}
-                        </span>
-                      </span>
-                    </Cell>
-                    <Cell className={cn(NUM, "text-[11px] text-ink-faint")}>
-                      {request.model_used ?? "—"}
-                    </Cell>
-                    <Cell align="right" className={NUM}>
-                      {num(request.credit_cost ?? 0, 1)}
-                    </Cell>
-                    <Cell align="right" className={cn(NUM, "text-ink-faint")}>
-                      {ago(request.created_at)}
-                    </Cell>
-                  </Row>
-                ))}
-              </Grid>
-            )}
-          </Deck>
         </div>
 
         <aside className="col-span-12 space-y-3 lg:col-span-4">
@@ -747,11 +631,16 @@ export default async function AdminUserDetailPage({
                     : "—"
                 }
               />
-              <Field
-                label="Cancels at period end"
-                value={subscription.cancel_at_period_end ? "yes" : "no"}
-                tone={subscription.cancel_at_period_end ? "warn" : undefined}
-              />
+              {subscription.cancel_at_period_end ? (
+                <Field label="Cancels at period end" value="yes" tone="warn" />
+              ) : null}
+            </dl>
+            <details className="group border-t border-hairline-subtle">
+              <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-2.5 text-[12px] font-medium text-ink-tertiary transition-colors hover:text-ink [&::-webkit-details-marker]:hidden">
+                Technical IDs
+                <span aria-hidden="true" className="transition-transform duration-200 ease-out group-open:rotate-90">›</span>
+              </summary>
+              <dl className="divide-y divide-hairline-subtle">
               <Field
                 label="Stripe customer"
                 value={
@@ -767,7 +656,38 @@ export default async function AdminUserDetailPage({
                 mono
               />
               <Field label="User id" value={user.id} mono />
-            </dl>
+                <Field label="User id" value={user.id} mono />
+              </dl>
+            </details>
+          </Deck>
+
+          <Deck>
+            <DeckHeader title="Desktop app" label="Last 90 days" />
+            <div className="divide-y divide-hairline-subtle">
+              {!software ? (
+                <p className="px-4 py-3 text-[12px] text-ink-tertiary">Tracking setup is pending.</p>
+              ) : !software.versions.length ? (
+                <p className="px-4 py-3 text-[12px] text-ink-tertiary">No app check-in yet. Older releases do not report.</p>
+              ) : (
+                software.versions.map((v) => (
+                  <div
+                    key={`${v.platform}-${v.architecture}-${v.version}-${v.build}-${v.channel}`}
+                    className="flex items-center justify-between gap-3 px-4 py-2.5"
+                  >
+                    <span className="min-w-0 truncate text-[12.5px] font-semibold text-ink">
+                      {softwarePlatformName(v.platform)} {softwareVersionName(v.version)}
+                      <span className="ml-2 font-normal text-ink-faint">build {v.build}</span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-2">
+                      <Chip tone={v.channel === "stable" ? "ok" : v.channel === "beta" ? "brand" : "idle"}>
+                        {v.channel}
+                      </Chip>
+                      <span className="text-[11.5px] text-ink-tertiary">{ago(v.last_seen)}</span>
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
           </Deck>
 
           <RoleForm

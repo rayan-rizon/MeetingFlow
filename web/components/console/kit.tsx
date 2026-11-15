@@ -565,7 +565,7 @@ export function AttentionRow({
             {label}
           </span>
         </span>
-        <span className="mt-0.5 block truncate text-[11px] leading-snug text-ink-tertiary">
+        <span className="mt-0.5 line-clamp-2 block text-[11px] leading-snug text-ink-tertiary sm:truncate">
           {detail}
         </span>
       </span>
@@ -720,19 +720,23 @@ export function PageHead({
   return (
     <header className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {eyebrow ? (
-            <div className="mb-1.5 sm:mb-2">
-              <SectionLabel>{eyebrow}</SectionLabel>
-            </div>
-          ) : <div />}
+        {eyebrow ? (
+          <div className="mb-1.5 sm:mb-2">
+            <SectionLabel>{eyebrow}</SectionLabel>
+          </div>
+        ) : null}
+        {/* On a phone the title and the window picker share one row instead of
+            the picker taking a line of its own above the title. */}
+        <div className="flex items-center justify-between gap-3">
+          <Heading className="min-w-0 font-display text-[22px] font-extrabold leading-none tracking-tight text-ink sm:text-[24px] text-balance">
+            {title}
+          </Heading>
           {children ? (
-            <div className="flex flex-wrap items-center gap-1.5 sm:hidden">{children}</div>
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 sm:hidden">
+              {children}
+            </div>
           ) : null}
         </div>
-        <Heading className="font-display text-[22px] font-extrabold leading-none tracking-tight text-ink sm:text-[24px] text-balance">
-          {title}
-        </Heading>
         {description ? (
           <p className="mt-1.5 max-w-2xl text-[12px] leading-relaxed text-ink-secondary">
             {description}
@@ -778,7 +782,7 @@ export function WindowPicker({
             aria-current={active ? "true" : undefined}
             className={cn(
               MICRO,
-              "rounded-md px-2.5 py-1.5 transition-colors",
+              "rounded-md px-3 py-2 transition-colors sm:px-2.5 sm:py-1.5",
               active
                 ? "bg-white/[0.07] text-ink [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:shadow-xs"
                 : "text-ink-tertiary hover:text-ink-secondary [html[data-theme=light]_&]:hover:text-ink",

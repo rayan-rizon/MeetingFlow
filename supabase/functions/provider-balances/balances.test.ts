@@ -222,12 +222,13 @@ async function sonioxBalance(
     "Soniox",
   );
 }
-Deno.test("Soniox reads actual prepaid funds, warns below ten dollars, and clears after top-up", async () => {
+Deno.test("Soniox reads actual prepaid funds, warns below five dollars, and clears after top-up", async () => {
   for (
     const [value, state] of [
       ["25.50", "ok"],
-      ["10.00", "ok"],
-      ["9.99", "low"],
+      ["9.11", "ok"],
+      ["5.00", "ok"],
+      ["4.99", "low"],
       ["0", "empty"],
       ["-1", "empty"],
     ]

@@ -29,7 +29,7 @@ type Deps = { fetchImpl?: typeof fetch };
  * generous: the failure mode of warning early is a glance at a billing page,
  * and the failure mode of warning late is every user's meeting breaking at once.
  */
-const LOW_BALANCE_USD = 10;
+const LOW_BALANCE_USD = 5;
 
 function classify(remaining: number): BalanceState {
   if (remaining <= 0) return "empty";
