@@ -48,11 +48,39 @@ pub fn finalize_focused_answer(result: FocusedAnswerResult, previous_response: S
     if talks_about_the_prompt(&text, &result, &previous_response) {
         return keep("commentary");
     }
+    if has_cue_only_sentence(&text) {
+        return keep("unsupported");
+    }
     let checked = FocusedAnswerResult { text: text.clone(), ..result };
     if !crate::focused_answer_validation::validate(&checked) {
         return keep("unsupported");
     }
     FocusedDelivery::Deliver { text }
+}
+
+static CUE_ONLY: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[^\p{L}\p{N}«»]*«[^»\n]+»[^\p{L}\p{N}«»]*$").unwrap());
+
+/// A cue is a slot inside a spoken sentence. A sentence (or line) that is nothing but a
+/// cue cannot be said: the model put the missing fact where a whole sentence belongs.
+/// Structure only, no wording: the sentence is split at line ends and sentence-final
+/// punctuation that is not inside a cue.
+fn has_cue_only_sentence(text: &str) -> bool {
+    let mut sentences = Vec::new();
+    let mut current = String::new();
+    let mut inside = false;
+    for c in text.chars() {
+        match c {
+            '«' => inside = true,
+            '»' => inside = false,
+            _ => {}
+        }
+        current.push(c);
+        if !inside && matches!(c, '.' | '!' | '?' | ';' | '\n' | '。' | '।') {
+            sentences.push(std::mem::take(&mut current));
+        }
+    }
+    sentences.push(current);
+    sentences.iter().any(|s| CUE_ONLY.is_match(s.trim()))
 }
 
 /// The one line both apps show beside the chips when a control kept the answer.

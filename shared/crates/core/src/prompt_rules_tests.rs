@@ -260,3 +260,30 @@ fn the_length_target_is_a_ceiling_when_most_of_the_answer_would_be_missing_facts
         assert!(mode.contains("no more than two"), "{:?}: {mode}", profile.meeting_type);
     }
 }
+
+/// Live final battery 2026-11-15: "Stronger result" led with the missing result as a
+/// fragment of its own ("«Your outcome for the business»."). The task now says a cue is a
+/// slot inside a spoken sentence and wraps only the missing fact.
+#[test]
+fn the_stronger_result_task_puts_a_missing_result_inside_a_spoken_sentence() {
+    let task = crate::focused_answer::focused_task_instruction("strongerresult".into());
+    assert!(task.contains("inside a full spoken sentence"), "{task}");
+    assert!(task.contains("never alone"), "{task}");
+}
+
+/// Live chip battery 2026-11-15: "Shorter" turned a cue answer into the interviewer's own
+/// words ("Tell me about «your disagreement»…"), and "More technical" on a personal story
+/// with no technical fact put the task's own words in cues ("«the mechanism or
+/// implementation choice»"). Both controls say what they must not become.
+#[test]
+fn shorter_never_becomes_a_question_or_someone_elses_words() {
+    let task = crate::focused_answer::focused_task_instruction("shorter".into());
+    assert!(task.contains("never turn it into a question"), "{task}");
+}
+
+#[test]
+fn more_technical_keeps_a_personal_story_that_has_no_technical_fact_and_never_cues_the_task() {
+    let task = crate::focused_answer::focused_task_instruction("moretechnical".into());
+    assert!(task.contains("personal story"), "{task}");
+    assert!(task.contains("never a cue that names this task"), "{task}");
+}

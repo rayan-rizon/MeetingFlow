@@ -166,3 +166,27 @@ fn both_apps_show_one_short_note_for_every_keep_reason() {
     }
     assert_eq!(focused_keep_notice("no_question_needed".into()), "No question needed — kept your answer");
 }
+
+// ── A cue is a slot inside a sentence (2026-11-15) ───────────────────────────────
+// Live final battery: "Stronger result" on an answer with no known result came back as
+// "«Your outcome for the business». I owned the invoicing product…": a cue standing alone
+// as a fragment, which cannot be said. The previous answer stays instead.
+
+#[test]
+fn a_sentence_that_is_only_a_cue_keeps_the_previous_answer() {
+    for text in [
+        "«Your outcome for the business». I owned the invoicing product and launched a billing page.",
+        "I owned the invoicing product and launched a billing page. «what it achieved»",
+        "I owned the invoicing product.\n«your result»\nIt mattered a lot to the team.",
+        "«your result»; I launched the page with design and engineering.",
+    ] {
+        let delivery = finalize("strongerresult", text);
+        assert!(kept(&delivery), "{text}: {delivery:?}");
+    }
+}
+
+#[test]
+fn a_cue_inside_a_full_sentence_is_delivered() {
+    let delivery = finalize("strongerresult", "I launched a billing page, and the result was «your result», which mattered because «why it mattered».");
+    assert!(matches!(delivery, FocusedDelivery::Deliver { .. }), "{delivery:?}");
+}

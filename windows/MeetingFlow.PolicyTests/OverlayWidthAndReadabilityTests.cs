@@ -60,7 +60,8 @@ public class OverlayWidthAndReadabilityTests
     [Fact]
     public void BarAndPanelGeometryTrackTheSpec()
     {
-        Assert.Equal(40, OverlayLayoutPolicy.BarHeight);
+        Assert.Equal(36, OverlayLayoutPolicy.BarHeight);
+        Assert.Equal(40, OverlayLayoutPolicy.RefinedBarHeight);
         Assert.Equal(36, OverlayLayoutPolicy.MinimizedBarHeight);
         Assert.Equal(18, OverlayLayoutPolicy.ExpandedRadius);
         Assert.Equal(220, OverlayLayoutPolicy.SingleColumnContentFloor);
