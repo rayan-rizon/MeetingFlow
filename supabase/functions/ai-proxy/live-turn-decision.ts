@@ -92,7 +92,10 @@ function recentConversation(turns: RecentTurn[] | undefined): string {
     .join("\n");
 }
 
-export function buildJevDecisionRequest(body: LiveTurnDecisionPayload): Record<string, unknown> {
+export function buildJevDecisionRequest(
+  body: LiveTurnDecisionPayload,
+  model: string = JEV_DECISION_MODEL,
+): Record<string, unknown> {
   // Keep this to the alpha Decisions schema. Unlike chat completions, this
   // endpoint rejects provider-routing fields such as zdr/data_collection.
   const addressing = turnAddressing(
@@ -101,7 +104,7 @@ export function buildJevDecisionRequest(body: LiveTurnDecisionPayload): Record<s
     body.user_name,
   );
   return {
-    model: JEV_DECISION_MODEL,
+    model,
     state: {
       transcript: body.text.trim(),
       phase: body.phase,
@@ -175,7 +178,7 @@ function selectedConfidence(answer: ChoiceAnswer, selected: string): number | nu
   return null;
 }
 
-export function normalizeJevDecisionResponse(value: unknown): {
+export function normalizeJevDecisionResponse(value: unknown, servedModel: string = JEV_DECISION_MODEL): {
   body: Record<string, unknown>;
   tokensIn: number;
   tokensOut: number;
@@ -206,9 +209,51 @@ export function normalizeJevDecisionResponse(value: unknown): {
       confidence,
       category,
       category_confidence: categoryConfidence,
-      model: typeof raw.model === "string" ? raw.model : JEV_DECISION_MODEL,
+      model: typeof raw.model === "string" ? raw.model : servedModel,
     },
     tokensIn: typeof input === "number" && Number.isFinite(input) ? Math.max(0, Math.round(input)) : 0,
     tokensOut: typeof output === "number" && Number.isFinite(output) ? Math.max(0, Math.round(output)) : 0,
   };
+}
+
+/// Decision models, in the order they are tried. Measured 2026-11-15 on 133
+/// labeled live turns x 5: Mammoth 1 97.7% with no errors and no missed
+/// question (Jev 92.6%, mostly answering turns that needed no answer). Jev is
+/// kept as the backup: it never errored in the same run. Both attempts share
+/// the app's 4.5s warm decision wait (LiveTurnDecisionClient), and Mammoth's
+/// worst measured call was 2.4s, so the primary is not cut off earlier.
+export const DECISION_PRIMARY_MODEL = "baseten/mammoth-1";
+export const DECISION_FALLBACK_MODEL = JEV_DECISION_MODEL;
+export const DECISION_ATTEMPTS: ReadonlyArray<{ model: string; deadlineMs: number }> = [
+  { model: DECISION_PRIMARY_MODEL, deadlineMs: 2_500 },
+  { model: DECISION_FALLBACK_MODEL, deadlineMs: 1_800 },
+];
+
+export type DecisionReply = { ok: boolean; status: number; text: string };
+export type DecisionSend = (request: Record<string, unknown>, deadlineMs: number) => Promise<DecisionReply>;
+export type DecisionOutcome =
+  | { ok: true; model: string; normalized: ReturnType<typeof normalizeJevDecisionResponse> }
+  | { ok: false; status: number; text: string };
+
+/// Tries each decision model until one returns a reply the app can use. A busy,
+/// slow or malformed model costs one attempt, never the turn.
+export async function decideWithFallback(body: LiveTurnDecisionPayload, send: DecisionSend): Promise<DecisionOutcome> {
+  let last: { status: number; text: string } = { status: 503, text: JSON.stringify({ error: "OpenRouter decision failed" }) };
+  for (const { model, deadlineMs } of DECISION_ATTEMPTS) {
+    try {
+      const reply = await send(buildJevDecisionRequest(body, model), deadlineMs);
+      if (!reply.ok) {
+        last = { status: reply.status, text: reply.text };
+        console.warn(`decision_fallback model=${model} reason=http_${reply.status}`);
+        continue;
+      }
+      let raw: unknown = null;
+      try { raw = JSON.parse(reply.text); } catch { /* the normalizer classifies it */ }
+      return { ok: true, model, normalized: normalizeJevDecisionResponse(raw, model) };
+    } catch (error) {
+      last = { status: 504, text: JSON.stringify({ error: "OpenRouter decision unavailable" }) };
+      console.warn(`decision_fallback model=${model} reason=${error instanceof Error ? error.name : "unknown"}`);
+    }
+  }
+  return { ok: false, ...last };
 }
