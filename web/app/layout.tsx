@@ -31,6 +31,11 @@ export const metadata: Metadata = {
     canonical: "/",
   },
   robots: robotsMeta,
+  // Meta Business domain verification for meetingflowapp.com (Business Settings
+  // > Brand safety > Domains). Public by design; Meta reads it from the page <head>.
+  verification: {
+    other: { "facebook-domain-verification": "jmslglo26q3s562m1dy4twtmpu6jzf" },
+  },
   icons: {
     icon: [
       { url: "/favicon.ico" },
