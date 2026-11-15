@@ -9,7 +9,7 @@ public sealed class ControlBarParityTests
     [Theory]
     [InlineData("classic", false, 16, 30, 24, 28, false)]
     [InlineData("classic", true, 16, 30, 28, 28, false)]
-    [InlineData("refined", false, 14, 26, 26, 26, false)]
+    [InlineData("refined", false, 14, 26, 26, 26, true)]
     [InlineData("refined", true, 14, 26, 26, 26, true)]
     public void ControlDimensionsMatchMac(string style, bool live, int logo, int status, int gear, int stop, bool iconOnly)
     {
@@ -17,7 +17,39 @@ public sealed class ControlBarParityTests
         Assert.Equal(status, OverlayLayoutStyles.StatusHeight(style));
         Assert.Equal(gear, OverlayLayoutStyles.SettingsDiameter(style, live));
         Assert.Equal(stop, OverlayLayoutStyles.StopDiameter(style));
-        Assert.Equal(iconOnly, OverlayLayoutStyles.IconOnlyScreen(style, live));
+        Assert.Equal(iconOnly, OverlayLayoutStyles.IconOnlyScreen(style));
+    }
+
+    [Fact]
+    public void ScreenButtonDoesNotTurnIntoASecondStartButton()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "windows", "MeetingFlow.WinUI", "Views", "OverlayWindow.CapturePresentation.cs")))
+            root = root.Parent;
+
+        var presentation = File.ReadAllText(Path.Combine(root!.FullName, "windows", "MeetingFlow.WinUI", "Views", "OverlayWindow.CapturePresentation.cs"));
+        var tooltip = File.ReadAllText(Path.Combine(root.FullName, "windows", "MeetingFlow.WinUI", "ViewModels", "OverlayViewModel.Presentation.cs"));
+        var macBar = File.ReadAllText(Path.Combine(root.FullName, "Sources", "MeetingFlow", "UI", "Main", "ControlBarView.swift"));
+
+        Assert.DoesNotContain("IdleScreenLabel.Text = \"Start a meeting first\"", presentation);
+        Assert.Contains("during an active meeting", tooltip);
+        Assert.DoesNotContain("let refusal = captureVM.captureStatusIsNotice", macBar);
+        Assert.Contains("Read the screen during an active meeting", macBar);
+    }
+
+    [Fact]
+    public void RunScriptStopsExistingAppBeforeBuilding()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "windows", "scripts", "run-winui.ps1")))
+            root = root.Parent;
+
+        var script = File.ReadAllText(Path.Combine(root!.FullName, "windows", "scripts", "run-winui.ps1"));
+        var stopExistingApp = script.IndexOf("Get-Process -Name MeetingFlow.WinUI", StringComparison.Ordinal);
+        var build = script.IndexOf("if (-not $NoBuild)", StringComparison.Ordinal);
+
+        Assert.True(stopExistingApp >= 0 && stopExistingApp < build, "The runner must stop the running app before replacing its executable.");
+        Assert.Contains("while (Get-Process -Id $runningApp.Id", script);
     }
 
     private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";

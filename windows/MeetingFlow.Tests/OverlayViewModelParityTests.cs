@@ -8,6 +8,7 @@ using Xunit;
 namespace MeetingFlow.Tests;
 
 /// <summary>Visible outcomes shared with macOS, using the actual Windows lane/history implementations.</summary>
+[Collection("ProfileState")]
 public sealed class OverlayViewModelParityTests
 {
     public sealed class CaptionCase
@@ -163,6 +164,7 @@ public sealed class OverlayViewModelParityTests
         // Minimized bar: 36 / 2 = 18
         Assert.Equal(18, OverlayLayoutPolicy.MinimizedBarHeight / 2);
         // Standard compact bar: 40 / 2 = 20
-        Assert.Equal(20, OverlayLayoutPolicy.BarHeight / 2);
+        Assert.Equal(20, OverlayLayoutPolicy.RefinedBarHeight / 2);
+        Assert.Equal(18, OverlayLayoutPolicy.BarHeight / 2);
     }
 }

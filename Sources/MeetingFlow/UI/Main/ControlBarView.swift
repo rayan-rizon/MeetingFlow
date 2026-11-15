@@ -60,7 +60,6 @@ struct ControlBarView: View {
     @State private var isHoveringProfile = false
     @State private var isHoveringSettings = false
     @State private var isHoveringStart = false
-    @ObservedObject private var captureVM = ScreenCaptureViewModel.shared
     @State private var startButtonSize = CGSize(width: 150, height: 32)
     @State private var isHoveringSignIn = false
     @State private var isHoveringMinimize = false
@@ -586,22 +585,18 @@ struct ControlBarView: View {
             }
             if barHoldsOverlayTools {
                 if ScreenCaptureViewModel.shared.isPremiumUser {
-                    // A refusal ("Start a meeting first") is said on the button
-                    // that was pressed, not in a badge across the window.
-                    let refusal = captureVM.captureStatusIsNotice ? captureVM.captureStatus : nil
-                    if isRefinedLayout && refusal == nil {
+                    if isRefinedLayout {
                         liveCameraButton
                     } else {
                         ControlActionButton(
-                            title: refusal ?? "Screen",
-                            icon: refusal == nil ? "camera.viewfinder" : "video.slash",
-                            fillsWidth: !isRefinedLayout,
+                            title: "Screen",
+                            icon: "camera.viewfinder",
+                            fillsWidth: true,
                             horizontalPadding: Self.screenButtonPadding
                         ) {
                             ScreenCaptureViewModel.shared.beginCapture()
                         }
-                        .animation(.easeOut(duration: 0.15), value: refusal)
-                        .help("Read the screen: drag an area, click a window, or F for full screen (\(MeetingShortcut.captureLabel))")
+                        .help("Read the screen during an active meeting: drag an area, click a window, or F for full screen (\(MeetingShortcut.captureLabel))")
                     }
                 }
             }
@@ -1800,7 +1795,7 @@ extension ControlBarView {
         }
         .buttonStyle(PillPressStyle())
         .controlBarEdge(Circle(), isHovered: false)
-        .help("Read the screen: drag an area, click a window, or F for full screen (\(MeetingShortcut.captureLabel))")
+        .help("Read the screen during an active meeting: drag an area, click a window, or F for full screen (\(MeetingShortcut.captureLabel))")
         .shortcutHint("capture", inline: true)
         .accessibilityLabel("Read the screen")
     }

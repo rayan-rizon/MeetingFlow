@@ -95,7 +95,7 @@ public sealed partial class OverlayViewModel
     public bool ShowReasoningSection => HasReasoningHints && !IsListening;
 
     /// <summary>Glance keeps its key (shown in the tooltip; the Ctrl+Alt strip lists it too).</summary>
-    public string CaptureToolTip => $"Read the screen: drag an area, click a window, or F for full screen ({ShortcutCatalog.Label("capture")})";
+    public string CaptureToolTip => $"Read the screen during an active meeting: drag an area, click a window, or F for full screen ({ShortcutCatalog.Label("capture")})";
 
     public string GlanceToolTip => $"Key points only ({ShortcutCatalog.Label("glance")})";
 

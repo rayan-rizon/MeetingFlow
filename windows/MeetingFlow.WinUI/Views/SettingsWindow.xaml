@@ -168,6 +168,15 @@
                 </ControlTemplate></Setter.Value></Setter>
             </Style>
             <!-- Glass card style reusable — macOS-like compact spacing -->
+            <Style x:Key="RoutingCardStyle" TargetType="Button" BasedOn="{StaticResource SubscriptionActionStyle}">
+                <Setter Property="controls:Capsule.IsOn" Value="False"/>
+                <Setter Property="controls:ButtonMotion.IsOn" Value="True"/>
+                <Setter Property="CornerRadius" Value="10"/>
+                <Setter Property="Padding" Value="10,17,10,10"/>
+                <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                <Setter Property="VerticalAlignment" Value="Stretch"/>
+            </Style>
             <Style x:Key="GlassCard" TargetType="Border">
                 <Setter Property="Background" Value="{StaticResource CardBg}"/>
                 <Setter Property="BorderBrush" Value="{StaticResource CardBorder}"/>
@@ -1252,12 +1261,12 @@
                                  other two as meters that line up across the three. The combo box
                                  stays as the single source of the selection logic; the cards drive it. -->
                             <controls:RoundedComboBox x:Name="RoutingModeBox" Visibility="Collapsed" ItemsSource="{x:Bind ViewModel.TranscriptionRoutingModeOptions}" AutomationProperties.AccessibilityView="Raw" SelectionChanged="RoutingModeBox_SelectionChanged"/>
-                            <Grid x:Name="RoutingModeCards" ColumnSpacing="8" AutomationProperties.Name="Transcription routing mode">
+                            <Grid x:Name="RoutingModeCards" ColumnSpacing="8" Margin="0,9,0,0" AutomationProperties.Name="Transcription routing mode">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <Button x:Name="RoutingCard0" Tag="0" Click="RoutingCard_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalAlignment="Stretch" VerticalContentAlignment="Top" Padding="10" CornerRadius="10" BorderThickness="1"
+                                <Button x:Name="RoutingCard0" Tag="0" Click="RoutingCard_Click" Style="{StaticResource RoutingCardStyle}"
                                         AutomationProperties.Name="Smart Saver, recommended, best balance" ToolTipService.ToolTip="Your voice is transcribed on this PC; the other side uses live cloud captions.">
+                                    <Grid>
                                     <StackPanel Spacing="8">
-                                        <Border CornerRadius="8" Padding="6,1" Background="#24FF5500" HorizontalAlignment="Left"><TextBlock Text="Recommended" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource AccentOrange}"/></Border>
                                         <TextBlock Text="Smart Saver" FontSize="12.5" FontWeight="SemiBold"/>
                                         <StackPanel Spacing="1">
                                             <StackPanel Orientation="Horizontal" Spacing="3"><TextBlock Text="{x:Bind ViewModel.SmartSaverCreditsEstimate}" FontSize="20" FontWeight="SemiBold"/><TextBlock Text="credits/min" FontSize="10.5" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Bottom" Margin="0,0,0,3"/></StackPanel>
@@ -1265,8 +1274,16 @@
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Spacing="12" AutomationProperties.AccessibilityView="Raw"><StackPanel Spacing="3"><StackPanel Orientation="Horizontal" Spacing="2"><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="{StaticResource StatusInfo}"/><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="{StaticResource StatusInfo}"/><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="#1F808080"/></StackPanel><TextBlock Text="Accuracy" FontSize="9.5" Foreground="{StaticResource TextSecondary}"/></StackPanel><StackPanel Spacing="3"><StackPanel Orientation="Horizontal" Spacing="2"><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="{StaticResource StatusSuccess}"/><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="{StaticResource StatusSuccess}"/><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="#1F808080"/></StackPanel><TextBlock Text="Privacy" FontSize="9.5" Foreground="{StaticResource TextSecondary}"/></StackPanel></StackPanel>
                                     </StackPanel>
+                                    <Border CornerRadius="8" Background="{StaticResource Bg}"
+                                            HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2,-26,0,0"
+                                            BorderBrush="#59FF5500" BorderThickness="1">
+                                        <Border Background="#29FF5500" CornerRadius="8" Padding="8,2">
+                                            <TextBlock Text="Recommended" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource AccentOrange}"/>
+                                        </Border>
+                                    </Border>
+                                    </Grid>
                                 </Button>
-                                <Button x:Name="RoutingCard1" Grid.Column="1" Tag="1" Click="RoutingCard_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalAlignment="Stretch" VerticalContentAlignment="Top" Padding="10" CornerRadius="10" BorderThickness="1"
+                                <Button x:Name="RoutingCard1" Grid.Column="1" Tag="1" Click="RoutingCard_Click" Style="{StaticResource RoutingCardStyle}"
                                         AutomationProperties.Name="Cloud Quality, most accurate" ToolTipService.ToolTip="Both sides use the cloud engine you choose below, for the best accuracy. Uses the most credits.">
                                     <StackPanel Spacing="8">
                                         <TextBlock Text="Cloud Quality" FontSize="12.5" FontWeight="SemiBold"/>
@@ -1277,7 +1294,7 @@
                                         <StackPanel Orientation="Horizontal" Spacing="12" AutomationProperties.AccessibilityView="Raw"><StackPanel Spacing="3"><StackPanel Orientation="Horizontal" Spacing="2"><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="{StaticResource StatusInfo}"/><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="{StaticResource StatusInfo}"/><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="{StaticResource StatusInfo}"/></StackPanel><TextBlock Text="Accuracy" FontSize="9.5" Foreground="{StaticResource TextSecondary}"/></StackPanel><StackPanel Spacing="3"><StackPanel Orientation="Horizontal" Spacing="2"><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="{StaticResource StatusSuccess}"/><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="#1F808080"/><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="#1F808080"/></StackPanel><TextBlock Text="Privacy" FontSize="9.5" Foreground="{StaticResource TextSecondary}"/></StackPanel></StackPanel>
                                     </StackPanel>
                                 </Button>
-                                <Button x:Name="RoutingCard2" Grid.Column="2" Tag="2" Click="RoutingCard_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalAlignment="Stretch" VerticalContentAlignment="Top" Padding="10" CornerRadius="10" BorderThickness="1"
+                                <Button x:Name="RoutingCard2" Grid.Column="2" Tag="2" Click="RoutingCard_Click" Style="{StaticResource RoutingCardStyle}"
                                         AutomationProperties.Name="Local Privacy, free and private" ToolTipService.ToolTip="Both sides are transcribed on this PC and transcription uses no credits. AI answers still use the cloud.">
                                     <StackPanel Spacing="8">
                                         <TextBlock Text="Local Privacy" FontSize="12.5" FontWeight="SemiBold"/>

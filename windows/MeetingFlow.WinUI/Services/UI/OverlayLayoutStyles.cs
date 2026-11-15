@@ -16,7 +16,7 @@ public static class OverlayLayoutStyles
     public static int StatusHeight(string? style) => IsRefined(style) ? 26 : 30;
     public static int SettingsDiameter(string? style, bool live) => IsRefined(style) ? 26 : live ? 28 : 24;
     public static int StopDiameter(string? style) => IsRefined(style) ? 26 : 28;
-    public static bool IconOnlyScreen(string? style, bool live) => IsRefined(style) && live;
+    public static bool IconOnlyScreen(string? style) => IsRefined(style);
 
     /// <summary>Floating pill bar above a separate card applies whenever Refined is active and not minimized (idle and live).</summary>
     public static bool IsFloatingPill(string? style, bool isBarMinimized) =>

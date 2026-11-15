@@ -202,7 +202,6 @@ public sealed partial class OverlayWindow
         // ScreenCaptureViewModel runs the capture→analyze→solve pipeline; mirror its
         // results into the overlay's CodePanelView and toggle ShowCodePanel.
         _screenCapture.PropertyChanged += OnScreenCapturePropertyChanged;
-        _screenCapture.NoMeetingRefused += OnNoMeetingRefused;
         _screenCapture.FocusRequested += FocusCapturePanel;
         _screenCapture.TabCycleRequested += CycleCapturePanelTab;
         _screenCapture.ScrollRequested += ScrollCapturePanel;

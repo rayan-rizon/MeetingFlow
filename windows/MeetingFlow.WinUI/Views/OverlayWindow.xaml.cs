@@ -327,7 +327,6 @@ public sealed partial class OverlayWindow : Window
         ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
         ViewModel.ExpansionChanged -= OnExpansionChanged;
         _screenCapture.PropertyChanged -= OnScreenCapturePropertyChanged;
-        _screenCapture.NoMeetingRefused -= OnNoMeetingRefused;
         _screenCapture.FocusRequested -= FocusCapturePanel;
         _screenCapture.TabCycleRequested -= CycleCapturePanelTab;
         _screenCapture.ScrollRequested -= ScrollCapturePanel;

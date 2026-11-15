@@ -241,14 +241,15 @@ public sealed partial class OverlayWindow
         double chipPad = pill ? 8 : level switch { 0 => 9, 1 => 7, _ => 5 };
         // Before a meeting the buttons sit a little further apart (macOS idleItemSpacing);
         // Refined's floating pill keeps slim 26px items spaced comfortably inside a 34px capsule.
-        double gap = pill ? 6 : level switch { 0 => ViewModel.IsListening ? 6 : 8, 1 => 4, _ => 3 };
+        double gap = pill ? 5 : level switch { 0 => ViewModel.IsListening ? 6 : 8, 1 => 4, _ => 3 };
         double endPad = pill ? 5 : level switch { 0 => 10, 1 => 8, _ => 6 };
         ExpandedBar.Padding = new Thickness(endPad, 0, endPad, 0);
         foreach (var capsule in new[] { ShowHideCapsule, IdleScreenCapsule, LiveAnswerFill, LiveScreenCapsule })
             capsule.Padding = new Thickness(chipPad, 0, chipPad, 0);
-        var iconOnlyScreen = OverlayLayoutStyles.IconOnlyScreen(AppPreferences.Shared.OverlayLayoutStyle, ViewModel.IsListening);
+        var iconOnlyScreen = OverlayLayoutStyles.IconOnlyScreen(AppPreferences.Shared.OverlayLayoutStyle);
         LiveScreenCapsule.Width = iconOnlyScreen ? 26 : double.NaN;
         if (iconOnlyScreen) LiveScreenCapsule.Padding = new Thickness(5, 0, 5, 0);
+        ApplyIdleScreenPresentation();
         ProfileCapsule.Padding = new Thickness(chipPad - 1, 0, chipPad - 1, 0);
         double meetingPad = pill ? 10 : level switch { 0 => 12, 1 => 10, _ => 8 };
         MeetingButtonCapsule.Padding = new Thickness(meetingPad, 0, meetingPad, 0);
@@ -258,7 +259,7 @@ public sealed partial class OverlayWindow
         CollapseBarButton.Margin = new Thickness(gap, 0, 0, 0);
         LiveReadingToggles.Margin = new Thickness(gap, 0, 0, 0);
         LiveActionButtons.Spacing = gap;
-        BarLogoMark.Margin = new Thickness(0, 0, pill ? 6 : level switch { 0 => 8, 1 => 6, _ => 4 }, 0);
+        BarLogoMark.Margin = new Thickness(0, 0, pill ? 5 : level switch { 0 => 8, 1 => 6, _ => 4 }, 0);
     }
 
     /// Long custom keys can overflow the live bar: Screen's keycap gives way first.
@@ -309,7 +310,7 @@ public sealed partial class OverlayWindow
         SettingsGearButton.CornerRadius = new CornerRadius(gearSize / 2.0);
         SettingsGearBackplate.Width = SettingsGearBackplate.Height = gearSize - 1;
         SettingsGearIcon.FontSize = IsRefinedLayout ? 12.5 : live ? 14 : 13;
-        var iconOnly = OverlayLayoutStyles.IconOnlyScreen(style, live);
+        var iconOnly = OverlayLayoutStyles.IconOnlyScreen(style);
         LiveScreenLabel.Visibility = iconOnly ? Visibility.Collapsed : Visibility.Visible;
         LiveScreenCapsule.MinWidth = iconOnly ? 26 : 0;
         LiveScreenCapsule.Padding = iconOnly ? new Thickness(5, 0, 5, 0) : new Thickness(9, 0, 9, 0);

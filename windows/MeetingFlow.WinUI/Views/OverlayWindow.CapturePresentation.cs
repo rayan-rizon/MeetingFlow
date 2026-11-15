@@ -20,27 +20,18 @@ namespace MeetingFlow.WinUI.Views;
 
 public sealed partial class OverlayWindow
 {
-    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _noMeetingTimer;
-
-    /// <summary>Says "Start a meeting first" on the Screen button for a moment, then restores it.</summary>
-    private void OnNoMeetingRefused()
+    private void ApplyIdleScreenPresentation()
     {
-        IdleScreenLabel.Text = "Start a meeting first";
-        IdleScreenIcon.Glyph = "\uE7B2";
-        _noMeetingTimer ??= DispatcherQueue.CreateTimer();
-        _noMeetingTimer.Stop();
-        _noMeetingTimer.Interval = TimeSpan.FromSeconds(2.5);
-        _noMeetingTimer.IsRepeating = false;
-        _noMeetingTimer.Tick -= RestoreScreenButton;
-        _noMeetingTimer.Tick += RestoreScreenButton;
-        _noMeetingTimer.Start();
-    }
-
-    private void RestoreScreenButton(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
-    {
-        sender.Stop();
-        IdleScreenLabel.Text = "Screen";
+        var iconOnly = OverlayLayoutStyles.IconOnlyScreen(AppPreferences.Shared.OverlayLayoutStyle);
+        IdleScreenLabel.Visibility = BarVisibility(!iconOnly);
+        IdleScreenCapsule.Width = iconOnly ? 26 : double.NaN;
+        if (IsRefinedLayout)
+            IdleScreenCapsule.Padding = new Thickness(iconOnly ? 0 : 8, 0, iconOnly ? 0 : 8, 0);
         IdleScreenIcon.Glyph = "\uE722";
+        IdleScreenIcon.FontSize = iconOnly ? 12 : 14;
+        IdleScreenIcon.HorizontalAlignment = HorizontalAlignment.Center;
+        if (IdleScreenIcon.Parent is StackPanel content)
+            content.HorizontalAlignment = HorizontalAlignment.Center;
     }
 
     private void OnScreenCapturePropertyChanged(object? sender, PropertyChangedEventArgs e)

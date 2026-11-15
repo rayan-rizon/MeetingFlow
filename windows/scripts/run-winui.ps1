@@ -10,6 +10,22 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $project = Join-Path $repoRoot 'windows/MeetingFlow.WinUI/MeetingFlow.WinUI.csproj'
 
+# Release builds cannot replace the executable while it is still running.
+# Close the current instance first so this runner can rebuild and relaunch reliably.
+$runningApps = @(Get-Process -Name MeetingFlow.WinUI -ErrorAction SilentlyContinue)
+if ($runningApps.Count -gt 0) {
+    $runningApps | Stop-Process -Force
+    foreach ($runningApp in $runningApps) {
+        $stopDeadline = [DateTime]::UtcNow.AddSeconds(15)
+        while (Get-Process -Id $runningApp.Id -ErrorAction SilentlyContinue) {
+            if ([DateTime]::UtcNow -ge $stopDeadline) {
+                throw 'The running Windows app did not exit; close it before rebuilding.'
+            }
+            Start-Sleep -Milliseconds 100
+        }
+    }
+}
+
 if (-not $NoBuild) {
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
     $buildHost = if (Test-Path $vswhere) {
@@ -27,8 +43,6 @@ $candidates = @(
 $appPath = $candidates | Where-Object { Test-Path $_ } | Sort-Object { (Get-Item $_).LastWriteTime } -Descending | Select-Object -First 1
 if (-not $appPath) { throw "Build output not found in: $($candidates -join '; ')" }
 
-# WinAppSDK single-instance activation can otherwise redirect to an older checkout.
-Get-Process -Name MeetingFlow.WinUI -ErrorAction SilentlyContinue | Stop-Process
 $launchArguments = @()
 if ($Onboarding) { $launchArguments += '--onboarding' }
 if ($ReviewUI) { $launchArguments += '--ui-review' }
