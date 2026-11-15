@@ -1087,7 +1087,7 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
     public string TranscriptButtonHead => IsExpanded ? "Hide" : "Show";
 
     /// <summary>Segoe Fluent equivalents of SF Symbols text.bubble.fill / text.bubble.</summary>
-    public string TranscriptButtonGlyph => IsExpanded ? "\uE90A-fill" : "\uE90A"; // text.bubble.fill ↔ text.bubble
+    public string TranscriptButtonGlyph => IsExpanded ? "ph:eye-slash" : "ph:eye";
 
     /// <summary>
     /// macOS shows a brand-orange dot on the transcript button when an answer landed while
@@ -1204,6 +1204,11 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
     internal void LoadLayoutPreview(bool report)
     {
         if (!RuntimeLaunchOptions.ReviewUI) return;
+        if (RuntimeLaunchOptions.MeetingPreview)
+        {
+            IsListening = true;
+            OnPropertyChanged(nameof(CanPauseMeeting));
+        }
         // macOS seeds each question with a short candidate line after it; same here.
         var turnAt = DateTime.Now.AddSeconds(-8 * SampleAnswers.Length);
         foreach (var (question, _, _) in SampleAnswers)

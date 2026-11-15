@@ -682,7 +682,7 @@
                         <!-- ── EXPANDED BAR (macOS: HStack spacing:10, padding: .horizontal 16, .vertical 4) ── -->
                         <Border x:Name="ExpandedBar"
                                 Visibility="{Binding ShowExpandedBar, Converter={StaticResource BoolToVisibilityConverter}}"
-                                Height="40"
+                                Height="36"
                                 Padding="10,0">
                             <Grid VerticalAlignment="Center">
                                 <Grid.ColumnDefinitions>
@@ -696,7 +696,7 @@
                                          to its right, instead of splitting the toolbar leading and
                                          trailing the way the Swift layout does. -->
                                     <ColumnDefinition Width="Auto"/> <!-- Pause/resume -->
-                                    <ColumnDefinition Width="*" MinWidth="12"/>
+                                    <ColumnDefinition x:Name="BarSpacerColumn" Width="*" MinWidth="12"/>
                                     <ColumnDefinition Width="Auto"/>  <!-- Profile chip -->
                                     <ColumnDefinition Width="Auto"/>  <!-- Settings gear ("···" in a meeting) -->
                                     <ColumnDefinition Width="Auto"/>  <!-- Live stop -->
@@ -707,7 +707,7 @@
                                      brand-orange disc carrying the real AppLogoMark art. The
                                      logo is a drag handle like the rest of the bar (ControlBarDragArea). -->
                                 <controls:AppLogoMarkView Grid.Column="0" x:Name="BarLogoMark"
-                                                          LogoSize="24"
+                                                          LogoSize="16"
                                                           Margin="0,0,8,0"
                                                           VerticalAlignment="Center"/>
 
@@ -774,7 +774,7 @@
                                 </Button>
 
                                 <!-- Start / Stop Meeting button (authenticated, orange → red capsule) -->
-                                <Grid Grid.Column="1" VerticalAlignment="Center">
+                                <Grid Grid.Column="1" x:Name="MeetingStartGroup" VerticalAlignment="Center">
                                 <!-- macOS: a soft state-coloured shadow under the capsule. A composition DropShadow shaped by the
                                      rectangle (OverlayWindow.MeetingIndicators); the rectangle sits 1px inside the capsule so its own
                                      edge never shows. -->
@@ -905,8 +905,10 @@
                                     <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
                                         <!-- One live signal: the dot glows with how loud the meeting is (macOS LiveLevelDot),
                                              in place of a pulse plus three level bars. -->
-                                        <Ellipse x:Name="LiveBarDot" Width="8" Height="8" VerticalAlignment="Center"
-                                                 Opacity="{Binding LiveDotOpacity}"/>
+                                        <Grid Width="14" Height="14" VerticalAlignment="Center">
+                                            <Ellipse x:Name="LiveBarDot" Width="8" Height="8" VerticalAlignment="Center" HorizontalAlignment="Center"
+                                                     Opacity="{Binding LiveDotOpacity}"/>
+                                        </Grid>
                                         <TextBlock Text="{Binding MeetingDuration}" FontSize="12" FontWeight="SemiBold"
                                                    FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextSecondary}"
                                                    VerticalAlignment="Center" AutomationProperties.Name="Meeting elapsed time"/>
@@ -966,7 +968,7 @@
                                                 Background="{StaticResource BarButtonFill}" BorderBrush="{StaticResource GlassCapsuleEdge}" controls:CrispBorder.IsOn="True">
                                             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                                 <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE722;" FontSize="14" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
-                                                <TextBlock Text="Screen" FontSize="13" FontWeight="SemiBold" FontFamily="{StaticResource RoundedFont}"
+                                                <TextBlock x:Name="LiveScreenLabel" Text="Screen" FontSize="13" FontWeight="SemiBold" FontFamily="{StaticResource RoundedFont}"
                                                            Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
                                                 <Border x:Name="LiveScreenKeycap" Style="{StaticResource KeycapBorder}" VerticalAlignment="Center">
                                                     <TextBlock Style="{StaticResource KeycapText}" Text="{Binding CaptureKeyLabel}" VerticalAlignment="Center"/>
@@ -1459,7 +1461,7 @@
                                          appeared on pointer-over and left the control looking
                                          like a bare glyph at rest. -->
                                     <Grid>
-                                        <Ellipse Width="31" Height="31"
+                                        <Ellipse x:Name="SettingsGearBackplate" Width="23" Height="23"
                                                  Fill="{StaticResource GlassCapsuleFill}"
                                                  Stroke="{StaticResource GlassCapsuleEdge}"
                                                  StrokeThickness="1"/>
@@ -1484,8 +1486,9 @@
                                         Command="{Binding ToggleListeningCommand}"
                                         Width="32" Height="32" Padding="0" Margin="6,0,0,0" CornerRadius="16"
                                         VerticalAlignment="Center">
-                                    <Border x:Name="LiveStopBorder" CornerRadius="16" Background="#EE2B2B" Opacity="0.90">
+                                    <Border x:Name="LiveStopBorder" CornerRadius="16" Background="Transparent" Opacity="0.90">
                                         <Grid Width="32" Height="32">
+                                            <Ellipse Fill="#EE2B2B"/>
                                             <Rectangle Width="10" Height="10" Fill="White" RadiusX="2" RadiusY="2"
                                                        Opacity="{Binding MinimizedStopSquareOpacity}"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>

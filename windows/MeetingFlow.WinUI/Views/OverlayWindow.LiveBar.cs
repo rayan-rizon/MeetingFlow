@@ -24,6 +24,7 @@ public sealed partial class OverlayWindow
     private void ApplyLiveBarLayout()
     {
         if (LiveStatusCapsule is null) return;
+        ApplyLiveStatusAppearance();
         bool live = ViewModel.IsListening && ViewModel.ShowMeetingButton;
         var amberNow = ViewModel.IsUserPaused || ViewModel.HasUnseenAnswer;
         var state = (live, amberNow, ViewModel.ShowMeetingButton, ViewModel.IsUserPaused);
@@ -41,14 +42,20 @@ public sealed partial class OverlayWindow
         Grid.SetColumn(ShowHideButton, live ? 4 : 5);
         Grid.SetColumn(LiveReadingToggles, live ? 5 : 4);
 
+        UpdateComposer();
+    }
+
+    private void ApplyLiveStatusAppearance()
+    {
+        if (LiveStatusCapsule is null) return;
         var amber = ViewModel.IsUserPaused || ViewModel.HasUnseenAnswer;
-        var tint = amber ? Color.FromArgb(0xFF, 0xFF, 0x55, 0x00) : Color.FromArgb(0xFF, 0xF8, 0x71, 0x71);
+        var tint = amber ? Color.FromArgb(0xFF, 0xFF, 0x55, 0x00)
+            : ThemeManager.OverlayIsDark ? Color.FromArgb(0xFF, 0xF8, 0x71, 0x71) : Color.FromArgb(0xFF, 0xDC, 0x26, 0x26);
         LiveBarDot.Fill = new SolidColorBrush(tint);
         LiveStatusCapsule.Background = new SolidColorBrush(Color.FromArgb(0x24, tint.R, tint.G, tint.B));
         LiveStatusCapsule.BorderBrush = new SolidColorBrush(Color.FromArgb(0x4D, tint.R, tint.G, tint.B));
 
         ApplyLivePauseAppearance();
-        UpdateComposer();
     }
 
     private void ApplyLivePauseAppearance()
@@ -56,8 +63,16 @@ public sealed partial class OverlayWindow
         // Pause: a solid neutral chip while live; brand orange with a white glyph while
         // paused, so "press here to resume" is the loudest thing in the capsule.
         var paused = ViewModel.IsUserPaused;
-        LivePauseChip.Background = new SolidColorBrush(paused ? Color.FromArgb(0xFF, 0xFF, 0x55, 0x00) : Color.FromArgb(0x2B, 0xFF, 0xFF, 0xFF));
-        LivePauseChip.BorderBrush = new SolidColorBrush(paused ? Colors.Transparent : Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF));
+        var ink = ThemeManager.OverlayIsDark ? Colors.White : Colors.Black;
+        LivePauseGlyph.Glyph = paused ? "ph:play-fill" : "ph:pause-fill";
+        LivePauseGlyph.FontSize = IsRefinedLayout ? 11 : 12;
+        LivePauseGlyph.Glyph = paused ? "ph:play-fill" : "ph:pause-fill";
+        LivePauseGlyph.FontSize = IsRefinedLayout ? 11 : 12;
+        LivePauseGlyph.Width = 12;
+        LivePauseChip.Padding = new Thickness(IsRefinedLayout ? 7 : 8, 0, IsRefinedLayout ? 7 : 8, 0);
+        LiveStatusCapsule.Padding = new Thickness(8, 0, IsRefinedLayout ? 2 : 3, 0);
+        LivePauseChip.Background = new SolidColorBrush(paused ? Color.FromArgb(0xFF, 0xFF, 0x55, 0x00) : Color.FromArgb(0x2B, ink.R, ink.G, ink.B));
+        LivePauseChip.BorderBrush = new SolidColorBrush(paused ? Colors.Transparent : Color.FromArgb(0x1F, ink.R, ink.G, ink.B));
         if (paused)
         {
             LivePauseGlyph.Foreground = new SolidColorBrush(Colors.White);
@@ -66,7 +81,7 @@ public sealed partial class OverlayWindow
         }
         else
         {
-            LivePauseGlyph.Foreground = (Brush)Application.Current.Resources["TextPrimary"];
+            LivePauseGlyph.Foreground = (Brush)RootGrid.Resources["TextPrimary"];
             LivePauseKeycap.ClearValue(Border.BackgroundProperty);
             LivePauseKeyText.ClearValue(TextBlock.ForegroundProperty);
         }
@@ -231,6 +246,9 @@ public sealed partial class OverlayWindow
         ExpandedBar.Padding = new Thickness(endPad, 0, endPad, 0);
         foreach (var capsule in new[] { ShowHideCapsule, IdleScreenCapsule, LiveAnswerFill, LiveScreenCapsule })
             capsule.Padding = new Thickness(chipPad, 0, chipPad, 0);
+        var iconOnlyScreen = OverlayLayoutStyles.IconOnlyScreen(AppPreferences.Shared.OverlayLayoutStyle, ViewModel.IsListening);
+        LiveScreenCapsule.Width = iconOnlyScreen ? 26 : double.NaN;
+        if (iconOnlyScreen) LiveScreenCapsule.Padding = new Thickness(5, 0, 5, 0);
         ProfileCapsule.Padding = new Thickness(chipPad - 1, 0, chipPad - 1, 0);
         double meetingPad = pill ? 10 : level switch { 0 => 12, 1 => 10, _ => 8 };
         MeetingButtonCapsule.Padding = new Thickness(meetingPad, 0, meetingPad, 0);
@@ -254,6 +272,7 @@ public sealed partial class OverlayWindow
     {
         var live = layout.Live;
         ExpandedBar.Padding = new Thickness(live ? 8 : 12, 0, live ? 8 : 12, 0);
+        MeetingStartGroup.Visibility = IdleBarVisibility(live);
         LiveStatusCapsule.Visibility = BarVisibility(live);
         LiveActionButtons.Visibility = BarVisibility(live);
         LiveStopButton.Visibility = BarVisibility(live);
@@ -284,6 +303,16 @@ public sealed partial class OverlayWindow
     private void ApplyLiveBarNavigation(ControlBarLayout layout)
     {
         var live = layout.Live;
+        var style = AppPreferences.Shared.OverlayLayoutStyle;
+        var gearSize = OverlayLayoutStyles.SettingsDiameter(style, live);
+        SettingsGearButton.Width = SettingsGearButton.Height = gearSize;
+        SettingsGearButton.CornerRadius = new CornerRadius(gearSize / 2.0);
+        SettingsGearBackplate.Width = SettingsGearBackplate.Height = gearSize - 1;
+        SettingsGearIcon.FontSize = IsRefinedLayout ? 12.5 : live ? 14 : 13;
+        var iconOnly = OverlayLayoutStyles.IconOnlyScreen(style, live);
+        LiveScreenLabel.Visibility = iconOnly ? Visibility.Collapsed : Visibility.Visible;
+        LiveScreenCapsule.MinWidth = iconOnly ? 26 : 0;
+        LiveScreenCapsule.Padding = iconOnly ? new Thickness(5, 0, 5, 0) : new Thickness(9, 0, 9, 0);
         ProfileChipButton.Visibility = IdleBarVisibility(live);
         // The toggle reads "Show" / "Hide" in every state; "Transcript" stays in its tooltip and automation name.
         SettingsGearIcon.Glyph = OverlayLayoutStyles.SettingsGlyph(AppPreferences.Shared.OverlayLayoutStyle, live);

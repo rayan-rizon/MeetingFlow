@@ -52,7 +52,7 @@ public sealed partial class OverlayWindow
             // FloatingPillHeight (34) + 6 DIP air gap below == OverlayLayoutPolicy.RefinedBarHeight (40).
             var tint = OverlayTintBrush.Color;
             ExpandedBar.Height = FloatingPillHeight;
-            ExpandedBar.Margin = new Thickness(0, 0, 0, 6);
+            ExpandedBar.Margin = new Thickness(0, 1, 0, 5);
             ExpandedBar.HorizontalAlignment = HorizontalAlignment.Center;
             ExpandedBar.CornerRadius = new CornerRadius(FloatingPillHeight / 2);
             ExpandedBar.Background = new SolidColorBrush(tint);
@@ -60,16 +60,20 @@ public sealed partial class OverlayWindow
                 ? Color.FromArgb(0x29, 0xFF, 0xFF, 0xFF)
                 : Color.FromArgb(0x1F, 0x00, 0x00, 0x00));
             ExpandedBar.BorderThickness = new Thickness(1);
+            BarSpacerColumn.Width = GridLength.Auto;
+            BarSpacerColumn.MinWidth = 0;
         }
         else if (_floatingPillApplied)
         {
-            ExpandedBar.Height = 40;
+            ExpandedBar.Height = OverlayLayoutPolicy.BarHeight;
             ExpandedBar.Margin = new Thickness(0);
             ExpandedBar.ClearValue(FrameworkElement.HorizontalAlignmentProperty);
             ExpandedBar.CornerRadius = new CornerRadius(0);
             ExpandedBar.ClearValue(Border.BackgroundProperty);
             ExpandedBar.ClearValue(Border.BorderBrushProperty);
             ExpandedBar.BorderThickness = new Thickness(0);
+            BarSpacerColumn.Width = new GridLength(1, GridUnitType.Star);
+            BarSpacerColumn.MinWidth = 12;
         }
 
         ApplyFloatingControlSizing(floating);
@@ -92,16 +96,17 @@ public sealed partial class OverlayWindow
 
     private void ApplyFloatingControlSizing(bool floating)
     {
-        if (BarLogoMark is not null) BarLogoMark.LogoSize = floating ? 14 : 24;
+        if (BarLogoMark is not null) BarLogoMark.LogoSize = OverlayLayoutStyles.LogoSize(AppPreferences.Shared.OverlayLayoutStyle);
         if (MeetingButtonCapsule is not null)
         {
             MeetingButtonCapsule.Height = floating ? 26 : 30;
             MeetingButtonCapsule.CornerRadius = new CornerRadius(floating ? 13 : 15);
+            MeetingButtonCapsule.MinWidth = floating ? 0 : 150;
         }
         if (LiveStatusCapsule is not null)
         {
-            LiveStatusCapsule.Height = floating ? 26 : 32;
-            LiveStatusCapsule.CornerRadius = new CornerRadius(floating ? 13 : 16);
+            LiveStatusCapsule.Height = OverlayLayoutStyles.StatusHeight(AppPreferences.Shared.OverlayLayoutStyle);
+            LiveStatusCapsule.CornerRadius = new CornerRadius(LiveStatusCapsule.Height / 2);
         }
         if (LivePauseChip is not null)
         {
@@ -117,10 +122,25 @@ public sealed partial class OverlayWindow
         foreach (var circle in new[] { SettingsGearButton, LiveStopButton })
         {
             if (circle is null) continue;
-            var size = floating ? 26 : 32;
+            var size = ReferenceEquals(circle, SettingsGearButton)
+                ? OverlayLayoutStyles.SettingsDiameter(AppPreferences.Shared.OverlayLayoutStyle, ViewModel.IsListening)
+                : OverlayLayoutStyles.StopDiameter(AppPreferences.Shared.OverlayLayoutStyle);
             circle.Width = size;
             circle.Height = size;
             circle.CornerRadius = new CornerRadius(size / 2.0);
+        }
+        SettingsGearBackplate.Width = SettingsGearBackplate.Height = SettingsGearButton.Width - 1;
+        SettingsGearIcon.FontSize = floating ? 12.5 : 13;
+        var stopSize = OverlayLayoutStyles.StopDiameter(AppPreferences.Shared.OverlayLayoutStyle);
+        LiveStopBorder.Width = LiveStopBorder.Height = stopSize;
+        LiveStopBorder.CornerRadius = new CornerRadius(stopSize / 2.0);
+        if (LiveStopBorder.Child is Grid stopContent) stopContent.Width = stopContent.Height = stopSize;
+        foreach (var child in ReadingToggleButtons.Children)
+        {
+            if (child is not Button button) continue;
+            button.Width = button.Height = 28;
+            button.CornerRadius = new CornerRadius(14);
+            if (button.Content is Grid content) content.Width = content.Height = 28;
         }
         var standaloneBanner = floating && !ViewModel.IsExpanded;
         if (FeedbackBanners is not null)

@@ -94,6 +94,7 @@ public sealed partial class OverlayWindow
         WindowHelper.UpdateShapedBackdropTheme(isDark);
         ApplyOverlayOpacity(AppPreferences.Shared.OverlayOpacity);
         ViewModel.RefreshThemePresentation();
+        ApplyLiveStatusAppearance();
         ApplyResponseSurfaceForLayout();
         SetComposerFocused(_isComposerFocused);
         UpdateTranscriptLayoutButton();

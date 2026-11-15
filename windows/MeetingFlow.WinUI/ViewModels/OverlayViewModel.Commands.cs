@@ -211,6 +211,7 @@ public sealed partial class OverlayViewModel
 
     private void RequestPause()
     {
+            if (RuntimeLaunchOptions.MeetingPreview) { IsUserPaused = !IsUserPaused; return; }
             if (!CanPauseMeeting) return;
             _isPauseTransitioning = true;
             OnPropertyChanged(nameof(CanPauseMeeting));

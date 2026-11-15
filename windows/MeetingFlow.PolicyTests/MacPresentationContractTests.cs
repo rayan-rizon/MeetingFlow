@@ -43,6 +43,8 @@ public class MacPresentationContractTests
             // A constant may be a sum (minimizedWidth is two circles plus their insets), so read the
             // whole expression; reading only its first number made the check compare against 4.
             var match = Regex.Match(source, $@"static let {name}: CGFloat = ([\d_]+(?:\s*\+\s*[\d_]+)*)[ \t]*(?://.*)?\r?$", RegexOptions.Multiline);
+            if (!match.Success)
+                match = Regex.Match(source, $@"static var {name}: CGFloat\s*\{{[\s\S]*?\breturn\s+([\d_]+(?:\s*\+\s*[\d_]+)*)[ \t]*(?://.*)?\s*\}}");
             Assert.True(match.Success, $"Missing macOS layout constant: {name}");
             Assert.Equal(match.Groups[1].Value.Split('+').Sum(term => int.Parse(term.Trim().Replace("_", ""))), value);
         }
