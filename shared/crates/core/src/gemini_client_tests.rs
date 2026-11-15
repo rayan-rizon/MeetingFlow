@@ -41,11 +41,19 @@ fn test_selectable_models_fall_back_to_gpt6_luna() {
         GeminiModel::ClaudeHaiku55,
         GeminiModel::DeepSeekV41Flash,
         GeminiModel::Glm53Flash,
-        GeminiModel::ClaudeSonnet55,
     ] {
         assert_eq!(compatibility_fallback_model(model), GeminiModel::Gpt6Luna);
         assert!(should_fallback_after_http_error(http(503), model));
     }
+}
+
+#[test]
+fn test_sonnet_falls_back_to_haiku_which_is_strong_at_code() {
+    assert_eq!(
+        compatibility_fallback_model(GeminiModel::ClaudeSonnet55),
+        GeminiModel::ClaudeHaiku55
+    );
+    assert!(should_fallback_after_http_error(http(503), GeminiModel::ClaudeSonnet55));
 }
 
 #[test]

@@ -30,9 +30,14 @@ final class AIClientRustCoreParityTests: XCTestCase {
             .gpt6Luna
         )
         // Every selectable model falls back to GPT-6 Luna, another provider.
-        for model in [MeetingFlow.AIModel.claudeHaiku55, .deepSeekV41Flash, .glm53Flash, .claudeSonnet55] {
+        for model in [MeetingFlow.AIModel.claudeHaiku55, .deepSeekV41Flash, .glm53Flash] {
             XCTAssertEqual(MeetingFlowCore.compatibilityFallbackModel(model: model.toRust()).toSwift(), .gpt6Luna)
         }
+        // Sonnet's hard coding questions fall back to Haiku, which is strong at code.
+        XCTAssertEqual(
+            MeetingFlowCore.compatibilityFallbackModel(model: MeetingFlow.AIModel.claudeSonnet55.toRust()).toSwift(),
+            .claudeHaiku55
+        )
         for model in allModels {
             XCTAssertEqual(MeetingFlowCore.requestCompatibleModel(model: model.toRust()).toSwift(), model)
             XCTAssertTrue(MeetingFlowCore.shouldFallbackAfterMalformed(model: model.toRust()))
