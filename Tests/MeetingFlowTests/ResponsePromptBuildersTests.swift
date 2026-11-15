@@ -9,11 +9,11 @@ final class ResponsePromptBuildersTests: XCTestCase {
 
     func testAnAreaWithNoTypedQuestionAsksWhatItShows() {
         let one = ResponsePrompts.imageQuestion(typed: "", imageCount: 1)
-        XCTAssertEqual(one.asked, "What does this show, and what should I say or do about it right now?")
+        XCTAssertEqual(one.asked, "What does this show, and what should I say or do about it right now? If it asks a question or shows a problem or an error, answer or fix it.")
         XCTAssertEqual(one.shown, "About the selected area")
 
         let many = ResponsePrompts.imageQuestion(typed: "", imageCount: 3)
-        XCTAssertEqual(many.asked, "What do these show, and what should I say or do about them right now?")
+        XCTAssertEqual(many.asked, "What do these show, and what should I say or do about them right now? If they ask a question or show a problem or an error, answer or fix it.")
         XCTAssertEqual(many.shown, "About 3 screenshots")
     }
 

@@ -287,3 +287,29 @@ fn more_technical_keeps_a_personal_story_that_has_no_technical_fact_and_never_cu
     assert!(task.contains("personal story"), "{task}");
     assert!(task.contains("never a cue that names this task"), "{task}");
 }
+
+/// Live chip battery 2026-11-15: "Shorter" turned a general stance ("I value work that solves
+/// a real problem") into a claim about the user's own project ("…because it solved a real
+/// problem"), and "Give example" answered a question about the user's own past with a
+/// hypothetical ("if a project involves…"). Each control now says what it may not do.
+#[test]
+fn shorter_never_turns_a_general_statement_into_a_claim_about_the_users_own_work() {
+    let task = crate::focused_answer::focused_task_instruction("shorter".into());
+    assert!(task.contains("general statement"), "{task}");
+}
+
+#[test]
+fn give_example_never_replaces_the_users_own_past_with_a_hypothetical() {
+    let task = crate::focused_answer::focused_task_instruction("giveexample".into());
+    assert!(task.contains("never replace"), "{task}");
+    assert!(task.contains("hypothetical"), "{task}");
+}
+
+/// Live answer-box battery 2026-11-15: "say it in Spanish" was answered in English once in
+/// two runs, because the answer language line (set to English) sits after the note. A
+/// language the user names in their own note wins over the answer-language setting.
+#[test]
+fn a_language_named_in_a_note_wins_over_the_answer_language() {
+    let task = crate::focused_answer::focused_task_instruction("note".into());
+    assert!(task.contains("names a language"), "{task}");
+}

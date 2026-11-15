@@ -103,6 +103,7 @@ struct DebugURLActions {
             "/seed-answers": debugSeedAnswers,
             "/answer-step": debugAnswerStep,
             "/note": debugNote,
+            "/compose": debugCompose,
             "/refine": debugRefine,
             "/fix-question": debugFixQuestion,
             "/stealth": debugStealth,
@@ -748,6 +749,33 @@ struct DebugURLActions {
         guard let intent = InteractionIntent(rawValue: raw) else { return }
         AppLogger.app.info("REFINE \(raw, privacy: .public)")
         ResponseManager.shared.generateIntentResponse(intent: intent)
+    }
+
+    /// `meetingflow://debug/compose?text=…&image=/path.png`: sends text through the answer
+    /// box exactly as typing it and pressing send does (`sendComposed`), optionally with
+    /// a screenshot attached first. No image: a typed question, or a steer when an answer is
+    /// on screen. For testing the box without driving the desktop.
+    private func debugCompose(_ request: DebugURLRequest) {
+        let items = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func value(_ name: String) -> String? { items.first(where: { $0.name == name })?.value }
+        let text = value("text") ?? ""
+        let path = value("image")
+        Task { @MainActor in
+            let area = AreaCaptureService.shared
+            if let path {
+                if let image = NSImage(contentsOfFile: path),
+                   let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+                    let added = await area.append(cgImage)
+                    AppLogger.ui.info("compose: image \(cgImage.width)x\(cgImage.height) attached=\(added) stack=\(area.attachments.count)")
+                } else {
+                    AppLogger.ui.info("compose: cannot load image \(path, privacy: .public)")
+                }
+            }
+            area.sendComposed(text)
+            if let reason = area.errorMessage {
+                AppLogger.ui.info("compose: refused: \(reason, privacy: .public)")
+            }
+        }
     }
 
     private func debugNote(_ request: DebugURLRequest) {

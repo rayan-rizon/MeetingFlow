@@ -1973,7 +1973,7 @@ public final class ResponseManager: ObservableObject {
                 text = delivered
             case .keep(let reason):
                 #if DEBUG
-                AppLogger.ai.info("DEBUG focused kept for [\(task.turn.text, privacy: .public)] task=\(task.plan.task, privacy: .public) reason=\(reason, privacy: .public)")
+                AppLogger.ai.info("DEBUG focused kept for [\(task.turn.text, privacy: .public)] task=\(task.plan.task, privacy: .public) reason=\(reason, privacy: .public) candidate=\(generated.text, privacy: .public)")
                 #endif
                 if isActiveGeneration(task.responseId) { presentFocusedKept(reason) }
                 return

@@ -48,7 +48,11 @@ pub fn finalize_focused_answer(result: FocusedAnswerResult, previous_response: S
     if talks_about_the_prompt(&text, &result, &previous_response) {
         return keep("commentary");
     }
-    if has_cue_only_sentence(&text) {
+    if repeats_the_question(&text, &result.question, &previous_response, &result.plan.task) {
+        return keep("unsupported");
+    }
+    let labels_only = !crate::assumed_parts::assumed_parts_allowed(&result.profile);
+    if has_cue_only_sentence(&text) || has_sentence_opening_cue(&text, labels_only) {
         return keep("unsupported");
     }
     let checked = FocusedAnswerResult { text: text.clone(), ..result };
@@ -81,6 +85,37 @@ fn has_cue_only_sentence(text: &str) -> bool {
     }
     sentences.push(current);
     sentences.iter().any(|s| CUE_ONLY.is_match(s.trim()))
+}
+
+static CUE_OPENING_SENTENCE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"(?:^|[.!?;\n]\s*)[^\p{L}\p{N}«»]*«\s*(\p{Lu})").unwrap());
+static YOUR_CUE: Lazy<Regex> = Lazy::new(|| Regex::new(r"«\s*Your\b").unwrap());
+
+/// A cue names a missing fact and starts lower-case ("«your result»", "«what you did»"). A
+/// capital letter right after the opening mark of a sentence means the model wrapped words
+/// that are said ("«The outcome was» your resolution"), or stood a cue in for a whole
+/// sentence ("«Your result» was…"). With only fill-in labels allowed (no background to draft
+/// from) any such cue counts; with marked drafts allowed a mark may begin with a capital, so
+/// only the label-shaped "«Your …»" counts.
+fn has_sentence_opening_cue(text: &str, labels_only: bool) -> bool {
+    YOUR_CUE.is_match(text) || (labels_only && CUE_OPENING_SENTENCE.is_match(text))
+}
+
+/// A rewrite of the user's answer that opens with the other speaker's own first words has
+/// handed the question back ("Tell me «your disagreement»…" for "Tell me about a time you
+/// disagreed…"): it is not what the user says. Only the controls that rewrite an answer; a
+/// clarifying or discovery question and the extraction records are different shapes. A
+/// previous answer that itself opened that way is left alone.
+fn repeats_the_question(text: &str, question: &str, previous: &str, task: &str) -> bool {
+    if !matches!(task, "shorter" | "giveexample" | "moretechnical" | "strongerresult" | "note") {
+        return false;
+    }
+    let opening = |s: &str| s.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).take(2).map(str::to_lowercase).collect::<Vec<_>>();
+    let asked = opening(question);
+    asked.len() == 2
+        && words(question).split_whitespace().count() >= 3
+        && opening(text) == asked
+        && opening(previous) != asked
 }
 
 /// The one line both apps show beside the chips when a control kept the answer.
