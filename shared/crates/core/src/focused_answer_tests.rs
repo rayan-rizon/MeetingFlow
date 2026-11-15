@@ -250,7 +250,7 @@ fn stronger_result_cues_an_unsupplied_result_and_keeps_only_without_any_outcome(
 
 #[test]
 fn shorter_keeps_only_an_answer_that_is_already_one_short_sentence() {
-    assert!(focused_task_instruction("shorter".into()).contains("already one short sentence"));
+    assert!(focused_task_instruction("shorter".into()).contains("only for one short sentence"));
 }
 
 /// Live battery 2026-11-13: More technical on a fill-in story returned "Tell me what

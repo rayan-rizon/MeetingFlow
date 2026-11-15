@@ -93,7 +93,7 @@ struct FormattedResponseText: View {
         // Refined layout: the line to say first sits in a soft box and is
         // semibold, as in the reference design.
         if underlinesLead {
-            attributed[lower..<upper].backgroundColor = Color.white.opacity(0.14)
+            attributed[lower..<upper].backgroundColor = Color(red: 0.56, green: 0.70, blue: 1.0).opacity(0.30)
             attributed[lower..<upper].foregroundColor = Color.white
         }
     }

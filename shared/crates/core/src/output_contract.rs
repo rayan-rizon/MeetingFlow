@@ -124,6 +124,7 @@ pub fn focused_keep_notice(reason: String) -> String {
     match reason.as_str() {
         "no_question_needed" => "No question needed — kept your answer",
         "unchanged" => "No change needed — kept your answer",
+        "unsupported" | "commentary" => "Couldn't do that safely — kept your answer",
         _ => "Nothing to add — kept your answer",
     }
     .into()

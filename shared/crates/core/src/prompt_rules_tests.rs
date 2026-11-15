@@ -313,3 +313,16 @@ fn a_language_named_in_a_note_wins_over_the_answer_language() {
     let task = crate::focused_answer::focused_task_instruction("note".into());
     assert!(task.contains("names a language"), "{task}");
 }
+
+/// Chip battery 2026-11-15: "Shorter" returned [[KEEP]] on answers of two or more sentences
+/// (5 of 20), so tapping it did nothing. Shorter shortens; only a one-sentence answer is kept.
+#[test]
+fn shorter_only_keeps_a_single_short_sentence() {
+    let task = crate::focused_answer::focused_task_instruction("shorter".into());
+    assert!(task.contains("Two or more sentences are always shortened"), "{task}");
+}
+
+#[test]
+fn a_rejected_result_says_it_could_not_do_it_safely_not_that_there_was_nothing_to_add() {
+    assert_eq!(crate::output_contract::focused_keep_notice("unsupported".into()), "Couldn't do that safely — kept your answer");
+}
