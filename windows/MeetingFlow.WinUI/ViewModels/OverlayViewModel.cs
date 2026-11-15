@@ -60,7 +60,7 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
     private Guid _activeResponseId = Guid.Empty;
     private string _errorMessage = string.Empty;
     private string _warningMessage = string.Empty;
-    private bool _focusMode = AppPreferences.Shared.FocusMode;
+    private bool _focusMode = !RuntimeLaunchOptions.LayoutPreview && AppPreferences.Shared.FocusMode;
     private bool _showNewSessionConfirm;
     private bool _isShowingOnlyPinned;
     private string _streamingQuestion = string.Empty;
@@ -821,12 +821,13 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
 
     public bool FocusMode
     {
-        get => !RuntimeLaunchOptions.LayoutPreview && AppPreferences.Shared.FocusMode;
+        get => RuntimeLaunchOptions.LayoutPreview ? _focusMode : AppPreferences.Shared.FocusMode;
         set
         {
-            if (AppPreferences.Shared.FocusMode != value)
+            if (FocusMode != value)
             {
-                AppPreferences.Shared.FocusMode = value;
+                if (RuntimeLaunchOptions.LayoutPreview) _focusMode = value;
+                else AppPreferences.Shared.FocusMode = value;
                 OnPropertyChanged(nameof(FocusMode));
                 OnPropertyChanged(nameof(AdjustedTranscriptFontSize));
                 OnPropertyChanged(nameof(AdjustedAnswerFontSize));

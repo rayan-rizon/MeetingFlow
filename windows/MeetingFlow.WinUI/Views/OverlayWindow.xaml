@@ -2587,6 +2587,17 @@
                                         <TextBlock Text="Copy" FontSize="12" FontWeight="Medium" FontFamily="{StaticResource RoundedFont}"
                                                    Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
                                     </Button>
+                                    <Button Command="{Binding ToggleFocusCommand}" AutomationProperties.Name="Toggle large text"
+                                            ToolTipService.ToolTip="Large text"
+                                            Style="{StaticResource CircleHoverButtonStyle}"
+                                            Width="26" Height="26" Padding="0" MinWidth="0" MinHeight="0" CornerRadius="13"
+                                            BorderThickness="1" BorderBrush="#29FFFFFF" Background="#12FFFFFF">
+                                        <Grid Width="24" Height="24">
+                                            <Ellipse Fill="#267DD3FC" Visibility="{Binding FocusMode, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                            <controls:AppIcon Glyph="ph:text-aa" FontSize="12" Foreground="{StaticResource TextSecondary}"
+                                                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
                                     <Button Command="{Binding ToggleGlanceCommand}" AutomationProperties.Name="Toggle glance mode"
                                             ToolTipService.ToolTip="Key points only (Ctrl+Alt+B)"
                                             Width="26" Height="26" Padding="0" MinWidth="0" MinHeight="0" CornerRadius="13"
