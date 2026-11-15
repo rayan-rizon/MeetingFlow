@@ -4,7 +4,7 @@ import { useAdminAction } from "@/components/console/use-admin-action";
 import { ActionResult } from "@/components/console/action-result";
 
 import { useFormStatus } from "react-dom";
-import { KeyRound, ShieldHalf } from "lucide-react";
+import { ChevronDown, KeyRound, ShieldHalf } from "lucide-react";
 import {
   Button,
   Deck,
@@ -65,12 +65,13 @@ export function PlanOverrideForm({
 
         <div className="grid gap-2.5 sm:grid-cols-2">
           <Field label="Plan" htmlFor="plan_id" error={state.fieldErrors?.plan_id}>
-            <select
+            <SelectBox>
+              <select
               id="plan_id"
               name="plan_id"
               defaultValue={currentPlanId}
               disabled={readOnly}
-              className={FIELD}
+              className={`${FIELD} cursor-pointer appearance-none pr-9`}
             >
               {plans.map((plan) => (
                 <option
@@ -82,15 +83,17 @@ export function PlanOverrideForm({
                 </option>
               ))}
             </select>
+            </SelectBox>
           </Field>
 
           <Field label="Status" htmlFor="status" error={state.fieldErrors?.status}>
-            <select
+            <SelectBox>
+              <select
               id="status"
               name="status"
               defaultValue={currentStatus}
               disabled={readOnly}
-              className={FIELD}
+              className={`${FIELD} cursor-pointer appearance-none pr-9`}
             >
               {["active", "trialing", "past_due", "canceled", "incomplete"].map(
                 (status) => (
@@ -104,6 +107,7 @@ export function PlanOverrideForm({
                 ),
               )}
             </select>
+            </SelectBox>
           </Field>
         </div>
 
@@ -139,12 +143,13 @@ export function RoleForm({
         <input type="hidden" name="user_id" value={userId} />
 
         <Field label="Role" htmlFor="role" error={state.fieldErrors?.role}>
-          <select
+          <SelectBox>
+            <select
             id="role"
             name="role"
             defaultValue={currentRole ?? "none"}
             disabled={readOnly || isSelf}
-            className={FIELD}
+            className={`${FIELD} cursor-pointer appearance-none pr-9`}
           >
             <option value="none" className="bg-surface-overlay">
               No staff access
@@ -156,6 +161,7 @@ export function RoleForm({
               Admin (full access)
             </option>
           </select>
+          </SelectBox>
         </Field>
 
         {isSelf ? (
@@ -227,5 +233,22 @@ export function AccessControlForm({
         <ActionResult state={state} />
       </form>
     </Deck>
+  );
+}
+
+/**
+ * Native selects draw their arrow flush against the right edge. Hiding it and
+ * drawing our own keeps the arrow inset, the same distance from the border as
+ * the text is on the left.
+ */
+function SelectBox({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="relative">
+      {children}
+      <ChevronDown
+        aria-hidden="true"
+        className="pointer-events-none absolute right-3 top-1/2 size-3.5 -translate-y-1/2 text-ink-tertiary"
+      />
+    </div>
   );
 }

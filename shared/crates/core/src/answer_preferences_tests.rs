@@ -223,7 +223,7 @@ fn personal_details_policy_states_one_principle_for_every_missing_fact() {
     assert!(policy.contains("write the answer exactly as if none were supplied"));
     assert!(policy.contains("never a fact about the other person"));
     assert!(policy.contains("the answer itself, not a description of one"));
-    assert!(policy.contains("each part the question asks for gets its own finished sentence and cue"));
+    assert!(policy.contains("A cue stands for the smallest checkable fact the question needs"));
     assert!(policy.contains("never says the user lacks an example"));
     assert!(policy.contains("live state of something in this meeting"));
     assert!(policy.contains("never so for the user's own past"));
@@ -249,7 +249,7 @@ fn no_fixed_story_scaffold_appears_anywhere_in_the_prompt_or_preview() {
     // The policy is sent once, in the cached system prompt.
     assert!(system.contains("put a cue only where the missing fact goes"), "{system}");
     // The illustration shows question-shaped cues and says it is only an illustration.
-    assert!(system.contains("«your project»") && system.contains("«your part in it»") && system.contains("«your result»"), "{system}");
+    assert!(system.contains("«your project»") && system.contains("«your result»"), "{system}");
     assert!(system.contains("never wording to reuse"), "{system}");
     let preview = crate::answer_preferences::answer_preference_preview(p);
     assert!(!preview.missing_example.contains(fixed) && preview.missing_example.contains("«your project»"), "{}", preview.missing_example);
@@ -272,7 +272,7 @@ fn the_cue_answer_example_is_sent_with_every_profile() {
     let mut call = with_resume.clone();
     call.meeting_type = MeetingType::SalesCall;
     let call_system = crate::context_manager::build_system_prompt(&call);
-    assert!(call_system.contains("«what you disagreed on»") && call_system.contains("«your part in it»") && !call_system.contains("Background supplied"), "{call_system}");
+    assert!(call_system.contains("«what you disagreed on»") && call_system.contains("«your result»") && !call_system.contains("Background supplied"), "{call_system}");
     assert!(!system.contains("NO PERSONAL BACKGROUND WAS PROVIDED") && !system.contains("EVIDENCE EXAMPLES"), "{system}");
     let empty = crate::context_manager::build_system_prompt(&profile(serde_json::json!({})));
     assert!(empty.contains("CUE ANSWER EXAMPLE") && empty.contains("EVIDENCE EXAMPLES") && empty.contains("NO PERSONAL BACKGROUND WAS PROVIDED"));
@@ -308,7 +308,7 @@ fn past_story_rules_do_not_share_words_with_the_live_state_rule() {
 fn personal_details_policy_is_no_longer_than_the_scaffold_version() {
     // 2130 before the stakes rule (≈590 chars) moved to the head of the policy;
     // the policy is now sent once instead of twice, so the prompt is shorter overall.
-    const OLD_POLICY_CHARS: usize = 2980; // + the one-line own-past rule (≈230)
+    const OLD_POLICY_CHARS: usize = 3200; // + the one-line own-past rule (≈230) + the cue-economy rule (≈160, 2026-11-14)
     let policy = crate::answer_preferences::missing_details_policy(&profile(serde_json::json!({})));
     assert!(policy.chars().count() <= OLD_POLICY_CHARS, "{}", policy.chars().count());
 }

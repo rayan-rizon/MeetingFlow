@@ -41,16 +41,18 @@ pub struct GeminiParsedChunk {
 
 /// The model to retry on when `model` fails: always another provider, so a
 /// provider outage costs one retry rather than the answer. GPT-6 Luna (OpenAI)
-/// falls back to DeepSeek; every other model falls back to GPT-6 Luna.
+/// falls back to DeepSeek; Sonnet falls back to Haiku; every other model falls back to GPT-6 Luna.
 #[uniffi::export]
 pub fn compatibility_fallback_model(model: GeminiModel) -> GeminiModel {
     match model {
         GeminiModel::Gpt6Luna => GeminiModel::DeepSeekV4Flash,
+        // Sonnet answers hard coding questions; Haiku is the closest model
+        // that is still strong at code, so it comes before the general default.
+        GeminiModel::ClaudeSonnet55 => GeminiModel::ClaudeHaiku55,
         GeminiModel::DeepSeekV4Flash
         | GeminiModel::ClaudeHaiku55
         | GeminiModel::DeepSeekV41Flash
-        | GeminiModel::Glm53Flash
-        | GeminiModel::ClaudeSonnet55 => GeminiModel::Gpt6Luna,
+        | GeminiModel::Glm53Flash => GeminiModel::Gpt6Luna,
     }
 }
 

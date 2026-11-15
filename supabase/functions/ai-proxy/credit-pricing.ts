@@ -47,6 +47,7 @@ const TOKEN_PRICES: Record<string, { input: number; output: number; fee: number 
   }])),
   "typesafe/jev-1.13":      { input: 0.042, output: 0, fee: OPENROUTER_FEE_FACTOR },
   "typesafe/jev-1.14":      { input: 0.042, output: 0, fee: OPENROUTER_FEE_FACTOR },
+  "baseten/mammoth-1":      { input: 0.10, output: 0, fee: OPENROUTER_FEE_FACTOR },
   [EMBEDDING_MODEL]:        { input: EMBEDDING_PRICE_PER_MILLION, output: 0, fee: OPENROUTER_FEE_FACTOR },
 };
 

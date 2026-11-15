@@ -443,8 +443,8 @@ export default async function AdminOverviewPage({
            A component can report more than one provider — `ai-proxy` did for
            Google and OpenRouter until 2026-09-24 — and those must stay separable here, or
            one provider's outage hides behind the other's healthy dot. ────── */}
-      <Deck className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-2.5">
-        <span className="flex items-center gap-1.5">
+      <Deck className="flex flex-wrap items-center gap-x-5 gap-y-2.5 px-4 py-3 sm:py-2.5">
+        <span className="order-1 flex items-center gap-1.5 sm:order-none">
           <LiveDot tone={degraded.length ? "warn" : "ok"} />
           <span
             className={cn(
@@ -459,6 +459,9 @@ export default async function AdminOverviewPage({
                 : "All systems ok"}
           </span>
         </span>
+        {/* Phone: a two-column list under the status line. Desktop: `contents`
+            dissolves this wrapper so the dots keep flowing on one wrapping line. */}
+        <div className="order-3 grid basis-full grid-cols-2 gap-x-4 gap-y-2 border-t border-hairline-subtle pt-2.5 sm:order-none sm:contents">
         {health.map((row) => {
           const label = COMPONENT_LABEL[row.component] ?? row.component;
           const name =
@@ -518,7 +521,8 @@ export default async function AdminOverviewPage({
             </Tip>
           );
         })}
-        <Link href="/admin/health" className={cn(DECK_LINK, "ml-auto")}>
+        </div>
+        <Link href="/admin/health" className={cn(DECK_LINK, "order-2 ml-auto sm:order-none")}>
           Provider health
         </Link>
       </Deck>

@@ -166,3 +166,76 @@ fn both_apps_show_one_short_note_for_every_keep_reason() {
     }
     assert_eq!(focused_keep_notice("no_question_needed".into()), "No question needed — kept your answer");
 }
+
+// ── A cue is a slot inside a sentence (2026-11-15) ───────────────────────────────
+// Live final battery: "Stronger result" on an answer with no known result came back as
+// "«Your outcome for the business». I owned the invoicing product…": a cue standing alone
+// as a fragment, which cannot be said. The previous answer stays instead.
+
+#[test]
+fn a_sentence_that_is_only_a_cue_keeps_the_previous_answer() {
+    for text in [
+        "«Your outcome for the business». I owned the invoicing product and launched a billing page.",
+        "I owned the invoicing product and launched a billing page. «what it achieved»",
+        "I owned the invoicing product.\n«your result»\nIt mattered a lot to the team.",
+        "«your result»; I launched the page with design and engineering.",
+    ] {
+        let delivery = finalize("strongerresult", text);
+        assert!(kept(&delivery), "{text}: {delivery:?}");
+    }
+}
+
+#[test]
+fn a_cue_inside_a_full_sentence_is_delivered() {
+    let delivery = finalize("strongerresult", "I launched a billing page, and the result was «your result», which mattered because «why it mattered».");
+    assert!(matches!(delivery, FocusedDelivery::Deliver { .. }), "{delivery:?}");
+}
+
+#[test]
+fn a_capitalised_cue_that_opens_a_sentence_stands_for_a_whole_sentence_and_keeps_the_answer() {
+    // Live chip battery 2026-11-15: "«Your result» was the outcome, and it mattered because
+    // it «your business impact»." and "«The outcome of the disagreement was» your resolution".
+    // A cue names a missing fact and starts lower-case; a capital at its opening means the
+    // model wrapped words that are said.
+    for text in [
+        "«Your result» was the outcome, and it mattered because it «your business impact».",
+        "«The outcome of the disagreement was» your resolution, which mattered because «why».",
+        "I launched the page. «Your result» was strong, and it mattered because «why it mattered».",
+    ] {
+        let delivery = finalize("strongerresult", text);
+        assert!(kept(&delivery), "{text}: {delivery:?}");
+    }
+}
+
+#[test]
+fn a_lower_case_cue_that_opens_a_sentence_is_still_delivered() {
+    let delivery = finalize("strongerresult", "«your project» is the one I am proudest of, and the result was «your result».");
+    assert!(matches!(delivery, FocusedDelivery::Deliver { .. }), "{delivery:?}");
+}
+
+fn finalize_for_question(task: &str, text: &str, question: &str, previous: &str) -> FocusedDelivery {
+    finalize_focused_answer(FocusedAnswerResult {
+        text: text.into(),
+        plan: plan(task),
+        profile: UserProfile::default(),
+        question: question.into(),
+    }, previous.into())
+}
+
+#[test]
+fn a_result_that_opens_with_the_interviewers_own_words_keeps_the_answer() {
+    // Live chip battery 2026-11-15: "Shorter" on a cue answer returned "Tell me «your
+    // disagreement with a teammate». What matters to me is…": the question handed back.
+    let question = "Tell me about a time you disagreed with a teammate.";
+    let previous = "The disagreement was about «what you disagreed on». I care about staying on the facts.";
+    let delivery = finalize_for_question("shorter", "Tell me «your disagreement with a teammate». What matters to me is keeping it respectful.", question, previous);
+    assert!(kept(&delivery), "{delivery:?}");
+}
+
+#[test]
+fn an_answer_that_merely_shares_a_first_word_with_the_question_is_delivered() {
+    let question = "Tell me about a time you disagreed with a teammate.";
+    let previous = "The disagreement was about «what you disagreed on». I care about staying on the facts.";
+    let delivery = finalize_for_question("shorter", "The disagreement was about «what you disagreed on». I stay on the facts.", question, previous);
+    assert!(matches!(delivery, FocusedDelivery::Deliver { .. }), "{delivery:?}");
+}

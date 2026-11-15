@@ -18,7 +18,6 @@ import {
   DeckHeader,
   Grid,
   MUTED,
-  Meter,
   NUM,
   PageHead,
   Rail,
@@ -41,6 +40,7 @@ import {
   getProviderIncidents,
   getRateLimitPressure,
   getRequestMix,
+  getSttLeaseSummary,
   getSystemHealth,
   parseWindow,
   withAdmin,
@@ -83,9 +83,17 @@ const COMPONENT: Record<string, { label: string; blurb: string }> = {
 
 /** Lanes are categories, not states: told apart by grey steps, not signal colours. */
 const LANE_LABEL: Record<string, string> = {
-  transcription: "Transcription",
-  streaming: "Streaming",
+  transcription: "Batch transcription",
+  streaming: "Live transcription",
   generation: "Answers",
+};
+
+const VENDOR: Record<string, string> = {
+  soniox: "Soniox",
+  deepgram: "Deepgram",
+  assemblyai: "AssemblyAI",
+  openrouter: "OpenRouter",
+  openai: "OpenAI",
 };
 
 function statusTone(status: string): SignalTone {
@@ -109,9 +117,9 @@ async function ProviderAccounts() {
     <Deck
       className={
         fundingAlerts.some((row) => row.state === "empty")
-          ? "border-danger/40 bg-danger-dim"
+          ? "border-danger/40"
           : fundingAlerts.length > 0
-            ? "border-warn/25 bg-warn-dim"
+            ? "border-warn/25"
             : undefined
       }
     >
@@ -134,81 +142,88 @@ async function ProviderAccounts() {
           that the provider keys are set in the function secrets.
         </Blank>
       ) : (
-        <Grid
-          minWidth={620}
-          columns={[
-            { key: "provider", label: "Account" },
-            { key: "remaining", label: "Remaining", align: "right" },
-            { key: "detail", label: "Detail" },
-            { key: "state", label: "State", align: "right" },
-          ]}
-        >
-          {accounts.map((row) => (
-            <Row key={row.provider}>
-              <Cell>
-                <span className="flex items-center gap-2.5">
-                  <Wallet
-                    aria-hidden="true"
-                    className={cn(
-                      "size-3.5 shrink-0",
-                      row.state === "empty"
-                        ? "text-danger"
-                        : row.state === "low" || row.state === "setup_required"
-                          ? "text-warn"
-                          : row.state === "ok"
-                            ? "text-ok"
-                            : "text-ink-faint",
-                    )}
-                  />
-                  <span className="min-w-0">
-                    <span className="block font-semibold text-ink">
-                      {row.provider}
-                    </span>
-                    <span className="block truncate text-[11px] text-ink-faint">
-                      {row.covers}
-                    </span>
-                  </span>
-                </span>
-              </Cell>
-              <Cell
-                align="right"
+        <ul className="space-y-1 p-1.5">
+          {accounts.map((row) => {
+            const tone: SignalTone =
+              row.state === "empty"
+                ? "danger"
+                : row.state === "low" || row.state === "setup_required"
+                  ? "warn"
+                  : row.state === "ok"
+                    ? "ok"
+                    : "idle";
+            // One line only: the action when something needs doing, otherwise
+            // the first fact. The full text stays in the tooltip.
+            const facts = row.detail
+              .split(/(?<=\.)\s+/)
+              .map((fact) => fact.trim())
+              .filter(Boolean);
+            const headline =
+              tone === "warn" || tone === "danger"
+                ? (facts.find((f) => /top up|out of|add |rejected|failed|replace/i.test(f)) ?? facts[0])
+                : facts[0];
+            return (
+              <li
+                key={row.provider}
+                title={row.detail}
                 className={cn(
-                  NUM,
-                  "font-semibold",
-                  row.state === "empty"
-                    ? "text-danger"
-                    : row.state === "low" || row.state === "setup_required"
-                      ? "text-warn"
-                      : "text-ink",
+                  "flex items-center gap-3 rounded-xl px-3 py-2.5",
+                  tone === "danger"
+                    ? "bg-danger/[0.08]"
+                    : tone === "warn"
+                      ? "bg-warn/[0.08]"
+                      : "bg-white/[0.025]",
                 )}
               >
-                {row.remaining === null ? "—" : cost(row.remaining)}
-              </Cell>
-              <Cell className={cn(MUTED, "text-[11.5px]")}>{row.detail}</Cell>
-              <Cell align="right">
-                <span className="flex justify-end">
-                  <Chip
-                    tone={
-                      row.state === "empty"
-                        ? "danger"
-                        : row.state === "low" || row.state === "setup_required"
-                          ? "warn"
-                          : row.state === "ok"
-                            ? "ok"
-                            : "idle"
-                    }
-                  >
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "size-2 shrink-0 rounded-full",
+                    tone === "danger"
+                      ? "bg-danger"
+                      : tone === "warn"
+                        ? "bg-warn"
+                        : tone === "ok"
+                          ? "bg-ok"
+                          : "bg-ink-faint",
+                  )}
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] font-semibold leading-tight text-ink">
+                    {row.provider}
+                  </p>
+                  {headline ? (
+                    <p className="mt-0.5 truncate text-[11.5px] leading-tight text-ink-tertiary">
+                      {headline}
+                    </p>
+                  ) : null}
+                </div>
+                <span
+                  className={cn(
+                    NUM,
+                    "shrink-0 text-[15px] font-bold",
+                    tone === "danger"
+                      ? "text-danger"
+                      : tone === "warn"
+                        ? "text-warn"
+                        : "text-ink",
+                  )}
+                >
+                  {row.remaining === null ? "—" : cost(row.remaining)}
+                </span>
+                <span className="hidden w-24 shrink-0 justify-end sm:flex">
+                  <Chip tone={tone}>
                     {row.state === "unavailable"
-                      ? "not published"
+                      ? "no balance"
                       : row.state === "setup_required"
-                        ? "setup required"
+                        ? "setup"
                         : row.state}
                   </Chip>
                 </span>
-              </Cell>
-            </Row>
-          ))}
-        </Grid>
+              </li>
+            );
+          })}
+        </ul>
       )}
     </Deck>
   );
@@ -241,7 +256,7 @@ export default async function AdminHealthPage({
 }) {
   const days = parseWindow((await searchParams).days);
 
-  const [, [health, models, mix, flux, overview, incidents, pressure]] =
+  const [, [health, models, mix, flux, overview, incidents, pressure, leaseSummary]] =
     await withAdmin(() =>
       Promise.all([
         getSystemHealth(),
@@ -251,6 +266,7 @@ export default async function AdminHealthPage({
         getOverviewV2(days),
         getProviderIncidents(24),
         getRateLimitPressure(10),
+        getSttLeaseSummary(days),
       ]),
     );
 
@@ -282,6 +298,10 @@ export default async function AdminHealthPage({
     (row) => row.status === "idle" || row.status === "stale",
   );
   const active = health.length - idle.length;
+  const isMinor = (row: (typeof models)[number]) =>
+    totalCost > 0 && (Number(row.estimated_cost_usd) / totalCost) * 100 < 1;
+  const modelsShown = models.filter((row) => !isMinor(row));
+  const modelsFolded = models.filter(isMinor);
   const modelMax = Math.max(
     ...models.map((row) => Number(row.estimated_cost_usd)),
     0,
@@ -304,6 +324,28 @@ export default async function AdminHealthPage({
     MONO_SHADES[Math.max(laneSegments.findIndex((segment) => segment.key === lane), 0)];
 
   const stranded = flux.reduce((sum, row) => sum + Number(row.stranded), 0);
+
+  // Live transcription is the `streaming` lane. Both minutes and cost come from
+  // the same usage log, so this reconciles with the cost table below.
+  const liveRows = mix.filter((row) => row.lane === "streaming");
+  const liveCost = liveRows.reduce((sum, row) => sum + Number(row.cost_usd), 0);
+  const liveMinutes = liveRows.reduce(
+    (sum, row) => sum + Number(row.audio_minutes ?? 0),
+    0,
+  );
+  const liveReporting = health.filter(
+    (row) =>
+      row.component === "flux-relay" &&
+      row.status !== "idle" &&
+      row.status !== "stale",
+  );
+  const worstLive = liveReporting.reduce<(typeof health)[number] | null>(
+    (worst, row) =>
+      !worst || Number(row.success_rate) < Number(worst.success_rate)
+        ? row
+        : worst,
+    null,
+  );
   const reserved = flux.reduce(
     (sum, row) => sum + Number(row.reserved_credits),
     0,
@@ -395,10 +437,10 @@ export default async function AdminHealthPage({
           tone={stranded > 0 ? "danger" : undefined}
           sub={
             stranded > 0
-              ? `${stranded} stranded past expiry`
-              : "none stranded past expiry"
+              ? `${stranded} timed out or stuck`
+              : "all settled"
           }
-          tip="Streaming transcription reserves credits up front and settles on close. A stranded lease is one that expired without settling, leaving the user's balance held."
+          tip="Streaming transcription reserves credits up front and settles on close. A lease the app never closed times out and is charged its full reservation."
         />
         <RailCell
           label="Reservation drift"
@@ -416,7 +458,7 @@ export default async function AdminHealthPage({
       </Rail>
 
       {blocking.length > 0 ? (
-        <Deck className="border-danger/40 bg-danger-dim">
+        <Deck className="border-danger/40">
           <DeckHeader
             label="Act now"
             tone="danger"
@@ -461,7 +503,7 @@ export default async function AdminHealthPage({
       ) : null}
 
       {elevated.length > 0 ? (
-        <Deck className="border-warn/25 bg-warn-dim">
+        <Deck className="border-warn/25">
           <DeckHeader
             label="Investigate"
             tone="warn"
@@ -550,7 +592,7 @@ export default async function AdminHealthPage({
       ) : null}
 
       {degraded.length > 0 ? (
-        <Deck className="border-warn/25 bg-warn-dim">
+        <Deck className="border-warn/25">
           <DeckHeader
             label="Attention"
             tone="warn"
@@ -594,13 +636,18 @@ export default async function AdminHealthPage({
               { key: "status", label: "Status", align: "right" },
             ]}
           >
-            {health.map((row) => {
+            {health.map((row, index) => {
               const rate = Number(row.success_rate);
               const meta = COMPONENT[row.component];
+              // Several providers can sit under one component; say what the
+              // component is once, then let the provider be the difference.
+              const repeated = health[index - 1]?.component === row.component;
+              const quiet = row.status === "idle" || row.status === "stale";
               return (
                 <Row
                   key={`${row.component}-${row.provider}`}
                   id={`component-${row.component}-${row.provider}`}
+                  className={quiet ? "opacity-60 hover:opacity-100" : undefined}
                 >
                   <Cell>
                     <span className="flex items-center gap-2.5">
@@ -621,14 +668,16 @@ export default async function AdminHealthPage({
                         <span className="block font-semibold text-ink">
                           {meta?.label ?? row.component}
                         </span>
-                        <span className="block truncate text-[11px] text-ink-faint">
-                          {meta?.blurb ?? row.component}
-                        </span>
+                        {repeated ? null : (
+                          <span className="block truncate text-[11px] text-ink-faint">
+                            {meta?.blurb ?? row.component}
+                          </span>
+                        )}
                       </span>
                     </span>
                   </Cell>
-                  <Cell className="text-[11px] text-ink-faint">
-                    {row.provider}
+                  <Cell>
+                    <Chip>{row.provider}</Chip>
                   </Cell>
                   <Cell align="right">
                     {row.status === "idle" || row.status === "stale" ? (
@@ -693,72 +742,77 @@ export default async function AdminHealthPage({
               Each lane appears here with its share of provider cost.
             </Blank>
           ) : (
-            <div className="space-y-3 p-4">
+            <div>
               {laneSegments.length > 1 ? (
-                <StackStrip segments={laneSegments} monochrome className="pb-1" />
+                <div className="px-4 pt-4">
+                  <StackStrip segments={laneSegments} monochrome />
+                </div>
               ) : null}
-              <div className="space-y-1.5">
-                {mix.map((row) => (
-                  <Tip
-                    key={row.request_type}
-                    className="block w-full"
-                    content={
-                      <>
-                        <span className="block font-semibold text-ink">
-                          {row.request_type} · {LANE_LABEL[row.lane] ?? row.lane}
-                        </span>
-                        <span className="block text-ink-secondary">
-                          Total spend: {cost(Number(row.cost_usd))} (
-                          {compact(row.requests)} calls)
-                        </span>
-                        {row.avg_latency_ms ? (
-                          <span className="block text-ink-tertiary">
-                            Average latency: {row.avg_latency_ms}ms
-                          </span>
-                        ) : null}
-                        {row.audio_minutes ? (
-                          <span className="block text-ink-tertiary">
-                            Audio processed: {row.audio_minutes} minutes
-                          </span>
-                        ) : null}
-                      </>
-                    }
-                  >
-                    <Meter
-                      label={
-                        <span className="flex items-center gap-1.5 text-ink">
+              <div className="divide-y divide-hairline-subtle">
+                {laneSegments.map((segment) => {
+                  const rows = mix.filter((row) => row.lane === segment.key);
+                  const grand = laneSegments.reduce((n, seg) => n + seg.value, 0);
+                  return (
+                    <section key={segment.key} className="px-4 py-4">
+                      <header className="flex items-baseline justify-between gap-3">
+                        <h3 className="flex items-center gap-2 text-[13px] font-semibold text-ink">
                           <span
                             aria-hidden="true"
-                            className={cn("size-1.5 shrink-0 rounded-[2px]", laneShade(row.lane))}
+                            className={cn("size-2 rounded-[3px]", laneShade(segment.key))}
                           />
-                          {row.request_type}
+                          {segment.label}
+                        </h3>
+                        <span className={cn(NUM, "text-[14px] font-bold text-ink")}>
+                          {cost(segment.value)}
+                          <span className="ml-1.5 text-[11.5px] font-medium text-ink-tertiary">
+                            {grand > 0 ? Math.round((segment.value / grand) * 100) : 0}%
+                          </span>
                         </span>
-                      }
-                      pct={
-                        laneSegments.length
-                          ? (Number(row.cost_usd) /
-                              Math.max(
-                                ...mix.map((r) => Number(r.cost_usd)),
-                                0.000001,
-                              )) *
-                            100
-                          : 0
-                      }
-                      tone="idle"
-                      value={cost(Number(row.cost_usd))}
-                      trailing={
-                        <span
-                          className={cn(NUM, "shrink-0 text-[11px] text-ink-tertiary")}
-                        >
-                          {compact(row.requests)} ·{" "}
-                          {row.avg_latency_ms
-                            ? `${row.avg_latency_ms}ms`
-                            : `${row.audio_minutes}m audio`}
-                        </span>
-                      }
-                    />
-                  </Tip>
-                ))}
+                      </header>
+                      <ul className="mt-3.5 space-y-3.5">
+                        {rows.map((row) => {
+                          const [vendor, ...kind] = row.request_type.split("_");
+                          return (
+                            <li key={row.request_type}>
+                              <div className="flex items-baseline justify-between gap-3">
+                                <span className="min-w-0 truncate text-[12.5px] text-ink">
+                                  <span className="font-semibold">{VENDOR[vendor] ?? vendor}</span>
+                                  {kind.length ? (
+                                    <span className="ml-1.5 text-ink-tertiary">{kind.join(" ")}</span>
+                                  ) : null}
+                                </span>
+                                <span className={cn(NUM, "shrink-0 text-[12.5px] font-semibold text-ink")}>
+                                  {cost(Number(row.cost_usd))}
+                                </span>
+                              </div>
+                              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
+                                <div
+                                  className={cn("h-full rounded-full", laneShade(row.lane))}
+                                  style={{
+                                    width: `${Math.max(
+                                      segment.value > 0
+                                        ? (Number(row.cost_usd) / segment.value) * 100
+                                        : 0,
+                                      2,
+                                    )}%`,
+                                  }}
+                                />
+                              </div>
+                              <p className={cn(NUM, "mt-1.5 text-[11px] text-ink-tertiary")}>
+                                {compact(row.requests)} calls ·{" "}
+                                {row.audio_minutes
+                                  ? `${num(Number(row.audio_minutes), 0)} min audio`
+                                  : row.avg_latency_ms
+                                    ? `${row.avg_latency_ms} ms avg`
+                                    : "—"}
+                              </p>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </section>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -769,8 +823,8 @@ export default async function AdminHealthPage({
           <DeckHeader
             label={`Streaming leases · ${days}d`}
             tone={stranded > 0 ? "danger" : "info"}
-            title="Live transcription reservation accuracy"
-            note="Drift is reserved credit that was never spent."
+            title="Live transcription"
+            note="Credit is reserved when a lane opens and settled when it closes."
           />
           {flux.length === 0 ? (
             <Blank icon={Radio} title="No streaming sessions in this window">
@@ -778,6 +832,59 @@ export default async function AdminHealthPage({
               transcription is used.
             </Blank>
           ) : (
+            <>
+            {leaseSummary ? (
+              <Rail className="rounded-none border-0 lg:grid-cols-3">
+                <RailCell
+                  label="Timed out"
+                  value={num(leaseSummary.timed_out)}
+                  tone={leaseSummary.stuck_open > 0 ? "danger" : leaseSummary.timed_out > 0 ? "warn" : undefined}
+                  sub={
+                    leaseSummary.timed_out > 0
+                      ? `${num(Number(leaseSummary.timed_out_credits), 1)} credits charged in full`
+                      : `of ${num(leaseSummary.leases)} leases`
+                  }
+                  tip="Lanes the app never closed at the end of a meeting. They are billed the full 120-second reservation even if the lane ran for less. The charge can never exceed one reservation per lane."
+                />
+                <RailCell
+                  label="Reservation drift"
+                  value={pct(leaseSummary.drift_pct === null ? null : Number(leaseSummary.drift_pct), 1)}
+                  sub={`${num(Number(leaseSummary.reserved_credits), 0)} reserved · ${num(Number(leaseSummary.billed_credits), 0)} billed`}
+                  tip="Share of reserved credit that was released unspent. A high value is safe, but a user with a small balance can be refused a session they could afford."
+                />
+                <RailCell
+                  label="Peak open lanes"
+                  value={num(leaseSummary.peak_open)}
+                  sub={leaseSummary.peak_at ? `on ${new Date(leaseSummary.peak_at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}` : "no sessions"}
+                  tip="The most live lanes open at the same moment in this window. Compare it with each provider's concurrent-stream limit; those limits are not tracked here."
+                />
+                <RailCell
+                  label="Cost per live minute"
+                  value={liveMinutes > 0 ? cost(liveCost / liveMinutes) : "—"}
+                  sub={`${num(liveMinutes, 0)} lane-minutes · ${cost(liveCost)}`}
+                  tip="Provider cost of live transcription divided by lane-minutes (mic and speaker count separately). Same source as the cost table below."
+                />
+                <RailCell
+                  label="Live STT success"
+                  value={worstLive ? `${Number(worstLive.success_rate).toFixed(1)}%` : "—"}
+                  tone={worstLive && Number(worstLive.success_rate) < 95 ? "warn" : undefined}
+                  sub={worstLive ? `lowest lane · ${worstLive.provider} · 24h` : "no traffic in 24h"}
+                  tip="Success rate of the weakest live transcription lane that had traffic in the last 24 hours."
+                />
+                <RailCell
+                  label="Still open past deadline"
+                  value={num(leaseSummary.stuck_open)}
+                  tone={leaseSummary.stuck_open > 0 ? "danger" : undefined}
+                  sub={leaseSummary.stuck_open > 0 ? "credit is held" : "none"}
+                  tip="Leases still marked open after their deadline. The user's reserved credit stays held until they close."
+                />
+              </Rail>
+            ) : null}
+            <details open className="group border-t border-hairline-subtle">
+              <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-2.5 text-[12px] font-medium text-ink-tertiary transition-colors hover:text-ink [&::-webkit-details-marker]:hidden">
+                Per-lane detail ({flux.length})
+                <span aria-hidden="true" className="transition-transform duration-200 ease-out group-open:rotate-90">›</span>
+              </summary>
             <Grid
               minWidth={620}
               columns={[
@@ -802,8 +909,17 @@ export default async function AdminHealthPage({
                           className="size-3.5 shrink-0 text-info"
                         />
                         <span className="min-w-0">
-                          <span className="block font-semibold text-ink">
+                          <span className="flex items-center gap-2 font-semibold text-ink">
                             {row.lane}
+                            {row.stranded > 0 ? (
+                              <Tip
+                                content={`${row.stranded} lease${row.stranded === 1 ? "" : "s"} never closed at the end of the meeting — billed one full 120 s reservation.`}
+                              >
+                                <Chip tone="warn" className="whitespace-nowrap">
+                                  {row.stranded} timed out
+                                </Chip>
+                              </Tip>
+                            ) : null}
                           </span>
                           <span
                             className={cn(
@@ -822,13 +938,6 @@ export default async function AdminHealthPage({
                     <Cell align="right">
                       <span className="flex items-center justify-end gap-1.5">
                         <span className={NUM}>{row.finalized}</span>
-                        {row.stranded > 0 ? (
-                          <Tip
-                            content={`${row.stranded} lease${row.stranded === 1 ? "" : "s"} expired without settling — the reserved credit is still held against the user's balance.`}
-                          >
-                            <Chip tone="danger">{row.stranded} stuck</Chip>
-                          </Tip>
-                        ) : null}
                       </span>
                     </Cell>
                     <Cell align="right" className={NUM}>
@@ -860,6 +969,8 @@ export default async function AdminHealthPage({
                 );
               })}
             </Grid>
+            </details>
+            </>
           )}
         </Deck>
 
@@ -893,7 +1004,7 @@ export default async function AdminHealthPage({
                 { key: "share", label: "Share", align: "right" },
               ]}
             >
-              {models.map((row) => {
+              {modelsShown.map((row) => {
                 const share =
                   totalCost > 0
                     ? (Number(row.estimated_cost_usd) / totalCost) * 100
@@ -927,7 +1038,7 @@ export default async function AdminHealthPage({
                       <span className="flex items-center justify-end gap-2">
                         <span className="hidden h-1 w-14 overflow-hidden rounded-full bg-white/[0.07] sm:block">
                           <span
-                            className="block h-full rounded-full bg-white/40"
+                            className="block h-full rounded-full bg-brand-400/70"
                             style={{
                               width: `${
                                 modelMax > 0
@@ -947,6 +1058,26 @@ export default async function AdminHealthPage({
                   </Row>
                 );
               })}
+              {modelsFolded.length ? (
+                <Row>
+                  <Cell className="text-ink-tertiary">
+                    + {modelsFolded.length} smaller models (under 1% each)
+                  </Cell>
+                  <Cell>{null}</Cell>
+                  <Cell align="right" className={cn(NUM, "text-ink-tertiary")}>
+                    {num(modelsFolded.reduce((n, r) => n + Number(r.requests), 0))}
+                  </Cell>
+                  <Cell>{null}</Cell>
+                  <Cell>{null}</Cell>
+                  <Cell align="right" className={cn(NUM, "text-ink-tertiary")}>
+                    {num(modelsFolded.reduce((n, r) => n + Number(r.credits), 0), 1)}
+                  </Cell>
+                  <Cell align="right" className={cn(NUM, "text-ink-tertiary")}>
+                    {cost(modelsFolded.reduce((n, r) => n + Number(r.estimated_cost_usd), 0))}
+                  </Cell>
+                  <Cell>{null}</Cell>
+                </Row>
+              ) : null}
             </Grid>
           )}
         </Deck>

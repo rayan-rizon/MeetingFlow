@@ -7,6 +7,7 @@ using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 
@@ -129,44 +130,74 @@ public sealed class AutoTopUpCard : UserControl
         RenderFooter(status, orange, warning);
     }
 
+    /// A stepped slider (macOS parity): pack labels above a track whose fill and
+    /// knob are orange. The pick commits on release or key press. On, it applies
+    /// at once; off, it becomes the draft until Turn on.
     private void RenderChips()
     {
         _chips.Children.Clear();
         _chips.ColumnDefinitions.Clear();
+        _chips.RowDefinitions.Clear();
+        _chips.RowSpacing = 6;
         var orange = Resource("AccentOrange");
-        int column = 0;
-        foreach (var pack in Sub.CreditPacks.Take(3))
+        var packs = Sub.CreditPacks.Take(3).ToList();
+        if (packs.Count == 0) return;
+        int selectedIndex = Math.Max(0, packs.FindIndex(p => p.Id == SelectedPackId));
+
+        _chips.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _chips.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        for (int i = 0; i < packs.Count; i++)
         {
-            bool selected = pack.Id == SelectedPackId;
+            var pack = packs[i];
+            bool selected = i == selectedIndex;
             _chips.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var content = new StackPanel { Spacing = 1, HorizontalAlignment = HorizontalAlignment.Center };
-            content.Children.Add(new TextBlock { Text = $"{pack.Credits:N0} credits", FontSize = 11.5, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, Foreground = selected ? orange : Resource("TextPrimary") });
-            content.Children.Add(new TextBlock { Text = pack.PriceUsdText, FontSize = 10, FontWeight = FontWeights.Medium, HorizontalAlignment = HorizontalAlignment.Center, Foreground = selected ? orange : Resource("TextDimmed"), Opacity = selected ? 0.85 : 1 });
-            var chip = new Button
-            {
-                Content = content,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Center,
-                Padding = new Thickness(6, 6, 6, 6),
-                CornerRadius = new CornerRadius(9),
-                BorderThickness = new Thickness(selected ? 1 : 0.6),
-                BorderBrush = selected ? orange : Resource("CardBorder"),
-                Background = new SolidColorBrush(selected ? Windows.UI.Color.FromArgb(36, 0xFF, 0x55, 0x00) : Windows.UI.Color.FromArgb(10, 128, 128, 128)),
-                IsEnabled = !_isSaving,
-            };
-            AutomationProperties.SetName(chip, $"{pack.Name}, {pack.Credits:N0} credits for {pack.PriceUsdText}");
-            var id = pack.Id;
-            chip.Click += async (_, _) =>
-            {
-                if (id == SelectedPackId) return;
-                // On: the chip names the price, so the pick is the consent and
-                // applies now. Otherwise it is a draft until Turn on.
-                if (IsOn) await SaveAsync(true, id, confirmChange: true);
-                else { _draftPackId = id; Render(); }
-            };
-            Grid.SetColumn(chip, column++);
-            _chips.Children.Add(chip);
+            var align = packs.Count == 1 || (i > 0 && i < packs.Count - 1) ? HorizontalAlignment.Center
+                : i == 0 ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+            var label = new StackPanel { Spacing = 1, HorizontalAlignment = align };
+            label.Children.Add(new TextBlock { Text = $"{pack.Credits:N0} credits", FontSize = 11.5, FontWeight = FontWeights.Bold, HorizontalAlignment = align, Foreground = selected ? orange : Resource("TextPrimary") });
+            label.Children.Add(new TextBlock { Text = pack.PriceUsdText, FontSize = 10, FontWeight = FontWeights.Medium, HorizontalAlignment = align, Foreground = selected ? orange : Resource("TextDimmed"), Opacity = selected ? 0.85 : 1 });
+            Grid.SetColumn(label, i);
+            _chips.Children.Add(label);
         }
+
+        var slider = new Slider
+        {
+            Minimum = 0,
+            Maximum = Math.Max(packs.Count - 1, 1),
+            StepFrequency = 1,
+            SnapsTo = SliderSnapsTo.StepValues,
+            TickFrequency = 1,
+            TickPlacement = TickPlacement.Outside,
+            Value = selectedIndex,
+            IsEnabled = !_isSaving && packs.Count > 1,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        foreach (var key in new[] { "SliderTrackValueFill", "SliderTrackValueFillPointerOver", "SliderTrackValueFillPressed",
+                                    "SliderThumbBackground", "SliderThumbBackgroundPointerOver", "SliderThumbBackgroundPressed" })
+            slider.Resources[key] = orange;
+        AutomationProperties.SetName(slider, "Auto top-up pack");
+
+        bool pressed = false;
+        async Task CommitAsync()
+        {
+            int index = (int)Math.Round(slider.Value);
+            if (index < 0 || index >= packs.Count) return;
+            var id = packs[index].Id;
+            if (id == SelectedPackId) return;
+            // On: the slider names the price, so the pick is the consent and
+            // applies now. Otherwise it is a draft until Turn on.
+            if (IsOn) await SaveAsync(true, id, confirmChange: true);
+            else { _draftPackId = id; Render(); }
+        }
+        slider.AddHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => pressed = true), true);
+        slider.AddHandler(UIElement.PointerReleasedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler(async (_, _) => { pressed = false; await CommitAsync(); }), true);
+        slider.PointerCaptureLost += async (_, _) => { if (pressed) { pressed = false; await CommitAsync(); } };
+        // Keyboard and automation changes arrive without a pointer.
+        slider.ValueChanged += async (_, _) => { if (!pressed) await CommitAsync(); };
+
+        Grid.SetRow(slider, 1);
+        Grid.SetColumnSpan(slider, packs.Count);
+        _chips.Children.Add(slider);
     }
 
     private void RenderFooter(AutoTopUpStatus status, Brush orange, Brush warning)

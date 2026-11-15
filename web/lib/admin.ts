@@ -670,6 +670,29 @@ export function getFluxLaneHealth(days = 30) {
   return rpc<FluxLaneRow[]>("admin_flux_lane_health", { p_days: days });
 }
 
+export type SttLeaseSummary = {
+  leases: number;
+  settled: number;
+  /** Leases the app never closed; they were charged their full reservation. */
+  timed_out: number;
+  timed_out_credits: number;
+  /** Still open although past their deadline. */
+  stuck_open: number;
+  reserved_credits: number;
+  billed_credits: number;
+  drift_pct: number | null;
+  /** Most live lanes open at the same moment in the window. */
+  peak_open: number;
+  peak_at: string | null;
+};
+
+export async function getSttLeaseSummary(days = 30) {
+  const rows = await rpc<SttLeaseSummary[]>("admin_stt_lease_summary", {
+    p_days: days,
+  });
+  return rows[0] ?? null;
+}
+
 export function getPromoPerformance() {
   return rpc<PromoPerformanceRow[]>("admin_promo_performance");
 }

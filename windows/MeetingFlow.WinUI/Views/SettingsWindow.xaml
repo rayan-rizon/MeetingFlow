@@ -2238,7 +2238,7 @@
                                                         MinHeight="30" Foreground="{StaticResource TextPrimary}"
                                                         Click="PackAction_Click"
                                                         CommandParameter="{x:Bind Id}"
-                                                        AutomationProperties.Name="Buy credit pack"><StackPanel Orientation="Horizontal" Spacing="5"><controls:AppIcon Glyph="plus-circle" FontSize="12" Foreground="{StaticResource AccentOrange}"/><TextBlock Text="Buy credits"/></StackPanel></Button>
+                                                        AutomationProperties.Name="Buy credit pack"><StackPanel Orientation="Horizontal" Spacing="5"><controls:AppIcon Glyph="bolt-fill" FontSize="12" Foreground="{StaticResource AccentOrange}"/><TextBlock Text="Buy credits"/></StackPanel></Button>
                                             </StackPanel>
                                         </Border>
                                     </DataTemplate>

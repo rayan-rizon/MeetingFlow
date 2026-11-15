@@ -43,9 +43,9 @@ import { MeteredCall, UsageAccounting } from "../_shared/metered-call.ts";
 import { MeteredRequest, type MeteredEnvironment, type MeteredProviderResult } from "./metered-request.ts";
 import { parseWavDurationSeconds, wavDurationFloorSeconds } from "./wav-duration.ts";
 import {
-  buildJevDecisionRequest,
+  DECISION_PRIMARY_MODEL,
+  decideWithFallback,
   JEV_ACCEPTED_MODELS,
-  normalizeJevDecisionResponse,
   validateLiveTurnDecisionPayload,
 } from "./live-turn-decision.ts";
 import { type ModerationVerdict, ScreenedInstructionCache } from "./instruction-screen.ts";
@@ -89,7 +89,6 @@ const STREAM_DEADLINE_MS = 120_000;
 const WARMUP_DEADLINE_MS = 8_000;
 const MAX_WARMUP_INSTRUCTION_CHARACTERS = 60_000;
 const TRANSCRIPTION_DEADLINE_MS = 90_000;
-const DECISION_DEADLINE_MS = 5_000;
 
 // Checked *after* `resolveAnswerRoute`, which maps the retired `gemini_*` and
 // `openai_vision` types older app builds still send onto these.
@@ -885,22 +884,28 @@ Deno.serve(async (req: Request) => {
       const body = await req.json();
       const problem = validateLiveTurnDecisionPayload(body);
       if (problem) return jsonResponse({ error: problem }, 400);
-      outcome = await metered.execute({ credits: calculateReservationCredits(requestType, requestedModel, null, body), providerFailure,
+      // Hold for the dearest model in the chain; a Jev answer resizes it down.
+      outcome = await metered.execute({ credits: calculateReservationCredits(requestType, DECISION_PRIMARY_MODEL, null, body), providerFailure,
         generate: async () => {
           if (!openRouterApiKey) return { response: jsonResponse({ error: "OpenRouter not configured" }, 503), usage: { tokensIn: 0, tokensOut: 0 } };
-          const upstream = await fetchWithDeadline("https://openrouter.ai/api/alpha/decisions", {
-            method: "POST", headers: { "Authorization": `Bearer ${openRouterApiKey}`, "Content-Type": "application/json" },
-            body: JSON.stringify(buildJevDecisionRequest(body)),
-          }, DECISION_DEADLINE_MS);
-          const rawText = await upstream.text();
+          const decided = await decideWithFallback(body, async (request, deadlineMs) => {
+            const upstream = await fetchWithDeadline("https://openrouter.ai/api/alpha/decisions", {
+              method: "POST", headers: { "Authorization": `Bearer ${openRouterApiKey}`, "Content-Type": "application/json" },
+              body: JSON.stringify(request),
+            }, deadlineMs);
+            return { ok: upstream.ok, status: upstream.status, text: await upstream.text() };
+          });
           mark("jev");
-          let raw: unknown = null;
-          try { raw = JSON.parse(rawText); } catch { /* The normalizer classifies malformed output. */ }
-          if (!upstream.ok) return { response: new Response(rawText || JSON.stringify({ error: "OpenRouter decision failed" }), {
-            status: upstream.status, headers: { ...corsHeaders, "Content-Type": "application/json" },
+          if (!decided.ok) return { response: new Response(decided.text, {
+            status: decided.status, headers: { ...corsHeaders, "Content-Type": "application/json" },
           }), usage: { tokensIn: 0, tokensOut: 0 } };
-          const normalized = normalizeJevDecisionResponse(raw);
-          return { response: jsonResponse(normalized.body, 200), usage: { tokensIn: normalized.tokensIn, tokensOut: normalized.tokensOut } };
+          return {
+            response: jsonResponse(decided.normalized.body, 200),
+            usage: { tokensIn: decided.normalized.tokensIn, tokensOut: decided.normalized.tokensOut },
+            servedModel: decided.model,
+            servedCredits: decided.model === DECISION_PRIMARY_MODEL ? undefined
+              : calculateReservationCredits(requestType, decided.model, null, body),
+          };
         },
       });
     } else if (VISION_REQUEST_TYPES.has(requestType)) {

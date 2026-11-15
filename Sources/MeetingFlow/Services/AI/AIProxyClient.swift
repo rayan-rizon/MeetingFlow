@@ -265,7 +265,13 @@ public actor AIProxyClient {
                     // token refresh or request construction does not consume
                     // a burst slot that was never used.
                     try await rateLimiter.reserveRequestSlot()
-                    let (bytes, response) = try await session.bytes(for: request)
+                    // The proxy sends headers with the first text, so this wait
+                    // is the first-token wait: give up at the model's budget
+                    // (not URLSession's 6s) and let the fallback take over.
+                    let primaryRequest = request
+                    let (bytes, response) = try await Self.withFirstResponseDeadline(
+                        seconds: primaryFirstTokenTimeout
+                    ) { try await self.session.bytes(for: primaryRequest) }
 
                     guard let httpResponse = response as? HTTPURLResponse else {
                         throw AppError.apiResponseMalformed
@@ -1000,8 +1006,31 @@ public actor AIProxyClient {
         )
     }
 
-    private nonisolated static func firstTokenTimeoutSeconds(for model: AIModel) -> Double {
+    nonisolated static func firstTokenTimeoutSeconds(for model: AIModel) -> Double {
         MeetingFlowCore.firstTokenTimeoutSeconds(model: model.toRust())
+    }
+
+    /// Waits for `operation` (the request up to its first response bytes) for at
+    /// most `seconds`. A provider that stays silent past that is abandoned: the
+    /// request is cancelled and the error is `NSURLErrorTimedOut`, which the
+    /// stream's existing timeout route turns into a fallback-model retry.
+    ///
+    /// URLSession's own request timeout only fires at 6s (`firstToken + 2`, floor
+    /// 6), so without this a stalled primary cost 6s before the fallback began.
+    nonisolated static func withFirstResponseDeadline<T: Sendable>(
+        seconds: TimeInterval,
+        operation: @escaping @Sendable () async throws -> T
+    ) async throws -> T {
+        try await withThrowingTaskGroup(of: T.self) { group in
+            group.addTask { try await operation() }
+            group.addTask {
+                try await Task.sleep(for: .seconds(seconds))
+                throw URLError(.timedOut)
+            }
+            defer { group.cancelAll() }
+            guard let first = try await group.next() else { throw URLError(.timedOut) }
+            return first
+        }
     }
 
     // MARK: - Response Parsing

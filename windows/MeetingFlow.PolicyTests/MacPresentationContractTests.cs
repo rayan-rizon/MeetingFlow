@@ -20,7 +20,6 @@ public class MacPresentationContractTests
         var actual = new Dictionary<string, int>
         {
             ["defaultWidth"] = OverlayLayoutPolicy.DefaultWidth,
-            ["minWidth"] = OverlayLayoutPolicy.MinWidth,
             ["maxWidth"] = OverlayLayoutPolicy.MaxWidth,
             ["defaultHeight"] = OverlayLayoutPolicy.DefaultHeight,
             ["minHeight"] = OverlayLayoutPolicy.MinHeight,

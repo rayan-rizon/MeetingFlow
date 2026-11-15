@@ -19070,7 +19070,7 @@ public func codeSolutionPassingCheckCount(solution: CodeSolution) -> UInt32 {
 /**
  * The model to retry on when `model` fails: always another provider, so a
  * provider outage costs one retry rather than the answer. GPT-6 Luna (OpenAI)
- * falls back to DeepSeek; every other model falls back to GPT-6 Luna.
+ * falls back to DeepSeek; Sonnet falls back to Haiku; every other model falls back to GPT-6 Luna.
  */
 public func compatibilityFallbackModel(model: GeminiModel) -> GeminiModel {
     return try!  FfiConverterTypeGeminiModel.lift(try! rustCall() {
@@ -20984,7 +20984,7 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_code_solution_passing_check_count() != 64018) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_func_compatibility_fallback_model() != 47732) {
+    if (uniffi_meeting_flow_core_checksum_func_compatibility_fallback_model() != 4953) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_compatible_whisper_model() != 19068) {

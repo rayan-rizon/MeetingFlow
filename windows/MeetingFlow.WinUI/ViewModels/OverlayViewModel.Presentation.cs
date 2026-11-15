@@ -76,8 +76,8 @@ public sealed partial class OverlayViewModel
     /// The "Ready" / "Offline" chip lives in the control bar (a dot and a label before the profile and settings),
     /// so the overlay has no row of its own for it. In a meeting the bar's live capsule says it instead.
     /// </summary>
-    /// <summary>The status chip appears only when it has something to say (Writing, Offline), never for "Ready".</summary>
-    public bool ShowBarStatus => !IsListening && (IsGenerating || !IsOnline);
+    /// <summary>The status chip appears only for Offline; "Writing" is shown in the overlay, where the answer appears.</summary>
+    public bool ShowBarStatus => !IsListening && !IsOnline;
 
     /// <summary>
     /// While an answer is written, or is up and nobody has spoken since, the answer is the one

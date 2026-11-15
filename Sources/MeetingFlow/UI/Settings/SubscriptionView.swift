@@ -979,7 +979,7 @@ struct SubscriptionView: View {
                     if buyingPackId == pack.id {
                         ProgressView().controlSize(.mini).scaleEffect(0.6)
                     } else {
-                        Image(systemName: "plus")
+                        Image(systemName: "bolt.fill")
                             .font(.system(size: 10, weight: .bold))
                             .foregroundStyle(.brandOrange)
                     }

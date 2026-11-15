@@ -572,8 +572,9 @@ extension OverlayWindowLayoutTests {
         XCTAssertEqual(expanded.width, 600)
     }
 
-    func testBarHeightIsFortyAndThePillStaysThirtySix() {
-        XCTAssertEqual(OverlayWindowLayout.barHeight, 40)
+    func testBarHeightIsThirtySixTheRefinedBarFortyAndTheMinimizedPillThirtySix() {
+        XCTAssertEqual(OverlayWindowLayout.barHeight, 36)
+        XCTAssertEqual(OverlayWindowLayout.refinedBarHeight, 40)
         XCTAssertEqual(OverlayWindowLayout.minimizedBarHeight, 36)
     }
 

@@ -899,7 +899,7 @@ struct ControlBarView: View {
     }
 }
 
-/// "Ready" (or Writing / Offline) as a small dot and a label in the bar, in
+/// "Offline" as a small dot and a label in the bar (Writing is shown in the overlay, where the answer appears), in
 /// place of the status row that used to sit under it. Its own view, so only
 /// the chip re-renders while an answer streams.
 private struct BarStatusChip: View {
@@ -907,14 +907,13 @@ private struct BarStatusChip: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private var state: (label: String, dot: Color) {
-        if responseManager.isGenerating { return ("Writing", Color.statusInfo) }
         if !responseManager.isOnline { return ("Offline", Color.statusDanger) }
         return ("Ready", Color.statusSuccess)
     }
 
     var body: some View {
         let state = state
-        // "Ready" says nothing: the chip appears only for Writing and Offline.
+        // "Ready" says nothing: the chip appears only for Offline.
         if state.label != "Ready" {
         HStack(spacing: 4) {
             Circle()
