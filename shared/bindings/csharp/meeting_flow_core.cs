@@ -4956,8 +4956,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_compatibility_fallback_model();
-            if (checksum != 47732) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_compatibility_fallback_model` checksum `47732`, library returned `{checksum}`");
+            if (checksum != 4953) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_compatibility_fallback_model` checksum `4953`, library returned `{checksum}`");
             }
         }
         {
@@ -20739,7 +20739,7 @@ internal static class MeetingFlowCoreMethods {
     /// <summary>
     /// The model to retry on when `model` fails: always another provider, so a
     /// provider outage costs one retry rather than the answer. GPT-6 Luna (OpenAI)
-    /// falls back to DeepSeek; every other model falls back to GPT-6 Luna.
+    /// falls back to DeepSeek; Sonnet falls back to Haiku; every other model falls back to GPT-6 Luna.
     /// </summary>
     public static GeminiModel CompatibilityFallbackModel(GeminiModel @model) {
         return FfiConverterTypeGeminiModel.INSTANCE.Lift(

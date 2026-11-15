@@ -1495,12 +1495,14 @@
                                             <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE73E;" FontSize="11" FontWeight="Black"
                                                               Foreground="White" Opacity="{Binding MinimizedStopCheckOpacity}"
                                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                            <!-- Circular countdown ring (macOS StopCountdownRing: unwinds over 3s) -->
-                                            <Canvas x:Name="LiveStopCountdownCanvas" Width="32" Height="32" IsHitTestVisible="False" Opacity="0">
-                                                <Path x:Name="LiveStopCountdownPath"
-                                                      Stroke="#D9FFFFFF" StrokeThickness="2"
-                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                                            </Canvas>
+                                            <!-- Scale the countdown's 32-unit geometry with the Classic/Refined stop disc. -->
+                                            <Viewbox Stretch="Uniform" IsHitTestVisible="False">
+                                                <Canvas x:Name="LiveStopCountdownCanvas" Width="32" Height="32" Opacity="0">
+                                                    <Path x:Name="LiveStopCountdownPath"
+                                                          Stroke="#D9FFFFFF" StrokeThickness="2"
+                                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                                </Canvas>
+                                            </Viewbox>
                                         </Grid>
                                     </Border>
                                 </Button>
