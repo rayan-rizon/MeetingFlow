@@ -397,17 +397,38 @@ public sealed class HotkeyService : IDisposable
         CloseBracket = 0xDD,
     }
 
+    private readonly Dictionary<int, ShortcutChord> _registeredChords = new();
+
+    public string? Availability(ShortcutChord chord)
+    {
+        if (_registeredChords.ContainsValue(chord)) return null;
+        if (AltGrGuard.TypedCharacter(chord) is { } typed)
+            return $"This shortcut types “{typed}” on the current keyboard layout.";
+
+        const int probeId = 0xB001;
+        if (NativeMethods.RegisterHotKey(IntPtr.Zero, probeId, chord.Modifiers, chord.Key))
+        {
+            NativeMethods.UnregisterHotKey(IntPtr.Zero, probeId);
+            return null;
+        }
+        var error = Marshal.GetLastWin32Error();
+        return error == 1409 ? "Already registered by another app or Windows."
+            : $"Windows could not register this shortcut ({error}).";
+    }
+
     public bool Register(int id, ModifierKeys modifiers, VirtualKey key, Action handler)
     {
         if (!NativeMethods.RegisterHotKey(_hwnd, id, (uint)modifiers, (uint)key))
             return false;
 
         _handlers[id] = handler;
+        _registeredChords[id] = new ShortcutChord((uint)(modifiers & ~ModifierKeys.NoRepeat), (uint)key);
         return true;
     }
 
     public void Unregister(int id)
     {
+        _registeredChords.Remove(id);
         if (_handlers.Remove(id))
             NativeMethods.UnregisterHotKey(_hwnd, id);
     }
@@ -425,6 +446,7 @@ public sealed class HotkeyService : IDisposable
         foreach (var id in _handlers.Keys)
             NativeMethods.UnregisterHotKey(_hwnd, id);
         _handlers.Clear();
+        _registeredChords.Clear();
         _msgHandler?.Dispose();
     }
 

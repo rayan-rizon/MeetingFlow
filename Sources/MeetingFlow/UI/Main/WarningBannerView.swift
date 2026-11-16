@@ -134,3 +134,45 @@ struct WarningBannerView: View {
         .transition(.move(edge: .top).combined(with: .opacity))
     }
 }
+
+enum OverlayBannerKind {
+    case none, compact, full
+}
+
+/// Brief feedback under the control bar.
+struct CompactOverlayNotice: View {
+    let message: String
+    var details: String?
+    let onDismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "info.circle")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(message)
+                .font(.system(size: 12, weight: .medium))
+                .lineLimit(1)
+                .accessibilityLabel(details ?? message)
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Dismiss notice")
+            .help("Dismiss")
+        }
+        .padding(.leading, 9)
+        .padding(.trailing, 3)
+        .frame(height: 26)
+        .background(.regularMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(.primary.opacity(0.12), lineWidth: 0.5).allowsHitTesting(false))
+        .help(details ?? message)
+        .frame(maxWidth: .infinity)
+        .frame(height: OverlayWindowLayout.compactBannerHeight)
+    }
+}

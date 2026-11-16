@@ -3,7 +3,6 @@ import Foundation
 
 /// A whole set of keys, applied in one click from Settings › Shortcuts.
 ///
-/// The default chords are ⌥⌘ + a letter: safe in every app, but three keys.
 /// Function keys type nothing, so they are safe on their own — one key on a
 /// desk keyboard, fn + the key on a laptop, and what a Stream Deck or a mouse
 /// with extra buttons sends. A preset only moves the keys reached for during
@@ -24,7 +23,7 @@ enum ShortcutPreset: String, CaseIterable, Identifiable, Sendable {
     var detail: String {
         switch self {
         case .standard:
-            return "⌥⌘ with a letter. Works on every keyboard."
+            return "⌘K Screen, ⌥↩ Answer, ⌘J Ask."
         case .functionKeys:
             return "F6 answer, F7 select area, F8 read screen, F9 ask, F10 pause. Press fn as well on a laptop."
         }

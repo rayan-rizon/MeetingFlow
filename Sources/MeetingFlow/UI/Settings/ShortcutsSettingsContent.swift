@@ -7,8 +7,8 @@ import SwiftUI
 struct ShortcutsSettingsContent: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(ShortcutStore.enabledKey) private var shortcutsEnabled = true
-    /// Bumped when any shortcut changes, so the groups and the Restore button redraw.
-    @State private var version = 0
+    @ObservedObject private var registrations = ShortcutRegistrationCenter.shared
+    @State private var checkedForConflicts = false
     /// The custom shortcut being edited; "new" for one not yet created.
     @State private var editingID: String?
     /// Keys a preset could not set, because one of the user's own shortcuts has them.
@@ -28,9 +28,10 @@ struct ShortcutsSettingsContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             masterCard
+            if shortcutsEnabled { conflictSummary }
             presetCard
                 .opacity(shortcutsEnabled ? 1 : 0.4)
-                .allowsHitTesting(shortcutsEnabled)
+                .disabled(!shortcutsEnabled)
 
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .center, spacing: 8) {
@@ -41,7 +42,9 @@ struct ShortcutsSettingsContent: View {
                     Spacer(minLength: 8)
                     if hasCustomizedKeys {
                         Button {
+                            presetConflicts = []
                             ShortcutStore.resetAll()
+                            checkConflicts()
                         } label: {
                             Label("Restore defaults", systemImage: "arrow.counterclockwise")
                         }
@@ -57,15 +60,12 @@ struct ShortcutsSettingsContent: View {
 
                 customSection
             }
-            // Off, nothing here does anything: say so by dimming it, and stop
-            // it taking clicks that would record a key for no one.
             .opacity(shortcutsEnabled ? 1 : 0.4)
-            .allowsHitTesting(shortcutsEnabled)
+            .disabled(!shortcutsEnabled)
             .animation(reduceMotion ? nil : OverlayMotion.surface(OverlayMotion.fast), value: shortcutsEnabled)
         }
         .animation(reduceMotion ? nil : OverlayMotion.surface(OverlayMotion.fast), value: hasCustomizedKeys)
-        .id(version)
-        .onReceive(NotificationCenter.default.publisher(for: .shortcutBindingsChanged)) { _ in version += 1 }
+        .onAppear(perform: checkConflicts)
     }
 
     // MARK: Master switch
@@ -102,7 +102,40 @@ struct ShortcutsSettingsContent: View {
         .onChange(of: shortcutsEnabled) { _, _ in
             // The switch is read straight from defaults, so nudge the registrations.
             NotificationCenter.default.post(name: .shortcutBindingsChanged, object: nil)
+            checkConflicts()
         }
+    }
+
+    private var conflictSummary: some View {
+        let count = Set(registrations.issues.keys.map(\.entryID)).count
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                if count > 0 {
+                    Label(count == 1 ? "1 shortcut unavailable" : "\(count) shortcuts unavailable",
+                          systemImage: "exclamationmark.triangle.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color.statusWarning)
+                } else if checkedForConflicts {
+                    Text("No registered conflicts found")
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                Text("Checks macOS assignments and registered global shortcuts. Apps may also use keys in their own windows.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.settingsSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Button("Check for conflicts", action: checkConflicts)
+                .buttonStyle(.pill)
+                .fixedSize()
+        }
+        .padding(.horizontal, 8)
+    }
+
+    private func checkConflicts() {
+        ShortcutRecording.cancel()
+        UnifiedWindowController.shared.refreshHotkeys(checkInactive: true)
+        checkedForConflicts = shortcutsEnabled
     }
 
     // MARK: Key style
@@ -116,6 +149,7 @@ struct ShortcutsSettingsContent: View {
             set: { preset in
                 guard let preset else { return }
                 presetConflicts = preset.apply()
+                checkConflicts()
             }
         )
         return HStack(alignment: .center, spacing: 12) {

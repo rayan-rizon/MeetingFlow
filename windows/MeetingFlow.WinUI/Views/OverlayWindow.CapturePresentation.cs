@@ -24,15 +24,22 @@ public sealed partial class OverlayWindow
     {
         var iconOnly = OverlayLayoutStyles.IconOnlyScreen(AppPreferences.Shared.OverlayLayoutStyle);
         IdleScreenLabel.Visibility = BarVisibility(!iconOnly);
-        IdleScreenCapsule.Width = iconOnly ? 26 : double.NaN;
+        var glyphOnly = iconOnly && !ViewModel.ShowScreenKeycap;
+        IdleScreenCapsule.Width = glyphOnly ? 26 : double.NaN;
         if (IsRefinedLayout)
-            IdleScreenCapsule.Padding = new Thickness(iconOnly ? 0 : 8, 0, iconOnly ? 0 : 8, 0);
+        {
+            var padding = glyphOnly ? 0 : 8;
+            IdleScreenCapsule.Padding = new Thickness(padding, 0, padding, 0);
+        }
         IdleScreenIcon.Glyph = "\uE722";
         IdleScreenIcon.FontSize = iconOnly ? 12 : 14;
         IdleScreenIcon.HorizontalAlignment = HorizontalAlignment.Center;
         if (IdleScreenIcon.Parent is StackPanel content)
             content.HorizontalAlignment = HorizontalAlignment.Center;
     }
+
+    private void OnNoMeetingRefused() =>
+        ViewModel.ShowCompactNotice("Start a meeting to capture your screen", TimeSpan.FromSeconds(2.5));
 
     private void OnScreenCapturePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {

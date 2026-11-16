@@ -33,22 +33,24 @@ public sealed class ShortcutCatalogTests
         foreach (var entry in ShortcutCatalog.All)
         {
             Assert.False(string.IsNullOrWhiteSpace(entry.Title), entry.Id);
-            Assert.NotEmpty(entry.Keys);
+            if (entry.Id != "startStop") Assert.NotEmpty(entry.Keys);
         }
         Assert.Equal(ShortcutCatalog.All.Count, ShortcutCatalog.All.Select(entry => entry.Id).Distinct().Count());
-        Assert.Equal(ShortcutCatalog.All.Count, ShortcutCatalog.Groups().Sum(group => group.Entries.Count));
+        Assert.Equal(ShortcutCatalog.All.Count(entry => entry.HasKey), ShortcutCatalog.Groups().Sum(group => group.Entries.Count));
     }
 
     [Fact]
     public void TheMeetingBasicsAreAlwaysOnOrMeetingScoped()
     {
         // Start/stop, answer now, copy, pause and the cheat sheet that lists the rest.
-        Assert.Equal("Ctrl+Alt+G", ShortcutCatalog.Label("startStop"));
+        Assert.Null(ShortcutCatalog.DefaultChord("startStop"));
+        Assert.Equal("Ctrl+K", ShortcutCatalog.Label("capture"));
+        Assert.Equal("Ctrl+J", ShortcutCatalog.Label("note"));
         Assert.Equal("Ctrl+Alt+/", ShortcutCatalog.Label("cheatSheet"));
         Assert.Equal("Ctrl+Alt+C", ShortcutCatalog.Label("copy"));
         Assert.Equal("Ctrl+Alt+L", ShortcutCatalog.Label("pause"));
         Assert.Equal("Ctrl+Alt+B", ShortcutCatalog.Label("glance"));
-        Assert.Equal("Ctrl+Alt+Enter", ShortcutCatalog.Label("answerNow"));
+        Assert.Equal("Alt+Enter", ShortcutCatalog.Label("answerNow"));
         Assert.Equal(ShortcutScope.Anytime, Entry("startStop").Scope);
         Assert.Equal(ShortcutScope.Anytime, Entry("cheatSheet").Scope);
         Assert.Equal(ShortcutScope.Meeting, Entry("copy").Scope);
@@ -183,12 +185,11 @@ public sealed class ShortcutCatalogTests
     }
 
     [Fact]
-    public void EveryRebindableShortcutHasADefaultAndABoundRegistration()
+    public void EveryRebindableShortcutHasABoundRegistration()
     {
         var source = Read("ControlSources/HotkeyService.cs.txt");
         foreach (var entry in ShortcutCatalog.All.Where(entry => entry.Rebindable))
         {
-            Assert.NotNull(entry.Default);
             Assert.Equal(entry.Default, ShortcutCatalog.DefaultChord(entry.Id));
             Assert.Contains($"RegisterBound(\"{entry.Id}\"", source);
         }
@@ -204,8 +205,8 @@ public sealed class ShortcutCatalogTests
         Assert.False(string.IsNullOrEmpty(ShortcutCatalog.Label("copy")));
         Assert.Contains("ToolTipService.ToolTip=\"{Binding MeetingButtonTooltip}\"", overlay);
         Assert.Contains("ToolTipService.ToolTip=\"{Binding PauseButtonTooltip}\"", overlay);
-        Assert.Contains(ShortcutCatalog.Label("startStop"), ShortcutCatalog.StartStopHelp(false));
-        Assert.Contains($"{ShortcutCatalog.Label("startStop")} twice", ShortcutCatalog.StartStopHelp(true));
+        Assert.Equal("Start a meeting", ShortcutCatalog.StartStopHelp(false));
+        Assert.Equal("Stop the meeting (asks to confirm)", ShortcutCatalog.StartStopHelp(true));
         Assert.Contains(ShortcutCatalog.Label("pause"), ShortcutCatalog.PauseHelp(false));
         Assert.Contains(ShortcutCatalog.Label("pause"), ShortcutCatalog.PauseHelp(true));
     }

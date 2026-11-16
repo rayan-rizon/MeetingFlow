@@ -866,7 +866,7 @@
                                                 RenderTransformOrigin="1,0.5">
                                             <Border.RenderTransform><ScaleTransform x:Name="MeetingButtonCountdownScale"/></Border.RenderTransform>
                                         </Border>
-                                        <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center" HorizontalAlignment="Center">
                                             <!-- SF play.circle.fill / stop.circle.fill: a solid white
                                                  ring with the transport glyph knocked out of it. A bare
                                                  triangle (E768) missed the ring entirely, which is most
@@ -991,9 +991,8 @@
                                                 <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE722;" FontSize="14" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
                                                 <TextBlock x:Name="LiveScreenLabel" Text="Screen" FontSize="13" FontWeight="SemiBold" FontFamily="{StaticResource RoundedFont}"
                                                            Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
-                                                <Border x:Name="LiveScreenKeycap" Style="{StaticResource KeycapBorder}" VerticalAlignment="Center">
-                                                    <TextBlock Style="{StaticResource KeycapText}" Text="{Binding CaptureKeyLabel}" VerticalAlignment="Center"/>
-                                                </Border>
+                                                <controls:KeycapPair x:Name="LiveScreenKeycap" Label="{Binding CaptureKeyLabel}" VerticalAlignment="Center"
+                                                                         Visibility="{Binding ShowScreenKeycap, Converter={StaticResource BoolToVisibilityConverter}}"/>
                                             </StackPanel>
                                         </Border>
                                     </Button>
@@ -1015,6 +1014,8 @@
                                                 <controls:AppIcon x:Name="IdleScreenIcon" FontFamily="Segoe Fluent Icons" Glyph="&#xE722;" FontSize="14" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
                                                 <TextBlock x:Name="IdleScreenLabel" Text="Screen" FontSize="13" FontWeight="SemiBold" FontFamily="{StaticResource RoundedFont}"
                                                            Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                                                <controls:KeycapPair Label="{Binding CaptureKeyLabel}" VerticalAlignment="Center"
+                                                                     Visibility="{Binding ShowScreenKeycap, Converter={StaticResource BoolToVisibilityConverter}}"/>
                                             </StackPanel>
                                         </Border>
                                     </Button>
@@ -1567,6 +1568,17 @@
                     <!-- ═══════════════════════════════════════════════════════ -->
 <ScrollViewer Grid.Row="1" x:Name="FeedbackBanners" Height="50" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding ShowBanner, Converter={StaticResource BoolToVisibilityConverter}}" AutomationProperties.LiveSetting="Polite">
 <StackPanel>
+                        <Border CornerRadius="13" Height="26" Margin="0,3,0,0" Padding="9,0,3,0"
+                                HorizontalAlignment="Center" Background="{StaticResource BarButtonFill}"
+                                BorderBrush="{StaticResource GlassCapsuleEdge}" BorderThickness="1" controls:CrispBorder.IsOn="True"
+                                Visibility="{Binding ShowCompactNoticeBanner, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding CompactNotice}" FontSize="12" VerticalAlignment="Center"
+                                           Foreground="{StaticResource TextPrimary}"/>
+                                <Button Content="×" Width="22" Height="22" Padding="0" Click="DismissCompactNotice_Click"
+                                        Style="{StaticResource ChromelessButtonStyle}" AutomationProperties.Name="Dismiss notice"/>
+                            </StackPanel>
+                        </Border>
                         <!-- ═══ RECOVERABLE WARNING BANNER (macOS WarningBannerView) ═══ -->
                         <Border Grid.Row="0"
                                 x:Name="WarningBanner"
@@ -2994,7 +3006,7 @@
                                         <Button Style="{StaticResource OverlayIntentChipStyle}" Tag="{Binding Key}" Click="MeetingAction_Click"
                                                 AutomationProperties.Name="{Binding Label}" ToolTipService.ToolTip="{Binding ToolTip}">
                                             <StackPanel Orientation="Horizontal" Spacing="4">
-                                                <!-- The number replaces the icon in one fixed slot; holding Ctrl+Alt never moves the text. -->
+                                                <!-- The shortcut number and the icon share one fixed slot. -->
                                                 <Grid Width="14" Height="14" VerticalAlignment="Center">
                                                     <controls:AppIcon Glyph="{Binding Icon}" FontSize="9.5" SymbolWeight="Bold" Opacity="{Binding IconOpacity}"/>
                                                     <Border CornerRadius="4" Background="#EB1A1A1A" BorderBrush="#29FFFFFF" BorderThickness="1"

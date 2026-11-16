@@ -25,9 +25,8 @@ extension Notification.Name {
     static let subscriptionUpgraded = Notification.Name("subscriptionUpgraded")
     /// Control bar minimized/expanded — object is a Bool (true = minimized).
     static let controlBarMinimized = Notification.Name("controlBarMinimized")
-    /// Posted by `UnifiedView` when a banner appears above the control bar —
-    /// object is a Bool (true = a banner is showing). The panel is a fixed size,
-    /// so it has to make room for the banner or the control bar gets clipped.
+    /// Posted by `UnifiedView` when the banner below the bar changes size.
+    /// The object is the `OverlayBannerKind` reserved by the native panel.
     static let overlayBannerVisibilityChanged = Notification.Name("overlayBannerVisibilityChanged")
     /// Step through earlier answers — object is an Int (-1 = older, +1 = newer).
     static let answerBrowseRequested = Notification.Name("answerBrowseRequested")
@@ -58,7 +57,7 @@ extension Notification.Name {
 /// - always: start/stop, select area, cheat sheet, show/hide the app. Starting
 ///   a meeting does not wait for a meeting.
 /// - while Meeting Flow is on screen (or a meeting runs): capture, recapture,
-///   click-through, move. Hiding the app gives ⌥⌘S and ⌥⌘arrows back.
+///   click-through, move. Hiding the app outside a meeting releases these shortcuts.
 /// - during a meeting only: answer, refine, copy, pause, glance, note,
 ///   scroll (J / K, also while the capture panel is open). They take keys from
 ///   other apps, so they never exist outside one.
@@ -66,12 +65,11 @@ extension Notification.Name {
 /// - while the capture panel is open only: T.
 enum MeetingShortcut {
     // Always on.
-    static let captureKeyCode: UInt32 = 1            // S
+    static let captureKeyCode = UInt32(kVK_ANSI_K)
     static let selectAreaKeyCode: UInt32 = 48        // Tab (⌥⇥)
     static let recaptureKeyCode: UInt32 = 15         // R
     static let lastCaptureKeyCode: UInt32 = 9        // V ("view")
     static let clickThroughKeyCode: UInt32 = 35      // P
-    static let startStopKeyCode: UInt32 = 5          // G ("go")
     static let cheatSheetKeyCode: UInt32 = 44        // /
     static let toggleAppKeyCode: UInt32 = 31          // O
     static let moveKeyCodes: [UInt32] = [123, 124, 126, 125]   // ← → ↑ ↓
@@ -83,7 +81,7 @@ enum MeetingShortcut {
     static let alternatesKeyCode: UInt32 = 22
     static let alternatesNumber = 6
     static let alternatesLabel = "⌥⌘6"
-    static let noteKeyCode: UInt32 = 45              // N
+    static let noteKeyCode = UInt32(kVK_ANSI_J)
     static let answerNowKeyCode: UInt32 = 36         // Return (⌥↩)
     static let copyAnswerKeyCode: UInt32 = 8         // C
     static let pauseKeyCode: UInt32 = 37             // L ("listening")
@@ -125,7 +123,7 @@ enum MeetingShortcut {
 extension Notification.Name {
     /// Open the start-meeting check on the control bar, as if Start had been pressed.
     static let startMeetingRequested = Notification.Name("startMeetingRequested")
-    /// ⌥⌘G while no meeting runs. Opens the start check, or — when the check is
+    /// Opens the start check, or — when the check is
     /// already open — starts the meeting, so the whole thing is two key presses.
     static let startMeetingShortcutPressed = Notification.Name("startMeetingShortcutPressed")
 }

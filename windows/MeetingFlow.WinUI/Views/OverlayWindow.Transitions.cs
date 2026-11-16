@@ -120,7 +120,7 @@ public sealed partial class OverlayWindow
 
     private void AnimateWindowHeight(int targetHeight, TimeSpan duration, Action? onCompleted = null)
     {
-        if (MotionIsInstant)
+        if (MotionIsInstant || duration == TimeSpan.Zero)
         {
             StopHeightAnimation();
             _animatedSurfaceHeight = targetHeight;

@@ -14,7 +14,7 @@ struct ShortcutBinding: Codable, Equatable, Hashable, Sendable {
 
     static let optionCommandMask = UInt32(optionKey | cmdKey)
 
-    /// ⌥⌘ + a key, the default for everything the app registers.
+    /// ⌥⌘ + a key, used by several built-in shortcuts.
     static func optionCommand(_ keyCode: UInt32, _ label: String) -> ShortcutBinding {
         ShortcutBinding(keyCode: keyCode, carbonModifiers: optionCommandMask, keyLabel: label)
     }
@@ -31,6 +31,7 @@ struct ShortcutBinding: Codable, Equatable, Hashable, Sendable {
     }
 
     var label: String { keys.joined() }
+    var chord: ShortcutChord { ShortcutChord(keyCode: keyCode, modifiers: carbonModifiers) }
 
     var isFunctionKey: Bool { Self.functionKeyCodes.contains(keyCode) }
 
@@ -230,13 +231,11 @@ enum ShortcutStore {
     }
 
     static func validate(_ binding: ShortcutBinding, for id: String, defaults: UserDefaults = .standard) -> ShortcutBindingError? {
-        // Putting a shortcut back on its own default is always allowed — it is
-        // the way out of any muddle — unless something else took it since.
-        if binding != ShortcutCatalog.defaultBinding(for: id), let error = binding.systemError() { return error }
-        let chord = ShortcutChord(keyCode: binding.keyCode, modifiers: binding.carbonModifiers)
-        for entry in ShortcutCatalog.all(defaults: defaults) where entry.id != id && entry.chords.contains(chord) {
+        for entry in ShortcutCatalog.all(defaults: defaults) where entry.id != id && entry.chords.contains(binding.chord) {
             return .taken(by: entry.title)
         }
+        // Allow a built-in chord to be restored even if the layout changes its label.
+        if binding.chord != ShortcutCatalog.defaultBinding(for: id)?.chord { return binding.systemError() }
         return nil
     }
 

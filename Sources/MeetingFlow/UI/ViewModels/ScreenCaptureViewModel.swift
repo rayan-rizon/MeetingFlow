@@ -104,8 +104,7 @@ public final class ScreenCaptureViewModel: ObservableObject {
     @Published public var panelWantedHeight: CGFloat = 0
     @Published public var captureStatus: String = ""
 
-    /// A refusal ("Start a meeting first"), not progress or a result: the bar
-    /// draws it as a quiet notice instead of a green success badge.
+    /// Capture refusals are shown separately from capture progress and results.
     public var captureStatusIsNotice: Bool {
         !captureStatus.isEmpty && captureStatus == noticeText
     }
@@ -680,6 +679,13 @@ public final class ScreenCaptureViewModel: ObservableObject {
             EventBus.shared.publish(.screenContextUpdated(context: result.screenContext))
         }
         EventBus.shared.publish(.codeAnalysisComplete(containsCode: result.code.containsCode))
+    }
+
+    func dismissCaptureNotice() {
+        guard captureStatusIsNotice else { return }
+        statusClearTask?.cancel()
+        statusClearTask = nil
+        captureStatus = ""
     }
 
     private func flashNotice(_ text: String, seconds: TimeInterval = 2.5) {

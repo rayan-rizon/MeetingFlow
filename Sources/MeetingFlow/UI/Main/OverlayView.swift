@@ -946,9 +946,7 @@ struct OverlayView: View {
                         isBrowsing: browsedResponse != nil,
                         onStep: stepAnswer,
                         onLatest: { withAnimation(OverlayMotion.swap(OverlayMotion.fast)) { browsedResponseID = nil } },
-                        // The key is in the hold-⌥⌘ hints and the tooltip; a
-                        // keycap here was one more thing above the answer.
-                        shortcutLabel: nil
+                        showsShortcut: sttService.isListening
                     )
                     .transition(.opacity)
                 }
@@ -1573,7 +1571,7 @@ struct OverlayView: View {
                     // The key as a keycap, not inline text, so it reads as a key to press.
                     HStack(spacing: 5) {
                         Text("Tip: Press")
-                        Keycap(ShortcutCatalog.label("toggle"))
+                        GlobalShortcutKeycap(id: "toggle")
                         Text("to show or hide the overlay")
                     }
                     .font(.system(size: 10.5, weight: .medium, design: .rounded))

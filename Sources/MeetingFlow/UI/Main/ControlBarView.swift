@@ -44,7 +44,6 @@ struct ControlBarView: View {
     }
     @ObservedObject private var sttService = STTService.shared
     @ObservedObject private var stopConfirmation = StopMeetingConfirmation.shared
-    @ObservedObject private var hints = ShortcutHintState.shared
     @ObservedObject private var authService = SupabaseService.shared
     @ObservedObject private var profileManager = ProfileManager.shared
     @ObservedObject private var liveAssist = LiveAssistService.shared
@@ -88,17 +87,17 @@ struct ControlBarView: View {
         .onReceive(NotificationCenter.default.publisher(for: .startMeetingRequested)) { _ in
             guard !sttService.isListening else { return }
             // The start check hangs off the full bar's button.
-            isMinimized = false
+            if isMinimized { toggleMinimize() }
             toggleMeeting()
         }
-        // ⌥⌘G: the first press opens the start check, the second one starts.
+        // The first press opens the start check, the second starts the meeting.
         .onReceive(NotificationCenter.default.publisher(for: .startMeetingShortcutPressed)) { _ in
             guard !sttService.isListening else { return }
             if showInterviewPreflight {
                 showInterviewPreflight = false
                 startMeeting()
             } else {
-                isMinimized = false
+                if isMinimized { toggleMinimize() }
                 toggleMeeting()
             }
         }
@@ -287,6 +286,7 @@ struct ControlBarView: View {
                 .clipShape(Capsule())
                 .meetingFlowOverlayGlass(cornerRadius: pillHeight / 2)
                 .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75).allowsHitTesting(false))
+                .overlay { StealthRim(cornerRadius: pillHeight / 2) }
                 .padding(.top, 1)
                 .padding(.bottom, 5)
                 .frame(maxWidth: .infinity)
@@ -294,6 +294,7 @@ struct ControlBarView: View {
                 // clear SwiftUI shape here: it would take the click before the
                 // drag lane behind it.)
                 .movesWindowOnDragGesture()
+                .environment(\.controlActiveState, .key)
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
         } else {
             classicExpandedBar
@@ -456,24 +457,24 @@ struct ControlBarView: View {
                     // Start/Stop Meeting Button
                     Button(action: toggleMeeting) {
                         HStack(spacing: 5) {
-                            if isStartingMeeting {
-                                ProgressView()
-                                    .controlSize(.small)
-                                    .scaleEffect(0.7)
-                                    .frame(width: 14, height: 14)
-                            } else {
-                                Image(systemName: sttService.isListening ? "stop.circle.fill" : "play.circle.fill")
-                                    .font(.system(size: 14, weight: .bold))
-                                    .symbolEffect(.bounce, value: isHoveringStart && !reduceMotion)
+                            Group {
+                                if isStartingMeeting {
+                                    ProgressView().controlSize(.small).scaleEffect(0.7)
+                                } else {
+                                    Image(systemName: sttService.isListening ? "stop.circle.fill" : "play.circle.fill")
+                                        .font(.system(size: 14, weight: .bold))
+                                }
                             }
+                            .frame(width: 14, height: 14)
                             meetingActionLabel
                                 .font(.system(size: 13, weight: .bold, design: .rounded))
-                            if showsKeycaps && !sttService.isListening && !isStartingMeeting {
-                                Keycap(ShortcutCatalog.label("startStop"), tone: hints.isShowing ? .hintOnAccent : .onAccent)
+                            if showsKeycaps && !sttService.isListening {
+                                GlobalShortcutKeycap(id: "startStop", tone: .onAccent, style: .spaced)
                             }
                         }
                         .frame(minWidth: stretchesIdleActions ? 150 : nil)
                         .padding(.horizontal, isRefinedLayout ? 9 : 7)
+                        .frame(minWidth: 92)
                         .padding(.vertical, isRefinedLayout ? 0 : 5)
                         .frame(height: isRefinedLayout ? 26 : nil)
                         .background(
@@ -492,7 +493,6 @@ struct ControlBarView: View {
                                         endPoint: .bottom
                                     )
                                 )
-                                MeetingButtonSheen(isActive: isHoveringStart && !reduceMotion)
                                 if sttService.isListening {
                                     StopCountdownFill(isArmed: stopConfirmation.isArmed)
                                 }
@@ -521,13 +521,6 @@ struct ControlBarView: View {
                                     .opacity(isHoveringStart ? 0.32 : 0.20),
                                 radius: isHoveringStart ? 6 : 2,
                                 y: isHoveringStart ? 3 : 2)
-                        .background(
-                            // Idle invitation: a slow breathing ring, only
-                            // before a meeting starts.
-                            StartMeetingHalo(isActive: !sttService.isListening && !isStartingMeeting
-                                                && !isHoveringStart && !reduceMotion)
-                        )
-                        .scaleEffect(isHoveringStart && !isStartingMeeting ? 1.02 : 1.0)
                         .animation(OverlayMotion.hover, value: isHoveringStart)
                     }
                     .buttonStyle(PressScaleButtonStyle())
@@ -543,9 +536,9 @@ struct ControlBarView: View {
                     .help(showInterviewPreflight ? "" : sttService.isListening
                           ? (stopConfirmation.isArmed
                              ? "Click again to end the meeting and build the report"
-                             : "Stop the meeting and build the report (asks to confirm; \(MeetingShortcut.startStopLabel) twice)")
-                          : "Start a meeting (\(MeetingShortcut.startStopLabel))")
-                    .shortcutHint("startStop", inline: sttService.isListening || showsKeycaps)
+                             : stopMeetingHelp)
+                          : startMeetingHelp)
+
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { startButtonSize = $0 }
                     .transition(.opacity.combined(with: .scale(scale: 0.95)))
                     .popover(
@@ -583,21 +576,21 @@ struct ControlBarView: View {
             if isRefinedLayout {
                 Color.clear.frame(width: 0, height: 1)
             }
-            if barHoldsOverlayTools {
-                if ScreenCaptureViewModel.shared.isPremiumUser {
-                    if isRefinedLayout {
-                        liveCameraButton
-                    } else {
-                        ControlActionButton(
-                            title: "Screen",
-                            icon: "camera.viewfinder",
-                            fillsWidth: true,
-                            horizontalPadding: Self.screenButtonPadding
-                        ) {
-                            ScreenCaptureViewModel.shared.beginCapture()
-                        }
-                        .help("Read the screen during an active meeting: drag an area, click a window, or F for full screen (\(MeetingShortcut.captureLabel))")
+            if barHoldsOverlayTools && ScreenCaptureViewModel.shared.isPremiumUser {
+                if isRefinedLayout {
+                    liveCameraButton
+                } else {
+                    ControlActionButton(
+                        title: "Screen",
+                        icon: "camera.viewfinder",
+                        fillsWidth: true,
+                        shortcutID: "capture",
+                        shortcutStyle: .spaced,
+                        horizontalPadding: Self.screenButtonPadding
+                    ) {
+                        ScreenCaptureViewModel.shared.beginCapture()
                     }
+                    .help("Read the screen during an active meeting: drag an area, click a window, or F for full screen (\(MeetingShortcut.captureLabel))")
                 }
             }
 
@@ -613,12 +606,12 @@ struct ControlBarView: View {
                 icon: isTranscriptVisible ? "text.bubble.fill" : "text.bubble",
                 helpText: "\(isTranscriptVisible ? "Hide" : "Show") the live transcript and AI answers (\(ShortcutCatalog.label("toggle")))",
                 badge: liveAssist.hasUnseenAnswer && !isTranscriptVisible ? "An AI answer is ready" : nil,
-                keycap: showsKeycaps ? ShortcutCatalog.label("toggle") : nil,
+                shortcutID: showsKeycaps ? "toggle" : nil,
                 fillsWidth: stretchesIdleActions
             ) {
                 NotificationCenter.default.post(name: .toggleTranscript, object: nil)
             }
-            .shortcutHint("toggle", inline: showsKeycaps)
+
             .animation(.easeInOut(duration: 0.18), value: isTranscriptVisible)
 
             // Pause keeps the meeting open but stops hearing it: no transcript,
@@ -635,7 +628,7 @@ struct ControlBarView: View {
                     titleVariants: ["Pause", "Resume"],
                     icon: sttService.isPaused ? "play.fill" : "pause.fill",
                     showsTitle: !isCompact,
-                    keycap: showsKeycaps ? MeetingShortcut.pauseLabel : nil
+                    shortcutID: showsKeycaps ? "pause" : nil
                 ) {
                     if sttService.isPaused {
                         sttService.resumeListening()
@@ -645,7 +638,7 @@ struct ControlBarView: View {
                 }
                 .help(pauseHelp)
                 .accessibilityHint(pauseHelp)
-                .shortcutHint("pause", inline: showsKeycaps)
+
                 // Wins the free space over the spacer that follows, which
                 // otherwise splits it and leaves the gap half-filled.
                 .layoutPriority(1)
@@ -734,8 +727,18 @@ struct ControlBarView: View {
         )
     }
     
+    private var startMeetingHelp: String {
+        let shortcut = MeetingShortcut.startStopLabel
+        return shortcut.isEmpty ? "Start a meeting" : "Start a meeting (\(shortcut))"
+    }
+
+    private var stopMeetingHelp: String {
+        let shortcut = MeetingShortcut.startStopLabel
+        return shortcut.isEmpty ? "Stop the meeting (asks to confirm)"
+            : "Stop the meeting (press \(shortcut) twice to confirm)"
+    }
+
     private var meetingActionTitle: String {
-        if isStartingMeeting { return "Starting…" }
         // Short labels in every density: the button's colour and icon already
         // say "meeting", and the shorter bar leaves the call more room.
         if sttService.isListening { return "Stop" }
@@ -748,13 +751,9 @@ struct ControlBarView: View {
     private var meetingActionLabel: some View {
         if sttService.isListening && !isStartingMeeting {
             let armed = stopConfirmation.isArmed
-            let showsKey = hints.isShowing
             ZStack {
-                Text(meetingActionTitle).opacity(armed || showsKey ? 0 : 1)
-                Text(isCompact ? "Sure?" : "End now?").opacity(armed && !showsKey ? 1 : 0)
-                // ⌥⌘ held: the key takes the label's place. Instant — it is
-                // keyboard-driven and seen many times a day.
-                Keycap(ShortcutCatalog.label("startStop"), tone: .hintOnAccent).opacity(showsKey ? 1 : 0)
+                Text(meetingActionTitle).opacity(armed ? 0 : 1)
+                Text(isCompact ? "Sure?" : "End now?").opacity(armed ? 1 : 0)
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: armed)
         } else {
@@ -806,12 +805,12 @@ struct ControlBarView: View {
         icon: String,
         helpText: String,
         badge: String? = nil,
-        keycap: String? = nil,
+        shortcutID: String? = nil,
         fillsWidth: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
         ControlActionButton(title: title, titleVariants: titleVariants, icon: icon, fillsWidth: fillsWidth,
-                            showsTitle: !isCompact, badge: badge, keycap: keycap, action: action)
+                            showsTitle: !isCompact, badge: badge, shortcutID: shortcutID, action: action)
             .help(helpText)
             .accessibilityLabel(badge.map { "\(title), \($0)" } ?? title)
             .accessibilityHint(helpText)
@@ -1060,61 +1059,6 @@ private struct NotificationDot: View {
     }
 }
 
-/// A soft ring that breathes around the idle Start Meeting button.
-private struct StartMeetingHalo: View {
-    let isActive: Bool
-    @AppStorage(OverlayLayoutStyle.defaultsKey) private var layoutRaw = OverlayLayoutStyle.classic.rawValue
-    @State private var expanded = false
-
-    private var isRefined: Bool { OverlayLayoutStyle.resolve(layoutRaw) == .refined }
-
-    var body: some View {
-        // Grows by padding rather than scaling, so the ring keeps an even
-        // line width and a true capsule shape; scaling stretched it 1.45x
-        // taller than the bar, which clipped it into a boxy outline.
-        Capsule()
-            .stroke(Color.brandOrange.opacity(expanded ? 0 : 0.40), lineWidth: 1.5)
-            .padding(expanded ? (isRefined ? -2.5 : -4) : 0)
-            .opacity(isActive ? 1 : 0)
-            .allowsHitTesting(false)
-            .onAppear { restart() }
-            .onChange(of: isActive) { _, _ in restart() }
-    }
-
-    private func restart() {
-        expanded = false
-        guard isActive else { return }
-        withAnimation(.easeOut(duration: 2.2).repeatForever(autoreverses: false)) {
-            expanded = true
-        }
-    }
-}
-
-/// A light sweep across the button while it is hovered.
-private struct MeetingButtonSheen: View {
-    let isActive: Bool
-    @State private var phase: CGFloat = -1
-
-    var body: some View {
-        GeometryReader { geometry in
-            LinearGradient(
-                colors: [.clear, Color.white.opacity(0.16), .clear],
-                startPoint: .leading,
-                endPoint: .trailing
-            )
-            .frame(width: geometry.size.width * 0.45)
-            .offset(x: phase * geometry.size.width)
-            .opacity(isActive ? 1 : 0)
-        }
-        .allowsHitTesting(false)
-        .onChange(of: isActive) { _, active in
-            guard active else { return }
-            phase = -0.5
-            withAnimation(.easeInOut(duration: 0.9)) { phase = 1.1 }
-        }
-    }
-}
-
 // MARK: - Meeting Elapsed Time
 
 /// Monospaced mm:ss (or h:mm:ss) counter for the active meeting.
@@ -1187,14 +1131,14 @@ struct ControlActionButton: View {
     /// Accessibility text for a notification dot drawn on the icon; nil hides it.
     var badge: String? = nil
     /// The shortcut, drawn as a keycap after the label; nil hides it.
-    var keycap: String? = nil
+    var shortcutID: String? = nil
+    var shortcutStyle: GlobalShortcutKeycap.Style = .compact
     /// Side padding inside the capsule; wider for a primary action.
     var horizontalPadding: CGFloat = 5
     let action: () -> Void
 
     @State private var isHovered = false
     @AppStorage(OverlayLayoutStyle.defaultsKey) private var layoutRaw = OverlayLayoutStyle.classic.rawValue
-    @ObservedObject private var hints = ShortcutHintState.shared
     @Environment(\.colorScheme) private var colorScheme
 
     private var isRefined: Bool { OverlayLayoutStyle.resolve(layoutRaw) == .refined }
@@ -1218,8 +1162,8 @@ struct ControlActionButton: View {
                     label
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(OverlayInk.primary(colorScheme))
-                    if let keycap {
-                        Keycap(keycap, tone: hints.isShowing ? .hint : .neutral)
+                    if let shortcutID {
+                        GlobalShortcutKeycap(id: shortcutID, style: shortcutStyle)
                     }
                 }
             }
@@ -1759,7 +1703,7 @@ extension ControlBarView {
             LiveMeetingStatusCapsule(sttService: sttService, isAmber: sttService.isPaused || liveAssist.hasUnseenAnswer)
             Color.clear.frame(width: 0, height: 1)
             LiveAnswerButton()
-                .shortcutHint("answerNow", inline: true)
+
             if ScreenCaptureViewModel.shared.isPremiumUser {
                 liveCameraButton
             }
@@ -1769,12 +1713,13 @@ extension ControlBarView {
                 titleVariants: ["Hide", "Show"],
                 icon: isTranscriptVisible ? "eye.slash" : "eye",
                 fillsWidth: false,
-                badge: liveAssist.hasUnseenAnswer && !isTranscriptVisible ? "An AI answer is ready" : nil
+                badge: liveAssist.hasUnseenAnswer && !isTranscriptVisible ? "An AI answer is ready" : nil,
+                shortcutID: "toggle"
             ) {
                 NotificationCenter.default.post(name: .toggleTranscript, object: nil)
             }
             .help("\(isTranscriptVisible ? "Hide" : "Show") the answers (\(ShortcutCatalog.label("toggle")))")
-            .shortcutHint("toggle", inline: true)
+
             liveSettingsButton
                 .popover(isPresented: $showSettingsPopover, arrowEdge: .bottom) {
                     ControlBarSettingsPopover(isPresented: $showSettingsPopover)
@@ -1786,17 +1731,21 @@ extension ControlBarView {
     private var liveCameraButton: some View {
         let diameter: CGFloat = isRefinedLayout ? 26 : 28
         return Button { ScreenCaptureViewModel.shared.beginCapture() } label: {
-            Image(systemName: "camera.viewfinder")
-                .font(.system(size: isRefinedLayout ? 12 : 13, weight: .semibold))
-                .foregroundStyle(OverlayInk.primary(colorScheme))
-                .frame(minWidth: diameter, minHeight: diameter)
-                .background(Circle().fill(OverlayInk.quietFill(colorScheme, hovered: false)))
-                .contentShape(Circle())
+            HStack(spacing: 6) {
+                Image(systemName: "camera.viewfinder")
+                    .font(.system(size: isRefinedLayout ? 12 : 13, weight: .semibold))
+                    .foregroundStyle(OverlayInk.primary(colorScheme))
+                GlobalShortcutKeycap(id: "capture", style: .spaced)
+            }
+            .padding(.horizontal, 7)
+            .frame(minWidth: diameter, minHeight: diameter)
+            .background(Capsule().fill(OverlayInk.quietFill(colorScheme, hovered: false)))
+            .contentShape(Capsule())
         }
         .buttonStyle(PillPressStyle())
-        .controlBarEdge(Circle(), isHovered: false)
+        .controlBarEdge(Capsule(), isHovered: false)
         .help("Read the screen during an active meeting: drag an area, click a window, or F for full screen (\(MeetingShortcut.captureLabel))")
-        .shortcutHint("capture", inline: true)
+
         .accessibilityLabel("Read the screen")
     }
 
@@ -1818,19 +1767,21 @@ extension ControlBarView {
             // The one thing a candidate does most: answer what was just said.
             // Its colour says whether there is something to answer.
             LiveAnswerButton(fillsWidth: true)
-                .shortcutHint("answerNow", inline: true)
+
 
             if ScreenCaptureViewModel.shared.isPremiumUser {
                 ControlActionButton(
                     title: "Screen",
                     icon: "camera.viewfinder",
                     fillsWidth: true,
+                    shortcutID: "capture",
+                    shortcutStyle: .spaced,
                     horizontalPadding: Self.screenButtonPadding
                 ) {
                     ScreenCaptureViewModel.shared.beginCapture()
                 }
-                .help("Read the screen: drag an area, click a window, or F for full screen (\(MeetingShortcut.captureLabel))")
-                .shortcutHint("capture", inline: true)
+                .help("Read the screen during an active meeting: drag an area, click a window, or F for full screen (\(MeetingShortcut.captureLabel))")
+
             }
 
             ControlActionButton(
@@ -1843,7 +1794,7 @@ extension ControlBarView {
                 NotificationCenter.default.post(name: .toggleTranscript, object: nil)
             }
             .help("\(isTranscriptVisible ? "Hide" : "Show") the answers (\(ShortcutCatalog.label("toggle")))")
-            .shortcutHint("toggle", inline: true)
+
 
             Divider()
                 .frame(height: 20)
@@ -1915,7 +1866,7 @@ extension ControlBarView {
         .animation(OverlayMotion.hover, value: isHoveringStop)
         .help(stopConfirmation.isArmed
               ? "Click again to end the meeting and build the report"
-              : "Stop the meeting (asks to confirm; \(MeetingShortcut.startStopLabel) twice)")
+              : stopMeetingHelp)
         .accessibilityLabel(stopConfirmation.isArmed ? "Confirm ending the meeting" : "Stop meeting")
     }
 }
@@ -2102,7 +2053,7 @@ private struct LiveAnswerButton: View {
                 // spinner and the blue say it is writing.
                 Text("Answer")
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
-                Keycap(MeetingShortcut.answerNowLabel, tone: state == .waiting ? .onAccent : .neutral)
+                GlobalShortcutKeycap(id: "answerNow", tone: state == .waiting ? .onAccent : .neutral)
             }
             .foregroundStyle(ink)
             .padding(.horizontal, isRefined ? 8 : 7)

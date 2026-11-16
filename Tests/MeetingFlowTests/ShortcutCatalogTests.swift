@@ -39,33 +39,44 @@ final class ShortcutCatalogTests: XCTestCase {
         }
         for entry in all {
             XCTAssertFalse(entry.title.isEmpty, entry.id)
-            XCTAssertFalse(entry.keys.isEmpty, entry.id)
+            XCTAssertEqual(entry.keys.isEmpty, entry.id == "startStop", entry.id)
         }
         XCTAssertEqual(Set(all.map(\.id)).count, all.count, "duplicate catalog id")
     }
 
-    func testEveryRebindableShortcutHasADefaultAndAHandlerID() {
+    func testEveryRebindableShortcutHasAHandlerID() {
         let rebindable = ShortcutCatalog.all(defaults: suite).filter(\.isRebindable)
         XCTAssertFalse(rebindable.isEmpty)
         let ids = rebindable.compactMap(\.hotKeyID)
         XCTAssertEqual(ids.count, rebindable.count, "a rebindable shortcut has no hotkey id")
         XCTAssertEqual(Set(ids).count, ids.count, "two shortcuts share a hotkey id")
-        for entry in rebindable {
-            XCTAssertNotNil(ShortcutCatalog.defaultBinding(for: entry.id), entry.id)
+    }
+
+    func testStartStopHasNoDefaultButCanBeAssignedAndCleared() throws {
+        func startStop() throws -> ShortcutEntry {
+            try XCTUnwrap(ShortcutCatalog.all(defaults: suite).first { $0.id == "startStop" })
         }
+
+        XCTAssertNil(ShortcutCatalog.defaultBinding(for: "startStop"))
+        XCTAssertTrue(try startStop().registrations.isEmpty)
+        let key = ShortcutBinding.optionCommand(UInt32(kVK_ANSI_G), "G")
+        XCTAssertNil(ShortcutStore.set(key, for: "startStop", defaults: suite))
+        XCTAssertEqual(try startStop().registrations.map(\.chord), [key.chord])
+        ShortcutStore.reset("startStop", defaults: suite)
+        XCTAssertTrue(try startStop().registrations.isEmpty)
     }
 
     func testTheMeetingBasicsHaveTheirDefaultKeys() {
         let all = ShortcutCatalog.all(defaults: suite)
         func label(_ id: String) -> String? { all.first { $0.id == id }?.label }
-        XCTAssertEqual(label("startStop"), "⌥⌘G")
         XCTAssertEqual(label("cheatSheet"), "⌥⌘/")
         XCTAssertEqual(label("copy"), "⌥⌘C")
         XCTAssertEqual(label("glance"), "⌥⌘B")
         XCTAssertEqual(label("pause"), "⌥⌘L")
         XCTAssertEqual(label("answerNow"), "⌥↩")
         XCTAssertEqual(label("selectArea"), "⌥⇥")
-        XCTAssertEqual(label("capture"), "⌥⌘S")
+        XCTAssertEqual(label("capture"), "⌘K")
+        XCTAssertEqual(label("note"), "⌘J")
         XCTAssertEqual(all.first { $0.id == "startStop" }?.scope, .anytime)
         XCTAssertEqual(all.first { $0.id == "note" }?.scope, .meeting)
         // Earlier/newer answer: ⌥← →, held like scrolling (meeting only), and
@@ -129,6 +140,24 @@ final class ShortcutCatalogTests: XCTestCase {
         }
     }
 
+    func testGlobalRegistrationRoutesEachCatalogChordOnce() {
+        let entries = ShortcutCatalog.all(defaults: suite)
+        let routes = entries.flatMap(\.registrations)
+        XCTAssertEqual(routes.count, entries.flatMap(\.chords).count)
+        XCTAssertEqual(Set(routes.map(\.id)).count, routes.count)
+        XCTAssertEqual(entries.first { $0.id == "browse" }?.registrations.map(\.id), [33, 34])
+        XCTAssertEqual(entries.first { $0.id == "refine" }?.registrations.map(\.id), [11, 12, 13, 14, 15])
+        XCTAssertTrue(entries.first { $0.id == "panelAsk" }?.registrations.isEmpty == true)
+    }
+
+    func testLikelyConflictsFollowTheChordRatherThanTheAction() {
+        XCTAssertNotNil(ShortcutCatalog.all(defaults: suite).first { $0.id == "toggle" }?.overlapNote)
+        XCTAssertNotNil(ShortcutCatalog.all(defaults: suite).first { $0.id == "capture" }?.overlapNote)
+        let other = binding(kVK_F8, 0, "F8")
+        XCTAssertNil(ShortcutStore.set(other, for: "capture", defaults: suite))
+        XCTAssertNil(ShortcutCatalog.all(defaults: suite).first { $0.id == "capture" }?.overlapNote)
+    }
+
     func testEveryToggleBindingHasMatchingKeyCapsAndDisplayName() {
         for binding in ToggleHotkeyBinding.allCases {
             XCTAssertEqual(binding.keyCaps.joined(), binding.displayName.replacingOccurrences(of: " ", with: ""), "\(binding)")
@@ -187,7 +216,7 @@ final class ShortcutCatalogTests: XCTestCase {
     }
 
     func testAKeyAnotherShortcutAlreadyUsesIsRefused() {
-        // ⌥⌘S is "Read the screen".
+        // The Screen shortcut already belongs to a different action.
         let error = ShortcutStore.validate(ShortcutCatalog.defaultBinding(for: "capture")!, for: "note", defaults: suite)
         XCTAssertEqual(error, .taken(by: "Read the screen"))
         // So is the show/hide key (⌥Space by default).
@@ -299,7 +328,7 @@ final class ShortcutCatalogTests: XCTestCase {
 
     func testYourShortcutCannotTakeAKeyABuiltInUses() throws {
         let made = try XCTUnwrap(CustomShortcutStore.add(name: "Mine", prompt: "Do it.", defaults: suite))
-        // ⌥⌘S is "Read the screen".
+        // The Screen shortcut already belongs to a different action.
         let error = CustomShortcutStore.setBinding(ShortcutCatalog.defaultBinding(for: "capture")!, for: made.id, defaults: suite)
         XCTAssertEqual(error, .taken(by: "Read the screen"))
         XCTAssertNil(CustomShortcutStore.shortcut(id: made.id, defaults: suite)?.binding, "a refused key is not saved")

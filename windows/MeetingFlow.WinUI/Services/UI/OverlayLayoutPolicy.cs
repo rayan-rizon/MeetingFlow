@@ -130,8 +130,13 @@ public static class OverlayLayoutPolicy
         double.IsFinite(saved) && saved >= MinHeight && saved <= MaxHeight
             ? (int)Math.Round(saved) : DefaultHeight;
 
-    public static int CollapsedHeight(bool minimized, bool hasBanner, bool isRefined = false) =>
-        minimized ? MinimizedBarHeight : (isRefined ? RefinedBarHeight : BarHeight) + (hasBanner ? (isRefined ? RefinedBannerHeight : BannerHeight) : 0);
+    public const int CompactNoticeHeight = 32;
+
+    public static int FeedbackHeight(bool hasBanner, bool compact, bool standaloneRefined) =>
+        !hasBanner ? 0 : compact ? CompactNoticeHeight : standaloneRefined ? RefinedBannerHeight : BannerHeight;
+
+    public static int CollapsedHeight(bool minimized, bool hasBanner, bool isRefined = false, bool compact = false) =>
+        minimized ? MinimizedBarHeight : (isRefined ? RefinedBarHeight : BarHeight) + FeedbackHeight(hasBanner, compact, isRefined);
 
     public static (int Width, int Height) Fit(int width, int height, double availableWidth, double availableHeight) =>
         (Math.Min(width, Math.Max(1, (int)Math.Floor(availableWidth - ScreenMargin * 2))),

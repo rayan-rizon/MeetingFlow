@@ -140,7 +140,7 @@ final class OverlayWindowLayoutTests: XCTestCase {
         let resized = OverlayWindowLayout.constrainedCollapsedSize(
             NSSize(width: 960, height: 400),
             isMinimized: false,
-            hasBanner: false,
+            banner: .none,
             within: visible
         )
         XCTAssertEqual(resized.width, 960)
@@ -149,7 +149,7 @@ final class OverlayWindowLayoutTests: XCTestCase {
         let clipped = OverlayWindowLayout.constrainedCollapsedSize(
             NSSize(width: 500, height: 1),
             isMinimized: false,
-            hasBanner: true,
+            banner: .full,
             within: visible
         )
         XCTAssertEqual(clipped.width, OverlayWindowLayout.minWidth)
@@ -164,7 +164,7 @@ final class OverlayWindowLayoutTests: XCTestCase {
             OverlayWindowLayout.constrainedCollapsedSize(
                 NSSize(width: 700, height: 700),
                 isMinimized: true,
-                hasBanner: false,
+                banner: .none,
                 within: visible
             ),
             NSSize(
@@ -176,18 +176,18 @@ final class OverlayWindowLayoutTests: XCTestCase {
 
     func testCollapsedPanelCannotBeResizedIntoClippedControls() {
         XCTAssertEqual(
-            OverlayWindowLayout.collapsedSize(isMinimized: false, hasBanner: false),
+            OverlayWindowLayout.collapsedSize(isMinimized: false, banner: .none),
             NSSize(width: OverlayWindowLayout.defaultWidth, height: OverlayWindowLayout.barHeight)
         )
         XCTAssertEqual(
-            OverlayWindowLayout.collapsedSize(isMinimized: false, hasBanner: true),
+            OverlayWindowLayout.collapsedSize(isMinimized: false, banner: .full),
             NSSize(
                 width: OverlayWindowLayout.defaultWidth,
                 height: OverlayWindowLayout.barHeight + OverlayWindowLayout.bannerHeight
             )
         )
         XCTAssertEqual(
-            OverlayWindowLayout.collapsedSize(isMinimized: true, hasBanner: false),
+            OverlayWindowLayout.collapsedSize(isMinimized: true, banner: .none),
             NSSize(width: OverlayWindowLayout.minimizedWidth, height: OverlayWindowLayout.minimizedBarHeight)
         )
     }
@@ -300,7 +300,7 @@ final class OverlayWindowLayoutTests: XCTestCase {
         let bare = barFrame()
         let withBanner = OverlayWindowLayout.collapsedFrame(
             from: bare,
-            barHeight: OverlayWindowLayout.collapsedHeight(isMinimized: false, hasBanner: true)
+            barHeight: OverlayWindowLayout.collapsedHeight(isMinimized: false, banner: .full)
         )
         XCTAssertEqual(withBanner.maxY, bare.maxY)
         XCTAssertEqual(withBanner.height, OverlayWindowLayout.barHeight + OverlayWindowLayout.bannerHeight)
@@ -507,7 +507,7 @@ final class OverlayWindowLayoutTests: XCTestCase {
             OverlayWindowLayout.constrainedCollapsedSize(
                 NSSize(width: 700, height: 700),
                 isMinimized: true,
-                hasBanner: false,
+                banner: .none,
                 isLive: true,
                 within: visible
             ).width,
@@ -560,7 +560,7 @@ extension OverlayWindowLayoutTests {
 
     func testBarAloneKeepsThePresetWidthInsteadOfClampingToTheTwoColumnMinimum() {
         let fixed = OverlayWindowLayout.constrainedCollapsedSize(
-            NSSize(width: 500, height: 1), isMinimized: false, hasBanner: false,
+            NSSize(width: 500, height: 1), isMinimized: false, banner: .none,
             within: visible, fixedWidth: OverlayWindowLayout.compactWidth
         )
         XCTAssertEqual(fixed.width, 600)

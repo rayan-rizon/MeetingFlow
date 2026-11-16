@@ -14,6 +14,7 @@ struct UnifiedView: View {
     @ObservedObject private var calendarReminder = CalendarReminderCenter.shared
     @ObservedObject private var callDetection = CallDetectionCenter.shared
     @ObservedObject private var subscription = SubscriptionService.shared
+    @State private var showsCaptureNotice = false
     @AppStorage("isControlBarMinimized") private var isMinimized: Bool = false
     @AppStorage("overlayOpacity") private var overlayOpacity = OverlaySurface.defaultOpacity
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
@@ -37,15 +38,28 @@ struct UnifiedView: View {
         return warning
     }
 
-    /// A banner sits below the control bar inside a fixed-size panel, so the
-    /// window has to grow by its height or the message is clipped off the bottom.
-    private var isBannerVisible: Bool {
-        sttService.errorMessage != nil
-            || sttWarning != nil
+    private var reportNotice: MeetingReportNotice? {
+        sttWarning.flatMap(MeetingReportNotice.init(rawValue:))
+    }
+
+    private var regularWarning: String? { reportNotice == nil ? sttWarning : nil }
+
+    /// Shared with the native panel so it reserves the same height we draw.
+    private var bannerKind: OverlayBannerKind {
+        guard !isMinimized else { return .none }
+        if sttService.errorMessage != nil
+            || regularWarning != nil
             || responseManager.lastErrorMessage != nil
             || showsPermissionBanner
             || calendarReminder.current != nil
-            || callDetection.current != nil
+            || callDetection.current != nil {
+            return .full
+        }
+        return showsCaptureNotice || reportNotice != nil ? .compact : .none
+    }
+
+    private func dismissReportNotice(_ notice: MeetingReportNotice) {
+        if sttService.warningMessage == notice.rawValue { sttService.warningMessage = nil }
     }
 
     @AppStorage(OverlayLayoutStyle.defaultsKey) private var layoutRaw = OverlayLayoutStyle.classic.rawValue
@@ -115,7 +129,7 @@ struct UnifiedView: View {
                     isStandaloneCard: isStandaloneBannerCard
                 )
                 .transition(bannerTransition)
-            } else if let warning = sttWarning {
+            } else if let warning = regularWarning {
                 WarningBannerView(
                     message: warning,
                     isError: false,
@@ -150,6 +164,17 @@ struct UnifiedView: View {
                     },
                     isStandaloneCard: isStandaloneBannerCard
                 )
+                .transition(bannerTransition)
+            } else if showsCaptureNotice {
+                CompactOverlayNotice(
+                    message: "Start a meeting to capture your screen",
+                    onDismiss: ScreenCaptureViewModel.shared.dismissCaptureNotice
+                )
+                .transition(bannerTransition)
+            } else if let notice = reportNotice {
+                CompactOverlayNotice(message: notice.compactMessage, details: notice.rawValue) {
+                    dismissReportNotice(notice)
+                }
                 .transition(bannerTransition)
             }
 
@@ -195,7 +220,7 @@ struct UnifiedView: View {
                     VStack(spacing: 0) { lowerContent }.movesWindowOnDragGesture(),
                     radius: panelCornerRadius
                 )
-            } else if isBannerVisible {
+            } else if bannerKind == .full {
                 chromed(
                     VStack(spacing: 0) { lowerContent }.movesWindowOnDragGesture(),
                     radius: 14,
@@ -276,17 +301,17 @@ struct UnifiedView: View {
         )
         .offset(x: presentation.surfaceRect?.minX ?? 0, y: presentation.surfaceRect?.minY ?? 0)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onChange(of: isBannerVisible) { _, isVisible in
-            NotificationCenter.default.post(
-                name: .overlayBannerVisibilityChanged,
-                object: isVisible
-            )
+        .onReceive(ScreenCaptureViewModel.shared.$captureStatus
+            .map { $0 == AreaCaptureService.noMeetingNotice }
+            .removeDuplicates()) { showsCaptureNotice = $0 }
+        .task(id: reportNotice) {
+            guard let notice = reportNotice else { return }
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled else { return }
+            dismissReportNotice(notice)
         }
-        .onAppear {
-            NotificationCenter.default.post(
-                name: .overlayBannerVisibilityChanged,
-                object: isBannerVisible
-            )
+        .onChange(of: bannerKind, initial: true) { _, kind in
+            NotificationCenter.default.post(name: .overlayBannerVisibilityChanged, object: kind)
         }
     }
     

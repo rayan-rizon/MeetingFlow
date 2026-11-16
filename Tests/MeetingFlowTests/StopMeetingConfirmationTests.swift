@@ -11,6 +11,27 @@ final class StopMeetingConfirmationTests: XCTestCase {
         XCTAssertFalse(confirmation.isArmed)
     }
 
+    func testStopShortcutArmsWithoutOpeningTheTranscript() {
+        let stt = STTService.shared
+        let presentation = OverlayPresentationState.shared
+        let confirmation = StopMeetingConfirmation.shared
+        let wasListening = stt.isListening
+        let wasVisible = presentation.isTranscriptVisible
+        confirmation.disarm()
+        stt.isListening = true
+        presentation.setTranscriptVisible(false)
+        defer {
+            confirmation.disarm()
+            stt.isListening = wasListening
+            presentation.setTranscriptVisible(wasVisible)
+        }
+
+        UnifiedWindowController.shared.perform(25)
+
+        XCTAssertTrue(confirmation.isArmed)
+        XCTAssertFalse(presentation.isTranscriptVisible)
+    }
+
     func testImmediateSecondClickIsIgnoredAndStaysArmed() {
         let confirmation = StopMeetingConfirmation()
         XCTAssertFalse(confirmation.request(settle: 5))

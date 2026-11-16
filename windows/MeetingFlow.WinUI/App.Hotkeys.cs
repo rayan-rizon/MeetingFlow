@@ -21,6 +21,8 @@ public sealed partial class App
 {
 
     // ── Hotkeys ──────────────────────────────────────────────
+    internal string? CheckShortcutAvailability(ShortcutChord chord) => _hotkeys?.Availability(chord);
+
     private void SetupHotkeys()
     {
         if (_overlayWindow is null || _hotkeys is not null) return;
@@ -82,7 +84,7 @@ public sealed partial class App
         _hotkeys.OnCapturePanelTab += () => _dispatcherQueue?.TryEnqueue(() => ScreenCaptureViewModel.Shared.CycleTab());
         _hotkeys.OnCustomShortcut += slot => _dispatcherQueue?.TryEnqueue(() => RunCustomShortcut(slot));
         // A key was rebound, reset, made or switched off in Settings: register again from the new choices.
-        ShortcutBindingStore.Current.Changed += () => _dispatcherQueue?.TryEnqueue(() => _hotkeys?.RefreshBindings());
+        ShortcutBindingStore.Current.Changed += () => _dispatcherQueue?.TryEnqueue(RefreshShortcutBindings);
         ScreenCaptureViewModel.Shared.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ScreenCaptureViewModel.IsCodePanelVisible))
@@ -99,6 +101,12 @@ public sealed partial class App
     }
 
     /// <summary>
+    private void RefreshShortcutBindings()
+    {
+        _hotkeys?.RefreshBindings();
+        _overlayWindow?.ViewModel.RefreshShortcutLabels();
+    }
+
     /// Holding Ctrl+Alt for a moment lists the overlay's keys (macOS ShortcutHintState). The key state is
     /// polled rather than hooked: a low-level keyboard hook sees every key typed in every app.
     /// </summary>
@@ -161,10 +169,9 @@ public sealed partial class App
             return;
         }
 
-        // The question is drawn in the overlay, so it has to be on screen.
-        RevealOverlay();
-        viewModel.ShowShortcutFeedback(
-            $"Press {ShortcutCatalog.Label("startStop")} again to end the meeting", "\uE71A", OverlayViewModel.StopConfirmWindow.TotalSeconds);
+        if (viewModel.IsExpanded)
+            viewModel.ShowShortcutFeedback(
+                $"Press {ShortcutCatalog.Label("startStop")} again to end the meeting", "\uE71A", OverlayViewModel.StopConfirmWindow.TotalSeconds);
     }
 
     private async Task StartMeetingFromShortcutAsync()

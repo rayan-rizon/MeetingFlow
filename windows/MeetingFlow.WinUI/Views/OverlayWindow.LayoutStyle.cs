@@ -32,6 +32,14 @@ public sealed partial class OverlayWindow
     private bool IsFloatingPill =>
         OverlayLayoutStyles.IsFloatingPill(AppPreferences.Shared.OverlayLayoutStyle, ViewModel.IsBarMinimized);
 
+    private int FeedbackHeight => OverlayLayoutPolicy.FeedbackHeight(
+        ViewModel.ShowBanner, ViewModel.ShowCompactNoticeBanner, IsFloatingPill && !ViewModel.IsExpanded);
+
+    private int CollapsedBarHeight(bool minimized) => OverlayLayoutPolicy.CollapsedHeight(
+        minimized, ViewModel.ShowBanner, IsRefinedLayout, ViewModel.ShowCompactNoticeBanner);
+
+    private void DismissCompactNotice_Click(object sender, RoutedEventArgs e) => ViewModel.DismissCompactNotice();
+
     private int CurrentBarRowHeight => IsRefinedLayout ? OverlayLayoutPolicy.RefinedBarHeight : OverlayLayoutPolicy.BarHeight;
 
     private IEnumerable<FrameworkElement> PanelChromeLayers()
@@ -83,10 +91,7 @@ public sealed partial class OverlayWindow
         ExpandedBar.BackgroundSizing = BackgroundSizing.OuterBorderEdge;
         ExpandedBar.UseLayoutRounding = true;
         ExpandedBar.Background = new SolidColorBrush(tint);
-        ExpandedBar.BorderBrush = new SolidColorBrush(ThemeManager.OverlayIsDark
-            ? Color.FromArgb(0x1E, 0xFF, 0xFF, 0xFF)
-            : Color.FromArgb(0x1A, 0x00, 0x00, 0x00));
-        ExpandedBar.BorderThickness = new Thickness(1);
+        ApplyFloatingPillEdge(AppPreferences.Shared.StealthMode || RuntimeLaunchOptions.StealthPreview);
         BarSpacerColumn.Width = GridLength.Auto;
         BarSpacerColumn.MinWidth = 0;
     }
@@ -137,6 +142,16 @@ public sealed partial class OverlayWindow
         });
     }
 
+    private void ApplyFloatingPillEdge(bool stealth)
+    {
+        if (!IsFloatingPill || ExpandedBar is null) return;
+        var neutral = ThemeManager.OverlayIsDark
+            ? Color.FromArgb(0x29, 0xFF, 0xFF, 0xFF)
+            : Color.FromArgb(0x1F, 0, 0, 0);
+        ExpandedBar.BorderBrush = new SolidColorBrush(stealth ? Color.FromArgb(0x6B, 0xCC, 0xDE, 0xFF) : neutral);
+        ExpandedBar.BorderThickness = new Thickness(1);
+    }
+
     private void ApplyFloatingControlSizing(bool floating)
     {
         ApplyMeetingButtonSizing(floating);
@@ -159,7 +174,7 @@ public sealed partial class OverlayWindow
         {
             MeetingButtonCapsule.Height = floating ? 26 : 30;
             MeetingButtonCapsule.CornerRadius = new CornerRadius(floating ? 13 : 15);
-            MeetingButtonCapsule.MinWidth = floating ? 0 : 150;
+            MeetingButtonCapsule.MinWidth = floating ? 92 : 150;
         }
 
         if (MeetingButtonShadowHost is not null)
@@ -265,7 +280,7 @@ public sealed partial class OverlayWindow
         var standaloneBanner = floating && !ViewModel.IsExpanded;
         if (FeedbackBanners is not null)
         {
-            FeedbackBanners.Height = standaloneBanner ? OverlayLayoutPolicy.RefinedBannerHeight : OverlayLayoutPolicy.BannerHeight;
+            FeedbackBanners.Height = FeedbackHeight;
         }
 
         var margin = standaloneBanner ? new Thickness(0) : new Thickness(8, 6, 8, 0);

@@ -2,6 +2,18 @@ import AppKit
 import AVFoundation
 import Foundation
 
+enum MeetingReportNotice: String {
+    case noSpeech = "No speech captured. Check your mic and speaker sources."
+    case screenOnly = "No speech captured; report covers screen captures only."
+
+    var compactMessage: String {
+        switch self {
+        case .noSpeech: "No speech captured"
+        case .screenOnly: "No speech captured · screen-only report"
+        }
+    }
+}
+
 // MARK: - Seams
 
 /// The microphone as the meeting pipeline uses it.
@@ -558,12 +570,12 @@ extension MeetingPipeline.Dependencies {
         if turns.isEmpty && captures.isEmpty {
             // Silence here reads as a broken app: the meeting just ends and the
             // panel collapses with nothing to show for it.
-            return "No speech captured. Check your mic and speaker sources."
+            return MeetingReportNotice.noSpeech.rawValue
         }
         if turns.isEmpty {
             // Captures alone still produce a report; say why it has no transcript
             // rather than letting the empty talk-balance read as a bug.
-            return "No speech captured; report covers screen captures only."
+            return MeetingReportNotice.screenOnly.rawValue
         }
         return nil
     }

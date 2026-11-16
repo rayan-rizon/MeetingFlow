@@ -168,7 +168,7 @@ public sealed partial class OverlayWindow
             // One column is fixed at the macOS width whatever width the user saved for two columns.
             SetLogicalWindowSize(ExpandedTargetWidth, savedHeight);
         else
-            SetLogicalWindowSize(CompactBarWidth, OverlayLayoutPolicy.CollapsedHeight(false, ViewModel.ShowBanner, IsRefinedLayout));
+            SetLogicalWindowSize(CompactBarWidth, CollapsedBarHeight(false));
 
         // OverlayContentBorder visibility is code-driven (see OnExpansionChanged).
         OverlayContentBorder.Visibility = ViewModel.IsExpanded && !ViewModel.ShowMeetingReport
@@ -202,6 +202,7 @@ public sealed partial class OverlayWindow
         // ScreenCaptureViewModel runs the capture→analyze→solve pipeline; mirror its
         // results into the overlay's CodePanelView and toggle ShowCodePanel.
         _screenCapture.PropertyChanged += OnScreenCapturePropertyChanged;
+        _screenCapture.NoMeetingRefused += OnNoMeetingRefused;
         _screenCapture.FocusRequested += FocusCapturePanel;
         _screenCapture.TabCycleRequested += CycleCapturePanelTab;
         _screenCapture.ScrollRequested += ScrollCapturePanel;

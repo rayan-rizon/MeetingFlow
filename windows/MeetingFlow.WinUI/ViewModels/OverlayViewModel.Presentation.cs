@@ -1,3 +1,4 @@
+using System.Threading;
 using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
@@ -121,8 +122,36 @@ public sealed partial class OverlayViewModel
         OnPropertyChanged(nameof(CanRunMeetingTask));
         OnPropertyChanged(nameof(HasNewSpeechSinceAnswer));
     }
+    public string CompactNotice { get; private set; } = string.Empty;
+    private CancellationTokenSource? _compactNoticeDismiss;
+
+    public bool ShowCompactNoticeBanner =>
+        !IsBarMinimized && !HasError && !HasWarning && !HasReminder && !HasCall && CompactNotice.Length != 0;
+
+    public void ShowCompactNotice(string message, TimeSpan duration)
+    {
+        CompactNotice = message;
+        OnPropertyChanged(nameof(CompactNotice));
+        NotifyBannerChanged();
+        ScheduleBannerAutoDismiss(ref _compactNoticeDismiss, message, duration, () =>
+        {
+            if (CompactNotice == message) DismissCompactNotice();
+        });
+    }
+
+    public void DismissCompactNotice()
+    {
+        _compactNoticeDismiss?.Cancel();
+        _compactNoticeDismiss?.Dispose();
+        _compactNoticeDismiss = null;
+        CompactNotice = string.Empty;
+        OnPropertyChanged(nameof(CompactNotice));
+        NotifyBannerChanged();
+    }
+
     private void NotifyBannerChanged()
     {
+        OnPropertyChanged(nameof(ShowCompactNoticeBanner));
         OnPropertyChanged(nameof(ShowBanner));
         OnPropertyChanged(nameof(ShowWarningBanner));
         OnPropertyChanged(nameof(ShowReminderBanner));

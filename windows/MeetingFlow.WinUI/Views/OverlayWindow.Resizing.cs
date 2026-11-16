@@ -113,7 +113,7 @@ public sealed partial class OverlayWindow
                 // Edge drags change only the width, but the height is re-stamped so a resize
                 // baseline always exists for the automatic sizing that follows.
                 AppPreferences.Shared.OverlayHeight = appWindow.Size.Height / RasterizationScale
-                    - (ViewModel.ShowBanner ? OverlayLayoutPolicy.BannerHeight : 0);
+                    - FeedbackHeight;
                 _automaticExpandedHeight = (int)Math.Round(AppPreferences.Shared.OverlayHeight);
                 _responseExtentAtResize = ActiveResponseContent.ActualHeight;
                 _transcriptExtentAtResize = TranscriptScrollViewer.ExtentHeight;

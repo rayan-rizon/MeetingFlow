@@ -81,13 +81,11 @@ struct InteractionBubblesView: View {
                             .help(notice)
                             .transition(.opacity)
                     }
-                    // Shortcuts exist only during a meeting (not observed:
-                    // STTService republishes on every partial word).
                     if isListening {
-                        KeyHint("Hold ⌥⌘")
+                        GlobalShortcutKeycap(id: "refine")
                             .fixedSize()
                             .frame(height: 22)
-                            .help("Hold ⌥⌘ to see each chip's number, then press ⌥⌘ and the number")
+                            .help("Hold Option and Command, then press the number on the action")
                     }
                 }
                 // The answer card leads; the refine chips wait a step behind it.
@@ -279,7 +277,6 @@ private struct IntentBubbleButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 4) {
-                // The number shows only while ⌥⌘ is held, in the icon's place.
                 if isLoading {
                     ProgressView()
                         .controlSize(.mini)
@@ -287,7 +284,7 @@ private struct IntentBubbleButton: View {
                 } else {
                     Image(systemName: intent.icon)
                         .font(.system(size: 9.5, weight: .semibold))
-                        .numberedSlot(number, size: 14)
+                        .numberedSlot(number, size: 14, alwaysVisible: true)
                 }
                 Text(intent.label)
                     .font(.system(size: 11, weight: .medium))

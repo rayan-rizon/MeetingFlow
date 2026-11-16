@@ -105,13 +105,19 @@ public sealed partial class App
         return _overlayWindow.ShowInterviewPreflightAsync(InterviewPreflightService.Current());
     }
 
-    private async Task StopMeetingAsync()
+    private async Task StopMeetingAsync(bool showReportNotice = false)
     {
         try
         {
             if (_session is not null)
             {
-                await _session.StopSessionAsync().ConfigureAwait(false);
+                var notice = await _session.StopSessionAsync().ConfigureAwait(false);
+                if (showReportNotice && notice is not null)
+                    _dispatcherQueue?.TryEnqueue(() =>
+                    {
+                        if (_overlayWindow?.ViewModel is { IsListening: false } model)
+                            model.ShowCompactNotice(notice, TimeSpan.FromSeconds(4));
+                    });
             }
         }
         catch (Exception ex) { AppLogger.Core.Error("Failed to stop meeting session", ex); }

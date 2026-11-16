@@ -120,6 +120,36 @@ struct Keycap: View {
     }
 }
 
+/// An inline hint for the user's current global binding.
+struct GlobalShortcutKeycap: View {
+    enum Style {
+        case compact, spaced
+
+        func label(for entry: ShortcutEntry) -> String {
+            switch self {
+            case .compact:
+                return entry.label
+            case .spaced:
+                return entry.keys.joined(separator: "\u{2002}")
+            }
+        }
+    }
+
+    let id: String
+    var tone: Keycap.Tone = .neutral
+    var style: Style = .compact
+
+    @AppStorage(ShortcutStore.enabledKey) private var enabled = true
+    @ObservedObject private var registrations = ShortcutRegistrationCenter.shared
+
+    var body: some View {
+        if enabled, registrations.issues(for: id).isEmpty,
+           let entry = registrations.entries.first(where: { $0.id == id }), entry.hasKey {
+            Keycap(style.label(for: entry), tone: tone)
+        }
+    }
+}
+
 // MARK: - Feedback toast
 
 /// One-line confirmation for a shortcut that has no button to flash — a global
@@ -198,6 +228,7 @@ final class ShortcutCheatSheetState: ObservableObject {
 }
 
 struct ShortcutCheatSheetView: View {
+    @ObservedObject private var registrations = ShortcutRegistrationCenter.shared
     @Environment(\.colorScheme) private var colorScheme
     let onClose: () -> Void
 
@@ -213,7 +244,7 @@ struct ShortcutCheatSheetView: View {
                 Text("Press")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
-                ShortcutKeys(keys: ["⌥", "⌘", "/"], compact: true)
+                GlobalShortcutKeycap(id: "cheatSheet")
                 Text("or click to close")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
@@ -270,7 +301,7 @@ struct ShortcutCheatSheetView: View {
                 .font(.system(size: 10, weight: .bold, design: .rounded))
                 .tracking(0.6)
                 .foregroundStyle(.secondary)
-            ForEach(ShortcutCatalog.entries(in: scope).filter(\.hasKey)) { entry in
+            ForEach(registrations.entries.filter { $0.scope == scope && $0.hasKey }) { entry in
                 HStack(spacing: 10) {
                     Text(entry.title)
                         .font(.system(size: 12))

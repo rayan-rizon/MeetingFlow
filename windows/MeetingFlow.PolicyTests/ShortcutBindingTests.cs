@@ -80,7 +80,18 @@ public sealed class ShortcutBindingTests : IDisposable
         Assert.Equal(chord, ShortcutCatalog.BoundChord("capture"));
         Assert.Equal("Ctrl+Alt+Shift+Y", ShortcutCatalog.Label("capture"));
         _store.Reset("capture");
-        Assert.Equal("Ctrl+Alt+S", ShortcutCatalog.Label("capture"));
+        Assert.Equal("Ctrl+K", ShortcutCatalog.Label("capture"));
+    }
+
+    [Fact]
+    public void StartShortcutCanBeAssignedAndRestoredToUnbound()
+    {
+        Assert.Empty(ShortcutCatalog.Label("startStop"));
+        var chord = Chord(CtrlAlt, 'G');
+        Assert.Null(ShortcutCatalog.TrySetChord("startStop", chord));
+        Assert.Equal(chord, ShortcutCatalog.BoundChord("startStop"));
+        _store.Reset("startStop");
+        Assert.Null(ShortcutCatalog.BoundChord("startStop"));
     }
 
     [Fact]
@@ -105,7 +116,7 @@ public sealed class ShortcutBindingTests : IDisposable
     [Fact]
     public void AKeyAnotherShortcutAlreadyUsesIsRefusedAndNotSaved()
     {
-        // Ctrl+Alt+S is "Read the screen".
+        // The Screen key already belongs to a different action.
         var error = ShortcutCatalog.TrySetChord("copy", ShortcutCatalog.DefaultChord("capture")!);
         Assert.Equal(ShortcutErrorKind.Taken, error!.Kind);
         Assert.Equal("Read the screen", error.Detail);

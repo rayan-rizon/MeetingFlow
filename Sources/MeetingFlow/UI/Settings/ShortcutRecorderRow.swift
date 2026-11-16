@@ -15,6 +15,8 @@ enum ShortcutRecording {
         cancelActive = cancel
     }
 
+    static func cancel() { cancelActive?() }
+
     static func end() { cancelActive = nil }
 }
 
@@ -44,11 +46,10 @@ struct ShortcutRecorderRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isRecording = false
     @State private var heldModifiers = ""
-    @State private var error: ShortcutBindingError?
+    @State private var error: String?
+    @ObservedObject private var registrations = ShortcutRegistrationCenter.shared
     @State private var monitor: Any?
     @State private var isHovering = false
-    /// Bumped when any binding changes, so the key caps redraw.
-    @State private var version = 0
 
     private var entry: ShortcutEntry? { ShortcutCatalog.all.first { $0.id == entryID } }
 
@@ -76,8 +77,9 @@ struct ShortcutRecorderRow: View {
                                 .contentShape(Circle())
                         }
                         .buttonStyle(KeycapButtonStyle())
-                        .help("Back to \(entry.defaultBinding?.label ?? "the default")")
-                        .accessibilityLabel("Reset \(entry.title) to \(entry.defaultBinding?.label ?? "default")")
+                        .help(entry.defaultBinding.map { "Back to \($0.label)" } ?? "Clear shortcut")
+                        .accessibilityLabel(entry.defaultBinding.map { "Reset \(entry.title) to \($0.label)" }
+                                            ?? "Clear shortcut for \(entry.title)")
                         .transition(.opacity)
                     }
 
@@ -85,12 +87,14 @@ struct ShortcutRecorderRow: View {
                 }
 
                 if let error {
-                    Text(error.message)
-                        .font(.system(size: 11))
-                        .foregroundStyle(Color.brandOrange)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.leading, 34)
+                    conflictNotice(error, confirmed: true)
                         .transition(.opacity)
+                } else if !isRecording {
+                    let issues = registrations.issues(for: entry.id)
+                    ForEach(issues, id: \.self) { conflictNotice($0, confirmed: true) }
+                    if issues.isEmpty, ShortcutStore.isEnabled(), let note = entry.overlapNote {
+                        conflictNotice(note, confirmed: false)
+                    }
                 }
             }
             .padding(.horizontal, 8)
@@ -103,13 +107,19 @@ struct ShortcutRecorderRow: View {
             .animation(reduceMotion ? nil : OverlayMotion.hover, value: isHovering)
             .animation(reduceMotion ? nil : OverlayMotion.surface(OverlayMotion.quick), value: isRecording)
             .animation(reduceMotion ? nil : OverlayMotion.surface(OverlayMotion.quick), value: error)
-            .id(version)
-            .onReceive(NotificationCenter.default.publisher(for: .shortcutBindingsChanged)) { _ in version += 1 }
             .onDisappear(perform: stopRecording)
         }
     }
 
     // MARK: Pieces
+
+    private func conflictNotice(_ message: String, confirmed: Bool) -> some View {
+        Label(message, systemImage: confirmed ? "exclamationmark.triangle.fill" : "info.circle")
+            .font(.system(size: 11))
+            .foregroundStyle(confirmed ? Color.statusWarning : Color.settingsSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.leading, 34)
+    }
 
     private func titleBlock(_ entry: ShortcutEntry) -> some View {
         VStack(alignment: .leading, spacing: 1) {
@@ -154,7 +164,7 @@ struct ShortcutRecorderRow: View {
                 }
             }
             .buttonStyle(KeycapButtonStyle())
-            .help(isRecording ? "Esc cancels · Delete \(entry.isCustom ? "clears the key" : "restores \(entry.defaultBinding?.label ?? "the default")")"
+            .help(isRecording ? "Esc cancels · Delete \(entry.defaultBinding.map { "restores \($0.label)" } ?? "clears the key")"
                               : "Click, then press the keys you want")
             .accessibilityLabel("\(entry.title) shortcut, \(entry.hasKey ? entry.label : "no key set")")
             .accessibilityHint("Click to record a new shortcut")
@@ -243,10 +253,34 @@ struct ShortcutRecorderRow: View {
     private func handle(_ event: NSEvent) {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let keyCode = UInt32(event.keyCode)
-        let bare = flags.intersection([.command, .option, .control, .shift]).isEmpty
+        if flags.intersection([.command, .option, .control, .shift]).isEmpty,
+           handleRecorderCommand(keyCode) { return }
 
-        if bare, keyCode == UInt32(kVK_Escape) { stopRecording(); return }
-        if bare, keyCode == UInt32(kVK_Delete) || keyCode == UInt32(kVK_ForwardDelete) {
+        let label = ShortcutBinding.specialKeyLabel(for: keyCode)
+            ?? event.charactersIgnoringModifiers?.uppercased()
+            ?? "?"
+        let binding = ShortcutBinding(keyCode: keyCode, carbonModifiers: Self.carbonModifiers(flags), keyLabel: label)
+        if let failure = ShortcutStore.validate(binding, for: entryID)?.message
+            ?? ShortcutRegistrationCenter.probe(binding.chord) {
+            error = failure
+            NSSound.beep()
+            return
+        }
+
+        if entryID.hasPrefix(CustomShortcut.idPrefix) {
+            CustomShortcutStore.setBinding(binding, for: entryID)
+        } else {
+            ShortcutStore.set(binding, for: entryID)
+        }
+        error = nil
+        stopRecording()
+    }
+
+    private func handleRecorderCommand(_ keyCode: UInt32) -> Bool {
+        switch Int(keyCode) {
+        case kVK_Escape:
+            stopRecording()
+        case kVK_Delete, kVK_ForwardDelete:
             if entryID.hasPrefix(CustomShortcut.idPrefix) {
                 CustomShortcutStore.setBinding(nil, for: entryID)
             } else {
@@ -254,24 +288,10 @@ struct ShortcutRecorderRow: View {
             }
             error = nil
             stopRecording()
-            return
+        default:
+            return false
         }
-
-        let label = ShortcutBinding.specialKeyLabel(for: keyCode)
-            ?? event.charactersIgnoringModifiers?.uppercased()
-            ?? "?"
-        let binding = ShortcutBinding(keyCode: keyCode, carbonModifiers: Self.carbonModifiers(flags), keyLabel: label)
-        let failure = entryID.hasPrefix(CustomShortcut.idPrefix)
-            ? CustomShortcutStore.setBinding(binding, for: entryID)
-            : ShortcutStore.set(binding, for: entryID)
-        if let failure {
-            // Stay in recording so a second try is one key press, not two clicks.
-            error = failure
-            NSSound.beep()
-        } else {
-            error = nil
-            stopRecording()
-        }
+        return true
     }
 
     static func carbonModifiers(_ flags: NSEvent.ModifierFlags) -> UInt32 {

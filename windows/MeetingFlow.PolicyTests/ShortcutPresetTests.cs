@@ -28,7 +28,7 @@ public sealed class ShortcutPresetTests : IDisposable
 
         ShortcutPresets.Apply(ShortcutPreset.Standard);
         Assert.Equal(ShortcutPreset.Standard, ShortcutPresets.Current());
-        Assert.Equal("Ctrl+Alt+Enter", ShortcutCatalog.Label("answerNow"));
+        Assert.Equal("Alt+Enter", ShortcutCatalog.Label("answerNow"));
     }
 
     [Fact]

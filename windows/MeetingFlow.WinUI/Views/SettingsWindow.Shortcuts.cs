@@ -38,6 +38,7 @@ public sealed partial class SettingsWindow
     private TextBlock? _recordingLabel;
     private readonly Dictionary<string, string> _shortcutErrors = [];
     private readonly Dictionary<string, Button> _keyCaps = [];
+    private readonly Dictionary<string, string> _shortcutAvailability = [];
 
     private void InitializeShortcuts()
     {
@@ -48,10 +49,30 @@ public sealed partial class SettingsWindow
             if (_recordingId is not null) App.Current?.SetShortcutRecording(false);
             _recordingId = null;
         };
+        CheckShortcutConflicts();
+    }
+
+    private void OnShortcutBindingsChanged() => DispatcherQueue.TryEnqueue(CheckShortcutConflicts);
+
+    private void CheckShortcutConflicts()
+    {
+        _shortcutAvailability.Clear();
+        if (ShortcutBindingStore.Current.IsEnabled && _recordingId is null)
+            foreach (var entry in ShortcutCatalog.All)
+                CheckShortcutEntry(entry);
         RebuildShortcuts();
     }
 
-    private void OnShortcutBindingsChanged() => DispatcherQueue.TryEnqueue(RebuildShortcuts);
+    private void CheckShortcutEntry(ShortcutEntry entry)
+    {
+        foreach (var key in entry.VirtualKeys)
+        {
+            var chord = new ShortcutChord(entry.Modifiers, key);
+            if (App.Current?.CheckShortcutAvailability(chord) is not { } reason) continue;
+            _shortcutAvailability[entry.Id] = $"{chord.Label} · {reason}";
+            return;
+        }
+    }
 
     // ── Brushes ──────────────────────────────────────────────
 
@@ -84,6 +105,9 @@ public sealed partial class SettingsWindow
             ShortcutsHost.Children.Add(presetCard);
 
             var body = new StackPanel { Spacing = 16 };
+            var check = new Button { Content = "Check for conflicts", IsEnabled = store.IsEnabled && _recordingId is null };
+            check.Click += (_, _) => CheckShortcutConflicts();
+            body.Children.Add(check);
             body.Children.Add(BuildHintRow(store));
             foreach (var group in ShortcutCatalog.Groups(includeUnbound: true))
                 body.Children.Add(BuildGroup(group));
@@ -261,18 +285,32 @@ public sealed partial class SettingsWindow
 
         var row = new StackPanel { Spacing = 3, Margin = new Thickness(0, 0, 0, 2) };
         row.Children.Add(grid);
-        if (_shortcutErrors.TryGetValue(entry.Id, out var error))
-        {
-            var message = new TextBlock
-            {
-                Text = error, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(34, 0, 0, 0),
-                Foreground = new SolidColorBrush(Orange),
-            };
-            AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Polite);
-            row.Children.Add(message);
-        }
+        AddShortcutStatus(row, entry);
         return row;
     }
+
+    private void AddShortcutStatus(StackPanel row, ShortcutEntry entry)
+    {
+        var problem = _shortcutErrors.GetValueOrDefault(entry.Id) ?? _shortcutAvailability.GetValueOrDefault(entry.Id);
+        var overlap = ShortcutBindingStore.Current.IsEnabled ? KnownShortcutOverlap(entry) : null;
+        if ((problem ?? overlap) is not { } detail) return;
+
+        var message = new TextBlock
+        {
+            Text = detail, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(34, 0, 0, 0),
+            Foreground = problem is null ? Muted : new SolidColorBrush(Orange),
+        };
+        AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Polite);
+        row.Children.Add(message);
+    }
+
+    private static string? KnownShortcutOverlap(ShortcutEntry entry) => entry.Label switch
+    {
+        "Ctrl+K" => "Some apps use this for search or inserting a link.",
+        "Ctrl+J" => "Some browsers use this to open downloads.",
+        "Alt+Enter" => "Some apps use this to open properties.",
+        _ => null,
+    };
 
     private Button BuildKeyCap(ShortcutEntry entry, bool recording)
     {
@@ -309,7 +347,7 @@ public sealed partial class SettingsWindow
         AutomationProperties.SetName(cap, $"{entry.Title} shortcut, {(entry.HasKey ? entry.Label : "no key set")}");
         AutomationProperties.SetHelpText(cap, "Click, then press the keys you want");
         ToolTipService.SetToolTip(cap, recording
-            ? $"Esc cancels · Delete {(entry.IsCustom ? "clears the key" : $"restores {entry.Default?.Label ?? "the default"}")}"
+            ? $"Esc cancels · Delete {(entry.Default is null ? "clears the key" : $"restores {entry.Default.Label}")}"
             : "Click, then press the keys you want");
 
         cap.Click += (_, _) =>
@@ -388,17 +426,22 @@ public sealed partial class SettingsWindow
             return;
         }
 
-        var error = ShortcutCatalog.TrySetChord(entry.Id, new ShortcutChord(mods, vk));
+        var chord = new ShortcutChord(mods, vk);
+        var error = RecordedShortcutError(entry, chord);
         if (error is null)
         {
+            ShortcutCatalog.TrySetChord(entry.Id, chord);
             _shortcutErrors.Remove(entry.Id);
             StopRecording();
             return;
         }
         // Stay in recording so a second try is one key press, not two clicks.
-        _shortcutErrors[entry.Id] = error.Message;
+        _shortcutErrors[entry.Id] = error;
         RebuildShortcuts();
     }
+
+    private static string? RecordedShortcutError(ShortcutEntry entry, ShortcutChord chord) =>
+        ShortcutCatalog.Validate(entry.Id, chord)?.Message ?? App.Current?.CheckShortcutAvailability(chord);
 
     // ── Your shortcuts ───────────────────────────────────────
 

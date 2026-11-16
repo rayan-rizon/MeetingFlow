@@ -42,7 +42,7 @@ public sealed partial class OverlayWindow
         if (!ViewModel.ShowCodePanel && AreaCaptureService.Shared.Attachments.Count > 0)
             content = Math.Max(content, OverlayLayoutPolicy.AttachmentComposerHeight);
         return content
-            + (ViewModel.ShowBanner ? OverlayLayoutPolicy.BannerHeight : 0);
+            + FeedbackHeight;
     }
 
     /// <summary>
@@ -58,7 +58,7 @@ public sealed partial class OverlayWindow
         var width = (int)Math.Round(AppWindow.Size.Width / RasterizationScale);
         var fitted = OverlayLayoutPolicy.Fit(width, Math.Min(OverlayLayoutPolicy.MaxHeight, ResolveExpandedHeight()), area.Width, area.Height);
         var chrome = (ViewModel.HasTranscriptContent || ViewModel.ShowCodePanel) ? OverlayLayoutPolicy.CodeWithTranscriptChrome : OverlayLayoutPolicy.CodeOnlyChrome;
-        CodePanel.MaximumContentHeight = Math.Max(130, fitted.Height - (ViewModel.ShowBanner ? OverlayLayoutPolicy.BannerHeight : 0) - chrome);
+        CodePanel.MaximumContentHeight = Math.Max(130, fitted.Height - FeedbackHeight - chrome);
         AnimateWindowHeight(fitted.Height, TimeSpan.FromMilliseconds(280));
     }
 
@@ -100,7 +100,7 @@ public sealed partial class OverlayWindow
         var shrinks = UsesSingleColumn && !ViewModel.IsGenerating && !ViewModel.IsListening
             && fitted.Height < height - ContentShrinkHysteresis;
         if (!grows && !shrinks) return;
-        _automaticExpandedHeight = fitted.Height - (ViewModel.ShowBanner ? OverlayLayoutPolicy.BannerHeight : 0);
+        _automaticExpandedHeight = fitted.Height - FeedbackHeight;
         AnimateWindowHeight(fitted.Height, TimeSpan.FromMilliseconds(280));
     }
 
@@ -115,7 +115,7 @@ public sealed partial class OverlayWindow
             ViewModel.HasResponse, ViewModel.ShowCodePanel, CaptureIsReadyForSizing, CodePanel?.WantedHeight ?? 0, UsesSingleColumn);
         if (!ViewModel.ShowCodePanel && AreaCaptureService.Shared.Attachments.Count > 0)
             floor = Math.Max(floor, OverlayLayoutPolicy.AttachmentComposerHeight);
-        return floor + (ViewModel.ShowBanner ? OverlayLayoutPolicy.BannerHeight : 0);
+        return floor + FeedbackHeight;
     }
 
     private bool CannotFitCapturePanel => _closed || CodePanel is null || !ViewModel.IsExpanded || !ViewModel.ShowCodePanel || _isResizing;

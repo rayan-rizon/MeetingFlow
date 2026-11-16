@@ -37,6 +37,18 @@ public sealed class ControlBarParityTests
         Assert.Contains("Read the screen during an active meeting", macBar);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CompactNoticeUsesOnlyItsOwnHeight(bool refined)
+    {
+        var bar = OverlayLayoutPolicy.CollapsedHeight(false, false, refined);
+        var compact = OverlayLayoutPolicy.CollapsedHeight(false, true, refined, compact: true);
+        var full = OverlayLayoutPolicy.CollapsedHeight(false, true, refined);
+        Assert.Equal(32, compact - bar);
+        Assert.True(compact < full);
+    }
+
     [Fact]
     public void RunScriptStopsExistingAppBeforeBuilding()
     {

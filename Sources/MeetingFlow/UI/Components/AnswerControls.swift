@@ -12,16 +12,16 @@ struct AnswerPager: View {
     let onLatest: () -> Void
     /// The keys that do the same, shown beside the arrows (meeting only: the
     /// shortcut exists only then).
-    var shortcutLabel: String? = nil
+    var showsShortcut = false
 
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(spacing: 2) {
-            if let shortcutLabel {
-                KeyHint(shortcutLabel)
-                    .padding(.trailing, 4)
-                    .help("\(shortcutLabel): earlier or newer answer")
+            if showsShortcut {
+                GlobalShortcutKeycap(id: "browse")
+                    .padding(.trailing, 3)
+                    .help("Earlier or newer answer (\(MeetingShortcut.browseLabel))")
             }
             if isBrowsing {
                 Button(action: onLatest) {
@@ -365,7 +365,7 @@ struct AnswerComposer: View {
                 .transition(.opacity)
             // Steady while hovering; it leaves only once you type.
             if isListening && !isFocused {
-                Keycap(MeetingShortcut.noteLabel, tone: .neutral)
+                GlobalShortcutKeycap(id: "note")
                     .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .leading)))
             }
         }
@@ -386,6 +386,7 @@ struct AnswerComposer: View {
             .disabled(area.isSelecting || !area.canAddAttachment)
             .help("Add a screenshot to your question: drag an area, click a window, or F for the whole screen (\(MeetingShortcut.selectAreaLabel))")
             .accessibilityLabel("Add a screenshot")
+            .shortcutHint("selectArea")
             .controlReveal(!isAtRest, delay: 0)
             ComposerRoundButton(icon: "slider.horizontal.3",
                                 style: .ghost(isActive: showsQuickSettings)) {

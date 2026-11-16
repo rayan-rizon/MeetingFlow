@@ -177,17 +177,18 @@ public sealed class MeetingSessionService : IDisposable
         }
     }
 
-    public async Task StopSessionAsync()
+    public async Task<string?> StopSessionAsync()
     {
         await _lifecycleLock.WaitAsync();
         try
         {
-            if (!IsRunning) return;
+            if (!IsRunning) return null;
 
             await _speechPipeline.StopAsync().ConfigureAwait(false);
             IsPaused = false;
             MeetingWarmupService.Shared.Reset();
             SubscriptionService.Shared.IsLiveMeetingActive = false;
+            string? notice = null;
             await EventBus.DispatchUIAsync(() =>
             {
                 MicrophoneMuteMonitor.Shared.Stop();
@@ -195,14 +196,23 @@ public sealed class MeetingSessionService : IDisposable
 
                 // All queued finals have updated history before this snapshot.
                 var profile = ProfileManager.Shared.ActiveProfile;
-                _responseManager.SaveAndReset(profile.ProfileName, profile.Role, profile.Industry);
+                var report = _responseManager.SaveAndReset(profile.ProfileName, profile.Role, profile.Industry);
+                notice = ReportNotice(report);
             }).ConfigureAwait(false);
+            return notice;
         }
         finally
         {
             _lifecycleLock.Release();
         }
     }
+
+    private static string? ReportNotice((int Turns, int Captures) report) => report switch
+    {
+        (0, 0) => "No speech captured",
+        (0, _) => "No speech captured · screen-only report",
+        _ => null,
+    };
 
     /// <summary>
     /// Stops the session without synchronously blocking the WinUI dispatcher.

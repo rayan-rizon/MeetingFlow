@@ -75,7 +75,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     private var frameAnimationGeneration = 0
     /// The frame an in-flight resize is heading to; nil when settled.
     private var surfaceTarget: NSRect?
-    private var isBannerVisible = false
+    private var displayedBanner: OverlayBannerKind = .none
     private var isCodePanelVisible = false
     private var interactionEnabled = true
     /// Latest overflow reported by each scrolling column.
@@ -90,21 +90,8 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     /// Resets the automatic height once the conversation has stayed empty.
     private var contentClearTask: Task<Void, Never>?
 
-    private var hotKeyRef1: EventHotKeyRef?
-    /// The rebindable always-on shortcuts (read the screen, start/stop, …),
-    /// re-registered whenever the user changes a key.
-    private var alwaysOnHotKeyRefs: [EventHotKeyRef] = []
-    /// ⌥⌘T, held only while the capture panel is open.
-    private var capturePanelHotKeyRefs: [EventHotKeyRef] = []
-    /// Capture, recapture, click-through and move: held while Meeting Flow is
-    /// on screen or a meeting runs (see `wantsOnScreenHotkeys`).
-    private var onScreenHotKeyRefs: [EventHotKeyRef] = []
-    /// ⌥⌘J / ⌥⌘K: the answer in a meeting, the capture panel while it is open.
-    private var scrollHotKeyRefs: [EventHotKeyRef] = []
-    /// Esc, held only while an answer is being written.
-    private var stopAnswerHotKeyRef: EventHotKeyRef?
-    /// Refine, answer-browse and note shortcuts; only while a meeting runs.
-    private var meetingHotKeyRefs: [EventHotKeyRef] = []
+    private let shortcutRegistrations = ShortcutRegistrationCenter.shared
+    private var isRecordingShortcut = false
     private var eventHandlerRef: EventHandlerRef?
     private var cancellables = Set<AnyCancellable>()
     /// Minimizing collapses the whole overlay to the pill. This remembers that
@@ -208,7 +195,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     /// and transcript stay off screen — meeting capture keeps running — until
     /// they show it again; automatic reveals such as an arriving answer wait.
     private(set) var isHiddenByUser = false {
-        didSet { if oldValue != isHiddenByUser { refreshOnScreenHotkeys() } }
+        didSet { if oldValue != isHiddenByUser { refreshHotkeys() } }
     }
 
     func setHiddenByUser(_ hidden: Bool) {
@@ -358,7 +345,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             return OverlayWindowLayout.constrainedCollapsedSize(
                 frameSize,
                 isMinimized: UserDefaults.standard.bool(forKey: "isControlBarMinimized"),
-                hasBanner: bannerMayBeVisible,
+                banner: bannerForLayout,
                 isLive: STTService.shared.isListening,
                 within: activeVisibleFrame(for: panel),
                 fixedWidth: expandedFixedWidth
@@ -381,7 +368,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             let size = OverlayWindowLayout.constrainedCollapsedSize(
                 panel.frame.size,
                 isMinimized: UserDefaults.standard.bool(forKey: "isControlBarMinimized"),
-                hasBanner: bannerMayBeVisible,
+                banner: bannerForLayout,
                 isLive: STTService.shared.isListening,
                 within: visibleFrame,
                 fixedWidth: expandedFixedWidth
@@ -507,24 +494,14 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         let generation = frameAnimationGeneration
         isApplyingFrame = true
 
-        guard animated else {
-            onCovered?()
-            applyPanelSizeConstraints(for: frame)
-            // Non-animated geometry changes remain atomic for settings,
-            // banners, and screen changes. Invalidate any older animation first
-            // so its completion cannot restore stale size constraints.
-            surfaceTarget = nil
-            setSurfaceRect(nil, animated: false)
-            panel.setFrame(frame, display: true, animate: false)
-            applyPanelCornerMask()
-            isApplyingFrame = false
+        // Release exact collapsed bounds before changing the frame. AppKit can
+        // otherwise resize the window at its old origin as the bounds change.
+        if !animated {
+            applyImmediatePanelFrame(panel, frame: frame, onCovered: onCovered)
             return
         }
 
-        // Exact collapsed constraints make AppKit refuse the covering frame.
-        panel.minSize = NSSize(width: 1, height: 1)
-        panel.maxSize = NSSize(width: 10_000, height: 10_000)
-
+        releasePanelSizeConstraints(panel)
         let cover = panel.frame.union(current).union(frame)
         let startSurface = {
             // Retargets smoothly if an earlier resize is still running.
@@ -563,6 +540,27 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             self.applyPanelCornerMask()
             self.isApplyingFrame = false
         }
+    }
+
+    private func applyImmediatePanelFrame(_ panel: NSPanel, frame: NSRect, onCovered: (() -> Void)?) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        releasePanelSizeConstraints(panel)
+        surfaceTarget = nil
+        panel.setFrame(frame, display: false, animate: false)
+        setSurfaceRect(nil, animated: false)
+        onCovered?()
+        applyPanelSizeConstraints(for: frame)
+        applyPanelCornerMask()
+        panel.contentView?.layoutSubtreeIfNeeded()
+        panel.displayIfNeeded()
+        CATransaction.commit()
+        isApplyingFrame = false
+    }
+
+    private func releasePanelSizeConstraints(_ panel: NSPanel) {
+        panel.minSize = NSSize(width: 1, height: 1)
+        panel.maxSize = NSSize(width: 10_000, height: 10_000)
     }
 
     /// Resizes the window and redraws its SwiftUI content in the same Core
@@ -644,7 +642,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     private var currentBarHeight: CGFloat {
         OverlayWindowLayout.collapsedHeight(
             isMinimized: UserDefaults.standard.bool(forKey: "isControlBarMinimized"),
-            hasBanner: bannerMayBeVisible
+            banner: bannerForLayout
         )
     }
 
@@ -741,7 +739,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         let withAttachments = (!isCodePanelVisible && !AreaCaptureService.shared.attachments.isEmpty)
             ? max(live, OverlayWindowLayout.attachmentComposerHeight)
             : live
-        return withAttachments + (bannerMayBeVisible ? OverlayWindowLayout.bannerHeight : 0)
+        return withAttachments + OverlayWindowLayout.additionalBannerHeight(bannerForLayout, isRefined: false)
     }
 
     /// The transcript folded into the answer's ticker: the overlay is one column.
@@ -784,13 +782,17 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     /// The banner publisher is intentionally asynchronous because it originates
     /// in SwiftUI. Read the source state too so a stop warning cannot arrive one
     /// render after the native panel has already chosen its target height.
-    private var bannerMayBeVisible: Bool {
+    private var bannerForLayout: OverlayBannerKind {
         let stt = STTService.shared
-        return isBannerVisible
-            || stt.errorMessage != nil
-            || stt.warningMessage != nil
+        let warning = stt.warningMessage
+        let isReportNotice = warning.flatMap(MeetingReportNotice.init(rawValue:)) != nil
+        if stt.errorMessage != nil || (warning != nil && !isReportNotice)
             || ResponseManager.shared.lastErrorMessage != nil
-            || (SystemAudioStatus.shared.state == .permissionRequired && stt.errorMessage == nil)
+            || SystemAudioStatus.shared.state == .permissionRequired {
+            return .full
+        }
+        if displayedBanner != .none { return displayedBanner }
+        return isReportNotice ? .compact : .none
     }
 
     private func calculateInitialBarFrame() -> NSRect {
@@ -1012,20 +1014,14 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
 
     private func subscribeToBannerVisibility() {
         NotificationCenter.default.publisher(for: .overlayBannerVisibilityChanged)
-            .compactMap { $0.object as? Bool }
+            .compactMap { $0.object as? OverlayBannerKind }
             .removeDuplicates()
             .receive(on: RunLoop.main)
-            .sink { [weak self] visible in
-                guard let self, self.isBannerVisible != visible else { return }
-                self.isBannerVisible = visible
-                if let collapsed = self.collapsedBarFrame, let panel = self.panel {
-                    self.collapsedBarFrame = OverlayWindowLayout.collapsedFrame(
-                        from: collapsed,
-                        barHeight: self.currentBarHeight,
-                        barWidth: self.currentBarWidth,
-                        within: self.activeVisibleFrame(for: panel)
-                    )
-                }
+            .sink { [weak self] kind in
+                guard let self, self.displayedBanner != kind else { return }
+                self.displayedBanner = kind
+                // A temporary banner can need to fit above the screen edge.
+                // Keep the original bar anchor so dismissing it restores the position.
                 self.reconcilePanelFrame()
             }
             .store(in: &cancellables)
@@ -1114,9 +1110,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             .dropFirst()
             .receive(on: RunLoop.main)
             .sink { [weak self] listening in
-                self?.setMeetingHotkeysRegistered(listening)
-                self?.refreshOnScreenHotkeys()
-                self?.refreshScrollHotkeys()
+                self?.refreshHotkeys()
                 // Resuming brings the chips and composer back: with screenshots
                 // waiting, the window must already have room for all of it.
                 if let self, listening, !AreaCaptureService.shared.attachments.isEmpty,
@@ -1171,8 +1165,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             .sink { [weak self] visible in
                 guard let self else { return }
                 self.isCodePanelVisible = visible
-                self.setCapturePanelHotkeysRegistered(visible)
-                self.refreshScrollHotkeys()
+                self.refreshHotkeys()
                 if visible { self.setTranscriptVisible(true) }
                 if !visible {
                     // A tall capture must not leave the conversation window
@@ -1435,155 +1428,74 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                 &hotKeyID
             )
             guard status == noErr else { return status }
+            guard hotKeyID.signature == ShortcutRegistrationCenter.signature else { return OSStatus(eventNotHandledErr) }
             let id = hotKeyID.id
-            Task { @MainActor in UnifiedWindowController.shared.perform(id) }
+            Task { @MainActor in
+                guard ShortcutRegistrationCenter.shared.isRegistered(id) else { return }
+                UnifiedWindowController.shared.perform(id)
+            }
             return noErr
         }
         InstallEventHandler(GetApplicationEventTarget(), handler, 1, &eventType, nil, &eventHandlerRef)
 
-        // Every shortcut but the fixed groups is the user's to rebind, so they
-        // are registered from their bindings (and again whenever one changes).
-        // ⌥⌘P still fires while the overlay is ignoring the pointer, because it
-        // is a global Carbon hotkey.
-        registerRebindableHotkeys()
-        refreshOnScreenHotkeys()
+        ShortcutStore.migrateLegacyToggle()
+        refreshHotkeys()
         NotificationCenter.default.publisher(for: .shortcutBindingsChanged)
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in
-                guard let self else { return }
-                self.registerRebindableHotkeys()
-                self.registerToggleHotkey()
-                self.refreshOnScreenHotkeys()
-                self.setMeetingHotkeysRegistered(STTService.shared.isListening)
-                self.refreshScrollHotkeys()
-                self.setCapturePanelHotkeysRegistered(self.isCodePanelVisible)
-                self.refreshStopAnswerHotkey()
-            }
+            .sink { [weak self] _ in self?.refreshHotkeys() }
             .store(in: &cancellables)
 
-        // ⌥↓/⌥↑ follow the answer on and off the screen.
         presentation.$isTranscriptVisible
             .removeDuplicates()
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.refreshScrollHotkeys() }
+            .sink { [weak self] _ in self?.refreshHotkeys() }
             .store(in: &cancellables)
         NotificationCenter.default.publisher(for: .controlBarMinimized)
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.refreshScrollHotkeys() }
+            .sink { [weak self] _ in self?.refreshHotkeys() }
             .store(in: &cancellables)
 
-        // Esc exists only for the seconds an answer is being written.
         ResponseManager.shared.$isGenerating
             .combineLatest(ResponseManager.shared.$isGeneratingIntent)
             .map { $0 || $1 }
             .removeDuplicates()
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.refreshStopAnswerHotkey() }
+            .sink { [weak self] _ in self?.refreshHotkeys() }
             .store(in: &cancellables)
-
-        ShortcutStore.migrateLegacyToggle()
-        registerToggleHotkey()
     }
 
-    /// (Re-)register the show/hide shortcut from the user's current choice.
-    ///
-    /// The default, ⌥Space, is contested territory — Raycast, Alfred and several
-    /// AI assistants claim it, and Carbon happily lets every one of them register
-    /// it, so both handlers fire and the collision is invisible. Making the
-    /// binding a setting is the only reliable fix: the OS will not tell us
-    /// someone else got there first.
-    func registerToggleHotkey() {
-        if let existing = hotKeyRef1 {
-            UnregisterEventHotKey(existing)
-            hotKeyRef1 = nil
+    func refreshHotkeys(checkInactive: Bool = false) {
+        let enabled = ShortcutStore.isEnabled()
+        ShortcutHintState.shared.setActive(enabled && !isHiddenByUser && !isRecordingShortcut)
+        guard eventHandlerRef != nil, enabled, !isRecordingShortcut else {
+            shortcutRegistrations.suspend(clearIssues: !enabled)
+            return
         }
-
-        // Off, or recording a new key, nothing is registered.
-        guard ShortcutStore.isEnabled(),
-              let binding = ShortcutStore.binding(for: "toggle") else { return }
-        let toggleID = EventHotKeyID(signature: 0x4D464831, id: 1)
-        let status = RegisterEventHotKey(
-            binding.keyCode,
-            binding.carbonModifiers,
-            toggleID,
-            GetApplicationEventTarget(),
-            0,
-            &hotKeyRef1
-        )
-
-        if status == noErr {
-            AppLogger.ui.info("Toggle hotkey registered: \(binding.label, privacy: .public)")
-        } else {
-            // A non-zero status means the combination is genuinely unavailable
-            // (typically reserved by the system), which is worth surfacing —
-            // unlike a silent double-registration, which is not detectable here.
-            AppLogger.ui.error("Toggle hotkey \(binding.label, privacy: .public) rejected by the system (status \(status))")
-            STTService.shared.warningMessage =
-                "The \(binding.label) shortcut is unavailable — another app or macOS is using it. Pick a different one in Settings › Shortcuts."
-        }
+        shortcutRegistrations.update(activeEntryIDs: activeShortcutIDs, checkInactive: checkInactive)
     }
 
-    /// ⌥⌘S is Save All in code editors and ⌥⌘← → switch browser tabs, so
-    /// capture, recapture, click-through and move are held only while there is
-    /// an overlay to act on: Meeting Flow on screen, or a meeting running.
-    private var wantsOnScreenHotkeys: Bool {
-        !isHiddenByUser || STTService.shared.isListening
-    }
-
-    private func refreshOnScreenHotkeys() {
-        // Key hints (hold ⌥⌘) only have buttons to draw on while the app shows.
-        ShortcutHintState.shared.setActive(!isHiddenByUser && ShortcutStore.isEnabled())
-        onScreenHotKeyRefs.forEach { UnregisterEventHotKey($0) }
-        onScreenHotKeyRefs.removeAll()
-        guard wantsOnScreenHotkeys, ShortcutStore.isEnabled(), !isRecordingShortcut else { return }
-        var unavailable: [String] = []
-        for entry in ShortcutCatalog.all where entry.scope == .onScreen && entry.isRebindable {
-            guard let binding = entry.binding, let id = entry.hotKeyID else { continue }
-            if let ref = registerHotKey(binding, id: id) {
-                onScreenHotKeyRefs.append(ref)
-            } else {
-                unavailable.append(binding.label)
-            }
-        }
-        // ⌥⌘ + arrows move the overlay: ← → ↑ ↓, in direction-id order 3…6.
-        let modifiers = UInt32(optionKey | cmdKey)
-        for (offset, keyCode) in MeetingShortcut.moveKeyCodes.enumerated() {
-            if let ref = registerHotKey(ShortcutBinding(keyCode: keyCode, carbonModifiers: modifiers, keyLabel: ""),
-                                        id: UInt32(3 + offset)) {
-                onScreenHotKeyRefs.append(ref)
-            }
-        }
-        if !unavailable.isEmpty {
-            STTService.shared.warningMessage =
-                "\(unavailable.joined(separator: ", ")) \(unavailable.count == 1 ? "is" : "are") in use by another app. Pick a different key in Settings › Shortcuts."
-        }
-    }
-
-    /// ⌥⌘J / ⌥⌘K: scroll the answer during a meeting, or the capture panel
-    /// whenever it is open.
-    private func refreshScrollHotkeys() {
-        scrollHotKeyRefs.forEach { UnregisterEventHotKey($0) }
-        scrollHotKeyRefs.removeAll()
-        // ⌥↑/⌥↓ jump by paragraph in text fields, so they are held only while
-        // there is something of ours to scroll: the answer on screen in a
-        // meeting, or the screen panel.
+    private var activeShortcutIDs: Set<String> {
         let answerOnScreen = STTService.shared.isListening && presentation.isTranscriptVisible && !isBarMinimized
-        guard answerOnScreen || isCodePanelVisible,
-              ShortcutStore.isEnabled(), !isRecordingShortcut else { return }
-        let modifiers = MeetingShortcut.scrollModifiers
-        for (id, keyCode) in [(UInt32(22), MeetingShortcut.scrollDownKeyCode), (23, MeetingShortcut.scrollUpKeyCode)] {
-            if let ref = registerHotKey(ShortcutBinding(keyCode: keyCode, carbonModifiers: modifiers, keyLabel: ""), id: id) {
-                scrollHotKeyRefs.append(ref)
+        let scopes = activeShortcutScopes
+        let active = ShortcutCatalog.all.filter { entry in
+            switch entry.id {
+            case "scroll": return answerOnScreen || isCodePanelVisible
+            case "browse": return answerOnScreen
+            default: return scopes.contains(entry.scope)
             }
         }
-        // ⌥← / ⌥→ step through earlier answers. Only with the answer on
-        // screen: the capture panel has its own ← → once it has the keyboard.
-        guard answerOnScreen else { return }
-        for (id, keyCode) in [(UInt32(33), MeetingShortcut.previousAnswerKeyCode), (34, MeetingShortcut.nextAnswerKeyCode)] {
-            if let ref = registerHotKey(ShortcutBinding(keyCode: keyCode, carbonModifiers: modifiers, keyLabel: ""), id: id) {
-                scrollHotKeyRefs.append(ref)
-            }
-        }
+        return Set(active.map(\.id))
+    }
+
+    private var activeShortcutScopes: Set<ShortcutScope> {
+        let listening = STTService.shared.isListening
+        let response = ResponseManager.shared
+        var scopes: Set<ShortcutScope> = [.anytime]
+        if !isHiddenByUser || listening { scopes.insert(.onScreen) }
+        if listening { scopes.insert(.meeting) }
+        if isCodePanelVisible { scopes.insert(.capturePanel) }
+        if response.isGenerating || response.isGeneratingIntent { scopes.insert(.answerWriting) }
+        return scopes
     }
 
     /// ⌥← / ⌥→: the earlier or newer answer, the same as the pager arrows.
@@ -1592,20 +1504,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         NotificationCenter.default.post(name: .answerBrowseRequested, object: delta)
     }
 
-    /// Esc on its own would take the key from every app, so it is held only
-    /// while an answer is being written.
-    private func refreshStopAnswerHotkey() {
-        if let ref = stopAnswerHotKeyRef { UnregisterEventHotKey(ref) }
-        stopAnswerHotKeyRef = nil
-        let response = ResponseManager.shared
-        guard response.isGenerating || response.isGeneratingIntent,
-              ShortcutStore.isEnabled(), !isRecordingShortcut,
-              let binding = ShortcutStore.binding(for: "stopAnswer") else { return }
-        stopAnswerHotKeyRef = registerHotKey(binding, id: 31)
-    }
-
-    /// ⌥⌘J / ⌥⌘K. The capture panel takes them while it is open; otherwise
-    /// they page through the answer.
+    /// The capture panel takes the arrows while it is open.
     func scrollFromShortcut(_ step: Int) {
         if isCodePanelVisible {
             ScreenCaptureViewModel.shared.scroll(by: step)
@@ -1622,120 +1521,13 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         }
     }
 
-    /// True while Settings records a new key; nothing scoped re-registers then.
-    private var isRecordingShortcut = false
-
-    /// While Settings is recording a new shortcut every hotkey is released. A
-    /// registered combination is taken by macOS before any window sees it, so
-    /// pressing the key you are replacing would run it instead of recording it.
+    /// Release global keys while the Settings recorder listens for the new chord.
     func setShortcutRecording(_ recording: Bool) {
         isRecordingShortcut = recording
-        if recording {
-            alwaysOnHotKeyRefs.forEach { UnregisterEventHotKey($0) }
-            alwaysOnHotKeyRefs.removeAll()
-            meetingHotKeyRefs.forEach { UnregisterEventHotKey($0) }
-            meetingHotKeyRefs.removeAll()
-            capturePanelHotKeyRefs.forEach { UnregisterEventHotKey($0) }
-            capturePanelHotKeyRefs.removeAll()
-            refreshOnScreenHotkeys()
-            refreshScrollHotkeys()
-            refreshStopAnswerHotkey()
-            [hotKeyRef1].compactMap { $0 }.forEach { UnregisterEventHotKey($0) }
-            hotKeyRef1 = nil
-        } else {
-            registerRebindableHotkeys()
-            setMeetingHotkeysRegistered(STTService.shared.isListening)
-            setCapturePanelHotkeysRegistered(isCodePanelVisible)
-            registerToggleHotkey()
-            refreshOnScreenHotkeys()
-            refreshScrollHotkeys()
-            refreshStopAnswerHotkey()
-        }
+        refreshHotkeys()
     }
 
-    /// Registers one rebindable shortcut, or says why it could not be.
-    private func registerHotKey(_ binding: ShortcutBinding, id: UInt32) -> EventHotKeyRef? {
-        var ref: EventHotKeyRef?
-        let hotKeyID = EventHotKeyID(signature: 0x4D464D53, id: id)
-        let status = RegisterEventHotKey(binding.keyCode, binding.carbonModifiers, hotKeyID,
-                                         GetApplicationEventTarget(), 0, &ref)
-        return status == noErr ? ref : nil
-    }
-
-    /// The always-on shortcuts the user can rebind, registered from their keys.
-    private func registerRebindableHotkeys() {
-        alwaysOnHotKeyRefs.forEach { UnregisterEventHotKey($0) }
-        alwaysOnHotKeyRefs.removeAll()
-        guard ShortcutStore.isEnabled() else { return }
-        var unavailable: [String] = []
-        // Show/hide has its own registration (`registerToggleHotkey`).
-        for entry in ShortcutCatalog.all where entry.scope == .anytime && entry.isRebindable && entry.id != "toggle" {
-            guard let binding = entry.binding, let id = entry.hotKeyID else { continue }
-            if let ref = registerHotKey(binding, id: id) {
-                alwaysOnHotKeyRefs.append(ref)
-            } else {
-                unavailable.append(binding.label)
-            }
-        }
-        if !unavailable.isEmpty {
-            // Another app owns the combination. Say so — otherwise the key just
-            // does nothing and there is no way to tell why.
-            STTService.shared.warningMessage =
-                "\(unavailable.joined(separator: ", ")) \(unavailable.count == 1 ? "is" : "are") in use by another app. Pick a different key in Settings › Shortcuts."
-        }
-    }
-
-    /// ⌥⌘1–5 and friends take keys from every other app while registered, so
-    /// they exist only for the length of a meeting.
-    private func setMeetingHotkeysRegistered(_ registered: Bool) {
-        meetingHotKeyRefs.forEach { UnregisterEventHotKey($0) }
-        meetingHotKeyRefs.removeAll()
-        guard registered, ShortcutStore.isEnabled() else { return }
-        let modifiers = UInt32(optionKey | cmdKey)
-        var keys: [(UInt32, UInt32)] = MeetingShortcut.refineKeyCodes.enumerated().map { (UInt32(11 + $0.offset), $0.element) }
-        keys.append((10, MeetingShortcut.alternatesKeyCode))
-        for (id, keyCode) in keys {
-            if let ref = registerHotKey(ShortcutBinding(keyCode: keyCode, carbonModifiers: modifiers, keyLabel: ""), id: id) {
-                meetingHotKeyRefs.append(ref)
-            }
-        }
-        // Answer now, note, copy, pause and glance follow the user's keys.
-        for entry in ShortcutCatalog.all where entry.scope == .meeting && entry.isRebindable {
-            guard let binding = entry.binding, let id = entry.hotKeyID,
-                  let ref = registerHotKey(binding, id: id) else { continue }
-            meetingHotKeyRefs.append(ref)
-        }
-        // The user's own shortcuts. A shortcut with no key, or whose key another
-        // app owns, is skipped — the Settings row says which.
-        for entry in ShortcutCatalog.all where entry.isCustom {
-            guard let id = entry.hotKeyID, let binding = CustomShortcutStore.shortcut(id: entry.id)?.binding,
-                  let ref = registerHotKey(binding, id: id) else { continue }
-            meetingHotKeyRefs.append(ref)
-        }
-    }
-
-    /// ⌥⌘T switches the capture panel's tab and gives it the keyboard —
-    /// without leaving the editor the user is typing in. It takes the key from
-    /// other apps, so it exists only while the panel is open. (⌥⌘J / ⌥⌘K, which
-    /// scroll it, are `refreshScrollHotkeys`.)
-    private func setCapturePanelHotkeysRegistered(_ registered: Bool) {
-        capturePanelHotKeyRefs.forEach { UnregisterEventHotKey($0) }
-        capturePanelHotKeyRefs.removeAll()
-        guard registered, ShortcutStore.isEnabled() else { return }
-        let modifiers = UInt32(optionKey | cmdKey)
-        let keys: [(UInt32, UInt32)] = [(24, MeetingShortcut.panelTabKeyCode)]
-        for (id, keyCode) in keys {
-            var ref: EventHotKeyRef?
-            let hotKeyID = EventHotKeyID(signature: 0x4D464D53, id: id)
-            if RegisterEventHotKey(keyCode, modifiers, hotKeyID, GetApplicationEventTarget(), 0, &ref) == noErr, let ref {
-                capturePanelHotKeyRefs.append(ref)
-            }
-        }
-    }
-
-    /// ⌥⌘G. Not in a meeting: opens the start check, and a second press starts
-    /// it. In a meeting: asks to end it, and a second press inside three
-    /// seconds does.
+    /// Opens the start check, or asks for confirmation before ending a meeting.
     func startOrStopMeetingFromShortcut() {
         guard STTService.shared.isListening else {
             StopMeetingConfirmation.shared.disarm()
@@ -1747,10 +1539,11 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             (NSApp.delegate as? AppDelegate)?.meetingPipeline.finish()
             return
         }
-        // The question is drawn in the overlay, so it has to be on screen.
-        revealOverlay()
-        ShortcutFeedback.shared.show("Press \(MeetingShortcut.startStopLabel) again to end the meeting",
-                                     systemImage: "stop.circle", duration: StopMeetingConfirmation.window)
+        // The Stop button shows the confirmation even when the transcript is hidden.
+        if presentation.isTranscriptVisible {
+            ShortcutFeedback.shared.show("Press \(MeetingShortcut.startStopLabel) again to end the meeting",
+                                         systemImage: "stop.circle", duration: StopMeetingConfirmation.window)
+        }
     }
 
     /// ⌥⌘/: opens or closes the cheat sheet inside the overlay.
@@ -1939,6 +1732,7 @@ enum OverlayWindowLayout {
     }
     static let bannerHeight: CGFloat = 50
     static let refinedBannerHeight: CGFloat = 44
+    static let compactBannerHeight: CGFloat = 32
     /// The full labelled toolbar needs room for the active Meeting state (the
     /// stop action and elapsed time are wider than its idle state). This is a
     /// comfortable default; smaller windows adapt their toolbar and columns.
@@ -2105,36 +1899,42 @@ enum OverlayWindowLayout {
         return isRefined ? refinedBarHeight : barHeight
     }
 
-    static func collapsedSize(isMinimized: Bool, hasBanner: Bool, isLive: Bool = false) -> NSSize {
+    static func collapsedSize(isMinimized: Bool, banner: OverlayBannerKind, isLive: Bool = false) -> NSSize {
         NSSize(
             width: isMinimized ? minimizedWidth(isLive: isLive) : defaultWidth,
-            height: collapsedHeight(isMinimized: isMinimized, hasBanner: hasBanner)
+            height: collapsedHeight(isMinimized: isMinimized, banner: banner)
         )
     }
 
     static func constrainedCollapsedSize(
         _ proposed: NSSize,
         isMinimized: Bool,
-        hasBanner: Bool,
+        banner: OverlayBannerKind,
         isLive: Bool = false,
         within visibleFrame: NSRect,
         fixedWidth: CGFloat? = nil
     ) -> NSSize {
         if isMinimized {
-            return collapsedSize(isMinimized: true, hasBanner: hasBanner, isLive: isLive)
+            return collapsedSize(isMinimized: true, banner: banner, isLive: isLive)
         }
         return NSSize(
             width: fixedWidth.map { min($0, availableWidth(within: visibleFrame)) }
                 ?? min(max(proposed.width, minWidth), min(maxWidth, availableWidth(within: visibleFrame))),
-            height: collapsedHeight(isMinimized: false, hasBanner: hasBanner)
+            height: collapsedHeight(isMinimized: false, banner: banner)
         )
     }
 
-    static func collapsedHeight(isMinimized: Bool, hasBanner: Bool, isRefined: Bool = OverlayLayoutStyle.current == .refined) -> CGFloat {
-        // The minimized pill has no room for a banner; it shows an attention
-        // badge instead, so no banner height is reserved while collapsed.
-        let banner = isRefined ? refinedBannerHeight : bannerHeight
-        return visibleBarHeight(isMinimized: isMinimized, isRefined: isRefined) + (hasBanner && !isMinimized ? banner : 0)
+    static func collapsedHeight(isMinimized: Bool, banner: OverlayBannerKind, isRefined: Bool = OverlayLayoutStyle.current == .refined) -> CGFloat {
+        let bar = visibleBarHeight(isMinimized: isMinimized, isRefined: isRefined)
+        return bar + (isMinimized ? 0 : additionalBannerHeight(banner, isRefined: isRefined))
+    }
+
+    static func additionalBannerHeight(_ banner: OverlayBannerKind, isRefined: Bool) -> CGFloat {
+        switch banner {
+        case .none: 0
+        case .compact: compactBannerHeight
+        case .full: isRefined ? refinedBannerHeight : bannerHeight
+        }
     }
 
     /// The panel may never be taller than what `UnifiedView` actually draws, and

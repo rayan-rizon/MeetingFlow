@@ -67,13 +67,15 @@ final class ShortcutHintState: ObservableObject {
 // MARK: - On a button
 
 private struct ShortcutHintModifier: ViewModifier {
-    let keys: [String]
+    let id: String
+    @ObservedObject private var registrations = ShortcutRegistrationCenter.shared
     @ObservedObject private var hints = ShortcutHintState.shared
 
     func body(content: Content) -> some View {
         content.overlay {
-            if hints.isShowing, !keys.isEmpty {
-                ShortcutHintBadge(keys: keys)
+            if hints.isShowing, registrations.issues(for: id).isEmpty,
+               let entry = registrations.entries.first(where: { $0.id == id }), entry.hasKey {
+                ShortcutHintBadge(keys: entry.keys)
                     .transition(.opacity.combined(with: .scale(scale: 0.92)))
                     .allowsHitTesting(false)
             }
@@ -112,7 +114,7 @@ extension View {
         if inline {
             self
         } else {
-            modifier(ShortcutHintModifier(keys: ShortcutCatalog.all.first { $0.id == id }?.keys ?? []))
+            modifier(ShortcutHintModifier(id: id))
         }
     }
 }
@@ -149,10 +151,15 @@ struct NumberBadge: View {
 private struct NumberedSlotModifier: ViewModifier {
     let number: Int?
     var size: CGFloat
+    let alwaysVisible: Bool
+    @AppStorage(ShortcutStore.enabledKey) private var enabled = true
     @ObservedObject private var hints = ShortcutHintState.shared
+    @ObservedObject private var registrations = ShortcutRegistrationCenter.shared
 
     func body(content: Content) -> some View {
-        let shows = number != nil && hints.isShowing
+        let group = number == MeetingShortcut.alternatesNumber ? "alternates" : "refine"
+        let shows = enabled && number != nil && (alwaysVisible || hints.isShowing)
+            && registrations.issues(for: group).isEmpty
         // Drawn over the icon, never beside it: the chip keeps its width, so
         // nothing shifts when ⌥⌘ goes down or up.
         content
@@ -165,9 +172,9 @@ private struct NumberedSlotModifier: ViewModifier {
 }
 
 extension View {
-    /// Shows `number` in place of this icon while ⌥⌘ is held; nil shows nothing.
-    func numberedSlot(_ number: Int?, size: CGFloat = 15) -> some View {
-        modifier(NumberedSlotModifier(number: number, size: size))
+    /// Shows the action's number in the icon slot.
+    func numberedSlot(_ number: Int?, size: CGFloat = 15, alwaysVisible: Bool = false) -> some View {
+        modifier(NumberedSlotModifier(number: number, size: size, alwaysVisible: alwaysVisible))
     }
 }
 
@@ -178,6 +185,7 @@ extension View {
 struct ShortcutHintStrip: View {
     let isMeeting: Bool
     let isWriting: Bool
+    @ObservedObject private var registrations = ShortcutRegistrationCenter.shared
     @Environment(\.colorScheme) private var colorScheme
 
     /// Only what matters in the moment; everything else is one key away in the
@@ -195,8 +203,10 @@ struct ShortcutHintStrip: View {
     }
 
     private var entries: [ShortcutEntry] {
-        let all = ShortcutCatalog.all
-        return ids.compactMap { id in all.first { $0.id == id && $0.hasKey } }
+        ids.compactMap { id in
+            guard registrations.issues(for: id).isEmpty else { return nil }
+            return registrations.entries.first { $0.id == id && $0.hasKey }
+        }
     }
 
     var body: some View {

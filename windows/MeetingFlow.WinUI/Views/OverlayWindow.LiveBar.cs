@@ -246,10 +246,7 @@ public sealed partial class OverlayWindow
         ExpandedBar.Padding = new Thickness(endPad, 0, endPad, 0);
         foreach (var capsule in new[] { ShowHideCapsule, IdleScreenCapsule, LiveAnswerFill, LiveScreenCapsule })
             capsule.Padding = new Thickness(chipPad, 0, chipPad, 0);
-        var iconOnlyScreen = OverlayLayoutStyles.IconOnlyScreen(AppPreferences.Shared.OverlayLayoutStyle);
-        LiveScreenCapsule.Width = iconOnlyScreen ? 26 : double.NaN;
-        if (iconOnlyScreen) LiveScreenCapsule.Padding = new Thickness(5, 0, 5, 0);
-        ApplyIdleScreenPresentation();
+        ApplyScreenCapsuleTightness();
         ProfileCapsule.Padding = new Thickness(chipPad - 1, 0, chipPad - 1, 0);
         double meetingPad = pill ? 10 : level switch { 0 => 12, 1 => 10, _ => 8 };
         MeetingButtonCapsule.Padding = new Thickness(meetingPad, 0, meetingPad, 0);
@@ -262,13 +259,14 @@ public sealed partial class OverlayWindow
         BarLogoMark.Margin = new Thickness(0, 0, pill ? 5 : level switch { 0 => 8, 1 => 6, _ => 4 }, 0);
     }
 
-    /// Long custom keys can overflow the live bar: Screen's keycap gives way first.
-    private void RefitLiveBarKeycaps()
+    private void ApplyScreenCapsuleTightness()
     {
-        if (LiveScreenKeycap is null || !ViewModel.IsListening) return;
-        // Screen no longer carries a keycap in a meeting, so there is nothing to refit.
-        LiveScreenKeycap.Visibility = Visibility.Collapsed;
+        var iconOnlyScreen = OverlayLayoutStyles.IconOnlyScreen(AppPreferences.Shared.OverlayLayoutStyle);
+        LiveScreenCapsule.Width = iconOnlyScreen && !ViewModel.ShowScreenKeycap ? 26 : double.NaN;
+        if (iconOnlyScreen) LiveScreenCapsule.Padding = new Thickness(5, 0, 5, 0);
+        ApplyIdleScreenPresentation();
     }
+
     private void ApplyLiveBarSurfaces(ControlBarLayout layout)
     {
         var live = layout.Live;
@@ -352,8 +350,6 @@ public sealed partial class OverlayWindow
         var width = layout.Width;
         ExpandedElapsedLabel.Visibility = BarVisibility(width >= 680 && ViewModel.ShowMeetingElapsed && !ViewModel.IsListening
            );
-        // The live bar keeps one keycap, on Answer (macOS parity); Screen's key is in its tooltip.
-        LiveScreenKeycap.Visibility = Visibility.Collapsed;
     }
 
     private static Visibility BarVisibility(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;

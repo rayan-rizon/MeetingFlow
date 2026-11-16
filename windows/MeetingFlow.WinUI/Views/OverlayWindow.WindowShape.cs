@@ -29,6 +29,7 @@ public sealed partial class OverlayWindow
     private void ApplyStealthRim()
     {
         bool stealth = AppPreferences.Shared.StealthMode || RuntimeLaunchOptions.StealthPreview;
+        ApplyFloatingPillEdge(stealth);
         bool playSweep = stealth && _lastStealthRimState == false;
         _lastStealthRimState = stealth;
 

@@ -345,7 +345,7 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
 
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
 
-    public bool ShowBanner => !IsBarMinimized && (HasError || HasWarning || HasReminder || HasCall);
+    public bool ShowBanner => !IsBarMinimized && (HasError || HasWarning || HasReminder || HasCall || CompactNotice.Length != 0);
     public bool ShowWarningBanner => ShowBanner && !HasError && HasWarning;
 
     // ── Calendar reminder ────────────────────────────────────
@@ -993,7 +993,7 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
     /// Ctrl+Alt is held (macOS NumberBadge), in a slot that is always there, so no chip changes width.
     /// </summary>
     public IReadOnlyList<MeetingActionChip> MeetingActionChips => MeetingActions
-        .Select((action, index) => MeetingActionChip.For(action, index, IsListening && index < HotkeyService.RefineShortcutCount, _isShortcutHintVisible))
+        .Select((action, index) => MeetingActionChip.For(action, index, IsListening && index < HotkeyService.RefineShortcutCount, ShortcutBindingStore.Current.IsEnabled))
         .ToArray();
 
     /// <summary>Ctrl+Alt+6: More responses or Generate alternates — the number after the refine chips.</summary>
@@ -1311,6 +1311,22 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
     /// Option glyph \u2014 which is not a Windows key and does not match what HotkeyService registers.
     /// </summary>
     // Keycap labels (macOS Keycap). From the catalog, so a rebound key is the one shown.
+    public void RefreshShortcutLabels()
+    {
+        OnPropertyChanged(nameof(StartStopKeyLabel));
+        OnPropertyChanged(nameof(ShowStartKeycap));
+        OnPropertyChanged(nameof(MeetingButtonTooltip));
+        OnPropertyChanged(nameof(ToggleKeyLabel));
+        OnPropertyChanged(nameof(PauseKeyLabel));
+        OnPropertyChanged(nameof(AnswerNowKeyLabel));
+        OnPropertyChanged(nameof(CaptureKeyLabel));
+        OnPropertyChanged(nameof(CaptureToolTip));
+        OnPropertyChanged(nameof(SelectAreaKeyLabel));
+        OnPropertyChanged(nameof(ShowScreenKeycap));
+        OnPropertyChanged(nameof(MeetingActionChips));
+    }
+
+    public bool ShowScreenKeycap => ShortcutBindingStore.Current.IsEnabled;
     public string StartStopKeyLabel => ShortcutCatalog.Label("startStop");
     public string ToggleKeyLabel => ShortcutCatalog.Label("toggle");
     public string PauseKeyLabel => ShortcutCatalog.Label("pause");
@@ -1318,7 +1334,7 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
     public string CaptureKeyLabel => ShortcutCatalog.Label("capture");
     public string SelectAreaKeyLabel => ShortcutCatalog.Label("selectArea");
     /// <summary>Start's keycap shows only before a meeting; Stop's key is pressed twice, so it stays in the tooltip.</summary>
-    public bool ShowStartKeycap => !IsListening && _showBarKeycaps;
+    public bool ShowStartKeycap => !IsListening && _showBarKeycaps && StartStopKeyLabel.Length != 0 && ShortcutBindingStore.Current.IsEnabled;
     private bool _showBarKeycaps = true;
 
     /// <summary>Set by the overlay's width rule (UpdateControlBarDensity): the bar shows keycaps only when they fit.</summary>

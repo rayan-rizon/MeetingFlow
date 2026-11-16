@@ -95,17 +95,16 @@ public static class ShortcutCatalog
     public static ShortcutChord? DefaultChord(string id, string? overlayShortcutId = null) => id switch
     {
         "toggle" => PresetChord(overlayShortcutId),
-        "startStop" => new(ShortcutChord.CtrlAlt, Vk.G),
-        "capture" => new(ShortcutChord.CtrlAlt, Vk.S),
+        "capture" => new(ShortcutChord.Ctrl, Vk.K),
         "selectArea" => new(ShortcutChord.CtrlAlt, Vk.A),
         "recapture" => new(ShortcutChord.CtrlAlt, Vk.R),
         "lastCapture" => new(ShortcutChord.CtrlAlt, Vk.V),
         "clickThrough" => new(ShortcutChord.CtrlAlt, Vk.P),
         "cheatSheet" => new(ShortcutChord.CtrlAlt, Vk.Slash),
         "toggleApp" => new(ShortcutChord.CtrlAlt, Vk.O),
-        "answerNow" => new(ShortcutChord.CtrlAlt, Vk.Enter),
+        "answerNow" => new(ShortcutChord.Alt, Vk.Enter),
         "copy" => new(ShortcutChord.CtrlAlt, Vk.C),
-        "note" => new(ShortcutChord.CtrlAlt, Vk.N),
+        "note" => new(ShortcutChord.Ctrl, Vk.J),
         "pause" => new(ShortcutChord.CtrlAlt, Vk.L),
         "glance" => new(ShortcutChord.CtrlAlt, Vk.B),
         // Esc on its own, like every other "stop": registered only while an answer is being
@@ -120,11 +119,11 @@ public static class ShortcutCatalog
 
     private static ShortcutEntry Bound(string id, ShortcutScope scope, string title, string? overlayShortcutId)
     {
-        var fallback = DefaultChord(id, overlayShortcutId)!;
+        var fallback = DefaultChord(id, overlayShortcutId);
         var chord = ShortcutBindingStore.Current.Override(id) ?? fallback;
-        return new(id, scope, title, chord.Keys, [chord.Key])
+        return new(id, scope, title, chord?.Keys ?? [], chord is null ? [] : [chord.Key])
         {
-            Modifiers = chord.Modifiers,
+            Modifiers = chord?.Modifiers ?? 0,
             Rebindable = true,
             Default = fallback,
         };
@@ -210,11 +209,10 @@ public static class ShortcutCatalog
     /// </summary>
     public static ShortcutError? Validate(string id, ShortcutChord chord, string? overlayShortcutId = null)
     {
-        if (chord != DefaultChord(id, overlayShortcutId) && ShortcutRules.SystemError(chord) is { } system) return system;
         foreach (var entry in For(overlayShortcutId))
             if (entry.Id != id && entry.VirtualKeys.Contains(chord.Key) && entry.Modifiers == chord.Modifiers)
                 return new(ShortcutErrorKind.Taken, entry.Title);
-        return null;
+        return chord == DefaultChord(id, overlayShortcutId) ? null : ShortcutRules.SystemError(chord);
     }
 
     /// <summary>Binds <paramref name="id"/> (built-in or yours) to <paramref name="chord"/>, or says why it cannot be.</summary>
@@ -255,9 +253,13 @@ public static class ShortcutCatalog
 
     // Tooltips that name the key. Here rather than in the view model so a test can pin them.
 
-    public static string StartStopHelp(bool listening) => listening
-        ? $"Stop the meeting and build the report ({Label("startStop")} twice)"
-        : $"Start a meeting ({Label("startStop")})";
+    public static string StartStopHelp(bool listening)
+    {
+        var label = Label("startStop");
+        var action = listening ? "Stop the meeting (asks to confirm)" : "Start a meeting";
+        if (string.IsNullOrEmpty(label)) return action;
+        return listening ? $"Stop the meeting (press {label} twice to confirm)" : $"Start a meeting ({label})";
+    }
 
     public static string PauseHelp(bool paused) => paused
         ? $"Resume listening to the meeting ({Label("pause")})"
@@ -341,7 +343,7 @@ public static class ShortcutPresets
     public static string Detail(ShortcutPreset preset) => preset switch
     {
         ShortcutPreset.FunctionKeys => "F6 answer, F7 select area, F8 read screen, F9 ask, F10 pause. Some laptops need Fn as well.",
-        _ => "Ctrl+Alt with a letter. Works on every keyboard.",
+        _ => "Ctrl+K Screen, Alt+Enter Answer, Ctrl+J Ask.",
     };
 
     /// <summary>The keys a preset sets. Ids it does not list stay at their default.</summary>

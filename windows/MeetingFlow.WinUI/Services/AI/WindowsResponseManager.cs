@@ -663,7 +663,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
         };
     }
 
-    public void SaveAndReset(string profileName, string role, string industry)
+    public (int Turns, int Captures) SaveAndReset(string profileName, string role, string industry)
     {
         var turns = SnapshotSessionTurns();
         var captures = SessionCaptureStore.Shared.Finish();
@@ -728,29 +728,9 @@ internal sealed partial class WindowsResponseManager : IDisposable
             _currentSessionSaved = true;
         }
 
-        CancelPendingWork();
-        _contextManager.ClearHistory();
-        ConversationContextManager.Shared.Clear();
-        ReferenceQueryEmbedder.Shared.Reset();
-        lock (_sessionTurnsLock) _sessionTurns.Clear();
-        QuestionsAnswered = 0;
-        SessionCost = 0;
-        PrimaryRequestsThisSession = 0;
-        AlternativeRequestsThisSession = 0;
-        CacheHitsThisSession = 0;
-        _totalInputTokens = 0;
-        _totalOutputTokens = 0;
-        _totalLatencyMs = 0;
-        _latencyCount = 0;
-        _currentSessionSaved = false;
+        Clear();
         _sessionStartedAtUtc = DateTime.UtcNow;
-        _lastFailedRequest = null;
-        _lastAnsweredTurnId = null;
-        _answeredTurnIds.Clear();
-        _lastDelivered = null;
-        _heldTurnId = null;
-        lock (_generationTurns) _generationTurns.Clear();
-        lock (_requestLock) _connectivityRetry.Clear();
+        return (turns.Count, captures.Count);
     }
 
     public void Clear()

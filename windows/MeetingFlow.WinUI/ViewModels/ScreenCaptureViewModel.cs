@@ -199,13 +199,16 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
         return completion.Task;
     }
 
+    public event Action? NoMeetingRefused;
+
     private async Task BeginCaptureOnUIAsync(bool stackOnly)
     {
         if (_isSelecting || _area.IsSelecting) return;
         if (AreaCaptureService.BlockReason() is { } reason)
         {
             if (stackOnly) _area.Report(reason);
-            else if (reason != AreaCaptureService.NoMeetingReason) ReportError(reason);
+            else if (reason == AreaCaptureService.NoMeetingReason) NoMeetingRefused?.Invoke();
+            else ReportError(reason);
             return;
         }
         if (stackOnly && !_area.CanAddAttachment)

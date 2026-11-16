@@ -156,7 +156,7 @@ public sealed partial class OverlayWindow
                 UpdateMeetingButtonHalo();
                 // Signing in swaps Sign In for Start: a bar shown alone follows its content's width.
                 if (e.PropertyName == nameof(OverlayViewModel.ShowMeetingButton) && IsCompactBarVisible)
-                    SetLogicalWindowSize(CompactBarWidth, OverlayLayoutPolicy.CollapsedHeight(false, ViewModel.ShowBanner, IsRefinedLayout));
+                    SetLogicalWindowSize(CompactBarWidth, CollapsedBarHeight(false));
     }
 
     private void PresentIsStopArmedChange(PropertyChangedEventArgs e)
@@ -166,9 +166,10 @@ public sealed partial class OverlayWindow
 
     private void PresentShowBannerChange(PropertyChangedEventArgs e)
     {
-                if (!ViewModel.IsBarMinimized)
-                    AnimateWindowHeight(ViewModel.IsExpanded ? ResolveExpandedHeight()
-                        : OverlayLayoutPolicy.CollapsedHeight(false, ViewModel.ShowBanner, IsRefinedLayout), TimeSpan.FromMilliseconds(280));
+        FeedbackBanners.Height = FeedbackHeight;
+        if (!ViewModel.IsBarMinimized)
+            AnimateWindowHeight(ViewModel.IsExpanded ? ResolveExpandedHeight() : CollapsedBarHeight(false),
+                ViewModel.ShowCompactNoticeBanner ? TimeSpan.Zero : TimeSpan.FromMilliseconds(280));
     }
 
     private void PresentShowCodePanelChange(PropertyChangedEventArgs e)
@@ -299,14 +300,13 @@ public sealed partial class OverlayWindow
 
     private void PresentIsListeningChange(PropertyChangedEventArgs e)
     {
-                RefitLiveBarKeycaps();
                 // The collapsed pill gains a clock and a stop button during a meeting, so it
                 // has to be re-sized to its new content — macOS gets this from intrinsic
                 // sizing, Windows needs the window driven explicitly.
                 if (ViewModel.IsBarMinimized && !ViewModel.IsExpanded)
                     SetLogicalWindowSize(MinimizedBarWidth, MinimizedBarHeight);
                 else if (!ViewModel.IsExpanded)
-                    SetLogicalWindowSize(CompactBarWidth, OverlayLayoutPolicy.CollapsedHeight(false, ViewModel.ShowBanner, IsRefinedLayout));
+                    SetLogicalWindowSize(CompactBarWidth, CollapsedBarHeight(false));
                 UpdateControlBarDensity();
                 UpdateMinimizedDot();
     }

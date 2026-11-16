@@ -48,7 +48,7 @@ public sealed partial class App
             _dispatcherQueue?.TryEnqueue(() =>
             {
                 if (start) _ = StartMeetingAsync();
-                else _ = StopMeetingAsync();
+                else _ = StopMeetingAsync(showReportNotice: true);
             });
 
         // Start on a calendar event or reminder: bring the control bar back, then press its Start

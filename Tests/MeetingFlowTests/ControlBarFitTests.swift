@@ -65,7 +65,7 @@ final class ControlBarFitTests: XCTestCase {
         }
 
         XCTAssertEqual(OverlayWindowLayout.visibleBarHeight(isMinimized: false, isRefined: true), 40)
-        XCTAssertEqual(OverlayWindowLayout.collapsedHeight(isMinimized: false, hasBanner: false, isRefined: true), 40)
+        XCTAssertEqual(OverlayWindowLayout.collapsedHeight(isMinimized: false, banner: .none, isRefined: true), 40)
 
         withSignedInPremiumBar {
             STTService.shared.isListening = false
@@ -78,6 +78,65 @@ final class ControlBarFitTests: XCTestCase {
             XCTAssertLessThanOrEqual(liveWidth, OverlayWindowLayout.compactWidth,
                                      "refined live bar needs \(liveWidth)pt; the compact preset is \(OverlayWindowLayout.compactWidth)pt")
         }
+    }
+
+    func testCompactNoticeUsesLessSpaceBelowEitherControlBar() {
+        for refined in [false, true] {
+            let bar = OverlayWindowLayout.visibleBarHeight(isMinimized: false, isRefined: refined)
+            let compact = OverlayWindowLayout.collapsedHeight(isMinimized: false, banner: .compact, isRefined: refined)
+            let full = OverlayWindowLayout.collapsedHeight(isMinimized: false, banner: .full, isRefined: refined)
+            XCTAssertEqual(compact - bar, OverlayWindowLayout.compactBannerHeight)
+            XCTAssertLessThan(compact, full)
+        }
+    }
+
+    func testCaptureRefusalDoesNotChangeRefinedControlBarWidth() {
+        let defaults = UserDefaults.standard
+        let style = defaults.object(forKey: OverlayLayoutStyle.defaultsKey)
+        let capture = ScreenCaptureViewModel.shared
+        let status = capture.captureStatus
+        defaults.set(OverlayLayoutStyle.refined.rawValue, forKey: OverlayLayoutStyle.defaultsKey)
+        defer {
+            defaults.set(style, forKey: OverlayLayoutStyle.defaultsKey)
+            capture.dismissCaptureNotice()
+            capture.captureStatus = status
+        }
+
+        withSignedInPremiumBar {
+            STTService.shared.isListening = false
+            let width = contentWidth()
+            capture.beginCapture()
+            XCTAssertTrue(capture.captureStatusIsNotice)
+            XCTAssertEqual(contentWidth(), width, accuracy: 0.5)
+            capture.dismissCaptureNotice()
+            XCTAssertFalse(capture.captureStatusIsNotice)
+        }
+    }
+
+    func testRefinedPillShowsStealthAlongItsTopEdge() throws {
+        let suiteName = "ControlBarFitTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defaults.set(OverlayLayoutStyle.refined.rawValue, forKey: OverlayLayoutStyle.defaultsKey)
+
+        func render(stealth: Bool) throws -> NSBitmapImageRep {
+            defaults.set(stealth, forKey: "isStealthMode")
+            let renderer = ImageRenderer(content: ControlBarView(isTranscriptVisible: false)
+                .defaultAppStorage(defaults)
+                .environment(\.colorScheme, .dark)
+                .frame(width: OverlayWindowLayout.compactWidth))
+            return NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+        }
+
+        let off = try render(stealth: false)
+        let on = try render(stealth: true)
+        let middle = on.pixelsWide / 2
+        let edgeHasMoreBlue = (0..<4).contains { y in
+            let baseline = off.colorAt(x: middle, y: y)?.usingColorSpace(.sRGB)?.blueComponent ?? 0
+            let shielded = on.colorAt(x: middle, y: y)?.usingColorSpace(.sRGB)?.blueComponent ?? 0
+            return shielded > baseline + 0.1
+        }
+        XCTAssertTrue(edgeHasMoreBlue, "Stealth Mode should add a silver-blue rim to the refined pill.")
     }
 
     func testDensityNeverDropsLabelsOrKeycapsAtPresetWidths() {
