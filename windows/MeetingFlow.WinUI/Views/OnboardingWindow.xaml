@@ -410,6 +410,7 @@
 
     <!-- Account: the profile that will be saved. -->
     <StackPanel x:Name="AccountStage" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="14">
+     <StackPanel x:Name="AccountSummary" Spacing="14">
      <Border Width="380" CornerRadius="16" Background="{ThemeResource ObCard}" BorderBrush="{ThemeResource ObLine2}" BorderThickness="1">
       <StackPanel>
        <Grid Padding="16" ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -422,6 +423,16 @@
       </StackPanel>
      </Border>
      <TextBlock x:Name="AccountNote" Style="{StaticResource ObCaption}" TextAlignment="Center" Foreground="{ThemeResource ObFaint}"/>
+     </StackPanel>
+     <!-- Signed in: a plain confirmation instead of the setup summary. -->
+     <StackPanel x:Name="SignedInCheck" Visibility="Collapsed" Spacing="18" HorizontalAlignment="Center" AutomationProperties.Name="You're signed in">
+      <Grid Width="132" Height="132" HorizontalAlignment="Center">
+       <Ellipse x:Name="CheckRing" Stroke="{ThemeResource ObOk}" StrokeThickness="2" Opacity="0.35" RenderTransformOrigin="0.5,0.5"><Ellipse.RenderTransform><CompositeTransform/></Ellipse.RenderTransform></Ellipse>
+       <Ellipse x:Name="CheckDisc" Width="96" Height="96" Fill="{ThemeResource ObOk}" RenderTransformOrigin="0.5,0.5"><Ellipse.RenderTransform><CompositeTransform/></Ellipse.RenderTransform></Ellipse>
+       <FontIcon x:Name="CheckGlyph" Glyph="&#xE73E;" FontSize="42" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"><FontIcon.RenderTransform><CompositeTransform/></FontIcon.RenderTransform></FontIcon>
+      </Grid>
+      <TextBlock x:Name="CheckLabel" Text="You're signed in" FontSize="20" FontWeight="SemiBold" Foreground="{ThemeResource ObFg}" HorizontalAlignment="Center"/>
+     </StackPanel>
     </StackPanel>
 
     <!-- Ready: the real control bar and transcript over a call; the shortcut opens and closes the transcript. -->

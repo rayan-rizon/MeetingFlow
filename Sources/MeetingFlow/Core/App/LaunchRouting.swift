@@ -14,7 +14,6 @@ struct LaunchState: Equatable, Sendable {
     /// The user chose to continue without signing in during setup.
     var onboardingAuthSkipped: Bool
     var onboardingWindowOpen: Bool
-    var signInWindowOpen: Bool
     var microphoneGranted: Bool
     var screenCaptureGranted: Bool
     /// A use case was chosen during setup. Without it the assistant answers for
@@ -31,6 +30,9 @@ enum LaunchRouting {
         /// so the wizard is not walked through again on every launch.
         case showMainAppAndRecordSetupDone
         case showOnboarding
+        /// Signed out with both permissions already granted (for example after a
+        /// sign-out): nothing to set up, so go straight to the sign-in window.
+        case showSignIn
         /// Who is returning is not known until the stored session has been read; decide
         /// again once the restore resolves.
         case waitForSessionRestore
@@ -38,7 +40,6 @@ enum LaunchRouting {
 
     enum SignInGate: Equatable {
         case present
-        case focusSignIn
         /// Setup has its own sign-in step; bring it forward instead of stacking a second.
         case focusOnboarding
         case stayClosed
@@ -48,6 +49,7 @@ enum LaunchRouting {
     static func route(_ state: LaunchState) -> Route {
         if state.onboardingComplete { return .showMainApp }
         if state.sessionRestoreInFlight { return .waitForSessionRestore }
+        if !state.signedIn && state.microphoneGranted && state.screenCaptureGranted { return .showSignIn }
         let nothingLeftToSetUp = state.signedIn && state.microphoneGranted && state.screenCaptureGranted
             && state.onboardingPersonalized
         return nothingLeftToSetUp ? .showMainAppAndRecordSetupDone : .showOnboarding
@@ -63,7 +65,7 @@ enum LaunchRouting {
         if !initiatedByUser && !state.onboardingComplete { return .stayClosed }
         if state.sessionRestoreInFlight { return .stayClosed }
         if state.signedIn { return .stayClosed }
-        return state.signInWindowOpen ? .focusSignIn : .present
+        return .present
     }
 
     /// The auth publisher starts at `false` while a stored session is restored; clearing

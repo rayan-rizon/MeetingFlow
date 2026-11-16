@@ -21,13 +21,15 @@ public sealed partial class App
 {
 
     // ── Auth Session Restore ───────────────────────────────────
-    private bool TryShowOnboarding()
+    private bool TryShowOnboarding(bool startAtAccount = false, bool closeAfterSignIn = false)
     {
         try
         {
-            var onboarding = _onboardingWindow = new OnboardingWindow();
+            var onboarding = _onboardingWindow = new OnboardingWindow(startAtAccount, closeAfterSignIn);
             onboarding.Closed += (_, _) =>
             {
+                // A newer setup window (opened after a sign-out) owns the reference.
+                if (!ReferenceEquals(_onboardingWindow, onboarding) && _onboardingWindow is not null) return;
                 _onboardingWindow = null;
                 // Closing the wizard while signed in is a deliberate "skip", but only once a use
                 // case was chosen. Otherwise the assistant would stay on the default profile, so
@@ -43,8 +45,6 @@ public sealed partial class App
                 // Finishing setup lands on the Profile tab: the profile still needs its details.
                 if (onboarding.Completed && !RuntimeLaunchOptions.ReviewUI)
                     _dispatcherQueue?.TryEnqueue(() => ShowSettingsWindow(SettingsViewModel.ProfileTabIndex));
-                if (!SupabaseService.Shared.IsAuthenticated && !RuntimeLaunchOptions.ReviewUI)
-                    ShowAuthWindow();
             };
             onboarding.Activate();
             return true;
@@ -70,6 +70,14 @@ public sealed partial class App
                 AppPreferences.Shared.OnboardingComplete = true;
                 AppLogger.Core.Info("Onboarding skipped: signed in, microphone allowed, use case chosen");
                 StartPrimaryShell();
+            }
+            else if (!SupabaseService.Shared.IsAuthenticated && IsMicrophoneAllowed())
+            {
+                // Signed out with access already granted (for example after a sign-out):
+                // nothing to set up, so open sign-in and keep setup marked done.
+                AppPreferences.Shared.OnboardingComplete = true;
+                if (!TryShowOnboarding(startAtAccount: true, closeAfterSignIn: true))
+                    StartPrimaryShell();
             }
             else if (!TryShowOnboarding())
             {

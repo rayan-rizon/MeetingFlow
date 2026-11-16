@@ -181,7 +181,7 @@ struct InterviewPreflightView: View {
                 if SupabaseService.shared.isAuthenticated {
                     EventBus.shared.publish(.settingsOpenRequested(tab: SettingsView.SettingsTab.subscription.rawValue))
                 } else {
-                    (NSApp.delegate as? AppDelegate)?.showAuthGate()
+                    (NSApp.delegate as? AppDelegate)?.showSignIn()
                 }
             }
         default:

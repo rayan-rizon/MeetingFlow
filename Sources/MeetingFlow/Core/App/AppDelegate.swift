@@ -21,8 +21,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     let meetingPipeline = MeetingPipeline(dependencies: .live)
     private var settingsWindow: NSWindow?
     private var onboardingWindow: NSWindow?
-    private var authWindow: NSWindow?
-    private var authDismissTask: Task<Void, Never>?
     private var cancellables = Set<AnyCancellable>()
     private var hasLaunchedMainApp = false
     private let iconAppearance = AppIconAppearanceController()
@@ -222,9 +220,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Auth Gate
 
-    /// Custom window that can become key/main (required for text fields in LSUIElement apps).
-    private final class AuthWindow: MinimumSizeWindow {}
-
     /// Show the full-screen authentication gate.
     ///
     /// No-ops while the onboarding window is open (a user click brings it
@@ -239,57 +234,19 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     /// window on every cold launch — and, because the gate switches the activation
     /// policy to `.regular` and calls `activate(ignoringOtherApps:)`, stole their
     /// focus while doing it. `isLoading` is exactly "a restore is in flight"; the
-    /// gate belongs only on a restore that has finished and failed.
-    /// `observeSessionRestoreCompletion()` re-checks once it clears.
-    func showAuthGate(initiatedByUser: Bool = true) {
+    /// gate belongs only on a restore that has finished and failed.    /// Show sign-in. There is one sign-in screen: the account step of setup. An
+    /// explicit request (a Sign In button) always opens it; an automatic one (a
+    /// sign-out, a failed session restore) never takes focus from anything.
+    func showSignIn(initiatedByUser: Bool = true) {
         switch LaunchRouting.signInGate(launchState(), initiatedByUser: initiatedByUser) {
         case .stayClosed:
-            AppLogger.app.debug("Auth gate not opened (initiatedByUser=\(initiatedByUser, privacy: .public))")
-            return
+            AppLogger.app.debug("Sign-in not opened (initiatedByUser=\(initiatedByUser, privacy: .public))")
         case .focusOnboarding:
             onboardingWindow?.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
-            return
-        case .focusSignIn:
-            authWindow?.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
-            return
         case .present:
-            break
+            showOnboarding(startingAt: .account)
         }
-
-        // Temporarily become a regular app so SwiftUI text fields get full keyboard focus
-        NSApp.setActivationPolicy(.regular)
-
-        let hosting = NSHostingController(rootView: AuthGateView())
-        // AppKit owns this window's bounds. The default hosting sizing options
-        // rewrite contentMinSize from the SwiftUI view after layout, which is
-        // how the window could be dragged down to a clipped sliver.
-        hosting.sizingOptions = []
-        let window = AuthWindow(contentViewController: hosting)
-        window.title = "Sign In — Meeting Flow"
-        window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        window.isReleasedWhenClosed = false
-        window.backgroundColor = .black
-        // Standard minimum: the form, hero and footer are never clipped.
-        let minimumSize = AuthGateView.minimumContentSize
-        window.install(minimumContentSize: minimumSize)
-        window.followStealthMode()
-        window.setContentSize(NSSize(width: max(minimumSize.width, 500), height: max(minimumSize.height, 720)))
-        window.center()
-        DesktopWindowLayout.fit(window)
-
-        // 1. Activate the app FIRST (LSUIElement apps don't auto-activate)
-        NSApp.activate(ignoringOtherApps: true)
-
-        // 2. Show and focus the window
-        window.makeKeyAndOrderFront(nil)
-        window.makeKey()
-
-        authWindow = window
-        AppLogger.app.info("Auth gate presented — waiting for sign-in")
     }
 
     private func launchState() -> LaunchState {
@@ -299,7 +256,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             onboardingComplete: UserDefaults.standard.bool(forKey: "onboardingComplete"),
             onboardingAuthSkipped: UserDefaults.standard.bool(forKey: "onboardingAuthSkipped"),
             onboardingWindowOpen: onboardingWindow != nil,
-            signInWindowOpen: authWindow != nil,
             microphoneGranted: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
             screenCaptureGranted: CGPreflightScreenCaptureAccess(),
             onboardingPersonalized: OnboardingFlowPolicy.isPersonalized()
@@ -322,6 +278,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             UnifiedWindowController.shared.show()
         case .showOnboarding:
             showOnboarding()
+        case .showSignIn:
+            // Permissions are in place, so there is no setup to walk through. Mark it
+            // done so the main app shows once the person has signed back in.
+            UserDefaults.standard.set(true, forKey: "onboardingComplete")
+            showSignIn(initiatedByUser: false)
         case .waitForSessionRestore:
             // Keep the floating panel out of the first-run setup flow. The onboarding
             // window close handler reveals it after setup ends.
@@ -392,25 +353,41 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                         if LaunchRouting.shouldResetSettings(previousSignedIn: previousAuthState, signedIn: isAuth) {
                             SettingsResetUtility.resetAllSettings()
                             self.settingsWindow?.close()
-                            self.onboardingWindow?.close()
+                            // The reset marks setup as not done and turns stealth on,
+                            // which hides the menu-bar icon. The automatic sign-in gate
+                            // stays closed until setup is done, so nothing was left on
+                            // screen and the app looked like it had quit. Open setup,
+                            // the same screen a relaunch shows after a reset; its
+                            // account step is where the person signs back in.
+                            // Detach the old window first: its close handler runs
+                            // later and must not clear the new window's reference.
+                            let staleOnboarding = self.onboardingWindow
+                            self.onboardingWindow = nil
+                            staleOnboarding?.close()
+                            if OnboardingFlowPolicy.permissionsGranted() {
+                                // Permissions are already in place: go straight to
+                                // sign-in. Setup stays marked done so the main app
+                                // shows after signing back in.
+                                UserDefaults.standard.set(true, forKey: "onboardingComplete")
+                                self.showSignIn(initiatedByUser: false)
+                            } else {
+                                // Something is missing: the setup flow shows what.
+                                self.showOnboarding()
+                            }
+                        } else {
+                            // A failed restore, not a sign-out: back to the sign-in gate.
+                            self.showSignIn(initiatedByUser: false)
                         }
-                        
-                        // Force back to authentication gate
-                        self.showAuthGate(initiatedByUser: false)
-                        
+
                         AppLogger.app.info("AppDelegate: session cleared after sign out")
                     }
-                }
-
-                if isAuth {
-                    self.dismissAuthGate()
                 }
             }
             .store(in: &cancellables)
     }
 
     /// Present the gate only once a restore attempt has actually finished and
-    /// failed. `showAuthGate()` returns early while `isLoading` is true, so
+    /// failed. `showSignIn()` returns early while `isLoading` is true, so
     /// without this the launch-time attempt would be dropped and never retried
     /// for a user whose stored session turns out to be invalid.
     private func observeSessionRestoreCompletion() {
@@ -420,47 +397,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 guard let self else { return }
-                if SupabaseService.shared.isAuthenticated {
-                    self.dismissAuthGate()
-                } else {
-                    self.showAuthGate(initiatedByUser: false)
+                if !SupabaseService.shared.isAuthenticated {
+                    self.showSignIn(initiatedByUser: false)
                 }
             }
             .store(in: &cancellables)
-    }
-
-    /// Close the sign-in window and drop back to being a background utility.
-    /// Called from every path that can end with an authenticated session, so a
-    /// gate opened during a slow restore never outlives the restore.
-    ///
-    /// The window does not vanish: it first shows the signed-in confirmation
-    /// (`AuthGateView`) for `confirmationDuration`, then fades out. Without it a
-    /// successful sign-in looked like the window crashing — and with stealth on
-    /// there is no Dock icon or other sign that it worked.
-    private func dismissAuthGate() {
-        guard let window = authWindow else {
-            refreshDockPresence()
-            return
-        }
-        guard authDismissTask == nil else { return }
-        authDismissTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(AuthGateView.confirmationDuration))
-            guard let self, !Task.isCancelled else { return }
-            self.authDismissTask = nil
-            // Signed out again while the confirmation was up: leave the form.
-            guard SupabaseService.shared.isAuthenticated, self.authWindow === window else { return }
-            await withCheckedContinuation { continuation in
-                NSAnimationContext.runAnimationGroup({ context in
-                    context.duration = 0.2
-                    context.timingFunction = OverlayMotion.surfaceTimingFunction
-                    window.animator().alphaValue = 0
-                }, completionHandler: { continuation.resume() })
-            }
-            window.close()
-            window.alphaValue = 1
-            self.authWindow = nil
-            self.refreshDockPresence()
-        }
     }
 
     private func subscribeToGlobalEvents() {
@@ -659,14 +600,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func fitWindowsToDesktop() {
-        for window in [settingsWindow, onboardingWindow, authWindow].compactMap({ $0 }) {
+        for window in [settingsWindow, onboardingWindow].compactMap({ $0 }) {
             DesktopWindowLayout.fit(window)
         }
     }
 
     @objc private func fitMovedWindow(_ notification: Notification) {
         guard let window = notification.object as? NSWindow,
-              window === settingsWindow || window === onboardingWindow || window === authWindow else { return }
+              window === settingsWindow || window === onboardingWindow else { return }
         DesktopWindowLayout.fit(window)
     }
 
@@ -677,7 +618,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     func refreshDockPresence(settingsOpen: Bool? = nil) {
         let policy = DockPresence.policy(
             stealth: UserDefaults.standard.bool(forKey: "isStealthMode"),
-            signInOrOnboardingOpen: authWindow != nil || onboardingWindow != nil,
+            signInOrOnboardingOpen: onboardingWindow != nil,
             settingsOpen: settingsOpen ?? (settingsWindow?.isVisible == true)
         )
         guard NSApp.activationPolicy() != policy else { return }
@@ -701,7 +642,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &cancellables)
     }
 
-    public func showOnboarding() {
+    func closeOnboardingWindow() {
+        onboardingWindow?.close()
+    }
+
+    func showOnboarding(startingAt step: OnboardingStep? = nil) {
         guard onboardingWindow == nil else {
             onboardingWindow?.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
@@ -713,8 +658,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
 
-        let hosting = NSHostingController(rootView: OnboardingView())
-        // See `showAuthGate`: default sizing options overwrite contentMinSize.
+        let hosting = NSHostingController(rootView: OnboardingView(
+            initialStep: step,
+            closesAfterSignIn: step == .account && UserDefaults.standard.bool(forKey: "onboardingComplete")
+        ))
+        // See `showSignIn`: default sizing options overwrite contentMinSize.
         hosting.sizingOptions = []
         let window = MinimumSizeWindow(contentViewController: hosting)
         window.title = "Welcome to Meeting Flow"
@@ -750,15 +698,17 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Clear the reference on close, then hand off to the auth gate if the
         // user finished (or dismissed) onboarding without a session. Without
-        // this the reference stayed non-nil forever and `showAuthGate()` — which
+        // this the reference stayed non-nil forever and `showSignIn()` — which
         // suppresses itself while onboarding is active — could never present.
         NotificationCenter.default.addObserver(
             forName: NSWindow.willCloseNotification,
             object: window,
             queue: .main
-        ) { [weak self] _ in
+        ) { [weak self, weak window] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                // A newer wizard window (opened after a sign-out) owns the reference.
+                guard self.onboardingWindow == nil || self.onboardingWindow === window else { return }
                 // Closing the wizard while signed in is a deliberate "skip", but only
                 // once a use case was chosen. Otherwise the assistant would stay on
                 // the default profile, so the wizard resumes at the saved step.
@@ -772,9 +722,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.onboardingWindow = nil
                 self.refreshDockPresence()
                 UnifiedWindowController.shared.show()
-                if !SupabaseService.shared.isAuthenticated {
-                    self.showAuthGate(initiatedByUser: false)
-                }
             }
         }
     }

@@ -102,7 +102,6 @@
     <Compile Include="../MeetingFlow.WinUI/Models/ReportCapture.cs" Link="ReportCapture.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Session/SessionCaptureStore.cs" Link="SessionCaptureStore.cs" />
     <Content Include="../MeetingFlow.WinUI/Views/OverlayWindow.xaml" Link="OverlayWindow.xaml" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="../MeetingFlow.WinUI/Views/AuthWindow.xaml" Link="AuthWindow.xaml" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../MeetingFlow.WinUI/Controls/AuthFormView.xaml" Link="AuthFormView.xaml" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../MeetingFlow.WinUI/Themes/Dark.xaml" Link="Dark.xaml" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../MeetingFlow.WinUI/Themes/Light.xaml" Link="Light.xaml" CopyToOutputDirectory="PreserveNewest" />

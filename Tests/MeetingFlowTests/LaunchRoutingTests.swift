@@ -9,7 +9,7 @@ final class LaunchRoutingTests: XCTestCase {
     private func launch(_ edit: (inout LaunchState) -> Void = { _ in }) -> LaunchState {
         var state = LaunchState(
             signedIn: true, sessionRestoreInFlight: false, onboardingComplete: true,
-            onboardingAuthSkipped: false, onboardingWindowOpen: false, signInWindowOpen: false,
+            onboardingAuthSkipped: false, onboardingWindowOpen: false,
             microphoneGranted: true, screenCaptureGranted: true, onboardingPersonalized: true)
         edit(&state)
         return state
@@ -42,7 +42,9 @@ final class LaunchRoutingTests: XCTestCase {
     }
 
     func testAnyMissingPieceSendsTheUserToSetup() {
-        XCTAssertEqual(LaunchRouting.route(launch { $0.onboardingComplete = false; $0.signedIn = false }), .showOnboarding)
+        XCTAssertEqual(LaunchRouting.route(launch { $0.onboardingComplete = false; $0.signedIn = false }), .showSignIn,
+                       "signed out with both permissions granted needs no setup, only sign-in")
+        XCTAssertEqual(LaunchRouting.route(launch { $0.onboardingComplete = false; $0.signedIn = false; $0.microphoneGranted = false }), .showOnboarding)
         XCTAssertEqual(LaunchRouting.route(launch { $0.onboardingComplete = false; $0.microphoneGranted = false }), .showOnboarding)
         XCTAssertEqual(LaunchRouting.route(launch { $0.onboardingComplete = false; $0.screenCaptureGranted = false }), .showOnboarding)
     }
@@ -82,12 +84,6 @@ final class LaunchRoutingTests: XCTestCase {
         let skipped = launch { $0.signedIn = false; $0.onboardingAuthSkipped = true }
         XCTAssertEqual(LaunchRouting.signInGate(skipped, initiatedByUser: false), .stayClosed)
         XCTAssertEqual(LaunchRouting.signInGate(skipped, initiatedByUser: true), .present)
-    }
-
-    func testAnOpenGateIsBroughtForwardNotDuplicated() {
-        let state = launch { $0.signedIn = false; $0.signInWindowOpen = true }
-        XCTAssertEqual(LaunchRouting.signInGate(state, initiatedByUser: true), .focusSignIn)
-        XCTAssertEqual(LaunchRouting.signInGate(state, initiatedByUser: false), .focusSignIn)
     }
 
     // MARK: - Settings reset

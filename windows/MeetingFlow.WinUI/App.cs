@@ -29,11 +29,7 @@ public sealed partial class App : Application
     internal OverlayWindow? ActiveOverlayWindow => _overlayWindow;
     private SettingsWindow? _settingsWindow;
     private bool? _lastObservedAuthentication;
-    private AuthWindow? _authWindow;
     private OnboardingWindow? _onboardingWindow;
-
-    // ── ViewModels ────────────────────────────────────────────
-    private AuthViewModel? _authViewModel;
 
     // ── Services ──────────────────────────────────────────────
     private HotkeyService? _hotkeys;

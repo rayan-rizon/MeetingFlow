@@ -19,7 +19,7 @@ struct SettingsAccountFooter: View {
             signedIn
         } else {
             Button {
-                (NSApp.delegate as? AppDelegate)?.showAuthGate()
+                (NSApp.delegate as? AppDelegate)?.showSignIn()
             } label: {
                 Label("Sign In", systemImage: "person.crop.circle")
                     .frame(maxWidth: .infinity)

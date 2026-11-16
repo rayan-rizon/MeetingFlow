@@ -124,7 +124,7 @@ public sealed partial class App
         }
 
         StartPrimaryShell();
-        if (RuntimeLaunchOptions.AuthPreview) _dispatcherQueue?.TryEnqueue(ShowAuthWindow);
+        if (RuntimeLaunchOptions.AuthPreview) _dispatcherQueue?.TryEnqueue(ShowSignIn);
         if (RuntimeLaunchOptions.ShowSettings)
             _dispatcherQueue?.TryEnqueue(() => ShowSettingsWindow(RuntimeLaunchOptions.SettingsTab));
     }

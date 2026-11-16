@@ -54,8 +54,14 @@ public sealed partial class OnboardingWindow : Window
 
     public bool Completed { get; private set; }
 
-    public OnboardingWindow()
+    /// <summary>Opened only to sign back in (setup was finished before): close once signed in.</summary>
+    private readonly bool _closeAfterSignIn;
+
+    public OnboardingWindow() : this(false, false) { }
+
+    public OnboardingWindow(bool startAtAccount, bool closeAfterSignIn)
     {
+        _closeAfterSignIn = closeAfterSignIn;
         InitializeComponent();
         ThemeManager.Initialize(this);
         WindowStealthManager.Apply(this, AppPreferences.Shared.StealthMode);
@@ -98,6 +104,7 @@ public sealed partial class OnboardingWindow : Window
         // Resume where a relaunch left off, and remember a use case already chosen.
         if (OnboardingUseCases.TryParse(AppPreferences.Shared.OnboardingUseCase, out var chosen)) SelectUseCase(chosen, persist: false);
         _state.GoTo(OnboardingState.ResumeStep(AppPreferences.Shared.OnboardingStep, SupabaseService.Shared.IsAuthenticated));
+        if (startAtAccount && !SupabaseService.Shared.IsAuthenticated) _state.GoTo(OnboardingStep.Account);
         if (RuntimeLaunchOptions.OnboardingStep is { } previewStep)
         {
             SelectUseCase(OnboardingUseCase.Meeting, persist: false);
@@ -429,7 +436,13 @@ public sealed partial class OnboardingWindow : Window
             _signedInTimer?.Stop();
             _signedInTimer = DispatcherQueue.CreateTimer();
             _signedInTimer.Interval = TimeSpan.FromMilliseconds(_animate ? 900 : 300); _signedInTimer.IsRepeating = false;
-            _signedInTimer.Tick += (_, _) => { if (!_closed && _state.AdvancePastAccount(SupabaseService.Shared.IsAuthenticated)) Render(); };
+            _signedInTimer.Tick += (_, _) =>
+            {
+                if (_closed) return;
+                // Someone who only signed back in has nothing left to set up.
+                if (_closeAfterSignIn) { Close(); return; }
+                if (_state.AdvancePastAccount(SupabaseService.Shared.IsAuthenticated)) Render();
+            };
             _signedInTimer.Start();
         });
     }
@@ -473,8 +486,33 @@ public sealed partial class OnboardingWindow : Window
 
     // ── Profile card ─────────────────────────────────────────────────────
 
+    private bool _checkShown;
+
+    /// <summary>Signed in: a check pops in over a soft ring with the line under it, in place of the setup summary.</summary>
+    private void ShowSignedInConfirmation(bool signedIn)
+    {
+        AccountSummary.Visibility = signedIn ? Visibility.Collapsed : Visibility.Visible;
+        SignedInCheck.Visibility = signedIn ? Visibility.Visible : Visibility.Collapsed;
+        if (!signedIn) { _checkShown = false; return; }
+        if (_checkShown) return;
+        _checkShown = true;
+        if (!_animate) return;
+        var story = new Storyboard();
+        story.Children.Add(OnboardingOverlayPreview.Spline(CheckRing.RenderTransform, "ScaleX", 0.6, 1, 450));
+        story.Children.Add(OnboardingOverlayPreview.Spline(CheckRing.RenderTransform, "ScaleY", 0.6, 1, 450));
+        story.Children.Add(OnboardingOverlayPreview.Spline(CheckRing, "Opacity", 0, 0.35, 350));
+        story.Children.Add(OnboardingOverlayPreview.Spline(CheckDisc.RenderTransform, "ScaleX", 0.4, 1, 450));
+        story.Children.Add(OnboardingOverlayPreview.Spline(CheckDisc.RenderTransform, "ScaleY", 0.4, 1, 450));
+        story.Children.Add(OnboardingOverlayPreview.Spline(CheckGlyph.RenderTransform, "ScaleX", 0.2, 1, 450));
+        story.Children.Add(OnboardingOverlayPreview.Spline(CheckGlyph.RenderTransform, "ScaleY", 0.2, 1, 450));
+        story.Children.Add(OnboardingOverlayPreview.Spline(CheckGlyph, "Opacity", 0, 1, 300));
+        story.Children.Add(OnboardingOverlayPreview.Spline(CheckLabel, "Opacity", 0, 1, 400));
+        story.Begin();
+    }
+
     private void UpdateProfileRows()
     {
+        ShowSignedInConfirmation(SupabaseService.Shared.IsAuthenticated);
         if (PfUseCase is null) return;
         var signedIn = SupabaseService.Shared.IsAuthenticated;
         PfUseCase.Text = _state.UseCase is OnboardingUseCase useCase ? OnboardingUseCases.Title(useCase) : "General";

@@ -23,13 +23,10 @@ public sealed partial class App
     // ── Composition ───────────────────────────────────────────
     private void ComposeRuntime()
     {
-        _authViewModel = new AuthViewModel();
-        _authViewModel.CloseRequested += () => _authWindow?.ShowSignedInAndClose();
-
         // EventBus subscriptions
         EventBus.Shared.OnSessionEvent += HandleSessionEvent;
         EventBus.Shared.OnResponseComplete += HandleResponseComplete;
-        EventBus.Shared.OnOpenAuthRequested += () => _dispatcherQueue?.TryEnqueue(ShowAuthWindow);
+        EventBus.Shared.OnOpenAuthRequested += () => _dispatcherQueue?.TryEnqueue(ShowSignIn);
         EventBus.Shared.OnSettingsOpenRequested += tab =>
         {
             int? tabIndex = ResolveSettingsTab(tab);

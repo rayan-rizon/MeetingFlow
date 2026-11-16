@@ -47,22 +47,6 @@ public sealed class StealthModeParityTests
         Assert.Matches(new Regex(@"PropertyChanged\s*-="), source);
     }
 
-    // ── AuthWindow ────────────────────────────────────────────────────
-
-    [Fact]
-    public void AuthWindow_AppliesStealthModeOnConstruction()
-    {
-        var source = ReadSource("Views/AuthWindow.xaml.cs");
-        Assert.Matches(new Regex(@"WindowStealthManager\.Apply\s*\(\s*this"), source);
-    }
-
-    [Fact]
-    public void AuthWindow_WiresStealthModePropertyChanged()
-    {
-        var source = ReadSource("Views/AuthWindow.xaml.cs");
-        Assert.Contains("nameof(AppPreferences.StealthMode)", source);
-    }
-
     // ── OnboardingWindow ──────────────────────────────────────────────
 
     [Fact]

@@ -54,7 +54,6 @@ public sealed partial class App
         _trayNativeIcon?.Dispose();
         _overlayWindow?.Close();
         _settingsWindow?.Close();
-        _authWindow?.Close();
         _updates?.ApplyOnExit(restartForUpdate);
         AppLogger.Shutdown();
         Environment.Exit(0);

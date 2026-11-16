@@ -314,7 +314,7 @@ struct SubscriptionView: View {
             Spacer(minLength: 8)
 
             Button {
-                (NSApp.delegate as? AppDelegate)?.showAuthGate()
+                (NSApp.delegate as? AppDelegate)?.showSignIn()
             } label: {
                 Text("Sign in")
                     .font(.system(size: 11.5, weight: .semibold))
@@ -781,7 +781,7 @@ struct SubscriptionView: View {
             if auth.isAuthenticated {
                 upgradeAction(plan)
             } else {
-                (NSApp.delegate as? AppDelegate)?.showAuthGate()
+                (NSApp.delegate as? AppDelegate)?.showSignIn()
             }
         }
         let isOpening = upgradingPlanId == plan.id

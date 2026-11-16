@@ -394,7 +394,7 @@ struct ControlBarView: View {
                     // Sign In Button
                     Button(action: {
                         if let appDelegate = NSApp.delegate as? AppDelegate {
-                            appDelegate.showAuthGate()
+                            appDelegate.showSignIn()
                         }
                     }) {
                         HStack(spacing: 8) {
@@ -767,7 +767,7 @@ struct ControlBarView: View {
 
         // Auth check — if not signed in, show the auth gate
         guard SupabaseService.shared.isAuthenticated else {
-            appDelegate.showAuthGate()
+            appDelegate.showSignIn()
             return
         }
         

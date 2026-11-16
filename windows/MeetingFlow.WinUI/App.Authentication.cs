@@ -21,18 +21,17 @@ public sealed partial class App
 {
 
     // ── Auth ──────────────────────────────────────────────────
-    public void ShowAuthWindow()
+    /// <summary>There is one sign-in screen: the account step of setup. Open it, or bring the
+    /// open setup window forward. Someone who already finished setup is only signing back in,
+    /// so the window closes once they are.</summary>
+    public void ShowSignIn()
     {
-        if (_authWindow is null)
+        if (_onboardingWindow is { } open)
         {
-            _authWindow = new AuthWindow();
-            // Sign-in is a window of its own, so the overlay's capture exclusion never covered it.
-            WindowStealthManager.Apply(_authWindow, AppPreferences.Shared.StealthMode && !RuntimeLaunchOptions.ReviewUI);
-            _authWindow.Closed += (_, _) => _authWindow = null;
+            open.Activate();
+            return;
         }
-        // Auth must appear above the always-on-top overlay
-        WindowHelper.SetTopmost(_authWindow, true);
-        _authWindow.Activate();
+        TryShowOnboarding(startAtAccount: true, closeAfterSignIn: AppPreferences.Shared.OnboardingComplete);
     }
 
     private void ToggleAuth()
@@ -42,7 +41,7 @@ public sealed partial class App
             _ = SignOutAsync();
             return;
         }
-        ShowAuthWindow();
+        ShowSignIn();
     }
 
     private async Task SignOutAsync()
@@ -75,8 +74,6 @@ public sealed partial class App
             catch (Exception ex) { AppLogger.Core.Error("Failed to refresh subscription", ex); }
 
             await BasicSyncService.Shared.StartAsync(userId, _dispatcherQueue);
-
-            if (!RuntimeLaunchOptions.AuthPreview) _dispatcherQueue?.TryEnqueue(() => _authWindow?.ShowSignedInAndClose());
         }
         else
         {
@@ -95,7 +92,23 @@ public sealed partial class App
                 _dispatcherQueue?.TryEnqueue(() =>
                 {
                     _settingsWindow?.Close();
-                    _onboardingWindow?.Close();
+                    // The reset marks setup as not done. With the microphone already allowed
+                    // there is nothing to set up: go straight to sign-in and keep setup marked
+                    // done, so the app shows once they are back. Otherwise setup shows what is
+                    // missing. Detach the old window first: its Closed handler runs later and
+                    // must not clear the new window's reference.
+                    var stale = _onboardingWindow;
+                    _onboardingWindow = null;
+                    stale?.Close();
+                    if (IsMicrophoneAllowed())
+                    {
+                        AppPreferences.Shared.OnboardingComplete = true;
+                        ShowSignIn();
+                    }
+                    else
+                    {
+                        TryShowOnboarding();
+                    }
                 });
             }
         }

@@ -49,8 +49,6 @@ public sealed partial class App
                     ApplyTrayStealth();
                     if (_overlayWindow is not null)
                         WindowStealthManager.Apply(_overlayWindow, AppPreferences.Shared.StealthMode);
-                    if (_authWindow is not null)
-                        WindowStealthManager.Apply(_authWindow, AppPreferences.Shared.StealthMode && !RuntimeLaunchOptions.ReviewUI);
                     if (_onboardingWindow is not null)
                         WindowStealthManager.Apply(_onboardingWindow, AppPreferences.Shared.StealthMode && !RuntimeLaunchOptions.ReviewUI);
                     if (_settingsWindow is not null)

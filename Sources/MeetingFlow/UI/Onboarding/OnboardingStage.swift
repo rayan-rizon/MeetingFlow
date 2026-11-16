@@ -653,45 +653,11 @@ struct AccountStage: View {
     let signedIn: Bool
 
     var body: some View {
-        VStack(spacing: 14) {
-            VStack(spacing: 0) {
-                HStack(spacing: 12) {
-                    Text("You").font(.system(size: 13, weight: .semibold)).foregroundStyle(OB.bg)
-                        .frame(width: 36, height: 36).background(Circle().fill(OB.fg))
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Your setup").font(.system(size: 13, weight: .semibold)).foregroundStyle(OB.fg)
-                        Text("Saved to your account").font(.system(size: 11.5)).foregroundStyle(OB.muted)
-                    }
-                    Spacer()
-                    Text(signedIn ? "Saves on finish" : "Not saved")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(signedIn ? OB.fg : OB.muted)
-                        .padding(.horizontal, 10).padding(.vertical, 3)
-                        .background(Capsule().fill(signedIn ? OB.rowHi : Color.clear))
-                        .overlay(Capsule().strokeBorder(OB.line2, lineWidth: 1))
-                        .animation(OB.ease(0.25), value: signedIn)
-                }
-                .padding(16)
-                OBHairline()
-                VStack(spacing: 0) {
-                    row("Use case", useCase?.title ?? "General")
-                    row("Role", role.isEmpty ? "Not set" : role + (experience.isEmpty ? "" : " · \(experience)"))
-                    row("Answers in", answerLanguage)
-                    row("Hearing", audioLanguage)
-                    row("Microphone", micGranted ? "On" : "Skipped", dot: micGranted)
-                    row("Screen & system audio", screenGranted ? "On" : "Skipped", dot: screenGranted, last: true)
-                }
-                .padding(.horizontal, 16).padding(.bottom, 4)
-            }
-            .frame(width: 380)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(OB.card))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(OB.line2, lineWidth: 1))
-            .shadow(color: .black.opacity(0.18), radius: 24, y: 12)
-
-            Text(signedIn ? "Saved to your account when you finish" : "Saved once you sign in")
-                .font(.system(size: 11.5)).foregroundStyle(OB.faint)
+        if signedIn {
+            SignedInConfirmation()
+        } else {
+            RefinedOverlayStage()
         }
-        .padding(.horizontal, 32)
     }
 
     private func row(_ title: String, _ value: String, dot: Bool? = nil, last: Bool = false) -> some View {
@@ -759,5 +725,181 @@ struct ReadyStage: View {
         Text(text).font(.system(size: 11, design: .monospaced)).foregroundStyle(OB.muted)
             .padding(.horizontal, 6).padding(.vertical, 1)
             .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(OB.line2, lineWidth: 1))
+    }
+}
+
+// MARK: - Sign in: the refined overlay in a call
+
+/// The answer-first overlay over a video call, drawn natively so it matches the
+/// shipped layout: bar on top, a listening line, the heard question, the answer
+/// streaming under it, quick refinements, then a one-line composer. It loops.
+struct RefinedOverlayStage: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var seconds = 0
+    @State private var showMoment = false
+    @State private var wordCount = 0
+    @State private var showChips = false
+    @State private var pulse = false
+
+    private let question = "What's blocking the launch?"
+    private let answer = "The launch is waiting on QA sign-off. Keep the release date and review any open issues on Thursday."
+    private var words: [Substring] { answer.split(separator: " ") }
+
+    var body: some View {
+        VStack(spacing: 18) {
+            ZStack(alignment: .top) {
+                DesktopBackdrop()
+                GeometryReader { proxy in
+                    let scale = min(1, (proxy.size.width - 28) / 460)
+                    VStack(spacing: 10) {
+                        // The bar floats on its own, apart from the answer panel.
+                        bar
+                            .background(Capsule().fill(OB.card))
+                            .overlay(Capsule().strokeBorder(OB.line2, lineWidth: 1))
+                            .shadow(color: .black.opacity(0.2), radius: 14, y: 6)
+                        panel
+                    }
+                    .frame(width: 460)
+                    .scaleEffect(scale, anchor: .top)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 18)
+                }
+            }
+            .frame(maxWidth: 520, maxHeight: 440)
+            Text("Answers appear here, private to you, while you stay in the call.")
+                .font(.system(size: 12)).foregroundStyle(OB.muted).multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, 28)
+        .task { await play() }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Preview: the Meeting Flow overlay over a video call, listening, then showing a suggested answer.")
+    }
+
+    private var panel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "ear").font(.system(size: 10, weight: .semibold)).foregroundStyle(OB.ok)
+                                Text("Listening to meeting")
+                            }
+                            .font(.system(size: 11.5, weight: .medium)).foregroundStyle(OB.muted)
+
+                            if showMoment {
+                                HStack(spacing: 8) {
+                                    Label("Transcript", systemImage: "text.bubble")
+                                        .font(.system(size: 11, weight: .medium))
+                                        .padding(.horizontal, 9).padding(.vertical, 4)
+                                        .background(Capsule().fill(OB.rowHi))
+                                    Circle().fill(OB.ok).frame(width: 6, height: 6)
+                                    Text(question).italic().font(.system(size: 12)).foregroundStyle(OB.muted)
+                                }
+                                .foregroundStyle(OB.fg)
+                                .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 6)))
+                            }
+                            Text(words.prefix(wordCount).joined(separator: " "))
+                                .font(.system(size: 13.5)).foregroundStyle(OB.fg).lineSpacing(3)
+                                .frame(maxWidth: .infinity, minHeight: 56, alignment: .topLeading)
+                            HStack(spacing: 8) {
+                                ForEach(["Clarify", "Shorter", "Add example"], id: \.self) { title in
+                                    Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(OB.muted)
+                                        .padding(.horizontal, 10).padding(.vertical, 5)
+                                        .overlay(Capsule().strokeBorder(OB.line2, lineWidth: 1))
+                                }
+                            }
+                            .opacity(showChips ? 1 : 0).offset(y: showChips ? 0 : 5)
+                            HStack {
+                                Text("Ask anything, or tell AI what to change").font(.system(size: 11.5)).foregroundStyle(OB.faint)
+                                Spacer()
+                                Image(systemName: "arrow.up").font(.system(size: 10, weight: .bold)).foregroundStyle(OB.bg)
+                                    .frame(width: 22, height: 22).background(Circle().fill(OB.fg.opacity(0.85)))
+                            }
+                            .padding(.horizontal, 12).padding(.vertical, 8)
+                            .background(Capsule().fill(OB.row))
+                            .overlay(Capsule().strokeBorder(OB.line2, lineWidth: 1))
+                        }
+        .padding(14)
+        .frame(width: 460)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(OB.card))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(OB.line2, lineWidth: 1))
+        .shadow(color: .black.opacity(0.2), radius: 22, y: 10)
+    }
+
+    private var bar: some View {
+        HStack(spacing: 8) {
+            AppIconView(size: 24)
+            HStack(spacing: 6) {
+                Circle().fill(Color.red).frame(width: 6, height: 6).opacity(pulse ? 1 : 0.35)
+                Text(String(format: "%02d:%02d", seconds / 60, seconds % 60)).monospacedDigit()
+                Image(systemName: "pause.fill").font(.system(size: 9))
+            }
+            .font(.system(size: 11.5, weight: .medium)).foregroundStyle(OB.fg)
+            .padding(.horizontal, 9).padding(.vertical, 5).background(Capsule().fill(OB.rowHi))
+            ForEach(["Answer", "Screen", "Hide"], id: \.self) { title in
+                Text(title).font(.system(size: 11.5, weight: .medium)).foregroundStyle(OB.muted)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .overlay(Capsule().strokeBorder(OB.line2, lineWidth: 1))
+            }
+            Spacer(minLength: 0)
+            Circle().fill(Color.red).frame(width: 22, height: 22)
+                .overlay(RoundedRectangle(cornerRadius: 2).fill(.white).frame(width: 7, height: 7))
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+    }
+
+    private func play() async {
+        if reduceMotion {
+            seconds = 768; showMoment = true; wordCount = words.count; showChips = true; pulse = true
+            return
+        }
+        while !Task.isCancelled {
+            seconds = 768; showMoment = false; wordCount = 0; showChips = false
+            withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { pulse = true }
+            try? await Task.sleep(for: .milliseconds(900))
+            withAnimation(OB.ease(0.28)) { showMoment = true }
+            seconds += 1
+            try? await Task.sleep(for: .milliseconds(700))
+            for index in 1...words.count {
+                guard !Task.isCancelled else { return }
+                wordCount = index
+                if index % 4 == 0 { seconds += 1 }
+                try? await Task.sleep(for: .milliseconds(55))
+            }
+            withAnimation(OB.ease(0.3)) { showChips = true }
+            try? await Task.sleep(for: .milliseconds(4500))
+        }
+    }
+}
+
+// MARK: - Signed in
+
+/// A plain confirmation after signing in: a check that pops in over a soft ring,
+/// then the line under it. No setup summary, which only restated defaults.
+struct SignedInConfirmation: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shown = false
+
+    var body: some View {
+        VStack(spacing: 18) {
+            ZStack {
+                Circle().stroke(OB.ok.opacity(0.35), lineWidth: 2)
+                    .frame(width: 132, height: 132)
+                    .scaleEffect(shown || reduceMotion ? 1 : 0.6)
+                    .opacity(shown || reduceMotion ? 1 : 0)
+                Circle().fill(OB.ok).frame(width: 96, height: 96)
+                    .shadow(color: OB.ok.opacity(0.35), radius: 24, y: 8)
+                    .scaleEffect(shown || reduceMotion ? 1 : 0.4)
+                Image(systemName: "checkmark")
+                    .font(.system(size: 42, weight: .bold)).foregroundStyle(.white)
+                    .scaleEffect(shown || reduceMotion ? 1 : 0.2)
+                    .opacity(shown || reduceMotion ? 1 : 0)
+            }
+            Text("You're signed in")
+                .font(.system(size: 20, weight: .semibold)).foregroundStyle(OB.fg)
+                .opacity(shown || reduceMotion ? 1 : 0)
+                .offset(y: shown || reduceMotion ? 0 : 6)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear { withAnimation(.spring(response: 0.5, dampingFraction: 0.68)) { shown = true } }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("You're signed in")
     }
 }

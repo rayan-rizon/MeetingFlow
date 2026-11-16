@@ -41,6 +41,8 @@ struct OnboardingView: View {
     /// Reports each step the flow lands on, so a test can observe navigation
     /// without reading private state.
     private let onStepChange: ((Step) -> Void)?
+    /// Opened only to sign back in (setup was finished before): close once signed in.
+    private let closesAfterSignIn: Bool
 
     @AppStorage(OnboardingFlowPolicy.useCaseKey) private var useCaseRaw: String = ""
     @AppStorage("onboardingOutputLanguage") private var outputLanguage: String = OnboardingFlowPolicy.suggestedLanguageName()
@@ -52,12 +54,14 @@ struct OnboardingView: View {
     init(
         permissions: OnboardingPermissions = OnboardingPermissions(),
         initialStep: Step? = nil,
+        closesAfterSignIn: Bool = false,
         onStepChange: ((Step) -> Void)? = nil
     ) {
         _permissions = State(initialValue: permissions)
         let stored = UserDefaults.standard.object(forKey: OnboardingFlowPolicy.stepKey) as? Int
         _step = State(initialValue: initialStep ?? OnboardingFlowPolicy.resumeStep(stored: stored, signedIn: SupabaseService.shared.isAuthenticated))
         self.onStepChange = onStepChange
+        self.closesAfterSignIn = closesAfterSignIn
     }
 
     private var useCase: OnboardingUseCase? { OnboardingUseCase(rawValue: useCaseRaw) }
@@ -307,6 +311,14 @@ struct OnboardingView: View {
         Task { @MainActor in
             if delay > .zero { try? await Task.sleep(for: delay) }
             guard OnboardingFlowPolicy.shouldAdvancePastAuth(from: step, isAuthenticated: auth.isAuthenticated) else { return }
+            // Someone who finished setup before and only signed back in has
+            // nothing left to set up: close the window instead of replaying it.
+            if closesAfterSignIn {
+                // Not keyWindow: signing in with Google or Apple happens in the browser,
+                // so this window is often not key when the session arrives.
+                (NSApp.delegate as? AppDelegate)?.closeOnboardingWindow()
+                return
+            }
             go(to: .ready)
         }
     }

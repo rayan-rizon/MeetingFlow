@@ -142,7 +142,7 @@ public final class StatusBarController {
         // Auth check — don't allow starting interview without sign-in
         guard SupabaseService.shared.isAuthenticated else {
             if let appDelegate = NSApp.delegate as? AppDelegate {
-                appDelegate.showAuthGate()
+                appDelegate.showSignIn()
             }
             return
         }
@@ -204,7 +204,7 @@ public final class StatusBarController {
             Task { await SupabaseService.shared.signOut() }
         } else {
             if let appDelegate = NSApp.delegate as? AppDelegate {
-                appDelegate.showAuthGate()
+                appDelegate.showSignIn()
             }
         }
     }
