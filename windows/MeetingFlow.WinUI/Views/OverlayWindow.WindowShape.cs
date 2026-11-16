@@ -37,6 +37,8 @@ public sealed partial class OverlayWindow
             if (StealthEdgeLayer is not null) StealthEdgeLayer.Visibility = Visibility.Visible;
             if (StealthGlowLayer is not null) StealthGlowLayer.Visibility = Visibility.Visible;
             if (PanelStrokeLayer is not null) PanelStrokeLayer.BorderThickness = new Thickness(0);
+            if (IsFloatingPill && ExpandedBar is not null)
+                ExpandedBar.BorderBrush = new SolidColorBrush(Color.FromArgb(0x6B, 0xCC, 0xDE, 0xFF));
             if (playSweep) AnimationHelper.PlayStealthRimSweep(StealthSweepLayer);
         }
         else
@@ -45,6 +47,12 @@ public sealed partial class OverlayWindow
             if (StealthGlowLayer is not null) StealthGlowLayer.Visibility = Visibility.Collapsed;
             if (StealthSweepLayer is not null) StealthSweepLayer.Visibility = Visibility.Collapsed;
             if (PanelStrokeLayer is not null) PanelStrokeLayer.BorderThickness = new Thickness(1.0);
+            if (IsFloatingPill && ExpandedBar is not null)
+            {
+                ExpandedBar.BorderBrush = new SolidColorBrush(ThemeManager.OverlayIsDark
+                    ? Color.FromArgb(0x1E, 0xFF, 0xFF, 0xFF)
+                    : Color.FromArgb(0x1A, 0x00, 0x00, 0x00));
+            }
         }
     }
 
@@ -139,19 +147,14 @@ public sealed partial class OverlayWindow
 
         var cr = new CornerRadius(radius);
         ApplyPanelLayerCorners(cr);
+        PanelStrokeLayer.BackgroundSizing = BackgroundSizing.OuterBorderEdge;
         PanelStrokeLayer.BorderThickness = AppPreferences.Shared.StealthMode
             ? new Thickness(0)
             : new Thickness(1.0);
-        // Border.CornerRadius does not clip the animated canvas or child chrome.
-        // Clip the entire XAML surface to the same silhouette as the backdrop.
+        // Clear any stale Composition geometric clip so anti-aliased edge pixels on PanelStrokeLayer
+        // and ExpandedBar are never hard-chopped at 100% scale; the border layers clip their own corners.
         var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(MainContainer);
-        if (_panelClipGeometry is null)
-        {
-            _panelClipGeometry = visual.Compositor.CreateRoundedRectangleGeometry();
-            visual.Clip = visual.Compositor.CreateGeometricClip(_panelClipGeometry);
-        }
-        _panelClipGeometry.Size = new System.Numerics.Vector2((float)Math.Max(1, width), (float)Math.Max(1, height));
-        _panelClipGeometry.CornerRadius = new System.Numerics.Vector2(radius);
+        if (visual.Clip is not null) visual.Clip = null;
         if (_animatedSurfaceHeight is not null)
         {
             _revealClipGeometry ??= new RectangleGeometry();

@@ -1563,7 +1563,7 @@ struct OverlayView: View {
 
                 Text(sttService.isPaused
                      ? "Not listening and not using credits. Click Resume to continue."
-                     : (sttService.isListening ? "Speak naturally to generate real-time AI answers" : "Click 'Start Meeting' above to begin transcription"))
+                     : (sttService.isListening ? "Speak naturally to generate real-time AI answers" : "Click 'Start' above to begin transcription"))
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

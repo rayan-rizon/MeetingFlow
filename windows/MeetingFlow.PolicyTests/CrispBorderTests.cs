@@ -54,17 +54,18 @@ public sealed class CrispBorderTests
         Assert.Empty(offenders.Distinct());
     }
 
-    // A Border ring is the difference of two separately anti-aliased rounded shapes, so on a curve its coverage drifts
-    // pixel to pixel and a 1px hairline reads as dotted/pixelated at 100% scale. A stroked Rectangle strokes inside its
-    // own bounds with one even coverage, landing on exactly one pixel row.
+    // Using BackgroundSizing="OuterBorderEdge" + UseLayoutRounding="True" renders the border on DirectComposition's
+    // native SDF rounded-rect pipeline instead of overlaying a separate Shapes.Rectangle path over a Border fill,
+    // preventing curve mismatch, corner fringes, and path-tessellation jaggies at 100% display scale.
     [Fact]
-    public void DefaultButtonDrawsItsOutlineAsAStrokedShapeNotARing()
+    public void DefaultButtonDrawsItsOutlineWithOuterBorderEdge()
     {
         var doc = System.Xml.Linq.XDocument.Load(Path.Combine(Dir("Themes"), "Shared.xaml"));
         var style = doc.Descendants().Single(e => e.Attribute(System.Xml.Linq.XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml") + "Key")?.Value == "RoundedButtonStyle");
         var surface = style.Descendants().Single(e => e.Attribute(System.Xml.Linq.XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml") + "Name")?.Value == "Surface");
-        Assert.Null(surface.Attribute("BorderThickness"));
-        Assert.Contains(style.Descendants(), e => e.Name.LocalName == "Rectangle");
+        Assert.Equal("OuterBorderEdge", surface.Attribute("BackgroundSizing")?.Value);
+        Assert.Equal("{TemplateBinding BorderThickness}", surface.Attribute("BorderThickness")?.Value);
+        Assert.DoesNotContain(style.Descendants(), e => e.Name.LocalName == "Rectangle");
     }
 
     [Fact]
@@ -78,13 +79,14 @@ public sealed class CrispBorderTests
     }
 
     [Fact]
-    public void RefineChipsDrawAStrokedOutline()
+    public void RefineChipsDrawOutlineWithOuterBorderEdge()
     {
         var xaml = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "OverlayWindow.xaml"));
         var start = xaml.IndexOf("x:Key=\"OverlayIntentChipStyle\"", StringComparison.Ordinal);
         var style = xaml[start..xaml.IndexOf("</Style>", start, StringComparison.Ordinal)];
-        Assert.Contains("<Rectangle", style);
-        Assert.DoesNotContain("BorderThickness=\"{TemplateBinding BorderThickness}\"", style);
+        Assert.DoesNotContain("<Rectangle", style);
+        Assert.Contains("BackgroundSizing=\"OuterBorderEdge\"", style);
+        Assert.Contains("BorderThickness=\"{TemplateBinding BorderThickness}\"", style);
     }
 
     [Fact]
@@ -111,28 +113,27 @@ public sealed class CrispBorderTests
         Assert.Contains("Visibility", capsule);
     }
 
-    // The bar stretches its buttons and tightens them on narrow windows by rewriting each capsule's Padding after the
-    // outline was laid out. The outline reaches the outer edge through a negative margin derived from that padding,
-    // so it has to follow every change, or the stroke stays at the old size inside a wider fill (a doubled capsule).
     [Fact]
-    public void OutlineMarginFollowsEveryPaddingChange()
+    public void CrispBorderUsesCompositionShapeVisualForAntialiasedBorders()
     {
         var crisp = File.ReadAllText(Path.Combine(Dir("Controls"), "CrispBorder.cs"));
-        Assert.Contains("RegisterPropertyChangedCallback(Border.PaddingProperty", crisp);
-        Assert.Contains("SyncPadding", crisp);
+        Assert.Contains("CreateShapeVisual", crisp);
+        Assert.Contains("CreateRoundedRectangleGeometry", crisp);
+        Assert.Contains("CreateSpriteShape", crisp);
+        Assert.Contains("UseLayoutRounding = true", crisp);
+        Assert.DoesNotContain("Microsoft.UI.Xaml.Shapes", crisp);
     }
 
-    // A Rectangle strokes inside its bounds, so the outline's bounds must be the Border's outer edge. Reaching only half
-    // the line in left the stroke on a half pixel; layout rounding then pushed some sides a whole pixel inside the fill
-    // (a one-pixel fringe of fill showing past the outline, and a smeared top edge).
     [Fact]
-    public void OutlineSitsOnWholePixelsFlushWithTheFill()
+    public void SettingsGearBackplateUsesEvenSizedBorderNotOddEllipse()
     {
-        var crisp = File.ReadAllText(Path.Combine(Dir("Controls"), "CrispBorder.cs"));
-        var margin = crisp[crisp.IndexOf("outline.Margin = new Thickness(", StringComparison.Ordinal)..];
-        margin = margin[..margin.IndexOf(");", StringComparison.Ordinal)];
-        Assert.DoesNotContain("/ 2", margin);
-        Assert.Contains("designed.Top + line", margin);
+        var xaml = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "OverlayWindow.xaml"));
+        Assert.DoesNotContain("<Ellipse x:Name=\"SettingsGearBackplate\"", xaml);
+        Assert.Contains("<Border x:Name=\"SettingsGearBackplate\"", xaml);
+        var layoutStyle = File.ReadAllText(Path.Combine(Dir("Views"), "OverlayWindow.LayoutStyle.cs"));
+        var liveBar = File.ReadAllText(Path.Combine(Dir("Views"), "OverlayWindow.LiveBar.cs"));
+        Assert.DoesNotContain("SettingsGearButton.Width - 1", layoutStyle);
+        Assert.DoesNotContain("gearSize - 1", liveBar);
     }
 
     [Fact]

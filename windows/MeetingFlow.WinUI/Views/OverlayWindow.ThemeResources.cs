@@ -32,6 +32,15 @@ public sealed partial class OverlayWindow
                 ? brush
                 : new SolidColorBrush(Colors.White);
 
+    private Microsoft.UI.Xaml.Media.FontFamily OverlayFont(string key = "RoundedFont")
+        => RootGrid.Resources.TryGetValue(key, out var value)
+            && value is Microsoft.UI.Xaml.Media.FontFamily font
+                ? font
+                : Application.Current.Resources.TryGetValue(key, out var appVal)
+                    && appVal is Microsoft.UI.Xaml.Media.FontFamily appFont
+                        ? appFont
+                        : new Microsoft.UI.Xaml.Media.FontFamily("Segoe UI Variable Small");
+
     /// <summary>Whether the overlay paints dark: always with the "dark" appearance, the system theme with "system".</summary>
     private static bool OverlayIsDark => ThemeManager.OverlayIsDark;
 
@@ -70,8 +79,8 @@ public sealed partial class OverlayWindow
         SetLocalGlassFill("GlassCapsuleFillHover", GlassFill.Alphas(isDark, hovered: true));
         SetLocalGlassFill("BarButtonFill", GlassFill.QuietAlphas(isDark, hovered: false));
         SetLocalBrush("ControlBarDivider", isDark ? Color.FromArgb(51, 255, 255, 255) : Color.FromArgb(40, 17, 24, 39));
-        SetLocalBrush("ControlBarKeycapFill", isDark ? Color.FromArgb(13, 255, 255, 255) : Color.FromArgb(18, 17, 24, 39));
-        SetLocalBrush("ControlBarKeycapBorder", isDark ? Color.FromArgb(51, 255, 255, 255) : Color.FromArgb(45, 17, 24, 39));
+        SetLocalBrush("ControlBarKeycapFill", isDark ? Color.FromArgb(18, 255, 255, 255) : Color.FromArgb(18, 17, 24, 39));
+        SetLocalBrush("ControlBarKeycapBorder", isDark ? Color.FromArgb(30, 255, 255, 255) : Color.FromArgb(32, 17, 24, 39));
         SetLocalBrush("ControlBarHover", isDark ? Color.FromArgb(20, 255, 255, 255) : Color.FromArgb(18, 17, 24, 39));
         SetLocalBrush("SettingsActionHoverFill", isDark ? Color.FromArgb(20, 255, 255, 255) : Color.FromArgb(11, 17, 24, 39));
         SetLocalBrush("SettingsActionHoverStroke", isDark ? Color.FromArgb(15, 255, 255, 255) : Color.FromArgb(15, 17, 24, 39));
@@ -86,10 +95,11 @@ public sealed partial class OverlayWindow
         // macOS MeetingFlowCapsuleGlass: windowBackgroundColor@0.42 under a material, hairline
         // stroke at primary@0.14. A flat stroke, never a gradient.
         SetLocalBrush("GlassCapsuleStroke", isDark ? Color.FromArgb(36, 255, 255, 255) : Color.FromArgb(36, 17, 24, 39));
-        // The chips' Liquid Glass rim (macOS controlBarEdge): subtle continuous specular rim all around the capsule.
+        // The chips' Liquid Glass rim (macOS controlBarEdge): subtle Fluent elevation rim (top catchlight fading to a gentle bottom edge)
+        // so curved 1px strokes blend smoothly instead of reading as high-contrast pixel steps at 100% DPI.
         SetLocalGradientEdge("GlassCapsuleEdge",
-            isDark ? Color.FromArgb(36, 255, 255, 255) : Color.FromArgb(32, 17, 24, 39),
-            isDark ? Color.FromArgb(32, 255, 255, 255) : Color.FromArgb(24, 17, 24, 39));
+            isDark ? Color.FromArgb(30, 255, 255, 255) : Color.FromArgb(26, 17, 24, 39),
+            isDark ? Color.FromArgb(14, 255, 255, 255) : Color.FromArgb(14, 17, 24, 39));
         ApplyPanelGlassTheme(isDark);
         WindowHelper.UpdateShapedBackdropTheme(isDark);
         ApplyOverlayOpacity(AppPreferences.Shared.OverlayOpacity);

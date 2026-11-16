@@ -55,6 +55,26 @@ public sealed class ControlBarParityTests
     private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
 
     [Fact]
+    public void StopCountdownFitsItsThirtyTwoUnitArc()
+    {
+        var doc = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "OverlayWindow.xaml"));
+        var canvas = doc.Descendants().Single(e => e.Attribute(Xaml + "Name")?.Value == "LiveStopCountdownCanvas");
+        // UpdateStopRingProgress draws around (16,16), radius 14.5 plus a 0.9 stroke half-width.
+        Assert.True(double.Parse(canvas.Attribute("Width")!.Value) >= 31.4);
+        Assert.True(double.Parse(canvas.Attribute("Height")!.Value) >= 31.4);
+        Assert.Equal("Viewbox", canvas.Parent!.Name.LocalName);
+    }
+
+    [Fact]
+    public void SettingsCircleAllowsTheMacTwentyFourPointFootprint()
+    {
+        var doc = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "OverlayWindow.xaml"));
+        var style = doc.Descendants().Single(e => e.Attribute(Xaml + "Key")?.Value == "CircleHoverButtonStyle");
+        foreach (var property in new[] { "MinWidth", "MinHeight" })
+            Assert.Contains(style.Elements(), e => e.Attribute("Property")?.Value == property && e.Attribute("Value")?.Value == "0");
+    }
+
+    [Fact]
     public void ClassicBarAndLogoFitMacFootprints()
     {
         var doc = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "OverlayWindow.xaml"));

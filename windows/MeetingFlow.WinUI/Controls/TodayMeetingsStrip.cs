@@ -804,11 +804,14 @@ public sealed class TodayMeetingsStrip : UserControl
             Width = 260, Height = 66, Padding = new Thickness(10), CornerRadius = new CornerRadius(12),
             Background = _ink("Bg"), BorderBrush = restBorder, BorderThickness = new Thickness(1), Child = grid,
         };
+        CrispBorder.SetIsOn(card, true);
         var button = new Button
         {
             Content = card, Padding = new Thickness(0), BorderThickness = new Thickness(0), Background = new SolidColorBrush(Colors.Transparent),
             HorizontalContentAlignment = HorizontalAlignment.Stretch, IsEnabled = !busy, CornerRadius = new CornerRadius(12),
         };
+        Capsule.SetIsOn(button, false);
+        ButtonMotion.SetIsOn(button, false);
         button.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Colors.Transparent);
         button.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Colors.Transparent);
         button.Resources["ButtonBorderBrushPointerOver"] = new SolidColorBrush(Colors.Transparent);

@@ -102,7 +102,8 @@ public sealed partial class OverlayWindow
         var height = MeetingButtonShadowShape.ActualHeight;
         if (width <= 0 || height <= 0) return;
         _meetingButtonShadowSprite.Size = new System.Numerics.Vector2((float)width, (float)height);
-        _meetingButtonShadowSprite.Offset = new System.Numerics.Vector3(1, 1, 0);
+        var margin = MeetingButtonShadowShape.Margin;
+        _meetingButtonShadowSprite.Offset = new System.Numerics.Vector3((float)margin.Left, (float)margin.Top, 0);
         _meetingButtonShadow.Mask = MeetingButtonShadowShape.GetAlphaMask();
     }
 

@@ -1,20 +1,25 @@
 using System;
+using System.Collections.Generic;
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using Microsoft.UI;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Data;
-using Microsoft.UI.Xaml.Shapes;
+using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Media;
 
 namespace MeetingFlow.WinUI.Controls;
 
 /// <summary>
-/// Draws a Border's outline as a stroked Rectangle instead of the Border's own ring.
-/// A ring is the difference of two separately anti-aliased rounded shapes, so on a curve its coverage drifts from
-/// pixel to pixel and a 1px hairline looks dotted at 100% scale. A Rectangle strokes inside its own bounds with one
-/// even coverage and lands on exactly one pixel row. The border keeps its size: the ring's thickness moves into
-/// padding, and the outline is bound to the Border's brush so theme changes still repaint it.
+/// Renders a Border's background and outline on DirectComposition's GPU-accelerated ShapeVisual
+/// (CompositionRoundedRectangleGeometry + CompositionSpriteShape) instead of XAML's non-MSAA Border
+/// tessellator, eliminating pixelated/jagged corners and 1px stroke stair-stepping at 100% display scale.
 /// </summary>
 public static class CrispBorder
 {
+    private static readonly ConditionalWeakTable<Border, BorderState> States = new();
+
     public static readonly DependencyProperty IsOnProperty =
         DependencyProperty.RegisterAttached("IsOn", typeof(bool), typeof(CrispBorder), new PropertyMetadata(false, OnChanged));
 
@@ -37,80 +42,280 @@ public static class CrispBorder
 
     private static void Apply(Border border)
     {
-        if (border.Child is Grid { Tag: "CrispBorderHost" }) return;
-        var thickness = border.BorderThickness;
-        if (thickness.Left <= 0 || thickness.Left != thickness.Top || thickness.Top != thickness.Right || thickness.Right != thickness.Bottom) return;
+        if (States.TryGetValue(border, out _)) return;
+
+        Compositor compositor;
+        var backdrop = new Grid
+        {
+            IsHitTestVisible = false,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+        };
+        try
+        {
+            compositor = ElementCompositionPreview.GetElementVisual(backdrop).Compositor;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return;
+        }
+
+        border.UseLayoutRounding = true;
+
+        var shapeVisual = compositor.CreateShapeVisual();
+        var geometry = compositor.CreateRoundedRectangleGeometry();
+        var shape = compositor.CreateSpriteShape(geometry);
+        shapeVisual.Shapes.Add(shape);
+        ElementCompositionPreview.SetElementChildVisual(backdrop, shapeVisual);
 
         var content = border.Child;
         border.Child = null;
         var host = new Grid { Tag = "CrispBorderHost" };
+        host.Children.Add(backdrop);
         if (content is not null) host.Children.Add(content);
-
-        var outline = new Rectangle { StrokeThickness = thickness.Left, IsHitTestVisible = false };
-        outline.SetBinding(Shape.StrokeProperty, new Binding { Source = border, Path = new PropertyPath(nameof(Border.BorderBrush)) });
-        host.Children.Add(outline);
-
-        // The ring's thickness and the Border's padding both inset the content; the outline reaches the outer edge.
-        // The padding is the designer's (or a layout pass's, e.g. the bar stretching its buttons): the ring's
-        // thickness is added on top of it, and the outline's margin is derived from it every time it changes, so
-        // the stroke always hugs the outer edge instead of staying at whatever size the padding had at load.
-        var requestedRadius = border.CornerRadius.TopLeft;
-        var updatingRadius = false;
-        var updatingPadding = false;
-        var line = thickness.Left;
-        void SyncPadding(Thickness designed)
-        {
-            // Whole pixels only. A Rectangle draws its stroke inside its own bounds, so the bounds are the Border's outer
-            // edge exactly: reaching only half the line in (the old t/2) left every edge on a half pixel, which layout
-            // rounding then pushed one pixel the wrong way on some sides (the fill poked out past the outline).
-            outline.Margin = new Thickness(
-                -(designed.Left + line), -(designed.Top + line),
-                -(designed.Right + line), -(designed.Bottom + line));
-            updatingPadding = true;
-            border.Padding = new Thickness(designed.Left + line, designed.Top + line, designed.Right + line, designed.Bottom + line);
-            updatingPadding = false;
-        }
-        border.BorderThickness = new Thickness(0);
-        SyncPadding(border.Padding);
-        border.RegisterPropertyChangedCallback(Border.PaddingProperty, (_, _) =>
-        {
-            if (!updatingPadding) SyncPadding(border.Padding);
-        });
         border.Child = host;
 
-        void Round()
+        var state = new BorderState(border, backdrop, compositor, shapeVisual, geometry, shape);
+        States.Add(border, state);
+        state.Initialize();
+    }
+
+    private sealed class BorderState
+    {
+        private readonly Border _border;
+        private readonly Grid _backdrop;
+        private readonly Compositor _compositor;
+        private readonly ShapeVisual _shapeVisual;
+        private readonly CompositionRoundedRectangleGeometry _geometry;
+        private readonly CompositionSpriteShape _shape;
+
+        private Brush? _baseBackground;
+        private Brush? _activeBackground;
+        private Brush? _baseBorderBrush;
+        private Brush? _activeBorderBrush;
+        private Brush? _watchedBgBrush;
+        private Brush? _watchedStrokeBrush;
+        private readonly List<(DependencyObject Obj, DependencyProperty Prop, long Token)> _bgTokens = new();
+        private readonly List<(DependencyObject Obj, DependencyProperty Prop, long Token)> _strokeTokens = new();
+        private double _requestedRadius;
+        private bool _updatingRadius;
+        private bool _suppressing;
+
+        public BorderState(
+            Border border,
+            Grid backdrop,
+            Compositor compositor,
+            ShapeVisual shapeVisual,
+            CompositionRoundedRectangleGeometry geometry,
+            CompositionSpriteShape shape)
         {
-            var height = border.ActualHeight;
-            var width = border.ActualWidth;
-            if (height <= 0 || width <= 0) return;
-            if (requestedRadius <= 0 && border.CornerRadius.TopLeft > 0)
-            {
-                requestedRadius = border.CornerRadius.TopLeft;
-            }
-            var outerR = Math.Max(0, Math.Min(requestedRadius > 0 ? requestedRadius : height / 2, Math.Min(width, height) / 2));
-            if (Math.Abs(border.CornerRadius.TopLeft - outerR) > 0.01)
-            {
-                updatingRadius = true;
-                border.CornerRadius = new CornerRadius(outerR);
-                updatingRadius = false;
-            }
-            var r = Math.Max(0, outerR - thickness.Left / 2.0);
-            outline.RadiusX = outline.RadiusY = r;
+            _border = border;
+            _backdrop = backdrop;
+            _compositor = compositor;
+            _shapeVisual = shapeVisual;
+            _geometry = geometry;
+            _shape = shape;
+            _requestedRadius = border.CornerRadius.TopLeft;
         }
-        border.SizeChanged += (_, _) => Round();
-        border.RegisterPropertyChangedCallback(Border.CornerRadiusProperty, (_, _) =>
+
+        public void Initialize()
         {
-            if (updatingRadius) return;
-            requestedRadius = border.CornerRadius.TopLeft;
-            Round();
-        });
-        border.RegisterPropertyChangedCallback(Border.BorderThicknessProperty, (_, _) =>
-        {
-            if (border.BorderThickness.Left != 0 || border.BorderThickness.Top != 0 || border.BorderThickness.Right != 0 || border.BorderThickness.Bottom != 0)
+            _baseBackground = _activeBackground = _border.Background;
+            _baseBorderBrush = _activeBorderBrush = _border.BorderBrush;
+
+            _suppressing = true;
+            if (IsSupportedBrush(_baseBackground)) _border.Background = null;
+            if (IsSupportedBrush(_baseBorderBrush)) _border.BorderBrush = null;
+            _suppressing = false;
+
+            _border.SizeChanged += (_, _) => SyncGeometry();
+            _border.RegisterPropertyChangedCallback(Border.PaddingProperty, (_, _) => SyncBackdropMargin());
+            _border.RegisterPropertyChangedCallback(Border.BorderThicknessProperty, (_, _) =>
             {
-                border.BorderThickness = new Thickness(0);
+                SyncBackdropMargin();
+                SyncGeometry();
+                SyncBrushes();
+            });
+            _border.RegisterPropertyChangedCallback(Border.CornerRadiusProperty, (_, _) =>
+            {
+                if (_updatingRadius) return;
+                _requestedRadius = _border.CornerRadius.TopLeft;
+                SyncGeometry();
+            });
+            _border.RegisterPropertyChangedCallback(Border.BackgroundProperty, (_, _) => OnBrushChanged(isBackground: true));
+            _border.RegisterPropertyChangedCallback(Border.BorderBrushProperty, (_, _) => OnBrushChanged(isBackground: false));
+
+            WatchBrush(_activeBackground, isBackground: true);
+            WatchBrush(_activeBorderBrush, isBackground: false);
+            SyncBackdropMargin();
+            SyncGeometry();
+            SyncBrushes();
+        }
+
+        private void OnBrushChanged(bool isBackground)
+        {
+            if (_suppressing) return;
+            var prop = isBackground ? Border.BackgroundProperty : Border.BorderBrushProperty;
+            var incoming = isBackground ? _border.Background : _border.BorderBrush;
+
+            if (incoming is not null)
+            {
+                if (_border.ReadLocalValue(prop) != DependencyProperty.UnsetValue)
+                {
+                    if (isBackground) _baseBackground = incoming;
+                    else _baseBorderBrush = incoming;
+                }
+                if (isBackground) _activeBackground = incoming;
+                else _activeBorderBrush = incoming;
+
+                if (IsSupportedBrush(incoming))
+                {
+                    _suppressing = true;
+                    if (isBackground) _border.Background = null;
+                    else _border.BorderBrush = null;
+                    _suppressing = false;
+                }
             }
-        });
-        Round();
+            else
+            {
+                if (_border.ReadLocalValue(prop) == DependencyProperty.UnsetValue)
+                {
+                    if (isBackground) _baseBackground = null;
+                    else _baseBorderBrush = null;
+                }
+                if (isBackground) _activeBackground = _baseBackground;
+                else _activeBorderBrush = _baseBorderBrush;
+            }
+
+            WatchBrush(isBackground ? _activeBackground : _activeBorderBrush, isBackground);
+            SyncBrushes();
+        }
+
+        private void WatchBrush(Brush? brush, bool isBackground)
+        {
+            var current = isBackground ? _watchedBgBrush : _watchedStrokeBrush;
+            if (ReferenceEquals(current, brush)) return;
+
+            var tokens = isBackground ? _bgTokens : _strokeTokens;
+            foreach (var (obj, prop, token) in tokens)
+                obj.UnregisterPropertyChangedCallback(prop, token);
+            tokens.Clear();
+
+            if (isBackground) _watchedBgBrush = brush;
+            else _watchedStrokeBrush = brush;
+
+            if (brush is SolidColorBrush scb)
+            {
+                tokens.Add((scb, SolidColorBrush.ColorProperty,
+                    scb.RegisterPropertyChangedCallback(SolidColorBrush.ColorProperty, (_, _) => SyncBrushes())));
+                tokens.Add((scb, Brush.OpacityProperty,
+                    scb.RegisterPropertyChangedCallback(Brush.OpacityProperty, (_, _) => SyncBrushes())));
+            }
+            else if (brush is LinearGradientBrush lgb)
+            {
+                tokens.Add((lgb, Brush.OpacityProperty,
+                    lgb.RegisterPropertyChangedCallback(Brush.OpacityProperty, (_, _) => SyncBrushes())));
+                foreach (var stop in lgb.GradientStops)
+                {
+                    tokens.Add((stop, GradientStop.ColorProperty,
+                        stop.RegisterPropertyChangedCallback(GradientStop.ColorProperty, (_, _) => SyncBrushes())));
+                }
+            }
+        }
+
+        private void SyncBackdropMargin()
+        {
+            var p = _border.Padding;
+            var bt = _border.BorderThickness;
+            _backdrop.Margin = new Thickness(
+                -(p.Left + bt.Left),
+                -(p.Top + bt.Top),
+                -(p.Right + bt.Right),
+                -(p.Bottom + bt.Bottom));
+        }
+
+        private void SyncGeometry()
+        {
+            var w = (float)_border.ActualWidth;
+            var h = (float)_border.ActualHeight;
+            if (w <= 0 || h <= 0) return;
+
+            _shapeVisual.Size = new Vector2(w, h);
+
+            if (_requestedRadius <= 0 && _border.CornerRadius.TopLeft > 0)
+                _requestedRadius = _border.CornerRadius.TopLeft;
+
+            var outerR = (float)Math.Max(0, Math.Min(_border.CornerRadius.TopLeft, Math.Min(w, h) / 2.0));
+            if (Math.Abs(_border.CornerRadius.TopLeft - outerR) > 0.01)
+            {
+                _updatingRadius = true;
+                _border.CornerRadius = new CornerRadius(outerR);
+                _updatingRadius = false;
+            }
+
+            var t = (float)Math.Max(0, _border.BorderThickness.Left);
+            if (t > 0)
+            {
+                // Composition strokes are centered on the geometry path (half inside, half outside),
+                // so insetting by t/2 aligns the outer edge of the stroke flush with the Border bounds.
+                var half = t * 0.5f;
+                _geometry.Offset = new Vector2(half, half);
+                _geometry.Size = new Vector2(Math.Max(0, w - t), Math.Max(0, h - t));
+                var r = Math.Max(0, outerR - half);
+                _geometry.CornerRadius = new Vector2(r, r);
+                _shape.StrokeThickness = t;
+            }
+            else
+            {
+                _geometry.Offset = Vector2.Zero;
+                _geometry.Size = new Vector2(w, h);
+                _geometry.CornerRadius = new Vector2(outerR, outerR);
+                _shape.StrokeThickness = 0f;
+            }
+        }
+
+        private void SyncBrushes()
+        {
+            _shape.FillBrush = IsSupportedBrush(_activeBackground) ? ToCompositionBrush(_activeBackground) : null;
+            _shape.StrokeBrush = _border.BorderThickness.Left > 0 && IsSupportedBrush(_activeBorderBrush)
+                ? ToCompositionBrush(_activeBorderBrush)
+                : null;
+        }
+
+        private static bool IsSupportedBrush(Brush? brush) => brush is null or SolidColorBrush or LinearGradientBrush;
+
+        private CompositionBrush? ToCompositionBrush(Brush? xamlBrush)
+        {
+            if (xamlBrush is null) return null;
+            var opacity = Math.Clamp(xamlBrush.Opacity, 0.0, 1.0);
+            if (opacity <= 0) return null;
+
+            if (xamlBrush is SolidColorBrush scb)
+            {
+                var c = scb.Color;
+                if (c.A == 0) return null;
+                var a = (byte)Math.Round(c.A * opacity);
+                return _compositor.CreateColorBrush(Windows.UI.Color.FromArgb(a, c.R, c.G, c.B));
+            }
+
+            if (xamlBrush is LinearGradientBrush lgb && lgb.GradientStops.Count > 0)
+            {
+                var grad = _compositor.CreateLinearGradientBrush();
+                grad.MappingMode = CompositionMappingMode.Relative;
+                grad.StartPoint = new Vector2((float)lgb.StartPoint.X, (float)lgb.StartPoint.Y);
+                grad.EndPoint = new Vector2((float)lgb.EndPoint.X, (float)lgb.EndPoint.Y);
+                foreach (var stop in lgb.GradientStops)
+                {
+                    var c = stop.Color;
+                    var a = (byte)Math.Round(c.A * opacity);
+                    grad.ColorStops.Add(_compositor.CreateColorGradientStop(
+                        (float)stop.Offset,
+                        Windows.UI.Color.FromArgb(a, c.R, c.G, c.B)));
+                }
+                return grad;
+            }
+
+            return _compositor.CreateColorBrush(Colors.Transparent);
+        }
     }
 }

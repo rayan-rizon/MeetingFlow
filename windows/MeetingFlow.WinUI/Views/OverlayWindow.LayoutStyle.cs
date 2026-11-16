@@ -46,115 +46,244 @@ public sealed partial class OverlayWindow
     {
         if (_closed || ExpandedBar is null) return;
         var floating = IsFloatingPill;
-        if (floating)
-        {
-            // The pill chrome: slim 34px capsule matching macOS refinedPillHeight with 26px inner controls (4px top/bottom clearance).
-            // FloatingPillHeight (34) + 6 DIP air gap below == OverlayLayoutPolicy.RefinedBarHeight (40).
-            var tint = OverlayTintBrush.Color;
-            ExpandedBar.Height = FloatingPillHeight;
-            ExpandedBar.Margin = new Thickness(0, 1, 0, 5);
-            ExpandedBar.HorizontalAlignment = HorizontalAlignment.Center;
-            ExpandedBar.CornerRadius = new CornerRadius(FloatingPillHeight / 2);
-            ExpandedBar.Background = new SolidColorBrush(tint);
-            ExpandedBar.BorderBrush = new SolidColorBrush(ThemeManager.OverlayIsDark
-                ? Color.FromArgb(0x29, 0xFF, 0xFF, 0xFF)
-                : Color.FromArgb(0x1F, 0x00, 0x00, 0x00));
-            ExpandedBar.BorderThickness = new Thickness(1);
-            BarSpacerColumn.Width = GridLength.Auto;
-            BarSpacerColumn.MinWidth = 0;
-        }
-        else if (_floatingPillApplied)
-        {
-            ExpandedBar.Height = OverlayLayoutPolicy.BarHeight;
-            ExpandedBar.Margin = new Thickness(0);
-            ExpandedBar.ClearValue(FrameworkElement.HorizontalAlignmentProperty);
-            ExpandedBar.CornerRadius = new CornerRadius(0);
-            ExpandedBar.ClearValue(Border.BackgroundProperty);
-            ExpandedBar.ClearValue(Border.BorderBrushProperty);
-            ExpandedBar.BorderThickness = new Thickness(0);
-            BarSpacerColumn.Width = new GridLength(1, GridUnitType.Star);
-            BarSpacerColumn.MinWidth = 12;
-        }
 
+        ApplyBarChrome(floating);
         ApplyFloatingControlSizing(floating);
-
-        // The card's chrome starts below the bar row; the panel's own layers no longer sit behind the bar.
-        foreach (var layer in PanelChromeLayers())
-        {
-            if (!_chromeBaseMargins.TryGetValue(layer, out var baseMargin)) _chromeBaseMargins[layer] = baseMargin = layer.Margin;
-            layer.Margin = floating ? new Thickness(baseMargin.Left, baseMargin.Top + OverlayLayoutPolicy.RefinedBarHeight, baseMargin.Right, baseMargin.Bottom) : baseMargin;
-        }
-
+        UpdateChromeLayerMargins(floating);
         UpdateFloatingBackdrop(floating);
+
         _floatingPillApplied = floating;
         if (floating)
         {
-            // Re-sync after XAML completes layout so the acrylic pill rect reflects updated ActualWidth.
-            DispatcherQueue.TryEnqueue(() => { if (!_closed && _floatingPillApplied) UpdateFloatingBackdrop(true); });
+            ScheduleBackdropResync();
         }
+    }
+
+    private void ApplyBarChrome(bool floating)
+    {
+        if (floating)
+        {
+            ApplyFloatingBarChrome();
+        }
+        else
+        {
+            RestoreClassicBarChrome();
+        }
+    }
+
+    private void ApplyFloatingBarChrome()
+    {
+        // The pill chrome: slim 34px capsule matching macOS refinedPillHeight with 26px inner controls (4px top/bottom clearance).
+        // FloatingPillHeight (34) + 6 DIP air gap below == OverlayLayoutPolicy.RefinedBarHeight (40).
+        var tint = OverlayTintBrush.Color;
+        ExpandedBar.Height = FloatingPillHeight;
+        ExpandedBar.Margin = new Thickness(0, 1, 0, 5);
+        ExpandedBar.HorizontalAlignment = HorizontalAlignment.Center;
+        ExpandedBar.CornerRadius = new CornerRadius(FloatingPillHeight / 2);
+        ExpandedBar.BackgroundSizing = BackgroundSizing.OuterBorderEdge;
+        ExpandedBar.UseLayoutRounding = true;
+        ExpandedBar.Background = new SolidColorBrush(tint);
+        ExpandedBar.BorderBrush = new SolidColorBrush(ThemeManager.OverlayIsDark
+            ? Color.FromArgb(0x1E, 0xFF, 0xFF, 0xFF)
+            : Color.FromArgb(0x1A, 0x00, 0x00, 0x00));
+        ExpandedBar.BorderThickness = new Thickness(1);
+        BarSpacerColumn.Width = GridLength.Auto;
+        BarSpacerColumn.MinWidth = 0;
+    }
+
+    private void RestoreClassicBarChrome()
+    {
+        // PanelTintLayer supplies the same single tint used by the floating pill.
+        ExpandedBar.Height = OverlayLayoutPolicy.BarHeight;
+        ExpandedBar.Margin = new Thickness(0);
+        ExpandedBar.ClearValue(FrameworkElement.HorizontalAlignmentProperty);
+        ExpandedBar.CornerRadius = new CornerRadius(0);
+        ExpandedBar.Background = new SolidColorBrush(Colors.Transparent);
+        ExpandedBar.BorderBrush = new SolidColorBrush(Colors.Transparent);
+        ExpandedBar.BorderThickness = new Thickness(0);
+        BarSpacerColumn.Width = new GridLength(1, GridUnitType.Star);
+        BarSpacerColumn.MinWidth = 12;
+    }
+
+    private void UpdateChromeLayerMargins(bool floating)
+    {
+        // The card's chrome starts below the bar row; the panel's own layers no longer sit behind the bar.
+        foreach (var layer in PanelChromeLayers())
+        {
+            UpdateLayerMargin(layer, floating);
+        }
+    }
+
+    private void UpdateLayerMargin(FrameworkElement layer, bool floating)
+    {
+        if (!_chromeBaseMargins.TryGetValue(layer, out var baseMargin))
+        {
+            _chromeBaseMargins[layer] = baseMargin = layer.Margin;
+        }
+
+        var topOffset = floating ? OverlayLayoutPolicy.RefinedBarHeight : 0;
+        layer.Margin = new Thickness(baseMargin.Left, baseMargin.Top + topOffset, baseMargin.Right, baseMargin.Bottom);
+    }
+
+    private void ScheduleBackdropResync()
+    {
+        // Re-sync after XAML completes layout so the acrylic pill rect reflects updated ActualWidth.
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!_closed && _floatingPillApplied)
+            {
+                UpdateFloatingBackdrop(true);
+            }
+        });
     }
 
     private void ApplyFloatingControlSizing(bool floating)
     {
-        if (BarLogoMark is not null) BarLogoMark.LogoSize = OverlayLayoutStyles.LogoSize(AppPreferences.Shared.OverlayLayoutStyle);
+        ApplyMeetingButtonSizing(floating);
+        ApplyStatusCapsuleSizing(floating);
+        ApplyActionCapsuleSizing(floating);
+        ApplySettingsGearSizing(floating);
+        ApplyLiveStopButtonSizing();
+        ApplyReadingToggleButtonsSizing();
+        ApplyFeedbackBannerSizing(floating);
+    }
+
+    private void ApplyMeetingButtonSizing(bool floating)
+    {
+        if (BarLogoMark is not null)
+        {
+            BarLogoMark.LogoSize = OverlayLayoutStyles.LogoSize(AppPreferences.Shared.OverlayLayoutStyle);
+        }
+
         if (MeetingButtonCapsule is not null)
         {
             MeetingButtonCapsule.Height = floating ? 26 : 30;
             MeetingButtonCapsule.CornerRadius = new CornerRadius(floating ? 13 : 15);
             MeetingButtonCapsule.MinWidth = floating ? 0 : 150;
         }
+
+        if (MeetingButtonShadowHost is not null)
+        {
+            MeetingButtonShadowHost.Height = floating ? 26 : 30;
+            MeetingButtonShadowShape.Margin = new Thickness(2);
+            MeetingButtonShadowShape.RadiusX = MeetingButtonShadowShape.RadiusY = floating ? 11 : 13;
+        }
+    }
+
+    private void ApplyStatusCapsuleSizing(bool floating)
+    {
         if (LiveStatusCapsule is not null)
         {
             LiveStatusCapsule.Height = OverlayLayoutStyles.StatusHeight(AppPreferences.Shared.OverlayLayoutStyle);
             LiveStatusCapsule.CornerRadius = new CornerRadius(LiveStatusCapsule.Height / 2);
         }
+
         if (LivePauseChip is not null)
         {
             LivePauseChip.Height = floating ? 20 : 24;
             LivePauseChip.CornerRadius = new CornerRadius(floating ? 10 : 12);
         }
+    }
+
+    private void ApplyActionCapsuleSizing(bool floating)
+    {
+        var height = floating ? 26 : 28;
+        var cornerRadius = new CornerRadius(floating ? 13 : 14);
+
         foreach (var capsule in new[] { ShowHideCapsule, IdleScreenCapsule, LiveAnswerFill, LiveScreenCapsule, ProfileCapsule })
         {
-            if (capsule is null) continue;
-            capsule.Height = floating ? 26 : 28;
-            capsule.CornerRadius = new CornerRadius(floating ? 13 : 14);
+            if (capsule is not null)
+            {
+                capsule.Height = height;
+                capsule.CornerRadius = cornerRadius;
+            }
         }
-        foreach (var circle in new[] { SettingsGearButton, LiveStopButton })
+    }
+
+    private void ApplySettingsGearSizing(bool floating)
+    {
+        var size = OverlayLayoutStyles.SettingsDiameter(AppPreferences.Shared.OverlayLayoutStyle, ViewModel.IsListening);
+        if (SettingsGearButton is not null)
         {
-            if (circle is null) continue;
-            var size = ReferenceEquals(circle, SettingsGearButton)
-                ? OverlayLayoutStyles.SettingsDiameter(AppPreferences.Shared.OverlayLayoutStyle, ViewModel.IsListening)
-                : OverlayLayoutStyles.StopDiameter(AppPreferences.Shared.OverlayLayoutStyle);
-            circle.Width = size;
-            circle.Height = size;
-            circle.CornerRadius = new CornerRadius(size / 2.0);
+            SettingsGearButton.Width = size;
+            SettingsGearButton.Height = size;
+            SettingsGearButton.CornerRadius = new CornerRadius(size / 2.0);
         }
-        SettingsGearBackplate.Width = SettingsGearBackplate.Height = SettingsGearButton.Width - 1;
-        SettingsGearIcon.FontSize = floating ? 12.5 : 13;
+
+        if (SettingsGearBackplate is not null)
+        {
+            SettingsGearBackplate.Width = SettingsGearBackplate.Height = size;
+            SettingsGearBackplate.CornerRadius = new CornerRadius(size / 2.0);
+        }
+
+        if (SettingsGearIcon is not null)
+        {
+            SettingsGearIcon.FontSize = floating ? 12.5 : ViewModel.IsListening ? 14 : 13;
+        }
+    }
+
+    private void ApplyLiveStopButtonSizing()
+    {
         var stopSize = OverlayLayoutStyles.StopDiameter(AppPreferences.Shared.OverlayLayoutStyle);
-        LiveStopBorder.Width = LiveStopBorder.Height = stopSize;
-        LiveStopBorder.CornerRadius = new CornerRadius(stopSize / 2.0);
-        if (LiveStopBorder.Child is Grid stopContent) stopContent.Width = stopContent.Height = stopSize;
+        if (LiveStopButton is not null)
+        {
+            LiveStopButton.Width = stopSize;
+            LiveStopButton.Height = stopSize;
+            LiveStopButton.CornerRadius = new CornerRadius(stopSize / 2.0);
+        }
+
+        if (LiveStopBorder is not null)
+        {
+            LiveStopBorder.Width = LiveStopBorder.Height = stopSize;
+            LiveStopBorder.CornerRadius = new CornerRadius(stopSize / 2.0);
+        }
+    }
+
+    private void ApplyReadingToggleButtonsSizing()
+    {
         foreach (var child in ReadingToggleButtons.Children)
         {
-            if (child is not Button button) continue;
-            button.Width = button.Height = 28;
-            button.CornerRadius = new CornerRadius(14);
-            if (button.Content is Grid content) content.Width = content.Height = 28;
+            if (child is Button button)
+            {
+                ConfigureReadingToggleButton(button);
+            }
         }
+    }
+
+    private static void ConfigureReadingToggleButton(Button button)
+    {
+        button.Width = button.Height = 28;
+        button.CornerRadius = new CornerRadius(14);
+        if (button.Content is Grid content)
+        {
+            content.Width = content.Height = 28;
+        }
+    }
+
+    private void ApplyFeedbackBannerSizing(bool floating)
+    {
         var standaloneBanner = floating && !ViewModel.IsExpanded;
         if (FeedbackBanners is not null)
         {
             FeedbackBanners.Height = standaloneBanner ? OverlayLayoutPolicy.RefinedBannerHeight : OverlayLayoutPolicy.BannerHeight;
         }
-        foreach (var banner in new[] { WarningBanner, ErrorBanner })
-        {
-            if (banner is null) continue;
-            banner.Margin = standaloneBanner ? new Thickness(0) : new Thickness(8, 6, 8, 0);
-            banner.CornerRadius = new CornerRadius(standaloneBanner ? 14 : 12);
-            banner.BorderThickness = new Thickness(standaloneBanner ? 0 : 1);
-            banner.Padding = standaloneBanner ? new Thickness(12, 0, 12, 0) : new Thickness(10, 6, 10, 6);
-        }
+
+        var margin = standaloneBanner ? new Thickness(0) : new Thickness(8, 6, 8, 0);
+        var cornerRadius = new CornerRadius(standaloneBanner ? 14 : 12);
+        var borderThickness = new Thickness(standaloneBanner ? 0 : 1);
+        var padding = standaloneBanner ? new Thickness(12, 0, 12, 0) : new Thickness(10, 6, 10, 6);
+
+        ApplyBannerStyle(WarningBanner, margin, cornerRadius, borderThickness, padding);
+        ApplyBannerStyle(ErrorBanner, margin, cornerRadius, borderThickness, padding);
+    }
+
+    private static void ApplyBannerStyle(Border? banner, Thickness margin, CornerRadius cornerRadius, Thickness borderThickness, Thickness padding)
+    {
+        if (banner is null) return;
+        banner.Margin = margin;
+        banner.CornerRadius = cornerRadius;
+        banner.BorderThickness = borderThickness;
+        banner.Padding = padding;
     }
 
     private void UpdateFloatingBackdrop(bool floating)
@@ -175,9 +304,19 @@ public sealed partial class OverlayWindow
 
     /// <summary>Refined motion (RefinedMotion): the answer surface opening from the bar, the transcript column arriving
     /// beside the answer, and the refine chips cascading in. Classic keeps its own motion.</summary>
+    private bool _transcriptPanelWasVisible;
+
     private void ApplyRefinedMotion(System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (_closed) return;
+        // Live partials also notify ShowTranscriptPanel. Only animate an actual arrival.
+        if (e.PropertyName == nameof(OverlayViewModel.ShowTranscriptPanel))
+        {
+            var arriving = ViewModel.ShowTranscriptPanel && !_transcriptPanelWasVisible;
+            _transcriptPanelWasVisible = ViewModel.ShowTranscriptPanel;
+            if (arriving && ViewModel.IsExpanded && !MotionIsInstant)
+                RefinedMotion.EnterFromEdge(TranscriptPanel);
+        }
         // The pill follows the meeting, sign-in and expand state whatever else changes.
         if (e.PropertyName is nameof(OverlayViewModel.IsListening) or nameof(OverlayViewModel.IsAuthenticated)
             or nameof(OverlayViewModel.IsBarMinimized) or nameof(OverlayViewModel.IsExpanded))
@@ -187,9 +326,6 @@ public sealed partial class OverlayWindow
         {
             case nameof(OverlayViewModel.IsExpanded) when ViewModel.IsExpanded:
                 DispatcherQueue.TryEnqueue(() => RefinedMotion.EnterFromTop(OverlayContentBorder));
-                break;
-            case nameof(OverlayViewModel.ShowTranscriptPanel) when ViewModel.ShowTranscriptPanel:
-                DispatcherQueue.TryEnqueue(() => RefinedMotion.EnterFromEdge(TranscriptPanel));
                 break;
             case nameof(OverlayViewModel.ShowMomentAnswer) when ViewModel.ShowMomentAnswer:
                 DispatcherQueue.TryEnqueue(() =>
@@ -218,25 +354,39 @@ public sealed partial class OverlayWindow
         _barFitKey = null;
         ApplyLiveBarLayout();
         UpdateControlBarDensity();
-        if (!ViewModel.IsExpanded && !ViewModel.IsBarMinimized)
-            SetLogicalWindowSize(CompactBarWidth, OverlayLayoutPolicy.CollapsedHeight(false, ViewModel.ShowBanner, refined));
+        UpdateCollapsedWindowSize(refined);
 
         // The answer header: Copy + Glance icons.
         RefinedHeaderActions.Visibility = refined ? Visibility.Visible : Visibility.Collapsed;
 
+        ApplySoftBoxLead(refined);
+        ApplyComposerSendStyle(refined);
+    }
+
+    private void UpdateCollapsedWindowSize(bool refined)
+    {
+        if (!ViewModel.IsExpanded && !ViewModel.IsBarMinimized)
+        {
+            SetLogicalWindowSize(CompactBarWidth, OverlayLayoutPolicy.CollapsedHeight(false, ViewModel.ShowBanner, refined));
+        }
+    }
+
+    private void ApplySoftBoxLead(bool refined)
+    {
         // The line to say first: a soft box in Refined (HighlightsKeyLines turns it on).
         if (StreamingText is not null) StreamingText.SoftBoxLead = refined;
         if (CompletedText is not null) CompletedText.SoftBoxLead = refined;
+    }
 
+    private void ApplyComposerSendStyle(bool refined)
+    {
         // One primary action: in Refined the composer's Send is the orange disc (as in the reference layout).
-        if (AnswerNoteSend is not null)
-        {
-            AnswerNoteSend.Background = refined
-                ? new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0x55, 0x00))
-                : (Brush)Application.Current.Resources["AccentBlue"];
-            AnswerNoteSend.Foreground = refined
-                ? new SolidColorBrush(Colors.White)
-                : new SolidColorBrush(Color.FromArgb(0xFF, 0x0B, 0x12, 0x1A));
-        }
+        if (AnswerNoteSend is null) return;
+        AnswerNoteSend.Background = refined
+            ? new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0x55, 0x00))
+            : (Brush)Application.Current.Resources["AccentBlue"];
+        AnswerNoteSend.Foreground = refined
+            ? new SolidColorBrush(Colors.White)
+            : new SolidColorBrush(Color.FromArgb(0xFF, 0x0B, 0x12, 0x1A));
     }
 }

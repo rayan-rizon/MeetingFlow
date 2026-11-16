@@ -161,7 +161,7 @@
                             <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="ActionRoot.Opacity" Value="0.45"/></VisualState.Setters></VisualState>
                             <VisualStateGroup.Transitions><VisualTransition GeneratedDuration="0:0:0.12"/></VisualStateGroup.Transitions>
                         </VisualStateGroup></VisualStateManager.VisualStateGroups>
-                        <Border x:Name="ActionSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" BackgroundSizing="OuterBorderEdge"/>
+                        <Border x:Name="ActionSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" BackgroundSizing="OuterBorderEdge" controls:CrispBorder.IsOn="True"/>
                         <Border x:Name="ActionSheen" Background="White" Opacity="0" CornerRadius="{TemplateBinding CornerRadius}" IsHitTestVisible="False"/>
                         <ContentPresenter Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="Center"/>
                     </Grid>
@@ -177,11 +177,57 @@
                 <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
                 <Setter Property="VerticalAlignment" Value="Stretch"/>
             </Style>
+            <Style x:Key="CompactCardButtonStyle" TargetType="Button">
+                <Setter Property="controls:Capsule.IsOn" Value="False"/>
+                <Setter Property="controls:ButtonMotion.IsOn" Value="True"/>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="Padding" Value="0"/>
+                <Setter Property="CornerRadius" Value="10"/>
+                <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+                <Setter Property="UseSystemFocusVisuals" Value="True"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Grid x:Name="ActionRoot" Background="{TemplateBinding Background}">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal"/>
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="ActionSheen.Opacity" Value="0.06"/>
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="ActionSheen.Opacity" Value="0.02"/>
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="ActionRoot.Opacity" Value="0.45"/>
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualStateGroup.Transitions>
+                                            <VisualTransition GeneratedDuration="0:0:0.12"/>
+                                        </VisualStateGroup.Transitions>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                                <ContentPresenter Content="{TemplateBinding Content}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+                                <Border x:Name="ActionSheen" Background="White" Opacity="0" CornerRadius="{TemplateBinding CornerRadius}" IsHitTestVisible="False"/>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
             <Style x:Key="GlassCard" TargetType="Border">
                 <Setter Property="Background" Value="{StaticResource CardBg}"/>
                 <Setter Property="BorderBrush" Value="{StaticResource CardBorder}"/>
                 <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="CornerRadius" Value="{StaticResource CardRadius}"/>
+                <Setter Property="controls:CrispBorder.IsOn" Value="True"/>
                 <Setter Property="Padding" Value="14"/>
                 <Setter Property="Shadow">
                     <Setter.Value>
@@ -1703,20 +1749,96 @@
                                         Value="{x:Bind ViewModel.OverlayOpacity, Mode=TwoWay}"
                                         StepFrequency="0.05"/>
                             </StackPanel>
-                            <Grid ColumnSpacing="12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="200"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                            <StackPanel Spacing="6">
+                                <StackPanel Spacing="2">
                                     <TextBlock Text="Layout style" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Classic: the bar is attached to the answer panel. Refined: a slimmer bar, Copy on the answer, Glance as an icon. Applies at once." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Applies at once, in a meeting too." FontSize="12" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
-                                <controls:RoundedComboBox Grid.Column="1" x:Name="OverlayLayoutStyleBox" ItemsSource="{x:Bind ViewModel.OverlayLayoutStyleOptions}"
-                                    AutomationProperties.Name="Layout style"
-                                          SelectionChanged="OverlayLayoutStyleBox_SelectionChanged"
-                                          HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
-                            </Grid>
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Button x:Name="ClassicLayoutCard" Grid.Column="0" Tag="Classic"
+                                            Style="{StaticResource CompactCardButtonStyle}"
+                                            CornerRadius="12"
+                                            Click="LayoutStyleCard_Click"
+                                            AutomationProperties.Name="Classic layout: Bar attached to the answer panel.">
+                                        <Border x:Name="ClassicLayoutFrame" Padding="8" CornerRadius="12" BorderThickness="1.5"
+                                                Background="#06FFFFFF" BorderBrush="#18FFFFFF"
+                                                BackgroundSizing="OuterBorderEdge" controls:CrispBorder.IsOn="True">
+                                            <StackPanel Spacing="8" HorizontalAlignment="Stretch">
+                                                <Border Height="62" CornerRadius="7" Background="#40000000" Padding="7" controls:CrispBorder.IsOn="True">
+                                                    <Border CornerRadius="4" Background="#16FFFFFF" Padding="6,4" controls:CrispBorder.IsOn="True">
+                                                        <StackPanel Spacing="4">
+                                                            <Grid Height="14">
+                                                                <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                                                                    <Border Width="12" Height="4" CornerRadius="2" Background="#73FFFFFF"/>
+                                                                    <Border Width="9" Height="4" CornerRadius="2" Background="#73FFFFFF"/>
+                                                                </StackPanel>
+                                                                <Border Width="4" Height="4" CornerRadius="2" Background="#BFEE2B2B" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                            </Grid>
+                                                            <StackPanel Spacing="2">
+                                                                <Border Width="56" Height="2.5" CornerRadius="1.25" Background="#CCFFFFFF" HorizontalAlignment="Left"/>
+                                                                <Border Width="78" Height="2.5" CornerRadius="1.25" Background="#59FFFFFF" HorizontalAlignment="Left"/>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </Border>
+                                                <Grid>
+                                                    <TextBlock Text="Classic" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                                                    <Border x:Name="ClassicLayoutCheck" Width="14" Height="14" CornerRadius="7" Background="#FF5500" HorizontalAlignment="Right" VerticalAlignment="Center" controls:CrispBorder.IsOn="True">
+                                                        <FontIcon Glyph="&#xE73E;" FontFamily="Segoe Fluent Icons" FontSize="8" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                </Grid>
+                                                <TextBlock Text="Bar attached to the answer panel." FontSize="11.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </Button>
+                                    <Button x:Name="RefinedLayoutCard" Grid.Column="1" Tag="Refined"
+                                            Style="{StaticResource CompactCardButtonStyle}"
+                                            CornerRadius="12"
+                                            Click="LayoutStyleCard_Click"
+                                            AutomationProperties.Name="Refined layout: Floating bar above a separate answer card.">
+                                        <Border x:Name="RefinedLayoutFrame" Padding="8" CornerRadius="12" BorderThickness="1.5"
+                                                Background="#06FFFFFF" BorderBrush="#18FFFFFF"
+                                                BackgroundSizing="OuterBorderEdge" controls:CrispBorder.IsOn="True">
+                                            <StackPanel Spacing="8" HorizontalAlignment="Stretch">
+                                                <Border Height="62" CornerRadius="7" Background="#40000000" Padding="7" controls:CrispBorder.IsOn="True">
+                                                    <Grid RowSpacing="5">
+                                                        <Grid.RowDefinitions>
+                                                            <RowDefinition Height="Auto"/>
+                                                            <RowDefinition Height="*"/>
+                                                        </Grid.RowDefinitions>
+                                                        <Border Grid.Row="0" Width="92" Height="14" CornerRadius="7" Background="#24FFFFFF" Padding="5,0" HorizontalAlignment="Center" controls:CrispBorder.IsOn="True">
+                                                            <Grid>
+                                                                <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                                                                    <Border Width="12" Height="4" CornerRadius="2" Background="#73FFFFFF"/>
+                                                                    <Border Width="9" Height="4" CornerRadius="2" Background="#73FFFFFF"/>
+                                                                </StackPanel>
+                                                                <Border Width="4" Height="4" CornerRadius="2" Background="#BFEE2B2B" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                            </Grid>
+                                                        </Border>
+                                                        <Border Grid.Row="1" CornerRadius="4" Background="#16FFFFFF" Padding="6,4" controls:CrispBorder.IsOn="True">
+                                                            <StackPanel Spacing="2" VerticalAlignment="Center">
+                                                                <Border Width="56" Height="2.5" CornerRadius="1.25" Background="#CCFFFFFF" HorizontalAlignment="Left"/>
+                                                                <Border Width="78" Height="2.5" CornerRadius="1.25" Background="#59FFFFFF" HorizontalAlignment="Left"/>
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </Grid>
+                                                </Border>
+                                                <Grid>
+                                                    <TextBlock Text="Refined" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                                                    <Border x:Name="RefinedLayoutCheck" Width="14" Height="14" CornerRadius="7" Background="#FF5500" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed" controls:CrispBorder.IsOn="True">
+                                                        <FontIcon Glyph="&#xE73E;" FontFamily="Segoe Fluent Icons" FontSize="8" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                </Grid>
+                                                <TextBlock Text="Floating bar above a separate answer card." FontSize="11.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </Button>
+                                </Grid>
+                            </StackPanel>
                             <StackPanel Spacing="8">
                                 <Grid>
                                     <Grid.ColumnDefinitions>

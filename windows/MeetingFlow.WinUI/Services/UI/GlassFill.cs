@@ -11,8 +11,8 @@ public static class GlassFill
     /// </summary>
     public static byte[] QuietAlphas(bool dark, bool hovered) => (dark, hovered) switch
     {
-        (true, false) => [26, 17, 11],
-        (true, true) => [52, 38, 30],
+        (true, false) => [38, 28, 22],
+        (true, true) => [62, 48, 38],
         (false, false) => [200, 176, 158],
         (false, true) => [240, 222, 204],
     };

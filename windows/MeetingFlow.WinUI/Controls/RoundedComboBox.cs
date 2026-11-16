@@ -17,6 +17,7 @@ public sealed class RoundedComboBox : ComboBox
         DefaultStyleKey = typeof(ComboBox);
         CornerRadius = new CornerRadius(17);
         MinHeight = 34;
+        UseLayoutRounding = true;
         Capsule.SetIsOn(this, true);
         Padding = new Thickness(12, 4, 26, 4);
         FontSize = 13;
@@ -103,6 +104,7 @@ public sealed class RoundedComboBox : ComboBox
         if (GetTemplateChild("PopupBorder") is Border border)
         {
             border.CornerRadius = new CornerRadius(12);
+            border.BorderThickness = new Thickness(1);
             border.Padding = new Thickness(4);
         }
     }
@@ -115,6 +117,7 @@ public sealed class RoundedComboBox : ComboBox
             option.CornerRadius = new CornerRadius(6);
             option.MinHeight = 28;
             option.Padding = new Thickness(10, 4, 10, 4);
+            option.UseLayoutRounding = true;
             ApplyItemState(option, item);
         }
     }

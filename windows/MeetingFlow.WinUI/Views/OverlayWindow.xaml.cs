@@ -277,7 +277,7 @@ public sealed partial class OverlayWindow : Window
     /// Anchored to <c>MeetingButton</c> with <c>ShouldConstrainToRootBounds = false</c>, exactly
     /// like the profile and settings popovers on this bar. That is what lets it draw outside the
     /// 44px control bar; hosted as a dialog inside the window it was clipped to a single line.
-    /// Mirrors macOS InterviewPreflightView: 340pt wide, header with a tinted state badge, one
+    /// Mirrors macOS InterviewPreflightView: 288pt wide, header with a tinted state badge, one
     /// row per check, and a trailing brand-orange "Start interview".
     /// </remarks>
     private Action? _startFromPreflight;
@@ -320,6 +320,7 @@ public sealed partial class OverlayWindow : Window
         AppPreferences.Shared.PropertyChanged -= OnReplyModePreferenceChanged;
         AreaCaptureService.Shared.Changed -= OnAreaCaptureChanged;
         StopHeightAnimation();
+        StopTranscriptLayoutMotion();
         _teleprompterTimer?.Stop();
         _teleprompterTimer = null;
 
@@ -379,7 +380,6 @@ public sealed partial class OverlayWindow : Window
     /// </summary>
     private const int DwmShellCornerRadius = 8;
 
-    private CompositionRoundedRectangleGeometry? _panelClipGeometry;
     private RectangleGeometry? _revealClipGeometry;
     private static bool IsLayoutPreview => RuntimeLaunchOptions.LayoutPreview || RuntimeLaunchOptions.ReportPreview || RuntimeLaunchOptions.CapturePreview;
 }

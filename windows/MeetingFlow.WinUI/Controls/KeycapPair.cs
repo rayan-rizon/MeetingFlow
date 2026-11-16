@@ -53,15 +53,15 @@ public sealed class KeycapPair : ContentControl
         var foreground = OnAccent ? Colors.White
             : light ? Rgb(OverlayReadability.LightKeycap) : Rgb(OverlayReadability.DarkKeycap);
         var cap = new Border
-    {
-        CornerRadius = new CornerRadius(5),
-        Padding = new Thickness(5, 1, 5, 1),
-        VerticalAlignment = VerticalAlignment.Center,
-        BorderThickness = new Thickness(1), // one whole pixel: a fractional hairline snaps unevenly at 100% scale
-        Background = new SolidColorBrush(OnAccent ? Color.FromArgb(0x59, 0, 0, 0)
-            : light ? Color.FromArgb(0x12, 0x11, 0x18, 0x27) : Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
-        BorderBrush = new SolidColorBrush(OnAccent ? Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)
-            : light ? Color.FromArgb(0x2D, 0x11, 0x18, 0x27) : Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF)),
+        {
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(5, 1, 5, 1),
+            VerticalAlignment = VerticalAlignment.Center,
+            BorderThickness = new Thickness(1), // one whole pixel with OuterBorderEdge + layout rounding
+            Background = new SolidColorBrush(OnAccent ? Color.FromArgb(0x59, 0, 0, 0)
+                : light ? Color.FromArgb(0x14, 0x11, 0x18, 0x27) : Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF)),
+            BorderBrush = new SolidColorBrush(OnAccent ? Color.FromArgb(0x2E, 0xFF, 0xFF, 0xFF)
+                : light ? Color.FromArgb(0x22, 0x11, 0x18, 0x27) : Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF)),
         Child = new TextBlock
         {
             Text = text,

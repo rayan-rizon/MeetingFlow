@@ -40,6 +40,7 @@ public sealed partial class OverlayWindow
     private void BeginResize(ResizeGrip grip, UIElement handle, PointerRoutedEventArgs e)
     {
         if (!e.GetCurrentPoint(handle).Properties.IsLeftButtonPressed) return;
+        StopTranscriptLayoutMotion();
         _isResizing = true;
         _resizeGrip = grip;
         _resizeAnchorCenter = grip != ResizeGrip.Corner;

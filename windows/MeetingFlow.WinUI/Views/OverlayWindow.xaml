@@ -39,18 +39,20 @@
                 <GradientStop Color="#0BFFFFFF" Offset="1"/>
             </LinearGradientBrush>
             <Style x:Key="KeycapBorder" TargetType="Border">
-                <Setter Property="CornerRadius" Value="5"/>
-                <Setter Property="Padding" Value="5,1,5,2"/>
+                <Setter Property="CornerRadius" Value="6"/>
+                <Setter Property="Padding" Value="5,1,5,1"/>
                 <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="BackgroundSizing" Value="OuterBorderEdge"/>
+                <Setter Property="UseLayoutRounding" Value="True"/>
                 <Setter Property="VerticalAlignment" Value="Center"/>
-                <Setter Property="Background" Value="#14FFFFFF"/>
-                <Setter Property="BorderBrush" Value="#24FFFFFF"/>
+                <Setter Property="Background" Value="#18FFFFFF"/>
+                <Setter Property="BorderBrush" Value="#1AFFFFFF"/>
                 <Setter Property="AutomationProperties.AccessibilityView" Value="Raw"/>
                 <Setter Property="controls:CrispBorder.IsOn" Value="True"/>
             </Style>
             <Style x:Key="KeycapOnAccentBorder" TargetType="Border" BasedOn="{StaticResource KeycapBorder}">
                 <Setter Property="Background" Value="#59000000"/>
-                <Setter Property="BorderBrush" Value="#3DFFFFFF"/>
+                <Setter Property="BorderBrush" Value="#2EFFFFFF"/>
             </Style>
             <Thickness x:Key="TextControlBorderThemeThickness">1</Thickness>
             <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
@@ -276,12 +278,11 @@
                 <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="HorizontalContentAlignment" Value="Center"/>
                 <Setter Property="VerticalContentAlignment" Value="Center"/>
+                <Setter Property="UseLayoutRounding" Value="True"/>
                 <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-                    <Grid x:Name="ChipRoot" Background="Transparent" RenderTransformOrigin="0.5,0.5">
+                    <Grid x:Name="ChipRoot" Background="Transparent" RenderTransformOrigin="0.5,0.5" UseLayoutRounding="True">
                         <Grid.RenderTransform><ScaleTransform x:Name="ChipScale"/></Grid.RenderTransform>
-                        <Border CornerRadius="11" Background="{TemplateBinding Background}"/>
-                        <!-- Stroked outline, not a Border ring: one even 1px line instead of a dotted edge at 100% scale. -->
-                        <Rectangle Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1" RadiusX="10.5" RadiusY="10.5" IsHitTestVisible="False"/>
+                        <Border x:Name="ChipSurface" CornerRadius="11" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" BackgroundSizing="OuterBorderEdge" controls:CrispBorder.IsOn="True"/>
                         <Border x:Name="ChipHover" CornerRadius="11" Background="Transparent"/>
                         <ContentPresenter x:Name="ChipContent" Content="{TemplateBinding Content}"
                                           ContentTemplate="{TemplateBinding ContentTemplate}" Padding="{TemplateBinding Padding}"
@@ -317,15 +318,16 @@
                 <Setter Property="BorderThickness" Value="0"/>
                 <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
                 <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+                <Setter Property="UseLayoutRounding" Value="True"/>
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="Button">
-                            <Grid x:Name="ButtonRoot" Background="Transparent">
+                            <Grid x:Name="ButtonRoot" Background="Transparent" UseLayoutRounding="True">
                                 <VisualStateManager.VisualStateGroups>
                                     <VisualStateGroup x:Name="CommonStates">
-                                        <VisualState x:Name="Normal"><Storyboard><DoubleAnimation Storyboard.TargetName="ButtonHover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16"/></Storyboard></VisualState>
-                                        <VisualState x:Name="PointerOver"><Storyboard><DoubleAnimation Storyboard.TargetName="ButtonHover" Storyboard.TargetProperty="Opacity" To="0.1" Duration="0:0:0.14"/></Storyboard></VisualState>
-                                        <VisualState x:Name="Pressed"><Storyboard><DoubleAnimation Storyboard.TargetName="ButtonHover" Storyboard.TargetProperty="Opacity" To="0.18" Duration="0:0:0.06"/></Storyboard></VisualState>
+                                        <VisualState x:Name="Normal"><Storyboard><DoubleAnimation Storyboard.TargetName="ButtonHover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></VisualState>
+                                        <VisualState x:Name="PointerOver"><Storyboard><DoubleAnimation Storyboard.TargetName="ButtonHover" Storyboard.TargetProperty="Opacity" To="0.06" Duration="0:0:0.14"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></VisualState>
+                                        <VisualState x:Name="Pressed"><Storyboard><DoubleAnimation Storyboard.TargetName="ButtonHover" Storyboard.TargetProperty="Opacity" To="0.12" Duration="0:0:0.06"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></VisualState>
                                         <VisualState x:Name="Disabled">
                                             <VisualState.Setters>
                                                 <Setter Target="ButtonRoot.Opacity" Value="0.45"/>
@@ -385,6 +387,8 @@
                 <Setter Property="BorderThickness" Value="0"/>
             </Style>
             <Style x:Key="CircleHoverButtonStyle" TargetType="Button">
+                <Setter Property="MinWidth" Value="0"/>
+                <Setter Property="MinHeight" Value="0"/>
                 <Setter Property="Background" Value="Transparent"/>
                 <Setter Property="BorderThickness" Value="0"/>
                 <Setter Property="Padding" Value="0"/>
@@ -398,7 +402,8 @@
                                         Background="{TemplateBinding Background}"
                                         BorderBrush="{TemplateBinding BorderBrush}"
                                         BorderThickness="{TemplateBinding BorderThickness}"
-                                        CornerRadius="{TemplateBinding CornerRadius}"/>
+                                        CornerRadius="{TemplateBinding CornerRadius}"
+                                        controls:CrispBorder.IsOn="True"/>
                                 <Border x:Name="HoverLayer"
                                         Background="Transparent"
                                         CornerRadius="{TemplateBinding CornerRadius}"/>
@@ -463,7 +468,7 @@
 
                     <!-- 2. Adaptive scrim: dark → black@0.34, light → white@0.24. Alpha is also
                             where the user's overlayOpacity preference lands. -->
-                    <Border x:Name="PanelTintLayer" CornerRadius="22">
+                    <Border x:Name="PanelTintLayer" CornerRadius="22" controls:CrispBorder.IsOn="True">
                         <Border.Background>
                             <SolidColorBrush x:Name="OverlayTintBrush" Color="#57000000"/>
                         </Border.Background>
@@ -497,7 +502,8 @@
                     <Border x:Name="PanelStrokeLayer"
                             CornerRadius="22"
                             Background="Transparent"
-                            BorderThickness="1">
+                            BorderThickness="1"
+                            controls:CrispBorder.IsOn="True">
                         <Border.BorderBrush>
                             <LinearGradientBrush x:Name="PanelStrokeBrush" StartPoint="0,0" EndPoint="0,1">
                                 <GradientStop x:Name="StrokeStop0" Color="#1AFFFFFF" Offset="0"/>
@@ -507,26 +513,33 @@
                         </Border.BorderBrush>
                     </Border>
 
-                    <!-- macOS StealthRim outer soft silver glow (rim.opacity(0.14), lineWidth: 3.5) + 0.9s activation sweep -->
+                    <!-- macOS StealthRim outer soft silver glow + 1pt inner silver edge + 0.9s activation sweep -->
                     <Border x:Name="StealthGlowLayer"
+                            Canvas.ZIndex="1"
                             CornerRadius="22"
+                            Margin="1"
                             Background="Transparent"
-                            BorderThickness="3.5"
+                            BorderThickness="2"
                             BorderBrush="#24CCDEFF"
+                            controls:CrispBorder.IsOn="True"
                             IsHitTestVisible="False"
                             Visibility="Collapsed"/>
                     <!-- The 1pt inner edge is its own layer: a border on MainContainer would shrink the content by a pixel and shift every control when Stealth toggles. -->
                     <Border x:Name="StealthEdgeLayer"
+                            Canvas.ZIndex="2"
                             CornerRadius="22"
                             Background="Transparent"
                             BorderThickness="1"
                             BorderBrush="#6BCCDEFF"
+                            controls:CrispBorder.IsOn="True"
                             IsHitTestVisible="False"
                             Visibility="Collapsed"/>
                     <Border x:Name="StealthSweepLayer"
+                            Canvas.ZIndex="3"
                             CornerRadius="22"
                             Background="Transparent"
-                            BorderThickness="1.5"
+                            BorderThickness="1"
+                            controls:CrispBorder.IsOn="True"
                             IsHitTestVisible="False"
                             Visibility="Collapsed"/>
 
@@ -638,7 +651,14 @@
                                             Command="{Binding ToggleListeningCommand}"
                                             Width="22" Height="22" Padding="0" CornerRadius="11"
                                             VerticalAlignment="Center">
-                                        <Border x:Name="MinimizedStopBorder" CornerRadius="11" Background="#EE2B2B" Opacity="0.92">
+                                        <Border x:Name="MinimizedStopBorder" CornerRadius="11" Background="#EE2B2B" BorderThickness="1" Opacity="0.92" controls:CrispBorder.IsOn="True">
+                                            <Border.BorderBrush>
+                                                <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
+                                                    <GradientStop Color="#42FFFFFF" Offset="0"/>
+                                                    <GradientStop Color="#10FFFFFF" Offset="0.5"/>
+                                                    <GradientStop Color="#28000000" Offset="1"/>
+                                                </LinearGradientBrush>
+                                            </Border.BorderBrush>
                                             <Grid Width="22" Height="22">
                                                 <Rectangle Width="7" Height="7" Fill="White" RadiusX="1.5" RadiusY="1.5"
                                                            Opacity="{Binding MinimizedStopSquareOpacity}"
@@ -683,7 +703,8 @@
                         <Border x:Name="ExpandedBar"
                                 Visibility="{Binding ShowExpandedBar, Converter={StaticResource BoolToVisibilityConverter}}"
                                 Height="36"
-                                Padding="10,0">
+                                Padding="10,0"
+                                controls:CrispBorder.IsOn="True">
                             <Grid VerticalAlignment="Center">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto"/>  <!-- App icon -->
@@ -780,7 +801,7 @@
                                      edge never shows. -->
                                 <Grid x:Name="MeetingButtonShadowHost" Height="30" VerticalAlignment="Center" IsHitTestVisible="False"
                                       Visibility="{Binding ShowMeetingButton, Converter={StaticResource BoolToVisibilityConverter}}">
-                                    <Rectangle x:Name="MeetingButtonShadowShape" Margin="1" RadiusX="14" RadiusY="14" Fill="#FF5500"/>
+                                    <Rectangle x:Name="MeetingButtonShadowShape" Margin="2" RadiusX="13" RadiusY="13" Fill="#FF5500"/>
                                 </Grid>
                                 <!-- macOS StartMeetingHalo: a 2pt brand ring that breathes outward
                                      (x1.14, y1.45) and fades over 2.2 s while the meeting is idle. -->
@@ -1433,7 +1454,7 @@
                                                     <!-- Action rows — Full Settings -->
                                                     <Button Style="{StaticResource SettingsActionRowButtonStyle}"
                                                             Loaded="SettingsActionRow_Loaded"
-                                                            Command="{Binding OpenFullSettingsCommand}"
+                                                            Click="FullSettings_Click"
                                                             HorizontalAlignment="Stretch"
                                                             HorizontalContentAlignment="Left"
                                                             AutomationProperties.Name="Open settings">
@@ -1461,10 +1482,13 @@
                                          appeared on pointer-over and left the control looking
                                          like a bare glyph at rest. -->
                                     <Grid>
-                                        <Ellipse x:Name="SettingsGearBackplate" Width="23" Height="23"
-                                                 Fill="{StaticResource GlassCapsuleFill}"
-                                                 Stroke="{StaticResource GlassCapsuleEdge}"
-                                                 StrokeThickness="1"/>
+                                        <Border x:Name="SettingsGearBackplate" Width="24" Height="24"
+                                                CornerRadius="12"
+                                                BorderThickness="1"
+                                                BackgroundSizing="OuterBorderEdge"
+                                                Background="{StaticResource GlassCapsuleFill}"
+                                                BorderBrush="{StaticResource GlassCapsuleEdge}"
+                                                controls:CrispBorder.IsOn="True"/>
                                         <controls:AppIcon x:Name="SettingsGearIcon"
                                                   FontFamily="Segoe Fluent Icons"
                                                   Glyph="&#xF8B0;"
@@ -1484,22 +1508,28 @@
                                         AutomationProperties.Name="{Binding LiveStopAccessibilityLabel}"
                                         ToolTipService.ToolTip="{Binding MeetingButtonTooltip}"
                                         Command="{Binding ToggleListeningCommand}"
-                                        Width="32" Height="32" Padding="0" Margin="6,0,0,0" CornerRadius="16"
+                                        Width="26" Height="26" Padding="0" Margin="5,0,3,0" CornerRadius="13"
                                         VerticalAlignment="Center">
-                                    <Border x:Name="LiveStopBorder" CornerRadius="16" Background="Transparent" Opacity="0.90">
-                                        <Grid Width="32" Height="32">
-                                            <Ellipse Fill="#EE2B2B"/>
-                                            <Rectangle Width="10" Height="10" Fill="White" RadiusX="2" RadiusY="2"
+                                    <Border x:Name="LiveStopBorder" Width="26" Height="26" CornerRadius="13" Background="#EE2B2B" BorderThickness="1" Opacity="0.90" controls:CrispBorder.IsOn="True">
+                                        <Border.BorderBrush>
+                                            <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
+                                                <GradientStop Color="#42FFFFFF" Offset="0"/>
+                                                <GradientStop Color="#10FFFFFF" Offset="0.5"/>
+                                                <GradientStop Color="#28000000" Offset="1"/>
+                                            </LinearGradientBrush>
+                                        </Border.BorderBrush>
+                                        <Grid x:Name="LiveStopContent">
+                                            <Rectangle Width="9" Height="9" Fill="White" RadiusX="1.8" RadiusY="1.8"
                                                        Opacity="{Binding MinimizedStopSquareOpacity}"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE73E;" FontSize="11" FontWeight="Black"
+                                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE73E;" FontSize="10" FontWeight="Black"
                                                               Foreground="White" Opacity="{Binding MinimizedStopCheckOpacity}"
                                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                            <!-- Scale the countdown's 32-unit geometry with the Classic/Refined stop disc. -->
+                                            <!-- The ring is drawn around (16,16); the Viewbox scales it with the stop disc. -->
                                             <Viewbox Stretch="Uniform" IsHitTestVisible="False">
                                                 <Canvas x:Name="LiveStopCountdownCanvas" Width="32" Height="32" Opacity="0">
                                                     <Path x:Name="LiveStopCountdownPath"
-                                                          Stroke="#D9FFFFFF" StrokeThickness="2"
+                                                          Stroke="#D9FFFFFF" StrokeThickness="1.8"
                                                           StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                                                 </Canvas>
                                             </Viewbox>
@@ -2711,7 +2741,7 @@
                                     <!-- Sized and trimmed from the start in code-behind (RenderTranscriptTicker):
                                          the newest words are at the end, so the start is what gets cut. -->
                                     <Button Grid.Column="1" x:Name="TranscriptTickerButton" Click="TranscriptTicker_Click"
-                                            Style="{StaticResource ChromelessButtonStyle}" Background="Transparent" BorderThickness="0"
+                                            Style="{StaticResource PillStopButtonStyle}" Background="Transparent" BorderThickness="0"
                                             Padding="0" MinHeight="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                             Visibility="{Binding ShowTranscriptTicker, Converter={StaticResource BoolToVisibilityConverter}}"
                                             ToolTipService.ToolTip="Show the full transcript" AutomationProperties.Name="Transcript">
@@ -3324,7 +3354,7 @@
                         x:Name="ReportPanel"
                         Grid.Row="2"
                         Visibility="{Binding ShowMeetingReport, Converter={StaticResource BoolToVisibilityConverter}}"
-                        Margin="12,0,12,12"
+                        Margin="0"
                         HorizontalAlignment="Stretch"
                         VerticalAlignment="Stretch"/>
 

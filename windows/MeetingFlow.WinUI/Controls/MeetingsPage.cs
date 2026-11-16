@@ -304,14 +304,30 @@ public sealed class MeetingsPage : UserControl
         var surface = new Grid();
         surface.Children.Add(grid);
         if (selected)
-            surface.Children.Add(new Border { Width = 3, CornerRadius = new CornerRadius(2), Margin = new Thickness(-10, 2, 0, 2), HorizontalAlignment = HorizontalAlignment.Left, Background = _ink("AccentOrange") });
+            surface.Children.Add(new Border { Width = 3, CornerRadius = new CornerRadius(1.5), Margin = new Thickness(-6, 5, 0, 5), HorizontalAlignment = HorizontalAlignment.Left, Background = _ink("AccentOrange") });
 
+        var restBg = new SolidColorBrush(selected ? Color.FromArgb(23, 255, 255, 255) : Microsoft.UI.Colors.Transparent);
+        var hoverBg = new SolidColorBrush(Color.FromArgb(selected ? (byte)28 : (byte)13, 255, 255, 255));
+        var rowBorder = new Border
+        {
+            CornerRadius = new CornerRadius(10),
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(10, 9, 10, 9),
+            Background = restBg,
+            Child = surface,
+        };
+        CrispBorder.SetIsOn(rowBorder, true);
         var row = new Button
         {
-            Content = surface, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Padding = new Thickness(10, 9, 10, 9), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(0),
-            Background = new SolidColorBrush(selected ? Color.FromArgb(31, 255, 85, 0) : Microsoft.UI.Colors.Transparent),
+            Content = rowBorder, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Padding = new Thickness(0), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(0),
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            Template = PlainButtonTemplate(),
         };
+        Capsule.SetIsOn(row, false);
+        ButtonMotion.SetIsOn(row, false);
+        row.PointerEntered += (_, _) => rowBorder.Background = hoverBg;
+        row.PointerExited += (_, _) => rowBorder.Background = restBg;
         var parts = new List<string> { item.DisplayTitle, item.Date.ToString("MMM d, h:mm tt") };
         if (item.DurationText is { } duration) parts.Add(duration);
         if (item.HasNotes) parts.Add("notes ready");
@@ -506,14 +522,30 @@ public sealed class MeetingsPage : UserControl
         {
             bool selected = _tab == tab;
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            row.Children.Add(new AppIcon { Glyph = tab switch { DetailTab.Notes => "ph:file-text", DetailTab.Transcript => "ph:chat-text", _ => "ph:chart-bar" }, FontSize = 12, Foreground = _ink(selected ? "TextPrimary" : "TextSecondary"), VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new FontIcon
+            {
+                Glyph = tab switch { DetailTab.Notes => "\uE70B", DetailTab.Transcript => "\uE8E4", _ => "\uE9D2" },
+                FontFamily = new FontFamily("Segoe Fluent Icons"),
+                FontSize = 12,
+                Foreground = _ink(selected ? "TextPrimary" : "TextSecondary"),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
             row.Children.Add(Label(tab.ToString(), 13, selected ? "TextPrimary" : "TextSecondary", bold: true, wrap: false));
             if (tab == DetailTab.Notes && item.HasNotes)
                 row.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 5, Height = 5, Fill = _ink("AccentOrange"), VerticalAlignment = VerticalAlignment.Center });
             var stack = new StackPanel { Spacing = 7 };
             stack.Children.Add(row);
             stack.Children.Add(new Border { Height = 2, CornerRadius = new CornerRadius(1), Background = selected ? _ink("AccentOrange") : new SolidColorBrush(Microsoft.UI.Colors.Transparent) });
-            var button = new Button { Content = stack, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(0, 4, 0, 0) };
+            var button = new Button
+            {
+                Content = stack,
+                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(0, 4, 0, 0),
+                Template = PlainButtonTemplate(),
+            };
+            Capsule.SetIsOn(button, false);
+            ButtonMotion.SetIsOn(button, false);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, tab.ToString());
             button.Click += (_, _) => { if (_tab == tab) return; _tab = tab; RenderDetail(); };
             bar.Children.Add(button);
@@ -806,7 +838,9 @@ public sealed class MeetingsPage : UserControl
         heading.Children.Add(title);
         heading.Children.Add(Label($"Meetings stay here for {SessionStore.RecentlyDeletedDays} days, then they’re erased from this PC.", 12, "TextSecondary"));
         header.Children.Add(heading);
-        var eraseAll = new Button { Content = "Erase All…", CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 5, 12, 5), VerticalAlignment = VerticalAlignment.Top };
+        var eraseAll = DangerPillButton("Erase All", "ph:trash");
+        eraseAll.VerticalAlignment = VerticalAlignment.Top;
+        ToolTipService.SetToolTip(eraseAll, "Permanently erase all deleted meetings");
         eraseAll.Click += async (_, _) =>
         {
             var dialog = new ContentDialog
@@ -837,7 +871,6 @@ public sealed class MeetingsPage : UserControl
         row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         row.Children.Add(new Border
         {
             Width = 30, Height = 30, CornerRadius = new CornerRadius(8),
@@ -851,14 +884,18 @@ public sealed class MeetingsPage : UserControl
         if (days <= 3) meta.Foreground = new SolidColorBrush(NotesUi.Warning);
         text.Children.Add(meta);
         Grid.SetColumn(text, 1); row.Children.Add(text);
-        var restore = new Button { Content = "Restore", CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 4, 12, 4), MinHeight = 0, VerticalAlignment = VerticalAlignment.Center };
+        var restore = NotesUi.PillButton("Restore", "ph:arrow-counter-clockwise");
+        restore.Padding = new Thickness(11, 4, 11, 4);
+        restore.MinHeight = 0;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(restore, $"Restore {item.DisplayTitle}");
+        ToolTipService.SetToolTip(restore, "Restore meeting");
         restore.Click += (_, _) => Restore(item.Id);
-        Grid.SetColumn(restore, 2); row.Children.Add(restore);
-        var more = new Button { Content = new AppIcon { Glyph = "\ue712", FontSize = 13 }, Width = 30, Height = 30, Padding = new Thickness(0), CornerRadius = new CornerRadius(15), VerticalAlignment = VerticalAlignment.Center };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(more, "More actions");
-        var menu = new MenuFlyout();
-        var erase = new MenuFlyoutItem { Text = "Erase Now…" };
+
+        var erase = DangerPillButton("Erase", "ph:trash");
+        erase.Padding = new Thickness(11, 4, 11, 4);
+        erase.MinHeight = 0;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(erase, $"Erase {item.DisplayTitle}");
+        ToolTipService.SetToolTip(erase, "Erase meeting permanently");
         erase.Click += async (_, _) =>
         {
             var dialog = new ContentDialog
@@ -871,10 +908,22 @@ public sealed class MeetingsPage : UserControl
             SessionStore.Shared.EraseDeleted(item.Id);
             Refresh();
         };
-        menu.Items.Add(erase);
-        more.Flyout = menu;
-        Grid.SetColumn(more, 3); row.Children.Add(more);
+
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        actions.Children.Add(restore);
+        actions.Children.Add(erase);
+        Grid.SetColumn(actions, 2); row.Children.Add(actions);
         return row;
+    }
+
+    private static Button DangerPillButton(string label, string glyph)
+    {
+        var button = NotesUi.PillButton(label, glyph);
+        button.Foreground = new SolidColorBrush(Color.FromArgb(255, 0xF8, 0x71, 0x71));
+        button.Background = new SolidColorBrush(Color.FromArgb(20, 0xEF, 0x44, 0x44));
+        button.BorderBrush = new SolidColorBrush(Color.FromArgb(56, 0xEF, 0x44, 0x44));
+        button.BorderThickness = new Thickness(1);
+        return button;
     }
 
     private static void CopyText(string? text)
@@ -924,4 +973,12 @@ public sealed class MeetingsPage : UserControl
         }
         return panel;
     }
+
+    private static ControlTemplate PlainButtonTemplate() =>
+        (ControlTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(
+            "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Button'>" +
+            "<ContentPresenter Content='{TemplateBinding Content}' ContentTemplate='{TemplateBinding ContentTemplate}' " +
+            "Padding='{TemplateBinding Padding}' HorizontalContentAlignment='{TemplateBinding HorizontalContentAlignment}' " +
+            "VerticalContentAlignment='{TemplateBinding VerticalContentAlignment}'/>" +
+            "</ControlTemplate>");
 }

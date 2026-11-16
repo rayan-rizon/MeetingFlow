@@ -30,11 +30,17 @@ public static class Capsule
 
     private static void Apply(Control control)
     {
+        control.UseLayoutRounding = true;
         var height = control.ActualHeight;
         if (height <= 0) return;
         var radius = new CornerRadius(height / 2);
         if (control.CornerRadius != radius) control.CornerRadius = radius;
-        // A template may draw its outline as a stroked Rectangle (crisper than a Border ring); keep it a capsule too.
+        // Keep template Surface aligned with OuterBorderEdge and honor BorderThickness == 0 for borderless pills.
+        if (Find(control, "Surface") is Border surface)
+        {
+            surface.BackgroundSizing = BackgroundSizing.OuterBorderEdge;
+            surface.BorderThickness = control.BorderThickness;
+        }
         if (Find(control, "Outline") is Microsoft.UI.Xaml.Shapes.Rectangle outline)
         {
             outline.RadiusX = outline.RadiusY = Math.Max(0, height / 2 - 0.5);

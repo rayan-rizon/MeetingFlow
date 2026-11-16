@@ -21,48 +21,6 @@ namespace MeetingFlow.WinUI.Views;
 
 public sealed partial class SettingsWindow
 {
-    private bool _userHasNavigated;
-
-
-    /// <summary>
-    /// A collapsed page is measured, arranged and realised the first time it becomes visible, which froze the UI for
-    /// 90-170 ms on the heavy pages. Once the window is up, lay each page out once in the background (one per idle turn,
-    /// invisible, never the selected one) so the first real switch has nothing left to do.
-    /// </summary>
-    private void WarmTabPages()
-    {
-        // Pages inside a collapsed scroll host (the Meetings tab) cannot be laid out; nothing to warm there.
-        if (_userHasNavigated || ContentGrid is null || ContentScrollViewer?.Visibility != Visibility.Visible) return;
-        var pages = ContentGrid.Children.OfType<FrameworkElement>().Where(page => page.Visibility == Visibility.Collapsed).ToList();
-        var next = 0;
-        void Step()
-        {
-            if (_userHasNavigated || next >= pages.Count) return;
-            var page = pages[next++];
-            if (page.Visibility != Visibility.Collapsed) { DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Step); return; }
-            // Templates, Loaded handlers and the composition tree are realised by a rendered frame, not by UpdateLayout,
-            // so the page stays visible (but see-through and untouchable) for one frame before it is put away again.
-            page.Opacity = 0;
-            page.IsHitTestVisible = false;
-            page.Visibility = Visibility.Visible;
-            page.UpdateLayout();
-            var frame = DispatcherQueue.CreateTimer();
-            frame.Interval = TimeSpan.FromMilliseconds(50);
-            frame.IsRepeating = false;
-            frame.Tick += (_, _) =>
-            {
-                // If the person opened this very page meanwhile it is the only visible one and stays; otherwise put it away.
-                var visible = ContentGrid.Children.OfType<FrameworkElement>().Count(p => p.Visibility == Visibility.Visible);
-                if (visible > 1) page.Visibility = Visibility.Collapsed;
-                page.Opacity = 1;
-                page.IsHitTestVisible = true;
-                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Step);
-            };
-            frame.Start();
-        }
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Step);
-    }
-
     /// <summary>Review-only: times each tab switch from the selection to the first frame the UI thread was free again.</summary>
     private void StartTabSwitchProbe()
     {
@@ -79,37 +37,6 @@ public sealed partial class SettingsWindow
                 AppLogger.UI.Info($"TABPROBE tab={tab} setMs={set} idleMs={clock.ElapsedMilliseconds}"));
         };
         timer.Start();
-    }
-
-    /// <summary>
-    /// The content settles in on a critically damped spring from slightly small, like the Mac
-    /// window. A native window frame cannot be scaled cheaply, so the window itself fades up
-    /// (<see cref="WindowFader"/>) while its content does the moving. Reduce motion keeps the fade.
-    /// </summary>
-    private void PlayEntrance()
-    {
-        if (_entrancePlayed) return;
-        _entrancePlayed = true;
-        try
-        {
-            var animate = new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
-            WindowFader.Fade(this, 0, 255, animate ? 220 : 120);
-            if (!animate) return;
-
-            var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(RootGrid);
-            var compositor = visual.Compositor;
-            visual.CenterPoint = new System.Numerics.Vector3((float)RootGrid.ActualWidth / 2f, 0f, 0f);
-            var spring = compositor.CreateSpringVector3Animation();
-            spring.InitialValue = new System.Numerics.Vector3(0.96f, 0.96f, 1f);
-            spring.FinalValue = System.Numerics.Vector3.One;
-            spring.DampingRatio = 1f;                      // no overshoot: nothing was thrown
-            spring.Period = TimeSpan.FromMilliseconds(45);
-            visual.StartAnimation("Scale", spring);
-        }
-        catch (Exception ex)
-        {
-            AppLogger.Core.Warning($"Settings entrance animation failed: {ex.Message}");
-        }
     }
 
     /// <summary>
@@ -141,7 +68,6 @@ public sealed partial class SettingsWindow
     private void SideNav_PointerPressed(object sender, PointerRoutedEventArgs e)
     {
         _animateNextSettingsTabChange = true;
-        _userHasNavigated = true;
         var pt = e.GetCurrentPoint(SideNav).Position;
         for (int i = 0; i < SideNav.Items.Count; i++)
         {

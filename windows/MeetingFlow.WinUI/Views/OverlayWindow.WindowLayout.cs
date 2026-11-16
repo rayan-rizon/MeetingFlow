@@ -36,6 +36,7 @@ public sealed partial class OverlayWindow
             : ViewModel.IsExpanded ? (UsesSingleColumn ? SingleColumnPresetWidth : MinExpandedWidth)
             : Math.Min(MinExpandedWidth, CompactBarWidth);
         int minH;
+        if (_transcriptLayoutTimer is not null) minW = Math.Min(minW, _transcriptLayoutStartWidth);
         if (ViewModel.IsBarMinimized)
             minH = MinimizedBarHeight;
         else if (_isAnimatingHeight)
@@ -61,6 +62,7 @@ public sealed partial class OverlayWindow
 
     private void OnBarMinimizedChanged(bool minimized)
     {
+        StopTranscriptLayoutMotion();
         // macOS: minimized pill ~200px wide × 36px tall, expanded uses saved width
         if (ViewModel.IsExpanded)
         {
@@ -107,6 +109,7 @@ public sealed partial class OverlayWindow
 
     private void OnExpansionChanged(bool expanded)
     {
+        StopTranscriptLayoutMotion();
         // macOS UnifiedView shows/hides OverlayView with .transition(.move(edge: .top)
         // .combined(with: .opacity)) inside an animated VStack. The window grows because
         // the SwiftUI content does — bar height (56) → bar + overlay.

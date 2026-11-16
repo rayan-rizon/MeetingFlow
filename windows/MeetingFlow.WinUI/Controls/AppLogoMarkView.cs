@@ -7,20 +7,18 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
-using Microsoft.UI.Xaml.Shapes;
 using Windows.UI;
 
 namespace MeetingFlow.WinUI.Controls;
 
 /// <summary>
-/// macOS <c>AppLogoMarkView</c>: a top-lit brand-orange disc (size + 12) with a subtle liquid
-/// double rim and a soft black drop shadow, carrying the shared frosted-glass PNG.
+/// macOS <c>AppLogoMarkView</c>: a top-lit brand-orange disc (size + 12) rendered via
+/// DirectComposition ShapeVisual (CrispBorder) with a soft black drop shadow, carrying the shared frosted-glass PNG.
 /// Original image colors preserve the subtle glass shading.
 /// </summary>
 public sealed partial class AppLogoMarkView : ContentControl
 {
-    private readonly Ellipse _disc;
-    private readonly Ellipse _innerRim;
+    private readonly Border _disc;
     private readonly Grid _shadowHost;
     private readonly Image _mark;
     private XamlRoot? _observedRoot;
@@ -38,19 +36,14 @@ public sealed partial class AppLogoMarkView : ContentControl
         IsTabStop = false;
         BorderThickness = new Thickness(0);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(this, "Meeting Flow");
-        _disc = new Ellipse
+        _disc = new Border
         {
-            Fill = LogoGradient(Color.FromArgb(255, 255, 122, 56), Color.FromArgb(255, 255, 85, 0), Color.FromArgb(255, 230, 77, 0)),
-            Stroke = LogoGradient(Color.FromArgb(122, 255, 255, 255), Color.FromArgb(20, 255, 255, 255), Color.FromArgb(46, 0, 0, 0)),
-            StrokeThickness = 0.9,
+            Background = LogoGradient(Color.FromArgb(255, 255, 122, 56), Color.FromArgb(255, 255, 85, 0), Color.FromArgb(255, 230, 77, 0)),
+            BorderBrush = LogoGradient(Color.FromArgb(92, 255, 255, 255), Color.FromArgb(20, 255, 255, 255), Color.FromArgb(36, 0, 0, 0)),
+            BorderThickness = new Thickness(1),
+            UseLayoutRounding = true,
         };
-        _innerRim = new Ellipse
-        {
-            Stroke = LogoGradient(Color.FromArgb(51, 255, 255, 255), Color.FromArgb(0, 255, 255, 255), Color.FromArgb(26, 255, 255, 255)),
-            StrokeThickness = 0.45,
-            Margin = new Thickness(1.6),
-            IsHitTestVisible = false,
-        };
+        CrispBorder.SetIsOn(_disc, true);
         _shadowHost = new Grid { IsHitTestVisible = false };
         _mark = new Image
         {
@@ -62,7 +55,6 @@ public sealed partial class AppLogoMarkView : ContentControl
         var root = new Grid();
         root.Children.Add(_shadowHost);
         root.Children.Add(_disc);
-        root.Children.Add(_innerRim);
         root.Children.Add(_mark);
         Content = root;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
@@ -116,7 +108,8 @@ public sealed partial class AppLogoMarkView : ContentControl
         double frameSize = ShowsBackplate ? size + 12 : size;
         Width = Height = frameSize;
         _disc.Width = _disc.Height = _shadowHost.Width = _shadowHost.Height = ShowsBackplate ? frameSize : 0;
-        _disc.Visibility = _innerRim.Visibility = _shadowHost.Visibility = ShowsBackplate ? Visibility.Visible : Visibility.Collapsed;
+        _disc.CornerRadius = new CornerRadius(frameSize / 2.0);
+        _disc.Visibility = _shadowHost.Visibility = ShowsBackplate ? Visibility.Visible : Visibility.Collapsed;
         // The trimmed square asset leaves a 14% margin inside the circular backplate.
         _mark.Width = _mark.Height = ShowsBackplate ? frameSize * 0.72 : size;
         if (_mark.Source is BitmapImage bitmap)
@@ -143,12 +136,25 @@ public sealed partial class AppLogoMarkView : ContentControl
         try
         {
             var compositor = ElementCompositionPreview.GetElementVisual(_shadowHost).Compositor;
+            var shadowSize = (float)_disc.Width;
+            var maskEllipse = compositor.CreateEllipseGeometry();
+            maskEllipse.Center = new Vector2(shadowSize / 2f, shadowSize / 2f);
+            maskEllipse.Radius = new Vector2(shadowSize / 2f, shadowSize / 2f);
+            var maskShape = compositor.CreateSpriteShape(maskEllipse);
+            maskShape.FillBrush = compositor.CreateColorBrush(Microsoft.UI.Colors.White);
+            var maskVisual = compositor.CreateShapeVisual();
+            maskVisual.Size = new Vector2(shadowSize, shadowSize);
+            maskVisual.Shapes.Add(maskShape);
+            var maskSurface = compositor.CreateVisualSurface();
+            maskSurface.SourceVisual = maskVisual;
+            maskSurface.SourceSize = new Vector2(shadowSize, shadowSize);
+
             var shadow = compositor.CreateDropShadow();
             shadow.BlurRadius = 4f;
             shadow.Opacity = 0.28f;
             shadow.Offset = new Vector3(0, 1, 0);
             shadow.Color = Color.FromArgb(255, 0, 0, 0);
-            shadow.Mask = _disc.GetAlphaMask();
+            shadow.Mask = compositor.CreateSurfaceBrush(maskSurface);
 
             var sprite = compositor.CreateSpriteVisual();
             sprite.Size = new Vector2((float)_disc.Width, (float)_disc.Height);

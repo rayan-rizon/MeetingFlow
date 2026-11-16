@@ -57,15 +57,15 @@ public sealed partial class App
 
             if (tabIndex is { } requestedTab) window.SelectTab(requestedTab);
 
+            // Activate first, then hide the overlay: this eliminates the single-frame flash
+            // that appeared when the overlay vanished before the settings window was on-screen.
+            window.Activate();                 // exactly once, on a fresh window
+
             // macOS hides the floating control bar while Settings is open: the bar is an
             // always-on-top panel, so leaving it up means it hovers over the very window the
             // user just asked to look at. Hiding it (rather than only dropping topmost) is what
             // the Mac does, and it also removes the topmost tug-of-war this code used to run.
             HideOverlayForSettings();
-
-            WindowFader.SetAlpha(window, 0);    // the entrance fades it up (SettingsWindow.PlayEntrance)
-            window.Activate();                 // exactly once, on a fresh window
-            WindowHelper.BringToFront(window);  // Win32 — safe, ensures foreground
         }
         catch (Exception ex)
         {

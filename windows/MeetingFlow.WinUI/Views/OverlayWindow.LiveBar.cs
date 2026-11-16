@@ -205,10 +205,10 @@ public sealed partial class OverlayWindow
         var free = available - need - chip - 4;
         if (free <= 0) return;
 
-        var each = Math.Min(free / shown.Count, MaxActionStretch);
+        var each = Math.Round(Math.Min(free / shown.Count, MaxActionStretch));
         foreach (var capsule in shown)
         {
-            var pad = capsule.Padding.Left + each / 2;
+            var pad = Math.Round(capsule.Padding.Left + each / 2);
             capsule.Padding = new Thickness(pad, 0, pad, 0);
         }
     }
@@ -242,7 +242,7 @@ public sealed partial class OverlayWindow
         // Before a meeting the buttons sit a little further apart (macOS idleItemSpacing);
         // Refined's floating pill keeps slim 26px items spaced comfortably inside a 34px capsule.
         double gap = pill ? 5 : level switch { 0 => ViewModel.IsListening ? 6 : 8, 1 => 4, _ => 3 };
-        double endPad = pill ? 5 : level switch { 0 => 10, 1 => 8, _ => 6 };
+        double endPad = pill ? (ViewModel.IsListening ? 8 : 6) : level switch { 0 => 10, 1 => 8, _ => 6 };
         ExpandedBar.Padding = new Thickness(endPad, 0, endPad, 0);
         foreach (var capsule in new[] { ShowHideCapsule, IdleScreenCapsule, LiveAnswerFill, LiveScreenCapsule })
             capsule.Padding = new Thickness(chipPad, 0, chipPad, 0);
@@ -255,7 +255,7 @@ public sealed partial class OverlayWindow
         MeetingButtonCapsule.Padding = new Thickness(meetingPad, 0, meetingPad, 0);
         ShowHideButton.Margin = new Thickness(gap, 0, 0, 0);
         SettingsGearButton.Margin = new Thickness(gap, 0, 0, 0);
-        LiveStopButton.Margin = new Thickness(gap, 0, 0, 0);
+        LiveStopButton.Margin = new Thickness(gap, 0, pill ? 3 : 0, 0);
         CollapseBarButton.Margin = new Thickness(gap, 0, 0, 0);
         LiveReadingToggles.Margin = new Thickness(gap, 0, 0, 0);
         LiveActionButtons.Spacing = gap;
@@ -308,7 +308,8 @@ public sealed partial class OverlayWindow
         var gearSize = OverlayLayoutStyles.SettingsDiameter(style, live);
         SettingsGearButton.Width = SettingsGearButton.Height = gearSize;
         SettingsGearButton.CornerRadius = new CornerRadius(gearSize / 2.0);
-        SettingsGearBackplate.Width = SettingsGearBackplate.Height = gearSize - 1;
+        SettingsGearBackplate.Width = SettingsGearBackplate.Height = gearSize;
+        SettingsGearBackplate.CornerRadius = new CornerRadius(gearSize / 2.0);
         SettingsGearIcon.FontSize = IsRefinedLayout ? 12.5 : live ? 14 : 13;
         var iconOnly = OverlayLayoutStyles.IconOnlyScreen(style);
         LiveScreenLabel.Visibility = iconOnly ? Visibility.Collapsed : Visibility.Visible;

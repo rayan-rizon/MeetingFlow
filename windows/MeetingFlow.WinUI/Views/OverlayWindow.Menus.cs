@@ -231,6 +231,20 @@ public sealed partial class OverlayWindow
     // macOS closes the profile popover as soon as a row (or Manage Profiles) is chosen.
     private void ProfileChoice_Click(object sender, RoutedEventArgs e) => ProfileChipButton.Flyout?.Hide();
 
+    private void FullSettings_Click(object sender, RoutedEventArgs e)
+    {
+        // Let popup focus restoration finish before activating the settings window.
+        void OpenSettings(object? source, object args)
+        {
+            BarSettingsFlyout.Closed -= OpenSettings;
+            BarSettingsFlyout.AreOpenCloseAnimationsEnabled = true;
+            ViewModel.OpenFullSettingsCommand.Execute(null);
+        }
+        BarSettingsFlyout.Closed += OpenSettings;
+        BarSettingsFlyout.AreOpenCloseAnimationsEnabled = false;
+        BarSettingsFlyout.Hide();
+    }
+
     private void SettingsActionRow_Loaded(object sender, RoutedEventArgs e)
     {
         if (sender is not Button button) return;

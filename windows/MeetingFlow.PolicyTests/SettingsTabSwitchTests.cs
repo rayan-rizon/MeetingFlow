@@ -27,11 +27,13 @@ public sealed class SettingsTabSwitchTests
     }
 
     [Fact]
-    public void PagesAreWarmedInTheBackgroundSoTheFirstSwitchIsNotTheFirstLayout()
+    public void LayoutCardPreviewAndPaddingAreClickable()
     {
-        var code = SettingsSource();
-        Assert.Contains("WarmTabPages", code);
-        Assert.Contains("DispatcherQueuePriority.Low", code);
+        var doc = System.Xml.Linq.XDocument.Load(Path.Combine(Root(), "Views", "SettingsWindow.xaml"));
+        System.Xml.Linq.XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var style = doc.Descendants().Single(e => e.Attribute(x + "Key")?.Value == "CompactCardButtonStyle");
+        var surface = style.Descendants().Single(e => e.Attribute(x + "Name")?.Value == "ActionRoot");
+        Assert.Equal("{TemplateBinding Background}", surface.Attribute("Background")?.Value);
     }
 
     [Fact]

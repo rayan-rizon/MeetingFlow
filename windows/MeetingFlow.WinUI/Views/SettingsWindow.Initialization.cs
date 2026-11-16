@@ -24,7 +24,6 @@ public sealed partial class SettingsWindow
     private void InitializeSettingsEventHandlers()
     {
         RootGrid.Loaded += (_, _) => ConsumePendingNewProfile();
-        RootGrid.Loaded += (_, _) => WarmTabPages();
         if (RuntimeLaunchOptions.CycleTabs) RootGrid.Loaded += (_, _) => StartTabSwitchProbe();
         ApplyStealthRim();
         void OnPreferencesChanged(object? s, PropertyChangedEventArgs e) =>
@@ -39,7 +38,6 @@ public sealed partial class SettingsWindow
         RootGrid.Loaded += (_, _) => { FillMicPicker(); RefreshAudioRouteLabels(); StartAudioRouteWatcher(); };
         Closed += (_, _) => { _audioRouteWatcher?.Dispose(); _audioRouteWatcher = null; };
         Closed += (_, _) => { StopMicTest(); StopSpeakerTest(); };
-        RootGrid.Loaded += (_, _) => PlayEntrance();
         // Phone Companion: the card opens in one motion and the code arrives in place
         // (macOS parity) instead of placeholder → spinner row → card at another height.
         CompanionReadyPanel.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (element, _) =>

@@ -26,15 +26,54 @@ public sealed partial class OverlayWindow
     /// <summary>Opening the transcript column widens the overlay; folding it back narrows it.</summary>
     private void TranscriptLayout_Click(object sender, RoutedEventArgs e)
     {
-        ViewModel.ToggleTranscriptLayout();
-        ApplyPreferredWidth();
+        ToggleTranscriptLayoutWithMotion();
     }
 
     private void TranscriptTicker_Click(object sender, RoutedEventArgs e)
     {
         if (!ViewModel.UsesTranscriptTicker) return;
+        ToggleTranscriptLayoutWithMotion();
+    }
+
+    private DispatcherTimer? _transcriptLayoutTimer;
+    private int _transcriptLayoutStartWidth;
+
+    private void ToggleTranscriptLayoutWithMotion()
+    {
+        StopTranscriptLayoutMotion();
+        StopHeightAnimation();
+        _transcriptLayoutStartWidth = (int)Math.Round(AppWindow.Size.Width / RasterizationScale);
+        var height = (int)Math.Round(AppWindow.Size.Height / RasterizationScale);
         ViewModel.ToggleTranscriptLayout();
-        ApplyPreferredWidth();
+        ApplyResponseSurfaceForLayout();
+        var area = GetLogicalWorkArea(AppWindow);
+        var target = OverlayLayoutPolicy.Fit(ExpandedTargetWidth, height, area.Width, area.Height).Width;
+        if (MotionIsInstant || target == _transcriptLayoutStartWidth)
+        {
+            ApplyPreferredWidth();
+            return;
+        }
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        _transcriptLayoutTimer = timer;
+        timer.Tick += (_, _) =>
+        {
+            if (_closed || !ReferenceEquals(_transcriptLayoutTimer, timer)) return;
+            var progress = Math.Min(1, clock.Elapsed.TotalMilliseconds / 280);
+            var width = _transcriptLayoutStartWidth + (target - _transcriptLayoutStartWidth) * OverlayMotionPolicy.SurfaceProgress(progress);
+            SetLogicalWindowSize((int)Math.Round(width), height);
+            if (progress < 1) return;
+            StopTranscriptLayoutMotion();
+            ScheduleContentSizing();
+        };
+        timer.Start();
+    }
+
+    private void StopTranscriptLayoutMotion()
+    {
+        _transcriptLayoutTimer?.Stop();
+        _transcriptLayoutTimer = null;
     }
 
     private void TranscriptLayout_PointerEntered(object sender, PointerRoutedEventArgs e)

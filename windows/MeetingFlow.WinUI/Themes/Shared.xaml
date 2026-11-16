@@ -8,7 +8,7 @@
     <CornerRadius x:Key="OverlayCornerRadius">12</CornerRadius>
     <CornerRadius x:Key="ComboBoxItemCornerRadius">7</CornerRadius>
     <Thickness x:Key="ComboBoxDropdownBorderPadding">4</Thickness>
-    <Thickness x:Key="ComboBoxDropdownBorderThickness">0.5</Thickness>
+    <Thickness x:Key="ComboBoxDropdownBorderThickness">1</Thickness>
     <CornerRadius x:Key="ControlCornerRadius">8</CornerRadius>
     <Thickness x:Key="TextControlBorderThemeThickness">1</Thickness>
     <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
@@ -32,18 +32,16 @@
         <Setter Property="Background" Value="{ThemeResource PillSurfaceFill}"/>
         <Setter Property="BorderBrush" Value="{ThemeResource PillSurfaceBorder}"/>
         <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="UseLayoutRounding" Value="True"/>
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-            <Grid x:Name="ButtonRoot" Background="Transparent">
-                <Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}"/>
-                <!-- The outline is a stroked shape (a Rectangle strokes inside its own bounds, so a 1px line lands on exactly one pixel row), not a Border ring: a ring's outer and inner edges are
-                     anti-aliased separately on top of the fill, which reads as a stair-stepped, dotted edge at 100% scale. -->
-                <Rectangle x:Name="Outline" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1" RadiusX="14" RadiusY="14" IsHitTestVisible="False"/>
+            <Grid x:Name="ButtonRoot" Background="Transparent" UseLayoutRounding="True">
+                <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" BackgroundSizing="OuterBorderEdge" CornerRadius="{TemplateBinding CornerRadius}" controls:CrispBorder.IsOn="True"/>
                 <Border x:Name="Hover" Background="{ThemeResource HoverBackground}" Opacity="0" IsHitTestVisible="False" CornerRadius="{TemplateBinding CornerRadius}"/>
                 <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Padding="{TemplateBinding Padding}" Foreground="{TemplateBinding Foreground}" FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}" FontFamily="{TemplateBinding FontFamily}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
                 <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates">
-                    <VisualState x:Name="Normal"><Storyboard><DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16"/></Storyboard></VisualState>
-                    <VisualState x:Name="PointerOver"><Storyboard><DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14"/></Storyboard></VisualState>
-                    <VisualState x:Name="Pressed"><Storyboard><DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.06"/></Storyboard><VisualState.Setters><Setter Target="Hover.Background" Value="{ThemeResource PressedBackground}"/><Setter Target="ButtonRoot.Opacity" Value="0.9"/></VisualState.Setters></VisualState>
+                    <VisualState x:Name="Normal"><Storyboard><DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></VisualState>
+                    <VisualState x:Name="PointerOver"><Storyboard><DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></VisualState>
+                    <VisualState x:Name="Pressed"><Storyboard><DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.06"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard><VisualState.Setters><Setter Target="Hover.Background" Value="{ThemeResource PressedBackground}"/><Setter Target="ButtonRoot.Opacity" Value="0.92"/></VisualState.Setters></VisualState>
                     <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="ButtonRoot.Opacity" Value="0.4"/></VisualState.Setters></VisualState>
                 </VisualStateGroup></VisualStateManager.VisualStateGroups>
             </Grid>

@@ -1302,11 +1302,10 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
         "CTRL+SHIFT+SPACE";
 
     // macOS OverlayView.emptyState copy, verbatim.
-    // macOS OverlayView.emptyState copy, verbatim.
     public string EmptyStateTitle => IsUserPaused ? "Paused" : IsListening ? "Listening for your question…" : "Ready to start";
     public string EmptyStateSubtitle => IsUserPaused ? "Not listening and not using credits. Click Resume to continue." : IsListening
         ? "Speak naturally to generate real-time AI answers"
-        : "Click 'Start Meeting' above to begin transcription";
+        : "Click 'Start' above to begin transcription";
     /// <summary>
     /// The shortcut hint must name a key this keyboard has. This read "\u2325Space" \u2014 the macOS
     /// Option glyph \u2014 which is not a Windows key and does not match what HotkeyService registers.

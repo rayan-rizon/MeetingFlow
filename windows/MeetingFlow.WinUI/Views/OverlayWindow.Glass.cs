@@ -105,7 +105,8 @@ public sealed partial class OverlayWindow
             TranscriptPanel.Background = new SolidColorBrush(Colors.Transparent);
             _responseReadingColor = readingColor;
             ApplyResponseSurfaceForLayout();
-            if (_floatingPillApplied) ApplyFloatingPill();
+            ApplyFloatingPill();
+            ApplyStealthRim();
 
             MainContainer.Opacity = 1.0;
         }

@@ -37,6 +37,9 @@ public sealed class AppIcon : ContentControl
         ["calendar"] = "M5.5 5H18.5A2.5 2.5 0 0 1 21 7.5V18.5A2.5 2.5 0 0 1 18.5 21H5.5A2.5 2.5 0 0 1 3 18.5V7.5A2.5 2.5 0 0 1 5.5 5Z M3 10H21 M8 3V6.5 M16 3V6.5",
         ["cloud-check"] = "M7 19A4.5 4.5 0 0 1 6.4 10.1A6.5 6.5 0 0 1 18.6 8.9A4.6 4.6 0 0 1 17.5 19Z M9.5 14.2L11.6 16.3L15.2 12.2",
         ["presentation"] = "M3 4H21 M5 4V14.5A1.5 1.5 0 0 0 6.5 16H17.5A1.5 1.5 0 0 0 19 14.5V4 M12 16V20.5 M8.5 20.5H15.5",
+        // Clean stroked eye and eye-slash matching macOS SF Symbols eye / eye.slash
+        ["eye"] = "M2 12C2 12 5 5 12 5C19 5 22 12 22 12C22 12 19 19 12 19C5 19 2 12 2 12Z M12 9A3 3 0 1 1 12 15A3 3 0 1 1 12 9",
+        ["eye-slash"] = "M10.73 5.08A10.43 10.43 0 0 1 12 5C19 5 22 12 22 12C22 12 21.4 13 20.33 14.68 M6.61 6.61C4.5 8.2 2 12 2 12C2 12 5 19 12 19C14.07 19 15.96 18.39 17.39 17.39 M2 2L22 22 M9.88 9.88A3 3 0 1 0 14.12 14.12",
     };
 
     private readonly record struct Symbol(string Name, bool Fill = false);
@@ -205,7 +208,8 @@ public sealed class AppIcon : ContentControl
             // Small glyphs sit beside semibold type on macOS; the bold weight keeps their
             // strokes from thinning out below a pixel at 11–14 px.
             var weight = ResolveWeight(fill);
-            weight.TryGetValue(name, out data);
+            if (Custom.TryGetValue(name, out data)) stroked = true;
+            else weight.TryGetValue(name, out data);
         }
         else if (Custom.TryGetValue(Glyph, out data))
         {

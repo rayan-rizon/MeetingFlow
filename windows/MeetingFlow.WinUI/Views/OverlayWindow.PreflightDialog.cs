@@ -48,7 +48,7 @@ public sealed partial class OverlayWindow
                 _ => (Color.FromArgb(255, 0xF8, 0x71, 0x71), "\uE783"),
             };
 
-            var body = new StackPanel { Spacing = 7 };
+            var body = new StackPanel { Spacing = 8 };
 
             body.Children.Add(BuildPreflightHeader(snapshot, badgeColor, badgeGlyph));
 
@@ -87,7 +87,7 @@ public sealed partial class OverlayWindow
 
             var card = new Border
             {
-                Width = 304,
+                Width = 288,
                 CornerRadius = new CornerRadius(14),
                 Padding = new Thickness(12),
                 BorderThickness = new Thickness(1),
@@ -172,12 +172,14 @@ public sealed partial class OverlayWindow
         var button = new Button
         {
             Content = action.Value.Title,
-            CornerRadius = new CornerRadius(12),
-            Padding = new Thickness(10, 4, 10, 4),
-            MinHeight = 24,
-            FontSize = 11,
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(8, 0, 8, 0),
+            Height = 20,
+            MinHeight = 20,
+            FontSize = 10.5,
             FontWeight = Microsoft.UI.Text.FontWeights.Medium,
-            Margin = new Thickness(0, 4, 0, 0),
+            FontFamily = OverlayFont("RoundedFont"),
+            Margin = new Thickness(0, 2, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
             Background = new SolidColorBrush(Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF)),
             BorderBrush = new SolidColorBrush(Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF)),

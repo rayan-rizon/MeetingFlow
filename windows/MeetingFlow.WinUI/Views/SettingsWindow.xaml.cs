@@ -37,8 +37,6 @@ public sealed partial class SettingsWindow : Window
 
     private bool? _lastSettingsStealthState;
 
-    private bool _entrancePlayed;
-
     public SettingsWindow()
     {
         ViewModel = new SettingsViewModel();

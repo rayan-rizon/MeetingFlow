@@ -49,10 +49,12 @@ public sealed partial class MeetingReportPanel : UserControl
         _isFreePlan = isFreePlan; _isLoadingInsights = isLoadingInsights; _insightsError = insightsError;
         // Embedded in Meetings, the page header already carries the title, copy and export.
         Header.Visibility = IsEmbedded ? Visibility.Collapsed : Visibility.Visible;
+        HeaderDivider.Visibility = Header.Visibility;
         HeaderTitle.Text = report.Recap?.Title ?? "Meeting report";
         ReportMetaText.Text = $"{report.Date:g} · {report.ProfileName}";
-        ReportFrame.Background = IsEmbedded ? new SolidColorBrush(Microsoft.UI.Colors.Transparent) : ReportBrush("ReportCardBg");
-        ReportFrame.BorderThickness = IsEmbedded ? new Thickness(0) : new Thickness(1);
+        // The overlay window already provides the glass surface and outer border (macOS MeetingReportView).
+        ReportFrame.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        ReportFrame.BorderThickness = new Thickness(0);
         BodyPanel.Children.Clear();
         BodyPanel.Margin = IsEmbedded ? new Thickness(24, 20, 24, 28) : new Thickness(20, 12, 20, 28);
         BodyPanel.MaxWidth = IsEmbedded ? 760 : double.PositiveInfinity;

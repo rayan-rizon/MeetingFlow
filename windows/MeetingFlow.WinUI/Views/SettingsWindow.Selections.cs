@@ -38,7 +38,7 @@ public sealed partial class SettingsWindow
             MeetingAudioLangBox.ItemLabel = item => ViewModel.MeetingAudioLanguageLabel(item as string);
             SelectComboValue(WhisperModelBox, ViewModel.SelectedWhisperModel);
             SelectComboValue(ThemeBox, ViewModel.Theme);
-            SelectComboValue(OverlayLayoutStyleBox, ViewModel.OverlayLayoutStyleLabel);
+            UpdateLayoutStyleCards();
             PauseBox.SelectedIndex = ViewModel.PauseIndex;
             if (ProfileBox is not null) ProfileBox.SelectedItem = ViewModel.ActiveProfile;
             if (RoutingModeBox is not null)
@@ -233,11 +233,33 @@ public sealed partial class SettingsWindow
             ViewModel.SetMeetingAudioLanguage(value);
     }
 
-    private void OverlayLayoutStyleBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void LayoutStyleCard_Click(object sender, RoutedEventArgs e)
     {
-        if (_initializingSelections) return;
-        if (OverlayLayoutStyleBox?.SelectedItem is string value)
-            ViewModel.SetOverlayLayoutStyle(value);
+        if (sender is not Button { Tag: string style }) return;
+        ViewModel.SetOverlayLayoutStyle(style);
+        UpdateLayoutStyleCards();
+    }
+
+    private void UpdateLayoutStyleCards()
+    {
+        var isRefined = string.Equals(ViewModel.OverlayLayoutStyleLabel, "Refined", StringComparison.OrdinalIgnoreCase);
+        var cards = new (Button? Card, Border? Frame, Border? Check, bool Selected)[]
+        {
+            (ClassicLayoutCard, ClassicLayoutFrame, ClassicLayoutCheck, !isRefined),
+            (RefinedLayoutCard, RefinedLayoutFrame, RefinedLayoutCheck, isRefined),
+        };
+        foreach (var (card, frame, check, selected) in cards)
+        {
+            if (card is null) continue;
+            if (frame is not null)
+            {
+                frame.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(9, 0xFF, 0xFF, 0xFF));
+                frame.BorderBrush = new SolidColorBrush(selected ? Windows.UI.Color.FromArgb(204, 0xFF, 0x55, 0x00) : Windows.UI.Color.FromArgb(31, 0xFF, 0xFF, 0xFF));
+                frame.BorderThickness = new Thickness(1.5);
+            }
+            if (check is not null) check.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(card, selected ? "Selected" : string.Empty);
+        }
     }
 
     private void ThemeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

@@ -292,18 +292,18 @@ public static class AnimationHelper
             visual.StartAnimation("Scale", scale);
         }
 
-        element.PointerCanceled += (_, _) => AnimateScale(1f, 200);
-        element.PointerCaptureLost += (_, _) => AnimateScale(1f, 200);
-        element.PointerEntered += (_, _) => AnimateScale(hoverScale, 250);
-        element.PointerExited  += (_, _) => AnimateScale(1.0f, 250);
-        element.PointerPressed += (_, _) => AnimateScale(pressScale, 200);
+        element.PointerCanceled += (_, _) => AnimateScale(1f, 150);
+        element.PointerCaptureLost += (_, _) => AnimateScale(1f, 150);
+        element.PointerEntered += (_, _) => AnimateScale(hoverScale, 160);
+        element.PointerExited  += (_, _) => AnimateScale(1.0f, 160);
+        element.PointerPressed += (_, _) => AnimateScale(pressScale, 120);
         element.PointerReleased += (_, e) =>
         {
             var pt = e.GetCurrentPoint(element);
             var inBounds = pt.Position.X >= 0 && pt.Position.Y >= 0
                            && pt.Position.X <= element.RenderSize.Width
                            && pt.Position.Y <= element.RenderSize.Height;
-            AnimateScale(inBounds ? hoverScale : 1.0f, 200);
+            AnimateScale(inBounds ? hoverScale : 1.0f, 150);
         };
     }
 
