@@ -47,6 +47,7 @@
     <!-- ═══ Borders & Strokes ═══ -->
     <!-- macOS adaptiveStroke = white@0.12 → #1FFFFFFF -->
     <SolidColorBrush x:Key="BrandOrangeSoft" Color="#FFFF9D5C"/>
+    <SolidColorBrush x:Key="CodeBlockBg" Color="#59000000"/>
     <SolidColorBrush x:Key="CardBorder" Color="#1FFFFFFF"/>
     <SolidColorBrush x:Key="CardBorderSubtle" Color="#14FFFFFF"/>
     <SolidColorBrush x:Key="SpecularEdge" Color="#15FFFFFF"/>

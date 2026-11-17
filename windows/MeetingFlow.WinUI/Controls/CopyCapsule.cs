@@ -24,6 +24,10 @@ public sealed class CopyCapsule : Button
     public CopyCapsule()
     {
         MinHeight = 0; MinWidth = 0;
+        // Reserve the width of "Copied" so the capsule does not grow (and shove its neighbours) when it confirms.
+        var probe = new TextBlock { Text = "Copied", FontSize = 9, FontWeight = Microsoft.UI.Text.FontWeights.Medium };
+        probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        _label.MinWidth = Math.Ceiling(probe.DesiredSize.Width);
         Padding = new Thickness(6, 3, 6, 3);
         BorderThickness = new Thickness(0);
         Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, Children = { _icon, _label } };

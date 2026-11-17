@@ -18,7 +18,7 @@ case "${1:-check}" in
     echo "$files" | tr '\n' '\0' | COPYFILE_DISABLE=1 xargs -0 tar -cf - \
       | ssh -o BatchMode=yes "$HOST" "cd \"$WIN_DIR\" && tar -xf -" 2>/dev/null
     echo "synced $(echo "$files" | wc -l | tr -d ' ') files" ;;
-  build)  rsh 'powershell -NoProfile -ExecutionPolicy Bypass -File windows/scripts/sync-rust-core.ps1 && dotnet build windows/MeetingFlow.sln -c Release' ;;
+  build)  rsh 'powershell -NoProfile -ExecutionPolicy Bypass -File windows/scripts/build-windows.ps1' ;;
   test)   rsh 'dotnet test windows/MeetingFlow.PolicyTests/MeetingFlow.PolicyTests.csproj -c Release' ;;
   run)    shift; rsh "$*" ;;
   *) echo "usage: $0 check|sync|build|test|run <cmd>" >&2; exit 2 ;;

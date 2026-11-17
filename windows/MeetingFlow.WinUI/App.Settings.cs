@@ -21,6 +21,8 @@ public sealed partial class App
 {
 
     // ── Settings ──────────────────────────────────────────────
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _settingsRevealGuard;
+
     public void ShowSettingsWindow(int? tabIndex = null)
     {
         ClearHiddenByUser();
@@ -59,13 +61,49 @@ public sealed partial class App
 
             // Activate first, then hide the overlay: this eliminates the single-frame flash
             // that appeared when the overlay vanished before the settings window was on-screen.
+            // A fresh WinUI window paints a blank first frame (and plays the DWM open animation) before
+            // its XAML has rendered, which read as a flash. SettingsWindow cloaks itself on creation;
+            // here we reveal it at the first real frame and only then hide the control bar, so the bar
+            // hands over to a finished window in one step.
             window.Activate();                 // exactly once, on a fresh window
 
-            // macOS hides the floating control bar while Settings is open: the bar is an
-            // always-on-top panel, so leaving it up means it hovers over the very window the
-            // user just asked to look at. Hiding it (rather than only dropping topmost) is what
-            // the Mac does, and it also removes the topmost tug-of-war this code used to run.
-            HideOverlayForSettings();
+            var revealed = false;
+            void Reveal()
+            {
+                if (revealed) return;
+                revealed = true;
+                try
+                {
+                    WindowHelper.SetCloaked(window, false);
+                    WindowHelper.SetTransitionsDisabled(window, false);
+                }
+                catch (Exception ex) { AppLogger.Core.Warning($"Revealing settings failed: {ex.Message}"); }
+                // macOS hides the floating control bar while Settings is open: the bar is an
+                // always-on-top panel, so leaving it up means it hovers over the very window the
+                // user just asked to look at.
+                HideOverlayForSettings();
+            }
+            if (window.Content is FrameworkElement content)
+            {
+                void OnFirstFrame(object? s, object e)
+                {
+                    Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= OnFirstFrame;
+                    // One more frame so the composition tree has committed the dark background.
+                    _dispatcherQueue?.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Reveal);
+                }
+                content.Loaded += (_, _) => Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += OnFirstFrame;
+            }
+            // Safety net: never leave Settings invisible if a frame callback does not arrive.
+            var guard = _dispatcherQueue?.CreateTimer();
+            if (guard is not null)
+            {
+                _settingsRevealGuard = guard;   // keep a reference so the timer is not collected before it fires
+                guard.Interval = TimeSpan.FromMilliseconds(600);
+                guard.IsRepeating = false;
+                guard.Tick += (_, _) => Reveal();
+                guard.Start();
+            }
+            else Reveal();
         }
         catch (Exception ex)
         {
@@ -83,8 +121,9 @@ public sealed partial class App
             // A closed WinUI window cannot be reactivated; its Content access throws.
             if (window.Content is null) return false;
             if (tabIndex is { } requestedTab) window.SelectTab(requestedTab);
-            HideOverlayForSettings();
+            // Foreground Settings first, then drop the bar, so there is never a frame with neither.
             WindowHelper.BringToFront(window);
+            HideOverlayForSettings();
             return true;
         }
         catch (Exception ex)

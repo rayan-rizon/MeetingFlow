@@ -91,8 +91,8 @@
             BorderBrush="{ThemeResource CardBorder}"
             BorderThickness="1"
             CornerRadius="14"
-            Padding="14">
-        <Grid RowSpacing="8">
+            Padding="14,0,14,14">
+        <Grid RowSpacing="6">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
@@ -102,8 +102,8 @@
             </Grid.RowDefinitions>
 
             <!-- A hairline of the kind's colour along the top edge (macOS: the only always-visible signal of what the panel is about). -->
-            <Border Grid.Row="0" Grid.RowSpan="5" Height="1.5" VerticalAlignment="Top" Margin="-14,-14,-14,0" Background="{x:Bind KindHairline, Mode=OneWay}" IsHitTestVisible="False" Visibility="{x:Bind HasHairline, Mode=OneWay}"/>
-            <Button Grid.Row="0" x:Name="ResizeGrip" HorizontalAlignment="Stretch" Height="16" MinHeight="0"
+            <Border Grid.Row="0" Grid.RowSpan="5" Height="1.5" VerticalAlignment="Top" Margin="-14,0,-14,0" Background="{x:Bind KindHairline, Mode=OneWay}" IsHitTestVisible="False" Visibility="{x:Bind HasHairline, Mode=OneWay}"/>
+            <Button Grid.Row="0" x:Name="ResizeGrip" HorizontalAlignment="Stretch" Height="20" MinHeight="0"
                     Padding="0" Background="Transparent" BorderThickness="0"
                     PointerEntered="ResizeGrip_PointerEntered" PointerExited="ResizeGrip_PointerExited"
                     AutomationProperties.Name="Resize Screen insight"
@@ -116,7 +116,7 @@
             </Button>
 
             <!-- Header: tabs, history, status, actions -->
-            <Grid Grid.Row="1" ColumnSpacing="8">
+            <Grid Grid.Row="1" ColumnSpacing="8" Margin="0,-6,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
@@ -293,7 +293,7 @@
                         </StackPanel>
                         <StackPanel Spacing="6" Visibility="{x:Bind HasExtractedCode, Mode=OneWay}">
                             <local:SectionLabel Text="CODE ON SCREEN"/>
-                            <Border Background="#59000000" BorderBrush="{ThemeResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="12,10">
+                            <Border Background="{ThemeResource CodeBlockBg}" BorderBrush="{ThemeResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="12,10">
                                 <local:SyntaxHighlightedCodeBlock CodeText="{x:Bind ExtractedCode, Mode=OneWay}" Language="{x:Bind DetectedLanguage, Mode=OneWay}"/>
                             </Border>
                         </StackPanel>

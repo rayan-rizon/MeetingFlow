@@ -113,7 +113,7 @@ public sealed partial class App
         {
             if (TryShowOnboarding()) return;
         }
-        else if (!AppPreferences.Shared.OnboardingComplete && !(RuntimeLaunchOptions.ReviewUI && RuntimeLaunchOptions.ShowSettings))
+        else if (!AppPreferences.Shared.OnboardingComplete && !(RuntimeLaunchOptions.ReviewUI && (RuntimeLaunchOptions.ShowSettings || RuntimeLaunchOptions.OpenSettingsAfterMs.HasValue)))
         {
             // UI review builds never restore a session, so they show the wizard directly.
             if (RuntimeLaunchOptions.ReviewUI)
@@ -131,7 +131,17 @@ public sealed partial class App
         if (RuntimeLaunchOptions.AuthPreview) _dispatcherQueue?.TryEnqueue(ShowSignIn);
         if (RuntimeLaunchOptions.ShowSettings)
             _dispatcherQueue?.TryEnqueue(() => ShowSettingsWindow(RuntimeLaunchOptions.SettingsTab));
+        if (RuntimeLaunchOptions.OpenSettingsAfterMs is { } delayMs && _dispatcherQueue?.CreateTimer() is { } openTimer)
+        {
+            _reviewOpenSettingsTimer = openTimer;   // keep a reference: an unrooted timer can be collected before it fires
+            openTimer.Interval = TimeSpan.FromMilliseconds(delayMs);
+            openTimer.IsRepeating = false;
+            openTimer.Tick += (_, _) => ShowSettingsWindow(RuntimeLaunchOptions.SettingsTab);
+            openTimer.Start();
+        }
     }
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _reviewOpenSettingsTimer;
 
     private void StartPrimaryShell()
     {

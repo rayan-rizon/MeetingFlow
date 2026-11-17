@@ -48,6 +48,16 @@ internal static class RuntimeLaunchOptions
             return arg is not null && int.TryParse(arg[15..], out var n) ? n : null;
         }
     }
+    /// <summary><c>--open-settings-after-ms=N</c> (review builds): open Settings N ms after launch, with the bar visible, to test the hand-off.</summary>
+    public static int? OpenSettingsAfterMs
+    {
+        get
+        {
+            if (!ReviewUI) return null;
+            var arg = Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--open-settings-after-ms=", StringComparison.OrdinalIgnoreCase));
+            return arg is not null && int.TryParse(arg[25..], out var n) ? n : null;
+        }
+    }
     /// <summary><c>--onboarding-step=N</c> (review builds): opens the wizard on step N (0 = first) with a use case picked.</summary>
     public static int? OnboardingStep
     {

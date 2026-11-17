@@ -17,12 +17,18 @@ if ($Mode -like 'state-*') { $State = $Mode.Substring(6); $Mode = 'state' }
 if ($Mode -eq 'onboarding') { $AppArgs = @('--ui-review', '--onboarding', "--onboarding-step=$SettingsTab") }
 if ($Mode -eq 'settings') { $AppArgs = @('--ui-review', '--settings', "--settings-tab=$SettingsTab") }
 if ($Mode -eq 'state') { $AppArgs = @('--ui-review', '--preview-layout', '--preview-capture', "--capture-state=$State") }
+if ($Mode -eq 'open-settings') { $AppArgs = @('--ui-review', '--preview-layout', '--open-settings-after-ms=4500') }
 if ($Mode -eq 'capture') { $AppArgs = @('--ui-review', '--preview-layout', '--preview-capture', '--cycle-capture') }
 if ($Mode -eq 'shot') { $AppArgs = @('--ui-review', '--preview-layout', '--preview-capture') }
 if ($Mode -eq 'banner') { $AppArgs = @('--ui-review', '--preview-layout', '--cycle-banner') }
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
 Add-Type @"
 using System; using System.Runtime.InteropServices;
+public static class WinMouse {
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, IntPtr e);
+  public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(80); mouse_event(2,0,0,0,IntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(4,0,0,0,IntPtr.Zero); }
+}
 public static class WinRect {
   [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rt, B; }
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
@@ -241,6 +247,31 @@ if ($Style -like '*:*') { $theme = $Style.Split(':')[1]; $Style = $Style.Split('
             if (-not $t) { $t = Find-Button 'Show full transcript' 3000 }
             $t.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
             Sample $hwnd "toggle$cycle" 1500
+        }
+    }
+    elseif ($Mode -eq 'open-settings') {
+        # Click gear -> "Open settings" and sample the screen while the Settings window appears, to catch flashes.
+        [void](Find-Button 'Choose active profile')
+        $scr = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+        $bmp = New-Object System.Drawing.Bitmap 160, 90
+        $g = [System.Drawing.Graphics]::FromImage($bmp)
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        $n = 0
+        while ($sw.ElapsedMilliseconds -lt 9000) {
+            $g.CopyFromScreen($scr.X, $scr.Y, 0, 0, (New-Object System.Drawing.Size($scr.Width, $scr.Height)))
+            # luma of the screen centre (Settings window) and of a coarse grid
+            $sum = 0; $cnt = 0
+            $full = New-Object System.Drawing.Bitmap $scr.Width, $scr.Height
+            $fg = [System.Drawing.Graphics]::FromImage($full)
+            $fg.CopyFromScreen($scr.X, $scr.Y, 0, 0, $full.Size)
+            for ($y = [int]($scr.Height * 0.3); $y -lt [int]($scr.Height * 0.7); $y += [int]($scr.Height / 20)) {
+                for ($x = [int]($scr.Width * 0.3); $x -lt [int]($scr.Width * 0.7); $x += [int]($scr.Width / 24)) {
+                    $c = $full.GetPixel($x, $y); $sum += (0.299 * $c.R + 0.587 * $c.G + 0.114 * $c.B); $cnt++
+                }
+            }
+            $log.Add(("t={0,5} luma={1:N0} n={2}" -f $sw.ElapsedMilliseconds, ($sum / $cnt), $n))
+            if ($sw.ElapsedMilliseconds -gt 2000 -and $n -lt 200) { $full.Save("C:\\Users\\rayan\\mf-open-$n.png") }
+            $fg.Dispose(); $full.Dispose(); $n++
         }
     }
     else {

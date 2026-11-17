@@ -467,6 +467,47 @@ public static class WindowHelper
     /// Use this instead of just Activate() when the window may be hidden behind
     /// a topmost window (like the overlay).
     /// </summary>
+    /// <summary>
+    /// Turns the DWM show/hide animation (the ghost that scales in at the window's rectangle) off or on.
+    /// DWMWA_TRANSITIONS_FORCEDISABLED = 3.
+    /// </summary>
+    public static void SetTransitionsDisabled(Window window, bool disabled)
+    {
+        var hwnd = WindowNative.GetWindowHandle(window);
+        if (hwnd == IntPtr.Zero) return;
+        int value = disabled ? 1 : 0;
+        DwmSetWindowAttribute(hwnd, 3, ref value, sizeof(int));
+    }
+
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr CreateSolidBrush(uint colorRef);
+
+    /// <summary>
+    /// Sets the Win32 background brush a window paints before XAML has rendered its first frame.
+    /// A WinUI window with no system backdrop otherwise flashes the default white class brush.
+    /// </summary>
+    public static void SetFirstFrameBackground(Window window, byte r, byte g, byte b)
+    {
+        var hwnd = WindowNative.GetWindowHandle(window);
+        if (hwnd == IntPtr.Zero) return;
+        var brush = CreateSolidBrush((uint)(r | (g << 8) | (b << 16)));
+        const int GCLP_HBRBACKGROUND = -10;
+        if (IntPtr.Size == 8) SetClassLongPtr64(hwnd, GCLP_HBRBACKGROUND, brush);
+        else SetClassLong32(hwnd, GCLP_HBRBACKGROUND, (uint)brush.ToInt32());
+    }
+
+    /// <summary>
+    /// DWMWA_CLOAK = 13: the window stays shown, laid out and activated but DWM does not draw it,
+    /// and no open animation plays until it is uncloaked.
+    /// </summary>
+    public static int SetCloaked(Window window, bool cloaked)
+    {
+        var hwnd = WindowNative.GetWindowHandle(window);
+        if (hwnd == IntPtr.Zero) return -1;
+        int value = cloaked ? 1 : 0;
+        return DwmSetWindowAttribute(hwnd, 13, ref value, sizeof(int));
+    }
+
     public static void BringToFront(Window window)
     {
         var hwnd = WindowNative.GetWindowHandle(window);

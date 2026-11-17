@@ -87,7 +87,9 @@ public sealed class HotkeyService : IDisposable
     /// <summary>Registers the key in force for a rebindable shortcut: the user's choice, else its default.</summary>
     private bool RegisterBound(string shortcutId, int id, ModifierKeys extra, Action handler)
     {
-        var chord = ShortcutCatalog.BoundChord(shortcutId)!;
+        // A shortcut with no default (e.g. start/stop) or one the user switched off has no chord: nothing to register.
+        var chord = ShortcutCatalog.BoundChord(shortcutId);
+        if (chord is null) return false;
         return RegisterOrWarn(chord.Label, id, (ModifierKeys)chord.Modifiers | extra, (VirtualKey)chord.Key, handler);
     }
 
