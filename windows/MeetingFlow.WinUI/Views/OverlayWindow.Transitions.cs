@@ -118,13 +118,15 @@ public sealed partial class OverlayWindow
 
     private bool MotionIsInstant => _instantMotion || !new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
 
-    private void AnimateWindowHeight(int targetHeight, TimeSpan duration, Action? onCompleted = null)
+    private void AnimateWindowHeight(int targetHeight, TimeSpan duration, Action? onCompleted = null, int? targetWidth = null)
     {
+        var startWidth = (int)Math.Round(AppWindow.Size.Width / RasterizationScale);
+        var endWidth = targetWidth ?? startWidth;
         if (MotionIsInstant || duration == TimeSpan.Zero)
         {
             StopHeightAnimation();
             _animatedSurfaceHeight = targetHeight;
-            SetLogicalWindowSize((int)Math.Round(AppWindow.Size.Width / RasterizationScale), targetHeight);
+            SetLogicalWindowSize(endWidth, targetHeight);
             onCompleted?.Invoke();
             return;
         }
@@ -142,10 +144,10 @@ public sealed partial class OverlayWindow
         _isAnimatingHeight = false;
 
         var currentHeight = _animatedSurfaceHeight ?? AppWindow.Size.Height / RasterizationScale;
-        if (Math.Abs(currentHeight - targetHeight) < 0.5)
+        if (Math.Abs(currentHeight - targetHeight) < 0.5 && endWidth == startWidth)
         {
             _animatedSurfaceHeight = targetHeight;
-            SetLogicalWindowSize((int)Math.Round(AppWindow.Size.Width / RasterizationScale), targetHeight);
+            SetLogicalWindowSize(endWidth, targetHeight);
             onCompleted?.Invoke();
             return;
         }
@@ -155,7 +157,9 @@ public sealed partial class OverlayWindow
         // Snapshot the width at the START of the animation so concurrent resize
         // events (e.g. bar minimize firing mid-tween) can't be undone by a tick
         // that reads back a stale AppWindow.Size.Width.
-        _heightAnimWidth = (int)Math.Round(AppWindow.Size.Width / RasterizationScale);
+        _heightAnimWidth = startWidth;
+        _heightAnimWidthStart = startWidth;
+        _heightAnimWidthTarget = endWidth;
         _heightAnimDuration = duration;
         _heightAnimCompleted = onCompleted;
         _heightAnimClock = System.Diagnostics.Stopwatch.StartNew();
@@ -164,6 +168,7 @@ public sealed partial class OverlayWindow
         // Allocate the final viewport once. The bar stays at its fixed screen
         // position while only its XAML/acrylic silhouette changes each frame.
         var viewportHeight = Math.Max(targetHeight, (int)Math.Round(AppWindow.Size.Height / RasterizationScale));
+        _heightAnimViewport = viewportHeight;
         SetLogicalWindowSize(_heightAnimWidth, viewportHeight);
 
         _heightAnimTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
@@ -180,10 +185,21 @@ public sealed partial class OverlayWindow
         var eased = OverlayMotionPolicy.SurfaceProgress(t);
         var current = _heightAnimStart + (_heightAnimTarget - _heightAnimStart) * eased;
         _animatedSurfaceHeight = current;
+        if (_heightAnimWidthTarget != _heightAnimWidthStart)
+        {
+            // Width rides the same curve and clock as the height, so the surface morphs as one shape.
+            var width = (int)Math.Round(_heightAnimWidthStart + (_heightAnimWidthTarget - _heightAnimWidthStart) * eased);
+            if (width != _heightAnimWidth)
+            {
+                _heightAnimWidth = width;
+                SetLogicalWindowSize(width, _heightAnimViewport);
+            }
+        }
         ApplyPanelCornerRadius(CurrentCornerRadius);
 
         if (t >= 1.0)
         {
+            _heightAnimWidth = _heightAnimWidthTarget;
             SetLogicalWindowSize(_heightAnimWidth, (int)Math.Round(_heightAnimTarget));
             StopHeightAnimation(invokeCompleted: true);
             if (Math.Abs(MainContainer.ActualHeight - _heightAnimTarget) < SurfaceSettleTolerance)

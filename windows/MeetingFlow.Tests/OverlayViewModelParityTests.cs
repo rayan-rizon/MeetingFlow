@@ -11,6 +11,11 @@ namespace MeetingFlow.Tests;
 [Collection("ProfileState")]
 public sealed class OverlayViewModelParityTests
 {
+    private sealed class RestoreTranscriptMode(string? mode) : IDisposable
+    {
+        public void Dispose() => AppPreferences.Shared.OverlayTranscriptMode = mode!;
+    }
+
     public sealed class CaptionCase
     {
         public string Name { get; init; } = "";
@@ -126,8 +131,33 @@ public sealed class OverlayViewModelParityTests
     }
 
     [Fact]
+    public void ScreenInsightInOneColumn_KeepsTheTickerAndNeverOpensASecondColumn()
+    {
+        var saved = AppPreferences.Shared.OverlayTranscriptMode;
+        try
+        {
+            AppPreferences.Shared.OverlayTranscriptMode = "ticker";
+            using var vm = new OverlayViewModel();
+            vm.BeginComposingNote(); // an answer column exists
+            Assert.True(vm.UsesTranscriptTicker);
+            Assert.False(vm.ShowTranscriptPanel);
+
+            vm.ShowCodePanel = true;
+
+            Assert.True(vm.UsesTranscriptTicker);
+            Assert.False(vm.ShowTranscriptPanel);
+            Assert.Equal(0, vm.ResponsePanelColumn);
+            Assert.Equal(3, vm.ResponsePanelColumnSpan);
+        }
+        finally { AppPreferences.Shared.OverlayTranscriptMode = saved; }
+    }
+
+    [Fact]
     public void ScreenInsightShowsTranscriptPanelAndSuppressesTicker()
     {
+        var saved = AppPreferences.Shared.OverlayTranscriptMode;
+        AppPreferences.Shared.OverlayTranscriptMode = "column"; // two columns chosen
+        using var _ = new RestoreTranscriptMode(saved);
         using var vm = new OverlayViewModel();
         Assert.False(vm.ShowCodePanel);
         Assert.False(vm.ShowTranscriptPanel);
@@ -165,6 +195,7 @@ public sealed class OverlayViewModelParityTests
         Assert.Equal(18, OverlayLayoutPolicy.MinimizedBarHeight / 2);
         // Standard compact bar: 40 / 2 = 20
         Assert.Equal(20, OverlayLayoutPolicy.RefinedBarHeight / 2);
-        Assert.Equal(18, OverlayLayoutPolicy.BarHeight / 2);
+        // Classic bar: 34 / 2 = 17 (same 26 px controls as Refined)
+        Assert.Equal(17, OverlayLayoutPolicy.BarHeight / 2);
     }
 }

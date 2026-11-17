@@ -54,6 +54,10 @@ public sealed partial class App
         // different thread".
         SubscriptionService.Shared.InitializeDispatcher();
         AppLogger.Initialize();
+        if (RuntimeLaunchOptions.LayoutStyleOverride is { } reviewStyle)
+            AppPreferences.Shared.OverlayLayoutStyle = reviewStyle;
+        if (RuntimeLaunchOptions.ThemeOverride is { } reviewTheme)
+            AppPreferences.Shared.Theme = reviewTheme;
 
         if (!RuntimeLaunchOptions.ReviewUI)
         {

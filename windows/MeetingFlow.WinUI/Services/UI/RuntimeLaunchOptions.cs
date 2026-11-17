@@ -17,6 +17,27 @@ internal static class RuntimeLaunchOptions
     public static bool StealthPreview => ReviewUI && Environment.GetCommandLineArgs().Contains("--preview-stealth", StringComparer.OrdinalIgnoreCase);
     /// <summary>Process-local native popup-affinity probe; never changes saved preferences.</summary>
     public static bool VerifyStealthPopovers => ReviewUI && Environment.GetCommandLineArgs().Contains("--verify-stealth-popovers", StringComparer.OrdinalIgnoreCase);
+    /// <summary><c>--layout-style=classic|refined</c> (review builds): which overlay layout to open, for side-by-side checks.</summary>
+    public static string? LayoutStyleOverride
+    {
+        get
+        {
+            if (!ReviewUI) return null;
+            var arg = Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--layout-style=", StringComparison.OrdinalIgnoreCase));
+            return arg is null ? null : OverlayLayoutStyles.Normalize(arg[15..]);
+        }
+    }
+    /// <summary><c>--theme=light|dark</c> (review builds): which appearance to open with, for side-by-side checks.</summary>
+    public static string? ThemeOverride
+    {
+        get
+        {
+            if (!ReviewUI) return null;
+            var arg = Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--theme=", StringComparison.OrdinalIgnoreCase));
+            var value = arg is null ? null : arg[8..].ToLowerInvariant();
+            return value is "light" or "dark" ? value : null;
+        }
+    }
     /// <summary><c>--settings-tab=N</c> (review builds): which Settings tab <c>--settings</c> opens.</summary>
     public static int? SettingsTab
     {

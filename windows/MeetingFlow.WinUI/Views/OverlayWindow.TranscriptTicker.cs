@@ -37,6 +37,7 @@ public sealed partial class OverlayWindow
 
     private DispatcherTimer? _transcriptLayoutTimer;
     private int _transcriptLayoutStartWidth;
+    private int _transcriptLayoutStartHeight;
 
     private void ToggleTranscriptLayoutWithMotion()
     {
@@ -44,15 +45,23 @@ public sealed partial class OverlayWindow
         StopHeightAnimation();
         _transcriptLayoutStartWidth = (int)Math.Round(AppWindow.Size.Width / RasterizationScale);
         var height = (int)Math.Round(AppWindow.Size.Height / RasterizationScale);
+        _transcriptLayoutStartHeight = height;
         ViewModel.ToggleTranscriptLayout();
         ApplyResponseSurfaceForLayout();
         var area = GetLogicalWorkArea(AppWindow);
-        var target = OverlayLayoutPolicy.Fit(ExpandedTargetWidth, height, area.Width, area.Height).Width;
-        if (MotionIsInstant || target == _transcriptLayoutStartWidth)
+        // macOS animates the one surface to the new layout's frame, width and height together. Two columns have a
+        // taller floor than one, so the height rides the same tween instead of being clamped up on the first tick
+        // (the window flickered between the two heights while the width moved). The window never shrinks here.
+        var targetHeight = Math.Max(height, Math.Min(OverlayLayoutPolicy.MaxHeight, Math.Max(MinExpandedHeight, ResolveExpandedHeight())));
+        var fitted = OverlayLayoutPolicy.Fit(ExpandedTargetWidth, targetHeight, area.Width, area.Height);
+        var target = fitted.Width;
+        targetHeight = fitted.Height;
+        if (MotionIsInstant || (target == _transcriptLayoutStartWidth && targetHeight == height))
         {
             ApplyPreferredWidth();
             return;
         }
+        var startHeight = height;
 
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
@@ -61,8 +70,10 @@ public sealed partial class OverlayWindow
         {
             if (_closed || !ReferenceEquals(_transcriptLayoutTimer, timer)) return;
             var progress = Math.Min(1, clock.Elapsed.TotalMilliseconds / 280);
-            var width = _transcriptLayoutStartWidth + (target - _transcriptLayoutStartWidth) * OverlayMotionPolicy.SurfaceProgress(progress);
-            SetLogicalWindowSize((int)Math.Round(width), height);
+            var eased = OverlayMotionPolicy.SurfaceProgress(progress);
+            var width = _transcriptLayoutStartWidth + (target - _transcriptLayoutStartWidth) * eased;
+            var tweenedHeight = startHeight + (targetHeight - startHeight) * eased;
+            SetLogicalWindowSize((int)Math.Round(width), (int)Math.Round(tweenedHeight));
             if (progress < 1) return;
             StopTranscriptLayoutMotion();
             ScheduleContentSizing();

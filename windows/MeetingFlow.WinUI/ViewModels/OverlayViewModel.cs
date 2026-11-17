@@ -54,6 +54,8 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
     private bool _isOnline = true;
     private bool _isExpanded = AppPreferences.Shared.OverlayExpanded;
     private bool _isBarMinimized = AppPreferences.Shared.ControlBarMinimized;
+    /// <summary>macOS transcriptHiddenByMinimize: the transcript to bring back when the pill is expanded.</summary>
+    private bool _transcriptHiddenByMinimize;
     private bool _isSettingsPopupOpen;
     private string _searchQuery = string.Empty;
     private bool _isSearching = false;
@@ -558,7 +560,9 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
     public bool HasPartialTranscript => HasCandidatePartialTranscript || HasSpeakerPartialTranscript;
     public bool HasTranscriptContent => TranscriptItems.Count > 0 || HasPartialTranscript;
     public bool ShowEmptyState => !ShowTranscriptPanel && !ShowResponsePanel;
-    public bool ShowTranscriptPanel => ShowCodePanel || ((ShowResponsePanel || HasTranscriptContent || _hasShownTranscriptPane) && !UsesTranscriptTicker);
+    // Screen insight sits below the conversation in either layout (macOS OverlayView): it only asks for the transcript
+    // column when the user already chose two columns. In one column the transcript stays folded into the ticker.
+    public bool ShowTranscriptPanel => (ShowCodePanel && !UsesSingleColumnLayout) || ((ShowResponsePanel || HasTranscriptContent || _hasShownTranscriptPane) && !UsesTranscriptTicker);
 
     public bool UsesSingleColumnLayout => (_previewTranscriptMode ?? AppPreferences.Shared.OverlayTranscriptMode) != "column";
 
@@ -566,7 +570,7 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
     /// width (macOS TranscriptTicker). It needs the answer column to sit in, and search
     /// results need the full column.
     public bool UsesTranscriptTicker =>
-        !ShowCodePanel && UsesSingleColumnLayout && ShowResponsePanel && !IsSearching;
+        UsesSingleColumnLayout && ShowResponsePanel && !IsSearching;
 
     public void ToggleTranscriptLayout()
     {
@@ -1171,7 +1175,7 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
             _insightsError = null;
         }
         CurrentMeetingReport = report;
-        IsExpanded = true;
+        RevealTranscriptAutomatically();
     }
 
     private bool _isLoadingInsights;
@@ -1487,6 +1491,7 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
             var clearedMinimizedState = value && _isBarMinimized;
             if (clearedMinimizedState)
             {
+                _transcriptHiddenByMinimize = false;
                 _isBarMinimized = false;
                 AppPreferences.Shared.ControlBarMinimized = false;
             }
@@ -2171,7 +2176,7 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
                 ResetTranscriptPresence();
                 DismissReport();
                 IsListening = true;
-                IsExpanded = true;
+                RevealTranscriptAutomatically();
                 StatusText = "Listening...";
                 ErrorMessage = string.Empty;
                 CanRetryLastResponse = false;

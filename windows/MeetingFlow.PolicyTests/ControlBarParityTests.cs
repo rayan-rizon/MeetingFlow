@@ -7,8 +7,8 @@ namespace MeetingFlow.PolicyTests;
 public sealed class ControlBarParityTests
 {
     [Theory]
-    [InlineData("classic", false, 16, 30, 24, 28, false)]
-    [InlineData("classic", true, 16, 30, 28, 28, false)]
+    [InlineData("classic", false, 16, 26, 26, 26, false)]
+    [InlineData("classic", true, 16, 26, 26, 26, false)]
     [InlineData("refined", false, 14, 26, 26, 26, true)]
     [InlineData("refined", true, 14, 26, 26, 26, true)]
     public void ControlDimensionsMatchMac(string style, bool live, int logo, int status, int gear, int stop, bool iconOnly)

@@ -28,6 +28,7 @@ public sealed partial class OverlayWindow
         UpdateControlBarDensity();
         ApplyRefinedMotion(e);
         if (e.PropertyName == nameof(OverlayViewModel.IsBarMinimized)) UpdateResizeEdges();
+        if (e.PropertyName == nameof(OverlayViewModel.IsListening)) ResizeMinimizedPill();
         if (ApplyMeetingStateChange(e)) return;
         if (ApplyContentStateChange(e)) return;
         if (ApplyTranscriptStateChange(e)) return;
@@ -167,6 +168,7 @@ public sealed partial class OverlayWindow
     private void PresentShowBannerChange(PropertyChangedEventArgs e)
     {
         FeedbackBanners.Height = FeedbackHeight;
+        PresentWithMotion(FeedbackBanners, ViewModel.ShowBanner, BannerMotion);
         if (!ViewModel.IsBarMinimized)
             AnimateWindowHeight(ViewModel.IsExpanded ? ResolveExpandedHeight() : CollapsedBarHeight(false),
                 ViewModel.ShowCompactNoticeBanner ? TimeSpan.Zero : TimeSpan.FromMilliseconds(280));
@@ -174,6 +176,7 @@ public sealed partial class OverlayWindow
 
     private void PresentShowCodePanelChange(PropertyChangedEventArgs e)
     {
+        PresentCapturePanel(ViewModel.ShowCodePanel);
         ConversationColumns.MinHeight = ViewModel.ShowCodePanel ? 160 : 0;
         ConversationColumns.MaxHeight = ViewModel.ShowCodePanel ? 260 : double.PositiveInfinity;
         ConversationColumns.VerticalAlignment = VerticalAlignment.Stretch;
@@ -257,13 +260,13 @@ public sealed partial class OverlayWindow
 
     private void PresentIsThinkingChange(PropertyChangedEventArgs e)
     {
-                if (ViewModel.IsThinking) AnimationHelper.StartShimmer(ThinkingSkeleton);
-                else AnimationHelper.StopShimmer(ThinkingSkeleton);
+                ThinkingSkeleton.SetRunning(ViewModel.IsThinking);
+                ThinkingLabel.SetRunning(ViewModel.IsThinking);
     }
 
     private void PresentThinkingPhaseTextChange(PropertyChangedEventArgs e)
     {
-                if (ViewModel.IsThinking) AnimationHelper.Reveal(ThinkingLabel, TimeSpan.FromMilliseconds(150), rise: 4);
+                // The phrase swap (old line out, new line in) lives in ShimmerStatusLine; nothing to drive here.
     }
 
     private void PresentShowMomentWritingChange(PropertyChangedEventArgs e)

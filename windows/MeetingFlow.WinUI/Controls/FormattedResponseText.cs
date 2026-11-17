@@ -75,7 +75,10 @@ public sealed partial class FormattedResponseText : ContentControl
         _diagramHost.Content = null;
         var text = MarkdownText;
         if (string.IsNullOrEmpty(text))
+        {
+            UpdateReveal();
             return;
+        }
         text = PrepareDiagram(text);
         // A bullet run on after a sentence ("...servers. - Each request...") goes on its own line.
         text = Regex.Replace(text, @"(?<=[.!?:])[ \t]+[-*•][ \t]+(?=[A-Z])", "\n- ");
@@ -89,6 +92,7 @@ public sealed partial class FormattedResponseText : ContentControl
 
         ApplyCueWash();
         if (SoftBoxLead && HighlightsKeyLines) ApplyLeadBox(keyLines);
+        UpdateReveal();
     }
 
     internal const byte LeadBoxAlpha = 0x24; // 0.14

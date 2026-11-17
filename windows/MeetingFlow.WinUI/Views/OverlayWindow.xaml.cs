@@ -157,6 +157,10 @@ public sealed partial class OverlayWindow : Window
     private double _heightAnimStart;
     private double _heightAnimTarget;
     private int _heightAnimWidth;
+    // The same tween can carry the width too (pill <-> bar <-> overlay), so one surface morphs as macOS does.
+    private int _heightAnimWidthStart;
+    private int _heightAnimWidthTarget;
+    private int _heightAnimViewport;
     private System.Diagnostics.Stopwatch? _heightAnimClock;
     private TimeSpan _heightAnimDuration;
     private Action? _heightAnimCompleted;

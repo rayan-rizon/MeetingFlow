@@ -248,7 +248,7 @@ public static class AnimationHelper
     /// <summary>
     /// Attaches hover-scale spring animations to a UIElement matching macOS button interactions.
     /// Hover: scale → hoverScale (default 1.02), Press: scale → pressScale (default 0.95).
-    /// Uses SpringVector3NaturalMotionAnimation: dampingRatio=0.82, period=350ms.
+    /// Critically damped spring (dampingRatio 1) with the macOS periods: press 200 ms, hover 250 ms.
     /// </summary>
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, object> HoverScaleWired = new();
 
@@ -292,18 +292,20 @@ public static class AnimationHelper
             visual.StartAnimation("Scale", scale);
         }
 
-        element.PointerCanceled += (_, _) => AnimateScale(1f, 150);
-        element.PointerCaptureLost += (_, _) => AnimateScale(1f, 150);
-        element.PointerEntered += (_, _) => AnimateScale(hoverScale, 160);
-        element.PointerExited  += (_, _) => AnimateScale(1.0f, 160);
-        element.PointerPressed += (_, _) => AnimateScale(pressScale, 120);
+        // macOS: press and release use .spring(response: 0.2, dampingFraction: 1), hover in and out
+        // .spring(response: 0.25, dampingFraction: 1). Same critically damped springs, same periods.
+        element.PointerCanceled += (_, _) => AnimateScale(1f, OverlayMotionPolicy.PressSpringMs);
+        element.PointerCaptureLost += (_, _) => AnimateScale(1f, OverlayMotionPolicy.PressSpringMs);
+        element.PointerEntered += (_, _) => AnimateScale(hoverScale, OverlayMotionPolicy.HoverSpringMs);
+        element.PointerExited  += (_, _) => AnimateScale(1.0f, OverlayMotionPolicy.HoverSpringMs);
+        element.PointerPressed += (_, _) => AnimateScale(pressScale, OverlayMotionPolicy.PressSpringMs);
         element.PointerReleased += (_, e) =>
         {
             var pt = e.GetCurrentPoint(element);
             var inBounds = pt.Position.X >= 0 && pt.Position.Y >= 0
                            && pt.Position.X <= element.RenderSize.Width
                            && pt.Position.Y <= element.RenderSize.Height;
-            AnimateScale(inBounds ? hoverScale : 1.0f, 150);
+            AnimateScale(inBounds ? hoverScale : 1.0f, OverlayMotionPolicy.PressSpringMs);
         };
     }
 

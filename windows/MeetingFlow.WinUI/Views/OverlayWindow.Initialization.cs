@@ -259,6 +259,9 @@ public sealed partial class OverlayWindow
         // This uses InputNonClientPointerSource (WinAppSDK 1.3+) which is more
         // reliable than WM_NCLBUTTONDOWN especially with extended title bar.
         MainContainer.Loaded += (_, _) => RefreshDragRegion();
+        // The capture panel's visibility is code-driven (it animates in and out); apply the starting state.
+        SetPresenceInitial(CodePanelHost, ViewModel.ShowCodePanel);
+        SetPresenceInitial(FeedbackBanners, ViewModel.ShowBanner);
         this.SizeChanged += (_, _) => RefreshDragRegion();
         ControlBarDragArea.PointerPressed += ControlBarDragArea_PointerPressed;
         ControlBarDragArea.PointerMoved += ControlBarDragArea_PointerMoved;
@@ -282,6 +285,59 @@ public sealed partial class OverlayWindow
 
     }
 
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _reviewCycleTimer;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _reviewBannerTimer;
+
+    /// <summary><c>--capture-state=capturing|reading|error|unreadable|empty|keys</c> (review builds): shows one transient panel state, for comparing with macOS.</summary>
+    private void ApplyReviewCaptureState()
+    {
+        var arg = Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--capture-state=", StringComparison.OrdinalIgnoreCase));
+        if (arg is null) return;
+        switch (arg[16..].ToLowerInvariant())
+        {
+            case "capturing": CodePanel.Clear(); CodePanel.AnalysisStatusText = "Capturing…"; CodePanel.IsAnalyzing = true; break;
+            case "reading": CodePanel.Clear(); CodePanel.AnalysisStatusText = "Reading the screen…"; CodePanel.IsAnalyzing = true; break;
+            case "error": CodePanel.Clear(); CodePanel.SetError("The capture could not be read. Check that the window is visible and try again."); break;
+            case "unreadable": CodePanel.Clear(); CodePanel.SetAnalysis(new CodeAnalysisResult { ScreenKind = "" }); break;
+            case "empty": CodePanel.Clear(); break;
+            case "keys": CodePanel.ArmKeyboard(); break;
+            case "diagram":
+                // The macOS `seed-capture?kind=diagram` sample, with its Poke holes note and a 3/3 pager.
+                CodePanel.Clear();
+                CodePanel.SetAnalysis(new CodeAnalysisResult
+                {
+                    ScreenKind = "diagram", Headline = "Checkout flow routes every order through Kafka",
+                    KeyPoints = new[]
+                    {
+                        "API Gateway → Order Service: create order", "Order Service → Kafka: order.created event", "Kafka → Billing: charge the card",
+                        "Billing → Postgres: write invoice", "Order Service → Redis: idempotency key",
+                    },
+                    Say = "Billing is asynchronous here — the order is accepted before the card is charged.",
+                    Ask = "What does the customer see if Billing fails after the order is accepted?",
+                    WatchOut = "No retry or dead-letter path is drawn for failed charges",
+                });
+                CodePanel.SetSource("Debug sample · diagram");
+                CodePanel.SetNote(new ViewModels.CaptureNote("Poke holes", "- No dead-letter queue: a failed charge has nowhere to go.\n- Redis holds the idempotency key, but nothing says how long it lives.\n- Postgres is written only by Billing; refunds have no path.", false));
+                CodePanel.SetFollowUps(new[] { "Likely follow-ups", "Explain simply", "Poke holes" });
+                CodePanel.SetHistory("3/3", true, false);
+                break;
+            case "chart":
+                CodePanel.Clear();
+                CodePanel.SetAnalysis(new CodeAnalysisResult
+                {
+                    ScreenKind = "chart", Headline = "Weekly signups fell 31% after the pricing change",
+                    KeyPoints = new[] { "Signups 1,240 in week 12, 860 in week 14", "Pricing change marked at week 13", "Paid conversion rose from 3.1% to 4.4%", "Lowest week: 812 (week 15)" },
+                    Say = "Signups dropped about 31% after the price change, but conversion to paid went up from 3.1% to 4.4%.",
+                    Ask = "Is revenue per new signup up enough to cover the 380 fewer signups a week?",
+                    WatchOut = "Only five weeks after the change are shown",
+                });
+                CodePanel.SetSource("Debug sample · chart");
+                CodePanel.SetNote(new ViewModels.CaptureNote("What to say", "- Signups fell from 1,240 to 860 a week, but paid conversion rose to 4.4%.\n- Net paid signups went from about 38 to 38 a week — flat, not down.\n- I'd want two more weeks before calling it a loss.", false));
+                CodePanel.SetFollowUps(new[] { "What to say", "Questions to ask", "Poke holes" });
+                break;
+        }
+    }
+
     private void ConfigureLayoutPreview()
     {
         if (IsLayoutPreview)
@@ -290,17 +346,50 @@ public sealed partial class OverlayWindow
             MainContainer.Loaded += (_, _) => DispatcherQueue.TryEnqueue(() =>
             {
                 ViewModel.LoadLayoutPreview(RuntimeLaunchOptions.ReportPreview);
+                // Review builds: show a banner 4 s in and clear it 4 s later, so its arrival and departure can be sampled.
+                if (Environment.GetCommandLineArgs().Contains("--cycle-banner", StringComparer.OrdinalIgnoreCase))
+                {
+                    var banner = _reviewBannerTimer = DispatcherQueue.CreateTimer();
+                    banner.Interval = TimeSpan.FromSeconds(4);
+                    banner.Tick += (_, _) => ViewModel.ErrorMessage = string.IsNullOrEmpty(ViewModel.ErrorMessage) ? "Preview banner: the answer service is unreachable." : string.Empty;
+                    banner.Start();
+                }
                 if (RuntimeLaunchOptions.VerifyStealthPopovers) _ = VerifyStealthPopoversAsync();
                 if (!RuntimeLaunchOptions.CapturePreview) return;
+                // The same sample as macOS `meetingflow://debug/seed-capture` (DebugCaptureSamples.codeReading / codeSolution),
+                // so the two panels can be compared screenshot to screenshot.
                 CodePanel.SetAnalysis(new CodeAnalysisResult
                 {
-                    ContainsCode = true, WarrantsSolutionCall = true, ScreenKind = "code",
-                    Headline = "Linear search", ProblemStatement = "Find the first matching item.",
-                    Language = "Python", ExtractedCode = "items = [3, 5, 8]\ntarget = 5",
+                    ContainsCode = true, WarrantsSolutionCall = true, ScreenKind = "code", ProblemType = CodeProblemType.Algorithm,
+                    Headline = "Merge Intervals problem open in LeetCode",
+                    KeyPoints = new[] { "Input is an array of [start, end] pairs", "Overlapping intervals must be merged", "1 <= intervals.length <= 10^4" },
+                    Say = "I'd sort by start time, then sweep once and merge anything that overlaps the last kept interval.",
+                    ProblemStatement = "Given an array of intervals, merge all overlapping intervals and return the non-overlapping intervals.",
+                    Language = "Python", Constraints = "1 <= intervals.length <= 10^4, 0 <= start <= end <= 10^4",
+                    Examples = "[[1,3],[2,6],[8,10],[15,18]] -> [[1,6],[8,10],[15,18]] | [[1,4],[4,5]] -> [[1,5]]",
+                    ExtractedCode = "class Solution:\n    def merge(self, intervals: List[List[int]]) -> List[List[int]]:",
                 });
-                CodePanel.SetSolution("Linear search", "def find(items, target):\n    for index, item in enumerate(items):\n        if item == target:\n            return index\n    return -1", "Time: O(n)   Space: O(1)",
-                    "Scan from left to right and return the first matching index. If no item matches, return -1.", "O(n)", "O(1)");
+                CodePanel.SetSolution(new CodeSolution
+                {
+                    Approach = "Sort the intervals by start, then walk them once: extend the last merged interval when the next one overlaps, otherwise start a new one.",
+                    TimeComplexity = "O(n log n)", SpaceComplexity = "O(n)", Language = "Python",
+                    Code = "class Solution:\n    def merge(self, intervals: List[List[int]]) -> List[List[int]]:\n        intervals.sort(key=lambda pair: pair[0])\n        merged = [intervals[0]]\n        for start, end in intervals[1:]:\n            if start <= merged[-1][1]:\n                # Touching ends count as overlapping.\n                merged[-1][1] = max(merged[-1][1], end)\n            else:\n                merged.append([start, end])\n        return merged",
+                    Checks = new[] { "Example 1: [[1,3],[2,6],[8,10],[15,18]] → [[1,6],[8,10],[15,18]] (expected [[1,6],[8,10],[15,18]]) ✓", "Example 2: [[1,4],[4,5]] → [[1,5]] (expected [[1,5]]) ✓" },
+                    PassingChecks = 2,
+                    EdgeCases = new[] { "A single interval is returned as it is", "Touching ends like [1,4],[4,5] merge because of <=", "Unsorted input is handled by the sort" },
+                    Explanation = "Sorting puts every overlap next to each other.\nOne pass then either extends the last interval or appends a new one.\nEach interval is visited once after the sort.",
+                }, Array.Empty<int>(), selectTab: true, isStreaming: false);
+                CodePanel.SetFollowUps(new[] { "Optimize", "Brute force first", "Dry run", "Edge cases" });
                 ViewModel.ShowCodePanel = true;
+                ApplyReviewCaptureState();
+                // Review builds: close the panel 4 s in and reopen it 4 s later, so its exit and arrival can be sampled.
+                if (Environment.GetCommandLineArgs().Contains("--cycle-capture", StringComparer.OrdinalIgnoreCase))
+                {
+                    var cycle = _reviewCycleTimer = DispatcherQueue.CreateTimer();
+                    cycle.Interval = TimeSpan.FromSeconds(4);
+                    cycle.Tick += (_, _) => ViewModel.ShowCodePanel = !ViewModel.ShowCodePanel;
+                    cycle.Start();
+                }
             });
         }
 

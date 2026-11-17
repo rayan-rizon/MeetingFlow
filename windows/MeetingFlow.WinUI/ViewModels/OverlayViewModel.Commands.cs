@@ -31,10 +31,42 @@ public sealed partial class OverlayViewModel
 
     private void ToggleBarMinimized()
     {
-        if (!IsBarMinimized && IsExpanded)
-            IsExpanded = false;
+        if (!IsBarMinimized)
+        {
+            // macOS: minimizing collapses everything (a tiny pill with a wide, mostly empty panel under it
+            // looked broken) and remembers that the transcript was open.
+            if (IsExpanded)
+            {
+                _transcriptHiddenByMinimize = true;
+                IsExpanded = false;
+            }
+            IsBarMinimized = true;
+            return;
+        }
 
-        IsBarMinimized = !IsBarMinimized;
+        // Expanding the pill brings the transcript back if minimizing is what hid it. Expanding clears the
+        // minimized state itself, so the bar, the pill and the panel morph as one surface.
+        if (_transcriptHiddenByMinimize)
+        {
+            _transcriptHiddenByMinimize = false;
+            IsExpanded = true;
+            return;
+        }
+        IsBarMinimized = false;
+    }
+
+    /// <summary>
+    /// An automatic reveal (a meeting starting, a report arriving). A minimized overlay stays a pill until the
+    /// user expands it (macOS setTranscriptVisible while isBarMinimized): the reveal is remembered, not shown.
+    /// </summary>
+    public void RevealTranscriptAutomatically()
+    {
+        if (_isBarMinimized)
+        {
+            _transcriptHiddenByMinimize = true;
+            return;
+        }
+        IsExpanded = true;
     }
 
     // ── Command Handlers ─────────────────────────────────────

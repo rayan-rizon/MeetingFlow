@@ -37,12 +37,17 @@ public sealed partial class OverlayWindow
             : Math.Min(MinExpandedWidth, CompactBarWidth);
         int minH;
         if (_transcriptLayoutTimer is not null) minW = Math.Min(minW, _transcriptLayoutStartWidth);
+        // A width morph (pill <-> bar <-> overlay) passes through sizes below the resting minimum.
+        if (_isAnimatingHeight && _heightAnimWidthTarget != _heightAnimWidthStart)
+            minW = Math.Min(minW, Math.Min(_heightAnimWidthStart, _heightAnimWidthTarget));
         if (ViewModel.IsBarMinimized)
             minH = MinimizedBarHeight;
         else if (_isAnimatingHeight)
             minH = CompactBarHeight; // allow animation to descend to the bar height
         else
             minH = ViewModel.IsExpanded ? MinExpandedHeight : CompactBarHeight;
+        // The column toggle tweens up from the old layout's height; the new floor applies once it lands.
+        if (_transcriptLayoutTimer is not null) minH = Math.Min(minH, _transcriptLayoutStartHeight);
 
         var effectiveWidth = AppWindow.Size.Width / RasterizationScale;
         var effectiveHeight = AppWindow.Size.Height / RasterizationScale;
@@ -71,16 +76,15 @@ public sealed partial class OverlayWindow
             return;
         }
 
-        // Cancel any in-flight height animation — minimize/restore takes priority
-        // over a still-running expand/collapse tween. Without this, the ticker
-        // would keep driving the height back to CompactBarHeight (56) and even
-        // re-stamp the saved width over our 200×36 pill.
-        StopHeightAnimation();
-
+        // Minimize/restore takes priority over a still-running expand/collapse tween: the tween below
+        // retargets from wherever the surface is now (macOS reconcilePanelFrame restarts the same way).
+        // macOS morphs the pill and the bar as one surface, width and height together over 0.28 s on the
+        // surface curve; AnimateWindowHeight carries the width too and snaps for Reduce Motion or a hotkey.
+        var duration = TimeSpan.FromMilliseconds(OverlayMotionPolicy.FastMs);
         if (minimized)
         {
             UpdateContainerShape(cornerRadius: MinimizedBarRadius, showBorder: false);
-            SetLogicalWindowSize(MinimizedBarWidth, MinimizedBarHeight);
+            AnimateWindowHeight(MinimizedBarHeight, duration, onCompleted: SettleCollapsedContent, targetWidth: MinimizedBarWidth);
         }
         else
         {
@@ -92,7 +96,7 @@ public sealed partial class OverlayWindow
             UpdateContainerShape(
                 cornerRadius: ViewModel.IsExpanded ? ExpandedRadius : CompactBarRadius,
                 showBorder: ViewModel.IsExpanded);
-            SetLogicalWindowSize(w, barH);
+            AnimateWindowHeight(barH, duration, onCompleted: SettleCollapsedContent, targetWidth: w);
         }
 
         // Quick fade-in for newly visible bar state; refresh caption drag region
@@ -105,6 +109,19 @@ public sealed partial class OverlayWindow
             AnimationHelper.FadeIn(target, TimeSpan.FromMilliseconds(150));
         }
         catch { }
+    }
+
+    /// <summary>A tween that replaced a collapse drops that collapse's callback, so the hidden panel is settled here.</summary>
+    private void SettleCollapsedContent()
+    {
+        if (!ViewModel.IsExpanded) OverlayContentBorder.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>The pill is wider while a meeting runs (timer, stop, pause): follow the meeting state as macOS does.</summary>
+    private void ResizeMinimizedPill()
+    {
+        if (!ViewModel.IsBarMinimized || ViewModel.IsExpanded) return;
+        AnimateWindowHeight(MinimizedBarHeight, TimeSpan.FromMilliseconds(OverlayMotionPolicy.FastMs), targetWidth: MinimizedBarWidth);
     }
 
     private void OnExpansionChanged(bool expanded)
@@ -133,7 +150,9 @@ public sealed partial class OverlayWindow
                     ? (int)Math.Round(AppWindow.Size.Width / RasterizationScale)
                     : OverlayLayoutPolicy.PreferredWidth(AppPreferences.Shared.OverlayWidth);
             var currentW = (int)Math.Round(AppWindow.Size.Width / RasterizationScale);
-            if (currentW != expandW)
+            // From the pill (or a narrower bar) the width morphs with the height; a report owns its own frame.
+            var morphWidth = currentW != expandW && !ViewModel.ShowMeetingReport && !MotionIsInstant;
+            if (currentW != expandW && !morphWidth)
             {
                 var currentH = (int)Math.Round(AppWindow.Size.Height / RasterizationScale);
                 SetLogicalWindowSize(expandW, currentH);
@@ -145,7 +164,7 @@ public sealed partial class OverlayWindow
                 : savedHeight;
             if (!ViewModel.ShowMeetingReport)
                 AnimateContentTransition(true);
-            AnimateWindowHeight(targetH, TimeSpan.FromMilliseconds(280));
+            AnimateWindowHeight(targetH, TimeSpan.FromMilliseconds(280), targetWidth: morphWidth ? expandW : null);
         }
         else
         {

@@ -1566,7 +1566,7 @@
                     <!-- animation (otherwise content vanishes instantly while -->
                     <!-- the window keeps shrinking, which feels disconnected).-->
                     <!-- ═══════════════════════════════════════════════════════ -->
-<ScrollViewer Grid.Row="1" x:Name="FeedbackBanners" Height="50" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding ShowBanner, Converter={StaticResource BoolToVisibilityConverter}}" AutomationProperties.LiveSetting="Polite">
+<ScrollViewer Grid.Row="1" x:Name="FeedbackBanners" Height="50" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite">
 <StackPanel>
                         <Border CornerRadius="13" Height="26" Margin="0,3,0,0" Padding="9,0,3,0"
                                 HorizontalAlignment="Center" Background="{StaticResource BarButtonFill}"
@@ -2831,12 +2831,8 @@
                                             <Border CornerRadius="14" Padding="16,14" BorderThickness="1" Background="#12FFFFFF" BorderBrush="#1FFFFFFF" controls:CrispBorder.IsOn="True">
                                             <StackPanel x:Name="ActiveResponseContent" Spacing="8">
                                             <StackPanel Visibility="{Binding IsThinking, Converter={StaticResource BoolToVisibilityConverter}}" Spacing="10">
-                                                <TextBlock x:Name="ThinkingLabel" Text="{Binding ThinkingPhaseText}" FontSize="11" Foreground="{StaticResource TextSecondary}"/>
-                                                <StackPanel x:Name="ThinkingSkeleton" Spacing="8" AutomationProperties.AccessibilityView="Raw">
-                                                    <Border Height="9" CornerRadius="4" Background="#15FFFFFF"/>
-                                                    <Border Height="9" CornerRadius="4" Background="#10FFFFFF" Margin="0,0,40,0"/>
-                                                    <Border Height="9" CornerRadius="4" Background="#0AFFFFFF" Margin="0,0,140,0"/>
-                                                </StackPanel>
+                                                <controls:ShimmerStatusLine x:Name="ThinkingLabel" Text="{Binding ThinkingPhaseText}"/>
+                                                <controls:AnswerSkeleton x:Name="ThinkingSkeleton" ResponseFontSize="{Binding AdjustedAnswerFontSize}"/>
                                             </StackPanel>
                                             <ItemsRepeater ItemsSource="{Binding LiveAssist.GlanceBullets}"
                                            Visibility="{Binding ShowGlanceBullets, Converter={StaticResource BoolToVisibilityConverter}}">
@@ -2856,6 +2852,7 @@
                                                  asterisks where macOS renders bold. -->
                                             <controls:FormattedResponseText
                                                 x:Name="StreamingText"
+                                                RevealsArrivals="True"
                                                 MarkdownText="{Binding ActiveStreamingBuffer}"
                                                 ResponseFontSize="{Binding AdjustedAnswerFontSize}"
                                                 Visibility="{Binding IsGenerating, Converter={StaticResource BoolToVisibilityConverter}}"
@@ -3276,8 +3273,8 @@
                     </Border>
 
                     <!-- ═══ CODE PANEL ═══ -->
-                    <Border
-                            Visibility="{Binding ShowCodePanel, Converter={StaticResource BoolToVisibilityConverter}}"
+                    <Border x:Name="CodePanelHost"
+                            Visibility="Collapsed"
                             Margin="12,4,12,6"
                             Padding="0">
                         <controls:CodePanelView x:Name="CodePanel"/>
