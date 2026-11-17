@@ -21,6 +21,10 @@ namespace MeetingFlow.WinUI.Views;
 
 public sealed partial class SettingsWindow
 {
+    /// <summary>The current light/dark value of a subtle chrome brush (white-alpha in dark, ink-alpha in light).</summary>
+    private Windows.UI.Color SubtleChrome(string key) =>
+        RootGrid.Resources[key] is SolidColorBrush brush ? brush.Color : Windows.UI.Color.FromArgb(10, 0xFF, 0xFF, 0xFF);
+
 
     private void SettingsRoot_Loaded(object sender, RoutedEventArgs e)
     {
@@ -206,8 +210,8 @@ public sealed partial class SettingsWindow
         {
             if (cards[i] is null) continue;
             var on = i == selected;
-            cards[i].Background = new SolidColorBrush(on ? Windows.UI.Color.FromArgb(26, 0xFF, 0x55, 0x00) : Windows.UI.Color.FromArgb(9, 0xFF, 0xFF, 0xFF));
-            cards[i].BorderBrush = new SolidColorBrush(on ? Windows.UI.Color.FromArgb(140, 0xFF, 0x55, 0x00) : Windows.UI.Color.FromArgb(26, 0xFF, 0xFF, 0xFF));
+            cards[i].Background = new SolidColorBrush(on ? Windows.UI.Color.FromArgb(26, 0xFF, 0x55, 0x00) : SubtleChrome("SubtleFill"));
+            cards[i].BorderBrush = new SolidColorBrush(on ? Windows.UI.Color.FromArgb(140, 0xFF, 0x55, 0x00) : SubtleChrome("SubtleStroke"));
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(cards[i], on ? "Selected" : string.Empty);
         }
     }
@@ -253,8 +257,8 @@ public sealed partial class SettingsWindow
             if (card is null) continue;
             if (frame is not null)
             {
-                frame.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(9, 0xFF, 0xFF, 0xFF));
-                frame.BorderBrush = new SolidColorBrush(selected ? Windows.UI.Color.FromArgb(204, 0xFF, 0x55, 0x00) : Windows.UI.Color.FromArgb(31, 0xFF, 0xFF, 0xFF));
+                frame.Background = new SolidColorBrush(SubtleChrome("SubtleFill"));
+                frame.BorderBrush = new SolidColorBrush(selected ? Windows.UI.Color.FromArgb(204, 0xFF, 0x55, 0x00) : SubtleChrome("SubtleStroke"));
                 frame.BorderThickness = new Thickness(1.5);
             }
             if (check is not null) check.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;

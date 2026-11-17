@@ -41,6 +41,11 @@ public sealed partial class SettingsWindow : Window
     {
         ViewModel = new SettingsViewModel();
         this.InitializeComponent();
+        // Cloak from the first moment there is a window handle: the resize/move/presenter changes below
+        // can otherwise show a blank frame with the DWM open animation before XAML has rendered. The
+        // opener (App.ShowSettingsWindow) uncloaks it once the first real frame is ready.
+        WindowHelper.SetTransitionsDisabled(this, true);
+        WindowHelper.SetCloaked(this, true);
         InitializeSettingsEventHandlers();
 
         Title = "Settings — Meeting Flow";
@@ -93,8 +98,14 @@ public sealed partial class SettingsWindow : Window
         var display = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(appWindow.Id,
             Microsoft.UI.Windowing.DisplayAreaFallback.Nearest);
         var workArea = display.WorkArea;
-        int width = (int)Math.Min(980 * scale, Math.Max(320, workArea.Width - 40));
-        int height = (int)Math.Min(740 * scale, Math.Max(320, workArea.Height - 40));
+        // macOS: 980 x 740 pt of content under a 28 pt title bar, 768 pt in all. Windows draws the title
+        // area inside the client rect, so the client is 980 x 768 and the invisible resize frame comes on top.
+        const int TitleBand = 28;
+        appWindow.Resize(new Windows.Graphics.SizeInt32((int)(980 * scale), (int)((740 + TitleBand) * scale)));
+        int frameW = Math.Max(0, appWindow.Size.Width - appWindow.ClientSize.Width);
+        int frameH = Math.Max(0, appWindow.Size.Height - appWindow.ClientSize.Height);
+        int width = (int)Math.Min(980 * scale, Math.Max(320, workArea.Width - 40 - frameW)) + frameW;
+        int height = (int)Math.Min((740 + TitleBand) * scale, Math.Max(320, workArea.Height - 40 - frameH)) + frameH;
         appWindow.Resize(new Windows.Graphics.SizeInt32(width, height));
 
         // Hide minimize/maximize, keep close (macOS settings window parity)
@@ -107,12 +118,12 @@ public sealed partial class SettingsWindow : Window
             int frameWidth = appWindow.Size.Width - appWindow.ClientSize.Width;
             int frameHeight = appWindow.Size.Height - appWindow.ClientSize.Height;
             presenter.PreferredMinimumWidth = (int)Math.Ceiling(920 * scale) + frameWidth;
-            presenter.PreferredMinimumHeight = (int)Math.Ceiling(620 * scale) + frameHeight;
+            presenter.PreferredMinimumHeight = (int)Math.Ceiling((620 + TitleBand) * scale) + frameHeight;
             presenter.PreferredMaximumWidth = (int)Math.Ceiling(1100 * scale) + frameWidth;
-            presenter.PreferredMaximumHeight = (int)Math.Ceiling(820 * scale) + frameHeight;
+            presenter.PreferredMaximumHeight = (int)Math.Ceiling((820 + TitleBand) * scale) + frameHeight;
         }
 
-        _windowSizeConstraints = new WindowSizeConstraints(this, 920, 620, 1100, 820);
+        _windowSizeConstraints = new WindowSizeConstraints(this, 920, 620 + TitleBand, 1100, 820 + TitleBand);
 
         // Center on screen
         appWindow.Move(new Windows.Graphics.PointInt32(workArea.X + (workArea.Width - width) / 2,
@@ -223,45 +234,55 @@ public sealed partial class SettingsWindow : Window
     {
         var palette = new SettingsThemePalette(RootGrid.ActualTheme);
         bool isLight = palette.IsLight;
-        // macOS SettingsView + ModernSettingsSection parity: deep obsidian window (#111216) +
-        // subtle elevated sidebar (#16171C) + recessed dark cards (black@0.35) in dark mode;
-        // crisp macOS light window (#F5F5F7) + sidebar (#EBEBEF) + white@0.90 cards in light mode.
-        SetSettingsBrush("Bg", palette.Choose(Color.FromArgb(255, 245, 245, 247), Color.FromArgb(255, 65, 65, 65)));
-        SetSettingsBrush("SidebarBg", palette.Choose(Color.FromArgb(255, 235, 235, 239), Color.FromArgb(255, 36, 36, 38)));
-        SetSettingsBrush("CardBg", palette.Choose(Color.FromArgb(230, 255, 255, 255), Color.FromArgb(77, 0, 0, 0)));
-        SetSettingsBrush("CardBorder", palette.Choose(Color.FromArgb(24, 17, 24, 39), Color.FromArgb(31, 255, 255, 255)));
-        SetSettingsBrush("TextControlBorderBrush", palette.Choose(Color.FromArgb(31, 17, 24, 39), Color.FromArgb(36, 255, 255, 255)));
-        SetSettingsBrush("TextControlBorderBrushPointerOver", palette.Choose(Color.FromArgb(46, 17, 24, 39), Color.FromArgb(51, 255, 255, 255)));
-        SetSettingsBrush("TextControlBorderBrushFocused", palette.Choose(Color.FromArgb(66, 17, 24, 39), Color.FromArgb(71, 255, 255, 255)));
-        SetSettingsBrush("TextControlBorderBrushDisabled", palette.Choose(Color.FromArgb(18, 17, 24, 39), Color.FromArgb(20, 255, 255, 255)));
+        // macOS SettingsView parity, measured from Mac snapshots. Dark: page #414141, sidebar ~#242426, cards
+        // black@0.30. Light: page #EFEFEF, sidebar and 28 pt title band #F7F7F7, divider #E4E4E4, section cards
+        // flat (no fill, rim or sheen), fields black@4%, option rows black@2%, ink text black@0.85/0.74.
+        var windowBg = palette.Choose(Color.FromArgb(255, 239, 239, 239), Color.FromArgb(255, 65, 65, 65));
+        SetSettingsBrush("Bg", windowBg);
+        // The very first painted frame (before XAML renders) uses this, so it never flashes white.
+        try { WindowHelper.SetFirstFrameBackground(this, windowBg.R, windowBg.G, windowBg.B); } catch { /* cosmetic */ }
+        SetSettingsBrush("SidebarBg", palette.Choose(Color.FromArgb(255, 247, 247, 247), Color.FromArgb(255, 36, 36, 38)));
+        SetSettingsBrush("CardBg", palette.Choose(Color.FromArgb(10, 0, 0, 0), Color.FromArgb(77, 0, 0, 0)));
+        SetSettingsBrush("CardBorder", palette.Choose(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(31, 255, 255, 255)));
+        SetSettingsBrush("TextControlBorderBrush", palette.Choose(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(36, 255, 255, 255)));
+        SetSettingsBrush("TextControlBorderBrushPointerOver", palette.Choose(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(51, 255, 255, 255)));
+        SetSettingsBrush("TextControlBorderBrushFocused", palette.Choose(Color.FromArgb(70, 0, 0, 0), Color.FromArgb(71, 255, 255, 255)));
+        SetSettingsBrush("TextControlBorderBrushDisabled", palette.Choose(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(20, 255, 255, 255)));
         SetSettingsBrush("TextControlElevationBorderBrush", Color.FromArgb(0, 0, 0, 0));
         SetSettingsBrush("TextControlElevationBorderFocusedBrush", Color.FromArgb(0, 0, 0, 0));
-        SetSettingsBrush("TextControlBackground", palette.Choose(Color.FromArgb(230, 255, 255, 255), Color.FromArgb(20, 255, 255, 255)));
-        SetSettingsBrush("TextControlBackgroundPointerOver", palette.Choose(Color.FromArgb(242, 255, 255, 255), Color.FromArgb(26, 255, 255, 255)));
-        SetSettingsBrush("TextControlBackgroundFocused", palette.Choose(Color.FromArgb(250, 255, 255, 255), Color.FromArgb(31, 255, 255, 255)));
-        SetSettingsBrush("TextControlBackgroundDisabled", palette.Choose(Color.FromArgb(160, 255, 255, 255), Color.FromArgb(51, 0, 0, 0)));
-        SetSettingsBrush("ControlElevationBorderBrush", palette.Choose(Color.FromArgb(31, 17, 24, 39), Color.FromArgb(36, 255, 255, 255)));
-        SetSettingsBrush("CircleElevationBorderBrush", palette.Choose(Color.FromArgb(31, 17, 24, 39), Color.FromArgb(36, 255, 255, 255)));
-        SetSettingsBrush("ComboBoxBorderBrush", palette.Choose(Color.FromArgb(31, 17, 24, 39), Color.FromArgb(36, 255, 255, 255)));
-        SetSettingsBrush("ComboBoxBorderBrushPointerOver", palette.Choose(Color.FromArgb(46, 17, 24, 39), Color.FromArgb(51, 255, 255, 255)));
-        SetSettingsBrush("ComboBoxBorderBrushPressed", palette.Choose(Color.FromArgb(66, 17, 24, 39), Color.FromArgb(71, 255, 255, 255)));
-        SetSettingsBrush("TextPrimary", palette.Choose(Color.FromArgb(255, 17, 24, 39), Color.FromArgb(255, 245, 245, 247)));
-        SetSettingsBrush("TextSecondary", palette.Choose(Color.FromArgb(255, 75, 85, 99), Color.FromArgb(191, 255, 255, 255)));
-        SetSettingsBrush("TextMuted", palette.Choose(Color.FromArgb(255, 107, 114, 128), Color.FromArgb(189, 255, 255, 255)));
-        SetSettingsBrush("TextDimmed", palette.Choose(Color.FromArgb(255, 107, 114, 128), Color.FromArgb(102, 255, 255, 255)));
-        SetSettingsBrush("Divider", palette.Choose(Color.FromArgb(18, 17, 24, 39), Color.FromArgb(26, 255, 255, 255)));
-        SetSettingsBrush("SidebarSelected", palette.Choose(Color.FromArgb(24, 17, 24, 39), Color.FromArgb(45, 255, 255, 255)));
-        SetSettingsBrush("SidebarSelectedStroke", palette.Choose(Color.FromArgb(10, 17, 24, 39), Color.FromArgb(10, 255, 255, 255)));
-        SetSettingsBrush("SidebarHoverFill", palette.Choose(Color.FromArgb(11, 17, 24, 39), Color.FromArgb(11, 255, 255, 255)));
+        SetSettingsBrush("TextControlBackground", palette.Choose(Color.FromArgb(10, 0, 0, 0), Color.FromArgb(20, 255, 255, 255)));
+        SetSettingsBrush("TextControlBackgroundPointerOver", palette.Choose(Color.FromArgb(15, 0, 0, 0), Color.FromArgb(26, 255, 255, 255)));
+        SetSettingsBrush("TextControlBackgroundFocused", palette.Choose(Color.FromArgb(20, 0, 0, 0), Color.FromArgb(31, 255, 255, 255)));
+        SetSettingsBrush("TextControlBackgroundDisabled", palette.Choose(Color.FromArgb(6, 0, 0, 0), Color.FromArgb(51, 0, 0, 0)));
+        SetSettingsBrush("ControlElevationBorderBrush", palette.Choose(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(36, 255, 255, 255)));
+        SetSettingsBrush("CircleElevationBorderBrush", palette.Choose(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(36, 255, 255, 255)));
+        SetSettingsBrush("ComboBoxBorderBrush", palette.Choose(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(36, 255, 255, 255)));
+        SetSettingsBrush("ComboBoxBorderBrushPointerOver", palette.Choose(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(51, 255, 255, 255)));
+        SetSettingsBrush("ComboBoxBorderBrushPressed", palette.Choose(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(71, 255, 255, 255)));
+        SetSettingsBrush("TextPrimary", palette.Choose(Color.FromArgb(255, 36, 36, 36), Color.FromArgb(255, 245, 245, 247)));
+        SetSettingsBrush("TextSecondary", palette.Choose(Color.FromArgb(255, 62, 62, 62), Color.FromArgb(191, 255, 255, 255)));
+        SetSettingsBrush("TextMuted", palette.Choose(Color.FromArgb(255, 62, 62, 62), Color.FromArgb(189, 255, 255, 255)));
+        SetSettingsBrush("TextDimmed", palette.Choose(Color.FromArgb(255, 150, 150, 150), Color.FromArgb(102, 255, 255, 255)));
+        SetSettingsBrush("Divider", palette.Choose(Color.FromArgb(30, 0, 0, 0), Color.FromArgb(26, 255, 255, 255)));
+        SetSettingsBrush("TitleBandBg", palette.Choose(Color.FromArgb(255, 247, 247, 247), Color.FromArgb(0, 0, 0, 0)));
+        SetSettingsBrush("SidebarDivider", palette.Choose(Color.FromArgb(255, 228, 228, 228), Color.FromArgb(31, 255, 255, 255)));
+        SetSettingsBrush("AccentRed", palette.Choose(Color.FromArgb(255, 209, 59, 47), Color.FromArgb(255, 248, 113, 113)));
+        SetSettingsBrush("SubtleFill", palette.Choose(Color.FromArgb(5, 0, 0, 0), Color.FromArgb(10, 255, 255, 255)));
+        SetSettingsBrush("SubtleStroke", palette.Choose(Color.FromArgb(10, 0, 0, 0), Color.FromArgb(20, 255, 255, 255)));
+        SetSettingsBrush("RowHoverFill", palette.Choose(Color.FromArgb(8, 0, 0, 0), Color.FromArgb(10, 255, 255, 255)));
+        SetSettingsBrush("RowPressedFill", palette.Choose(Color.FromArgb(14, 0, 0, 0), Color.FromArgb(16, 255, 255, 255)));
+        SetSettingsBrush("SidebarSelected", palette.Choose(Color.FromArgb(6, 255, 255, 255), Color.FromArgb(45, 255, 255, 255)));
+        SetSettingsBrush("SidebarSelectedStroke", palette.Choose(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(10, 255, 255, 255)));
+        SetSettingsBrush("SidebarHoverFill", palette.Choose(Color.FromArgb(8, 0, 0, 0), Color.FromArgb(11, 255, 255, 255)));
         SetSettingsBrush("SidebarHoverStroke", palette.Choose(Color.FromArgb(18, 17, 24, 39), Color.FromArgb(18, 255, 255, 255)));
         SetSettingsBrush("SidebarFocus", palette.Choose(Color.FromArgb(255, 3, 105, 161), Color.FromArgb(255, 125, 211, 252)));
         ApplySidebarGradients(palette);
         SetSettingsBrush("SidebarAccent", palette.Choose(Color.FromArgb(32, 14, 116, 144), Color.FromArgb(22, 125, 211, 252)));
-        SetSettingsBrush("GlassHighlight", palette.Choose(Color.FromArgb(85, 255, 255, 255), Color.FromArgb(38, 255, 255, 255)));
+        SetSettingsBrush("GlassHighlight", palette.Choose(Color.FromArgb(0, 255, 255, 255), Color.FromArgb(38, 255, 255, 255)));
         // Both of these were added as fixed white values and so disappeared in light theme:
         // a white sidebar glyph on a light sidebar, and a white@8% badge on a white card.
-        SetSettingsBrush("NavIcon", palette.Choose(Color.FromArgb(230, 55, 65, 81), Color.FromArgb(216, 255, 255, 255)));
-        SetSettingsBrush("ValueBadgeBg", palette.Choose(Color.FromArgb(20, 17, 24, 39), Color.FromArgb(20, 255, 255, 255)));
+        SetSettingsBrush("NavIcon", palette.Choose(Color.FromArgb(255, 98, 98, 98), Color.FromArgb(216, 255, 255, 255)));
+        SetSettingsBrush("ValueBadgeBg", palette.Choose(Color.FromArgb(15, 0, 0, 0), Color.FromArgb(20, 255, 255, 255)));
 
         if (SideNav is not null)
         {

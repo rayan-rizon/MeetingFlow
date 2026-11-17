@@ -29,22 +29,16 @@
             </LinearGradientBrush>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
-            <SolidColorBrush x:Key="SectionTitleBrush" Color="#111827"/>
-            <SolidColorBrush x:Key="SectionIconBrush" Color="#FF6F6660"/>
-            <!-- macOS ModernSettingsSection light: Color.white.opacity(0.60) + top-lit white@0.55 sheen -->
-            <SolidColorBrush x:Key="SectionCardBrush" Color="#99FFFFFF"/>
-            <LinearGradientBrush x:Key="SectionCardSheenBrush" StartPoint="0.5,0" EndPoint="0.5,1">
-                <GradientStop Color="#8CFFFFFF" Offset="0"/>
-                <GradientStop Color="#00FFFFFF" Offset="1"/>
-            </LinearGradientBrush>
+            <SolidColorBrush x:Key="SectionTitleBrush" Color="#242424"/>
+            <SolidColorBrush x:Key="SectionIconBrush" Color="#FF4D4D4D"/>
+            <!-- macOS light: the glass card is flat on the #EFEFEF page (measured identical), so no fill, sheen, border or rim. -->
+            <SolidColorBrush x:Key="SectionCardBrush" Color="Transparent"/>
+            <SolidColorBrush x:Key="SectionCardSheenBrush" Color="Transparent"/>
             <SolidColorBrush x:Key="PillDisabledFill" Color="#12000000"/>
             <SolidColorBrush x:Key="PillDisabledStroke" Color="#1F000000"/>
             <SolidColorBrush x:Key="PillDisabledText" Color="#66000000"/>
-            <SolidColorBrush x:Key="SectionCardBorderBrush" Color="#1A111827"/>
-            <LinearGradientBrush x:Key="SectionCardRimBrush" StartPoint="0.5,0" EndPoint="0.5,1">
-                <GradientStop Color="#D9FFFFFF" Offset="0"/>
-                <GradientStop Color="#1A111827" Offset="1"/>
-            </LinearGradientBrush>
+            <SolidColorBrush x:Key="SectionCardBorderBrush" Color="Transparent"/>
+            <SolidColorBrush x:Key="SectionCardRimBrush" Color="Transparent"/>
         </ResourceDictionary>
         <ResourceDictionary x:Key="HighContrast">
             <SolidColorBrush x:Key="SectionTitleBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>

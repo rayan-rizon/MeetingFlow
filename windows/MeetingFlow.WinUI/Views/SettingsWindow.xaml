@@ -99,6 +99,13 @@
             <SolidColorBrush x:Key="NavIcon" Color="#D8FFFFFF"/>
             <SolidColorBrush x:Key="TextDimmed" Color="#66FFFFFF"/>
             <SolidColorBrush x:Key="Divider" Color="#1FFFFFFF"/>
+            <!-- Row/group chrome that is white-alpha in dark and ink-alpha in light (set in ApplyAdaptiveSettingsTheme). -->
+            <SolidColorBrush x:Key="SidebarDivider" Color="#1FFFFFFF"/>
+            <SolidColorBrush x:Key="TitleBandBg" Color="#00000000"/>
+            <SolidColorBrush x:Key="SubtleFill" Color="#0AFFFFFF"/>
+            <SolidColorBrush x:Key="SubtleStroke" Color="#14FFFFFF"/>
+            <SolidColorBrush x:Key="RowHoverFill" Color="#0AFFFFFF"/>
+            <SolidColorBrush x:Key="RowPressedFill" Color="#10FFFFFF"/>
             <SolidColorBrush x:Key="SidebarSelected" Color="#2DFFFFFF"/>
             <SolidColorBrush x:Key="SidebarSelectedStroke" Color="#0AFFFFFF"/>
             <SolidColorBrush x:Key="SidebarHoverFill" Color="#0BFFFFFF"/>
@@ -289,8 +296,8 @@
                                 <VisualStateManager.VisualStateGroups>
                                     <VisualStateGroup x:Name="CommonStates">
                                         <VisualState x:Name="Normal"/>
-                                        <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="RowSurface.Background" Value="#0AFFFFFF"/></VisualState.Setters></VisualState>
-                                        <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="RowSurface.Background" Value="#10FFFFFF"/></VisualState.Setters></VisualState>
+                                        <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="RowSurface.Background" Value="{StaticResource RowHoverFill}"/></VisualState.Setters></VisualState>
+                                        <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="RowSurface.Background" Value="{StaticResource RowPressedFill}"/></VisualState.Setters></VisualState>
                                     </VisualStateGroup>
                                     <VisualStateGroup x:Name="CheckStates">
                                         <VisualState x:Name="Unchecked"/>
@@ -402,11 +409,13 @@
         <controls:TranscriptSearchBar Width="0" Height="0" Visibility="Collapsed" IsHitTestVisible="False"/>
 
         <Border Grid.Column="1" Background="{StaticResource Bg}"/>
+        <!-- macOS light mode: the 28 pt title band is the sidebar tone across the whole window. Same as the page in dark. -->
+        <Border Grid.Column="1" Height="28" VerticalAlignment="Top" Background="{StaticResource TitleBandBg}" IsHitTestVisible="False"/>
 
         <!-- ═══ Sidebar ═══ -->
         <Border x:Name="SettingsSidebar" Grid.Column="0"
                 Background="{StaticResource SidebarBg}"
-                BorderBrush="{StaticResource CardBorder}"
+                BorderBrush="{StaticResource SidebarDivider}"
                 BorderThickness="0,0,1,0"
                 CornerRadius="0"
                 Margin="0">
@@ -511,7 +520,7 @@
                     </ListBoxItem>
 
                     <!-- 1: Interview Setup — first under the SETTINGS heading, hence the top margin -->
-                    <ListBoxItem Padding="0" Margin="0,30,0,6" AutomationProperties.Name="Meeting Setup">
+                    <ListBoxItem Padding="0" Margin="0,34,0,6" AutomationProperties.Name="Meeting Setup">
                         <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,0" MinHeight="40" VerticalAlignment="Center">
                             <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="profile-card" FontSize="15" Width="20" Foreground="{StaticResource NavIcon}"/>
                             <TextBlock Text="Meeting Setup" Style="{StaticResource NavText}" TextTrimming="CharacterEllipsis"/>
@@ -570,7 +579,7 @@
                     <!-- Meetings sits above the settings pages (macOS parity); the heading
                          sits in the gap left by Interview Setup's top margin. -->
                     <TextBlock Text="SETTINGS" FontSize="10" FontWeight="SemiBold" CharacterSpacing="80"
-                               Foreground="{StaticResource TextSecondary}" Margin="38,74,0,0"
+                               Foreground="{StaticResource TextSecondary}" Margin="38,78,0,0"
                                HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False"
                                AutomationProperties.HeadingLevel="Level2"/>
                 </Grid>
@@ -675,7 +684,7 @@
                             VerticalAlignment="Top"
                             Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 1), Mode=OneWay}">
                     <!-- Header with icon -->
-                    <StackPanel Spacing="4" Margin="0,0,0,6"><TextBlock Text="Meeting Setup" Style="{StaticResource PageTitle}"/><TextBlock Text="Shape the meeting context and the way assistance responds." FontSize="12" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
+                    <StackPanel Spacing="4" Margin="0,0,0,10"><TextBlock Text="Meeting Setup" Style="{StaticResource PageTitle}"/><TextBlock Text="Shape the meeting context and the way assistance responds." FontSize="12" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
 
                     <!-- Device sync (macOS BasicSyncStatusView): one row of what sync is doing and the one
                          action that matters. The section title already says "Device sync". -->
@@ -1141,7 +1150,7 @@
                 <StackPanel Spacing="32"
                             VerticalAlignment="Top"
                             Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 2), Mode=OneWay}">
-                    <StackPanel Spacing="4" Margin="0,0,0,-8"><TextBlock Text="Audio &amp; Models" Style="{StaticResource PageTitle}"/><TextBlock Text="Audio sources, transcription and AI models." FontSize="12" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
+                    <StackPanel Spacing="4" Margin="0,0,0,-4"><TextBlock Text="Audio &amp; Models" Style="{StaticResource PageTitle}"/><TextBlock Text="Audio sources, transcription and AI models." FontSize="12" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
 
                     <!-- Model Selection -->
                     <StackPanel x:Name="OfflineModelRecoveryCard" Spacing="8" Visibility="{x:Bind ViewModel.OfflineModel.IsVisible, Mode=OneWay}">
@@ -1555,7 +1564,7 @@
                 <StackPanel Spacing="32"
                             VerticalAlignment="Top"
                             Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 3), Mode=OneWay}">
-                    <StackPanel Spacing="4" Margin="0,0,0,-8"><TextBlock Text="Overlay &amp; Assistance" Style="{StaticResource PageTitle}"/><TextBlock Text="Tune the overlay, shortcuts, and in-meeting assistance." FontSize="12" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
+                    <StackPanel Spacing="4" Margin="0,0,0,-4"><TextBlock Text="Overlay &amp; Assistance" Style="{StaticResource PageTitle}"/><TextBlock Text="Tune the overlay, shortcuts, and in-meeting assistance." FontSize="12" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
 
                     <!-- No "Overlay Preview" section.
                          macOS Overlay & Assistance goes straight from the page title to
@@ -1582,7 +1591,7 @@
                                               OnContent="" OffContent="" MinWidth="0"/>
                             </Grid>
                             <!-- macOS StealthProtectionIndicator: green protected pill when On, amber warning pill when Off. -->
-                            <Border HorizontalAlignment="Left" CornerRadius="8" Padding="10,4" Margin="0,-9,0,0" Background="#1434D399"
+                            <Border HorizontalAlignment="Left" CornerRadius="8" Padding="10,4" Margin="0,-12,0,0" Background="#1434D399"
                                     BorderBrush="#2E34D399" BorderThickness="1"
                                     Visibility="{x:Bind VisibilityFor(ViewModel.StealthMode), Mode=OneWay}">
                                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -1591,7 +1600,7 @@
                                 </StackPanel>
                             </Border>
                             <!-- Off is a risk, so it reads as a warning rather than a neutral grey. -->
-                            <Border HorizontalAlignment="Left" CornerRadius="8" Padding="10,4" Margin="0,-9,0,0" Background="#14FBBF24"
+                            <Border HorizontalAlignment="Left" CornerRadius="8" Padding="10,4" Margin="0,-12,0,0" Background="#14FBBF24"
                                     BorderBrush="#2EFBBF24" BorderThickness="1"
                                     Visibility="{x:Bind InverseVisibility(ViewModel.StealthMode), Mode=OneWay}">
                                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -1629,7 +1638,7 @@
                     </controls:ModernSettingsSection>
 
                     <!-- Notifications (macOS AppearanceSettingsView). Drawn in the overlay, so Stealth Mode hides it from screen shares. -->
-                    <controls:ModernSettingsSection Title="Notifications" IconGlyph="&#xEA8F;">
+                    <controls:ModernSettingsSection Title="Notifications" Margin="0,-3,0,0" IconGlyph="&#xEA8F;">
                         <Grid ColumnSpacing="16">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -1646,9 +1655,9 @@
                     </controls:ModernSettingsSection>
 
                     <!-- When to Answer (macOS ReplyModeSettings). -->
-                    <controls:ModernSettingsSection Title="When to Answer" IconGlyph="&#xE8BD;">
+                    <controls:ModernSettingsSection Title="When to Answer" Margin="0,-2,0,0" IconGlyph="&#xE8BD;">
                         <StackPanel Spacing="14">
-                            <StackPanel Spacing="0" CornerRadius="10" Padding="0" BorderThickness="1" BorderBrush="#14FFFFFF" Background="#0AFFFFFF">
+                            <StackPanel Spacing="0" CornerRadius="10" Padding="0" BorderThickness="1" BorderBrush="{StaticResource SubtleStroke}" Background="{StaticResource SubtleFill}">
                                 <RadioButton GroupName="ReplyMode" IsChecked="{x:Bind ViewModel.ReplyIsQuestions, Mode=TwoWay}"
                                              AutomationProperties.Name="Questions only" Style="{StaticResource ReplyModeRadioStyle}">
                                     <StackPanel Spacing="3">
@@ -1659,7 +1668,7 @@
                                         <TextBlock Text="Answers when the other person asks something. Greetings and small talk are skipped." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </RadioButton>
-                                <Border Height="1" Margin="40,0,0,0" Background="#14FFFFFF"/>
+                                <Border Height="1" Margin="40,0,0,0" Background="{StaticResource SubtleStroke}"/>
                                 <RadioButton GroupName="ReplyMode" IsChecked="{x:Bind ViewModel.ReplyIsEverything, Mode=TwoWay}"
                                              AutomationProperties.Name="Everything they say" Style="{StaticResource ReplyModeRadioStyle}">
                                     <StackPanel Spacing="3">
@@ -1670,7 +1679,7 @@
                                         <TextBlock Text="Answers every time the other person finishes speaking, question or not." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </RadioButton>
-                                <Border Height="1" Margin="40,0,0,0" Background="#14FFFFFF"/>
+                                <Border Height="1" Margin="40,0,0,0" Background="{StaticResource SubtleStroke}"/>
                                 <RadioButton GroupName="ReplyMode" IsChecked="{x:Bind ViewModel.ReplyIsOnRequest, Mode=TwoWay}"
                                              AutomationProperties.Name="Only when I ask" Style="{StaticResource ReplyModeRadioStyle}">
                                     <StackPanel Spacing="3">
@@ -1975,7 +1984,7 @@
                 <StackPanel Spacing="24"
                             VerticalAlignment="Top"
                             Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 6), Mode=OneWay}">
-                    <StackPanel Spacing="3">
+                    <StackPanel Spacing="3" Margin="0,0,0,4">
                         <TextBlock Text="Data &amp; Privacy" Style="{StaticResource PageTitle}"/>
                         <TextBlock Text="Clear cached answers, reset this PC, or delete your account."
                                    FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
@@ -2057,7 +2066,7 @@
                 <StackPanel Spacing="24"
                             VerticalAlignment="Top"
                             Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 7), Mode=OneWay}">
-                    <StackPanel Spacing="3">
+                    <StackPanel Spacing="3" Margin="0,0,0,4">
                         <TextBlock Text="About &amp; Support" Style="{StaticResource PageTitle}"/>
                         <TextBlock Text="Version, updates, and how to get help."
                                    FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
@@ -2257,7 +2266,7 @@
                             </Grid>
                             <!-- macOS heroStatusCard: one number, the meeting time it buys,
                                  then the allowance. The fine print is the info icon's tooltip. -->
-                            <Border Background="#0AFFFFFF" CornerRadius="12" Padding="12">
+                            <Border Background="{StaticResource SubtleFill}" CornerRadius="12" Padding="12">
                                 <StackPanel Spacing="9">
                                     <Grid ColumnSpacing="8">
                                         <Grid.ColumnDefinitions>
@@ -2275,7 +2284,7 @@
                                         </StackPanel>
                                     </Grid>
                                     <ProgressBar Minimum="0" Maximum="100" Value="{x:Bind ViewModel.UsageProgressBarValue, Mode=OneWay}"
-                                                 Height="8" MinHeight="8" CornerRadius="4" Background="#14FFFFFF"
+                                                 Height="8" MinHeight="8" CornerRadius="4" Background="{StaticResource SubtleStroke}"
                                                  Foreground="{x:Bind ViewModel.UsageGradientBrush, Mode=OneWay}"
                                                  Visibility="{x:Bind ViewModel.HeroMeterVisibility, Mode=OneWay}">
                                         <ProgressBar.Resources>
@@ -2470,7 +2479,7 @@
                 <StackPanel Spacing="32"
                             VerticalAlignment="Top"
                             Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 4), Mode=OneWay}">
-                    <StackPanel Spacing="4" Margin="0,0,0,-8"><TextBlock Text="Phone Companion" Style="{StaticResource PageTitle}"/><TextBlock Text="Live answers on your phone, over your own Wi-Fi." FontSize="12" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
+                    <StackPanel Spacing="4" Margin="0,0,0,-4"><TextBlock Text="Phone Companion" Style="{StaticResource PageTitle}"/><TextBlock Text="Live answers on your phone, over your own Wi-Fi." FontSize="12" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
 
                     <!-- "Connection", not a second "Phone Companion" under the page title. -->
                     <controls:ModernSettingsSection Title="Connection" IconGlyph="&#xE8CB;">
