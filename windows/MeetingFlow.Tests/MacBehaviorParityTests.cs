@@ -146,6 +146,13 @@ public sealed class MacBehaviorParityTests
     }
 
     [Fact]
+    public void ImplementationPreviewPreservesCodeFormatting()
+    {
+        const string code = "```python\nclass Meter:\n    def __init__(self):\n        self.limit = 2 ** 3\n```";
+        Assert.Equal(code, ResponseStreamingPreview.NormalizedStreamingPreviewText(code, preserveFormatting: true));
+    }
+
+    [Fact]
     public void GenericAcknowledgement_IsHeldBackForALongQuestionItDoesNotAddress()
     {
         const string question = "Walk me through how you would design a rate limiter for a public payments API";

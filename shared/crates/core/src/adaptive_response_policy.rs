@@ -16,6 +16,27 @@ use crate::models::{
     ConversationTurn, MeetingType, QuestionCategory, ResponseLength, UserProfile, UtteranceIntent,
 };
 use crate::response_quality::ResponseBand;
+use once_cell::sync::Lazy;
+use regex::Regex;
+
+static CODE_REQUEST: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(concat!(
+        r"(?i)^(?:(?:can|could|would) you\s+)?(?:please\s+)?",
+        r"(?:now\s+)?(?:(?:write|give|show|provide|generate)\s+(?:me\s+|us\s+)?",
+        r"(?:(?:a|an|the|some|complete|full|working|runnable|minimal|production-ready|",
+        r"python|javascript|typescript|java|rust|go|swift|ruby|kotlin|php|bash|shell|sql|",
+        r"c\+\+|c#|c|[0-9]+)\s+)*",
+        r"(?:code|function|class|method|script|program|query|sql|regex|snippet|implementation)\b",
+        r"|(?:implement|code)\s+(?:(?:it|this)\b|[^.!?;]*",
+        r"\b(?:cache|queue|stack|tree|graph|parser|search|sort|algorithm|function|class|method|iterator|limiter|encoder|decoder)\b))"
+    ))
+    .expect("code request pattern should compile")
+});
+
+fn requests_code(turn: &ConversationTurn, intent: UtteranceIntent) -> bool {
+    matches!(intent, UtteranceIntent::Question | UtteranceIntent::Instruction | UtteranceIntent::Unknown)
+        && CODE_REQUEST.is_match(turn.text.trim_start())
+}
 
 // ─────────────────────────────────────────────
 // MARK: - Policy record
@@ -32,6 +53,7 @@ pub struct AdaptiveResponsePolicy {
     pub min_words: u32,
     pub max_words: u32,
     pub max_output_tokens: u32,
+    pub requires_code: bool,
     pub prefers_bullets: bool,
     pub allows_multiple_paragraphs: bool,
     pub should_lead_with_direct_answer: bool,
@@ -203,6 +225,7 @@ pub fn resolve_adaptive_policy(
     speech_language_code: String,
 ) -> AdaptiveResponsePolicy {
     let context = PolicyContext::new(&turn, &profile);
+    let requires_code = requests_code(&turn, context.intent);
     let band = resolved_band(&context);
     let budget = sentence_and_word_budget(band, profile.length, context.intent);
     let prefers_bullets =
@@ -233,6 +256,7 @@ pub fn resolve_adaptive_policy(
         .to_string(),
     ];
     cache_variant_parts.extend(language_part);
+    cache_variant_parts.extend(requires_code.then(|| "code".to_string()));
     let cache_variant_key = cache_variant_parts.join("|");
 
 
@@ -245,6 +269,7 @@ pub fn resolve_adaptive_policy(
         min_words: budget.min_words,
         max_words: budget.max_words,
         max_output_tokens,
+        requires_code,
         prefers_bullets,
         allows_multiple_paragraphs: band == ResponseBand::Expanded,
         should_lead_with_direct_answer: should_lead_directly(context.intent, context.category),

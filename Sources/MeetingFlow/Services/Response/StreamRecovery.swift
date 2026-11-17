@@ -10,6 +10,7 @@ struct StreamTextState {
     /// Metrics reported by this stream's own terminal event.
     var usage: AITokenUsage?
     var ttftMs: Int?
+    var finishReason: String?
     /// True when words of `fullText` really reached the screen as a preview (a
     /// preview the policy hid does not count). Shown text is committed: recovery
     /// may trim it but replaces it only when too little of it is usable. A
@@ -48,6 +49,9 @@ struct StreamRecovery {
     let qualityRetry: @MainActor () async -> String?
 
     func recover(_ initialState: StreamTextState) async throws -> StreamRecoveryOutcome {
+        if policy.requiresCode, codeWasInterrupted(initialState) {
+            return try await recoverCode(initialState)
+        }
         guard let timedOutState = try await recoverTimedOutState(initialState),
               let degenerateState = await recoverDegenerateState(timedOutState),
               let completedState = try await recoverUncleanCompletedState(degenerateState),
@@ -56,6 +60,31 @@ struct StreamRecovery {
         }
 
         return .ready(cutOffState)
+    }
+
+    private func codeWasInterrupted(_ state: StreamTextState) -> Bool {
+        MeetingFlowCore.needsCodeStreamRecovery(
+            text: state.fullText,
+            interrupted: state.streamTimedOut || state.streamDegenerate || !state.finishedCleanly,
+            finishReason: state.finishReason
+        )
+    }
+
+    private func recoverCode(_ initialState: StreamTextState) async throws -> StreamRecoveryOutcome {
+        AppLogger.ai.info("Incomplete implementation; attempting one bounded recovery (finish=\(initialState.finishReason ?? "unknown", privacy: .public)).")
+        guard let text = try await regenerate(),
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !ResponseQualityValidator.isLikelyCutOff(text, minimumWordsForSignal: 8)
+        else { return .needsTemplateFallback }
+
+        var state = initialState
+        state.fullText = text
+        state.finishedCleanly = true
+        state.streamTimedOut = false
+        state.streamDegenerate = false
+        state.finishReason = nil
+        state.previewShown = false
+        return .ready(state)
     }
 
     // MARK: - Rung 1: timed out

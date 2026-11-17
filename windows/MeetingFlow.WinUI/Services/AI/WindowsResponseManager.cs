@@ -52,7 +52,8 @@ internal sealed partial class WindowsResponseManager : IDisposable
         bool TimedOut = false,
         bool Degenerate = false,
         string? GeneratedPolicyKey = null,
-        bool PreviewShown = false);
+        bool PreviewShown = false,
+        string? FinishReason = null);
     private sealed record ProxyRequestOptions(
         string RequestType,
         string Prompt,
@@ -983,7 +984,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
     {
         var stopwatch = Stopwatch.StartNew();
         var profile = ProfileManager.Shared.ActiveProfile;
-        var cacheScope = BuildCacheScope(profile, request.Analysis, request.DetectedLanguage)
+        var cacheScope = BuildCacheScope(request.Question, profile, request.Analysis, request.DetectedLanguage)
             + "|context:" + _answerLifecycle.ContextKey(generation.ResponseId);
         var allowFollowUps = ShouldGenerateFollowUps(request.Analysis.Intent);
         var followUpHistory = allowFollowUps ? GetRelevantFollowUpHistory() : [];
@@ -1553,7 +1554,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
         }
 
         var predictedAnalysis = AnalyzeTurn(item.Question, request.Category);
-        var cacheScope = BuildCacheScope(request.Profile, predictedAnalysis, request.Profile.InterviewLanguage);
+        var cacheScope = BuildCacheScope(item.Question, request.Profile, predictedAnalysis, request.Profile.InterviewLanguage);
         ResponseCache.Shared.Put(item.Question, new CachedResponse
         {
             Text = item.Answer,
@@ -1750,7 +1751,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
         return new TurnAnalysis(intent, category);
     }
 
-    private static string BuildCacheScope(UserProfileModel profile, TurnAnalysis analysis, string detectedLanguage)
+    private static string BuildCacheScope(string question, UserProfileModel profile, TurnAnalysis analysis, string detectedLanguage)
     {
         var segments = new[]
         {
@@ -1773,7 +1774,12 @@ internal sealed partial class WindowsResponseManager : IDisposable
             $"category:{NormalizeCacheSegment(analysis.Category)}",
         };
 
-        return string.Join("|", segments);
+        var policy = AdaptiveResponsePolicy.Resolve(new ConversationTurn
+        {
+            Text = question, UtteranceIntent = analysis.Intent.ToString(),
+            Category = analysis.Category, DetectedLanguage = detectedLanguage
+        }, profile);
+        return string.Join("|", segments) + (policy.Core.requiresCode ? "|code" : "");
     }
 
     private static string NormalizeCacheSegment(string? value)
@@ -1829,12 +1835,10 @@ internal sealed partial class WindowsResponseManager : IDisposable
             usage = parsedUsage;
         }
 
-        if (TryExtractCandidateText(json, out var candidateText))
-        {
-            return new ProxyGenerationResult(candidateText, usage);
-        }
-
-        return new ProxyGenerationResult(string.Empty, usage);
+        string? finishReason = json.TryGetProperty("finishReason", out var reason) && reason.ValueKind == JsonValueKind.String
+            ? reason.GetString() : null;
+        TryExtractCandidateText(json, out var candidateText);
+        return new ProxyGenerationResult(candidateText, usage, FinishReason: finishReason);
     }
 
     private static bool TryExtractCandidateText(JsonElement payload, out string text)

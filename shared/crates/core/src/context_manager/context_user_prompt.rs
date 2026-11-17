@@ -264,6 +264,9 @@ fn build_adaptive_response_guidance(
     profile: &UserProfile,
     policy: &AdaptiveResponsePolicy,
 ) -> String {
+    if policy.requires_code {
+        return "Provide the complete runnable implementation first in a fenced code block, with required imports. Keep prose brief. After closing the code block, include any requested explanation or complexity. Omit demo code unless requested.".to_string();
+    }
     let mut style = policy_style_instructions(policy);
     if profile.talking_points() {
         style.lead = "Use brief talking points rather than a spoken script.";

@@ -4691,6 +4691,7 @@ public struct AdaptiveResponsePolicy {
     public var minWords: UInt32
     public var maxWords: UInt32
     public var maxOutputTokens: UInt32
+    public var requiresCode: Bool
     public var prefersBullets: Bool
     public var allowsMultipleParagraphs: Bool
     public var shouldLeadWithDirectAnswer: Bool
@@ -4709,7 +4710,7 @@ public struct AdaptiveResponsePolicy {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(utteranceIntent: UtteranceIntent, band: ResponseBand, minSentences: UInt32, maxSentences: UInt32, minWords: UInt32, maxWords: UInt32, maxOutputTokens: UInt32, prefersBullets: Bool, allowsMultipleParagraphs: Bool, shouldLeadWithDirectAnswer: Bool, speakabilityHint: String, isBrief: Bool,
+    public init(utteranceIntent: UtteranceIntent, band: ResponseBand, minSentences: UInt32, maxSentences: UInt32, minWords: UInt32, maxWords: UInt32, maxOutputTokens: UInt32, requiresCode: Bool, prefersBullets: Bool, allowsMultipleParagraphs: Bool, shouldLeadWithDirectAnswer: Bool, speakabilityHint: String, isBrief: Bool,
         /**
          * Per-band nucleus sampling probability. Tighter for micro/short.
          */topP: Double,
@@ -4723,6 +4724,7 @@ public struct AdaptiveResponsePolicy {
         self.minWords = minWords
         self.maxWords = maxWords
         self.maxOutputTokens = maxOutputTokens
+        self.requiresCode = requiresCode
         self.prefersBullets = prefersBullets
         self.allowsMultipleParagraphs = allowsMultipleParagraphs
         self.shouldLeadWithDirectAnswer = shouldLeadWithDirectAnswer
@@ -4758,6 +4760,9 @@ extension AdaptiveResponsePolicy: Equatable, Hashable {
             return false
         }
         if lhs.maxOutputTokens != rhs.maxOutputTokens {
+            return false
+        }
+        if lhs.requiresCode != rhs.requiresCode {
             return false
         }
         if lhs.prefersBullets != rhs.prefersBullets {
@@ -4798,6 +4803,7 @@ extension AdaptiveResponsePolicy: Equatable, Hashable {
         hasher.combine(minWords)
         hasher.combine(maxWords)
         hasher.combine(maxOutputTokens)
+        hasher.combine(requiresCode)
         hasher.combine(prefersBullets)
         hasher.combine(allowsMultipleParagraphs)
         hasher.combine(shouldLeadWithDirectAnswer)
@@ -4825,6 +4831,7 @@ public struct FfiConverterTypeAdaptiveResponsePolicy: FfiConverterRustBuffer {
                 minWords: FfiConverterUInt32.read(from: &buf),
                 maxWords: FfiConverterUInt32.read(from: &buf),
                 maxOutputTokens: FfiConverterUInt32.read(from: &buf),
+                requiresCode: FfiConverterBool.read(from: &buf),
                 prefersBullets: FfiConverterBool.read(from: &buf),
                 allowsMultipleParagraphs: FfiConverterBool.read(from: &buf),
                 shouldLeadWithDirectAnswer: FfiConverterBool.read(from: &buf),
@@ -4845,6 +4852,7 @@ public struct FfiConverterTypeAdaptiveResponsePolicy: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.minWords, into: &buf)
         FfiConverterUInt32.write(value.maxWords, into: &buf)
         FfiConverterUInt32.write(value.maxOutputTokens, into: &buf)
+        FfiConverterBool.write(value.requiresCode, into: &buf)
         FfiConverterBool.write(value.prefersBullets, into: &buf)
         FfiConverterBool.write(value.allowsMultipleParagraphs, into: &buf)
         FfiConverterBool.write(value.shouldLeadWithDirectAnswer, into: &buf)
@@ -8499,12 +8507,14 @@ public func FfiConverterTypeFollowUpRecoverySuggestion_lower(_ value: FollowUpRe
 public struct GeminiParsedChunk {
     public var text: String
     public var usage: GeminiTokenUsage?
+    public var finishReason: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(text: String, usage: GeminiTokenUsage?) {
+    public init(text: String, usage: GeminiTokenUsage?, finishReason: String?) {
         self.text = text
         self.usage = usage
+        self.finishReason = finishReason
     }
 }
 
@@ -8518,12 +8528,16 @@ extension GeminiParsedChunk: Equatable, Hashable {
         if lhs.usage != rhs.usage {
             return false
         }
+        if lhs.finishReason != rhs.finishReason {
+            return false
+        }
         return true
     }
 
     public func hash(into hasher: inout Hasher) {
         hasher.combine(text)
         hasher.combine(usage)
+        hasher.combine(finishReason)
     }
 }
 
@@ -8536,13 +8550,15 @@ public struct FfiConverterTypeGeminiParsedChunk: FfiConverterRustBuffer {
         return
             try GeminiParsedChunk(
                 text: FfiConverterString.read(from: &buf),
-                usage: FfiConverterOptionTypeGeminiTokenUsage.read(from: &buf)
+                usage: FfiConverterOptionTypeGeminiTokenUsage.read(from: &buf),
+                finishReason: FfiConverterOptionString.read(from: &buf)
         )
     }
 
     public static func write(_ value: GeminiParsedChunk, into buf: inout [UInt8]) {
         FfiConverterString.write(value.text, into: &buf)
         FfiConverterOptionTypeGeminiTokenUsage.write(value.usage, into: &buf)
+        FfiConverterOptionString.write(value.finishReason, into: &buf)
     }
 }
 
@@ -19535,6 +19551,13 @@ public func hasUnpromptedClientCallJargon(responseText: String, question: String
     )
 })
 }
+public func hitOutputLimit(reason: String?) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_hit_output_limit(
+        FfiConverterOptionString.lower(reason),$0
+    )
+})
+}
 /**
  * True for vague follow-ups that need grounding in the prior response.
  */
@@ -19847,6 +19870,15 @@ public func meetingRecapPrompt(turns: [RecapTurn], language: String) -> String {
     uniffi_meeting_flow_core_fn_func_meeting_recap_prompt(
         FfiConverterSequenceTypeRecapTurn.lower(turns),
         FfiConverterString.lower(language),$0
+    )
+})
+}
+public func needsCodeStreamRecovery(text: String, interrupted: Bool, finishReason: String?) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_needs_code_stream_recovery(
+        FfiConverterString.lower(text),
+        FfiConverterBool.lower(interrupted),
+        FfiConverterOptionString.lower(finishReason),$0
     )
 })
 }
@@ -21107,6 +21139,9 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_has_unprompted_client_call_jargon() != 30048) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_hit_output_limit() != 48819) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_is_ambiguous_follow_up_question() != 23234) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -21192,6 +21227,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_meeting_recap_prompt() != 39947) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_needs_code_stream_recovery() != 1446) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_network_quality_tier_from_latency() != 1773) {

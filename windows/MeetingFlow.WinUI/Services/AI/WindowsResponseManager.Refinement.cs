@@ -20,11 +20,11 @@ internal sealed partial class WindowsResponseManager
     {
         var recovered = await _answerLifecycle.RecoverAsync(context.ResponseId, new(
             new(streamResult.Text, streamResult.FinishedCleanly, streamResult.TimedOut, streamResult.Degenerate,
-                streamResult.PreviewShown),
+                streamResult.PreviewShown, streamResult.FinishReason),
             (int)MeetingFlowCoreMethods.CutOffSignalThreshold(plan.Policy.Core),
             () => RecoverOrdinaryAnswerAsync(context, plan, cancellationToken),
             () => RequestQualityRetryTextAsync(context, plan, default, cancellationToken),
-            (uint)plan.Policy.MinWords));
+            (uint)plan.Policy.MinWords, plan.Policy.Core.requiresCode));
         cancellationToken.ThrowIfCancellationRequested();
         if (recovered is null) throw new UserFacingException("The AI response ended before a reliable answer was available.");
 
@@ -57,6 +57,8 @@ internal sealed partial class WindowsResponseManager
             RequestTypeForModel(plan.SelectedModelRaw, streaming: false), plan.Prompt, plan.SystemPrompt,
             plan.SelectedModelRaw, plan.BaseTemperature, recoveryBudget,
             HttpCompletionOption.ResponseContentRead, cancellationToken));
+        if (plan.Policy.Core.requiresCode && MeetingFlowCoreMethods.HitOutputLimit(recovered.FinishReason))
+            return null;
         return string.IsNullOrWhiteSpace(recovered.Text) ? null : recovered.Text;
     }
 
@@ -163,6 +165,8 @@ internal sealed partial class WindowsResponseManager
         AdaptiveResponsePolicy policy,
         RetryDirective directive)
     {
+        if (policy.Core.requiresCode && MeetingFlowCoreMethods.HitOutputLimit(result.FinishReason))
+            return null;
         string trimmed = result.Text.Trim();
         if (string.IsNullOrWhiteSpace(trimmed)) return null;
         var quality = ResponseQualityValidator.Validate(

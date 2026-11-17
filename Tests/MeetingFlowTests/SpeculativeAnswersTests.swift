@@ -37,7 +37,8 @@ final class SpeculativeAnswersTests: XCTestCase {
             environment: .init(
                 decisionContext: { .empty },
                 systemInstruction: { "SYSTEM" },
-                prompt: { turn in "PROMPT: \(turn.text)" }
+                prompt: { turn in "PROMPT: \(turn.text)" },
+                allowsSpeculation: { true }
             )
         )
         return (speculation, transport)

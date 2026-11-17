@@ -158,6 +158,6 @@ internal sealed partial class WindowsResponseManager
     }
 
     private string CacheScopeForEvidence(PrimaryResponseContext context) =>
-        BuildCacheScope(context.Profile, context.Analysis, context.DetectedLanguage)
+        BuildCacheScope(context.Question, context.Profile, context.Analysis, context.DetectedLanguage)
             + "|context:" + _answerLifecycle.ContextKey(context.ResponseId);
 }

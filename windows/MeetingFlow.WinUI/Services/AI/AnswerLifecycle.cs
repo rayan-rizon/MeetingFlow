@@ -22,7 +22,7 @@ internal sealed class AnswerLifecycle
     internal sealed record CacheCandidate(float Confidence, bool TimedOut, bool Reusable);
     internal sealed record RefinedAnswer(string Text, float Confidence);
     internal sealed record Recovery(AnswerStreamRecovery.State State, int CutOffThreshold,
-        Func<Task<string?>> Regenerate, Func<Task<string?>> Retry, uint MinWords = 0);
+        Func<Task<string?>> Regenerate, Func<Task<string?>> Retry, uint MinWords = 0, bool RequiresCode = false);
     internal sealed record Refinement(RefinementAnswer Answer, RefinementTurn Turn,
         Func<string, RefinementAnswer> Assess, Func<QualityRetryFlags, Task<string?>> Retry);
     private readonly object _gate = new();
@@ -109,7 +109,7 @@ internal sealed class AnswerLifecycle
                 var text = await request.Regenerate();
                 return IsCurrent(id) ? text : null;
             }, () => RetryAsync(id, request.Retry), request.MinWords);
-        var result = await recovery.RecoverAsync(request.State);
+        var result = await recovery.RecoverAsync(request.State, request.RequiresCode);
         return IsCurrent(id) ? result : null;
     }
 

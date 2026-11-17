@@ -166,7 +166,10 @@ enum ResponseStreamingPreviewPolicy {
         pattern: #"^[0-9]+\.\s+"#
     )
 
-    nonisolated static func normalizedStreamingPreviewText(_ text: ResponsePreviewText) -> String {
+    nonisolated static func normalizedStreamingPreviewText(
+        _ text: ResponsePreviewText, preserveFormatting: Bool = false
+    ) -> String {
+        guard !preserveFormatting else { return text.rawValue }
         var output = normalizedResponseText(text)
 
         if let leadingBulletRegex {
@@ -208,7 +211,10 @@ enum ResponseStreamingPreviewPolicy {
         return text.dropFirst(2)
     }
 
-    nonisolated static func normalizedResponseText(_ text: ResponsePreviewText) -> String {
+    nonisolated static func normalizedResponseText(
+        _ text: ResponsePreviewText, preserveFormatting: Bool = false
+    ) -> String {
+        guard !preserveFormatting else { return text.rawValue }
         var output = text.rawValue
 
         let knownPrefixArtifacts = ["(\"\")", "\"\"", "“”", "('')", "''"]

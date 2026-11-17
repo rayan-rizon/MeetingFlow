@@ -144,4 +144,23 @@ final class StreamTokenAssemblyTests: XCTestCase {
             "The most important thing"
         )
     }
+
+    func testImplementationPreviewPreservesIdentifiersAndOperators() async throws {
+        let turn = ConversationTurn(
+            speaker: .interviewer, text: "Write a Python class for caching.", confidence: 0.95,
+            questionCategory: .technical, utteranceIntent: .question
+        )
+        let answer = "```python\nclass Cache:\n    def __init__(self):\n        self.size = 2 ** 3\n```"
+        var rendered = ""
+        _ = try await ResponseStreamConsumer(
+            responseId: UUID(), turn: turn, policy: .resolve(for: turn, profile: UserProfile()),
+            model: .gpt6Luna, isGenerating: { true }, currentStreamingText: { rendered },
+            setStreamingText: { rendered = $0 }
+        ).consume(AsyncThrowingStream { continuation in
+            continuation.yield(.token(answer))
+            continuation.yield(.completed(cleanly: true, usage: nil, ttftMs: nil))
+            continuation.finish()
+        })
+        XCTAssertEqual(rendered, answer)
+    }
 }

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using MeetingFlow.WinUI.Services;
+using uniffi.meeting_flow_core;
 using Xunit;
 
 namespace MeetingFlow.PolicyTests;
@@ -27,5 +28,26 @@ public sealed class AnswerStreamRecoveryParityTests
             if (retry > 0)
                 Assert.Null(await lifecycle.RetryAsync(id, () => throw new Exception("recovery must spend the shared retry")));
         }
+    }
+
+    [Fact]
+    public async Task OutputLimitRecoversCodeOnceEvenAfterACompleteSentence()
+    {
+        int requests = 0;
+        const string complete = "```python\ndef total(values):\n    return sum(values)\n```";
+        var recovery = new AnswerStreamRecovery(8, () =>
+        {
+            requests++;
+            return Task.FromResult<string?>(complete);
+        }, () => throw new InvalidOperationException("must use the bounded recovery only"));
+
+        var finish = MeetingFlowCoreMethods.ParseSseChunk("""{"candidates":[],"finishReason":"length"}""");
+        Assert.Equal("length", finish?.finishReason);
+        var result = await recovery.RecoverAsync(
+            new("I would add the values together.", true, false, false, true, finish!.finishReason),
+            requiresCode: true);
+
+        Assert.Equal(complete, result?.Text);
+        Assert.Equal(1, requests);
     }
 }

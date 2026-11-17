@@ -22,7 +22,14 @@ elif [[ "$platform" == MINGW* || "$platform" == MSYS* || "$platform" == CYGWIN* 
 else
     native_name=libmeeting_flow_core.so
 fi
-run_check native-core cargo build --release --locked --manifest-path shared/Cargo.toml -p meeting-flow-core
+if [[ "$platform" == Darwin ]]; then
+    # The test host dynamically loads this library. Xcode 27 can emit a
+    # chained-fixup dylib with a misaligned LINKEDIT string pool on macOS.
+    run_check native-core cargo rustc --release --locked --manifest-path shared/Cargo.toml \
+        -p meeting-flow-core --lib -- -C link-arg=-Wl,-no_fixup_chains
+else
+    run_check native-core cargo build --release --locked --manifest-path shared/Cargo.toml -p meeting-flow-core
+fi
 # First-frame neural processing must meet the budget of the shipped optimized
 # core. Debug inference is allowed to fail open, so test cold start separately.
 run_check neural-startup cargo test --release --locked --manifest-path shared/Cargo.toml -p meeting-flow-core selected_neural_preview_warms_without_enabling_capture

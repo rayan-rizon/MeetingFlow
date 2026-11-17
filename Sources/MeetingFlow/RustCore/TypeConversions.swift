@@ -354,6 +354,7 @@ extension AdaptiveResponsePolicy {
             minWords: UInt32(minWords),
             maxWords: UInt32(maxWords),
             maxOutputTokens: UInt32(maxOutputTokens),
+            requiresCode: requiresCode,
             prefersBullets: prefersBullets,
             allowsMultipleParagraphs: allowsMultipleParagraphs,
             shouldLeadWithDirectAnswer: shouldLeadWithDirectAnswer,

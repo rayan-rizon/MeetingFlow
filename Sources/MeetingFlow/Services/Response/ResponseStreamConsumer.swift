@@ -10,6 +10,7 @@ struct ResponseStreamConsumptionState {
     var usage: AITokenUsage?
     /// Time to first token for this stream, in milliseconds.
     var ttftMs: Int?
+    var finishReason: String?
     /// True once any preview of `fullText` was handed to the screen. The preview
     /// policy hides some (a Micro reply until it has a terminal ending), and text
     /// that was never displayed is not committed to the user.
@@ -42,10 +43,11 @@ struct ResponseStreamConsumer {
             switch event {
             case .token(let token):
                 handleToken(StreamToken(text: token), progress: progress)
-            case .completed(let clean, let usage, let ttftMs):
+            case .completed(let clean, let usage, let ttftMs, let finishReason):
                 progress.state.finishedCleanly = clean
                 progress.state.usage = usage
                 progress.state.ttftMs = ttftMs
+                progress.state.finishReason = finishReason
             }
         }
 
@@ -95,7 +97,7 @@ struct ResponseStreamConsumer {
 
     private func timeoutArmed(state: ResponseStreamConsumptionState) -> Bool {
         let previewText = ResponseStreamingPreviewPolicy.normalizedStreamingPreviewText(
-            ResponsePreviewText(rawValue: state.fullText)
+            ResponsePreviewText(rawValue: state.fullText), preserveFormatting: policy.requiresCode
         )
         return ResponseManager.shouldArmStreamTimeout(
             textLength: state.fullText.count,
@@ -122,7 +124,7 @@ struct ResponseStreamConsumer {
         guard now.timeIntervalSince(progress.buffer.lastFlushTime) >= 0.016 else { return }
 
         let previewText = ResponseStreamingPreviewPolicy.normalizedStreamingPreviewText(
-            ResponsePreviewText(rawValue: progress.state.fullText)
+            ResponsePreviewText(rawValue: progress.state.fullText), preserveFormatting: policy.requiresCode
         )
         guard ResponseStreamingPreviewPolicy.shouldDisplayStreamingPreview(ResponseStreamingPreviewRequest(
             text: ResponsePreviewText(rawValue: previewText),
@@ -165,7 +167,7 @@ struct ResponseStreamConsumer {
         guard !tokenBuffer.isEmpty else { return false }
 
         let previewText = ResponseStreamingPreviewPolicy.normalizedStreamingPreviewText(
-            ResponsePreviewText(rawValue: state.fullText)
+            ResponsePreviewText(rawValue: state.fullText), preserveFormatting: policy.requiresCode
         )
         let willAccept = !state.streamTimedOut &&
             !state.streamDegenerate &&

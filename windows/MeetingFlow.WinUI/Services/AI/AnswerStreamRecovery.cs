@@ -19,16 +19,31 @@ internal sealed class AnswerStreamRecovery(
     /// A replacement written by a request was never shown, so it clears it.
     /// </summary>
     internal sealed record State(string Text, bool FinishedCleanly, bool TimedOut, bool Degenerate,
-        bool PreviewShown = false);
+        bool PreviewShown = false, string? FinishReason = null);
 
-    internal async Task<State?> RecoverAsync(State initial)
+    internal async Task<State?> RecoverAsync(State initial, bool requiresCode = false)
     {
+        if (requiresCode && MeetingFlowCoreMethods.NeedsCodeStreamRecovery(initial.Text,
+                initial.TimedOut || initial.Degenerate || !initial.FinishedCleanly, initial.FinishReason))
+            return await RecoverCodeAsync(initial);
+
         var timedOut = await RecoverTimeoutAsync(initial);
         if (timedOut is null) return null;
         var degenerate = await RecoverDegenerateAsync(timedOut);
         if (degenerate is null) return null;
         var completed = await RecoverUnmarkedAsync(degenerate);
         return completed is null ? null : await RecoverCutOffAsync(completed);
+    }
+
+    private async Task<State?> RecoverCodeAsync(State state)
+    {
+        string? text = await regenerate();
+        if (string.IsNullOrWhiteSpace(text) || IsCutOff(text, 8)) return null;
+        return state with
+        {
+            Text = text, FinishedCleanly = true, TimedOut = false, Degenerate = false,
+            PreviewShown = false, FinishReason = null
+        };
     }
 
     private async Task<State?> RecoverTimeoutAsync(State state)

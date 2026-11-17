@@ -47,9 +47,12 @@ struct ResponseQualityRetryCoordinator {
                 model: retryModel(for: request.primaryModel),
                 temperature: MeetingFlowCore.qualityRetryTemperature(baseTemperature: request.temperature),
                 maxOutputTokens: retryTokenBudget(for: request)
-            ).text
+            )
 
-            let trimmed = retried.trimmingCharacters(in: .whitespacesAndNewlines)
+            if request.policy.requiresCode, AIResponseProvenance.hitOutputLimit(retried.provenance?.finishReason) {
+                return nil
+            }
+            let trimmed = retried.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return nil }
 
             let retryQuality = ResponseQualityValidator.validate(

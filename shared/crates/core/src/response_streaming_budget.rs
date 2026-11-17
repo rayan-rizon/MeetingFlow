@@ -8,6 +8,8 @@ use crate::response_quality::ResponseBand;
 /// Hard cross-platform ceiling for a single visible live answer. Policies may
 /// tune within this limit but cannot accidentally create unbounded stream cost.
 pub const MAX_LIVE_BUDGET: u32 = 2_048;
+const CODE_LIVE_TOKENS: u32 = 768;
+const CODE_RECOVERY_TOKENS: u32 = 1_280;
 
 /// Token budget for the live streaming call.
 #[uniffi::export]
@@ -16,6 +18,9 @@ pub fn live_token_budget(
     policy: AdaptiveResponsePolicy,
     category: QuestionCategory,
 ) -> u32 {
+    if policy.requires_code {
+        return policy.max_output_tokens.max(CODE_LIVE_TOKENS).min(MAX_LIVE_BUDGET);
+    }
     // Room for the diagram a design answer ends with, on top of its words.
     let diagram = if category == QuestionCategory::SystemDesign
         && matches!(policy.band, ResponseBand::Standard | ResponseBand::Expanded)
@@ -37,6 +42,9 @@ pub fn recovery_token_budget(
     live_token_budget: u32,
     policy: AdaptiveResponsePolicy,
 ) -> u32 {
+    if policy.requires_code {
+        return live_token_budget.max(CODE_RECOVERY_TOKENS).min(MAX_LIVE_BUDGET);
+    }
     // The fast models are non-reasoning tiers (reasoning is disabled on every
     // request), so they share the recovery cap. Sonnet is chosen for code and
     // hard problems, whose complete answers run longer.

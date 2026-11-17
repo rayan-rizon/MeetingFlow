@@ -28,6 +28,7 @@ pub struct GeminiTokenUsage {
 pub struct GeminiParsedChunk {
     pub text: String,
     pub usage: Option<GeminiTokenUsage>,
+    pub finish_reason: Option<String>,
 }
 
 // ─────────────────────────────────────────────
@@ -123,7 +124,23 @@ pub fn parse_sse_chunk(json_string: &str) -> Option<GeminiParsedChunk> {
     // Streaming parts are model *tokens*, which split words at arbitrary points.
     // They must be concatenated exactly as received.
     let text = extract_joined_text(&json, PartJoinMode::Verbatim).unwrap_or_default();
-    Some(GeminiParsedChunk { text, usage })
+    let finish_reason = json.get("finishReason")
+        .or_else(|| json.pointer("/choices/0/finish_reason"))
+        .or_else(|| json.pointer("/candidates/0/finishReason"))
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned);
+    Some(GeminiParsedChunk { text, usage, finish_reason })
+}
+
+#[uniffi::export]
+pub fn hit_output_limit(reason: Option<String>) -> bool {
+    reason.is_some_and(|value| ["length", "max_tokens"].iter().any(|tag| value.eq_ignore_ascii_case(tag)))
+}
+
+#[uniffi::export]
+pub fn needs_code_stream_recovery(text: String, interrupted: bool, finish_reason: Option<String>) -> bool {
+    interrupted || hit_output_limit(finish_reason)
+        || crate::response_quality::quality_is_likely_cut_off(text, 8, false, false, false)
 }
 
 /// Join ALL candidates[0].content.parts[*].text while repairing split words.

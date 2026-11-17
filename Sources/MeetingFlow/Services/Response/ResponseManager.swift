@@ -1216,6 +1216,7 @@ public final class ResponseManager: ObservableObject {
             streamDegenerate: consumedStream.streamDegenerate,
             usage: consumedStream.usage,
             ttftMs: consumedStream.ttftMs,
+            finishReason: consumedStream.finishReason,
             previewShown: consumedStream.previewShown
         )
     }
@@ -1245,6 +1246,9 @@ public final class ResponseManager: ObservableObject {
             Self.estimateTokens(in: request.prompt, languageCode: request.turn.detectedLanguage)
         let outputTokens = usage?.candidatesTokenCount ??
             Self.estimateTokens(in: streamState.fullText, languageCode: request.turn.detectedLanguage)
+        #if DEBUG
+        AppLogger.ai.info("DEBUG stream budget=\(request.liveTokenBudget, privacy: .public) output=\(outputTokens, privacy: .public) reported=\(usage != nil, privacy: .public)")
+        #endif
 
         inputTokensThisSession += inputTokens
         outputTokensThisSession += outputTokens
@@ -1282,7 +1286,7 @@ public final class ResponseManager: ObservableObject {
             return
         }
         let normalizedResponseText = ResponseStreamingPreviewPolicy.normalizedResponseText(
-            ResponsePreviewText(rawValue: sanitizedText)
+            ResponsePreviewText(rawValue: sanitizedText), preserveFormatting: request.policy.requiresCode
         )
         let response = AIResponse(
             id: request.responseId,
@@ -1356,10 +1360,13 @@ public final class ResponseManager: ObservableObject {
                 liveTokenBudget: request.liveTokenBudget,
                 policy: request.policy
             )
-        ).text
+        )
 
         guard isActiveGeneration(request.responseId) else { throw CancellationError() }
-        return recovered.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : recovered
+        if request.policy.requiresCode, AIResponseProvenance.hitOutputLimit(recovered.provenance?.finishReason) {
+            return nil
+        }
+        return recovered.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : recovered.text
     }
 
     private func qualityRetry(request: AnswerGenerationRequest, flags: QualityRetryFlags = .none) async -> String? {
@@ -1496,6 +1503,9 @@ public final class ResponseManager: ObservableObject {
         let usage = generated.usage
         inputTokensThisSession += usage?.promptTokenCount ?? 0
         outputTokensThisSession += usage?.candidatesTokenCount ?? 0
+        if request.policy.requiresCode, AIResponseProvenance.hitOutputLimit(generated.provenance?.finishReason) {
+            return false
+        }
         guard let refined = await validateAndRefineAnswer(
             ResponseOutputSanitizer.sanitize(generated.text),
             request: request

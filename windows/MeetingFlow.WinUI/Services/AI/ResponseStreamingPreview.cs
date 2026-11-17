@@ -111,8 +111,9 @@ internal static class ResponseStreamingPreview
     }
 
     /// <summary>Strip markdown emphasis, list markers and empty-quote artifacts from streamed text.</summary>
-    public static string NormalizedStreamingPreviewText(string text)
+    public static string NormalizedStreamingPreviewText(string text, bool preserveFormatting = false)
     {
+        if (preserveFormatting) return text;
         string output = NormalizedResponseText(text);
         output = LeadingBullet.Replace(output, "$1");
 

@@ -20,6 +20,7 @@ internal sealed partial class WindowsResponseManager
     {
         internal StringBuilder Text { get; } = new();
         internal UsageMetadata? Usage;
+        internal string? FinishReason;
         internal bool FirstTokenReceived;
         internal bool FinishedCleanly;
         internal bool TimedOut;
@@ -118,7 +119,7 @@ internal sealed partial class WindowsResponseManager
             TimedOut: state.TimedOut,
             Degenerate: state.Degenerate,
             // Published text is the only text that reached the screen.
-            PreviewShown: state.PreviewShown);
+            PreviewShown: state.PreviewShown, FinishReason: state.FinishReason);
     }
 
     private void RecordSuccessfulStreamConnection(StreamConnectionContext context)
@@ -147,7 +148,7 @@ internal sealed partial class WindowsResponseManager
         }
         if (read.Line is null) return false;
 
-        var action = ProcessStreamLine(new StreamPayload(read.Line), state.Text, ref state.Usage);
+        var action = ProcessStreamLine(new StreamPayload(read.Line), state);
         if (action == StreamLineAction.ContinueWaiting) return true;
         state.FirstTokenReceived = true;
         if (action == StreamLineAction.StopStreaming)
@@ -184,7 +185,7 @@ internal sealed partial class WindowsResponseManager
         }
 
         string full = state.Text.ToString();
-        string preview = ResponseStreamingPreview.NormalizedStreamingPreviewText(full);
+        string preview = ResponseStreamingPreview.NormalizedStreamingPreviewText(full, context.Policy.Core.requiresCode);
         if (!ResponseStreamingPreview.ShouldDisplayStreamingPreview(
                 preview,
                 context.Response.Question,
@@ -204,7 +205,7 @@ internal sealed partial class WindowsResponseManager
         if (state.Text.Length <= state.PublishedLength) return;
 
         string full = state.Text.ToString();
-        string preview = ResponseStreamingPreview.NormalizedStreamingPreviewText(full);
+        string preview = ResponseStreamingPreview.NormalizedStreamingPreviewText(full, context.Policy.Core.requiresCode);
         bool willAccept = !state.TimedOut && !state.Degenerate &&
             ResponseStreamingPreview.ShouldAcceptCompletedStream(full, state.FinishedCleanly);
 
@@ -307,17 +308,17 @@ internal sealed partial class WindowsResponseManager
     private static double StreamAbortTimeoutSeconds(StreamModel model) =>
         model.UsesLongTimeout ? 25.0 : Math.Min(AppConfig.StreamAbortTimeoutSeconds, 10.0);
 
-    private StreamLineAction ProcessStreamLine(StreamPayload payload, StringBuilder streamBuilder, ref UsageMetadata? usage)
+    private StreamLineAction ProcessStreamLine(StreamPayload payload, StreamAccumulator state)
     {
         if (!payload.Value.StartsWith("data: ", StringComparison.Ordinal))
         {
             return StreamLineAction.ContinueWaiting;
         }
 
-        return ProcessStreamDataLine(new StreamPayload(payload.Value[6..]), streamBuilder, ref usage);
+        return ProcessStreamDataLine(new StreamPayload(payload.Value[6..]), state);
     }
 
-    private StreamLineAction ProcessStreamDataLine(StreamPayload payload, StringBuilder streamBuilder, ref UsageMetadata? usage)
+    private StreamLineAction ProcessStreamDataLine(StreamPayload payload, StreamAccumulator state)
     {
         if (payload.Value == "[DONE]")
         {
@@ -326,7 +327,7 @@ internal sealed partial class WindowsResponseManager
 
         try
         {
-            return AppendParsedStreamChunk(payload, streamBuilder, ref usage);
+            return AppendParsedStreamChunk(payload, state);
         }
         catch
         {
@@ -334,7 +335,7 @@ internal sealed partial class WindowsResponseManager
         }
     }
 
-    private StreamLineAction AppendParsedStreamChunk(StreamPayload payload, StringBuilder streamBuilder, ref UsageMetadata? usage)
+    private StreamLineAction AppendParsedStreamChunk(StreamPayload payload, StreamAccumulator state)
     {
         // Keep SSE JSON parsing delegated to the shared Rust core; transport and token publishing stay native.
         var parsed = MeetingFlowCoreMethods.ParseSseChunk(payload.Value);
@@ -343,9 +344,10 @@ internal sealed partial class WindowsResponseManager
             return StreamLineAction.ContinueStreaming;
         }
 
+        state.FinishReason = parsed.finishReason ?? state.FinishReason;
         if (parsed.usage is { } coreUsage)
         {
-            usage = new UsageMetadata(
+            state.Usage = new UsageMetadata(
                 coreUsage.promptTokenCount,
                 coreUsage.candidatesTokenCount,
                 coreUsage.totalTokenCount);
@@ -357,8 +359,8 @@ internal sealed partial class WindowsResponseManager
             return StreamLineAction.ContinueStreaming;
         }
 
-        AppendStreamDelta(streamBuilder, tokenText);
-        if (streamBuilder.Length > AppConfig.MaxStreamedResponseCharacters)
+        AppendStreamDelta(state.Text, tokenText);
+        if (state.Text.Length > AppConfig.MaxStreamedResponseCharacters)
         {
             AppLogger.AI.Warning("Streamed response exceeded max size cap; truncating.");
             return StreamLineAction.StopStreaming;

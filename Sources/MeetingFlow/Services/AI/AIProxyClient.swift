@@ -19,12 +19,13 @@ public enum AIStreamEvent: Sendable, Equatable {
     /// vision. Whichever finished last won the slot, so the main answer could be
     /// billed and profiled with a prefetch's numbers. Carrying the metrics on
     /// the event makes the mix-up unrepresentable.
-    case completed(cleanly: Bool, usage: AITokenUsage?, ttftMs: Int?)
+    case completed(cleanly: Bool, usage: AITokenUsage?, ttftMs: Int?, finishReason: String? = nil)
 }
 
 /// What one SSE stream produced, beyond its tokens.
 struct AIStreamOutcome: Sendable {
     var sawDoneMarker: Bool
+    var finishReason: String?
     var usage: AITokenUsage?
     var ttftMs: Int?
 }
@@ -65,6 +66,7 @@ public struct AIGenerationResult: Sendable {
 }
 
 struct AIParsedChunk: Sendable {
+    let finishReason: String?
     let text: String
     let usage: AITokenUsage?
 }
@@ -298,7 +300,7 @@ public actor AIProxyClient {
 
                     await rateLimiter.recordSuccess()
                     await self.circuitBreaker.recordSuccess()
-                    continuation.yield(.completed(cleanly: outcome.sawDoneMarker, usage: outcome.usage, ttftMs: outcome.ttftMs))
+                    continuation.yield(.completed(cleanly: outcome.sawDoneMarker, usage: outcome.usage, ttftMs: outcome.ttftMs, finishReason: outcome.finishReason))
                     continuation.finish()
 
                 } catch is CancellationError {
@@ -369,7 +371,7 @@ public actor AIProxyClient {
                             // leave the next request under exponential backoff.
                             await rateLimiter.recordSuccess()
                             await self.circuitBreaker.recordSuccess()
-                            continuation.yield(.completed(cleanly: fbOutcome.sawDoneMarker, usage: fbOutcome.usage, ttftMs: fbOutcome.ttftMs))
+                            continuation.yield(.completed(cleanly: fbOutcome.sawDoneMarker, usage: fbOutcome.usage, ttftMs: fbOutcome.ttftMs, finishReason: fbOutcome.finishReason))
                             continuation.finish()
                             return
                         } catch {
@@ -460,7 +462,7 @@ public actor AIProxyClient {
                             // primary path; the request recovered for the user.
                             await rateLimiter.recordSuccess()
                             await self.circuitBreaker.recordSuccess()
-                            continuation.yield(.completed(cleanly: fbOutcome.sawDoneMarker, usage: fbOutcome.usage, ttftMs: fbOutcome.ttftMs))
+                            continuation.yield(.completed(cleanly: fbOutcome.sawDoneMarker, usage: fbOutcome.usage, ttftMs: fbOutcome.ttftMs, finishReason: fbOutcome.finishReason))
                             continuation.finish()
                             return
                         } catch {
@@ -940,6 +942,9 @@ public actor AIProxyClient {
             }
 
             guard let parsed = parseSSEChunk(jsonString) else { continue }
+            if let reason = parsed.finishReason {
+                outcome.finishReason = reason
+            }
             if let usage = parsed.usage {
                 outcome.usage = usage
             }
@@ -1046,7 +1051,7 @@ public actor AIProxyClient {
         // A streamed chunk's parts are token deltas — concatenate exactly.
         let text = Self.extractJoinedText(from: json, mode: .verbatim) ?? ""
 
-        return AIParsedChunk(text: text, usage: usage)
+        return AIParsedChunk(finishReason: AIResponseProvenance.finishReason(in: json), text: text, usage: usage)
     }
 
     func parseNonStreamingResponse(_ data: Data) throws -> AIParsedResponse {

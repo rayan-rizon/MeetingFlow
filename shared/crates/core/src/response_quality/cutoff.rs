@@ -31,6 +31,37 @@ fn count_token(text: &str, token: &str) -> usize {
     text.matches(token).count()
 }
 
+enum FenceStatus {
+    Unclosed,
+    ClosedAtEnd,
+    Other,
+}
+
+fn fence_status(text: &str) -> FenceStatus {
+    let mut open = None;
+    let mut lines = text.trim_end().lines().map(str::trim_start).peekable();
+    while let Some(line) = lines.next() {
+        let Some((marker, suffix)) = fence_line(line) else { continue };
+        let Some(expected) = open else {
+            open = Some(marker);
+            continue;
+        };
+        if marker.starts_with(expected) && suffix.trim().is_empty() {
+            if lines.peek().is_none() {
+                return FenceStatus::ClosedAtEnd;
+            }
+            open = None;
+        }
+    }
+    if open.is_some() { FenceStatus::Unclosed } else { FenceStatus::Other }
+}
+
+fn fence_line(line: &str) -> Option<(&str, &str)> {
+    let marker @ (b'`' | b'~') = *line.as_bytes().first()? else { return None };
+    let width = line.bytes().take_while(|&byte| byte == marker).count();
+    (width >= 3).then(|| line.split_at(width))
+}
+
 /// `isLikelyCutOff`
 pub fn is_likely_cut_off(response_text: &str, policy: CutOffPolicy) -> bool {
     CutOffEvaluation::new(response_text, policy)
@@ -79,6 +110,11 @@ impl<'a> CutOffEvaluation<'a> {
     }
 
     fn is_cut_off(&self) -> bool {
+        match fence_status(self.text) {
+            FenceStatus::Unclosed => return true,
+            FenceStatus::ClosedAtEnd => return self.text.starts_with("ERROR:"),
+            FenceStatus::Other => {}
+        }
         if self.is_error_or_short() {
             return self.text.starts_with("ERROR:");
         }

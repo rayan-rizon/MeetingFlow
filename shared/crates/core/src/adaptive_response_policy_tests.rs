@@ -807,3 +807,39 @@ fn length_settings_differ_and_long_stays_sayable() {
         assert!(words[2].1 <= 220, "{band:?}");
     }
 }
+
+#[test]
+fn explicit_implementation_gets_room_that_explanation_does_not_need() {
+    use crate::models::GeminiModel;
+    use crate::response_streaming_budget::{live_token_budget, recovery_token_budget};
+
+    let budget = |question, category| {
+        let policy = resolve(question, UtteranceIntent::Instruction, category, profile());
+        let live = live_token_budget(GeminiModel::Gpt6Luna, policy.clone(), category);
+        let recovery = recovery_token_budget(GeminiModel::Gpt6Luna, live, policy);
+        (live, recovery)
+    };
+    let (live, recovery) = budget(
+        "Please write complete runnable Python 3 code for an LRUCache with get and put in average O(1) time. Include time and space complexity.",
+        QuestionCategory::Technical,
+    );
+    assert!(live >= 640, "implementation streamed with only {live} tokens");
+    assert!(recovery > live, "implementation recovery has no extra room");
+    assert_eq!(
+        budget("Explain how the cache code updates recency.", QuestionCategory::Technical),
+        (320, 400)
+    );
+    for question in [
+        "Now write a complete Python 3 function named encode.",
+        "Could you give me a SQL query that finds duplicate invoices?",
+        "Please implement an LRU cache.",
+    ] {
+        assert!(budget(question, QuestionCategory::Technical).0 >= 640, "{question}");
+    }
+    for question in [
+        "Write a summary of how our code review process works.",
+        "Implement a process for onboarding new hires.",
+    ] {
+        assert!(budget(question, QuestionCategory::Technical).0 < 640, "{question}");
+    }
+}

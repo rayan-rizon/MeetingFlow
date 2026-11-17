@@ -216,6 +216,11 @@ pub fn fit_response_to_policy(
     profile: UserProfile,
     policy: AdaptiveResponsePolicy,
 ) -> String {
+    // The code and its requested explanation already have their own token budget.
+    // A spoken sentence boundary can land inside an identifier or a code fence.
+    if policy.requires_code {
+        return text.trim().to_string();
+    }
     crate::answer_diagram::with_prose(&text, |prose| fit_prose_to_policy(prose, profile, policy))
 }
 
@@ -837,6 +842,19 @@ holding the whole request context and scoped the entries down.";
             policy,
         );
         assert!(word_count(&fitted) < word_count(&long_text));
+    }
+
+    #[test]
+    fn fit_to_policy_preserves_an_implementation_and_its_complexity() {
+        let profile = UserProfile { length: ResponseLength::Concise, ..UserProfile::default() };
+        let request = turn("Write a Python class for caching.", QuestionCategory::Technical);
+        let policy = resolve_adaptive_policy(request.clone(), profile.clone(), "en".into());
+        let fields = (0..40)
+            .map(|i| format!("        self.cache[{i}] = {i}\n"))
+            .collect::<String>();
+        let answer = format!("```python\nclass Cache:\n    def __init__(self):\n        self.cache = {{}}\n{fields}```\n\nInitialization takes linear time.");
+
+        assert_eq!(fit_response_to_policy(answer.clone(), request, profile, policy), answer);
     }
 
     #[test]

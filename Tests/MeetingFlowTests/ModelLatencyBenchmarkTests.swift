@@ -214,7 +214,7 @@ final class ModelLatencyBenchmarkTests: XCTestCase {
                     // rather than the client-reported `ttftMs` (measured from
                     // the first byte of the SSE stream) — the two are not the
                     // same quantity.
-                    case .completed(let isClean, _, _):
+                    case .completed(let isClean, _, _, _):
                         clean = isClean
                     }
                 }

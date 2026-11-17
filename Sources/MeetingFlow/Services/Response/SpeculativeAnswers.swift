@@ -139,6 +139,8 @@ final class SpeculativeAnswers {
         )
         // The same per-turn policy the final generation resolves.
         let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: profile)
+        // A short speculative response cannot reliably finish a runnable implementation.
+        guard !policy.requiresCode else { return }
         policyKey = policy.cacheVariantKey
 
         do {

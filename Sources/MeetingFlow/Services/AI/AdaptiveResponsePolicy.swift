@@ -33,6 +33,7 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
     public let allowsMultipleParagraphs: Bool
     public let shouldLeadWithDirectAnswer: Bool
     public let speakabilityHint: String
+    public internal(set) var requiresCode = false
 
     public var isBrief: Bool {
         band <= .short
@@ -71,7 +72,7 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
             "t\(maxOutputTokens)",
             prefersBullets ? "bullets" : "prose",
             allowsMultipleParagraphs ? "multi-paragraph" : "single-paragraph"
-        ].joined(separator: "|")
+        ].joined(separator: "|") + (requiresCode ? "|code" : "")
     }
 
 
@@ -101,7 +102,8 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
             prefersBullets: core.prefersBullets,
             allowsMultipleParagraphs: core.allowsMultipleParagraphs,
             shouldLeadWithDirectAnswer: core.shouldLeadWithDirectAnswer,
-            speakabilityHint: core.speakabilityHint
+            speakabilityHint: core.speakabilityHint,
+            requiresCode: core.requiresCode
         )
     }
 

@@ -114,6 +114,45 @@ final class StreamRecoveryTests: XCTestCase {
         }
     }
 
+    func testAShortUnclosedCodeBlockIsRegeneratedEvenWhenTransportCompleted() async throws {
+        let code = "```python\nx = 1\n```"
+        let script = Script(regenerations: [code])
+
+        let result = ready(try await recovery(script).recover(state("```python\nx =", shown: false)))
+
+        XCTAssertEqual(result?.fullText, code)
+        XCTAssertEqual(script.regenerationCalls, 1)
+        XCTAssertEqual(script.qualityRetryCalls, 0)
+    }
+
+    func testOutputLimitRecoversRequestedCodeOnceEvenAfterACompleteSentence() async throws {
+        let implementationPolicy = AdaptiveResponsePolicy.resolve(
+            for: ConversationTurn(
+                speaker: .interviewer,
+                text: "Write a Python function that returns the square of a number.",
+                confidence: 0.9,
+                questionCategory: .technical,
+                utteranceIntent: .question
+            ),
+            profile: UserProfile()
+        )
+        let code = "```python\ndef square(n):\n    return n * n\n```"
+        let script = Script(regenerations: [code])
+        var partial = state("I would multiply the number by itself.")
+        partial.finishReason = "length"
+        let recover = StreamRecovery(
+            policy: implementationPolicy,
+            regenerate: { try script.regenerate() },
+            qualityRetry: { script.qualityRetry() }
+        )
+
+        let result = ready(try await recover.recover(partial))
+
+        XCTAssertEqual(result?.fullText, code)
+        XCTAssertEqual(script.regenerationCalls, 1)
+        XCTAssertEqual(script.qualityRetryCalls, 0)
+    }
+
     // MARK: A stream that ended well
 
     func testAStreamThatEndedCleanlyOnASentenceIsLeftAlone() async throws {

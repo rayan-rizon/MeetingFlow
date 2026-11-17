@@ -1462,6 +1462,10 @@ static class _UniFFILib {
 
 
 
+
+
+
+
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
         _UniFFILib.uniffiCheckApiChecksums();
@@ -2549,6 +2553,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern sbyte uniffi_meeting_flow_core_fn_func_hit_output_limit(RustBuffer @reason,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern sbyte uniffi_meeting_flow_core_fn_func_is_ambiguous_follow_up_question(RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -2662,6 +2670,10 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_func_meeting_recap_prompt(RustBuffer @turns,RustBuffer @language,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern sbyte uniffi_meeting_flow_core_fn_func_needs_code_stream_recovery(RustBuffer @text,sbyte @interrupted,RustBuffer @finishReason,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -3617,6 +3629,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_hit_output_limit(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_is_ambiguous_follow_up_question(
     );
 
@@ -3730,6 +3746,10 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_meeting_recap_prompt(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_needs_code_stream_recovery(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -5201,6 +5221,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_hit_output_limit();
+            if (checksum != 48819) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_hit_output_limit` checksum `48819`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_is_ambiguous_follow_up_question();
             if (checksum != 23234) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_is_ambiguous_follow_up_question` checksum `23234`, library returned `{checksum}`");
@@ -5372,6 +5398,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_meeting_recap_prompt();
             if (checksum != 39947) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_meeting_recap_prompt` checksum `39947`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_needs_code_stream_recovery();
+            if (checksum != 1446) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_needs_code_stream_recovery` checksum `1446`, library returned `{checksum}`");
             }
         }
         {
@@ -11164,6 +11196,7 @@ internal record AdaptiveResponsePolicy (
     uint @minWords,
     uint @maxWords,
     uint @maxOutputTokens,
+    bool @requiresCode,
     bool @prefersBullets,
     bool @allowsMultipleParagraphs,
     bool @shouldLeadWithDirectAnswer,
@@ -11194,6 +11227,7 @@ class FfiConverterTypeAdaptiveResponsePolicy: FfiConverterRustBuffer<AdaptiveRes
             @minWords: FfiConverterUInt32.INSTANCE.Read(stream),
             @maxWords: FfiConverterUInt32.INSTANCE.Read(stream),
             @maxOutputTokens: FfiConverterUInt32.INSTANCE.Read(stream),
+            @requiresCode: FfiConverterBoolean.INSTANCE.Read(stream),
             @prefersBullets: FfiConverterBoolean.INSTANCE.Read(stream),
             @allowsMultipleParagraphs: FfiConverterBoolean.INSTANCE.Read(stream),
             @shouldLeadWithDirectAnswer: FfiConverterBoolean.INSTANCE.Read(stream),
@@ -11215,6 +11249,7 @@ class FfiConverterTypeAdaptiveResponsePolicy: FfiConverterRustBuffer<AdaptiveRes
             + FfiConverterUInt32.INSTANCE.AllocationSize(value.@minWords)
             + FfiConverterUInt32.INSTANCE.AllocationSize(value.@maxWords)
             + FfiConverterUInt32.INSTANCE.AllocationSize(value.@maxOutputTokens)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@requiresCode)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@prefersBullets)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@allowsMultipleParagraphs)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@shouldLeadWithDirectAnswer)
@@ -11234,6 +11269,7 @@ class FfiConverterTypeAdaptiveResponsePolicy: FfiConverterRustBuffer<AdaptiveRes
             FfiConverterUInt32.INSTANCE.Write(value.@minWords, stream);
             FfiConverterUInt32.INSTANCE.Write(value.@maxWords, stream);
             FfiConverterUInt32.INSTANCE.Write(value.@maxOutputTokens, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@requiresCode, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@prefersBullets, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@allowsMultipleParagraphs, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@shouldLeadWithDirectAnswer, stream);
@@ -13075,7 +13111,8 @@ class FfiConverterTypeFollowUpRecoverySuggestion: FfiConverterRustBuffer<FollowU
 /// </summary>
 internal record GeminiParsedChunk (
     string @text,
-    GeminiTokenUsage? @usage
+    GeminiTokenUsage? @usage,
+    string? @finishReason
 ) {
 }
 
@@ -13085,19 +13122,22 @@ class FfiConverterTypeGeminiParsedChunk: FfiConverterRustBuffer<GeminiParsedChun
     public override GeminiParsedChunk Read(BigEndianStream stream) {
         return new GeminiParsedChunk(
             @text: FfiConverterString.INSTANCE.Read(stream),
-            @usage: FfiConverterOptionalTypeGeminiTokenUsage.INSTANCE.Read(stream)
+            @usage: FfiConverterOptionalTypeGeminiTokenUsage.INSTANCE.Read(stream),
+            @finishReason: FfiConverterOptionalString.INSTANCE.Read(stream)
         );
     }
 
     public override int AllocationSize(GeminiParsedChunk value) {
         return 0
             + FfiConverterString.INSTANCE.AllocationSize(value.@text)
-            + FfiConverterOptionalTypeGeminiTokenUsage.INSTANCE.AllocationSize(value.@usage);
+            + FfiConverterOptionalTypeGeminiTokenUsage.INSTANCE.AllocationSize(value.@usage)
+            + FfiConverterOptionalString.INSTANCE.AllocationSize(value.@finishReason);
     }
 
     public override void Write(GeminiParsedChunk value, BigEndianStream stream) {
             FfiConverterString.INSTANCE.Write(value.@text, stream);
             FfiConverterOptionalTypeGeminiTokenUsage.INSTANCE.Write(value.@usage, stream);
+            FfiConverterOptionalString.INSTANCE.Write(value.@finishReason, stream);
     }
 }
 
@@ -21209,6 +21249,14 @@ internal static class MeetingFlowCoreMethods {
     }
 
 
+    public static bool HitOutputLimit(string? @reason) {
+        return FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_hit_output_limit(FfiConverterOptionalString.INSTANCE.Lower(@reason), ref _status)
+));
+    }
+
+
     /// <summary>
     /// True for vague follow-ups that need grounding in the prior response.
     /// </summary>
@@ -21533,6 +21581,14 @@ internal static class MeetingFlowCoreMethods {
         return FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_func_meeting_recap_prompt(FfiConverterSequenceTypeRecapTurn.INSTANCE.Lower(@turns), FfiConverterString.INSTANCE.Lower(@language), ref _status)
+));
+    }
+
+
+    public static bool NeedsCodeStreamRecovery(string @text, bool @interrupted, string? @finishReason) {
+        return FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_needs_code_stream_recovery(FfiConverterString.INSTANCE.Lower(@text), FfiConverterBoolean.INSTANCE.Lower(@interrupted), FfiConverterOptionalString.INSTANCE.Lower(@finishReason), ref _status)
 ));
     }
 

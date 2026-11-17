@@ -118,4 +118,12 @@ final class StreamMetricsCorrelationTests: XCTestCase {
         XCTAssertNil(result.usage)
         XCTAssertNil(result.ttftMs)
     }
+
+    func testMetadataOnlyTerminalChunkRetainsProviderFinishReason() async {
+        let chunk = await AIProxyClient.shared.parseSSEChunk(
+            #"{"candidates":[],"finishReason":"length"}"#
+        )
+        XCTAssertEqual(chunk?.finishReason, "length")
+        XCTAssertEqual(chunk?.text, "")
+    }
 }

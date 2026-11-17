@@ -100,6 +100,7 @@ internal sealed partial class WindowsResponseManager
                 analysis.Intent.ToString(),
                 analysis.Category,
                 profile);
+            if (policy.Core.requiresCode) return;
             string language = WhisperService.GetCurrentLanguageCode();
             string prompt = BuildPrompt(text, analysis.Category, language, profile, analysis);
             string systemPrompt = BuildSystemPrompt(profile, language, analysis);
