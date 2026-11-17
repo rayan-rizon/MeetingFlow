@@ -62,7 +62,7 @@ public sealed class OverlayLayoutStylesTests
         Assert.Equal(expected, OverlayLayoutStyles.SettingsGlyph(style, live));
 
     [Theory]
-    [InlineData(false, false, false, 36)]
+    [InlineData(false, false, false, 34)]
     [InlineData(false, false, true, 40)]
     [InlineData(false, true, true, 84)]
     [InlineData(true, false, true, 36)]

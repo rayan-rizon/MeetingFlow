@@ -46,7 +46,7 @@ public static class OverlayLayoutPolicy
     public const int DefaultHeight = 580;
     public const int MinHeight = 260;
     public const int MaxHeight = 1000;
-    public const int BarHeight = 36;
+    public const int BarHeight = 34;
     /// Refined floating pill (34px) plus 6px air gap above the card below it.
     public const int RefinedBarHeight = 40;
     public const int MinimizedBarHeight = 36;

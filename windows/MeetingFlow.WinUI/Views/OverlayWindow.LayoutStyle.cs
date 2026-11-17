@@ -172,16 +172,16 @@ public sealed partial class OverlayWindow
 
         if (MeetingButtonCapsule is not null)
         {
-            MeetingButtonCapsule.Height = floating ? 26 : 30;
-            MeetingButtonCapsule.CornerRadius = new CornerRadius(floating ? 13 : 15);
+            MeetingButtonCapsule.Height = 26;
+            MeetingButtonCapsule.CornerRadius = new CornerRadius(13);
             MeetingButtonCapsule.MinWidth = floating ? 92 : 150;
         }
 
         if (MeetingButtonShadowHost is not null)
         {
-            MeetingButtonShadowHost.Height = floating ? 26 : 30;
+            MeetingButtonShadowHost.Height = 26;
             MeetingButtonShadowShape.Margin = new Thickness(2);
-            MeetingButtonShadowShape.RadiusX = MeetingButtonShadowShape.RadiusY = floating ? 11 : 13;
+            MeetingButtonShadowShape.RadiusX = MeetingButtonShadowShape.RadiusY = 11;
         }
     }
 
@@ -202,8 +202,8 @@ public sealed partial class OverlayWindow
 
     private void ApplyActionCapsuleSizing(bool floating)
     {
-        var height = floating ? 26 : 28;
-        var cornerRadius = new CornerRadius(floating ? 13 : 14);
+        var height = 26;
+        var cornerRadius = new CornerRadius(13);
 
         foreach (var capsule in new[] { ShowHideCapsule, IdleScreenCapsule, LiveAnswerFill, LiveScreenCapsule, ProfileCapsule })
         {
@@ -267,11 +267,11 @@ public sealed partial class OverlayWindow
 
     private static void ConfigureReadingToggleButton(Button button)
     {
-        button.Width = button.Height = 28;
-        button.CornerRadius = new CornerRadius(14);
+        button.Width = button.Height = 26;
+        button.CornerRadius = new CornerRadius(13);
         if (button.Content is Grid content)
         {
-            content.Width = content.Height = 28;
+            content.Width = content.Height = 26;
         }
     }
 
