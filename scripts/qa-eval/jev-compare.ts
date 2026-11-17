@@ -21,10 +21,11 @@ const DECISION_MODELS = new Set([
   "nace-ai/drex-max",
   "baseten/mammoth-1",
   "liquid/d1-ultra",
+  "openai/gpt-6-luna-decisions",
 ]);
 // Default run: Jev as the baseline beside the newest candidates. Pass model ids
 // as arguments to run any other set.
-const DEFAULT_MODELS = [JEV, "nace-ai/drex-max", "baseten/mammoth-1", "liquid/d1-ultra"];
+const DEFAULT_MODELS = [JEV, "baseten/mammoth-1", "openai/gpt-6-luna-decisions"];
 const isDecision = (m: string) => DECISION_MODELS.has(m) || /decid(er|ion)|typesafe\/jev/.test(m);
 const inputPrice = new Map<string, number>(); // USD per input token, from OpenRouter
 

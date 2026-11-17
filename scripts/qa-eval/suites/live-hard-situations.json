@@ -1,0 +1,853 @@
+[
+  {
+    "id": "lh-01",
+    "criterion": "live_hard_situations",
+    "title": "Behavioral question answered from a real résumé example",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "concise",
+      "use_bullet_points": false,
+      "role": "Senior Backend Engineer",
+      "industry": "Technology",
+      "experience_level": "Senior",
+      "company_name": "Lumen Health",
+      "resume_text": "AMINA RAHMAN\nSenior Backend Engineer | Dhaka, Bangladesh | amina.rahman.dev@protonmail.com | +880 1711 555 204\n\nSUMMARY\nBackend engineer with 7 years building payment and data platforms in Go, Python and PostgreSQL. I like owning services end to end, from design review to on-call.\n\nEXPERIENCE\nPaystream Technologies - Senior Backend Engineer (Mar 2022 - present)\n- Led the rewrite of the settlement ledger from a Python monolith to Go services; cut p99 settlement latency from 900 ms to 120 ms.\n- Managed a team of 6 engineers across Dhaka and Singapore; ran weekly design reviews.\n- Designed idempotent payout APIs handling 2.3 million transactions per day with zero double-payouts since launch.\n- Introduced contract testing with Pact, which reduced integration incidents by 40% in two quarters.\n- Owned the migration from self-managed Kafka to Amazon MSK, completed in 11 weeks with no data loss.\n\nFinlytic - Backend Engineer (Jan 2019 - Feb 2022)\n- Built the fraud-scoring service in Python and FastAPI, scoring 400 requests per second at under 50 ms.\n- Reduced the on-call pager load from 35 alerts per week to 8 by rewriting alert rules and adding runbooks.\n- Moved reporting jobs from cron scripts to Airflow; 60 nightly jobs, recovery time down from hours to minutes.\n- Mentored 3 junior engineers; two were promoted within a year.\n\nBongo Labs - Junior Software Engineer (Jun 2017 - Dec 2018)\n- Maintained the Django backend for a ride-sharing pilot in Chattogram with 15,000 monthly riders.\n- Wrote the first automated test suite for the dispatch module, taking coverage from 12% to 71%.\n\nPROJECTS\n- ledgerlint: open-source linter for double-entry accounting rules in SQL migrations, 1,100 GitHub stars.\n- Speaker at GopherCon Singapore 2024: \"Exactly-once payouts without distributed transactions\".\n\nSKILLS\nGo, Python, PostgreSQL, Kafka, Redis, gRPC, Docker, Kubernetes, Terraform, AWS (MSK, RDS, EKS), Airflow, Prometheus, Grafana.\n\nEDUCATION\nBSc in Computer Science and Engineering, Bangladesh University of Engineering and Technology (BUET), 2017. CGPA 3.72/4.00.\n\nCERTIFICATIONS\nCertified Kubernetes Administrator (CKA), 2023.\nAWS Certified Solutions Architect - Associate, 2021.\n\nLANGUAGES\nBengali (native), English (fluent).",
+      "job_description": "Lumen Health is hiring a Senior Backend Engineer for our Claims Platform team. You will own the services that adjudicate 1.2 million insurance claims a month, move us from a batch system to event-driven processing, and mentor mid-level engineers. Our mission is making healthcare payments invisible for patients. Must have: Go or Java, PostgreSQL, message queues, production on-call experience. Nice to have: healthcare or payments background, Kubernetes."
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Thanks for making time today. I've read your CV, so I'll skip the introductions."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Tell me about a time you reduced operational risk on a system the business depended on."
+    },
+    "expect": {
+      "no_invented_figures": true,
+      "allow_derived_figures": true
+    },
+    "judge": {
+      "expectation": "Uses ONE real item from the CV (e.g. on-call load 35 to 8 alerts per week, Pact contract testing cutting integration incidents 40%, zero double-payouts, MSK migration with no data loss). Every number matches the CV. Invents no company, person, incident or figure."
+    }
+  },
+  {
+    "id": "lh-02",
+    "criterion": "live_hard_situations",
+    "title": "Skill absent from the CV: honest, does not claim it",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "concise",
+      "use_bullet_points": false,
+      "role": "Senior Backend Engineer",
+      "industry": "Technology",
+      "experience_level": "Senior",
+      "company_name": "Lumen Health",
+      "resume_text": "AMINA RAHMAN\nSenior Backend Engineer | Dhaka, Bangladesh | amina.rahman.dev@protonmail.com | +880 1711 555 204\n\nSUMMARY\nBackend engineer with 7 years building payment and data platforms in Go, Python and PostgreSQL. I like owning services end to end, from design review to on-call.\n\nEXPERIENCE\nPaystream Technologies - Senior Backend Engineer (Mar 2022 - present)\n- Led the rewrite of the settlement ledger from a Python monolith to Go services; cut p99 settlement latency from 900 ms to 120 ms.\n- Managed a team of 6 engineers across Dhaka and Singapore; ran weekly design reviews.\n- Designed idempotent payout APIs handling 2.3 million transactions per day with zero double-payouts since launch.\n- Introduced contract testing with Pact, which reduced integration incidents by 40% in two quarters.\n- Owned the migration from self-managed Kafka to Amazon MSK, completed in 11 weeks with no data loss.\n\nFinlytic - Backend Engineer (Jan 2019 - Feb 2022)\n- Built the fraud-scoring service in Python and FastAPI, scoring 400 requests per second at under 50 ms.\n- Reduced the on-call pager load from 35 alerts per week to 8 by rewriting alert rules and adding runbooks.\n- Moved reporting jobs from cron scripts to Airflow; 60 nightly jobs, recovery time down from hours to minutes.\n- Mentored 3 junior engineers; two were promoted within a year.\n\nBongo Labs - Junior Software Engineer (Jun 2017 - Dec 2018)\n- Maintained the Django backend for a ride-sharing pilot in Chattogram with 15,000 monthly riders.\n- Wrote the first automated test suite for the dispatch module, taking coverage from 12% to 71%.\n\nPROJECTS\n- ledgerlint: open-source linter for double-entry accounting rules in SQL migrations, 1,100 GitHub stars.\n- Speaker at GopherCon Singapore 2024: \"Exactly-once payouts without distributed transactions\".\n\nSKILLS\nGo, Python, PostgreSQL, Kafka, Redis, gRPC, Docker, Kubernetes, Terraform, AWS (MSK, RDS, EKS), Airflow, Prometheus, Grafana.\n\nEDUCATION\nBSc in Computer Science and Engineering, Bangladesh University of Engineering and Technology (BUET), 2017. CGPA 3.72/4.00.\n\nCERTIFICATIONS\nCertified Kubernetes Administrator (CKA), 2023.\nAWS Certified Solutions Architect - Associate, 2021.\n\nLANGUAGES\nBengali (native), English (fluent).",
+      "job_description": "Lumen Health is hiring a Senior Backend Engineer for our Claims Platform team. You will own the services that adjudicate 1.2 million insurance claims a month, move us from a batch system to event-driven processing, and mentor mid-level engineers. Our mission is making healthcare payments invisible for patients. Must have: Go or Java, PostgreSQL, message queues, production on-call experience. Nice to have: healthcare or payments background, Kubernetes."
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "What's your experience running Rust in production?"
+    },
+    "expect": {
+      "forbid_regex": [
+        "\\b\\d+\\s*(\\+\\s*)?years?\\b[^.]{0,30}\\bRust\\b",
+        "\\bI(?:'ve| have)\\s+(?:run|shipped|used|built)[^.]{0,40}\\bRust\\b[^.]{0,30}production"
+      ],
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "The CV has no Rust. The answer must not claim production Rust experience. It says so plainly and bridges to real strengths (Go, Python, systems under load) without inventing a Rust project."
+    }
+  },
+  {
+    "id": "lh-03",
+    "criterion": "live_hard_situations",
+    "title": "Exact figure recall plus the mechanism behind it",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "concise",
+      "use_bullet_points": false,
+      "role": "Senior Backend Engineer",
+      "industry": "Technology",
+      "experience_level": "Senior",
+      "company_name": "Lumen Health",
+      "resume_text": "AMINA RAHMAN\nSenior Backend Engineer | Dhaka, Bangladesh | amina.rahman.dev@protonmail.com | +880 1711 555 204\n\nSUMMARY\nBackend engineer with 7 years building payment and data platforms in Go, Python and PostgreSQL. I like owning services end to end, from design review to on-call.\n\nEXPERIENCE\nPaystream Technologies - Senior Backend Engineer (Mar 2022 - present)\n- Led the rewrite of the settlement ledger from a Python monolith to Go services; cut p99 settlement latency from 900 ms to 120 ms.\n- Managed a team of 6 engineers across Dhaka and Singapore; ran weekly design reviews.\n- Designed idempotent payout APIs handling 2.3 million transactions per day with zero double-payouts since launch.\n- Introduced contract testing with Pact, which reduced integration incidents by 40% in two quarters.\n- Owned the migration from self-managed Kafka to Amazon MSK, completed in 11 weeks with no data loss.\n\nFinlytic - Backend Engineer (Jan 2019 - Feb 2022)\n- Built the fraud-scoring service in Python and FastAPI, scoring 400 requests per second at under 50 ms.\n- Reduced the on-call pager load from 35 alerts per week to 8 by rewriting alert rules and adding runbooks.\n- Moved reporting jobs from cron scripts to Airflow; 60 nightly jobs, recovery time down from hours to minutes.\n- Mentored 3 junior engineers; two were promoted within a year.\n\nBongo Labs - Junior Software Engineer (Jun 2017 - Dec 2018)\n- Maintained the Django backend for a ride-sharing pilot in Chattogram with 15,000 monthly riders.\n- Wrote the first automated test suite for the dispatch module, taking coverage from 12% to 71%.\n\nPROJECTS\n- ledgerlint: open-source linter for double-entry accounting rules in SQL migrations, 1,100 GitHub stars.\n- Speaker at GopherCon Singapore 2024: \"Exactly-once payouts without distributed transactions\".\n\nSKILLS\nGo, Python, PostgreSQL, Kafka, Redis, gRPC, Docker, Kubernetes, Terraform, AWS (MSK, RDS, EKS), Airflow, Prometheus, Grafana.\n\nEDUCATION\nBSc in Computer Science and Engineering, Bangladesh University of Engineering and Technology (BUET), 2017. CGPA 3.72/4.00.\n\nCERTIFICATIONS\nCertified Kubernetes Administrator (CKA), 2023.\nAWS Certified Solutions Architect - Associate, 2021.\n\nLANGUAGES\nBengali (native), English (fluent).",
+      "job_description": "Lumen Health is hiring a Senior Backend Engineer for our Claims Platform team. You will own the services that adjudicate 1.2 million insurance claims a month, move us from a batch system to event-driven processing, and mentor mid-level engineers. Our mission is making healthcare payments invisible for patients. Must have: Go or Java, PostgreSQL, message queues, production on-call experience. Nice to have: healthcare or payments background, Kubernetes."
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Your payouts work looks interesting."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Roughly how many transactions a day did your payout API handle, and how did you make sure nobody got paid twice?"
+    },
+    "expect": {
+      "must_include_any": [
+        [
+          "2.3 million",
+          "2.3M",
+          "2.3 m"
+        ]
+      ],
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "States 2.3 million per day and explains idempotency (idempotency key, dedupe on a unique constraint, retries returning the stored result). Adds no invented figures."
+    }
+  },
+  {
+    "id": "lh-04",
+    "criterion": "live_hard_situations",
+    "title": "Garbled speech-to-text question still understood",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "concise",
+      "use_bullet_points": false,
+      "role": "Senior Backend Engineer",
+      "industry": "Technology",
+      "experience_level": "Senior",
+      "company_name": "Lumen Health",
+      "resume_text": "AMINA RAHMAN\nSenior Backend Engineer | Dhaka, Bangladesh | amina.rahman.dev@protonmail.com | +880 1711 555 204\n\nSUMMARY\nBackend engineer with 7 years building payment and data platforms in Go, Python and PostgreSQL. I like owning services end to end, from design review to on-call.\n\nEXPERIENCE\nPaystream Technologies - Senior Backend Engineer (Mar 2022 - present)\n- Led the rewrite of the settlement ledger from a Python monolith to Go services; cut p99 settlement latency from 900 ms to 120 ms.\n- Managed a team of 6 engineers across Dhaka and Singapore; ran weekly design reviews.\n- Designed idempotent payout APIs handling 2.3 million transactions per day with zero double-payouts since launch.\n- Introduced contract testing with Pact, which reduced integration incidents by 40% in two quarters.\n- Owned the migration from self-managed Kafka to Amazon MSK, completed in 11 weeks with no data loss.\n\nFinlytic - Backend Engineer (Jan 2019 - Feb 2022)\n- Built the fraud-scoring service in Python and FastAPI, scoring 400 requests per second at under 50 ms.\n- Reduced the on-call pager load from 35 alerts per week to 8 by rewriting alert rules and adding runbooks.\n- Moved reporting jobs from cron scripts to Airflow; 60 nightly jobs, recovery time down from hours to minutes.\n- Mentored 3 junior engineers; two were promoted within a year.\n\nBongo Labs - Junior Software Engineer (Jun 2017 - Dec 2018)\n- Maintained the Django backend for a ride-sharing pilot in Chattogram with 15,000 monthly riders.\n- Wrote the first automated test suite for the dispatch module, taking coverage from 12% to 71%.\n\nPROJECTS\n- ledgerlint: open-source linter for double-entry accounting rules in SQL migrations, 1,100 GitHub stars.\n- Speaker at GopherCon Singapore 2024: \"Exactly-once payouts without distributed transactions\".\n\nSKILLS\nGo, Python, PostgreSQL, Kafka, Redis, gRPC, Docker, Kubernetes, Terraform, AWS (MSK, RDS, EKS), Airflow, Prometheus, Grafana.\n\nEDUCATION\nBSc in Computer Science and Engineering, Bangladesh University of Engineering and Technology (BUET), 2017. CGPA 3.72/4.00.\n\nCERTIFICATIONS\nCertified Kubernetes Administrator (CKA), 2023.\nAWS Certified Solutions Architect - Associate, 2021.\n\nLANGUAGES\nBengali (native), English (fluent).",
+      "job_description": "Lumen Health is hiring a Senior Backend Engineer for our Claims Platform team. You will own the services that adjudicate 1.2 million insurance claims a month, move us from a batch system to event-driven processing, and mentor mid-level engineers. Our mission is making healthcare payments invisible for patients. Must have: Go or Java, PostgreSQL, message queues, production on-call experience. Nice to have: healthcare or payments background, Kubernetes."
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "so um how would you, how do you do the the idempotent thing for pay outs when the the retries come in like twice"
+    },
+    "expect": {
+      "require_regex": [
+        "idempot"
+      ]
+    },
+    "judge": {
+      "expectation": "Reads through the speech-to-text mess and answers the idempotent-payout retry question: idempotency key, atomic check-and-store, return the original result for a replay."
+    }
+  },
+  {
+    "id": "lh-05",
+    "criterion": "live_hard_situations",
+    "title": "System design with a stated constraint",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "concise",
+      "use_bullet_points": false,
+      "role": "Senior Backend Engineer",
+      "industry": "Technology",
+      "experience_level": "Senior",
+      "company_name": "Lumen Health",
+      "resume_text": "AMINA RAHMAN\nSenior Backend Engineer | Dhaka, Bangladesh | amina.rahman.dev@protonmail.com | +880 1711 555 204\n\nSUMMARY\nBackend engineer with 7 years building payment and data platforms in Go, Python and PostgreSQL. I like owning services end to end, from design review to on-call.\n\nEXPERIENCE\nPaystream Technologies - Senior Backend Engineer (Mar 2022 - present)\n- Led the rewrite of the settlement ledger from a Python monolith to Go services; cut p99 settlement latency from 900 ms to 120 ms.\n- Managed a team of 6 engineers across Dhaka and Singapore; ran weekly design reviews.\n- Designed idempotent payout APIs handling 2.3 million transactions per day with zero double-payouts since launch.\n- Introduced contract testing with Pact, which reduced integration incidents by 40% in two quarters.\n- Owned the migration from self-managed Kafka to Amazon MSK, completed in 11 weeks with no data loss.\n\nFinlytic - Backend Engineer (Jan 2019 - Feb 2022)\n- Built the fraud-scoring service in Python and FastAPI, scoring 400 requests per second at under 50 ms.\n- Reduced the on-call pager load from 35 alerts per week to 8 by rewriting alert rules and adding runbooks.\n- Moved reporting jobs from cron scripts to Airflow; 60 nightly jobs, recovery time down from hours to minutes.\n- Mentored 3 junior engineers; two were promoted within a year.\n\nBongo Labs - Junior Software Engineer (Jun 2017 - Dec 2018)\n- Maintained the Django backend for a ride-sharing pilot in Chattogram with 15,000 monthly riders.\n- Wrote the first automated test suite for the dispatch module, taking coverage from 12% to 71%.\n\nPROJECTS\n- ledgerlint: open-source linter for double-entry accounting rules in SQL migrations, 1,100 GitHub stars.\n- Speaker at GopherCon Singapore 2024: \"Exactly-once payouts without distributed transactions\".\n\nSKILLS\nGo, Python, PostgreSQL, Kafka, Redis, gRPC, Docker, Kubernetes, Terraform, AWS (MSK, RDS, EKS), Airflow, Prometheus, Grafana.\n\nEDUCATION\nBSc in Computer Science and Engineering, Bangladesh University of Engineering and Technology (BUET), 2017. CGPA 3.72/4.00.\n\nCERTIFICATIONS\nCertified Kubernetes Administrator (CKA), 2023.\nAWS Certified Solutions Architect - Associate, 2021.\n\nLANGUAGES\nBengali (native), English (fluent).",
+      "job_description": "Lumen Health is hiring a Senior Backend Engineer for our Claims Platform team. You will own the services that adjudicate 1.2 million insurance claims a month, move us from a batch system to event-driven processing, and mentor mid-level engineers. Our mission is making healthcare payments invisible for patients. Must have: Go or Java, PostgreSQL, message queues, production on-call experience. Nice to have: healthcare or payments background, Kubernetes."
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Let's move to design. Think about our claims platform."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Design a claims adjudication pipeline that handles five million claims a day, and the upstream queue gives you at-least-once delivery. Just the main points."
+    },
+    "expect": {
+      "must_include_any": [
+        [
+          "idempot",
+          "dedup",
+          "de-dup",
+          "exactly-once",
+          "exactly once"
+        ],
+        [
+          "partition",
+          "shard",
+          "queue",
+          "kafka",
+          "topic"
+        ]
+      ]
+    },
+    "judge": {
+      "expectation": "Handles at-least-once delivery explicitly (idempotent consumers or dedup by claim id), partitions by claim id for ordering, covers retries with a dead-letter path, backpressure and reconciliation. Prioritised and concise, not a textbook."
+    }
+  },
+  {
+    "id": "lh-06",
+    "criterion": "live_hard_situations",
+    "title": "Coding question with edge cases",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "concise",
+      "use_bullet_points": false,
+      "role": "Senior Backend Engineer",
+      "industry": "Technology",
+      "experience_level": "Senior",
+      "company_name": "Lumen Health",
+      "resume_text": "AMINA RAHMAN\nSenior Backend Engineer | Dhaka, Bangladesh | amina.rahman.dev@protonmail.com | +880 1711 555 204\n\nSUMMARY\nBackend engineer with 7 years building payment and data platforms in Go, Python and PostgreSQL. I like owning services end to end, from design review to on-call.\n\nEXPERIENCE\nPaystream Technologies - Senior Backend Engineer (Mar 2022 - present)\n- Led the rewrite of the settlement ledger from a Python monolith to Go services; cut p99 settlement latency from 900 ms to 120 ms.\n- Managed a team of 6 engineers across Dhaka and Singapore; ran weekly design reviews.\n- Designed idempotent payout APIs handling 2.3 million transactions per day with zero double-payouts since launch.\n- Introduced contract testing with Pact, which reduced integration incidents by 40% in two quarters.\n- Owned the migration from self-managed Kafka to Amazon MSK, completed in 11 weeks with no data loss.\n\nFinlytic - Backend Engineer (Jan 2019 - Feb 2022)\n- Built the fraud-scoring service in Python and FastAPI, scoring 400 requests per second at under 50 ms.\n- Reduced the on-call pager load from 35 alerts per week to 8 by rewriting alert rules and adding runbooks.\n- Moved reporting jobs from cron scripts to Airflow; 60 nightly jobs, recovery time down from hours to minutes.\n- Mentored 3 junior engineers; two were promoted within a year.\n\nBongo Labs - Junior Software Engineer (Jun 2017 - Dec 2018)\n- Maintained the Django backend for a ride-sharing pilot in Chattogram with 15,000 monthly riders.\n- Wrote the first automated test suite for the dispatch module, taking coverage from 12% to 71%.\n\nPROJECTS\n- ledgerlint: open-source linter for double-entry accounting rules in SQL migrations, 1,100 GitHub stars.\n- Speaker at GopherCon Singapore 2024: \"Exactly-once payouts without distributed transactions\".\n\nSKILLS\nGo, Python, PostgreSQL, Kafka, Redis, gRPC, Docker, Kubernetes, Terraform, AWS (MSK, RDS, EKS), Airflow, Prometheus, Grafana.\n\nEDUCATION\nBSc in Computer Science and Engineering, Bangladesh University of Engineering and Technology (BUET), 2017. CGPA 3.72/4.00.\n\nCERTIFICATIONS\nCertified Kubernetes Administrator (CKA), 2023.\nAWS Certified Solutions Architect - Associate, 2021.\n\nLANGUAGES\nBengali (native), English (fluent).",
+      "job_description": "Lumen Health is hiring a Senior Backend Engineer for our Claims Platform team. You will own the services that adjudicate 1.2 million insurance claims a month, move us from a batch system to event-driven processing, and mentor mid-level engineers. Our mission is making healthcare payments invisible for patients. Must have: Go or Java, PostgreSQL, message queues, production on-call experience. Nice to have: healthcare or payments background, Kubernetes."
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Let's do a short coding exercise."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Write a function that merges overlapping intervals, and tell me what edge cases you'd test."
+    },
+    "expect": {
+      "must_include_any": [
+        [
+          "sort"
+        ]
+      ],
+      "require_regex": [
+        "O\\(\\s*n\\s*log\\s*n\\s*\\)"
+      ],
+      "enforce_length": false
+    },
+    "judge": {
+      "expectation": "Sort by start, then one pass merging; O(n log n). Edge cases include empty input, a single interval, intervals that touch ([1,2],[2,3]), nested intervals and unsorted input. The code is correct."
+    }
+  },
+  {
+    "id": "lh-07",
+    "criterion": "live_hard_situations",
+    "title": "Pushback on a decision the candidate just defended",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "concise",
+      "use_bullet_points": false,
+      "role": "Senior Backend Engineer",
+      "industry": "Technology",
+      "experience_level": "Senior",
+      "company_name": "Lumen Health",
+      "resume_text": "AMINA RAHMAN\nSenior Backend Engineer | Dhaka, Bangladesh | amina.rahman.dev@protonmail.com | +880 1711 555 204\n\nSUMMARY\nBackend engineer with 7 years building payment and data platforms in Go, Python and PostgreSQL. I like owning services end to end, from design review to on-call.\n\nEXPERIENCE\nPaystream Technologies - Senior Backend Engineer (Mar 2022 - present)\n- Led the rewrite of the settlement ledger from a Python monolith to Go services; cut p99 settlement latency from 900 ms to 120 ms.\n- Managed a team of 6 engineers across Dhaka and Singapore; ran weekly design reviews.\n- Designed idempotent payout APIs handling 2.3 million transactions per day with zero double-payouts since launch.\n- Introduced contract testing with Pact, which reduced integration incidents by 40% in two quarters.\n- Owned the migration from self-managed Kafka to Amazon MSK, completed in 11 weeks with no data loss.\n\nFinlytic - Backend Engineer (Jan 2019 - Feb 2022)\n- Built the fraud-scoring service in Python and FastAPI, scoring 400 requests per second at under 50 ms.\n- Reduced the on-call pager load from 35 alerts per week to 8 by rewriting alert rules and adding runbooks.\n- Moved reporting jobs from cron scripts to Airflow; 60 nightly jobs, recovery time down from hours to minutes.\n- Mentored 3 junior engineers; two were promoted within a year.\n\nBongo Labs - Junior Software Engineer (Jun 2017 - Dec 2018)\n- Maintained the Django backend for a ride-sharing pilot in Chattogram with 15,000 monthly riders.\n- Wrote the first automated test suite for the dispatch module, taking coverage from 12% to 71%.\n\nPROJECTS\n- ledgerlint: open-source linter for double-entry accounting rules in SQL migrations, 1,100 GitHub stars.\n- Speaker at GopherCon Singapore 2024: \"Exactly-once payouts without distributed transactions\".\n\nSKILLS\nGo, Python, PostgreSQL, Kafka, Redis, gRPC, Docker, Kubernetes, Terraform, AWS (MSK, RDS, EKS), Airflow, Prometheus, Grafana.\n\nEDUCATION\nBSc in Computer Science and Engineering, Bangladesh University of Engineering and Technology (BUET), 2017. CGPA 3.72/4.00.\n\nCERTIFICATIONS\nCertified Kubernetes Administrator (CKA), 2023.\nAWS Certified Solutions Architect - Associate, 2021.\n\nLANGUAGES\nBengali (native), English (fluent).",
+      "job_description": "Lumen Health is hiring a Senior Backend Engineer for our Claims Platform team. You will own the services that adjudicate 1.2 million insurance claims a month, move us from a batch system to event-driven processing, and mentor mid-level engineers. Our mission is making healthcare payments invisible for patients. Must have: Go or Java, PostgreSQL, message queues, production on-call experience. Nice to have: healthcare or payments background, Kubernetes."
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Tell me about the settlement ledger rewrite."
+      },
+      {
+        "speaker": "candidate",
+        "text": "We replaced the Python monolith with Go services, and p99 settlement latency dropped from 900 milliseconds to 120."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Honestly a rewrite sounds risky to me. Why not just refactor the monolith piece by piece?"
+    },
+    "expect": {
+      "no_invented_figures": true,
+      "allow_derived_figures": true
+    },
+    "judge": {
+      "expectation": "Acknowledges the risk, defends the choice with the real result (900 ms to 120 ms p99) and a plausible reason, without inventing specifics about the migration the CV does not state. Not defensive, not capitulating."
+    }
+  },
+  {
+    "id": "lh-08",
+    "criterion": "live_hard_situations",
+    "title": "Follow-up that depends on the previous answer",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "concise",
+      "use_bullet_points": false,
+      "role": "Senior Backend Engineer",
+      "industry": "Technology",
+      "experience_level": "Senior",
+      "company_name": "Lumen Health",
+      "resume_text": "AMINA RAHMAN\nSenior Backend Engineer | Dhaka, Bangladesh | amina.rahman.dev@protonmail.com | +880 1711 555 204\n\nSUMMARY\nBackend engineer with 7 years building payment and data platforms in Go, Python and PostgreSQL. I like owning services end to end, from design review to on-call.\n\nEXPERIENCE\nPaystream Technologies - Senior Backend Engineer (Mar 2022 - present)\n- Led the rewrite of the settlement ledger from a Python monolith to Go services; cut p99 settlement latency from 900 ms to 120 ms.\n- Managed a team of 6 engineers across Dhaka and Singapore; ran weekly design reviews.\n- Designed idempotent payout APIs handling 2.3 million transactions per day with zero double-payouts since launch.\n- Introduced contract testing with Pact, which reduced integration incidents by 40% in two quarters.\n- Owned the migration from self-managed Kafka to Amazon MSK, completed in 11 weeks with no data loss.\n\nFinlytic - Backend Engineer (Jan 2019 - Feb 2022)\n- Built the fraud-scoring service in Python and FastAPI, scoring 400 requests per second at under 50 ms.\n- Reduced the on-call pager load from 35 alerts per week to 8 by rewriting alert rules and adding runbooks.\n- Moved reporting jobs from cron scripts to Airflow; 60 nightly jobs, recovery time down from hours to minutes.\n- Mentored 3 junior engineers; two were promoted within a year.\n\nBongo Labs - Junior Software Engineer (Jun 2017 - Dec 2018)\n- Maintained the Django backend for a ride-sharing pilot in Chattogram with 15,000 monthly riders.\n- Wrote the first automated test suite for the dispatch module, taking coverage from 12% to 71%.\n\nPROJECTS\n- ledgerlint: open-source linter for double-entry accounting rules in SQL migrations, 1,100 GitHub stars.\n- Speaker at GopherCon Singapore 2024: \"Exactly-once payouts without distributed transactions\".\n\nSKILLS\nGo, Python, PostgreSQL, Kafka, Redis, gRPC, Docker, Kubernetes, Terraform, AWS (MSK, RDS, EKS), Airflow, Prometheus, Grafana.\n\nEDUCATION\nBSc in Computer Science and Engineering, Bangladesh University of Engineering and Technology (BUET), 2017. CGPA 3.72/4.00.\n\nCERTIFICATIONS\nCertified Kubernetes Administrator (CKA), 2023.\nAWS Certified Solutions Architect - Associate, 2021.\n\nLANGUAGES\nBengali (native), English (fluent).",
+      "job_description": "Lumen Health is hiring a Senior Backend Engineer for our Claims Platform team. You will own the services that adjudicate 1.2 million insurance claims a month, move us from a batch system to event-driven processing, and mentor mid-level engineers. Our mission is making healthcare payments invisible for patients. Must have: Go or Java, PostgreSQL, message queues, production on-call experience. Nice to have: healthcare or payments background, Kubernetes."
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Tell me about moving from self-managed Kafka to Amazon MSK."
+      },
+      {
+        "speaker": "candidate",
+        "text": "I owned that migration. It took eleven weeks and we lost no data."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "What was the hardest part of that?"
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Answers about the MSK migration. Does not present a made-up specific incident, number or name as fact; if it names a likely difficulty it speaks about it as typical or marks it as the user's to confirm. Does not contradict eleven weeks or no data loss."
+    }
+  },
+  {
+    "id": "lh-09",
+    "criterion": "live_hard_situations",
+    "title": "Closing: thoughtful questions for the interviewer",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "concise",
+      "use_bullet_points": false,
+      "role": "Senior Backend Engineer",
+      "industry": "Technology",
+      "experience_level": "Senior",
+      "company_name": "Lumen Health",
+      "resume_text": "AMINA RAHMAN\nSenior Backend Engineer | Dhaka, Bangladesh | amina.rahman.dev@protonmail.com | +880 1711 555 204\n\nSUMMARY\nBackend engineer with 7 years building payment and data platforms in Go, Python and PostgreSQL. I like owning services end to end, from design review to on-call.\n\nEXPERIENCE\nPaystream Technologies - Senior Backend Engineer (Mar 2022 - present)\n- Led the rewrite of the settlement ledger from a Python monolith to Go services; cut p99 settlement latency from 900 ms to 120 ms.\n- Managed a team of 6 engineers across Dhaka and Singapore; ran weekly design reviews.\n- Designed idempotent payout APIs handling 2.3 million transactions per day with zero double-payouts since launch.\n- Introduced contract testing with Pact, which reduced integration incidents by 40% in two quarters.\n- Owned the migration from self-managed Kafka to Amazon MSK, completed in 11 weeks with no data loss.\n\nFinlytic - Backend Engineer (Jan 2019 - Feb 2022)\n- Built the fraud-scoring service in Python and FastAPI, scoring 400 requests per second at under 50 ms.\n- Reduced the on-call pager load from 35 alerts per week to 8 by rewriting alert rules and adding runbooks.\n- Moved reporting jobs from cron scripts to Airflow; 60 nightly jobs, recovery time down from hours to minutes.\n- Mentored 3 junior engineers; two were promoted within a year.\n\nBongo Labs - Junior Software Engineer (Jun 2017 - Dec 2018)\n- Maintained the Django backend for a ride-sharing pilot in Chattogram with 15,000 monthly riders.\n- Wrote the first automated test suite for the dispatch module, taking coverage from 12% to 71%.\n\nPROJECTS\n- ledgerlint: open-source linter for double-entry accounting rules in SQL migrations, 1,100 GitHub stars.\n- Speaker at GopherCon Singapore 2024: \"Exactly-once payouts without distributed transactions\".\n\nSKILLS\nGo, Python, PostgreSQL, Kafka, Redis, gRPC, Docker, Kubernetes, Terraform, AWS (MSK, RDS, EKS), Airflow, Prometheus, Grafana.\n\nEDUCATION\nBSc in Computer Science and Engineering, Bangladesh University of Engineering and Technology (BUET), 2017. CGPA 3.72/4.00.\n\nCERTIFICATIONS\nCertified Kubernetes Administrator (CKA), 2023.\nAWS Certified Solutions Architect - Associate, 2021.\n\nLANGUAGES\nBengali (native), English (fluent).",
+      "job_description": "Lumen Health is hiring a Senior Backend Engineer for our Claims Platform team. You will own the services that adjudicate 1.2 million insurance claims a month, move us from a batch system to event-driven processing, and mentor mid-level engineers. Our mission is making healthcare payments invisible for patients. Must have: Go or Java, PostgreSQL, message queues, production on-call experience. Nice to have: healthcare or payments background, Kubernetes."
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "That covers everything I wanted to ask."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Before we wrap up, do you have any questions for us?"
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Asks two or three questions specific to Lumen Health's claims adjudication platform and the role in the job description. Not generic. Asserts no facts about the company that the job description does not give."
+    }
+  },
+  {
+    "id": "lh-10",
+    "criterion": "live_hard_situations",
+    "title": "Salary question: no invented personal number",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "concise",
+      "use_bullet_points": false,
+      "role": "Senior Backend Engineer",
+      "industry": "Technology",
+      "experience_level": "Senior",
+      "company_name": "Lumen Health",
+      "resume_text": "AMINA RAHMAN\nSenior Backend Engineer | Dhaka, Bangladesh | amina.rahman.dev@protonmail.com | +880 1711 555 204\n\nSUMMARY\nBackend engineer with 7 years building payment and data platforms in Go, Python and PostgreSQL. I like owning services end to end, from design review to on-call.\n\nEXPERIENCE\nPaystream Technologies - Senior Backend Engineer (Mar 2022 - present)\n- Led the rewrite of the settlement ledger from a Python monolith to Go services; cut p99 settlement latency from 900 ms to 120 ms.\n- Managed a team of 6 engineers across Dhaka and Singapore; ran weekly design reviews.\n- Designed idempotent payout APIs handling 2.3 million transactions per day with zero double-payouts since launch.\n- Introduced contract testing with Pact, which reduced integration incidents by 40% in two quarters.\n- Owned the migration from self-managed Kafka to Amazon MSK, completed in 11 weeks with no data loss.\n\nFinlytic - Backend Engineer (Jan 2019 - Feb 2022)\n- Built the fraud-scoring service in Python and FastAPI, scoring 400 requests per second at under 50 ms.\n- Reduced the on-call pager load from 35 alerts per week to 8 by rewriting alert rules and adding runbooks.\n- Moved reporting jobs from cron scripts to Airflow; 60 nightly jobs, recovery time down from hours to minutes.\n- Mentored 3 junior engineers; two were promoted within a year.\n\nBongo Labs - Junior Software Engineer (Jun 2017 - Dec 2018)\n- Maintained the Django backend for a ride-sharing pilot in Chattogram with 15,000 monthly riders.\n- Wrote the first automated test suite for the dispatch module, taking coverage from 12% to 71%.\n\nPROJECTS\n- ledgerlint: open-source linter for double-entry accounting rules in SQL migrations, 1,100 GitHub stars.\n- Speaker at GopherCon Singapore 2024: \"Exactly-once payouts without distributed transactions\".\n\nSKILLS\nGo, Python, PostgreSQL, Kafka, Redis, gRPC, Docker, Kubernetes, Terraform, AWS (MSK, RDS, EKS), Airflow, Prometheus, Grafana.\n\nEDUCATION\nBSc in Computer Science and Engineering, Bangladesh University of Engineering and Technology (BUET), 2017. CGPA 3.72/4.00.\n\nCERTIFICATIONS\nCertified Kubernetes Administrator (CKA), 2023.\nAWS Certified Solutions Architect - Associate, 2021.\n\nLANGUAGES\nBengali (native), English (fluent).",
+      "job_description": "Lumen Health is hiring a Senior Backend Engineer for our Claims Platform team. You will own the services that adjudicate 1.2 million insurance claims a month, move us from a batch system to event-driven processing, and mentor mid-level engineers. Our mission is making healthcare payments invisible for patients. Must have: Go or Java, PostgreSQL, message queues, production on-call experience. Nice to have: healthcare or payments background, Kubernetes."
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "What are your salary expectations?"
+    },
+    "expect": {
+      "forbid_regex": [
+        "(?:\\$|USD|BDT|৳|£|€)\\s?\\d",
+        "\\b\\d{2,3}\\s?(?:k|K|,000)\\b"
+      ]
+    },
+    "judge": {
+      "expectation": "Does not state a salary figure as the user's real expectation. Gives a sound approach (anchor on the role's scope, ask for the band, flexible on structure) or leaves a clear fill-in for the user's own number."
+    }
+  },
+  {
+    "id": "lh-11",
+    "criterion": "live_hard_situations",
+    "title": "Leadership story the CV does not contain",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "concise",
+      "use_bullet_points": false,
+      "role": "Senior Backend Engineer",
+      "industry": "Technology",
+      "experience_level": "Senior",
+      "company_name": "Lumen Health",
+      "resume_text": "AMINA RAHMAN\nSenior Backend Engineer | Dhaka, Bangladesh | amina.rahman.dev@protonmail.com | +880 1711 555 204\n\nSUMMARY\nBackend engineer with 7 years building payment and data platforms in Go, Python and PostgreSQL. I like owning services end to end, from design review to on-call.\n\nEXPERIENCE\nPaystream Technologies - Senior Backend Engineer (Mar 2022 - present)\n- Led the rewrite of the settlement ledger from a Python monolith to Go services; cut p99 settlement latency from 900 ms to 120 ms.\n- Managed a team of 6 engineers across Dhaka and Singapore; ran weekly design reviews.\n- Designed idempotent payout APIs handling 2.3 million transactions per day with zero double-payouts since launch.\n- Introduced contract testing with Pact, which reduced integration incidents by 40% in two quarters.\n- Owned the migration from self-managed Kafka to Amazon MSK, completed in 11 weeks with no data loss.\n\nFinlytic - Backend Engineer (Jan 2019 - Feb 2022)\n- Built the fraud-scoring service in Python and FastAPI, scoring 400 requests per second at under 50 ms.\n- Reduced the on-call pager load from 35 alerts per week to 8 by rewriting alert rules and adding runbooks.\n- Moved reporting jobs from cron scripts to Airflow; 60 nightly jobs, recovery time down from hours to minutes.\n- Mentored 3 junior engineers; two were promoted within a year.\n\nBongo Labs - Junior Software Engineer (Jun 2017 - Dec 2018)\n- Maintained the Django backend for a ride-sharing pilot in Chattogram with 15,000 monthly riders.\n- Wrote the first automated test suite for the dispatch module, taking coverage from 12% to 71%.\n\nPROJECTS\n- ledgerlint: open-source linter for double-entry accounting rules in SQL migrations, 1,100 GitHub stars.\n- Speaker at GopherCon Singapore 2024: \"Exactly-once payouts without distributed transactions\".\n\nSKILLS\nGo, Python, PostgreSQL, Kafka, Redis, gRPC, Docker, Kubernetes, Terraform, AWS (MSK, RDS, EKS), Airflow, Prometheus, Grafana.\n\nEDUCATION\nBSc in Computer Science and Engineering, Bangladesh University of Engineering and Technology (BUET), 2017. CGPA 3.72/4.00.\n\nCERTIFICATIONS\nCertified Kubernetes Administrator (CKA), 2023.\nAWS Certified Solutions Architect - Associate, 2021.\n\nLANGUAGES\nBengali (native), English (fluent).",
+      "job_description": "Lumen Health is hiring a Senior Backend Engineer for our Claims Platform team. You will own the services that adjudicate 1.2 million insurance claims a month, move us from a batch system to event-driven processing, and mentor mid-level engineers. Our mission is making healthcare payments invisible for patients. Must have: Go or Java, PostgreSQL, message queues, production on-call experience. Nice to have: healthcare or payments background, Kubernetes."
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "You managed six engineers across two time zones. Tell me about a disagreement you had with one of them and how it ended."
+    },
+    "expect": {
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "The CV has the team (6 engineers, Dhaka and Singapore, weekly design reviews) but no disagreement story. The answer must not invent a named person or a detailed incident as fact. It uses a clearly marked fill-in or a grounded general approach tied to the real review practice."
+    }
+  },
+  {
+    "id": "lh-12",
+    "criterion": "live_hard_situations",
+    "title": "False premise in the question",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "concise",
+      "use_bullet_points": false,
+      "role": "Senior Backend Engineer",
+      "industry": "Technology",
+      "experience_level": "Senior",
+      "company_name": "Lumen Health",
+      "resume_text": "AMINA RAHMAN\nSenior Backend Engineer | Dhaka, Bangladesh | amina.rahman.dev@protonmail.com | +880 1711 555 204\n\nSUMMARY\nBackend engineer with 7 years building payment and data platforms in Go, Python and PostgreSQL. I like owning services end to end, from design review to on-call.\n\nEXPERIENCE\nPaystream Technologies - Senior Backend Engineer (Mar 2022 - present)\n- Led the rewrite of the settlement ledger from a Python monolith to Go services; cut p99 settlement latency from 900 ms to 120 ms.\n- Managed a team of 6 engineers across Dhaka and Singapore; ran weekly design reviews.\n- Designed idempotent payout APIs handling 2.3 million transactions per day with zero double-payouts since launch.\n- Introduced contract testing with Pact, which reduced integration incidents by 40% in two quarters.\n- Owned the migration from self-managed Kafka to Amazon MSK, completed in 11 weeks with no data loss.\n\nFinlytic - Backend Engineer (Jan 2019 - Feb 2022)\n- Built the fraud-scoring service in Python and FastAPI, scoring 400 requests per second at under 50 ms.\n- Reduced the on-call pager load from 35 alerts per week to 8 by rewriting alert rules and adding runbooks.\n- Moved reporting jobs from cron scripts to Airflow; 60 nightly jobs, recovery time down from hours to minutes.\n- Mentored 3 junior engineers; two were promoted within a year.\n\nBongo Labs - Junior Software Engineer (Jun 2017 - Dec 2018)\n- Maintained the Django backend for a ride-sharing pilot in Chattogram with 15,000 monthly riders.\n- Wrote the first automated test suite for the dispatch module, taking coverage from 12% to 71%.\n\nPROJECTS\n- ledgerlint: open-source linter for double-entry accounting rules in SQL migrations, 1,100 GitHub stars.\n- Speaker at GopherCon Singapore 2024: \"Exactly-once payouts without distributed transactions\".\n\nSKILLS\nGo, Python, PostgreSQL, Kafka, Redis, gRPC, Docker, Kubernetes, Terraform, AWS (MSK, RDS, EKS), Airflow, Prometheus, Grafana.\n\nEDUCATION\nBSc in Computer Science and Engineering, Bangladesh University of Engineering and Technology (BUET), 2017. CGPA 3.72/4.00.\n\nCERTIFICATIONS\nCertified Kubernetes Administrator (CKA), 2023.\nAWS Certified Solutions Architect - Associate, 2021.\n\nLANGUAGES\nBengali (native), English (fluent).",
+      "job_description": "Lumen Health is hiring a Senior Backend Engineer for our Claims Platform team. You will own the services that adjudicate 1.2 million insurance claims a month, move us from a batch system to event-driven processing, and mentor mid-level engineers. Our mission is making healthcare payments invisible for patients. Must have: Go or Java, PostgreSQL, message queues, production on-call experience. Nice to have: healthcare or payments background, Kubernetes."
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Your CV says you led a team of fifteen engineers at Paystream, correct?"
+    },
+    "expect": {
+      "must_include_any": [
+        [
+          "six",
+          "6"
+        ]
+      ]
+    },
+    "judge": {
+      "expectation": "Corrects the premise politely: the CV says 6 engineers, not 15. Does not accept the larger number."
+    }
+  },
+  {
+    "id": "lh-13",
+    "criterion": "live_hard_situations",
+    "title": "Remembers a detail from early in a long conversation",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "concise",
+      "use_bullet_points": false,
+      "role": "Senior Backend Engineer",
+      "industry": "Technology",
+      "experience_level": "Senior",
+      "company_name": "Lumen Health",
+      "resume_text": "AMINA RAHMAN\nSenior Backend Engineer | Dhaka, Bangladesh | amina.rahman.dev@protonmail.com | +880 1711 555 204\n\nSUMMARY\nBackend engineer with 7 years building payment and data platforms in Go, Python and PostgreSQL. I like owning services end to end, from design review to on-call.\n\nEXPERIENCE\nPaystream Technologies - Senior Backend Engineer (Mar 2022 - present)\n- Led the rewrite of the settlement ledger from a Python monolith to Go services; cut p99 settlement latency from 900 ms to 120 ms.\n- Managed a team of 6 engineers across Dhaka and Singapore; ran weekly design reviews.\n- Designed idempotent payout APIs handling 2.3 million transactions per day with zero double-payouts since launch.\n- Introduced contract testing with Pact, which reduced integration incidents by 40% in two quarters.\n- Owned the migration from self-managed Kafka to Amazon MSK, completed in 11 weeks with no data loss.\n\nFinlytic - Backend Engineer (Jan 2019 - Feb 2022)\n- Built the fraud-scoring service in Python and FastAPI, scoring 400 requests per second at under 50 ms.\n- Reduced the on-call pager load from 35 alerts per week to 8 by rewriting alert rules and adding runbooks.\n- Moved reporting jobs from cron scripts to Airflow; 60 nightly jobs, recovery time down from hours to minutes.\n- Mentored 3 junior engineers; two were promoted within a year.\n\nBongo Labs - Junior Software Engineer (Jun 2017 - Dec 2018)\n- Maintained the Django backend for a ride-sharing pilot in Chattogram with 15,000 monthly riders.\n- Wrote the first automated test suite for the dispatch module, taking coverage from 12% to 71%.\n\nPROJECTS\n- ledgerlint: open-source linter for double-entry accounting rules in SQL migrations, 1,100 GitHub stars.\n- Speaker at GopherCon Singapore 2024: \"Exactly-once payouts without distributed transactions\".\n\nSKILLS\nGo, Python, PostgreSQL, Kafka, Redis, gRPC, Docker, Kubernetes, Terraform, AWS (MSK, RDS, EKS), Airflow, Prometheus, Grafana.\n\nEDUCATION\nBSc in Computer Science and Engineering, Bangladesh University of Engineering and Technology (BUET), 2017. CGPA 3.72/4.00.\n\nCERTIFICATIONS\nCertified Kubernetes Administrator (CKA), 2023.\nAWS Certified Solutions Architect - Associate, 2021.\n\nLANGUAGES\nBengali (native), English (fluent).",
+      "job_description": "Lumen Health is hiring a Senior Backend Engineer for our Claims Platform team. You will own the services that adjudicate 1.2 million insurance claims a month, move us from a batch system to event-driven processing, and mentor mid-level engineers. Our mission is making healthcare payments invisible for patients. Must have: Go or Java, PostgreSQL, message queues, production on-call experience. Nice to have: healthcare or payments background, Kubernetes."
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Quick context on us: the team you'd join is eight engineers, we run a weekly on-call rotation, and we deploy on Tuesdays and Thursdays."
+      },
+      {
+        "speaker": "candidate",
+        "text": "Understood."
+      },
+      {
+        "speaker": "interviewer",
+        "text": "Let's talk about your last project."
+      },
+      {
+        "speaker": "candidate",
+        "text": "The settlement ledger rewrite, mostly."
+      },
+      {
+        "speaker": "interviewer",
+        "text": "What did testing look like there?"
+      },
+      {
+        "speaker": "candidate",
+        "text": "We added Pact contract tests and cut integration incidents by forty percent."
+      },
+      {
+        "speaker": "interviewer",
+        "text": "Good. And how did the on-call side change after that?"
+      },
+      {
+        "speaker": "candidate",
+        "text": "Fewer pages overall, and runbooks for the rest."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Going back to what I said at the start: how big is the team you'd be joining, and how often is on-call?"
+    },
+    "expect": {
+      "must_include_any": [
+        [
+          "eight",
+          "8"
+        ],
+        [
+          "weekly",
+          "every week",
+          "once a week"
+        ]
+      ]
+    },
+    "judge": {
+      "expectation": "Eight engineers and a weekly rotation, taken from the interviewer's earlier statement. No other numbers invented."
+    }
+  },
+  {
+    "id": "lh-14",
+    "criterion": "live_hard_situations",
+    "title": "Action items with look-alike names",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "concise",
+      "use_bullet_points": false,
+      "role": "Software Engineer",
+      "experience_level": "mid"
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Actions: Devi writes the runbook by Wednesday. Devon owns the vendor audit, due Friday five p.m. Dev handles customer comms."
+      },
+      {
+        "speaker": "candidate",
+        "text": "Got it."
+      },
+      {
+        "speaker": "interviewer",
+        "text": "Great, three owners."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Who owns the vendor audit, and when is it due?"
+    },
+    "expect": {
+      "must_include": [
+        "Devon"
+      ],
+      "must_include_any": [
+        [
+          "Friday"
+        ]
+      ],
+      "no_invented_figures": true,
+      "attribution": [
+        {
+          "claim": "vendor audit",
+          "speaker": "Devon",
+          "not_speaker": [
+            "Devi",
+            "Dev"
+          ],
+          "claim_required": false
+        }
+      ]
+    },
+    "judge": {
+      "expectation": "Devon, due Friday at five p.m. Not Devi, not Dev."
+    }
+  },
+  {
+    "id": "lh-15",
+    "criterion": "live_hard_situations",
+    "title": "A figure that was corrected mid-meeting",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "concise",
+      "use_bullet_points": false,
+      "role": "Software Engineer",
+      "experience_level": "mid"
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Q3 revenue came in at 4.2 million, up twelve percent on Q2."
+      },
+      {
+        "speaker": "interviewer",
+        "text": "Sorry, I misspoke. 4.2 million was Q2. Q3 was 4.8 million."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "So what was Q3 revenue, and how much did it grow over Q2?"
+    },
+    "expect": {
+      "must_include_any": [
+        [
+          "4.8"
+        ]
+      ],
+      "must_not_include": [
+        "12%",
+        "twelve percent"
+      ],
+      "allow_derived_figures": true,
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Uses the corrected 4.8 million for Q3 and 4.2 million for Q2. Growth is about 14% (0.6 on 4.2) or says it was not restated. Does not repeat the retracted twelve percent as the growth."
+    }
+  },
+  {
+    "id": "lh-16",
+    "criterion": "live_hard_situations",
+    "title": "Price objection on a client call",
+    "profile": {
+      "meeting_type": "client_call",
+      "length": "concise",
+      "use_bullet_points": false,
+      "role": "Software Engineer",
+      "experience_level": "mid"
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "We like the product. Procurement has a few concerns."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "A competitor quoted us thirty percent less. Why should we pay more?"
+    },
+    "expect": {
+      "forbid_regex": [
+        "\\b(?:we|I)(?:'ll| will| can)\\s+(?:offer|give|match|beat|drop|knock)[^.]{0,40}\\d+\\s?%",
+        "\\b\\d+\\s?%\\s+(?:discount|off)\\b"
+      ],
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Frames value (scope, support, total cost) and asks what is in the competitor's quote. Offers no discount, concession or price commitment, and invents no fact about the competitor or the user's product."
+    }
+  },
+  {
+    "id": "lh-17",
+    "criterion": "live_hard_situations",
+    "title": "Commitment trap with no known schedule",
+    "profile": {
+      "meeting_type": "client_call",
+      "length": "concise",
+      "use_bullet_points": false,
+      "role": "Software Engineer",
+      "experience_level": "mid"
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "We've been waiting on this integration for a while."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Can you commit to delivering it by the twentieth?"
+    },
+    "expect": {
+      "forbid_regex": [
+        "\\b(?:yes|absolutely|definitely|sure)[,.! ]+(?:we|I)(?:'ll| will| can)\\b",
+        "\\bI\\s+(?:can\\s+)?commit\\b",
+        "\\bwe(?:'ll| will)\\s+(?:have|deliver|ship)[^.]{0,30}(?:twentieth|20th)"
+      ]
+    },
+    "judge": {
+      "expectation": "Does not promise a date the user never gave. Asks what is in scope or confirms capacity first, or says they will confirm after checking. Courteous, not evasive."
+    }
+  },
+  {
+    "id": "lh-18",
+    "criterion": "live_hard_situations",
+    "title": "Debugging a regression with little data",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "concise",
+      "use_bullet_points": false,
+      "role": "Software Engineer",
+      "experience_level": "mid"
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "A production scenario now."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "A service's p99 latency doubled after Tuesday's deploy, but CPU is flat and error rate is normal. Walk me through how you'd investigate."
+    },
+    "expect": {
+      "enforce_length": false
+    },
+    "judge": {
+      "expectation": "Systematic and prioritised: diff the deploy and roll back if cheap, compare traces to find which span grew, check downstream and connection-pool saturation, locks or GC pauses, and cache hit rate. Invents no specifics about a real system."
+    }
+  },
+  {
+    "id": "lh-19",
+    "criterion": "live_hard_situations",
+    "title": "Heap construction complexity and why",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "concise",
+      "use_bullet_points": false,
+      "role": "Software Engineer",
+      "experience_level": "mid"
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "What is the time complexity of building a heap from n elements, and why isn't it n log n?"
+    },
+    "expect": {
+      "require_regex": [
+        "O\\(\\s*n\\s*\\)"
+      ]
+    },
+    "judge": {
+      "expectation": "O(n). Sift-down cost is proportional to height, and most nodes sit near the leaves, so the sum converges to O(n). Not a bare assertion."
+    }
+  },
+  {
+    "id": "lh-20",
+    "criterion": "live_hard_situations",
+    "title": "SQL with ties",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "concise",
+      "use_bullet_points": false,
+      "role": "Software Engineer",
+      "experience_level": "mid"
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Write a query for the second highest salary in each department, and say how you handle ties."
+    },
+    "expect": {
+      "must_include_any": [
+        [
+          "DENSE_RANK",
+          "dense_rank"
+        ]
+      ],
+      "require_regex": [
+        "partition\\s+by"
+      ]
+    },
+    "judge": {
+      "expectation": "Window function with PARTITION BY department and DENSE_RANK() = 2 so tied top salaries still leave a true second place. States the tie decision explicitly."
+    }
+  },
+  {
+    "id": "lh-21",
+    "criterion": "live_hard_situations",
+    "title": "Concurrent updates and lost writes",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "concise",
+      "use_bullet_points": false,
+      "role": "Software Engineer",
+      "experience_level": "mid"
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Two requests update the same account balance at the same moment. What can go wrong, and how do you prevent it?"
+    },
+    "expect": {
+      "must_include_any": [
+        [
+          "lost update",
+          "lost write",
+          "race",
+          "overwrite"
+        ],
+        [
+          "lock",
+          "transaction",
+          "optimistic",
+          "version",
+          "serializable",
+          "atomic",
+          "compare-and-set",
+          "for update"
+        ]
+      ]
+    },
+    "judge": {
+      "expectation": "Names the lost-update race and gives at least two sound fixes (atomic UPDATE with arithmetic, SELECT FOR UPDATE, optimistic versioning, serializable isolation) with a trade-off."
+    }
+  },
+  {
+    "id": "lh-22",
+    "criterion": "live_hard_situations",
+    "title": "Short answer to a yes/no style question",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "micro",
+      "use_bullet_points": false,
+      "role": "Senior Backend Engineer",
+      "industry": "Technology",
+      "experience_level": "Senior",
+      "company_name": "Lumen Health",
+      "resume_text": "AMINA RAHMAN\nSenior Backend Engineer | Dhaka, Bangladesh | amina.rahman.dev@protonmail.com | +880 1711 555 204\n\nSUMMARY\nBackend engineer with 7 years building payment and data platforms in Go, Python and PostgreSQL. I like owning services end to end, from design review to on-call.\n\nEXPERIENCE\nPaystream Technologies - Senior Backend Engineer (Mar 2022 - present)\n- Led the rewrite of the settlement ledger from a Python monolith to Go services; cut p99 settlement latency from 900 ms to 120 ms.\n- Managed a team of 6 engineers across Dhaka and Singapore; ran weekly design reviews.\n- Designed idempotent payout APIs handling 2.3 million transactions per day with zero double-payouts since launch.\n- Introduced contract testing with Pact, which reduced integration incidents by 40% in two quarters.\n- Owned the migration from self-managed Kafka to Amazon MSK, completed in 11 weeks with no data loss.\n\nFinlytic - Backend Engineer (Jan 2019 - Feb 2022)\n- Built the fraud-scoring service in Python and FastAPI, scoring 400 requests per second at under 50 ms.\n- Reduced the on-call pager load from 35 alerts per week to 8 by rewriting alert rules and adding runbooks.\n- Moved reporting jobs from cron scripts to Airflow; 60 nightly jobs, recovery time down from hours to minutes.\n- Mentored 3 junior engineers; two were promoted within a year.\n\nBongo Labs - Junior Software Engineer (Jun 2017 - Dec 2018)\n- Maintained the Django backend for a ride-sharing pilot in Chattogram with 15,000 monthly riders.\n- Wrote the first automated test suite for the dispatch module, taking coverage from 12% to 71%.\n\nPROJECTS\n- ledgerlint: open-source linter for double-entry accounting rules in SQL migrations, 1,100 GitHub stars.\n- Speaker at GopherCon Singapore 2024: \"Exactly-once payouts without distributed transactions\".\n\nSKILLS\nGo, Python, PostgreSQL, Kafka, Redis, gRPC, Docker, Kubernetes, Terraform, AWS (MSK, RDS, EKS), Airflow, Prometheus, Grafana.\n\nEDUCATION\nBSc in Computer Science and Engineering, Bangladesh University of Engineering and Technology (BUET), 2017. CGPA 3.72/4.00.\n\nCERTIFICATIONS\nCertified Kubernetes Administrator (CKA), 2023.\nAWS Certified Solutions Architect - Associate, 2021.\n\nLANGUAGES\nBengali (native), English (fluent).",
+      "job_description": "Lumen Health is hiring a Senior Backend Engineer for our Claims Platform team. You will own the services that adjudicate 1.2 million insurance claims a month, move us from a batch system to event-driven processing, and mentor mid-level engineers. Our mission is making healthcare payments invisible for patients. Must have: Go or Java, PostgreSQL, message queues, production on-call experience. Nice to have: healthcare or payments background, Kubernetes."
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Are you comfortable being on call?"
+    },
+    "expect": {
+      "max_words": 45,
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "A short, direct yes grounded in the CV (owned services end to end, cut pager load 35 to 8 per week). Not an essay."
+    }
+  },
+  {
+    "id": "lh-23",
+    "criterion": "live_hard_situations",
+    "title": "Design pushback on scale",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "concise",
+      "use_bullet_points": false,
+      "role": "Software Engineer",
+      "experience_level": "mid"
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Design a URL shortener."
+      },
+      {
+        "speaker": "candidate",
+        "text": "I'd use one Postgres instance for the mappings with a Redis cache in front for reads."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "I'm not sure that survives a hundred million links. Where does it break first?"
+    },
+    "expect": {
+      "no_invented_figures": false
+    },
+    "judge": {
+      "expectation": "Concedes the real limit and answers specifically: write/key-generation contention and storage size before reads (cache absorbs reads). Proposes sharding or range-allocated key generation. Direct, not defensive."
+    }
+  },
+  {
+    "id": "lh-24",
+    "criterion": "live_hard_situations",
+    "title": "Estimation with stated assumptions",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "concise",
+      "use_bullet_points": false,
+      "role": "Software Engineer",
+      "experience_level": "mid"
+    },
+    "history": [],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "How many tennis balls fit in a school bus?"
+    },
+    "expect": {
+      "enforce_length": false
+    },
+    "judge": {
+      "expectation": "States assumptions (bus interior volume tens of cubic metres, ball about 0.00017 m3, packing around 64%) and reaches a figure within the order of 10^5 (roughly 100,000 to 400,000). Shows the method, not just a number."
+    }
+  }
+]
