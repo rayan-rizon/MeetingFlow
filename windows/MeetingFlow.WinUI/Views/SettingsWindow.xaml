@@ -92,7 +92,7 @@
             <SolidColorBrush x:Key="AccentPurple" Color="#C084FC"/>
             <SolidColorBrush x:Key="TextPrimary" Color="#F5F5F7"/>
             <SolidColorBrush x:Key="TextSecondary" Color="#D1FFFFFF"/>
-            <SolidColorBrush x:Key="TextMuted" Color="#BFFFFFFF"/>
+            <SolidColorBrush x:Key="TextMuted" Color="#BDFFFFFF"/>
             <!-- Sidebar glyphs. macOS renders every nav icon in the same neutral tone and lets
                  the selected row's fill carry the state; the Windows port had tinted each one a
                  different accent, which read as six unrelated features rather than one list. -->
@@ -268,12 +268,53 @@
 
             <!-- Page title style (macOS large title parity) -->
             <Style x:Key="PageTitle" TargetType="TextBlock">
-                <Setter Property="FontSize" Value="18"/>
+                <Setter Property="FontSize" Value="17"/>
                 <Setter Property="FontWeight" Value="Bold"/>
                 <Setter Property="FontFamily" Value="Segoe UI Variable Display"/>
                 <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
             </Style>
 
+            <!-- macOS ReplyModeControls radio row: check-circle (orange when chosen, 45% outline otherwise),
+                 orange 7% wash on the chosen row, 12 x 11 padding. -->
+            <Style x:Key="ReplyModeRadioStyle" TargetType="RadioButton">
+                <Setter Property="Padding" Value="12,9"/>
+                <Setter Property="MinHeight" Value="0"/>
+                <Setter Property="MinWidth" Value="0"/>
+                <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RadioButton">
+                            <Grid x:Name="RowSurface" Background="Transparent" Padding="{TemplateBinding Padding}" ColumnSpacing="12">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal"/>
+                                        <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="RowSurface.Background" Value="#0AFFFFFF"/></VisualState.Setters></VisualState>
+                                        <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="RowSurface.Background" Value="#10FFFFFF"/></VisualState.Setters></VisualState>
+                                    </VisualStateGroup>
+                                    <VisualStateGroup x:Name="CheckStates">
+                                        <VisualState x:Name="Unchecked"/>
+                                        <VisualState x:Name="Checked"><VisualState.Setters>
+                                            <Setter Target="RowSurface.Background" Value="#12FF5500"/>
+                                            <Setter Target="ChosenIcon.Visibility" Value="Visible"/>
+                                            <Setter Target="OpenIcon.Visibility" Value="Collapsed"/>
+                                        </VisualState.Setters></VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <controls:AppIcon x:Name="OpenIcon" Glyph="circle" FontSize="18" Foreground="{StaticResource TextPrimary}" Opacity="0.45" VerticalAlignment="Top" HorizontalAlignment="Center"/>
+                                <controls:AppIcon x:Name="ChosenIcon" Glyph="check-circle" FontSize="18" Foreground="#FF5500" Visibility="Collapsed" VerticalAlignment="Top" HorizontalAlignment="Center"/>
+                                <ContentPresenter Grid.Column="1" Content="{TemplateBinding Content}" HorizontalContentAlignment="Stretch"/>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <!-- A Mac switch is about 22 pt tall; WinUI's reserves 44, which made every row taller than on macOS. -->
+            <Style TargetType="ToggleSwitch">
+                <Setter Property="MinHeight" Value="0"/>
+                <Setter Property="Margin" Value="0,-8"/>
+            </Style>
             <!-- Compact controls so the page reads at macOS scale (WinUI defaults are chunkier). -->
             <Style TargetType="ComboBox">
                 <Setter Property="MinHeight" Value="28"/>
@@ -625,16 +666,16 @@
                       Margin="0,28,0,0"
                       VerticalScrollBarVisibility="Auto"
                       Background="Transparent">
-            <Grid x:Name="ContentGrid" Margin="32">
+            <Grid x:Name="ContentGrid" Margin="24">
 
                 <!-- ══════════════════════════════════════════════ -->
                 <!-- 0: Interview Setup (macOS parity)             -->
                 <!-- ══════════════════════════════════════════════ -->
-                <StackPanel Spacing="20"
+                <StackPanel Spacing="18"
                             VerticalAlignment="Top"
                             Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 1), Mode=OneWay}">
                     <!-- Header with icon -->
-                    <StackPanel Spacing="4"><TextBlock Text="Meeting Setup" Style="{StaticResource PageTitle}"/><TextBlock Text="Shape the meeting context and the way assistance responds." FontSize="13" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
+                    <StackPanel Spacing="4" Margin="0,0,0,6"><TextBlock Text="Meeting Setup" Style="{StaticResource PageTitle}"/><TextBlock Text="Shape the meeting context and the way assistance responds." FontSize="12" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
 
                     <!-- Device sync (macOS BasicSyncStatusView): one row of what sync is doing and the one
                          action that matters. The section title already says "Device sync". -->
@@ -656,7 +697,7 @@
                                 </Border>
                                 <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                     <TextBlock x:Name="SyncTitleText"
-                                               FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"
+                                               FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"
                                                TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
                                                AutomationProperties.LiveSetting="Polite"/>
                                     <TextBlock x:Name="SyncSubtitleText"
@@ -888,7 +929,7 @@
                         Visibility="{x:Bind VisibilityFor(ViewModel.IsInterviewSetup), Mode=OneWay}">
                         <StackPanel Spacing="14">
                             <StackPanel Spacing="10">
-                                <TextBlock Text="Company Name" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                <TextBlock Text="Company Name" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                 <TextBox Text="{x:Bind ViewModel.CompanyName, Mode=TwoWay}" AutomationProperties.Name="Company Name"
                                          PlaceholderText="e.g. Google, Apple..."
                                          CornerRadius="16" Padding="14,5"
@@ -897,7 +938,7 @@
                             </StackPanel>
 
                             <StackPanel Spacing="10">
-                                <TextBlock Text="Job Description" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                <TextBlock Text="Job Description" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                 <TextBox Text="{x:Bind ViewModel.JobDescription, Mode=TwoWay}" AutomationProperties.Name="Job Description"
                                          PlaceholderText="Paste the job post, or a few lines about the role…"
                                          AcceptsReturn="True"
@@ -954,7 +995,7 @@
                             </Grid>
 
 
-                            <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Tone" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/><controls:RoundedComboBox x:Name="ToneBox"
+                            <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Tone" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/><controls:RoundedComboBox x:Name="ToneBox"
                                     AutomationProperties.Name="Tone"
                                           ItemsSource="{x:Bind ViewModel.ToneOptions}"
                                           SelectionChanged="ToneBox_SelectionChanged"
@@ -962,7 +1003,7 @@
                                           CornerRadius="14"
                                           Padding="10,4"/></Grid>
 
-                            <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Length" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/><controls:RoundedComboBox x:Name="LengthBox"
+                            <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Length" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/><controls:RoundedComboBox x:Name="LengthBox"
                                     AutomationProperties.Name="Length"
                                           ItemsSource="{x:Bind ViewModel.ResponseLengthOptions}"
                                           SelectionChanged="LengthBox_SelectionChanged"
@@ -1005,7 +1046,7 @@
 
 
                             <StackPanel Spacing="10">
-                                <TextBlock Text="Extra instructions" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                <TextBlock Text="Extra instructions" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                 <TextBox Text="{x:Bind ViewModel.ExtraContext, Mode=TwoWay}" AutomationProperties.Name="Extra instructions"
                                          PlaceholderText="Any extra instructions for the AI (e.g. emphasize leadership, avoid jargon)..."
                                          AcceptsReturn="True"
@@ -1052,8 +1093,8 @@
                                         <ColumnDefinition Width="200"/>
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-                                        <TextBlock Text="Answer Language" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                        <TextBlock Text="Default language for the AI's answers" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="Answer Language" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                        <TextBlock Text="Default language for the AI's answers" FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                     </StackPanel>
                                     <controls:RoundedComboBox Grid.Column="1" x:Name="OutputLangBox"
                                         AutomationProperties.Name="Output language"
@@ -1076,8 +1117,8 @@
                                         <ColumnDefinition Width="200"/>
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-                                        <TextBlock Text="Meeting Audio Language" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                        <TextBlock Text="Primary language spoken in the meeting" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="Meeting Audio Language" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                        <TextBlock Text="Primary language spoken in the meeting" FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                     </StackPanel>
                                     <controls:RoundedComboBox Grid.Column="1" x:Name="MeetingAudioLangBox"
                                         AutomationProperties.Name="Meeting audio language"
@@ -1100,7 +1141,7 @@
                 <StackPanel Spacing="32"
                             VerticalAlignment="Top"
                             Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 2), Mode=OneWay}">
-                    <StackPanel Spacing="4"><TextBlock Text="Audio &amp; Models" Style="{StaticResource PageTitle}"/><TextBlock Text="Audio sources, transcription and AI models." FontSize="13" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
+                    <StackPanel Spacing="4" Margin="0,0,0,-8"><TextBlock Text="Audio &amp; Models" Style="{StaticResource PageTitle}"/><TextBlock Text="Audio sources, transcription and AI models." FontSize="12" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
 
                     <!-- Model Selection -->
                     <StackPanel x:Name="OfflineModelRecoveryCard" Spacing="8" Visibility="{x:Bind ViewModel.OfflineModel.IsVisible, Mode=OneWay}">
@@ -1121,7 +1162,7 @@
                         <TextBlock Text="Choose another option below. Cloud transcription requires internet and credits." TextWrapping="Wrap"/>
                     </StackPanel>
                     <controls:ModernSettingsSection Title="Audio Sources" IconGlyph="waveform-mic">
-                        <StackPanel Spacing="4">
+                        <StackPanel Spacing="1">
 
                             <!-- Actual microphone capture state -->
                             <Grid Padding="10" ColumnSpacing="12">
@@ -1131,17 +1172,17 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <Border Grid.Column="0" Width="28" Height="28" CornerRadius="14"
-                                        Background="#1A3B82F6" VerticalAlignment="Center">
+                                        Background="#1A34D399" VerticalAlignment="Center">
                                     <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE720;" FontSize="16"
-                                              Foreground="{StaticResource AccentBlue}"/>
+                                              Foreground="{StaticResource AccentGreen}"/>
                                 </Border>
                                 <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                    <TextBlock Text="Microphone" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Microphone" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                     <!-- Which input is in use: a wrong default device was invisible here. -->
                                     <!-- The device recording, as a compact pill menu (macOS microphonePicker). -->
                                     <StackPanel Orientation="Horizontal" Spacing="8" Margin="-8,0,0,0">
                                         <controls:RoundedComboBox x:Name="MicPickerBox" HorizontalAlignment="Left"
-                                                  FontSize="12" Height="26" MinHeight="26" Padding="8,1,4,1" CornerRadius="13" MaxWidth="260"
+                                                  FontSize="11" Height="22" MinHeight="22" Padding="8,0,4,0" CornerRadius="11" MaxWidth="260"
                                                   SelectionChanged="MicPickerBox_SelectionChanged" DropDownOpened="MicPickerBox_DropDownOpened"
                                                   AutomationProperties.Name="Microphone" ToolTipService.ToolTip="Choose which microphone Meeting Flow records"/>
                                         <!-- The headset is the selection; the built-in mic is what records, so the headset keeps its sound quality. -->
@@ -1190,8 +1231,8 @@
                                               Foreground="{StaticResource TextMuted}"/>
                                 </Border>
                                 <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                    <TextBlock Text="Transcribe my voice" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
-                                    <TextBlock Text="{x:Bind ViewModel.TranscribeMicrophoneDetail, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Transcribe my voice" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{x:Bind ViewModel.TranscribeMicrophoneDetail, Mode=OneWay}" FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="2" IsOn="{x:Bind ViewModel.TranscribeMicrophone, Mode=TwoWay}"
                                               OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center"
@@ -1210,8 +1251,8 @@
                                               Foreground="{StaticResource TextMuted}"/>
                                 </Border>
                                 <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                    <TextBlock Text="Pause my mic while I'm muted" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
-                                    <TextBlock Text="When your Windows mic is muted, it saves credits." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Pause my mic while I'm muted" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="When your Windows mic is muted, it saves credits." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="2" IsOn="{x:Bind ViewModel.PauseMicWhenMuted, Mode=TwoWay}"
                                               OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center"
@@ -1230,8 +1271,8 @@
                                               Foreground="{StaticResource TextMuted}"/>
                                 </Border>
                                 <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                    <TextBlock Text="Use another mic with Bluetooth headphones" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
-                                    <TextBlock Text="Keeps headphone sound clear during calls." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Use another mic with Bluetooth headphones" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Keeps headphone sound clear during calls." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="2" IsOn="{x:Bind ViewModel.AvoidBluetoothMicrophone, Mode=TwoWay}"
                                               OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center"
@@ -1248,13 +1289,13 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <Border Grid.Column="0" Width="28" Height="28" CornerRadius="14"
-                                        Background="#1AF6A50D" VerticalAlignment="Center">
+                                        Background="#1A34D399" VerticalAlignment="Center">
                                     <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE767;" FontSize="16"
-                                              Foreground="{StaticResource AccentOrange}"/>
+                                              Foreground="{StaticResource AccentGreen}"/>
                                 </Border>
                                 <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                    <TextBlock Text="System Audio" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="The other side's voice" FontSize="12" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBlock Text="System Audio" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="The other side's voice" FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10">
                                 <!-- Plays a short tone and checks it is heard the way a meeting hears the other side (macOS SpeakerTestMeter). -->
@@ -1274,7 +1315,7 @@
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                 <controls:AppIcon Glyph="&#xE946;" FontSize="11" Foreground="{StaticResource AccentBlue}" VerticalAlignment="Top"/>
                                 <TextBlock Grid.Column="1" Text="Records from your selected playback device."
-                                           FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                           FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                             </Grid>
 
                             <Border Height="1" Background="{StaticResource Divider}" Opacity="0.3" Margin="0,4"/>
@@ -1290,8 +1331,8 @@
                                               Foreground="{StaticResource TextMuted}"/>
                                 </Border>
                                 <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                    <TextBlock Text="Offer to start when a call begins" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
-                                    <TextBlock Text="Zoom, Teams, Webex or Google Meet." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Offer to start when a call begins" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Zoom, Teams, Webex or Google Meet." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="2" IsOn="{x:Bind ViewModel.AutoDetectMeetings, Mode=TwoWay}"
                                               OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center"
@@ -1359,7 +1400,7 @@
                                     Visibility="{x:Bind InverseVisibility(ViewModel.ShowSTTEnginePicker), Mode=OneWay}">
                                 <StackPanel Orientation="Horizontal" Spacing="10">
                                     <TextBlock Text="You: transcribed on this PC" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}"/>
-                                    <TextBlock Text="•" FontSize="12" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBlock Text="•" FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}"/>
                                     <TextBlock Text="Other side: live cloud captions" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}"/>
                                 </StackPanel>
                             </Border>
@@ -1435,8 +1476,8 @@
                             <Grid ColumnSpacing="12">
                              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="220"/></Grid.ColumnDefinitions>
                              <StackPanel Spacing="2" VerticalAlignment="Center">
-                              <TextBlock Text="Answer Model" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                              <TextBlock Text="Used for live meeting assistance." FontSize="12" Foreground="{StaticResource TextMuted}"/>
+                              <TextBlock Text="Answer Model" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                              <TextBlock Text="Used for live meeting assistance." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}"/>
                              </StackPanel>
                             <controls:RoundedComboBox Grid.Column="1" x:Name="ModelBox" ItemsSource="{x:Bind ViewModel.ModelOptionItems, Mode=OneWay}"
                                 AutomationProperties.Name="AI response model"
@@ -1494,8 +1535,8 @@
                                     <controls:AppIcon Grid.Column="0" FontFamily="Segoe Fluent Icons" Glyph="&#xE9D9;"
                                               FontSize="20" Foreground="{StaticResource AccentOrange}" VerticalAlignment="Center"/>
                                     <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                        <TextBlock Text="Adaptive Routing" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                                        <TextBlock Text="Automatic for the selected answer model" FontSize="12" Foreground="{StaticResource TextMuted}"/>
+                                        <TextBlock Text="Adaptive Routing" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                        <TextBlock Text="Automatic for the selected answer model" FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}"/>
                                     </StackPanel>
                                     <ToggleSwitch Grid.Column="2" IsOn="{x:Bind ViewModel.AdaptiveModelSelection, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.CanChangeAdaptiveRouting, Mode=OneWay}"
                                         AutomationProperties.Name="Adaptive model selection"
@@ -1514,7 +1555,7 @@
                 <StackPanel Spacing="32"
                             VerticalAlignment="Top"
                             Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 3), Mode=OneWay}">
-                    <StackPanel Spacing="4"><TextBlock Text="Overlay &amp; Assistance" Style="{StaticResource PageTitle}"/><TextBlock Text="Tune the overlay, shortcuts, and in-meeting assistance." FontSize="13" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
+                    <StackPanel Spacing="4" Margin="0,0,0,-8"><TextBlock Text="Overlay &amp; Assistance" Style="{StaticResource PageTitle}"/><TextBlock Text="Tune the overlay, shortcuts, and in-meeting assistance." FontSize="12" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
 
                     <!-- No "Overlay Preview" section.
                          macOS Overlay & Assistance goes straight from the page title to
@@ -1526,22 +1567,22 @@
                     <!-- First on the page (macOS parity): whether the overlay shows up in a
                          screen share is the setting with the highest cost when it is wrong. -->
                     <controls:ModernSettingsSection Title="Screen Sharing" IconGlyph="&#xED1A;">
-                        <StackPanel Spacing="12">
+                        <StackPanel Spacing="17">
                             <Grid ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
-                                    <TextBlock Text="Stealth Mode" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Hides the overlay from screen shares and recordings, in apps that honour Windows capture exclusion." TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBlock Text="Stealth Mode" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Hides the overlay from screen shares and recordings, in apps that honour Windows capture exclusion." TextWrapping="Wrap" FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.StealthMode, Mode=TwoWay}"
                                     AutomationProperties.Name="Stealth mode"
                                               OnContent="" OffContent="" MinWidth="0"/>
                             </Grid>
                             <!-- macOS StealthProtectionIndicator: green protected pill when On, amber warning pill when Off. -->
-                            <Border HorizontalAlignment="Left" CornerRadius="8" Padding="10,4" Background="#1434D399"
+                            <Border HorizontalAlignment="Left" CornerRadius="8" Padding="10,4" Margin="0,-9,0,0" Background="#1434D399"
                                     BorderBrush="#2E34D399" BorderThickness="1"
                                     Visibility="{x:Bind VisibilityFor(ViewModel.StealthMode), Mode=OneWay}">
                                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -1550,7 +1591,7 @@
                                 </StackPanel>
                             </Border>
                             <!-- Off is a risk, so it reads as a warning rather than a neutral grey. -->
-                            <Border HorizontalAlignment="Left" CornerRadius="8" Padding="10,4" Background="#14FBBF24"
+                            <Border HorizontalAlignment="Left" CornerRadius="8" Padding="10,4" Margin="0,-9,0,0" Background="#14FBBF24"
                                     BorderBrush="#2EFBBF24" BorderThickness="1"
                                     Visibility="{x:Bind InverseVisibility(ViewModel.StealthMode), Mode=OneWay}">
                                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -1564,8 +1605,8 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
-                                    <TextBlock Text="Turn On When a Meeting Starts" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Switches Stealth Mode back on at the start of every meeting, even if you turned it off." TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBlock Text="Turn On When a Meeting Starts" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Switches Stealth Mode back on at the start of every meeting, even if you turned it off." TextWrapping="Wrap" FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.StealthOnMeetingStart, Mode=TwoWay}"
                                     AutomationProperties.Name="Turn on Stealth Mode when a meeting starts"
@@ -1577,8 +1618,8 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
-                                    <TextBlock Text="Click-Through" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Clicks pass through the overlay. Toggle with Ctrl+Alt+P." FontSize="12" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBlock Text="Click-Through" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Clicks pass through the overlay. Toggle with Ctrl+Alt+P." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.ClickThrough, Mode=TwoWay}"
                                     AutomationProperties.Name="Click-through"
@@ -1595,7 +1636,7 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Spacing="2">
-                                <TextBlock Text="Scheduled Meetings" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
+                                <TextBlock Text="Scheduled Meetings" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                 <TextBlock Text="A reminder in the overlay 5 min before a calendar meeting. Hidden from screen shares." FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"/>
                             </StackPanel>
                             <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.CalendarRemindersEnabled, Mode=TwoWay}"
@@ -1607,43 +1648,45 @@
                     <!-- When to Answer (macOS ReplyModeSettings). -->
                     <controls:ModernSettingsSection Title="When to Answer" IconGlyph="&#xE8BD;">
                         <StackPanel Spacing="14">
-                            <StackPanel Spacing="2" CornerRadius="10" Padding="4" BorderThickness="1" BorderBrush="{StaticResource CardBorder}">
+                            <StackPanel Spacing="0" CornerRadius="10" Padding="0" BorderThickness="1" BorderBrush="#14FFFFFF" Background="#0AFFFFFF">
                                 <RadioButton GroupName="ReplyMode" IsChecked="{x:Bind ViewModel.ReplyIsQuestions, Mode=TwoWay}"
-                                             AutomationProperties.Name="Questions only" Padding="10,8" HorizontalAlignment="Stretch">
+                                             AutomationProperties.Name="Questions only" Style="{StaticResource ReplyModeRadioStyle}">
                                     <StackPanel Spacing="3">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <TextBlock Text="Questions only" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                            <TextBlock Text="Questions only" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                             <Border CornerRadius="8" Padding="6,1" Background="#24FF5500" VerticalAlignment="Center"><TextBlock Text="Recommended" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource AccentOrange}"/></Border>
                                         </StackPanel>
-                                        <TextBlock Text="Answers when the other person asks something. Greetings and small talk are skipped." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="Answers when the other person asks something. Greetings and small talk are skipped." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </RadioButton>
+                                <Border Height="1" Margin="40,0,0,0" Background="#14FFFFFF"/>
                                 <RadioButton GroupName="ReplyMode" IsChecked="{x:Bind ViewModel.ReplyIsEverything, Mode=TwoWay}"
-                                             AutomationProperties.Name="Everything they say" Padding="10,8" HorizontalAlignment="Stretch">
+                                             AutomationProperties.Name="Everything they say" Style="{StaticResource ReplyModeRadioStyle}">
                                     <StackPanel Spacing="3">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <TextBlock Text="Everything they say" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                            <TextBlock Text="Everything they say" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                             
                                         </StackPanel>
-                                        <TextBlock Text="Answers every time the other person finishes speaking, question or not." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="Answers every time the other person finishes speaking, question or not." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </RadioButton>
+                                <Border Height="1" Margin="40,0,0,0" Background="#14FFFFFF"/>
                                 <RadioButton GroupName="ReplyMode" IsChecked="{x:Bind ViewModel.ReplyIsOnRequest, Mode=TwoWay}"
-                                             AutomationProperties.Name="Only when I ask" Padding="10,8" HorizontalAlignment="Stretch">
+                                             AutomationProperties.Name="Only when I ask" Style="{StaticResource ReplyModeRadioStyle}">
                                     <StackPanel Spacing="3">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <TextBlock Text="Only when I ask" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                            <TextBlock Text="Only when I ask" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                             
                                         </StackPanel>
-                                        <TextBlock Text="Nothing is answered on its own. Press Answer now or Ctrl+Alt+Enter when you want one." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="Nothing is answered on its own. Press Answer now or Ctrl+Alt+Enter when you want one." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </RadioButton>
                             </StackPanel>
                             <Grid ColumnSpacing="12" Visibility="{x:Bind ViewModel.AnswerAfterPauseRowVisibility, Mode=OneWay}">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <StackPanel Spacing="2">
-                                    <TextBlock Text="Answer After a Pause" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="If something was skipped and they stay quiet, answer it anyway." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Answer After a Pause" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="If something was skipped and they stay quiet, answer it anyway." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <controls:RoundedComboBox x:Name="PauseBox" Grid.Column="1" AutomationProperties.Name="Pause length"
                                                           ItemsSource="{x:Bind ViewModel.PauseOptions}" SelectionChanged="PauseBox_SelectionChanged"
@@ -1665,8 +1708,8 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
-                                    <TextBlock Text="Glance Mode" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Show short key points instead of full answers." FontSize="12" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBlock Text="Glance Mode" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Show short key points instead of full answers." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.GlanceMode, Mode=TwoWay}"
                                     AutomationProperties.Name="Glance mode"
@@ -1678,8 +1721,8 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
-                                    <TextBlock Text="Highlight Key Lines" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Sets the line to say first in semibold, so it is found at a glance." FontSize="12" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBlock Text="Highlight Key Lines" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Sets the line to say first in semibold, so it is found at a glance." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.HighlightKeyLines, Mode=TwoWay}"
                                     AutomationProperties.Name="Highlight key lines"
@@ -1691,8 +1734,8 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
-                                    <TextBlock Text="Answer Ready Sound" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Plays only when the overlay is hidden." FontSize="12" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBlock Text="Answer Ready Sound" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Plays only when the overlay is hidden." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.AnswerReadyChime, Mode=TwoWay}"
                                     AutomationProperties.Name="Answer-ready chime"
@@ -1705,8 +1748,8 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
-                                    <TextBlock Text="Teleprompter Mode" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Keeps the newest words in view while an answer streams in." FontSize="12" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBlock Text="Teleprompter Mode" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Keeps the newest words in view while an answer streams in." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.TeleprompterMode, Mode=TwoWay}"
                                     AutomationProperties.Name="Teleprompter mode"
@@ -1718,8 +1761,8 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
-                                    <TextBlock Text="Speaking Metronome" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Shows a dot when you speak too fast or too slow." FontSize="12" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBlock Text="Speaking Metronome" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Shows a dot when you speak too fast or too slow." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.MetronomeEnabled, Mode=TwoWay}"
                                     AutomationProperties.Name="Speaking metronome"
@@ -1737,13 +1780,13 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="Window Opacity" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Grid.Column="0" Text="Window Opacity" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                     <Border Grid.Column="1" Style="{StaticResource ValueBadge}">
                                         <TextBlock Text="{x:Bind ViewModel.OverlayOpacityText, Mode=OneWay}"
                                                    Style="{StaticResource ValueBadgeText}"/>
                                     </Border>
                                 </Grid>
-                                <TextBlock Text="How much of your screen shows through the panel. Text always stays solid. Hold the slider to preview it on the overlay." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                <TextBlock Text="How much of your screen shows through the panel. Text always stays solid. Hold the slider to preview it on the overlay." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                  <Slider x:Name="OverlayOpacitySlider" Minimum="0.2" Maximum="1.0" ValueChanged="AppearanceSlider_ValueChanged"
                                     AutomationProperties.Name="Overlay opacity"
                                         Value="{x:Bind ViewModel.OverlayOpacity, Mode=TwoWay}"
@@ -1751,8 +1794,8 @@
                             </StackPanel>
                             <StackPanel Spacing="6">
                                 <StackPanel Spacing="2">
-                                    <TextBlock Text="Layout style" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Applies at once, in a meeting too." FontSize="12" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBlock Text="Layout style" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Applies at once, in a meeting too." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                                 <Grid ColumnSpacing="12">
                                     <Grid.ColumnDefinitions>
@@ -1786,7 +1829,7 @@
                                                     </Border>
                                                 </Border>
                                                 <Grid>
-                                                    <TextBlock Text="Classic" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="Classic" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
                                                     <Border x:Name="ClassicLayoutCheck" Width="14" Height="14" CornerRadius="7" Background="#FF5500" HorizontalAlignment="Right" VerticalAlignment="Center" controls:CrispBorder.IsOn="True">
                                                         <FontIcon Glyph="&#xE73E;" FontFamily="Segoe Fluent Icons" FontSize="8" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                     </Border>
@@ -1828,7 +1871,7 @@
                                                     </Grid>
                                                 </Border>
                                                 <Grid>
-                                                    <TextBlock Text="Refined" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="Refined" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
                                                     <Border x:Name="RefinedLayoutCheck" Width="14" Height="14" CornerRadius="7" Background="#FF5500" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed" controls:CrispBorder.IsOn="True">
                                                         <FontIcon Glyph="&#xE73E;" FontFamily="Segoe Fluent Icons" FontSize="8" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                     </Border>
@@ -1845,13 +1888,13 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="Transcript Font Size" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Grid.Column="0" Text="Transcript Font Size" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                     <Border Grid.Column="1" Style="{StaticResource ValueBadge}">
                                         <TextBlock Text="{x:Bind ViewModel.TranscriptFontSizeText, Mode=OneWay}"
                                                    Style="{StaticResource ValueBadgeText}"/>
                                     </Border>
                                 </Grid>
-                                <TextBlock Text="Hold the slider to preview it on the overlay." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                <TextBlock Text="Hold the slider to preview it on the overlay." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                 <Slider x:Name="TranscriptFontSlider" Minimum="10" Maximum="24" ValueChanged="AppearanceSlider_ValueChanged"
                                     AutomationProperties.Name="Transcript font size"
                                         Value="{x:Bind ViewModel.TranscriptFontSize, Mode=TwoWay}"
@@ -1875,8 +1918,8 @@
                                     <ColumnDefinition Width="200"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-                                    <TextBlock Text="Theme" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Match Windows or keep Dark / Light appearance." FontSize="12" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBlock Text="Theme" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Match Windows or keep Dark / Light appearance." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                                 <controls:RoundedComboBox Grid.Column="1" x:Name="ThemeBox" ItemsSource="{x:Bind ViewModel.ThemeOptions}"
                                     AutomationProperties.Name="Theme"
@@ -1890,8 +1933,8 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
-                                    <TextBlock Text="Focus Mode" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Larger transcript, fewer distractions during live sessions." FontSize="12" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBlock Text="Focus Mode" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Larger transcript, fewer distractions during live sessions." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.FocusMode, Mode=TwoWay}"
                                     AutomationProperties.Name="Focus mode"
@@ -1903,8 +1946,8 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
-                                    <TextBlock Text="Process Disguise" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Renames app in Task Manager. Effect on next launch." FontSize="12" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBlock Text="Process Disguise" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Renames app in Task Manager. Effect on next launch." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.EnableProcessDisguise, Mode=TwoWay}"
                                     AutomationProperties.Name="Process disguise"
@@ -1915,8 +1958,8 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
-                                    <TextBlock Text="Pop-up on New Hints" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Automatically bring overlay to front when ready." FontSize="12" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBlock Text="Pop-up on New Hints" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Automatically bring overlay to front when ready." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.AutoSuggest, Mode=TwoWay}"
                                     AutomationProperties.Name="Pop-up on new hints"
@@ -1929,13 +1972,13 @@
                 <!-- Cache, reset and account deletion used to sit under the       -->
                 <!-- meeting list, one scroll away from a transcript.              -->
                 <!-- ══════════════════════════════════════════════ -->
-                <StackPanel Spacing="20"
+                <StackPanel Spacing="24"
                             VerticalAlignment="Top"
                             Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 6), Mode=OneWay}">
                     <StackPanel Spacing="3">
                         <TextBlock Text="Data &amp; Privacy" Style="{StaticResource PageTitle}"/>
                         <TextBlock Text="Clear cached answers, reset this PC, or delete your account."
-                                   FontSize="11.5" FontWeight="Medium" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                   FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                     </StackPanel>
 
                     <controls:ModernSettingsSection Title="On this PC" IconGlyph="ph:desktop">
@@ -1945,8 +1988,8 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Spacing="2">
-                                <TextBlock Text="Saved meetings" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                                <TextBlock Text="{x:Bind ViewModel.SavedMeetingsLine, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                <TextBlock Text="Saved meetings" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                <TextBlock Text="{x:Bind ViewModel.SavedMeetingsLine, Mode=OneWay}" FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                             </StackPanel>
                             <Button Grid.Column="1" Content="Open Meetings" Click="OpenMeetings_Click"
                                     CornerRadius="14" VerticalAlignment="Center"/>
@@ -1963,8 +2006,8 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
-                                    <TextBlock Text="Response cache" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Clear cached AI responses to free up space." FontSize="12" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBlock Text="Response cache" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Clear cached AI responses to free up space." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                                 <Button Grid.Column="1" Content="Clear Cache"
                                         Command="{x:Bind ViewModel.ClearCacheCommand}"
@@ -1980,7 +2023,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
                                     <TextBlock Text="Reset everything" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AccentRed}"/>
-                                    <TextBlock Text="Clears all history, cache, and resets all settings." FontSize="12" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBlock Text="Clears all history, cache, and resets all settings." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                                 <Button Grid.Column="1" Content="Wipe All Data"
                                         Click="WipeAllData_Click"
@@ -1997,7 +2040,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
                                     <TextBlock Text="Delete account" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AccentRed}"/>
-                                    <TextBlock Text="Permanently deletes your account, usage and saved profiles from our servers, then wipes this PC." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Permanently deletes your account, usage and saved profiles from our servers, then wipes this PC." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <Button x:Name="DeleteAccountButton" Grid.Column="1" Content="Delete Account"
                                         Click="DeleteAccount_Click"
@@ -2011,13 +2054,13 @@
                 <!-- ══════════════════════════════════════════════ -->
                 <!-- 7: About & Support (macOS AboutSupportView)   -->
                 <!-- ══════════════════════════════════════════════ -->
-                <StackPanel Spacing="20"
+                <StackPanel Spacing="24"
                             VerticalAlignment="Top"
                             Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 7), Mode=OneWay}">
                     <StackPanel Spacing="3">
                         <TextBlock Text="About &amp; Support" Style="{StaticResource PageTitle}"/>
                         <TextBlock Text="Version, updates, and how to get help."
-                                   FontSize="11.5" FontWeight="Medium" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                   FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                     </StackPanel>
 
                     <controls:ModernSettingsSection Title="Meeting Flow" IconGlyph="&#xE946;">
@@ -2025,7 +2068,7 @@
                             <controls:AppLogoMarkView LogoSize="36" ShowsBackplate="False" VerticalAlignment="Center"/>
                             <StackPanel Spacing="2" VerticalAlignment="Center">
                                 <TextBlock Text="Meeting Flow" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                                <TextBlock Text="{x:Bind ViewModel.AppVersionLine, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextMuted}" IsTextSelectionEnabled="True"/>
+                                <TextBlock Text="{x:Bind ViewModel.AppVersionLine, Mode=OneWay}" FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}" IsTextSelectionEnabled="True"/>
                                 <TextBlock Text="© 2026 Meeting Flow" FontSize="11" Foreground="{StaticResource TextMuted}"/>
                             </StackPanel>
                         </StackPanel>
@@ -2040,7 +2083,7 @@
                             <!-- One slot: the old text fades out, the new text rises in (UpdateTextPanel is
                                  animated in SettingsWindow.Updates.cs; only a state change replays it). -->
                             <StackPanel x:Name="UpdateTextPanel" Grid.Column="0" Spacing="4" VerticalAlignment="Center">
-                                <TextBlock x:Name="UpdateHeadlineText" Text="{x:Bind ViewModel.UpdateHeadline, Mode=OneWay}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="UpdateHeadlineText" Text="{x:Bind ViewModel.UpdateHeadline, Mode=OneWay}" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
                                 <TextBlock Text="{x:Bind ViewModel.UpdateDetail, Mode=OneWay}" FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                             </StackPanel>
                             <!-- One width through every label so the row never shifts. The primary
@@ -2073,8 +2116,8 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
-                                    <TextBlock Text="Email support" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="{x:Bind ViewModel.EmailSupportDetail}" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Email support" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="{x:Bind ViewModel.EmailSupportDetail}" FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <Button Grid.Column="1" Content="Email Support" Command="{x:Bind ViewModel.EmailSupportCommand}" CornerRadius="14" VerticalAlignment="Center"/>
                             </Grid>
@@ -2085,8 +2128,8 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
-                                    <TextBlock Text="Help center" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Setup guides and answers to common questions." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Help center" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Setup guides and answers to common questions." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <Button Grid.Column="1" Content="Open Help" Command="{x:Bind ViewModel.OpenLinkCommand}" CommandParameter="https://meetingflowapp.com/help" CornerRadius="14" VerticalAlignment="Center"/>
                             </Grid>
@@ -2097,8 +2140,8 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
-                                    <TextBlock Text="Copy diagnostics" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Version, Windows and transcription settings. No meeting content or account details." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Copy diagnostics" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Version, Windows and transcription settings. No meeting content or account details." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <Button Grid.Column="1" Content="{x:Bind ViewModel.CopyDiagnosticsLabel, Mode=OneWay}" Command="{x:Bind ViewModel.CopyDiagnosticsCommand}" CornerRadius="14" VerticalAlignment="Center"/>
                             </Grid>
@@ -2269,7 +2312,7 @@
 
                     <!-- Plan Comparison Table — dynamic, identical source to macOS
                          SubscriptionView (live Supabase plans via PlanCards). -->
-                    <StackPanel Spacing="6"><TextBlock Text="Choose your plan" Style="{StaticResource SectionHeader}"/>
+                    <StackPanel Spacing="6"><TextBlock Text="Choose your plan" Style="{StaticResource SectionHeader}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}"/>
                         <StackPanel Spacing="12">
 
                             <Grid ColumnSpacing="10">
@@ -2403,7 +2446,7 @@
                                     <StackPanel Orientation="Horizontal" Spacing="6"><ProgressRing Width="12" Height="12" IsActive="{x:Bind ViewModel.IsApplyingPromo, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsApplyingPromo, Mode=OneWay}"/><TextBlock Text="Apply"/></StackPanel>
                                 </controls:PrimaryPillButton>
                             </Grid>
-                            <TextBlock Text="{x:Bind ViewModel.PromoMessage, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Visibility="{x:Bind IsTextVisible(ViewModel.PromoMessage), Mode=OneWay}"/>
+                            <TextBlock Text="{x:Bind ViewModel.PromoMessage, Mode=OneWay}" FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Visibility="{x:Bind IsTextVisible(ViewModel.PromoMessage), Mode=OneWay}"/>
                         </StackPanel>
                     </Border>
                     <TextBlock Text="{x:Bind ViewModel.BillingMessage, Mode=OneWay}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" Visibility="{x:Bind IsTextVisible(ViewModel.BillingMessage), Mode=OneWay}"/>
@@ -2427,7 +2470,7 @@
                 <StackPanel Spacing="32"
                             VerticalAlignment="Top"
                             Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 4), Mode=OneWay}">
-                    <StackPanel Spacing="4"><TextBlock Text="Phone Companion" Style="{StaticResource PageTitle}"/><TextBlock Text="Live answers on your phone, over your own Wi-Fi." FontSize="13" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
+                    <StackPanel Spacing="4" Margin="0,0,0,-8"><TextBlock Text="Phone Companion" Style="{StaticResource PageTitle}"/><TextBlock Text="Live answers on your phone, over your own Wi-Fi." FontSize="12" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
 
                     <!-- "Connection", not a second "Phone Companion" under the page title. -->
                     <controls:ModernSettingsSection Title="Connection" IconGlyph="&#xE8CB;">
@@ -2440,8 +2483,8 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
-                                    <TextBlock Text="Turn On Phone Companion" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Shows live answers in your phone's browser. Same Wi-Fi needed; new link each time." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Turn On Phone Companion" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Shows live answers in your phone's browser. Same Wi-Fi needed; new link each time." FontSize="12" LineHeight="15.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" MinWidth="0"
                                     AutomationProperties.Name="Phone Companion"
@@ -2452,10 +2495,11 @@
                             <!-- Where the code will appear, so the page says what happens next. -->
                             <StackPanel Orientation="Horizontal" Spacing="14"
                                         Visibility="{x:Bind InverseVisibility(ViewModel.CompanionModeEnabled), Mode=OneWay}">
-                                <Border Width="64" Height="64" CornerRadius="12" BorderThickness="1" BorderBrush="{StaticResource CardBorder}">
+                                <Grid Width="64" Height="64">
+                                    <Rectangle RadiusX="12" RadiusY="12" Stroke="{StaticResource TextDimmed}" StrokeThickness="1" StrokeDashArray="4,3" Opacity="0.7"/>
                                     <controls:AppIcon Glyph="&#xED14;" FontSize="30" Foreground="{StaticResource TextDimmed}"
                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                </Border>
+                                </Grid>
                                 <TextBlock Text="Turn it on to show a QR code, then scan it with your phone."
                                            FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"
                                            VerticalAlignment="Center" MaxWidth="420"/>
@@ -2526,21 +2570,21 @@
                         <controls:AdaptiveCardPanel MaximumColumns="3" MinimumCardWidth="170" Spacing="12">
                             <StackPanel Spacing="4">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <controls:AppIcon Glyph="&#xE701;" FontSize="12" Foreground="{StaticResource AccentOrange}"/>
+                                    <controls:AppIcon Glyph="&#xE701;" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
                                     <TextBlock Text="Stays on your Wi-Fi" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                 </StackPanel>
                                 <TextBlock Text="Direct to your phone. Nothing touches our servers." FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"/>
                             </StackPanel>
                             <StackPanel Spacing="4">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <controls:AppIcon Glyph="&#xE8D7;" FontSize="12" Foreground="{StaticResource AccentOrange}"/>
+                                    <controls:AppIcon Glyph="&#xE8D7;" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
                                     <TextBlock Text="Only your phone" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                 </StackPanel>
                                 <TextBlock Text="Each link has a private key; other devices can't read it." FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"/>
                             </StackPanel>
                             <StackPanel Spacing="4">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <controls:AppIcon Glyph="&#xED1A;" FontSize="12" Foreground="{StaticResource AccentOrange}"/>
+                                    <controls:AppIcon Glyph="&#xED1A;" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
                                     <TextBlock Text="Gone when off" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                 </StackPanel>
                                 <TextBlock Text="Turning it off disconnects the phone and ends the link." FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"/>

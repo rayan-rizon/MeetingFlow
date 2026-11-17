@@ -184,7 +184,7 @@
                         <StackPanel Orientation="Horizontal" Spacing="8" Padding="4,0">
                             <controls:AppIcon FontFamily="Segoe Fluent Icons"
                                       Glyph="{TemplateBinding IconGlyph}"
-                                      FontSize="13"
+                                      FontSize="15"
                                       Foreground="{ThemeResource SectionIconBrush}"
                                       VerticalAlignment="Center"/>
                             <TextBlock Text="{TemplateBinding Title}"

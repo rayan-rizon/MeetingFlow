@@ -226,9 +226,9 @@ public sealed partial class SettingsWindow : Window
         // macOS SettingsView + ModernSettingsSection parity: deep obsidian window (#111216) +
         // subtle elevated sidebar (#16171C) + recessed dark cards (black@0.35) in dark mode;
         // crisp macOS light window (#F5F5F7) + sidebar (#EBEBEF) + white@0.90 cards in light mode.
-        SetSettingsBrush("Bg", palette.Choose(Color.FromArgb(255, 245, 245, 247), Color.FromArgb(245, 17, 18, 22)));
-        SetSettingsBrush("SidebarBg", palette.Choose(Color.FromArgb(255, 235, 235, 239), Color.FromArgb(250, 22, 23, 28)));
-        SetSettingsBrush("CardBg", palette.Choose(Color.FromArgb(230, 255, 255, 255), Color.FromArgb(89, 0, 0, 0)));
+        SetSettingsBrush("Bg", palette.Choose(Color.FromArgb(255, 245, 245, 247), Color.FromArgb(255, 65, 65, 65)));
+        SetSettingsBrush("SidebarBg", palette.Choose(Color.FromArgb(255, 235, 235, 239), Color.FromArgb(255, 36, 36, 38)));
+        SetSettingsBrush("CardBg", palette.Choose(Color.FromArgb(230, 255, 255, 255), Color.FromArgb(77, 0, 0, 0)));
         SetSettingsBrush("CardBorder", palette.Choose(Color.FromArgb(24, 17, 24, 39), Color.FromArgb(31, 255, 255, 255)));
         SetSettingsBrush("TextControlBorderBrush", palette.Choose(Color.FromArgb(31, 17, 24, 39), Color.FromArgb(36, 255, 255, 255)));
         SetSettingsBrush("TextControlBorderBrushPointerOver", palette.Choose(Color.FromArgb(46, 17, 24, 39), Color.FromArgb(51, 255, 255, 255)));
@@ -236,9 +236,9 @@ public sealed partial class SettingsWindow : Window
         SetSettingsBrush("TextControlBorderBrushDisabled", palette.Choose(Color.FromArgb(18, 17, 24, 39), Color.FromArgb(20, 255, 255, 255)));
         SetSettingsBrush("TextControlElevationBorderBrush", Color.FromArgb(0, 0, 0, 0));
         SetSettingsBrush("TextControlElevationBorderFocusedBrush", Color.FromArgb(0, 0, 0, 0));
-        SetSettingsBrush("TextControlBackground", palette.Choose(Color.FromArgb(230, 255, 255, 255), Color.FromArgb(89, 0, 0, 0)));
-        SetSettingsBrush("TextControlBackgroundPointerOver", palette.Choose(Color.FromArgb(242, 255, 255, 255), Color.FromArgb(72, 0, 0, 0)));
-        SetSettingsBrush("TextControlBackgroundFocused", palette.Choose(Color.FromArgb(250, 255, 255, 255), Color.FromArgb(64, 0, 0, 0)));
+        SetSettingsBrush("TextControlBackground", palette.Choose(Color.FromArgb(230, 255, 255, 255), Color.FromArgb(20, 255, 255, 255)));
+        SetSettingsBrush("TextControlBackgroundPointerOver", palette.Choose(Color.FromArgb(242, 255, 255, 255), Color.FromArgb(26, 255, 255, 255)));
+        SetSettingsBrush("TextControlBackgroundFocused", palette.Choose(Color.FromArgb(250, 255, 255, 255), Color.FromArgb(31, 255, 255, 255)));
         SetSettingsBrush("TextControlBackgroundDisabled", palette.Choose(Color.FromArgb(160, 255, 255, 255), Color.FromArgb(51, 0, 0, 0)));
         SetSettingsBrush("ControlElevationBorderBrush", palette.Choose(Color.FromArgb(31, 17, 24, 39), Color.FromArgb(36, 255, 255, 255)));
         SetSettingsBrush("CircleElevationBorderBrush", palette.Choose(Color.FromArgb(31, 17, 24, 39), Color.FromArgb(36, 255, 255, 255)));
@@ -247,7 +247,7 @@ public sealed partial class SettingsWindow : Window
         SetSettingsBrush("ComboBoxBorderBrushPressed", palette.Choose(Color.FromArgb(66, 17, 24, 39), Color.FromArgb(71, 255, 255, 255)));
         SetSettingsBrush("TextPrimary", palette.Choose(Color.FromArgb(255, 17, 24, 39), Color.FromArgb(255, 245, 245, 247)));
         SetSettingsBrush("TextSecondary", palette.Choose(Color.FromArgb(255, 75, 85, 99), Color.FromArgb(191, 255, 255, 255)));
-        SetSettingsBrush("TextMuted", palette.Choose(Color.FromArgb(255, 107, 114, 128), Color.FromArgb(140, 255, 255, 255)));
+        SetSettingsBrush("TextMuted", palette.Choose(Color.FromArgb(255, 107, 114, 128), Color.FromArgb(189, 255, 255, 255)));
         SetSettingsBrush("TextDimmed", palette.Choose(Color.FromArgb(255, 107, 114, 128), Color.FromArgb(102, 255, 255, 255)));
         SetSettingsBrush("Divider", palette.Choose(Color.FromArgb(18, 17, 24, 39), Color.FromArgb(26, 255, 255, 255)));
         SetSettingsBrush("SidebarSelected", palette.Choose(Color.FromArgb(24, 17, 24, 39), Color.FromArgb(45, 255, 255, 255)));
