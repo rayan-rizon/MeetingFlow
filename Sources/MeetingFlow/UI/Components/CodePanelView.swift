@@ -1637,6 +1637,7 @@ struct SyntaxHighlightedCodeView: View {
     var isStreaming: Bool = false
     /// Off where the language is already named beside the code (the solution tab).
     var showsLanguageTag: Bool = true
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let lines = CodeLines(code)
@@ -1666,7 +1667,9 @@ struct SyntaxHighlightedCodeView: View {
                     .accessibilityLabel("Language: \(language)")
             }
         }
-        .background(Color.black.opacity(0.35))
+        // The token colours are built for a dark editor. Over a light page, 35% black is a muddy grey that
+        // washes them out, so light mode gets an opaque editor surface instead.
+        .background(colorScheme == .dark ? Color.black.opacity(0.35) : Color(red: 0.12, green: 0.125, blue: 0.14))
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(
             RoundedRectangle(cornerRadius: 8)

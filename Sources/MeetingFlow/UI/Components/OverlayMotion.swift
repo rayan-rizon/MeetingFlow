@@ -615,12 +615,22 @@ struct CopyConfirmationLabel: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        // Both states are laid out invisibly so the capsule keeps the width of the longer one: "Copy" to
+        // "Copied" used to resize it and shove everything beside it.
         HStack(spacing: spacing) {
-            Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
-                .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
-            Text(isCopied ? done : idle)
-                .id(isCopied)
-                .transition(reduceMotion ? .opacity : .textSwap)
+            ZStack {
+                Image(systemName: "doc.on.doc").opacity(0)
+                Image(systemName: "checkmark").opacity(0)
+                Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
+                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+            }
+            ZStack {
+                Text(idle).opacity(0)
+                Text(done).opacity(0)
+                Text(isCopied ? done : idle)
+                    .id(isCopied)
+                    .transition(reduceMotion ? .opacity : .textSwap)
+            }
         }
         .animation(OverlayMotion.swap(OverlayMotion.quick), value: isCopied)
     }
