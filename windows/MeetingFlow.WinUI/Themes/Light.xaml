@@ -41,6 +41,7 @@
     <SolidColorBrush x:Key="SettingsBackground" Color="#FFF7F5F2"/>
 
     <!-- ═══ Borders & Strokes ═══ -->
+    <SolidColorBrush x:Key="BrandOrangeSoft" Color="#FFC43C00"/>
     <SolidColorBrush x:Key="CardBorder" Color="#14000000"/>
     <SolidColorBrush x:Key="CardBorderSubtle" Color="#0A000000"/>
     <SolidColorBrush x:Key="SpecularEdge" Color="#08000000"/>

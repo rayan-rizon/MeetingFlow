@@ -26,6 +26,12 @@ public sealed class SyntaxHighlightedCodeBlock : ContentControl
         set => SetValue(CodeTextProperty, value);
     }
 
+    /// <summary>Off where the language is already named beside the code (the solution tab): macOS showsLanguageTag.</summary>
+    public static readonly DependencyProperty ShowsLanguageTagProperty =
+        DependencyProperty.Register(nameof(ShowsLanguageTag), typeof(bool), typeof(SyntaxHighlightedCodeBlock),
+            new PropertyMetadata(true, OnCodeChanged));
+    public bool ShowsLanguageTag { get => (bool)GetValue(ShowsLanguageTagProperty); set => SetValue(ShowsLanguageTagProperty, value); }
+
     public new static readonly DependencyProperty LanguageProperty =
         DependencyProperty.Register(nameof(Language), typeof(string), typeof(SyntaxHighlightedCodeBlock),
             new PropertyMetadata("", OnCodeChanged));
@@ -124,7 +130,7 @@ public sealed class SyntaxHighlightedCodeBlock : ContentControl
         _gutterRule.Visibility = _lineNumbers.Visibility;
 
         var language = (Language ?? string.Empty).Trim();
-        var showLanguage = language.Length > 0 && !language.Equals("unknown", StringComparison.OrdinalIgnoreCase)
+        var showLanguage = ShowsLanguageTag && language.Length > 0 && !language.Equals("unknown", StringComparison.OrdinalIgnoreCase)
             && !language.Equals("text", StringComparison.OrdinalIgnoreCase);
         _languageLabel.Text = showLanguage ? language.ToUpperInvariant() : string.Empty;
         _languageChip.Visibility = showLanguage ? Visibility.Visible : Visibility.Collapsed;

@@ -13,9 +13,27 @@ using Windows.System;
 namespace MeetingFlow.WinUI.Controls;
 
 /// <summary>One numbered follow-up chip; the number is the key that runs it.</summary>
+/// <summary>One fact on the Screen tab with the rail brush of its kind.</summary>
+public sealed record KeyPointRow(string Text, Brush Rail);
+
 public sealed record FollowUpChip(int Number, string Label)
 {
     public string Hint => $"{Label} (key {Number}). Uses AI credits.";
+
+    /// <summary>The chip's icon, the Phosphor twin of the SF Symbol the shared core names for each follow-up (capture_follow_up_icon_name).</summary>
+    public string Icon => Label switch
+    {
+        "Optimize" => "bolt",
+        "Brute force first" => "hammer",
+        "Dry run" => "play",
+        "Edge cases" => "warning",
+        "Likely follow-ups" => "chats-circle",
+        "Explain simply" => "chat-text",
+        "What to say" => "quotes",
+        "Questions to ask" => "question",
+        "Poke holes" => "crosshair",
+        _ => "chat-text",
+    };
 }
 
 /// <summary>
@@ -27,7 +45,11 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     public CodePanelView()
     {
         this.InitializeComponent();
-        RunExamplesToggle.IsChecked = Services.AppPreferences.Shared.VerifySolutionsByRunning;
+        BuildLanguageMenu();
+        Loaded += (_, _) => PulseLoadingIcon();
+        CaptureContentScroll.ViewChanged += (_, _) => UpdateMoreBelow();
+        CaptureContentScroll.SizeChanged += (_, _) => UpdateMoreBelow();
+        ContentStack.SizeChanged += (_, _) => UpdateMoreBelow();
         ResizeGrip.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(ResizeGrip_PointerPressed), true);
         ResizeGrip.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(ResizeGrip_PointerMoved), true);
         ResizeGrip.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(ResizeGrip_PointerReleased), true);
@@ -75,6 +97,15 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     private bool _showSolutionTab;
     private bool _isDebugging;
     public string KindLabel { get; private set; } = "Screen insight";
+    public string KindName { get; private set; } = "Screen";
+    public string KindIcon { get; private set; } = "desktop";
+    public Brush KindGradient { get; private set; } = new SolidColorBrush(Microsoft.UI.Colors.SlateGray);
+    public Brush? KindHairline { get; private set; }
+    public Brush NoteBorderBrush { get; private set; } = new SolidColorBrush(Windows.UI.Color.FromArgb(0x40, 0x7D, 0xD3, 0xFC));
+    public bool HasHairline => KindHairline is not null && _hasAnalysis;
+    public string LanguageTag { get; private set; } = "";
+    public bool HasLanguageTag => !string.IsNullOrEmpty(LanguageTag);
+    public IReadOnlyList<KeyPointRow> KeyPointItems { get; private set; } = Array.Empty<KeyPointRow>();
     public Brush KindBrush { get; private set; } = new SolidColorBrush(Microsoft.UI.Colors.SlateGray);
     public string SourceName { get; private set; } = "";
     public string Headline { get; private set; } = "";
@@ -112,6 +143,7 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     public string Changes { get; private set; } = "";
     public string ChecksText { get; private set; } = "";
     public string EdgeCasesText { get; private set; } = "";
+    public IReadOnlyList<string> EdgeCaseItems { get; private set; } = Array.Empty<string>();
     // The badge, in plain words: "✓ Examples 2/2 passed" or "✕ Examples 1/2 passed" when the code
     // was run, "Examples 2/2 by AI" when it is only the model's own trace, "Examples Running" while
     // they run. Green is only ever used for code that ran.
@@ -131,6 +163,9 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     public string ExamplesNote { get; private set; } = "";
     public bool HasExamplesNote => !string.IsNullOrWhiteSpace(ExamplesNote);
     public bool CanRerunExamples => !_isRunningExamples && !IsBusy && !string.IsNullOrEmpty(SolutionCode);
+    /// <summary>The examples card's mark (macOS examplesCard): sparkles for a hand trace, a tick or a cross once the code was run.</summary>
+    public string ChecksIcon { get; private set; } = "sparkle";
+    public Brush ChecksIconBrush { get; private set; } = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x9A, 0xA0, 0xAC));
     public Brush ChecksBackground { get; private set; } = new SolidColorBrush(Windows.UI.Color.FromArgb(0x20, 0x34, 0xD3, 0x99));
     public string ChangedLinesText { get; private set; } = "";
     private bool _isStreaming;
@@ -150,12 +185,14 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     public bool HasChangedLines => !string.IsNullOrEmpty(ChangedLinesText);
     public string SolutionTabTitle => _isDebugging ? "Fix" : "Solution";
     // The tab is already called Solution; only a fix needs a name over its code.
-    public string SolutionCodeLabel => _isDebugging ? "━  FIXED CODE" : "";
+    public string SolutionCodeLabel => _isDebugging ? "FIXED CODE" : "";
     public bool HasSolutionCodeLabel => _isDebugging;
 
     // ── Follow-ups, notes, history, typing ────────────────────
 
     public string NoteLabel { get; private set; } = "";
+    public string NoteIcon { get; private set; } = "chat-text";
+    public bool CanCopyNote => HasNote && !IsNoteStreaming;
     public string NoteText { get; private set; } = "";
     public bool IsNoteStreaming { get; private set; }
     public bool HasNote => !string.IsNullOrEmpty(NoteLabel);
@@ -182,12 +219,26 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     public bool ShowSolutionTab { get => _showSolutionTab; private set { _showSolutionTab = value; Refresh(); } }
     public bool ShowCodeTabs => ShowSolutionTab && !IsAnalyzing && !HasError;
     public bool ShowInsightHeader => !ShowCodeTabs;
-    public bool ShowProblemPanel => IsProblemTab && !HasError && !IsAnalyzing;
-    public bool ShowEmptyState => !HasProblem && string.IsNullOrEmpty(Headline) && string.IsNullOrEmpty(KeyPointsText) && !_isAnalyzing && !HasError;
+    public bool ShowProblemPanel => IsProblemTab && !HasError && !IsAnalyzing && !ShowUnreadable && !ShowEmptyState;
+    /// <summary>A reading came back with nothing legible in it (macOS unreadableScreenView).</summary>
+    public bool ShowUnreadable => _hasAnalysis && !_hasInsight && IsProblemTab && !HasError && !IsAnalyzing;
+    public bool ShowEmptyState => !_hasAnalysis && !HasProblem && string.IsNullOrEmpty(Headline) && string.IsNullOrEmpty(KeyPointsText) && !_isAnalyzing && !HasError;
+    private bool _hasAnalysis;
+    private bool _hasInsight;
+    public bool HasStatus => !string.IsNullOrWhiteSpace(AnalysisStatusText);
+    public string CaptureShortcut => Services.ShortcutCatalog.Label("capture");
+    public string RecaptureShortcut => Services.ShortcutCatalog.Label("recapture");
+    public string EmptyMessage => $"Press {Services.ShortcutCatalog.Label("capture")}, then drag an area, click a window, or press F for the whole screen.";
     public bool CanCopy => !IsAnalyzing && !HasError && (HasProblem || !ShowEmptyState || HasSolutionCode);
     public bool CanRegenerate => IsSolutionTab && HasSolutionCode && !IsAnalyzing && !HasError && !IsBusy;
-    public string LoadingHeading => AnalysisStatusText.Contains("Read", StringComparison.OrdinalIgnoreCase) ? "Reading the screen" : "Capturing";
-    public string LoadingDetail => "Finding what it says, the numbers on it, and what to say…";
+    public bool IsReadingPhase => IsAnalyzing && (HasCaptureThumbnail || AnalysisStatusText.Contains("Read", StringComparison.OrdinalIgnoreCase));
+    public bool IsCapturingPhase => IsAnalyzing && !IsReadingPhase;
+    public bool ShowLoadingThumbnail => IsReadingPhase && HasCaptureThumbnail;
+    public bool ShowLoadingIcon => !ShowLoadingThumbnail;
+    public string LoadingHeading => IsReadingPhase ? "Reading the screen" : "Capturing";
+    public string LoadingDetail => IsReadingPhase
+        ? "Finding what it says, the numbers on it, and what to say…"
+        : "Only what you picked is captured; this app's windows never are.";
     public string LoadingSteps => "Capture   ›   Read   ›   Solve";
 
     public Microsoft.UI.Xaml.Media.Imaging.BitmapImage? CaptureThumbnail { get; private set; }
@@ -220,7 +271,7 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
         ?? (_fitHeight > 0 ? Math.Max(Services.OverlayLayoutPolicy.MinimumCodeBody, Math.Ceiling(_fitHeight)) : 340);
 
     public double PanelContentHeight => IsAnalyzing ? 0
-        : HasError && !HasProblem && string.IsNullOrEmpty(Headline) ? 120
+        : HasError && !HasProblem && string.IsNullOrEmpty(Headline) ? 176
         : Math.Max(130, Math.Min(WantedHeight, _maximumContentHeight));
 
     /// <summary>
@@ -253,6 +304,8 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
         _manualHeight = null;
         ClearSolution();
         ErrorText = "";
+        _hasAnalysis = true;
+        _hasInsight = analysis.HasInsight;
         _isDebugging = analysis.IsDebugging;
         KindLabel = string.IsNullOrWhiteSpace(analysis.ScreenKind) ? "Screen insight"
             : analysis.ContainsCode && analysis.ProblemType != Services.CodeProblemType.Unknown ? $"{analysis.ScreenKind} · {analysis.ProblemType}" : analysis.ScreenKind;
@@ -260,22 +313,25 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
         Say = analysis.Say;
         // A diagram's points are flows; keep the arrows visible as they are.
         KeyPointsText = string.Join("\n", analysis.KeyPoints.Select(point => "• " + point));
-        Ask = analysis.Ask;
-        WatchOut = analysis.WatchOut;
+        // macOS ScreenKind.accent, exact values.
         KindBrush = new SolidColorBrush(analysis.ScreenKind.ToLowerInvariant() switch
         {
-            "code" => Microsoft.UI.Colors.MediumSlateBlue,
-            "slide" => Microsoft.UI.Colors.CornflowerBlue,
-            "data" => Microsoft.UI.Colors.Teal,
-            "chart" => Microsoft.UI.Colors.Goldenrod,
-            "diagram" => Microsoft.UI.Colors.MediumPurple,
-            "report" => Microsoft.UI.Colors.MediumSeaGreen,
-            "document" => Microsoft.UI.Colors.DodgerBlue,
-            "design" => Microsoft.UI.Colors.HotPink,
-            "dashboard" => Microsoft.UI.Colors.MediumAquamarine,
-            "diagnostic" => Microsoft.UI.Colors.Coral,
-            _ => Microsoft.UI.Colors.SlateGray
+            "code" => Rgb(0.47, 0.44, 0.96),
+            "slide" => Rgb(0.29, 0.56, 0.98),
+            "data" => Rgb(0.16, 0.76, 0.80),
+            "chart" => Rgb(0.98, 0.69, 0.20),
+            "diagram" => Rgb(0.62, 0.48, 0.98),
+            "report" => Rgb(0.40, 0.78, 0.38),
+            "document" => Rgb(0.36, 0.68, 0.92),
+            "design" => Rgb(0.93, 0.44, 0.72),
+            "dashboard" => Rgb(0.24, 0.80, 0.55),
+            "diagnostic" => Windows.UI.Color.FromArgb(0xFF, 0xFF, 0x55, 0x00),
+            _ => Rgb(0.60, 0.63, 0.70),
         });
+        ApplyKind(analysis);
+        KeyPointItems = analysis.KeyPoints.Select(point => new KeyPointRow(point, KindBrush)).ToList();
+        Ask = analysis.Ask;
+        WatchOut = analysis.WatchOut;
         ExamplesText = string.Join("\n", (analysis.Examples ?? "").Split(" | ", StringSplitOptions.RemoveEmptyEntries));
         SetProblem(analysis.ProblemStatement, analysis.ExtractedCode, analysis.Language, analysis.Constraints);
         ShowSolutionTab = Services.AppPreferences.Shared.CodingSupportEnabled && analysis.WarrantsSolutionCall && analysis.ContainsCode;
@@ -311,7 +367,8 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
         TimeComplexity = solution.TimeComplexity;
         SpaceComplexity = solution.SpaceComplexity;
         Changes = solution.Changes;
-        EdgeCasesText = string.Join("\n", solution.EdgeCases.Select(edge => "• " + edge));
+        EdgeCasesText = string.Join("\n", solution.EdgeCases);
+        EdgeCaseItems = solution.EdgeCases.ToList();
         SetExamples(solution);
         ChangedLinesText = changedLines.Count > 0 ? $"Changed lines: {string.Join(", ", changedLines)}" : "";
         _isStreaming = isStreaming;
@@ -333,8 +390,10 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
         {
             _checksLabelCore = "Examples";
             ChecksHeading = "Not run · the model's own trace";
-            ChecksText = string.Join("\n", solution.Checks.Select(check => "• " + check));
-            ChecksBackground = new SolidColorBrush(Windows.UI.Color.FromArgb(0x14, 0x80, 0x80, 0x80));
+            ChecksText = string.Join("\n", solution.Checks);
+            ChecksBackground = new SolidColorBrush(Windows.UI.Color.FromArgb(0x0A, 0x80, 0x80, 0x80));
+            ChecksIcon = "sparkle";
+            ChecksIconBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x9A, 0xA0, 0xAC));
             return;
         }
         var results = uniffi.meeting_flow_core.MeetingFlowCoreMethods.CodeSolutionExampleResults(core);
@@ -345,6 +404,8 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
             ? (results.Count == 1 ? "Example passed" : $"All {results.Count} examples passed")
             : (results.Count == 1 ? "Example failed" : $"{failed} of {results.Count} failed")) + " · " + toolchain;
         ChecksText = string.Join("\n", results.Select(ExampleLine));
+        ChecksIcon = failed == 0 ? "check-circle" : "x-circle";
+        ChecksIconBrush = new SolidColorBrush(failed == 0 ? Windows.UI.Color.FromArgb(0xFF, 0x3D, 0xCC, 0x8C) : Windows.UI.Color.FromArgb(0xFF, 0xF8, 0x71, 0x71));
         ChecksBackground = new SolidColorBrush(failed == 0
             ? Windows.UI.Color.FromArgb(0x20, 0x34, 0xD3, 0x99)
             : Windows.UI.Color.FromArgb(0x24, 0xF8, 0x71, 0x71));
@@ -372,12 +433,13 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     public void SetSolution(string approach, string code, string complexity, string explanation = "", string timeComplexity = "", string spaceComplexity = "") =>
         SetSolution(new Services.CodeSolution
         {
-            Approach = approach, Code = code, Explanation = explanation,
+            Approach = approach, Code = code, Explanation = explanation, Language = "Python",
             TimeComplexity = timeComplexity, SpaceComplexity = spaceComplexity,
         }, Array.Empty<int>(), selectTab: true, isStreaming: false);
 
     public void SetNote(ViewModels.CaptureNote? note)
     {
+        NoteIcon = note is null ? "chat-text" : new FollowUpChip(0, note.Label).Icon;
         NoteLabel = note?.Label.ToUpperInvariant() ?? "";
         NoteText = note is null ? "" : string.IsNullOrEmpty(note.Text) ? "…" : note.Text;
         IsNoteStreaming = note?.IsStreaming == true;
@@ -420,33 +482,113 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
         Refresh();
     }
 
-    private bool _settingLanguage;
+    private IReadOnlyList<string> _languageChoices = Array.Empty<string>();
+    private string _languagePreference = "auto";
 
+    /// <summary>The chip says the language of the solution on screen (macOS solution.language); the menu holds the choices.</summary>
     public void SetLanguageChoices(IReadOnlyList<string> choices)
     {
-        _settingLanguage = true;
-        LanguageBox.Items.Clear();
-        LanguageBox.Items.Add(new ComboBoxItem { Content = "Match the screen", Tag = "auto" });
-        foreach (var choice in choices) LanguageBox.Items.Add(new ComboBoxItem { Content = choice, Tag = choice });
-        // Never blank: until a capture says otherwise, the preference is "Match the screen".
-        LanguageBox.SelectedIndex = 0;
-        _settingLanguage = false;
+        _languageChoices = choices;
+        BuildLanguageMenu();
     }
 
-    /// <summary>Selects the user's preference; "Match the screen" shows the language it resolved to.</summary>
+    /// <summary>Records the user's preference ("Match the screen" or a language); the chip keeps showing the solution's own language.</summary>
     public void SetLanguage(string preference, string resolved, bool isDebugging)
     {
         _isDebugging = isDebugging;
-        _settingLanguage = true;
-        foreach (var item in LanguageBox.Items.OfType<ComboBoxItem>())
-        {
-            if (string.Equals(item.Tag as string, "auto", StringComparison.Ordinal))
-                item.Content = $"Match the screen ({resolved})";
-            if (string.Equals(item.Tag as string, preference, StringComparison.OrdinalIgnoreCase)) LanguageBox.SelectedItem = item;
-        }
-        _settingLanguage = false;
+        _languagePreference = string.IsNullOrEmpty(preference) ? "auto" : preference;
+        BuildLanguageMenu();
         Refresh();
     }
+
+    /// <summary>"Match the screen", the languages, then the examples switch: the same menu as macOS, selected one checked.</summary>
+    private void BuildLanguageMenu()
+    {
+        var menu = new MenuFlyout();
+        ToggleMenuFlyoutItem Choice(string title, string tag)
+        {
+            var item = new ToggleMenuFlyoutItem { Text = title, IsChecked = string.Equals(_languagePreference, tag, StringComparison.OrdinalIgnoreCase) };
+            item.Click += (_, _) => { if (!string.Equals(_languagePreference, tag, StringComparison.OrdinalIgnoreCase)) LanguageChosen?.Invoke(this, tag); else item.IsChecked = true; };
+            return item;
+        }
+        menu.Items.Add(Choice("Match the screen", "auto"));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        foreach (var choice in _languageChoices) menu.Items.Add(Choice(choice, choice));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        var run = new ToggleMenuFlyoutItem { Text = "Run Python / JavaScript examples to check the code", IsChecked = Services.AppPreferences.Shared.VerifySolutionsByRunning };
+        run.Click += (_, _) => Services.AppPreferences.Shared.VerifySolutionsByRunning = run.IsChecked;
+        menu.Items.Add(run);
+        LanguageButton.Flyout = menu;
+    }
+
+    private static Microsoft.UI.Xaml.Media.Brush ThemeBrush(string key) =>
+        (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources[key];
+
+    /// <summary>Type is a chip that lights up in the info colour while typing mode is on (macOS toolbarButton isOn).</summary>
+    public Microsoft.UI.Xaml.Media.Brush TypeChipBackground => IsTypingMode
+        ? new Microsoft.UI.Xaml.Media.SolidColorBrush(WithAlpha(((Microsoft.UI.Xaml.Media.SolidColorBrush)ThemeBrush("StatusInfo")).Color, 0x24))
+        : ThemeBrush("CaptureTabGroupBackground");
+    public Microsoft.UI.Xaml.Media.Brush TypeChipForeground => IsTypingMode ? ThemeBrush("StatusInfo") : ThemeBrush("TextSecondary");
+    private static Windows.UI.Color WithAlpha(Windows.UI.Color color, byte alpha) => Windows.UI.Color.FromArgb(alpha, color.R, color.G, color.B);
+
+    /// <summary>The kind badge (macOS sourceRow): its name, icon, gradient and the language tag. Names and icons follow the shared core.</summary>
+    private void ApplyKind(Services.CodeAnalysisResult analysis)
+    {
+        var kind = (analysis.ScreenKind ?? "").ToLowerInvariant();
+        var problem = analysis.ContainsCode && kind == "code" ? analysis.ProblemType : Services.CodeProblemType.Unknown;
+        (KindName, KindIcon) = problem switch
+        {
+            Services.CodeProblemType.Algorithm => ("Algorithm", "function"),
+            Services.CodeProblemType.DataStructure => ("Data Structure", "list-bullets"),
+            Services.CodeProblemType.SystemDesign => ("System Design", "hard-drives"),
+            Services.CodeProblemType.Database => ("SQL", "table"),
+            Services.CodeProblemType.Debugging => ("Debugging", "warning"),
+            Services.CodeProblemType.General or Services.CodeProblemType.Frontend => ("General", "code"),
+            _ => kind switch
+            {
+                "code" => ("Code", "code"),
+                "slide" => ("Slide", "presentation"),
+                "data" => ("Data", "table"),
+                "chart" => ("Chart", "chart-bar"),
+                "diagram" => ("Diagram", "share-network"),
+                "report" => ("Report", "file-text"),
+                "document" => ("Document", "file-text"),
+                "design" => ("Design", "file-text"),
+                "dashboard" => ("Dashboard", "chart-bar"),
+                "diagnostic" => ("Diagnostic", "warning"),
+                _ => ("Screen", "desktop"),
+            },
+        };
+        var accent = ((SolidColorBrush)KindBrush).Color;
+        KindGradient = new LinearGradientBrush
+        {
+            StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(1, 1),
+            GradientStops =
+            {
+                new GradientStop { Color = accent, Offset = 0 },
+                new GradientStop { Color = Windows.UI.Color.FromArgb(0x9E, accent.R, accent.G, accent.B), Offset = 1 },
+            },
+        };
+        NoteBorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0x40, accent.R, accent.G, accent.B));
+        KindHairline = new LinearGradientBrush
+        {
+            StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(1, 0),
+            GradientStops =
+            {
+                new GradientStop { Color = Windows.UI.Color.FromArgb(0, accent.R, accent.G, accent.B), Offset = 0 },
+                new GradientStop { Color = Windows.UI.Color.FromArgb(0xE6, accent.R, accent.G, accent.B), Offset = 0.33 },
+                new GradientStop { Color = Windows.UI.Color.FromArgb(0x59, accent.R, accent.G, accent.B), Offset = 0.66 },
+                new GradientStop { Color = Windows.UI.Color.FromArgb(0, accent.R, accent.G, accent.B), Offset = 1 },
+            },
+        };
+        var language = analysis.ContainsCode ? (analysis.Language ?? "").Trim() : "";
+        LanguageTag = language.Length == 0 ? "" : char.ToUpperInvariant(language[0]) + language[1..].ToLowerInvariant();
+    }
+
+    private static Windows.UI.Color Rgb(double r, double g, double b) =>
+        Windows.UI.Color.FromArgb(0xFF, (byte)Math.Round(r * 255), (byte)Math.Round(g * 255), (byte)Math.Round(b * 255));
+
+    public string SolutionCodeForCopy => SolutionCode.TrimEnd('▍', ' ');
 
     public void SetError(string message)
     {
@@ -482,6 +624,12 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     public void Clear()
     {
         ErrorText = "";
+        _hasAnalysis = false;
+        _hasInsight = false;
+        KeyPointItems = Array.Empty<KeyPointRow>();
+        LanguageTag = "";
+        SourceName = "";
+        KindHairline = null;
         Headline = Say = KeyPointsText = Ask = WatchOut = "";
         ProblemStatement = ExamplesText = ExtractedCode = Constraints = DetectedLanguage = "";
         _isDebugging = false;
@@ -527,6 +675,41 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
         : $"{Services.ShortcutCatalog.Label("panelTab")}, then 1–{_followUpCount}";
     private int _followUpCount;
 
+    /// <summary>Shown only on the Screen tab and only while there is more of the reading below the fold.</summary>
+    private void UpdateMoreBelow()
+    {
+        var scroll = CaptureContentScroll;
+        var more = IsProblemTab && !IsAnalyzing && scroll.ScrollableHeight > 4 && scroll.VerticalOffset < scroll.ScrollableHeight - 4;
+        MoreBelowCue.Visibility = more ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>macOS symbolEffect(.pulse): the viewfinder breathes while the capture is taken or read.</summary>
+    private void PulseLoadingIcon()
+    {
+        if (Services.AnimationHelper.ReducedMotion) return;
+        var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(LoadingIcon);
+        var animation = visual.Compositor.CreateScalarKeyFrameAnimation();
+        animation.InsertKeyFrame(0f, 1f);
+        animation.InsertKeyFrame(1f, 0.4f, visual.Compositor.CreateCubicBezierEasingFunction(new System.Numerics.Vector2(.42f, 0), new System.Numerics.Vector2(.58f, 1)));
+        animation.Duration = TimeSpan.FromMilliseconds(900);
+        animation.Direction = Microsoft.UI.Composition.AnimationDirection.Alternate;
+        animation.IterationBehavior = Microsoft.UI.Composition.AnimationIterationBehavior.Forever;
+        visual.StartAnimation("Opacity", animation);
+    }
+
+    private void ResizeGrip_PointerEntered(object sender, PointerRoutedEventArgs e) => ResizeBar.Opacity = 0.58;
+    private void ResizeGrip_PointerExited(object sender, PointerRoutedEventArgs e) => ResizeBar.Opacity = _resizing ? 0.58 : 0.32;
+
+    /// <summary>macOS: the panel's outline turns the info colour while it holds the keyboard.</summary>
+    private void ApplyArmedOutline()
+    {
+        var resources = Application.Current.Resources;
+        if (KeyboardArmed && resources.TryGetValue("StatusInfo", out var info) && info is SolidColorBrush brush)
+            PanelSurface.BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0x8C, brush.Color.R, brush.Color.G, brush.Color.B));
+        else
+            PanelSurface.ClearValue(Border.BorderBrushProperty);
+    }
+
     public void ArmKeyboard() => ArmKeyboard(focus: true);
 
     private void ArmKeyboard(bool focus)
@@ -535,6 +718,7 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
         {
             KeyboardArmed = true;
             KeyboardStateChanged?.Invoke(this, true);
+            ApplyArmedOutline();
             Refresh();
         }
         if (focus) CaptureContentScroll.Focus(FocusState.Programmatic);
@@ -545,6 +729,7 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
         if (!KeyboardArmed) return;
         KeyboardArmed = false;
         KeyboardStateChanged?.Invoke(this, false);
+        ApplyArmedOutline();
         Refresh();
     }
 
@@ -645,20 +830,12 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     }
     private void StopButton_Click(object sender, RoutedEventArgs e) => StopRequested?.Invoke(this, EventArgs.Empty);
     private void TypingButton_Click(object sender, RoutedEventArgs e) => TypingModeToggled?.Invoke(this, EventArgs.Empty);
-    private void RunExamplesToggle_Click(object sender, RoutedEventArgs e) =>
-        Services.AppPreferences.Shared.VerifySolutionsByRunning = RunExamplesToggle.IsChecked == true;
     private void PreviousCapture_Click(object sender, RoutedEventArgs e) => PreviousCaptureRequested?.Invoke(this, EventArgs.Empty);
     private void NextCapture_Click(object sender, RoutedEventArgs e) => NextCaptureRequested?.Invoke(this, EventArgs.Empty);
 
     private void FollowUpChip_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: int number }) FollowUpRequested?.Invoke(this, number);
-    }
-
-    private void LanguageBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_settingLanguage || LanguageBox.SelectedItem is not ComboBoxItem { Tag: string language }) return;
-        LanguageChosen?.Invoke(this, language);
     }
 
     private void CopyButton_Click(object sender, RoutedEventArgs e)
