@@ -31,7 +31,6 @@ struct QuickSettingsPanel: View {
             Divider()
 
             section("Overlay") {
-                labelled("Overlay size") { OverlaySizePicker() }
                 opacityControl
                 fontSizeControl
             }

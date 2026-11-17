@@ -516,7 +516,7 @@ struct OverlayView: View {
     private var showsHeaderRow: Bool {
         if sttService.isListening { return headerNeedsAttention }
         return !captureVM.screenContext.isEmpty
-            || (!captureVM.captureStatus.isEmpty && !captureVM.showCodePanel)
+            || (!captureVM.captureStatus.isEmpty && !captureVM.showCodePanel && !captureVM.captureStatusIsNotice)
     }
 
     private var headerNeedsAttention: Bool {
@@ -525,7 +525,7 @@ struct OverlayView: View {
         if case .failed = meetingWarmup.state { return true }
         if shownDelivery != nil { return true }
         if deliveryCoach.hasEnoughData && deliveryCoach.actionableTip != nil { return true }
-        if !captureVM.captureStatus.isEmpty { return true }
+        if !captureVM.captureStatus.isEmpty && !captureVM.captureStatusIsNotice { return true }
         if !captureVM.screenContext.isEmpty { return true }
         return false
     }

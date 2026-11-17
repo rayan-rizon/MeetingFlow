@@ -135,7 +135,7 @@ struct ControlBarView: View {
             // rather than adding a third circle the pill has no room for; either
             // way the click expands the bar, where the banner explains it.
             PillGlyphButton(
-                systemName: needsAttention ? "exclamationmark" : "arrow.up.left.and.arrow.down.right",
+                systemName: needsAttention ? "exclamationmark" : "chevron.left",
                 size: needsAttention ? 12 : 11,
                 weight: needsAttention ? .black : .semibold,
                 tint: needsAttention ? Color.brandOrange : nil,
@@ -408,8 +408,8 @@ struct ControlBarView: View {
                         // Same height as Start Meeting, which takes this
                         // slot once signed in, so the bar doesn't change
                         // height when the user signs in.
-                        .padding(.vertical, isRefinedLayout ? 0 : 5)
-                        .frame(height: isRefinedLayout ? 26 : nil)
+                        .padding(.vertical, 0)
+                        .frame(height: 26)
                         .background(
                             ZStack {
                                 Capsule().fill(Color.brandOrange)
@@ -475,8 +475,8 @@ struct ControlBarView: View {
                         .frame(minWidth: stretchesIdleActions ? 150 : nil)
                         .padding(.horizontal, isRefinedLayout ? 9 : 7)
                         .frame(minWidth: 92)
-                        .padding(.vertical, isRefinedLayout ? 0 : 5)
-                        .frame(height: isRefinedLayout ? 26 : nil)
+                        .padding(.vertical, 0)
+                        .frame(height: 26)
                         .background(
                             ZStack {
                                 Capsule().fill(sttService.isListening ? Color.destructiveAction : Color.brandOrange)
@@ -590,6 +590,7 @@ struct ControlBarView: View {
                     ) {
                         ScreenCaptureViewModel.shared.beginCapture()
                     }
+                    .captureNoticePopover()
                     .help("Read the screen during an active meeting: drag an area, click a window, or F for full screen (\(MeetingShortcut.captureLabel))")
                 }
             }
@@ -697,8 +698,8 @@ struct ControlBarView: View {
         Button(action: toggleMinimize) {
             // Collapses to the right; the minimized pill's chevron points left to
             // expand. Opposite actions must not share an icon.
-            Image(systemName: "arrow.down.right.and.arrow.up.left")
-                .font(.system(size: 10, weight: .bold))
+            Image(systemName: "chevron.right")
+                .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(isHoveringMinimize ? OverlayInk.primary(colorScheme) : OverlayInk.secondary(colorScheme))
                 .frame(width: 22, height: 22)
                 .background(
@@ -849,8 +850,8 @@ struct ControlBarView: View {
                     .foregroundStyle(OverlayInk.secondary(colorScheme))
             }
             .padding(.horizontal, isRefinedLayout ? 7 : 4)
-            .padding(.vertical, isRefinedLayout ? 0 : 5)
-            .frame(height: isRefinedLayout ? 26 : nil)
+            .padding(.vertical, 0)
+            .frame(height: 26)
             // Flat quiet fill (no glass): the bar's secondary buttons sit back
             // so Start / Stop stays the one loud thing.
             .background(Capsule().fill(OverlayInk.quietFill(colorScheme, hovered: isHoveringProfile)))
@@ -876,9 +877,9 @@ struct ControlBarView: View {
             // A solid gear at 50% grey blurred into a faded flower on the light
             // glass. The system symbol keeps its crisp teeth and hole at this size.
             // In Refined, both idle and live bars share the same 26pt outline gear.
-            let gearSize: CGFloat = isRefinedLayout ? 26 : 24
-            Image(systemName: isRefinedLayout ? "gearshape" : "gearshape.fill")
-                .font(.system(size: isRefinedLayout ? 12.5 : 13, weight: isRefinedLayout ? .bold : .semibold))
+            let gearSize: CGFloat = 26
+            Image(systemName: "gearshape")
+                .font(.system(size: 12.5, weight: .bold))
                 .foregroundStyle(OverlayInk.primary(colorScheme))
                 .animation(.easeOut(duration: 0.12), value: isHoveringSettings)
                 .frame(minWidth: gearSize, minHeight: gearSize)
@@ -1168,9 +1169,9 @@ struct ControlActionButton: View {
                 }
             }
             .padding(.horizontal, isRefined ? max(horizontalPadding, 8) : horizontalPadding)
-            .padding(.vertical, isRefined ? 0 : 5)
+            .padding(.vertical, 0)
             .frame(maxWidth: fillsWidth ? .infinity : nil)
-            .frame(height: isRefined ? 26 : nil)
+            .frame(height: 26)
             // Flat quiet fill, not glass: only Start / Stop is loud.
             .background(Capsule().fill(OverlayInk.quietFill(colorScheme, hovered: isHovered)))
             .contentShape(Rectangle())
@@ -1729,7 +1730,7 @@ extension ControlBarView {
     }
 
     private var liveCameraButton: some View {
-        let diameter: CGFloat = isRefinedLayout ? 26 : 28
+        let diameter: CGFloat = 26
         return Button { ScreenCaptureViewModel.shared.beginCapture() } label: {
             HStack(spacing: 6) {
                 Image(systemName: "camera.viewfinder")
@@ -1744,6 +1745,7 @@ extension ControlBarView {
         }
         .buttonStyle(PillPressStyle())
         .controlBarEdge(Capsule(), isHovered: false)
+        .captureNoticePopover()
         .help("Read the screen during an active meeting: drag an area, click a window, or F for full screen (\(MeetingShortcut.captureLabel))")
 
         .accessibilityLabel("Read the screen")
@@ -1780,6 +1782,7 @@ extension ControlBarView {
                 ) {
                     ScreenCaptureViewModel.shared.beginCapture()
                 }
+                .captureNoticePopover()
                 .help("Read the screen during an active meeting: drag an area, click a window, or F for full screen (\(MeetingShortcut.captureLabel))")
 
             }
@@ -1827,13 +1830,13 @@ extension ControlBarView {
     }
 
     private var liveSettingsButton: some View {
-        let size: CGFloat = isRefinedLayout ? 26 : 28
+        let size: CGFloat = 26
         return Button {
             showProfilePopover = false
             showSettingsPopover.toggle()
         } label: {
-            Image(systemName: isRefinedLayout ? "gearshape" : "ellipsis")
-                .font(.system(size: isRefinedLayout ? 12.5 : 14, weight: .bold))
+            Image(systemName: "gearshape")
+                .font(.system(size: 12.5, weight: .bold))
                 .foregroundStyle(OverlayInk.primary(colorScheme))
                 .frame(minWidth: size, minHeight: size)
                 .background(Circle().fill(OverlayInk.quietFill(colorScheme, hovered: isHoveringMore || showSettingsPopover)))
@@ -1850,10 +1853,10 @@ extension ControlBarView {
     /// A small red stop: the meeting's last action, not its biggest button.
     /// Same two-step confirmation as everywhere else.
     private var liveStopButton: some View {
-        let size: CGFloat = isRefinedLayout ? 26 : 28
+        let size: CGFloat = 26
         return Button(action: stopMeetingFromPill) {
             Image(systemName: stopConfirmation.isArmed ? "checkmark" : "stop.fill")
-                .font(.system(size: isRefinedLayout ? 10 : 11, weight: .black))
+                .font(.system(size: 10, weight: .black))
                 .foregroundStyle(.white)
                 .contentTransition(.symbolEffect(.replace))
                 .frame(width: size, height: size)
@@ -1927,7 +1930,7 @@ private struct LiveMeetingStatusCapsule: View {
         }
         .padding(.leading, 9)
         .padding(.trailing, isRefined ? 3 : 4)
-        .frame(height: isRefined ? 26 : 30)
+        .frame(height: 26)
         .background(Capsule().fill(tint.opacity(0.14)))
         .overlay(Capsule().strokeBorder(tint.opacity(0.30), lineWidth: 0.75))
         .animation(.easeOut(duration: 0.2), value: isAmber)
@@ -1962,25 +1965,49 @@ private struct LiveReadingToggles: View {
     @AppStorage("isGlanceMode") private var isGlanceMode: Bool = false
 
     var body: some View {
-        // The bar's own gap between controls: at 4pt the two circles touched.
         HStack(spacing: ControlBarView.liveItemSpacing) {
-            TranscriptActionButton(icon: "textformat.size",
-                                   color: isLargeText ? .statusInfo : .secondary,
-                                   tooltip: isLargeText ? "Large text: on" : "Large text",
-                                   isActive: isLargeText,
-                                   isStandalone: true) {
+            ReadingToggleCircle(icon: "textformat.size", isOn: isLargeText,
+                                tooltip: isLargeText ? "Large text: on" : "Large text") {
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) { isLargeText.toggle() }
             }
-            .accessibilityValue(isLargeText ? "On" : "Off")
-            TranscriptActionButton(icon: isGlanceMode ? "list.bullet.rectangle.fill" : "list.bullet.rectangle",
-                                   color: isGlanceMode ? .statusInfo : .secondary,
-                                   tooltip: "Key points only (\(MeetingShortcut.glanceLabel))",
-                                   isActive: isGlanceMode,
-                                   isStandalone: true) {
+            ReadingToggleCircle(icon: isGlanceMode ? "list.bullet.rectangle.fill" : "list.bullet.rectangle",
+                                isOn: isGlanceMode,
+                                tooltip: "Key points only (\(MeetingShortcut.glanceLabel))") {
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) { isGlanceMode.toggle() }
             }
-            .accessibilityValue(isGlanceMode ? "On" : "Off")
         }
+    }
+}
+
+/// Same circle as the bar's settings button (26 pt, quiet fill, ink glyph); on
+/// state is the brand-blue tint, not a different surface.
+private struct ReadingToggleCircle: View {
+    let icon: String
+    let isOn: Bool
+    let tooltip: String
+    let action: () -> Void
+    @State private var isHovered = false
+    @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(OverlayLayoutStyle.defaultsKey) private var layoutRaw = OverlayLayoutStyle.classic.rawValue
+    private var side: CGFloat { 26 }
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 12.5, weight: .bold))
+                .foregroundStyle(isOn ? Color.statusInfo : OverlayInk.primary(colorScheme))
+                .frame(width: side, height: side)
+                .background(Circle().fill(isOn ? Color.statusInfo.opacity(0.18)
+                                                : OverlayInk.quietFill(colorScheme, hovered: isHovered)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .controlBarEdge(Circle(), isHovered: isHovered)
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.12), value: isHovered)
+        .help(tooltip)
+        .accessibilityLabel(tooltip)
+        .accessibilityValue(isOn ? "On" : "Off")
     }
 }
 
@@ -2057,9 +2084,9 @@ private struct LiveAnswerButton: View {
             }
             .foregroundStyle(ink)
             .padding(.horizontal, isRefined ? 8 : 7)
-            .padding(.vertical, isRefined ? 0 : 5)
+            .padding(.vertical, 0)
             .frame(maxWidth: fillsWidth ? .infinity : nil)
-            .frame(height: isRefined ? 26 : nil)
+            .frame(height: 26)
             .background(Capsule().fill(fill))
             .overlay(Capsule().strokeBorder(state == .waiting ? Color.white.opacity(0.35) : Color.primary.opacity(0.14),
                                             lineWidth: 0.6))
@@ -2090,4 +2117,31 @@ enum PreflightPopoverAnchor {
     static func rect(forButtonSize size: CGSize) -> CGRect {
         CGRect(x: 0, y: 0, width: size.width, height: size.height + barBottomInset + gap)
     }
+}
+
+
+/// "Start a meeting first", shown in a small popover on the Screen button. It
+/// used to open a banner under the bar, which resized the whole window and made
+/// the bar jump; a popover floats and leaves the layout alone.
+private struct CaptureNoticePopover: ViewModifier {
+    @ObservedObject private var capture = ScreenCaptureViewModel.shared
+
+    func body(content: Content) -> some View {
+        content.popover(
+            isPresented: Binding(
+                get: { capture.captureStatusIsNotice },
+                set: { if !$0 { capture.dismissCaptureNotice() } }
+            ),
+            arrowEdge: .bottom
+        ) {
+            Text("Start a meeting to capture your screen")
+                .font(.system(size: 12, weight: .medium))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+        }
+    }
+}
+
+private extension View {
+    func captureNoticePopover() -> some View { modifier(CaptureNoticePopover()) }
 }

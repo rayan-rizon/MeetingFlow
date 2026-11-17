@@ -396,7 +396,8 @@ final class OverlayWindowLayoutTests: XCTestCase {
         XCTAssertEqual(snapshot.frame.width, OverlayWindowLayout.idleBarOnlyWidth)
         XCTAssertEqual(snapshot.frame.height, OverlayWindowLayout.barHeight)
         XCTAssertFalse(snapshot.transcriptVisible)
-        XCTAssertTrue(snapshot.isResizable)
+        // The bar alone has a fixed height: no resize edges or cursors.
+        XCTAssertFalse(snapshot.isResizable)
     }
 
     @MainActor
@@ -572,8 +573,9 @@ extension OverlayWindowLayoutTests {
         XCTAssertEqual(expanded.width, 600)
     }
 
-    func testBarHeightIsThirtySixTheRefinedBarFortyAndTheMinimizedPillThirtySix() {
-        XCTAssertEqual(OverlayWindowLayout.barHeight, 36)
+    func testBarHeightIsThirtyFourTheRefinedBarFortyAndTheMinimizedPillThirtySix() {
+        XCTAssertEqual(OverlayWindowLayout.barHeight, 34)
+        XCTAssertEqual(OverlayWindowLayout.barHeight, OverlayWindowLayout.refinedPillHeight)
         XCTAssertEqual(OverlayWindowLayout.refinedBarHeight, 40)
         XCTAssertEqual(OverlayWindowLayout.minimizedBarHeight, 36)
     }

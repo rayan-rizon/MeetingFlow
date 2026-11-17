@@ -11,10 +11,13 @@ import SwiftUI
 struct StealthRim: View {
     let cornerRadius: CGFloat
     @AppStorage("isStealthMode") private var isStealthMode = true
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var sweep: Double = 1
 
-    private static let silver = Color(red: 0.80, green: 0.87, blue: 1.00)
+    private static let silverLight = Color(red: 0.80, green: 0.87, blue: 1.00)
+    private static let steelLight = Color(red: 0.30, green: 0.45, blue: 0.80)
+    private var silver: Color { colorScheme == .dark ? Self.silverLight : Self.steelLight }
 
     private var shape: RoundedRectangle {
         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
@@ -24,12 +27,12 @@ struct StealthRim: View {
         ZStack {
             if isStealthMode {
                 shape
-                    .strokeBorder(Self.silver, lineWidth: 4)
+                    .strokeBorder(silver, lineWidth: 4)
                     .blur(radius: 5)
                     .opacity(0.14)
                     .clipShape(shape)
                 shape
-                    .strokeBorder(Self.silver.opacity(0.42), lineWidth: 1)
+                    .strokeBorder(silver.opacity(0.42), lineWidth: 1)
                 // One light arc that travels the edge once when stealth turns on.
                 shape
                     .trim(from: max(0, sweep - 0.12), to: sweep)

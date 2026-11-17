@@ -72,6 +72,7 @@ private struct LayoutStyleCard: View {
     let action: () -> Void
     @State private var isHovered = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Button(action: action) {
@@ -95,10 +96,14 @@ private struct LayoutStyleCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(8)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(isHovered && !isSelected ? 0.06 : 0.035)))
+            .background(RoundedRectangle(cornerRadius: 12).fill(
+                colorScheme == .dark
+                    ? Color.primary.opacity(isHovered && !isSelected ? 0.08 : 0.05)
+                    : Color.white.opacity(isHovered && !isSelected ? 0.95 : 0.8)))
+            .shadow(color: .black.opacity(colorScheme == .dark ? 0 : 0.06), radius: 3, y: 1)
             .overlay(
                 RoundedRectangle(cornerRadius: 12)
-                    .strokeBorder(isSelected ? Color.brandOrange : Color.primary.opacity(0.12), lineWidth: isSelected ? 1.5 : 0.75)
+                    .strokeBorder(isSelected ? Color.brandOrange : Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.18), lineWidth: isSelected ? 1.5 : 0.75)
             )
             .contentShape(RoundedRectangle(cornerRadius: 12))
         }
@@ -114,7 +119,7 @@ private struct LayoutStyleCard: View {
 
 /// A tiny drawing of the overlay in one style: Classic is one panel with the
 /// bar as its top strip; Refined is a small floating pill above a separate
-/// card. Drawn, not a screenshot, so it follows light and dark.
+/// card. Drawn on a fixed dark tile (like the overlay over a wallpaper) so it reads the same in light and dark.
 private struct LayoutStyleSketch: View {
     let style: OverlayLayoutStyle
     private var refined: Bool { style == .refined }
@@ -122,14 +127,16 @@ private struct LayoutStyleSketch: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 7).fill(Color.black.opacity(0.3))
+            RoundedRectangle(cornerRadius: 7)
+                .fill(LinearGradient(colors: [Color(red: 0.20, green: 0.21, blue: 0.25), Color(red: 0.10, green: 0.10, blue: 0.13)],
+                                     startPoint: .top, endPoint: .bottom))
             VStack(spacing: refined ? 5 : 0) {
                 if refined {
                     // The bar: its own pill, narrower than the card.
                     barRow
                         .padding(.horizontal, 7)
                         .frame(width: 92, height: 14)
-                        .background(Capsule().fill(ink.opacity(0.16)))
+                        .background(Capsule().fill(ink.opacity(0.26)))
                     card
                 } else {
                     // One surface: bar strip on top, answer under it.
@@ -138,7 +145,7 @@ private struct LayoutStyleSketch: View {
                         answerLines
                     }
                     .padding(.bottom, 6)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(ink.opacity(0.1)))
+                    .background(RoundedRectangle(cornerRadius: 6).fill(ink.opacity(0.16)))
                 }
             }
             .padding(7)
@@ -170,6 +177,6 @@ private struct LayoutStyleSketch: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 6).fill(ink.opacity(0.1)))
+        .background(RoundedRectangle(cornerRadius: 6).fill(ink.opacity(0.16)))
     }
 }

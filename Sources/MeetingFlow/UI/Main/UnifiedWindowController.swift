@@ -829,11 +829,17 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         // edges that did nothing when dragged.
         let isPill = !presentation.isTranscriptVisible
             && UserDefaults.standard.bool(forKey: "isControlBarMinimized")
-        if isPill {
+        // The bar alone has a fixed height too, so its top and bottom edges
+        // showed a resize arrow that did nothing.
+        if isPill || !presentation.isTranscriptVisible {
             panel.styleMask.remove(.resizable)
         } else {
             panel.styleMask.insert(.resizable)
         }
+        // The cursor rects are cached: without this the resize arrows stayed
+        // after the style mask lost `.resizable`.
+        panel.invalidateCursorRects(for: panel.contentView ?? NSView())
+        panel.contentView?.window?.resetCursorRects()
         guard presentation.isTranscriptVisible else {
             if isPill {
                 lockPanelSize(to: frame.size)
@@ -1712,7 +1718,7 @@ enum OverlayWindowLayout {
     /// `UnifiedView` top-aligns its content, so any excess here is not
     /// absorbed anywhere — it shows up as visible empty glass below the row
     /// of buttons. This was previously 56, 12pt taller than the bar ever drew.
-    static let barHeight: CGFloat = 36
+    static let barHeight: CGFloat = 34
     static let refinedPillHeight: CGFloat = 34
     static let refinedBarHeight: CGFloat = 40
     static let minimizedBarHeight: CGFloat = 36

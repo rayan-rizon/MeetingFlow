@@ -122,6 +122,12 @@ enum OverlaySurface {
         0.85 - weight(opacity) * 0.6
     }
 
+    /// The bar-only capsule in light mode: dark ink needs a light page under it
+    /// over a dark wallpaper while staying see-through glass. 0.37 at the default, up to 0.5.
+    static func lightBarAlpha(_ opacity: Double) -> Double {
+        0.34 + weight(opacity) * 0.16
+    }
+
     /// Cards drawn on the overlay (the post-meeting report). Mostly solid so the
     /// report reads clearly (a thin card let the page behind show through),
     /// easing slightly as the slider goes down.
@@ -169,21 +175,27 @@ struct MeetingFlowOverlayGlass: ViewModifier {
         } else {
             let boost = colorSchemeContrast == .increased ? 0.12 : 0
             let sliderAlpha = min(1, OverlaySurface.surfaceAlpha(overlayOpacity) + boost)
+            // Light mode: the bar's ink is dark, so a 20% paper tint over a dark
+            // wallpaper left dark text on grey. The bar keeps a near-opaque paper
+            // floor and a blur; the dark scheme is unchanged (light ink on dark).
+            let lightBarFloor = colorScheme == .light && !readsText
             let alpha = readsText
                 ? max(sliderAlpha, OverlaySurface.readingSurfaceAlpha(overlayOpacity, colorScheme: colorScheme))
-                : sliderAlpha
+                : (lightBarFloor ? max(sliderAlpha, OverlaySurface.lightBarAlpha(overlayOpacity)) : sliderAlpha)
             content
                 .background {
                     ZStack {
                         shape.fill(.ultraThinMaterial)
-                            .opacity(OverlaySurface.materialOpacity(overlayOpacity))
+                            .opacity(lightBarFloor ? 0.25 : OverlaySurface.materialOpacity(overlayOpacity))
                         shape.fill(colorScheme == .dark
                                    ? Color(red: 0.09, green: 0.095, blue: 0.11).opacity(alpha)
                                    : Color(red: 0.97, green: 0.97, blue: 0.98).opacity(alpha))
                     }
                 }
                 .overlay {
-                    shape.strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.12), lineWidth: 0.75)
+                    if !lightBarFloor {
+                        shape.strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.12), lineWidth: 0.75)
+                    }
                 }
         }
     }

@@ -14,7 +14,6 @@ struct UnifiedView: View {
     @ObservedObject private var calendarReminder = CalendarReminderCenter.shared
     @ObservedObject private var callDetection = CallDetectionCenter.shared
     @ObservedObject private var subscription = SubscriptionService.shared
-    @State private var showsCaptureNotice = false
     @AppStorage("isControlBarMinimized") private var isMinimized: Bool = false
     @AppStorage("overlayOpacity") private var overlayOpacity = OverlaySurface.defaultOpacity
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
@@ -55,7 +54,7 @@ struct UnifiedView: View {
             || callDetection.current != nil {
             return .full
         }
-        return showsCaptureNotice || reportNotice != nil ? .compact : .none
+        return reportNotice != nil ? .compact : .none
     }
 
     private func dismissReportNotice(_ notice: MeetingReportNotice) {
@@ -163,12 +162,6 @@ struct UnifiedView: View {
                         withAnimation(.easeOut(duration: 0.2)) { calendarReminder.dismiss() }
                     },
                     isStandaloneCard: isStandaloneBannerCard
-                )
-                .transition(bannerTransition)
-            } else if showsCaptureNotice {
-                CompactOverlayNotice(
-                    message: "Start a meeting to capture your screen",
-                    onDismiss: ScreenCaptureViewModel.shared.dismissCaptureNotice
                 )
                 .transition(bannerTransition)
             } else if let notice = reportNotice {
@@ -301,9 +294,6 @@ struct UnifiedView: View {
         )
         .offset(x: presentation.surfaceRect?.minX ?? 0, y: presentation.surfaceRect?.minY ?? 0)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onReceive(ScreenCaptureViewModel.shared.$captureStatus
-            .map { $0 == AreaCaptureService.noMeetingNotice }
-            .removeDuplicates()) { showsCaptureNotice = $0 }
         .task(id: reportNotice) {
             guard let notice = reportNotice else { return }
             try? await Task.sleep(for: .seconds(4))
