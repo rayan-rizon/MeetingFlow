@@ -25,7 +25,7 @@ public sealed class SettingsLayoutParityTests
     public void Switches_AreCompact()
     {
         var xaml = Xaml();
-        Assert.Contains("<Style TargetType=\"ToggleSwitch\">", xaml);
+        Assert.Contains("<Style TargetType=\"ToggleSwitch\" BasedOn=\"{StaticResource MacToggleSwitchStyle}\">", xaml);
         Assert.Contains("<Setter Property=\"Margin\" Value=\"0,-8\"/>", xaml);
     }
 

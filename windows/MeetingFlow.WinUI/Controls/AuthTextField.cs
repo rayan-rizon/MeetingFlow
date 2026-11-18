@@ -32,6 +32,8 @@ public sealed class AuthTextField : ContentControl
 
     private bool _suppressSync;
     private bool _isFocused;
+    private bool _isHovered;
+    private readonly Border _halo = new() { CornerRadius = new CornerRadius(11.5), BorderThickness = new Thickness(3), Margin = new Thickness(-1.5), IsHitTestVisible = false };
     private bool _isRevealed;
 
     // ── Segoe Fluent Icons glyphs mirroring the macOS SF Symbols ──
@@ -142,11 +144,14 @@ public sealed class AuthTextField : ContentControl
         grid.Children.Add(_revealButton);
 
         // macOS: .padding(.horizontal, 12).padding(.vertical, 11), 10pt radius.
-        _frame.Padding = new Thickness(12, 11, 12, 11);
+        _frame.Padding = new Thickness(12, 9, 12, 9);
         _frame.CornerRadius = new CornerRadius(10);
         _frame.BorderThickness = new Thickness(1);
         _frame.Child = grid;
-        Content = _frame;
+        // macOS: a soft 3pt brand halo outside the border while focused, and a stronger hairline on hover.
+        Content = new Grid { Children = { _frame, _halo } };
+        _frame.PointerEntered += (_, _) => { _isHovered = true; ApplyTheme(); };
+        _frame.PointerExited += (_, _) => { _isHovered = false; ApplyTheme(); };
 
         _textBox.TextChanged += (_, _) => PushValue(_textBox.Text);
         _passwordBox.PasswordChanged += (_, _) => PushValue(_passwordBox.Password);
@@ -185,6 +190,9 @@ public sealed class AuthTextField : ContentControl
         control.BorderThickness = new Thickness(0);
         control.Padding = new Thickness(0);
         control.MinHeight = 0;
+        // One fixed line for every entry control: a PasswordBox otherwise keeps its template's taller default and
+        // the password rows came out about 12px taller than the email row (macOS: all fields are one height).
+        control.Height = 19;
         control.FontSize = 14;
         control.FontFamily = new FontFamily("Segoe UI Variable Small");
         control.VerticalAlignment = VerticalAlignment.Center;
@@ -316,8 +324,10 @@ public sealed class AuthTextField : ContentControl
         Color idleBorder = isLight ? Black(0.10) : White(0.10);
 
         _frame.Background = new SolidColorBrush(fill);
+        Color hoverBorder = isLight ? Black(0.18) : White(0.18);
         _frame.BorderBrush = new SolidColorBrush(
-            _isFocused ? Color.FromArgb((byte)(0.65 * 255), brand.R, brand.G, brand.B) : idleBorder);
+            _isFocused ? Color.FromArgb((byte)(0.65 * 255), brand.R, brand.G, brand.B) : _isHovered ? hoverBorder : idleBorder);
+        _halo.BorderBrush = new SolidColorBrush(_isFocused ? Color.FromArgb((byte)(0.16 * 255), brand.R, brand.G, brand.B) : Colors.Transparent);
 
         _icon.Foreground = new SolidColorBrush(_isFocused ? brand : idleIcon);
         _revealIcon.Foreground = new SolidColorBrush(placeholder);

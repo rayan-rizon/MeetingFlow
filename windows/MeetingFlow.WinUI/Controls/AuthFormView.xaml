@@ -35,6 +35,32 @@
             <CornerRadius x:Key="TabRadius">8</CornerRadius>
             <CornerRadius x:Key="FeedbackRadius">9</CornerRadius>
 
+            <!-- Plain tab (macOS modeTabs uses .buttonStyle(.plain)): no capsule, no hover/pressed fills, and a
+                 radius-8 selected indicator inside the radius-11 track. The app-wide Button style makes every
+                 button a full capsule, which is what made the inner tab round inside a squarer track. -->
+            <Style x:Key="AuthTabStyle" TargetType="Button">
+                <Setter Property="UseSystemFocusVisuals" Value="False"/>
+                <Setter Property="FocusVisualPrimaryThickness" Value="0"/>
+                <Setter Property="FocusVisualSecondaryThickness" Value="0"/>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="Padding" Value="0"/>
+                <Setter Property="MinHeight" Value="0"/>
+                <Setter Property="MinWidth" Value="0"/>
+                <Setter Property="UseLayoutRounding" Value="True"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Grid Background="Transparent">
+                                <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}"/>
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Foreground="{TemplateBinding Foreground}" FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}"/>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
 </UserControl.Resources>
 <Border x:Name="GlassCard"
 
@@ -58,13 +84,13 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <Button x:Name="SignInTab" Grid.Column="0"
-                                    Content="Sign in" Click="SignInTab_Click"
+                                    Style="{StaticResource AuthTabStyle}" Content="Sign in" Click="SignInTab_Click"
                                     AutomationProperties.Name="Sign in"
                                     HorizontalAlignment="Stretch" Height="32"
                                     FontSize="13" CornerRadius="{StaticResource TabRadius}"
                                     BorderThickness="0"/>
                             <Button x:Name="SignUpTab" Grid.Column="1"
-                                    Content="Sign up" Click="SignUpTab_Click"
+                                    Style="{StaticResource AuthTabStyle}" Content="Sign up" Click="SignUpTab_Click"
                                     AutomationProperties.Name="Sign up"
                                     HorizontalAlignment="Stretch" Height="32"
                                     FontSize="13" CornerRadius="{StaticResource TabRadius}"

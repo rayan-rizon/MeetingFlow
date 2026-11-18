@@ -9,42 +9,6 @@
  <Grid x:Name="OnboardingScope">
   <Grid.Resources>
    <ResourceDictionary>
-    <ResourceDictionary.ThemeDictionaries>
-     <ResourceDictionary x:Key="Dark">
-      <SolidColorBrush x:Key="ObBg" Color="#FF0A0A0B"/>
-      <SolidColorBrush x:Key="ObStage" Color="#FF0F0F11"/>
-      <SolidColorBrush x:Key="ObFg" Color="#FFF2F2F3"/>
-      <SolidColorBrush x:Key="ObMuted" Color="#FF8E8E96"/>
-      <SolidColorBrush x:Key="ObFaint" Color="#FF5D5D65"/>
-      <SolidColorBrush x:Key="ObLine" Color="#12FFFFFF"/>
-      <SolidColorBrush x:Key="ObLine2" Color="#21FFFFFF"/>
-      <SolidColorBrush x:Key="ObRow" Color="#08FFFFFF"/>
-      <SolidColorBrush x:Key="ObRowHi" Color="#11FFFFFF"/>
-      <SolidColorBrush x:Key="ObCard" Color="#FF141416"/>
-      <SolidColorBrush x:Key="ObPrimary" Color="#FFFF5500"/>
-      <SolidColorBrush x:Key="ObPrimaryFg" Color="#FFFFFFFF"/>
-      <SolidColorBrush x:Key="ObOk" Color="#FF3DDC97"/>
-      <SolidColorBrush x:Key="ObInvert" Color="#FFF2F2F3"/>
-      <SolidColorBrush x:Key="ObInvertFg" Color="#FF0A0A0B"/>
-     </ResourceDictionary>
-     <ResourceDictionary x:Key="Light">
-      <SolidColorBrush x:Key="ObBg" Color="#FFFBFBFA"/>
-      <SolidColorBrush x:Key="ObStage" Color="#FFF0EFED"/>
-      <SolidColorBrush x:Key="ObFg" Color="#FF111113"/>
-      <SolidColorBrush x:Key="ObMuted" Color="#FF6A6A71"/>
-      <SolidColorBrush x:Key="ObFaint" Color="#FF9C9CA2"/>
-      <SolidColorBrush x:Key="ObLine" Color="#14000000"/>
-      <SolidColorBrush x:Key="ObLine2" Color="#26000000"/>
-      <SolidColorBrush x:Key="ObRow" Color="#06000000"/>
-      <SolidColorBrush x:Key="ObRowHi" Color="#0D000000"/>
-      <SolidColorBrush x:Key="ObCard" Color="#FFFFFFFF"/>
-      <SolidColorBrush x:Key="ObPrimary" Color="#FF111113"/>
-      <SolidColorBrush x:Key="ObPrimaryFg" Color="#FFFFFFFF"/>
-      <SolidColorBrush x:Key="ObOk" Color="#FF10B981"/>
-      <SolidColorBrush x:Key="ObInvert" Color="#FF111113"/>
-      <SolidColorBrush x:Key="ObInvertFg" Color="#FFFBFBFA"/>
-     </ResourceDictionary>
-    </ResourceDictionary.ThemeDictionaries>
     <SolidColorBrush x:Key="ObAccent" Color="#FFFF5500"/>
 
     <Style x:Key="ObTitle" TargetType="TextBlock">
@@ -410,20 +374,7 @@
 
     <!-- Account: the profile that will be saved. -->
     <StackPanel x:Name="AccountStage" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="14">
-     <StackPanel x:Name="AccountSummary" Spacing="14">
-     <Border Width="380" CornerRadius="16" Background="{ThemeResource ObCard}" BorderBrush="{ThemeResource ObLine2}" BorderThickness="1">
-      <StackPanel>
-       <Grid Padding="16" ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <Border Width="36" Height="36" CornerRadius="18" Background="{ThemeResource ObInvert}"><TextBlock Text="You" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource ObInvertFg}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-        <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Text="Your setup" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource ObFg}"/><TextBlock Text="Saved to your account" Style="{StaticResource ObCaption}"/></StackPanel>
-        <Border Grid.Column="2" CornerRadius="12" BorderBrush="{ThemeResource ObLine2}" BorderThickness="1" Padding="10,3" VerticalAlignment="Center"><TextBlock x:Name="SyncPill" Text="Not saved" FontSize="11.5" FontWeight="Medium" Foreground="{ThemeResource ObMuted}"/></Border>
-       </Grid>
-       <Border Height="1" Background="{ThemeResource ObLine}"/>
-       <StackPanel x:Name="ProfileRows" Padding="16,4,16,6"><Grid Padding="0,10" ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="104"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Use case" FontSize="13" Foreground="{ThemeResource ObMuted}"/><TextBlock x:Name="PfUseCase" Grid.Column="1" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource ObFg}" TextTrimming="CharacterEllipsis"/></Grid><Border Height="1" Background="{ThemeResource ObLine}"/><Grid Padding="0,10" ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="104"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Role" FontSize="13" Foreground="{ThemeResource ObMuted}"/><TextBlock x:Name="PfRole" Grid.Column="1" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource ObFg}" TextTrimming="CharacterEllipsis"/></Grid><Border Height="1" Background="{ThemeResource ObLine}"/><Grid Padding="0,10" ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="104"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Answers in" FontSize="13" Foreground="{ThemeResource ObMuted}"/><TextBlock x:Name="PfAnswers" Grid.Column="1" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource ObFg}" TextTrimming="CharacterEllipsis"/></Grid><Border Height="1" Background="{ThemeResource ObLine}"/><Grid Padding="0,10" ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="104"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Hearing" FontSize="13" Foreground="{ThemeResource ObMuted}"/><TextBlock x:Name="PfHearing" Grid.Column="1" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource ObFg}" TextTrimming="CharacterEllipsis"/></Grid><Border Height="1" Background="{ThemeResource ObLine}"/><Grid Padding="0,10" ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="104"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Microphone" FontSize="13" Foreground="{ThemeResource ObMuted}"/><TextBlock x:Name="PfMic" Grid.Column="1" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource ObFg}" TextTrimming="CharacterEllipsis"/><Grid Grid.Column="2" Width="8" Height="8" VerticalAlignment="Center"><Ellipse Fill="{ThemeResource ObFaint}"/><Ellipse x:Name="PfMicDot" Fill="{ThemeResource ObOk}" Visibility="Collapsed"/></Grid></Grid><Border Height="1" Background="{ThemeResource ObLine}"/><Grid Padding="0,10" ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="104"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Call audio" FontSize="13" Foreground="{ThemeResource ObMuted}"/><TextBlock x:Name="PfCall" Grid.Column="1" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource ObFg}" TextTrimming="CharacterEllipsis"/><Grid Grid.Column="2" Width="8" Height="8" VerticalAlignment="Center"><Ellipse Fill="{ThemeResource ObFaint}"/><Ellipse x:Name="PfCallDot" Fill="{ThemeResource ObOk}" Visibility="Collapsed"/></Grid></Grid></StackPanel>
-      </StackPanel>
-     </Border>
-     <TextBlock x:Name="AccountNote" Style="{StaticResource ObCaption}" TextAlignment="Center" Foreground="{ThemeResource ObFaint}"/>
-     </StackPanel>
+     <controls:OnboardingRefinedStage x:Name="AccountSummary"/>
      <!-- Signed in: a plain confirmation instead of the setup summary. -->
      <StackPanel x:Name="SignedInCheck" Visibility="Collapsed" Spacing="18" HorizontalAlignment="Center" AutomationProperties.Name="You're signed in">
       <Grid Width="132" Height="132" HorizontalAlignment="Center">

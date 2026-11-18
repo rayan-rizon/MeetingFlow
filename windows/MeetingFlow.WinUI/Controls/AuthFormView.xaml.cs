@@ -14,11 +14,14 @@ public sealed partial class AuthFormView : UserControl
     public AuthFormView()
     {
         InitializeComponent();
-        Loaded += (_, _) => { ViewModel.PropertyChanged += ModelChanged; ApplyTheme(ActualTheme == ElementTheme.Light); };
+        // Listen for the view's whole life, not only while it is loaded: the mode can change while the page is
+        // being swapped in or out (onboarding re-hosts this view), which left the old tab highlighted.
+        ViewModel.PropertyChanged += ModelChanged;
+        Loaded += (_, _) => ApplyTheme(ActualTheme == ElementTheme.Light);
         ActualThemeChanged += (_, _) => ApplyTheme(ActualTheme == ElementTheme.Light);
-        Unloaded += (_, _) => ViewModel.PropertyChanged -= ModelChanged;
         foreach (var field in new[] { FullNameField, EmailField, PasswordField, ConfirmPasswordField })
             field.Submitted += (_, _) => { if (ViewModel.SubmitCommand.CanExecute(null)) ViewModel.SubmitCommand.Execute(null); };
+        UpdateState();   // the mode can be set before Loaded (onboarding opens straight on Sign up)
         ErrorBanner.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(26, 248, 113, 113));
         ErrorBanner.BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(56, 248, 113, 113));
         SuccessBanner.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(26, 52, 211, 153));

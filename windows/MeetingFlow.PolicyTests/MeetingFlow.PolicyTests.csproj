@@ -109,6 +109,8 @@
          names, binding shapes) without a WinUI host. -->
     <Content Include="../MeetingFlow.WinUI/Views/SettingsWindow.xaml" Link="SettingsWindow.xaml" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../MeetingFlow.WinUI/Views/OnboardingWindow.xaml" Link="OnboardingWindow.xaml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../MeetingFlow.WinUI/Themes/OnboardingColors.xaml" Link="OnboardingColors.xaml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../MeetingFlow.WinUI/Controls/OnboardingRefinedStage.xaml" Link="OnboardingRefinedStage.xaml" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../MeetingFlow.WinUI/Controls/CodePanelView.xaml" Link="CodePanelView.xaml" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../MeetingFlow.WinUI/Controls/MeetingReportPanel.xaml" Link="MeetingReportPanel.xaml" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../MeetingFlow.WinUI/Controls/TranscriptSearchBar.xaml" Link="TranscriptSearchBar.xaml" CopyToOutputDirectory="PreserveNewest" />

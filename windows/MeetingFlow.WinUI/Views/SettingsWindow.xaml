@@ -304,7 +304,7 @@
                 </Setter>
             </Style>
             <!-- A Mac switch is about 22 pt tall; WinUI's reserves 44, which made every row taller than on macOS. -->
-            <Style TargetType="ToggleSwitch">
+            <Style TargetType="ToggleSwitch" BasedOn="{StaticResource MacToggleSwitchStyle}">
                 <Setter Property="MinHeight" Value="0"/>
                 <Setter Property="Margin" Value="0,-8"/>
             </Style>

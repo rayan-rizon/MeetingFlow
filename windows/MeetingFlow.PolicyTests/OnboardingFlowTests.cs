@@ -202,7 +202,8 @@ public sealed class OnboardingFlowTests
     [Fact]
     public void BothPalettesDefineEveryBrushTheWindowUses()
     {
-        var root = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "OnboardingWindow.xaml"));
+        // The palette is app-level (Themes/OnboardingColors.xaml) so the stage controls can resolve it too.
+        var root = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "OnboardingColors.xaml"));
         var dictionaries = root.Descendants().Where(e => e.Name.LocalName == "ResourceDictionary" && e.Attribute(Xaml + "Key")?.Value is "Dark" or "Light").ToList();
         Assert.Equal(2, dictionaries.Count);
         var dark = BrushKeys(dictionaries.Single(d => d.Attribute(Xaml + "Key")!.Value == "Dark"));
@@ -210,7 +211,9 @@ public sealed class OnboardingFlowTests
         Assert.Equal(dark.OrderBy(k => k), light.OrderBy(k => k));
 
         // Every palette brush the window references resolves in both palettes (or is the shared accent).
-        var used = root.Descendants().Attributes().Select(a => a.Value)
+        var users = new[] { "OnboardingWindow.xaml", "OnboardingRefinedStage.xaml" }
+            .Select(f => XDocument.Load(Path.Combine(AppContext.BaseDirectory, f)).Root!);
+        var used = users.SelectMany(r => r.Descendants().Attributes()).Select(a => a.Value)
             .SelectMany(v => System.Text.RegularExpressions.Regex.Matches(v, @"\{ThemeResource (Ob\w+)\}").Select(m => m.Groups[1].Value))
             .Distinct().ToList();
         Assert.NotEmpty(used);
@@ -220,7 +223,7 @@ public sealed class OnboardingFlowTests
     [Fact]
     public void ThePrimaryButtonIsOrangeOnEmberAndInkOnPaper()
     {
-        var root = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "OnboardingWindow.xaml"));
+        var root = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "OnboardingColors.xaml"));
         string Primary(string theme) => root.Descendants()
             .Single(e => e.Attribute(Xaml + "Key")?.Value == theme)
             .Descendants().Single(e => e.Attribute(Xaml + "Key")?.Value == "ObPrimary").Attribute("Color")!.Value;

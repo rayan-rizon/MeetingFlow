@@ -10,6 +10,7 @@
                      defaults, which otherwise inherit the user's Windows personalisation colour. -->
                 <ResourceDictionary Source="ms-appx:///Themes/Accent.xaml" />
                 <ResourceDictionary Source="ms-appx:///Themes/Shared.xaml" />
+                <ResourceDictionary Source="ms-appx:///Themes/OnboardingColors.xaml" />
                 <ResourceDictionary Source="ms-appx:///Themes/Dark.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>

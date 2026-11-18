@@ -510,19 +510,7 @@ public sealed partial class OnboardingWindow : Window
         story.Begin();
     }
 
-    private void UpdateProfileRows()
-    {
-        ShowSignedInConfirmation(SupabaseService.Shared.IsAuthenticated);
-        if (PfUseCase is null) return;
-        var signedIn = SupabaseService.Shared.IsAuthenticated;
-        PfUseCase.Text = _state.UseCase is OnboardingUseCase useCase ? OnboardingUseCases.Title(useCase) : "General";
-        PfRole.Text = ResolvedRole.Length == 0 ? "Not set" : ResolvedRole + (_state.Experience.Length > 0 ? $" · {_state.Experience} yrs" : "");
-        PfAnswers.Text = _outputLanguage; PfHearing.Text = _audioLanguage;
-        PfMic.Text = _state.MicrophoneGranted ? "On" : "Skipped"; PfMicDot.Visibility = _state.MicrophoneGranted ? Visibility.Visible : Visibility.Collapsed;
-        PfCall.Text = "On"; PfCallDot.Visibility = Visibility.Visible;
-        SyncPill.Text = signedIn ? "Saves on finish" : "Not saved";
-        AccountNote.Text = signedIn ? "Saved to your account when you finish" : "Saved to your account once you sign in";
-    }
+    private void UpdateProfileRows() => ShowSignedInConfirmation(SupabaseService.Shared.IsAuthenticated);
 
     // ── Navigation ───────────────────────────────────────────────────────
 

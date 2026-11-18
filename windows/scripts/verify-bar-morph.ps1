@@ -96,6 +96,11 @@ if ($Style -like '*:*') { $theme = $Style.Split(':')[1]; $Style = $Style.Split('
             Start-Sleep -Milliseconds 300
         }
         Start-Sleep -Milliseconds 2500
+        if ($theme -eq 'signup') {
+            # Style 'classic:signup': click the Sign up tab (UI Automation) before the screenshot.
+            $tab = Find-Button 'Sign up' 5000
+            if ($tab) { $tab.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 1200 }
+        }
         $r = New-Object WinRect+R
         [void][WinRect]::GetWindowRect($hwnd, [ref]$r)
         $bmp = New-Object System.Drawing.Bitmap ($r.Rt - $r.L), ($r.B - $r.T)
