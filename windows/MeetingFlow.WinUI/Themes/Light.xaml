@@ -5,6 +5,13 @@
 
     <!-- ═══ Background & Surface ═══ -->
     <SolidColorBrush x:Key="SubscriptionPackSurface" Color="#0B000000"/>
+        <!-- macOS RaisedPillButtonStyle (light): white lit top settling to light grey, edge bright on top and ink below. -->
+    <LinearGradientBrush x:Key="RaisedPillFill" StartPoint="0.5,0" EndPoint="0.5,1">
+        <GradientStop Color="#FFFAFAFA" Offset="0"/><GradientStop Color="#FFE6E6E6" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="RaisedPillEdge" StartPoint="0.5,0" EndPoint="0.5,1">
+        <GradientStop Color="#1A000000" Offset="0"/><GradientStop Color="#2E000000" Offset="1"/>
+    </LinearGradientBrush>
     <SolidColorBrush x:Key="PillSurfaceFill" Color="#12000000"/>
     <SolidColorBrush x:Key="PillSurfaceBorder" Color="#1F000000"/>
     <!-- Override WinUI 3 bottom-underline elevation borders on TextBox/ComboBox/Control so inputs have a clean uniform macOS FieldChrome border -->

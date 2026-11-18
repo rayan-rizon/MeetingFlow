@@ -139,22 +139,8 @@
                 <Setter Property="CornerRadius" Value="15"/>
                 <!-- Raised neutral surface (macOS RaisedPillButtonStyle): the old #24808080
                      fill sank into the glass cards, so the buttons read as labels. -->
-                <Setter Property="Background">
-                    <Setter.Value>
-                        <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
-                            <GradientStop Color="#33FFFFFF" Offset="0"/>
-                            <GradientStop Color="#21FFFFFF" Offset="1"/>
-                        </LinearGradientBrush>
-                    </Setter.Value>
-                </Setter>
-                <Setter Property="BorderBrush">
-                    <Setter.Value>
-                        <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
-                            <GradientStop Color="#4DFFFFFF" Offset="0"/>
-                            <GradientStop Color="#1AFFFFFF" Offset="1"/>
-                        </LinearGradientBrush>
-                    </Setter.Value>
-                </Setter>
+                <Setter Property="Background" Value="{ThemeResource RaisedPillFill}"/>
+                <Setter Property="BorderBrush" Value="{ThemeResource RaisedPillEdge}"/>
                 <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="HorizontalContentAlignment" Value="Center"/>
                 <Setter Property="UseSystemFocusVisuals" Value="True"/>

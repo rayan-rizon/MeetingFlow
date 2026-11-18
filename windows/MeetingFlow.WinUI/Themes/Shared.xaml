@@ -47,7 +47,11 @@
             </Grid>
         </ControlTemplate></Setter.Value></Setter>
     </Style>
-    <Style TargetType="Button" BasedOn="{StaticResource RoundedButtonStyle}"/>
+    <!-- The everyday neutral button is raised (macOS RaisedPillButtonStyle): lit from above with a top-bright edge. -->
+    <Style TargetType="Button" BasedOn="{StaticResource RoundedButtonStyle}">
+        <Setter Property="Background" Value="{ThemeResource RaisedPillFill}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource RaisedPillEdge}"/>
+    </Style>
 
     <!-- ═══ Typography — Font Families ═══ -->
     <!-- Segoe UI Variable Small: closest Windows equivalent to macOS SF Pro Rounded -->
@@ -84,6 +88,8 @@
 
     <!-- ═══ Pill Button Style ═══ -->
     <Style x:Key="PillButtonStyle" TargetType="Button" BasedOn="{StaticResource RoundedButtonStyle}">
+        <Setter Property="Background" Value="{ThemeResource RaisedPillFill}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource RaisedPillEdge}"/>
         <Setter Property="CornerRadius" Value="14"/>
         <Setter Property="controls:Capsule.IsOn" Value="True"/>
         <Setter Property="Padding" Value="12,6"/>
