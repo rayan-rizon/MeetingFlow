@@ -79,7 +79,9 @@ export default function PrivacyPage() {
         start an answer immediately. On that setting, the audio lanes you have
         enabled — your microphone, the other party&rsquo;s system audio, or both —
         are streamed over an authenticated, encrypted relay we operate, and
-        forwarded to <strong>Deepgram</strong> for transcription.
+        forwarded to the speech-to-text provider for the engine you selected
+        (<strong>Deepgram</strong>, <strong>Soniox</strong> or <strong>AssemblyAI</strong>)
+        for transcription.
       </p>
       <ul>
         <li>The stream is transcribed in real time and is not written to disk by us.</li>
@@ -277,11 +279,19 @@ export default function PrivacyPage() {
           records. Project region: Singapore (ap-southeast-1).
         </li>
         <li>
-          <strong>Deepgram</strong> — live speech-to-text. Receives meeting audio
-          while a cloud engine is selected. Receives no account identifiers.
+          <strong>Deepgram, Soniox and AssemblyAI</strong> — live speech-to-text.
+          Whichever engine you select receives meeting audio while a cloud engine
+          is in use. They receive no account identifiers.
         </li>
         <li>
-          <strong>Model providers (Google, OpenAI, OpenRouter)</strong> — receive
+          <strong>OpenRouter and its transcription models (including Microsoft
+          MAI-Transcribe)</strong> — batch speech-to-text for short recordings
+          and for recovering audio a live lane missed. Receives that audio only.
+        </li>
+        <li>
+          <strong>Model providers (OpenAI, Anthropic, DeepSeek, Zhipu AI and the
+          other models reached through OpenRouter, including Baseten and Typesafe
+          for conversation-turn decisions)</strong> — receive
           transcript text, your context profile, and any screenshot you
           deliberately capture, in order to generate an answer. They receive no
           email, name or billing information. Our provider routing is configured
@@ -293,8 +303,17 @@ export default function PrivacyPage() {
           Receives your email and billing details directly.
         </li>
         <li>
-          <strong>Vercel</strong> — website hosting and delivery. Receives
-          request metadata and logs. Global edge network.
+          <strong>Voyage AI</strong> — turns the reference documents you attach to a
+          profile into search vectors. Receives the text of those documents.
+        </li>
+        <li>
+          <strong>Cloudflare</strong> — website hosting, delivery, bot protection
+          (Turnstile) and rate limiting. Receives request metadata and logs.
+          Global edge network.
+        </li>
+        <li>
+          <strong>Resend</strong> — account and billing emails. Receives your
+          email address and the message.
         </li>
         <li>
           <strong>Sentry</strong> — error reports from the site and app. Contains
@@ -302,13 +321,15 @@ export default function PrivacyPage() {
         </li>
       </ul>
       <p>
-        Only two of these ever receive meeting audio, and only while a cloud
-        transcription engine is selected: Supabase, whose relay passes it through
-        without storing it, and Deepgram, which transcribes it. Everyone else
-        receives text. Selecting an on-device engine removes both from the path.
+        Meeting audio only ever reaches Supabase, whose relay passes it through
+        without storing it, and the speech-to-text provider for the engine you
+        selected (live engines: Deepgram, Soniox or AssemblyAI; batch recovery:
+        OpenRouter&rsquo;s transcription models). It reaches them only while a
+        cloud transcription engine is selected. Everyone else receives text.
+        Selecting an on-device engine removes all of them from the path.
       </p>
       <p>
-        Model providers and Deepgram operate primarily in the United States;
+        Model and speech providers operate primarily in the United States;
         Stripe in the United States and Ireland. We will update this page before
         adding a processor that receives personal data.
       </p>
@@ -350,7 +371,7 @@ export default function PrivacyPage() {
           relayed rather than connected directly.
         </li>
         <li>Database access is constrained by row-level security, so one account cannot read another&rsquo;s records.</li>
-        <li>Screen capture is limited to the specific window you select; it has no display-level fallback.</li>
+        <li>Screen capture only happens when you trigger it, or when a phone you have paired with Companion mode asks for it. It can capture a window, an area or a whole display, and the image is sent only to the model provider that reads it.</li>
       </ul>
       <p>
         No system is perfectly secure, and we do not claim otherwise.

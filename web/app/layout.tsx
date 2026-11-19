@@ -135,7 +135,7 @@ export default function RootLayout({
             key={graph["@id"]}
             type="application/ld+json"
             suppressHydrationWarning
-            dangerouslySetInnerHTML={{ __html: JSON.stringify(graph) }}
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(graph).replace(/</g, "\\u003c") }}
           />
         ))}
       </body>

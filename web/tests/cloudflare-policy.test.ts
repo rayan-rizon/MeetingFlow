@@ -147,6 +147,20 @@ test("auth IP budget is shared across modes and rejected requests never reach Ne
   assert.equal(requests, 2);
 });
 
+test("account deletion shares the per-IP auth budget and rejects cross-origin posts", async () => {
+  const f = fixtures();
+  let requests = 0;
+  const origin = async () => { requests++; return Response.json({ ok: true }); };
+  const post = (path: string, headers: Record<string, string> = {}) => new Request(`https://www.meetingflowapp.com${path}`, {
+    method: "POST", headers: { origin: "https://www.meetingflowapp.com", "cf-connecting-ip": "192.0.2.77", ...headers },
+  });
+  assert.equal((await handleEdgeRequest(post("/api/account/delete"), f.env, f.ctx, origin, f.cache)).status, 200);
+  assert.equal((await handleEdgeRequest(post("/api/account/delete"), f.env, f.ctx, origin, f.cache)).status, 200);
+  assert.equal((await handleEdgeRequest(post("/api/account/delete"), f.env, f.ctx, origin, f.cache)).status, 429);
+  assert.equal((await handleEdgeRequest(post("/api/account/delete", { origin: "https://attacker.example" }), f.env, f.ctx, origin, f.cache)).status, 403);
+  assert.equal(requests, 2);
+});
+
 test("billing IP limits cannot be evaded by switching checkout, portal and plan-change actions", async () => {
   const f = fixtures();
   const run = (path: string) => handleEdgeRequest(new Request(`https://www.meetingflowapp.com/api/billing/${path}`, {

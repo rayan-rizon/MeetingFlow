@@ -91,8 +91,9 @@ export default function SecurityPage() {
       <h2 id="auth">Authentication</h2>
       <ul>
         <li>
-          Sessions use short-lived JWTs with refresh tokens held in
-          <code>HttpOnly</code> cookies, refreshed server-side on each request.
+          Sessions use short-lived JWTs whose refresh token is kept in a
+          same-site cookie in your browser and refreshed server-side on each
+          request.
         </li>
         <li>Passwords are hashed by the auth provider; we never see them.</li>
         <li>

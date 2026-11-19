@@ -5,6 +5,13 @@ const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
 if (dsn) Sentry.init({
   dsn,
 
+  // Events go through our own /monitoring relay (app/monitoring/route.ts), which
+  // pins the project. Cookies are never attached to those requests: the relay is
+  // same-origin, so the default `credentials: "same-origin"` would send the
+  // visitor's Supabase session with every error beacon.
+  tunnel: "/monitoring",
+  transportOptions: { fetchOptions: { credentials: "omit" } },
+
   // Replay is optional diagnostic work, kept out of the initial SDK bundle.
   integrations: [],
 

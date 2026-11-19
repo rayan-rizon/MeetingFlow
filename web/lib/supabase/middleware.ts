@@ -14,15 +14,21 @@ import { appConfig } from "@/lib/config";
 export const PATHNAME_HEADER = "x-pathname";
 
 export async function updateSession(request: NextRequest) {
-  const requestHeaders = new Headers(request.headers);
-  requestHeaders.set(
-    PATHNAME_HEADER,
-    `${request.nextUrl.pathname}${request.nextUrl.search}`,
-  );
-
-  const response = NextResponse.next({
-    request: { headers: requestHeaders }
-  });
+  // Downstream server components and route handlers read the cookies that
+  // `NextResponse.next({ request: { headers } })` captured when it was built. A
+  // refresh rewrites the session cookies mid-request, so the response is built
+  // again afterwards from the updated request or they would still see the
+  // expired access token and the refresh token that was just spent.
+  const forward = () => {
+    const requestHeaders = new Headers(request.headers);
+    requestHeaders.set(
+      PATHNAME_HEADER,
+      `${request.nextUrl.pathname}${request.nextUrl.search}`,
+    );
+    return NextResponse.next({ request: { headers: requestHeaders } });
+  };
+  let response = forward();
+  const refreshed: { name: string; value: string; options: Parameters<typeof response.cookies.set>[2] }[] = [];
 
   const supabase = createServerClient(
     appConfig.supabaseUrl,
@@ -35,8 +41,12 @@ export async function updateSession(request: NextRequest) {
         setAll(cookiesToSet) {
           cookiesToSet.forEach(({ name, value, options }) => {
             request.cookies.set(name, value);
-            response.cookies.set(name, value, options);
+            const index = refreshed.findIndex((cookie) => cookie.name === name);
+            if (index >= 0) refreshed.splice(index, 1);
+            refreshed.push({ name, value, options });
           });
+          response = forward();
+          refreshed.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
         }
       }
     }

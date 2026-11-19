@@ -7,7 +7,12 @@ export function normalizeNextPath(value: string | null | undefined, fallback = "
     const parsed = new URL(value, SAFE_REDIRECT_BASE);
     if (parsed.origin !== SAFE_REDIRECT_BASE) return fallback;
     if (!parsed.pathname.startsWith("/")) return fallback;
-    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    // `new URL` collapses "/a/..//host" to the path "//host", which a browser
+    // reads as a protocol-relative link to another site. A local path starts
+    // with exactly one slash.
+    const path = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    if (path.startsWith("//") || path.includes("\\")) return fallback;
+    return path;
   } catch {
     return fallback;
   }

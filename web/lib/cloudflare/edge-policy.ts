@@ -88,7 +88,7 @@ function mutationBudget(request: Request): "auth" | "billing" | undefined {
   if (request.method !== "POST") return;
   const pathname = new URL(request.url).pathname;
   if (/^\/api\/auth\/(signin|signup|reset)$/.test(pathname)) return "auth";
-  if (pathname === "/api/account/reset-password") return "auth";
+  if (pathname === "/api/account/reset-password" || pathname === "/api/account/delete") return "auth";
   if (/^\/api\/billing\/(checkout|portal|change)$/.test(pathname)) return "billing";
 }
 

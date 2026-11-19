@@ -143,7 +143,7 @@ export default async function HomePage() {
           key={i}
           type="application/ld+json"
           suppressHydrationWarning
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(graph) }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(graph).replace(/</g, "\\u003c") }}
         />
       ))}
       <LandingPage startingPrice={formatMoney(startingCents)} />
