@@ -166,16 +166,23 @@ public final class CloudCalendarService: ObservableObject {
 
         do {
             let start: CloudCalendarWire.StartResponse = try await SupabaseService.shared.callEdgeFunction(
-                name: "calendar-oauth", body: ["action": "start", "provider": provider.rawValue]
+                name: "calendar-oauth", body: ["action": "start", "provider": provider.rawValue, "flow": 2]
             )
             guard let url = URL(string: start.url) else { throw SupabaseError.invalidURL }
             let callback = try await authenticate(url)
-            switch Self.outcome(of: callback) {
+            var outcome = Self.outcome(of: callback)
+            // The server parks the tokens under a one-time ticket; only this signed-in
+            // app can claim it, so a calendar approved for someone else's link is
+            // never attached to this account by a third party.
+            if case .ready(let ticket) = outcome {
+                outcome = await claim(ticket: ticket)
+            }
+            switch outcome {
             case .connected:
                 AppLogger.network.info("Cloud calendar connected provider=\(provider.rawValue, privacy: .public)")
                 await refreshConnections()
                 CalendarService.shared.refresh()
-            case .cancelled:
+            case .cancelled, .ready:
                 break
             case .failed(let message):
                 AppLogger.network.error("Cloud calendar connect failed provider=\(provider.rawValue, privacy: .public) message=\(message, privacy: .public)")
@@ -267,8 +274,22 @@ public final class CloudCalendarService: ObservableObject {
 
     enum Outcome: Equatable {
         case connected
+        /// The browser finished; the signed-in app must claim this one-time ticket.
+        case ready(ticket: String)
         case cancelled
         case failed(String)
+    }
+
+    private func claim(ticket: String) async -> Outcome {
+        do {
+            let _: CloudCalendarWire.OKResponse = try await SupabaseService.shared.callEdgeFunction(
+                name: "calendar-oauth", body: ["action": "complete", "ticket": ticket]
+            )
+            return .connected
+        } catch {
+            AppLogger.network.error("Cloud calendar claim failed: \(error.localizedDescription, privacy: .public)")
+            return .failed("Couldn't connect the calendar. Try again in a moment.")
+        }
     }
 
     /// Reads `meetingflow://calendar?status=…&reason=…` from the function.
@@ -277,6 +298,9 @@ public final class CloudCalendarService: ObservableObject {
         func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
         switch value("status") {
         case "connected": return .connected
+        case "ready":
+            guard let ticket = value("ticket"), !ticket.isEmpty else { return .failed("Couldn't connect the calendar. Try again in a moment.") }
+            return .ready(ticket: ticket)
         case "cancelled": return .cancelled
         default:
             switch value("reason") {

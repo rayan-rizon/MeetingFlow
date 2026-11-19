@@ -2267,7 +2267,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
                 planId,
                 promoCode: string.IsNullOrWhiteSpace(PromoCode) ? null : PromoCode,
                 billingInterval: IsAnnualBilling ? "annual" : "monthly");
-            Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+            ExternalLinks.OpenInBrowser(url);
         }
         catch (Exception ex)
         {
@@ -2282,7 +2282,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         try
         {
             var url = await SubscriptionService.Shared.CreateCreditPackCheckoutUrlAsync(packId);
-            Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+            ExternalLinks.OpenInBrowser(url);
         }
         catch (Exception ex)
         {
@@ -2297,7 +2297,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         try
         {
             var url = await SubscriptionService.Shared.CreatePortalUrlAsync();
-            Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+            ExternalLinks.OpenInBrowser(url);
         }
         catch (Exception ex)
         {

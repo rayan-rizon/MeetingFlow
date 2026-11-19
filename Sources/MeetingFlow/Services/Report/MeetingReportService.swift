@@ -354,6 +354,26 @@ public final class MeetingReportService: ObservableObject {
 
     /// Generate a PDF document from the report data.
     /// Returns the file URL of the saved PDF, or nil on failure.
+    /// A profile name as one safe file-name component: letters, digits, `.`, `_` and `-`
+    /// only, so a `/` or `..` in a name can neither break the export nor leave the
+    /// folder, and the result never starts with a dot.
+    nonisolated static func fileNameComponent(_ name: String, limit: Int = 60) -> String {
+        var out = ""
+        var lastWasSeparator = false
+        for scalar in name.unicodeScalars {
+            let allowed = (scalar.isASCII && (CharacterSet.alphanumerics.contains(scalar) || scalar == "." || scalar == "_" || scalar == "-"))
+            if allowed {
+                out.unicodeScalars.append(scalar)
+                lastWasSeparator = scalar == "-"
+            } else if !lastWasSeparator {
+                out.append("-")
+                lastWasSeparator = true
+            }
+        }
+        let trimmed = String(out.drop(while: { $0 == "." || $0 == "-" }).prefix(limit))
+        return trimmed.isEmpty ? "Profile" : trimmed
+    }
+
     public func exportToPDF(report: MeetingReport, directory: URL? = nil) -> URL? {
         let pdfData = NSMutableData()
         let pageWidth: CGFloat = 612  // US Letter
@@ -503,7 +523,7 @@ public final class MeetingReportService: ObservableObject {
 
         // Save to Downloads
         let downloadsURL = directory ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first!
-        let safeProfileName = report.profileName.replacingOccurrences(of: " ", with: "-")
+        let safeProfileName = Self.fileNameComponent(report.profileName)
         let dateString = DateFormatter.localizedString(from: report.date, dateStyle: .short, timeStyle: .none)
             .replacingOccurrences(of: "/", with: "-")
         let fileName = "MeetingFlow-Report-\(safeProfileName)-\(dateString).pdf"

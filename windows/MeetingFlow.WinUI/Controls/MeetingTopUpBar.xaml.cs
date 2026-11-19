@@ -444,7 +444,7 @@ public sealed partial class MeetingTopUpBar : UserControl
         try
         {
             var url = await Sub.CreateCreditPackCheckoutUrlAsync(packId);
-            Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+            ExternalLinks.OpenInBrowser(url);
             ShowMessage(reason == "authentication_required"
                 ? "Your bank wants to confirm this payment — finish it in your browser."
                 : "Finish the purchase in your browser; credits appear here right after.");

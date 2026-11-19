@@ -36,6 +36,12 @@ final class WritingStyleStore: ObservableObject {
         samples = decoded
     }
 
+    /// Re-point the store when the signed-in account changed since it was last
+    /// loaded, so one account's writing samples never reach another's drafts.
+    func syncToCurrentAccount() {
+        load(scopeID: LocalDataScope.scopeID(for: SupabaseService.shared.currentUser?.id))
+    }
+
     private func currentScope() -> String {
         if let scopeID { return scopeID }
         let scope = LocalDataScope.scopeID(for: SupabaseService.shared.currentUser?.id)
@@ -108,6 +114,13 @@ final class FollowUpEmailService: ObservableObject {
 
     var canDraft: Bool { allowed() }
 
+    /// The writing style of the account that is signed in now.
+    @MainActor
+    private static func styleForCurrentAccount() -> WritingStyleProfile {
+        WritingStyleStore.shared.syncToCurrentAccount()
+        return WritingStyleStore.shared.profile
+    }
+
     nonisolated static func input(
         recap: MeetingRecap,
         title: String,
@@ -156,7 +169,7 @@ final class FollowUpEmailService: ObservableObject {
             title: title,
             language: profile.interviewLanguage,
             senderName: "",
-            style: WritingStyleStore.shared.profile
+            style: Self.styleForCurrentAccount()
         ))
         do {
             let raw = try await generate(prompt)

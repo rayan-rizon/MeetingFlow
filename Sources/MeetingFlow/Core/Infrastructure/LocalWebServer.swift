@@ -188,12 +188,14 @@ public final class LocalWebServer: ObservableObject {
                 // the Upgrade header.
                 if requestStr.contains("Upgrade: websocket") || requestStr.contains("upgrade: websocket") {
                     guard Self.isCompanionWebSocketRequest(requestStr),
+                          Self.hasLocalHost(requestStr),
+                          Self.isSameOriginIfPresent(requestStr),
                           Self.isAuthorizedWebSocket(requestStr, pairingKeyData: pairingKeyData, challenge: pairingChallenge) else {
                         self.sendForbiddenResponse(to: connection)
                         return
                     }
                     self.upgradeToWebSocket(connection, requestStr: requestStr)
-                } else if Self.isCompanionPageRequest(requestStr) {
+                } else if Self.isCompanionPageRequest(requestStr), Self.hasLocalHost(requestStr) {
                     // The pairing key stays in the URL fragment, so a normal
                     // GET / is deliberately unauthenticated. Limit it to that
                     // one documented resource; arbitrary LAN paths must not
@@ -250,6 +252,9 @@ public final class LocalWebServer: ObservableObject {
             "Connection: close",
             "Cache-Control: no-store",
             "X-Content-Type-Options: nosniff",
+            "X-Frame-Options: DENY",
+            "Referrer-Policy: no-referrer",
+            "Content-Security-Policy: \(Self.companionContentSecurityPolicy)",
             "",  // blank line = end of headers
             ""
         ].joined(separator: "\r\n")
@@ -1047,6 +1052,56 @@ public final class LocalWebServer: ObservableObject {
             i += 1
         }
         return diff == 0
+    }
+
+    /// The companion page is one self-contained document: inline script and style, a
+    /// WebSocket back to the same host, and nothing from anywhere else.
+    nonisolated static let companionContentSecurityPolicy =
+        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; "
+        + "connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+
+    nonisolated static func headerValue(_ name: String, in request: String) -> String? {
+        let prefix = name.lowercased() + ":"
+        for line in request.components(separatedBy: "\r\n").dropFirst() {
+            if line.isEmpty { break }
+            if line.lowercased().hasPrefix(prefix) {
+                return line.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
+            }
+        }
+        return nil
+    }
+
+    /// The `Host` header must name this machine by address (the pairing link is always
+    /// a numeric IP) or `localhost`. A page on another site that makes the browser
+    /// resolve its own hostname to this machine's LAN address (DNS rebinding) arrives
+    /// with that hostname, so it is refused.
+    nonisolated static func hasLocalHost(_ request: String) -> Bool {
+        guard let host = headerValue("Host", in: request), !host.isEmpty else { return false }
+        var name = host
+        if name.hasPrefix("[") {
+            guard let close = name.firstIndex(of: "]") else { return false }
+            let inner = String(name[name.index(after: name.startIndex)..<close])
+            var address = in6_addr()
+            return inet_pton(AF_INET6, inner.components(separatedBy: "%").first ?? inner, &address) == 1
+        }
+        if let colon = name.lastIndex(of: ":") {
+            let port = name[name.index(after: colon)...]
+            guard !port.isEmpty, port.allSatisfy(\.isNumber) else { return false }
+            name = String(name[..<colon])
+        }
+        if name.lowercased() == "localhost" { return true }
+        var address = in_addr()
+        return inet_pton(AF_INET, name, &address) == 1
+    }
+
+    /// A browser always sends `Origin` on a WebSocket handshake; a page from another
+    /// site must not be able to open one. Native clients send none.
+    nonisolated static func isSameOriginIfPresent(_ request: String) -> Bool {
+        guard let origin = headerValue("Origin", in: request) else { return true }
+        guard let host = headerValue("Host", in: request),
+              let url = URL(string: origin), url.scheme == "http", let originHost = url.host else { return false }
+        let originAuthority = url.port.map { "\(originHost):\($0)" } ?? originHost
+        return originAuthority.lowercased() == host.lowercased()
     }
 
     nonisolated static func isCompanionPageRequest(_ request: String) -> Bool {

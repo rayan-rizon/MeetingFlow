@@ -37,6 +37,40 @@ final class LocalWebServerSecurityTests: XCTestCase {
         XCTAssertFalse(LocalWebServer.isCompanionWebSocketRequest("GET /other HTTP/1.1\r\nUpgrade: websocket\r\n\r\n"))
     }
 
+    func testOnlyNumericOrLocalHostsAreServed() {
+        func request(host: String?, origin: String? = nil) -> String {
+            var lines = ["GET /ws HTTP/1.1"]
+            if let host { lines.append("Host: \(host)") }
+            if let origin { lines.append("Origin: \(origin)") }
+            return lines.joined(separator: "\r\n") + "\r\n\r\n"
+        }
+        for good in ["192.168.1.20:49152", "10.0.0.5", "localhost:8080", "LOCALHOST", "[fe80::1%25en0]:49152".replacingOccurrences(of: "%25", with: "%"), "[::1]:3000"] {
+            XCTAssertTrue(LocalWebServer.hasLocalHost(request(host: good)), good)
+        }
+        for bad in ["evil.example.com", "evil.example.com:49152", "192.168.1.20.evil.com", "0x7f000001", "", "192.168.1.20:", "192.168.1.20:abc", "[not-an-ip]"] {
+            XCTAssertFalse(LocalWebServer.hasLocalHost(request(host: bad)), bad)
+        }
+        XCTAssertFalse(LocalWebServer.hasLocalHost(request(host: nil)), "a request without Host is refused")
+    }
+
+    func testBrowserWebSocketsMustBeSameOrigin() {
+        func request(host: String, origin: String?) -> String {
+            "GET /ws HTTP/1.1\r\nHost: \(host)\r\n" + (origin.map { "Origin: \($0)\r\n" } ?? "") + "\r\n"
+        }
+        XCTAssertTrue(LocalWebServer.isSameOriginIfPresent(request(host: "192.168.1.20:49152", origin: "http://192.168.1.20:49152")))
+        XCTAssertTrue(LocalWebServer.isSameOriginIfPresent(request(host: "192.168.1.20:49152", origin: nil)), "native clients send no Origin")
+        XCTAssertFalse(LocalWebServer.isSameOriginIfPresent(request(host: "192.168.1.20:49152", origin: "https://evil.example")))
+        XCTAssertFalse(LocalWebServer.isSameOriginIfPresent(request(host: "192.168.1.20:49152", origin: "http://192.168.1.20:1")))
+        XCTAssertFalse(LocalWebServer.isSameOriginIfPresent(request(host: "192.168.1.20:49152", origin: "null")))
+    }
+
+    func testCompanionPageForbidsFramingAndExternalLoads() {
+        let policy = LocalWebServer.companionContentSecurityPolicy
+        XCTAssertTrue(policy.contains("frame-ancestors 'none'"))
+        XCTAssertTrue(policy.contains("default-src 'none'"))
+        XCTAssertFalse(policy.contains("http://") || policy.contains("https://"), "no remote origin is allowed")
+    }
+
     func testPairingProofRequiresMatchingKeyAndChallenge() {
         let keyData = Data((0..<32).map { UInt8($0) })
         let challenge = "challenge-value"

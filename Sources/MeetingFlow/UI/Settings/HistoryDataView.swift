@@ -204,6 +204,9 @@ public struct DataPrivacySettingsView: View {
         await MainActor.run {
             SessionStore.shared.wipeAllData()
             ProfileManager.shared.wipeAllData()
+            WritingStyleStore.shared.syncToCurrentAccount()
+            WritingStyleStore.shared.clear()
+            MeetingSearchService.shared.reset()
             LocalWebServer.shared.stop()
         }
         await SupabaseService.shared.signOut()

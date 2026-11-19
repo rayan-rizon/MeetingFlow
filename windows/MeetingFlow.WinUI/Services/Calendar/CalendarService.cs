@@ -154,7 +154,7 @@ internal sealed class CloudCalendarService
         try
         {
             var root = await SupabaseService.Shared.CallEdgeFunctionAsync(
-                "calendar-oauth", new { action = "start", provider = source == CalendarSource.Google ? "google" : "microsoft" });
+                "calendar-oauth", new { action = "start", provider = source == CalendarSource.Google ? "google" : "microsoft", flow = 2 });
             var url = CloudCalendarWire.String(root, "url");
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
                 throw new InvalidOperationException("The server returned no sign-in address.");
@@ -180,6 +180,25 @@ internal sealed class CloudCalendarService
             .ToDictionary(p => Uri.UnescapeDataString(p[0]), p => p.Length > 1 ? Uri.UnescapeDataString(p[1].Replace('+', ' ')) : string.Empty);
         var status = query.GetValueOrDefault("status") ?? string.Empty;
         AppLogger.Net.Info($"Calendar callback status={status}");
+
+        // The server parks the tokens under a one-time ticket. Only this signed-in app can
+        // claim it, so a calendar approved for someone else's link is never attached to
+        // this account by a third party.
+        if (status == "ready")
+        {
+            var ticket = query.GetValueOrDefault("ticket") ?? string.Empty;
+            try
+            {
+                if (ticket.Length == 0) throw new InvalidOperationException("The sign-in result had no ticket.");
+                await SupabaseService.Shared.CallEdgeFunctionAsync("calendar-oauth", new { action = "complete", ticket });
+                status = "connected";
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Net.Warning($"Calendar claim failed: {ex.GetType().Name}");
+                status = "error";
+            }
+        }
 
         if (status == "connected")
         {

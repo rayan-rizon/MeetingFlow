@@ -168,4 +168,23 @@ final class MeetingRecapPersistenceTests: XCTestCase {
         XCTAssertFalse(text.contains("Total Input Tokens"))
         XCTAssertFalse(text.contains("Interviewer Questions"))
     }
+
+    func testProfileNamesBecomeSafeFileNameComponents() throws {
+        XCTAssertEqual(MeetingReportService.fileNameComponent("Sales Calls"), "Sales-Calls")
+        XCTAssertEqual(MeetingReportService.fileNameComponent("../../Library/evil"), "Library-evil")
+        XCTAssertEqual(MeetingReportService.fileNameComponent("a/b\\c:d"), "a-b-c-d")
+        XCTAssertEqual(MeetingReportService.fileNameComponent(".hidden"), "hidden")
+        XCTAssertEqual(MeetingReportService.fileNameComponent("///"), "Profile")
+        XCTAssertEqual(MeetingReportService.fileNameComponent(""), "Profile")
+        XCTAssertEqual(MeetingReportService.fileNameComponent(String(repeating: "x", count: 200)).count, 60)
+
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let turn = ConversationTurn(speaker: .candidate, text: "Hello there.", confidence: 1)
+        let report = MeetingReport.build(turns: [turn], responses: [], profileName: "../Team / Weekly", sessionCost: 0, inputTokens: 0, outputTokens: 0)
+        let url = try XCTUnwrap(MeetingReportService.shared.exportToPDF(report: report, directory: root))
+        XCTAssertEqual(url.deletingLastPathComponent().standardizedFileURL.path, root.standardizedFileURL.path, "the PDF stays in the chosen folder")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), "a profile name with slashes still exports")
+    }
 }

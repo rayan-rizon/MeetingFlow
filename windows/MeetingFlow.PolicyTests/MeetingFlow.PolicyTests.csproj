@@ -9,6 +9,10 @@
   <ItemGroup>
     <Compile Include="../MeetingFlow.WinUI/Services/Config/UserProfileModel.cs" Link="UserProfileModel.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/UI/KeycapLabel.cs" Link="KeycapLabel.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/Infrastructure/ExternalLinks.cs" Link="ExternalLinks.cs" />
+    <Compile Include="../MeetingFlow.Tests/ExternalLinksTests.cs" Link="ExternalLinksTests.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/Platform/CompanionRequestPolicy.cs" Link="CompanionRequestPolicy.cs" />
+    <Compile Include="../MeetingFlow.Tests/CompanionRequestPolicyTests.cs" Link="CompanionRequestPolicyTests.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/UI/GlassFill.cs" Link="GlassFill.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/UI/SyncCardPolicy.cs" Link="SyncCardPolicy.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/CoreMappings.Meetings.cs" Link="CoreMappings.Meetings.cs" />

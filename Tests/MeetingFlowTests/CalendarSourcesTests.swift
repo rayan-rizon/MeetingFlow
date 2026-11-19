@@ -146,6 +146,8 @@ final class CalendarSourcesTests: XCTestCase {
         }
         XCTAssertEqual(outcome("status=connected&provider=google"), .connected)
         XCTAssertEqual(outcome("status=cancelled&provider=google"), .cancelled)
+        XCTAssertEqual(outcome("status=ready&provider=google&ticket=abc123"), .ready(ticket: "abc123"))
+        guard case .failed = outcome("status=ready&provider=google") else { return XCTFail("a ready callback without a ticket cannot be claimed") }
         guard case .failed(let tooMany) = outcome("status=error&reason=too_many") else { return XCTFail() }
         XCTAssertTrue(tooMany.contains("limit"))
         guard case .failed(let generic) = outcome("status=error&reason=exchange_failed") else { return XCTFail() }

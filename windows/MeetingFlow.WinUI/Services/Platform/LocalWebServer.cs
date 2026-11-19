@@ -246,7 +246,9 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
 
             if (IsWebSocketUpgrade(request))
             {
-                if (!IsAuthorizedWebSocket(request))
+                if (!CompanionRequestPolicy.HasLocalHost(request)
+                    || !CompanionRequestPolicy.IsSameOriginIfPresent(request)
+                    || !IsAuthorizedWebSocket(request))
                 {
                     await SendForbiddenResponseAsync(stream, cancellationToken);
                     return;
@@ -257,9 +259,14 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
                 return;
             }
 
-            if (request.StartsWith("GET", StringComparison.OrdinalIgnoreCase))
+            if (CompanionRequestPolicy.IsCompanionPageRequest(request) && CompanionRequestPolicy.HasLocalHost(request))
             {
                 await ServeCompanionHtmlAsync(stream, cancellationToken);
+            }
+            else
+            {
+                // Only the documented page is served; no other LAN path inherits it.
+                await SendForbiddenResponseAsync(stream, cancellationToken);
             }
         }
         catch (Exception ex)
@@ -340,6 +347,9 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
             "Connection: close",
             "Cache-Control: no-store",
             "X-Content-Type-Options: nosniff",
+            "X-Frame-Options: DENY",
+            "Referrer-Policy: no-referrer",
+            $"Content-Security-Policy: {CompanionRequestPolicy.ContentSecurityPolicy}",
             "",
             "");
 

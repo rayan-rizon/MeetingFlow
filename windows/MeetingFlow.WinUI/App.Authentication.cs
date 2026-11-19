@@ -44,6 +44,34 @@ public sealed partial class App
         ShowSignIn();
     }
 
+    /// <summary>The last account the per-account local stores were pointed at.</summary>
+    private string? _scopeOwnerId;
+
+    /// <summary>
+    /// Re-points everything held per account at <paramref name="userId"/> (null = signed out):
+    /// the response cache, the writing-style samples and the companion server. Without this
+    /// the next account saw the previous one's cached answers and writing samples, and a
+    /// phone paired to the previous account kept receiving the new account's meeting.
+    /// </summary>
+    private void SwitchLocalAccountScope(string? userId)
+    {
+        var previous = _scopeOwnerId;
+        _scopeOwnerId = userId;
+        try { ResponseCache.Shared.SwitchScope(userId); }
+        catch (Exception ex) { AppLogger.Core.Error("Response cache scope switch failed", ex); }
+        try { WritingStyleStore.Shared.Load(LocalDataScope.ScopeIdFor(userId)); }
+        catch (Exception ex) { AppLogger.Core.Error("Writing style scope switch failed", ex); }
+        try
+        {
+            // A new server run issues a new pairing key, which drops the old phone.
+            if (previous is not null && !string.Equals(previous, userId, StringComparison.Ordinal))
+                LocalWebServer.Shared.Stop();
+            if (userId is not null && AppPreferences.Shared.CompanionModeEnabled && !LocalWebServer.Shared.IsRunning)
+                LocalWebServer.Shared.Start();
+        }
+        catch (Exception ex) { AppLogger.Core.Error("Companion server restart failed", ex); }
+    }
+
     private async Task SignOutAsync()
     {
         await StopMeetingAsync();
@@ -52,6 +80,7 @@ public sealed partial class App
         ProfileManager.Shared.ReloadForUser(null);
         SessionStore.Shared.ReloadForUser(null);
         ConversationContextManager.Shared.Clear();
+        SwitchLocalAccountScope(null);
         // Capture is not auto-restarted — the user starts a new meeting via the button
         // (macOS parity: signing out stops the pipeline and waits for an explicit start).
     }
@@ -69,6 +98,7 @@ public sealed partial class App
             var userId = SupabaseService.Shared.CurrentUser?.Id;
             ProfileManager.Shared.ReloadForUser(userId);
             SessionStore.Shared.ReloadForUser(userId);
+            SwitchLocalAccountScope(userId);
 
             try { await SubscriptionService.Shared.RefreshAsync(); }
             catch (Exception ex) { AppLogger.Core.Error("Failed to refresh subscription", ex); }
@@ -83,6 +113,7 @@ public sealed partial class App
             ProfileManager.Shared.ReloadForUser(null);
             SessionStore.Shared.ReloadForUser(null);
             ConversationContextManager.Shared.Clear();
+            SwitchLocalAccountScope(null);
 
             // A real sign-out clears persistent settings, as on macOS. A session restore
             // also starts from "signed out" and must not.

@@ -385,7 +385,7 @@ public sealed class MeetingNotesEditor : StackPanel
             CloseButtonText = "OK",
             PrimaryButtonText = pageUrl is null ? "" : "Open page",
         };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary && pageUrl is not null && Uri.TryCreate(pageUrl, UriKind.Absolute, out var uri))
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary && pageUrl is not null && MeetingFlow.WinUI.Services.ExternalLinks.TryGetHttps(pageUrl, out var uri))
             await Windows.System.Launcher.LaunchUriAsync(uri);
     }
 }

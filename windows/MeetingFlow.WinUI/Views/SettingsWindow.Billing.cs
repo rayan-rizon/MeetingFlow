@@ -257,7 +257,7 @@ public sealed partial class SettingsWindow
         try
         {
             var url = await BillingActions.CreateCancellationPortalUrlAsync();
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = url, UseShellExecute = true });
+            MeetingFlow.WinUI.Services.ExternalLinks.OpenInBrowser(url);
         }
         catch (Exception ex)
         {
