@@ -185,6 +185,29 @@ fn python_code_that_reaches_outside_is_never_planned() {
     }
 }
 
+/// The harness template is filled in one pass: text inside the solution or a
+/// check that looks like another placeholder must stay data, never be
+/// substituted into the program.
+#[test]
+fn placeholder_text_inside_the_solution_or_checks_stays_data() {
+    for (language, code, code_line, checks_line) in [
+        ("Python", "def f(x):\n    return x\n# __CHECKS__ and __CODE__\n", "_CODE = ", "_CHECKS = "),
+        ("JavaScript", "function f(x){ return x } // __CHECKS__ and __CODE__", "const CODE = ", "const CHECKS = "),
+    ] {
+        let tests = ["+str(1)+ ==> 1", "f(1) ==> '__CODE__'"];
+        let sol = solution(language, code, &tests);
+        let plan = plan_code_verification(sol.clone()).unwrap_or_else(|| panic!("{language} should be planned"));
+        let code_json = serde_json::to_string(sol.code.trim()).unwrap();
+        let code_literal = plan.source.lines().find(|l| l.starts_with(code_line)).unwrap_or_default().to_string();
+        assert_eq!(code_literal.trim_end_matches(';'), format!("{code_line}{code_json}"), "{language}: code literal was altered");
+        let checks_literal = plan.source.lines().find(|l| l.starts_with(checks_line)).unwrap_or_default();
+        assert!(checks_literal.contains("+str(1)+") && checks_literal.contains("'__CODE__'"), "{language}: checks literal was altered: {checks_literal}");
+        // Each placeholder survives exactly once, inside the data that carried it.
+        assert_eq!(plan.source.matches("__CHECKS__").count(), 1, "{language}");
+        assert_eq!(plan.source.matches("__CODE__").count() , 2, "{language}");
+    }
+}
+
 #[test]
 fn ordinary_names_that_look_like_builtins_are_not_refused() {
     let code = "def valid(s):\n    open = []\n    for c in s:\n        open.append(c)\n    return len(open)\n";

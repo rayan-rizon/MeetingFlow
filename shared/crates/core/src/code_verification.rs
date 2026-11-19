@@ -210,9 +210,19 @@ pub fn plan_code_verification(solution: CodeSolution) -> Option<VerificationPlan
     Some(VerificationPlan {
         interpreter: interpreter.to_string(),
         file_name: file_name.to_string(),
-        source: template.replace("__CODE__", &code_json).replace("__CHECKS__", &checks_json),
+        source: fill_harness(template, &code_json, &checks_json)?,
         timeout_secs: RUN_TIMEOUT_SECS,
     })
+}
+
+/// Fills the harness template in ONE pass. Chained `replace` calls would
+/// rescan text already substituted, so a solution containing the literal
+/// `__CHECKS__` would have the checks JSON (unescaped quotes included) spliced
+/// into its own string literal and run as harness code, outside the static scan.
+fn fill_harness(template: &str, code_json: &str, checks_json: &str) -> Option<String> {
+    let (before, rest) = template.split_once("__CODE__")?;
+    let (middle, after) = rest.split_once("__CHECKS__")?;
+    Some(format!("{before}{code_json}{middle}{checks_json}{after}"))
 }
 
 // ─────────────────────────────────────────────

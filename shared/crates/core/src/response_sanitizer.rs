@@ -352,6 +352,8 @@ fn strip_source_clause(text: &str) -> String {
     for caps in LEAD.captures_iter(text) {
         let (whole, lead, clause) = (caps.get(0).unwrap(), caps.get(1).unwrap(), caps.get(2).unwrap());
         if !has_source_talk(clause.as_str()) { continue; }
+        // A match that starts inside the character just consumed would slice backwards.
+        if whole.start() < last { continue; }
         let rest = &text[whole.end()..];
         let Some(first) = rest.chars().next() else { continue };
         out.push_str(&text[last..whole.start()]);
@@ -547,6 +549,17 @@ fn repair_split_proper_nouns(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn overlapping_source_clause_matches_never_panic() {
+        for input in [
+            "I have not described a specific example, but.\nI have not described a specific example, but we shipped it.",
+            "I have no specific example, but!\n\nI have no specific example, but we shipped it.",
+            "I have not described a specific example, but\n? I have not described one, but we shipped.",
+        ] {
+            let _ = sanitize_response_output(input.to_string());
+        }
+    }
 
     #[test]
     fn passthrough_clean_text() {

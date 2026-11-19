@@ -175,7 +175,10 @@ pub fn normalize_notion_page_id(input: String) -> Option<String> {
     let tail = s.rsplit('/').next().unwrap_or(s);
     let hex: String = tail.chars().filter(|c| *c != '-').collect();
     // A page URL is "Title-Words-<32 hex>": take the trailing 32 characters.
-    let candidate: String = if hex.len() >= 32 { hex[hex.len() - 32..].to_string() } else { return None };
+    // Count characters, not bytes: a page title can hold multi-byte letters and a
+    // byte offset would land inside one and panic across the FFI boundary.
+    let chars: Vec<char> = hex.chars().collect();
+    let candidate: String = if chars.len() >= 32 { chars[chars.len() - 32..].iter().collect() } else { return None };
     if !candidate.chars().all(|c| c.is_ascii_hexdigit()) {
         return None;
     }
@@ -315,6 +318,12 @@ mod tests {
             normalize_notion_page_id("https://www.notion.so/acme/Meeting-Notes-1f2e3d4c5b6a7980a1b2c3d4e5f60718?pvs=4".into()).as_deref(),
             Some(dashed)
         );
+        // Multi-byte letters in a page title must not panic (a byte offset inside one did).
+        assert_eq!(
+            normalize_notion_page_id("https://www.notion.so/acme/Réunion-équipe-numéro-1f2e3d4c5b6a7980a1b2c3d4e5f60718".into()).as_deref(),
+            Some(dashed)
+        );
+        assert_eq!(normalize_notion_page_id(format!("a{}b", "é".repeat(20))), None);
         assert_eq!(normalize_notion_page_id("not a page".into()), None);
         assert_eq!(normalize_notion_page_id("https://notion.so/zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz".into()), None);
     }
