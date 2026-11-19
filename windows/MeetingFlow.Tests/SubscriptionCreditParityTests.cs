@@ -33,7 +33,7 @@ public sealed class SubscriptionCreditParityTests
     [InlineData("free", 120)]
     [InlineData("starter", 1000)]
     [InlineData("pro", 2500)]
-    [InlineData("unlimited", 5000)]
+    [InlineData("premium", 5000)]
     public void MissingCreditLimit_UsesMacBackwardCompatibleMapping(string id, int expected)
     {
         using var json = JsonDocument.Parse($$"""

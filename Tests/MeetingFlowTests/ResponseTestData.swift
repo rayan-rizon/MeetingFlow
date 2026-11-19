@@ -590,7 +590,7 @@ public final class ResponseTestHarness {
 
         // Premium plan unlocks highest RPM and avoids free-tier credit caps during E2E validation.
         service.currentPlan = PlanRow(
-            id: "unlimited",
+            id: "premium",
             name: "Premium",
             price_usd_cents: 0,
             price_bdt_cents: 0,
@@ -600,7 +600,7 @@ public final class ResponseTestHarness {
             allowed_models: AIModel.allCases.map(\.rawValue),
             max_languages: 999,
             max_history_sessions: 999,
-            features: ["unlimited": true],
+            features: ["premium": true],
             stripe_price_id_usd: nil,
             stripe_price_id_bdt: nil,
             stripe_price_id_usd_annual: nil,
@@ -609,7 +609,7 @@ public final class ResponseTestHarness {
         )
 
         service.subscription = UserSubscriptionResponse(
-            plan_id: "unlimited",
+            plan_id: "premium",
             status: "active",
             current_period_end: nil,
             current_period_start: nil,

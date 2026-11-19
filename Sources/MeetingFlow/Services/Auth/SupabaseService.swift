@@ -1273,7 +1273,7 @@ public struct PlanRow: Codable, Sendable {
             case "free":      credit_limit = 120
             case "starter":   credit_limit = 1000
             case "pro":       credit_limit = 2500
-            case "unlimited": credit_limit = 5000
+            case "premium": credit_limit = 5000
             default:
                 credit_limit = usage_limit_minutes < 0
                     ? -1

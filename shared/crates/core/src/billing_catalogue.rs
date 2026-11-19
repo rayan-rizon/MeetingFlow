@@ -27,7 +27,7 @@ mod tests {
                 .map(|row| row["id"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(ids("plans"), ["free", "starter", "pro", "unlimited"]);
+        assert_eq!(ids("plans"), ["free", "starter", "pro", "premium"]);
         assert_eq!(ids("credit_packs"), ["boost", "plus", "power"]);
     }
 }

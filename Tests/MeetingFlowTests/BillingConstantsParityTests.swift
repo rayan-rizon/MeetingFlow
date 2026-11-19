@@ -90,7 +90,7 @@ final class BillingConstantsParityTests: XCTestCase {
     private func int(_ text: String) -> Int? { Int(text.replacingOccurrences(of: "_", with: "")) }
 
     func testCatalogueListsEveryPlanAndPack() {
-        XCTAssertEqual(catalogue.plans.map(\.id), ["free", "starter", "pro", "unlimited"])
+        XCTAssertEqual(catalogue.plans.map(\.id), ["free", "starter", "pro", "premium"])
         XCTAssertEqual(catalogue.credit_packs.map(\.id), ["boost", "plus", "power"])
     }
 
@@ -106,7 +106,9 @@ final class BillingConstantsParityTests: XCTestCase {
 
         let annual = try newestMigration(containing: "update public.subscription_plans set price_usd_annual_cents = case")
         for plan in catalogue.plans {
-            XCTAssertEqual(number("id = '\(plan.id)' then ([0-9]+)", in: annual),
+            // That migration predates the rename of `unlimited` to `premium`.
+            let migrationID = plan.id == "premium" ? "unlimited" : plan.id
+            XCTAssertEqual(number("id = '\(migrationID)' then ([0-9]+)", in: annual),
                            plan.price_usd_annual_cents.map(Double.init), plan.id)
         }
 
@@ -128,7 +130,7 @@ final class BillingConstantsParityTests: XCTestCase {
             let expected: [String]
             switch plan.id {
             case "free": expected = AppConfig.freePlanAnswerModels
-            case "unlimited": expected = AppConfig.premiumPlanAnswerModels
+            case "premium": expected = AppConfig.premiumPlanAnswerModels
             default: expected = AppConfig.planAnswerModels
             }
             XCTAssertEqual(plan.allowed_models, expected, plan.id)
@@ -167,7 +169,7 @@ final class BillingConstantsParityTests: XCTestCase {
             XCTAssertEqual(int(fields[2]), plan.price_bdt_cents, plan.id)
             XCTAssertEqual(int(fields[3]), plan.usage_limit_minutes, plan.id)
             XCTAssertEqual(int(fields[4]), plan.max_rpm, plan.id)
-            let modelList = ["free": "FreePlanAnswerModels", "unlimited": "PremiumPlanAnswerModels"][plan.id] ?? "PlanAnswerModels"
+            let modelList = ["free": "FreePlanAnswerModels", "premium": "PremiumPlanAnswerModels"][plan.id] ?? "PlanAnswerModels"
             XCTAssertEqual(fields[5], modelList, plan.id)
             XCTAssertEqual(int(fields[6]), plan.max_languages, plan.id)
             XCTAssertEqual(int(fields[7]), plan.max_history_sessions, plan.id)

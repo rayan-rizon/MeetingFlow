@@ -53,7 +53,7 @@ begin
   begin perform public.read_basic_sync(); raise exception 'Expired active subscription read allowed'; exception when insufficient_privilege then null; end;
   update public.user_subscriptions set status='canceled' where user_id=u;
   begin perform public.write_basic_sync('setting:codingLanguage',1,'{"value":"Rust"}'); raise exception 'Canceled write allowed'; exception when insufficient_privilege then null; end;
-  update public.user_subscriptions set plan_id='unlimited',status='active',current_period_end=now()+interval '1 month' where user_id=u;
+  update public.user_subscriptions set plan_id='premium',status='active',current_period_end=now()+interval '1 month' where user_id=u;
   for i in 1..16 loop
     begin
       declare fresh_id uuid := gen_random_uuid(); begin

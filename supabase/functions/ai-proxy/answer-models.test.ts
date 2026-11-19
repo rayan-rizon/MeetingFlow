@@ -83,7 +83,7 @@ function testScreensAreReadByHaikuUnlessSonnetIsChosen() {
 }
 
 function testPremiumModelsNeedThePremiumPlan() {
-  assert.equal(modelForPlan(PREMIUM_ANSWER_MODEL, "unlimited"), PREMIUM_ANSWER_MODEL);
+  assert.equal(modelForPlan(PREMIUM_ANSWER_MODEL, "premium"), PREMIUM_ANSWER_MODEL);
   for (const plan of ["free", "starter", "pro"]) {
     assert.equal(modelForPlan(PREMIUM_ANSWER_MODEL, plan), PRIMARY_ANSWER_MODEL);
   }

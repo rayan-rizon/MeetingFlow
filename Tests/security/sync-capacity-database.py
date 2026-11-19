@@ -28,7 +28,8 @@ def sql(text, database=DB, fails=False):
 
 
 def source(pattern):
-    return next((ROOT / "supabase/migrations").glob(pattern)).read_text()
+    # Older migrations say `unlimited`; production has renamed it to `premium`.
+    return next((ROOT / "supabase/migrations").glob(pattern)).read_text().replace("'unlimited'", "'premium'")
 
 
 def uid(n):
@@ -61,7 +62,7 @@ try:
       create table auth.users(id uuid primary key);
       create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
       create table public.subscription_plans(id text primary key, max_profiles integer, allowed_models text[] default '{}');
-      insert into public.subscription_plans(id, max_profiles) values ('free', 1), ('starter', 3), ('pro', 10), ('unlimited', -1);
+      insert into public.subscription_plans(id, max_profiles) values ('free', 1), ('starter', 3), ('pro', 10), ('premium', -1);
       create table public.user_subscriptions(user_id uuid, plan_id text, status text, created_at timestamptz default now());
       create function public.billing_entitlement(uuid) returns table(plan_id text) language sql stable as
         $$ select coalesce((select us.plan_id from public.user_subscriptions us where us.user_id = $1 and us.status in ('active','trialing') order by created_at desc limit 1), 'free') $$;
@@ -74,7 +75,7 @@ try:
     sql(source("20261119120000*"))
     for n in (1, 2, 3):
         sql(f"insert into auth.users values ('{uid(n)}');")
-    sql(f"insert into user_subscriptions(user_id, plan_id, status) values ('{uid(1)}','starter','active'), ('{uid(2)}','pro','active'), ('{uid(3)}','unlimited','active');")
+    sql(f"insert into user_subscriptions(user_id, plan_id, status) values ('{uid(1)}','starter','active'), ('{uid(2)}','pro','active'), ('{uid(3)}','premium','active');")
 
     # Starter: three profiles sync; the fourth is refused.
     for n in (101, 102, 103):

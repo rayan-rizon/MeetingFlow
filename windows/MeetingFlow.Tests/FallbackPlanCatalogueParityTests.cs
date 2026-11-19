@@ -32,7 +32,7 @@ public sealed class FallbackPlanCatalogueParityTests
     public void Catalogue_IsSeededBeforeAnyFetch()
     {
         Assert.Equal(
-            ["free", "starter", "pro", "unlimited"],
+            ["free", "starter", "pro", "premium"],
             SubscriptionService.Shared.AllPlans
                 .OrderBy(plan => plan.SortOrder)
                 .Select(plan => plan.Id));
@@ -65,14 +65,14 @@ public sealed class FallbackPlanCatalogueParityTests
             (Plan("pro").CreditLimit, Plan("pro").MaxRpm,
              Plan("pro").MaxProfiles, Plan("pro").VisionTier));
         Assert.Equal((5_000, 60, -1, "advanced"),
-            (Plan("unlimited").CreditLimit, Plan("unlimited").MaxRpm,
-             Plan("unlimited").MaxProfiles, Plan("unlimited").VisionTier));
+            (Plan("premium").CreditLimit, Plan("premium").MaxRpm,
+             Plan("premium").MaxProfiles, Plan("premium").VisionTier));
     }
 
     [Fact]
     public void OnlyFreeCapsScreenCaptures()
     {
-        foreach (var id in new[] { "starter", "pro", "unlimited" })
+        foreach (var id in new[] { "starter", "pro", "premium" })
             Assert.Equal(-1, Plan(id).MonthlyCaptureLimit);
     }
 
@@ -82,15 +82,15 @@ public sealed class FallbackPlanCatalogueParityTests
         Assert.Equal("1 AI model", PlanCardModel.ModelsTextFor(Plan("free")));
         Assert.Equal("5 screen captures a month", PlanCardModel.CapturesTextFor(Plan("free")));
         Assert.Equal("All fast AI models", PlanCardModel.ModelsTextFor(Plan("pro")));
-        Assert.Equal("All AI models, incl. Claude Sonnet", PlanCardModel.ModelsTextFor(Plan("unlimited")));
+        Assert.Equal("All AI models, incl. Claude Sonnet", PlanCardModel.ModelsTextFor(Plan("premium")));
     }
 
     [Fact]
     public void PremiumPlan_TreatsUnlimitedAsNegativeOne()
     {
-        // macOS encodes "unlimited" as -1 rather than a large number; the UI
+        // macOS encodes "premium" as -1 rather than a large number; the UI
         // branches on the sign, so a positive placeholder would render a cap.
-        var premium = Plan("unlimited");
+        var premium = Plan("premium");
         Assert.Equal(-1, premium.MaxLanguages);
         Assert.Equal(-1, premium.MaxHistorySessions);
         Assert.Equal(-1, premium.MaxProfiles);
@@ -101,7 +101,7 @@ public sealed class FallbackPlanCatalogueParityTests
     {
         // The point of the catalogue: entitlements resolve with no network. The
         // fallback must be allowed too, or the proxy refuses the retry.
-        foreach (var id in new[] { "free", "starter", "pro", "unlimited" })
+        foreach (var id in new[] { "free", "starter", "pro", "premium" })
         {
             Assert.Contains("openai/gpt-6-luna", Plan(id).AllowedModels);
             Assert.Contains("deepseek/deepseek-v4-flash-0731", Plan(id).AllowedModels);
@@ -114,7 +114,7 @@ public sealed class FallbackPlanCatalogueParityTests
     {
         foreach (var id in new[] { "free", "starter", "pro" })
             Assert.DoesNotContain("anthropic/claude-sonnet-5.5", Plan(id).AllowedModels);
-        Assert.Contains("anthropic/claude-sonnet-5.5", Plan("unlimited").AllowedModels);
+        Assert.Contains("anthropic/claude-sonnet-5.5", Plan("premium").AllowedModels);
     }
 
     [Fact]
@@ -124,6 +124,6 @@ public sealed class FallbackPlanCatalogueParityTests
         // catalogue migration all use fixed annual prices: $99.99, $149.99 and $199.99.
         Assert.Equal(9_999, Plan("starter").AnnualPriceUsdCents);
         Assert.Equal(14_999, Plan("pro").AnnualPriceUsdCents);
-        Assert.Equal(19_999, Plan("unlimited").AnnualPriceUsdCents);
+        Assert.Equal(19_999, Plan("premium").AnnualPriceUsdCents);
     }
 }

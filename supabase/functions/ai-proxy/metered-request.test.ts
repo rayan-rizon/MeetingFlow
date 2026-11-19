@@ -69,6 +69,28 @@ Deno.test("a refused premium hold can retry the cheaper served model", async () 
   assert.deepEqual(f.writes.filter(w => w.name === "reserve_ai_usage").map(w => w.args.p_model), ["premium", "cheap"]);
   assert.equal(f.outcomes().length, 1); assert.equal(f.outcomes()[0]?.p_model, "cheap");
 });
+Deno.test("a granted premium hold is returned before the cheaper served model is held", async () => {
+  // A hold sized for the premium model that is kept after a downgrade inflates
+  // the usage total, which can fire an auto top-up charge the user never needed.
+  const f = fixture();
+  const request = await MeteredRequest.admit({ model: "premium", admission: () => Promise.resolve(allowed),
+    resolveModel: () => "cheap", earlyCredits: 24 }, f.environment);
+  assert.ok(!(request instanceof Response));
+  const result = await request.execute(operation({ credits: 1.2 })); assert.ok(!(result instanceof Response));
+  await Promise.all(f.background);
+  const trail = f.writes.filter(w => w.name === "reserve_ai_usage" || w.name === "complete_ai_usage")
+    .map(w => w.name === "reserve_ai_usage" ? `reserve ${w.args.p_model} ${w.args.p_credits}` : `${w.args.p_outcome} ${w.args.p_model}`);
+  assert.deepEqual(trail, ["reserve premium 24", "refunded premium", "reserve cheap 1.2", "settled cheap"]);
+});
+Deno.test("a premium request served as itself keeps its single early hold", async () => {
+  const f = fixture();
+  const request = await MeteredRequest.admit({ model: "premium", admission: () => Promise.resolve(allowed),
+    resolveModel: model => model, earlyCredits: 24 }, f.environment);
+  assert.ok(!(request instanceof Response));
+  await request.execute(operation({ credits: 24 })); await Promise.all(f.background);
+  assert.equal(f.writes.filter(w => w.name === "reserve_ai_usage").length, 1);
+  assert.equal(f.outcomes().some(o => o.p_outcome === "refunded"), false);
+});
 Deno.test("screening denial before dispatch refunds and never starts the provider", async () => {
   const f = fixture(); const request = await start(f, true);
   const result = await request.execute(operation({ screening: { mode: "overlap", check: () => Promise.resolve(json({}, 403)) },

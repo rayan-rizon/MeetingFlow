@@ -47,7 +47,7 @@ function reset() {
     },
   };
   plans = [
-    { id: "unlimited", name: "Premium", credit_limit: 3, is_active: true },
+    { id: "premium", name: "Premium", credit_limit: 3, is_active: true },
     {
       id: "starter",
       name: "Starter",
@@ -82,7 +82,7 @@ function reset() {
           };
         },
         async maybeSingle() {
-          return { data: { plan_id: "unlimited" }, error: null };
+          return { data: { plan_id: "premium" }, error: null };
         },
         then(resolve: any) {
           return Promise.resolve({ data: plans, error: null }).then(resolve);

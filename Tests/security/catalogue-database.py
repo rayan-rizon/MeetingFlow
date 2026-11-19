@@ -32,13 +32,13 @@ try:
     create table promo_redemptions(user_id uuid,promo_code_id uuid);
     create table promo_redemption_reservations(user_id uuid,promo_code_id uuid,status text);
     insert into subscription_plans(id,name,price_usd_cents,stripe_price_id_usd,stripe_price_id_usd_annual,credit_limit) values
-    ('free','Free',0,null,null,120),('pro','Pro',1499,'price_oldmonth','price_oldyear',2500),('unlimited','Premium',1999,'price_premium','price_premiumyear',5500);
+    ('free','Free',0,null,null,120),('pro','Pro',1499,'price_oldmonth','price_oldyear',2500),('premium','Premium',1999,'price_premium','price_premiumyear',5500);
     ''')
-    sql(f"insert into user_roles values('{admin}','admin'); insert into user_subscriptions values('{user}','unlimited','active','sub_test');")
+    sql(f"insert into user_roles values('{admin}','admin'); insert into user_subscriptions values('{user}','premium','active','sub_test');")
     before=sql('select json_agg(s) from user_subscriptions s')
     sql((ROOT/'supabase/migrations/20261016085133_synchronized_billing_catalogue.sql').read_text())
     assert sql('select price_usd_annual_cents from subscription_plans where id=\'pro\'')=='14999'
-    assert sql("select credit_limit from subscription_plans where id='unlimited'")=='5500'
+    assert sql("select credit_limit from subscription_plans where id='premium'")=='5500'
     patch=dict(id='pro',name='Pro',price_usd_cents=1799,price_usd_annual_cents=18001,credit_limit=2500,max_rpm=20,burst_capacity=20,burst_refill_per_min=10,hourly_capacity=100,vision_tier='advanced',sort_order=2,is_active=True,stripe_price_id_usd='price_newmonth',stripe_price_id_usd_annual='price_newyear')
     def publish(revision=0,actor=admin):
         return f"select publish_billing_plan('{actor}',{revision},'{json.dumps(patch)}'::jsonb);"

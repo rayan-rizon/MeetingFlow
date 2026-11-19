@@ -4,8 +4,7 @@
  * Numbers (price and credits) are NOT stored here — they come from the
  * `subscription_plans` table at request time and are merged over these entries.
  * Anything numeric written below is a fallback for when the table is
- * unreachable, and the ids must match the database exactly: the Premium tier's
- * row id is `unlimited`, not `premium`. The fallbacks mirror
+ * unreachable, and the ids must match the database exactly. The fallbacks mirror
  * shared/crates/core/src/billing_catalogue.json; BillingConstantsParityTests
  * fails if they drift.
  */
@@ -131,7 +130,7 @@ export const PAID_PLANS: PlanCopy[] = [
     monthlyCaptureLimit: -1,
   },
   {
-    id: "unlimited",
+    id: "premium",
     name: "Premium",
     badge: "Highest limits",
     tagline: "For frequent calls and busy interview weeks.",

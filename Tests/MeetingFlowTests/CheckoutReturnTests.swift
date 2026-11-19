@@ -72,14 +72,14 @@ final class CheckoutReturnTests: XCTestCase {
         // the new plan, so polling carries on until the real one shows.
         let account = Account(plan: "pro", syncResult: false)
         account.afterRefresh = { count, account in
-            account.planId = count == 1 ? "free" : (count == 3 ? "unlimited" : "pro")
+            account.planId = count == 1 ? "free" : (count == 3 ? "premium" : "pro")
         }
 
         let upgrade = await completion(account).completeSubscription()
 
         XCTAssertEqual(account.refreshes, 3)
         XCTAssertEqual(upgrade.previousPlan, "pro")
-        XCTAssertEqual(upgrade.planName, "Unlimited")
+        XCTAssertEqual(upgrade.planName, "Premium")
     }
 
     func testPollingForASubscriptionIsBounded() async {

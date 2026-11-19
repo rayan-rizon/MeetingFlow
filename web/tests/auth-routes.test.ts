@@ -28,7 +28,7 @@ beforeEach(() => {
     BILLING_RATE_LIMITER: limiter, BILLING_IP_RATE_LIMITER: limiter,
     TURNSTILE_SITE_KEY: "site", TURNSTILE_SECRET_KEY: "secret", CF_VERSION_METADATA: { id: "test" } } as SecurityBindings;
   authState.cf = undefined; authState.countryWrites = []; authState.adminAvailable = true;
-  authState.calls = []; authState.session = false; authState.error = null; authState.claims = null; authState.rpcError = null;
+  authState.calls = []; authState.session = false; authState.error = null; authState.claims = null; authState.rpcError = null; authState.accessToken = null;
   authState.user = { id: "test-user", email: "test@example.com" };
   globalThis.fetch = async () => Response.json({ success: true, action: "signin", hostname: "www.meetingflowapp.com" });
 });
@@ -171,6 +171,31 @@ test("account deletion requires same origin and a recent real sign-in", async ()
   assert.equal(rpcRefusal.status, 403);
   assert.equal((await rpcRefusal.json()).reauth_required, true);
   authState.rpcError = null;
+});
+
+test("account deletion revokes calendar access at the provider first, and never depends on it", async () => {
+  const now = Math.floor(Date.now() / 1000);
+  const deleteRequest = () => new Request("https://www.meetingflowapp.com/api/account/delete", { method: "POST", headers: { origin: "https://www.meetingflowapp.com" } });
+  authState.claims = { sub: "test-user", amr: [{ method: "password", timestamp: now - 30 }] };
+  authState.accessToken = "user-jwt";
+  const seen: { url: string; auth: string | null; body: string }[] = [];
+  globalThis.fetch = async (input, init) => {
+    seen.push({ url: String(input), auth: new Headers(init?.headers).get("Authorization"), body: String(init?.body) });
+    authState.calls.push({ method: "fetch", input: String(input) });
+    return Response.json({ ok: true });
+  };
+  assert.equal((await deleteAccount(deleteRequest())).status, 200);
+  assert.deepEqual(authState.calls.map((call) => call.method), ["fetch", "rpc", "signout"]);
+  assert.match(seen[0].url, /\/functions\/v1\/calendar-oauth$/);
+  assert.equal(seen[0].auth, "Bearer user-jwt");
+  assert.deepEqual(JSON.parse(seen[0].body), { action: "disconnect_all" });
+
+  // A calendar service that is down must not keep anyone from deleting their account.
+  authState.calls = [];
+  globalThis.fetch = async () => { throw new Error("calendar service offline"); };
+  assert.equal((await deleteAccount(deleteRequest())).status, 200);
+  assert.deepEqual(authState.calls.map((call) => call.method), ["rpc", "signout"]);
+  authState.accessToken = null;
 });
 
 test("email signup passes only the validated acquisition channel into Auth metadata", async () => {

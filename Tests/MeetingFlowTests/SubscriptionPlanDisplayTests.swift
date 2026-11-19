@@ -2,18 +2,18 @@ import XCTest
 @testable import MeetingFlow
 
 final class SubscriptionPlanDisplayTests: XCTestCase {
-    func testUnlimitedLegacyIDUsesPremiumLabel() {
+    func testPremiumIDUsesPremiumLabel() {
         XCTAssertEqual(
-            SubscriptionService.displayName(forPlanID: "unlimited", storedName: "Premium"),
+            SubscriptionService.displayName(forPlanID: "premium", storedName: "Premium"),
             "Premium"
         )
     }
 
     func testKnownPlanLabelsDoNotDependOnProCapabilityFlag() {
         XCTAssertEqual(SubscriptionService.displayName(forPlanID: "pro"), "Pro")
-        XCTAssertEqual(SubscriptionService.displayName(forPlanID: "unlimited"), "Premium")
+        XCTAssertEqual(SubscriptionService.displayName(forPlanID: "premium"), "Premium")
         XCTAssertNotEqual(
-            SubscriptionService.displayName(forPlanID: "unlimited"),
+            SubscriptionService.displayName(forPlanID: "premium"),
             "Pro"
         )
     }

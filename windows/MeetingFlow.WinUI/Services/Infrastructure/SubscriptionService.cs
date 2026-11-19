@@ -106,7 +106,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             VisionTier = "advanced", MaxProfiles = 10, AiInsightsEnabled = true, MonthlyCaptureLimit = -1
         },
         new PlanRow(
-            Id: "unlimited", Name: "Premium",
+            Id: "premium", Name: "Premium",
             PriceUsdCents: 1_999, PriceBdtCents: 0,
             UsageLimitMinutes: 1111, MaxRpm: 60,
             AllowedModels: [.. AppConfig.PremiumPlanAnswerModels],
@@ -301,7 +301,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     // ── Computed ──────────────────────────────────────────
     public string PlanId => CreditStatus?.PlanId ?? Subscription?.PlanId ?? "free";
     public bool IsFreePlan => PlanId == "free";
-    public bool IsPro => PlanId == "pro" || PlanId == "unlimited";
+    public bool IsPro => PlanId == "pro" || PlanId == "premium";
 
     /// <summary>Whether the subscription has a payment failure (past_due or unpaid status from Stripe).</summary>
     public bool HasPaymentFailure

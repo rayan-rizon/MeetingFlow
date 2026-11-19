@@ -1822,7 +1822,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     {
         "starter" => Windows.UI.Color.FromArgb(255, 91, 155, 255),
         "pro" => Windows.UI.Color.FromArgb(255, 0xFF, 0x9D, 0x5C),
-        "unlimited" => Windows.UI.Color.FromArgb(255, 0xF2, 0xBF, 0x40),
+        "premium" => Windows.UI.Color.FromArgb(255, 0xF2, 0xBF, 0x40),
         _ => Windows.UI.Color.FromArgb(255, 0x9A, 0x9A, 0x9A),
     };
 
@@ -1833,7 +1833,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public Microsoft.UI.Xaml.Media.SolidColorBrush CurrentPlanTileBrush => AccentBrush(CurrentPlanAccent, 38);
     public Microsoft.UI.Xaml.Media.SolidColorBrush CurrentPlanBadgeFill => AccentBrush(CurrentPlanAccent, 36);
     public Microsoft.UI.Xaml.Media.SolidColorBrush CurrentPlanBadgeStroke => AccentBrush(CurrentPlanAccent, 77);
-    public Visibility CurrentPlanBadgeVisibility => Sub.PlanId is "starter" or "pro" or "unlimited" ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility CurrentPlanBadgeVisibility => Sub.PlanId is "starter" or "pro" or "premium" ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>"$19.99" — the suffix is its own, smaller run, like the Mac's baseline-aligned "/mo".</summary>
     public string CurrentPlanPriceValueText
@@ -1932,7 +1932,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     {
         "starter" => "bolt-fill",
         "pro" => "star-fill",
-        "unlimited" => "crown-fill",
+        "premium" => "crown-fill",
         _ => "ph:user-fill"
     };
 
@@ -1965,7 +1965,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     {
         "starter" => "STARTER",
         "pro" => "PRO",
-        "unlimited" => "PREMIUM",
+        "premium" => "PREMIUM",
         _ => "FREE"
     };
 

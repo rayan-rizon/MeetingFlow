@@ -11,7 +11,7 @@ export async function getBasicSyncPageData(nextPath: string) {
 
   const planId =
     snapshot.credit?.plan_id ?? snapshot.subscription?.plan_id ?? "free";
-  const paid = ["starter", "pro", "unlimited"].includes(planId);
+  const paid = ["starter", "pro", "premium"].includes(planId);
   if (!paid) {
     return {
       userId: snapshot.user.id,

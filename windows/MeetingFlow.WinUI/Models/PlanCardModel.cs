@@ -63,7 +63,7 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
     public string PopularText { get; init; } = "";
     public Visibility ShowPopular => string.IsNullOrEmpty(PopularText) ? Visibility.Collapsed : Visibility.Visible;
     // macOS planGridCard: CURRENT wins; only otherwise does Pro / Premium get its marketing badge.
-    public Visibility ShowBestValue => Id == "unlimited" && !IsCurrent ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ShowBestValue => Id == "premium" && !IsCurrent ? Visibility.Visible : Visibility.Collapsed;
     public List<string> Features { get; init; } = [];
     public Visibility ShowFeatures => Features.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
 
@@ -136,7 +136,7 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
         ("free",      "Free",      0,    0, 120,  120,  "1 AI model",                  new[] { "5 screen captures a month" }),
         ("starter",   "Starter",   999,  0, 1000, 1000, "All fast AI models",         new[] { "Screen capture" }),
         ("pro",       "Pro",       1499, 0, 2500, 2500, "All fast AI models",         new[] { "Advanced screen & code analysis" }),
-        ("unlimited", "Premium",   1999, 0, 5000, 5000, "All AI models, incl. Claude Sonnet", new[] { "Advanced screen & code analysis", "Priority support" }),
+        ("premium", "Premium",   1999, 0, 5000, 5000, "All AI models, incl. Claude Sonnet", new[] { "Advanced screen & code analysis", "Priority support" }),
     ];
 
     /// <summary>Build the ordered plan-card list from live plans, falling back to defaults.</summary>
@@ -246,7 +246,7 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
             BillingDetailText = BillingDetailFor(sub, d.UsdCents, d.BdtCents, isAnnualBilling),
             Tagline = PlanTagline(d.Id),
             CreditsText = FormatCreditsText(regionalCredits, perMonth: true),
-            ProfilesText = d.Id == "unlimited" ? "Unlimited profiles" : d.Id == "free" ? "1 saved profile" : d.Id == "starter" ? "3 saved profiles" : "10 saved profiles",
+            ProfilesText = d.Id == "premium" ? "Unlimited profiles" : d.Id == "free" ? "1 saved profile" : d.Id == "starter" ? "3 saved profiles" : "10 saved profiles",
             ModelsText = d.Models,
             BadgeText = BadgeFor(d.Id),
             BadgeBackgroundColor = BadgeBackgroundColorFor(d.Id),
@@ -282,7 +282,7 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
         "free" => "A simple way to try Meeting Flow",
         "starter" => "For focused, occasional meetings",
         "pro" => "For frequent interview and work calls",
-        "unlimited" => "For back-to-back meetings, every week",
+        "premium" => "For back-to-back meetings, every week",
         _ => "More room for your meeting workflow",
     };
 
@@ -319,7 +319,7 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
         "free" => "FREE",
         "starter" => "STARTER",
         "pro" => "PRO",
-        "unlimited" => "PREMIUM",
+        "premium" => "PREMIUM",
         _ => id.ToUpperInvariant()
     };
 
@@ -327,14 +327,14 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
     {
         "starter" => Color.FromArgb(0x33, 0x29, 0x79, 0xFF),
         "pro" => Color.FromArgb(0xFF, 0x8B, 0x5C, 0xF6),
-        "unlimited" => Color.FromArgb(0xFF, 0xD9, 0xA6, 0x0D),
+        "premium" => Color.FromArgb(0xFF, 0xD9, 0xA6, 0x0D),
         _ => Color.FromArgb(0x40, 0x64, 0x74, 0x8B),
     };
 
     private static Color BadgeForegroundColorFor(string id) => id switch
     {
         "starter" => Color.FromArgb(0xFF, 0x25, 0x63, 0xEB),
-        "pro" or "unlimited" => Colors.White,
+        "pro" or "premium" => Colors.White,
         _ => Color.FromArgb(0xFF, 0xB3, 0xB3, 0xB3),
     };
 
@@ -342,7 +342,7 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
     {
         "starter" => Color.FromArgb(0xFF, 0x25, 0x63, 0xEB),
         "pro" => Color.FromArgb(0xFF, 0x8B, 0x5C, 0xF6),
-        "unlimited" => Color.FromArgb(0xFF, 0xD9, 0xA6, 0x0D),
+        "premium" => Color.FromArgb(0xFF, 0xD9, 0xA6, 0x0D),
         _ => Color.FromArgb(0xFF, 0x64, 0x74, 0x8B),
     };
 

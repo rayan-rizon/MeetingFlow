@@ -1241,7 +1241,7 @@ public record PlanRow(
                 "free" => 120,
                 "starter" => 1000,
                 "pro" => 2500,
-                "unlimited" => 5000,
+                "premium" => 5000,
                 _ => usageMinutes < 0 ? -1 : (int)(usageMinutes * AppConfig.EstimatedMixedCreditsPerMinute),
             };
 

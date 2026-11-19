@@ -134,14 +134,18 @@ Deno.test("a refused premium-sized hold re-reserves at the served model, never a
   await settle();
 });
 
-Deno.test("a granted premium-sized hold for a downgraded request settles as the served model", async () => {
+Deno.test("a granted premium-sized hold is returned and the served model is held and settled instead", async () => {
   reset(); provider = emptyStream;
   const response = await ai(request("openrouter_stream", undefined, "anthropic/claude-sonnet-5.5"));
   assert.equal(response.status, 200);
   await response.text();
   await settle();
-  assert.equal(writes.filter((x) => x.name === "reserve_ai_usage").length, 1);
-  assert.equal(writes.find((x) => x.name === "complete_ai_usage")?.args.p_model, "openai/gpt-6-luna");
+  assert.deepEqual(writes.filter((x) => x.name === "reserve_ai_usage").map((x) => x.args.p_model),
+    ["anthropic/claude-sonnet-5.5", "openai/gpt-6-luna"]);
+  const outcomes = writes.filter((x) => x.name === "complete_ai_usage").map((x) => `${x.args.p_outcome} ${x.args.p_model}`);
+  assert.equal(outcomes[0], "refunded anthropic/claude-sonnet-5.5");
+  assert.equal(outcomes.length, 2);
+  assert.match(outcomes[1], /^settled openai\/gpt-6-luna$/);
 });
 
 Deno.test("a flagged verdict known before the hold never dispatches", async () => {

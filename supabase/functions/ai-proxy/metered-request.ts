@@ -73,7 +73,12 @@ class AdmissionHold {
   }
 
   async forModel(model: string): Promise<{ call: MeteredCall; pending?: Promise<unknown | Response> }> {
-    if (await this.needsCheaperHold(model)) {
+    if (model !== this.request.model && this.pending) {
+      // A refused hold has nothing to return. A granted one is sized for the
+      // model the client asked for; keeping it after a downgrade would inflate
+      // the usage total and can fire an auto top-up charge that was not needed.
+      await this.pending;
+      await this.call?.refund(this.request.model);
       this.call = undefined;
       this.pending = undefined;
     }
@@ -81,11 +86,6 @@ class AdmissionHold {
   }
 
   refund(): Promise<void> | undefined { return this.call?.refund(this.request.model); }
-
-  private async needsCheaperHold(model: string): Promise<boolean> {
-    if (model === this.request.model || !this.pending) return false;
-    return await this.pending instanceof Response;
-  }
 }
 
 /**

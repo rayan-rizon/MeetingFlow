@@ -14,6 +14,7 @@ import {
   signState,
   verifyState,
 } from "../_shared/calendar.ts";
+import { disconnectAll } from "../_shared/calendar-disconnect.ts";
 import { exchangeCode, type ProviderCredentials, revokeToken } from "../_shared/calendar-providers.ts";
 import { bearerUser } from "../_shared/edge-auth.ts";
 import { CORS_HEADERS, jsonResponder, NO_STORE_JSON_HEADERS } from "../_shared/http.ts";
@@ -200,6 +201,8 @@ async function handleAction(req: Request): Promise<Response> {
       return await listConnections(user.id);
     case "disconnect":
       return await disconnect(user.id, body.id);
+    case "disconnect_all":
+      return await disconnectEverything(user.id);
     default:
       return json({ error: "Unknown action" }, 400);
   }
@@ -237,6 +240,22 @@ async function listConnections(userId: string): Promise<Response> {
     .order("connected_at");
   if (error) return json({ error: "Could not load connections" }, 500);
   return json({ connections: data ?? [], available: availableProviders() });
+}
+
+/** Account deletion: revoke every connection at the provider, then remove the rows. */
+async function disconnectEverything(userId: string): Promise<Response> {
+  const { data: rows, error: readError } = await supabase
+    .from("calendar_connections")
+    .select("id, provider, refresh_token_encrypted")
+    .eq("user_id", userId);
+  if (readError) return json({ error: "Could not load connections" }, 500);
+  await disconnectAll(rows ?? [], {
+    decrypt: tokenKey ? (value) => decryptToken(value, tokenKey) : undefined,
+    revoke: revokeToken,
+  });
+  const { error } = await supabase.from("calendar_connections").delete().eq("user_id", userId);
+  if (error) return json({ error: "Could not disconnect" }, 500);
+  return json({ ok: true });
 }
 
 async function disconnect(userId: string, id: unknown): Promise<Response> {

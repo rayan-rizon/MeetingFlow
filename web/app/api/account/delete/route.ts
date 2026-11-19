@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { isSameOriginMutation, securityResponse } from "@/lib/cloudflare/edge-policy";
 import { isRecentlyAuthenticated } from "@/lib/recent-auth";
+import { appConfig } from "@/lib/config";
+import { fetchWithDeadline } from "@/lib/fetch-with-deadline";
 
 /**
  * Deletes the caller's own account.
@@ -36,6 +38,8 @@ export async function POST(request: Request) {
       { status: 403 },
     );
   }
+
+  await revokeCalendarAccess(supabase);
 
   const { error } = await supabase.rpc("delete_own_account");
 
@@ -77,4 +81,24 @@ export async function POST(request: Request) {
   await supabase.auth.signOut();
 
   return NextResponse.json({ ok: true });
+}
+
+/**
+ * Deleting the account removes the stored calendar tokens but cannot tell Google
+ * that they are no longer wanted, so the grant would stay listed in the person's
+ * Google account. Ask the calendar service to revoke them first. Best effort: a
+ * service that is down or slow must never keep anyone from deleting their account.
+ */
+async function revokeCalendarAccess(supabase: Awaited<ReturnType<typeof createClient>>) {
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) return;
+    await fetchWithDeadline(`${appConfig.supabaseUrl}/functions/v1/calendar-oauth`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
+      body: JSON.stringify({ action: "disconnect_all" }),
+    }, 6_000);
+  } catch {
+    // Deletion proceeds; the person can still remove access from their Google account.
+  }
 }

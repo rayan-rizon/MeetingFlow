@@ -52,11 +52,10 @@ public final class SubscriptionService: ObservableObject {
     /// billing page and feature gates can never disagree about the plan.
     public var planId: String { creditStatus?.plan_id ?? subscription?.plan_id ?? "free" }
     public var isFreePlan: Bool { planId == "free" }
-    public var isPro: Bool { planId == "pro" || planId == "unlimited" }
+    public var isPro: Bool { planId == "pro" || planId == "premium" }
 
     /// Canonical user-facing name for a plan ID.
     ///
-    /// The backend keeps `unlimited` as the legacy ID for the Premium tier.
     /// Callers must not infer a display label from `isPro`, because that
     /// capability flag intentionally includes both Pro and Premium.
     nonisolated public static func displayName(forPlanID planID: String, storedName: String? = nil) -> String {
@@ -67,7 +66,7 @@ public final class SubscriptionService: ObservableObject {
             return "Starter"
         case "pro":
             return "Pro"
-        case "premium", "unlimited":
+        case "premium":
             return "Premium"
         default:
             let trimmedStoredName = storedName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

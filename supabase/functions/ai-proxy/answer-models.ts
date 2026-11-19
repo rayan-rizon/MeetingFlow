@@ -22,11 +22,11 @@ export const FALLBACK_ANSWER_MODEL = "deepseek/deepseek-v4-flash-0731";
 export const PREMIUM_ANSWER_MODEL = "anthropic/claude-sonnet-5.5";
 
 /**
- * Plans that may use premium models. `unlimited` is the plan sold as Premium.
+ * Plans that may use premium models. `premium` is the plan with the Sonnet model.
  * Credits are charged on the provider's billed cost for every model, so a
  * premium answer costs proportionally more credits rather than a flat markup.
  */
-export const PREMIUM_PLAN_IDS: ReadonlySet<string> = new Set(["unlimited"]);
+export const PREMIUM_PLAN_IDS: ReadonlySet<string> = new Set(["premium"]);
 
 /**
  * Plans limited to a short list of answer models. Free gets GPT-6 Luna plus

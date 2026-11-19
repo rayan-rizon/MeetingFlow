@@ -491,7 +491,7 @@ struct SubscriptionView: View {
         switch subscriptionService.planId {
         case "starter": return "bolt.fill"
         case "pro": return "star.fill"
-        case "unlimited": return "crown.fill"
+        case "premium": return "crown.fill"
         default: return "person.fill"
         }
     }
@@ -509,7 +509,7 @@ struct SubscriptionView: View {
         switch subscriptionService.planId {
         case "starter": return .statusInfo
         case "pro": return .brandOrangeSoft
-        case "unlimited":
+        case "premium":
             return colorScheme == .dark
                 ? Color(red: 0.95, green: 0.75, blue: 0.25)
                 : Color(red: 0.66, green: 0.40, blue: 0.03)
@@ -524,7 +524,7 @@ struct SubscriptionView: View {
                 planCardBadge("STARTER", systemImage: "bolt.fill", accent: .statusInfo)
             case "pro":
                 planCardBadge("PRO", systemImage: "star.fill", accent: .brandOrange)
-            case "unlimited":
+            case "premium":
                 planCardBadge("PREMIUM", systemImage: "crown.fill", accent: tierAccentColor)
             default:
                 EmptyView()
@@ -581,7 +581,7 @@ struct SubscriptionView: View {
                     planCardBadge("CURRENT", systemImage: "checkmark.seal.fill", accent: .statusSuccess, emphasized: true)
                 } else if plan.id == "pro" {
                     planCardBadge("MOST POPULAR", systemImage: "star.circle.fill", accent: .brandOrange)
-                } else if plan.id == "unlimited" {
+                } else if plan.id == "premium" {
                     planCardBadge("BEST VALUE", systemImage: "crown.fill", accent: Color(red: 0.82, green: 0.58, blue: 0.08))
                 }
 
@@ -847,7 +847,7 @@ struct SubscriptionView: View {
         case "free": return "A simple way to try Meeting Flow"
         case "starter": return "For focused, occasional meetings"
         case "pro": return "For frequent interview and work calls"
-        case "unlimited": return "For back-to-back meetings, every week"
+        case "premium": return "For back-to-back meetings, every week"
         default: return "More room for your meeting workflow"
         }
     }

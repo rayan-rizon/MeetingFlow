@@ -23,8 +23,8 @@ public sealed class MacUiParityTests : IClassFixture<WindowsAppRuntimeFixture>
     [Fact]
     public void CurrentPlan_NeverAlsoShowsBestValue()
     {
-        var current = new PlanCardModel { Id = "unlimited", Name = "Premium", IsCurrent = true };
-        var other = new PlanCardModel { Id = "unlimited", Name = "Premium", IsCurrent = false };
+        var current = new PlanCardModel { Id = "premium", Name = "Premium", IsCurrent = true };
+        var other = new PlanCardModel { Id = "premium", Name = "Premium", IsCurrent = false };
         var pro = new PlanCardModel { Id = "pro", Name = "Pro" };
 
         Assert.Equal(Visibility.Collapsed, current.ShowBestValue);

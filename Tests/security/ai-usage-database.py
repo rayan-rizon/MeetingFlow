@@ -23,7 +23,8 @@ def sql(text, database=DB, fails=False):
     return r.stdout.strip()
 
 def source(pattern):
-    return next((ROOT / 'supabase/migrations').glob(pattern)).read_text()
+    # Older migrations say `unlimited`; production has renamed it to `premium`.
+    return next((ROOT / 'supabase/migrations').glob(pattern)).read_text().replace("'unlimited'", "'premium'")
 
 def function(text, name):
     return re.search(r'create(?: or replace)? function public\.' + name + r'\([\s\S]*?\$\$;', text, re.I)[0]
@@ -139,7 +140,7 @@ try:
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
     create table profiles(id uuid primary key,currency text);
     create table subscription_plans(id text primary key,credit_limit int,credit_limit_bdt int,max_rpm int,allowed_models text[],vision_tier text,max_profiles int,burst_capacity float8,burst_refill_per_min float8,hourly_capacity float8);
-    insert into subscription_plans values('free',100,100,8,array['test-model'],'none',1,12,10,120),('pro',1000,1000,30,array['test-model'],'advanced',5,30,30,1000),('unlimited',-1,-1,60,array['test-model'],'advanced',-1,60,60,2000);
+    insert into subscription_plans values('free',100,100,8,array['test-model'],'none',1,12,10,120),('pro',1000,1000,30,array['test-model'],'advanced',5,30,30,1000),('premium',-1,-1,60,array['test-model'],'advanced',-1,60,60,2000);
     create table user_subscriptions(user_id uuid primary key,plan_id text,status text,current_period_start timestamptz,current_period_end timestamptz,updated_at timestamptz default now(),created_at timestamptz default now(),previous_plan_id text,plan_changed_at timestamptz);
     create table usage_summaries(user_id uuid,period_start timestamptz,total_minutes float8 default 0,total_requests bigint default 0,total_tokens_in bigint default 0,total_tokens_out bigint default 0,total_credits float8 default 0,overdraft_credits float8 default 0,updated_at timestamptz,primary key(user_id,period_start));
     create table credit_pack_balances(user_id uuid primary key,available_credits float8 default 0,updated_at timestamptz);
@@ -256,7 +257,7 @@ try:
         sql(f"insert into user_subscriptions(user_id,plan_id,status,current_period_start,current_period_end) values('{uid(n)}','pro','{status}',now()-interval '2 days',{end});")
         assert admit(n,'openrouter_vision')['allowed']
         assert admit(n,capability="'meeting_insights'")['allowed']
-    sql(f"insert into user_subscriptions(user_id,plan_id,status,current_period_start,current_period_end) values('{uid(19)}','unlimited','active',now()-interval '2 days',now()+interval '28 days');")
+    sql(f"insert into user_subscriptions(user_id,plan_id,status,current_period_start,current_period_end) values('{uid(19)}','premium','active',now()-interval '2 days',now()+interval '28 days');")
     unlimited_key,row=reserve(19,10000)
     assert row['allowed']; dispatch(19,unlimited_key); complete(19,unlimited_key,20000)
     assert used(19)==20000

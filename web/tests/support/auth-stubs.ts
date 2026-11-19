@@ -14,6 +14,7 @@ export const authState = {
   error: null as null | { status: number },
   user: { id: "test-user", email: "test@example.com" } as { id: string; email: string } | null,
   claims: null as Record<string, unknown> | null,
+  accessToken: null as string | null,
   rpcError: null as null | { code: string; message: string },
   catalogue: { data: [] as Record<string, unknown>[] | null, error: null as null | { code: string; message: string } },
 };
@@ -29,6 +30,7 @@ export async function createClient() {
       if (token) authState.calls.push({ method: "getUser", input: token });
       return { data: { user: authState.user }, error: authState.error };
     },
+    async getSession() { return { data: { session: authState.accessToken ? { access_token: authState.accessToken } : null }, error: null }; },
     async getClaims() { return { data: authState.claims ? { claims: authState.claims } : null, error: null }; },
     async signOut() { authState.calls.push({ method: "signout", input: null }); return { error: null }; },
   },

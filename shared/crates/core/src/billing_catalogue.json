@@ -39,7 +39,7 @@
       "sort_order": 2
     },
     {
-      "id": "unlimited", "name": "Premium",
+      "id": "premium", "name": "Premium",
       "price_usd_cents": 1999, "price_usd_annual_cents": 19999, "price_bdt_cents": 0,
       "credit_limit": 5000, "usage_limit_minutes": 1111, "max_rpm": 60,
       "allowed_models": [
