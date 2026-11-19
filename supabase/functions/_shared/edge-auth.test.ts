@@ -15,6 +15,13 @@ Deno.test("a signed-in user comes back with an email, empty when there is none",
   assert.deepEqual(await bearerUser(request("Bearer good"), db, json), { id: "u1", email: "" });
 });
 
+Deno.test("the Bearer scheme is matched case-insensitively", async () => {
+  const db = service({ id: "u1" });
+  for (const header of ["bearer good", "BEARER good", "Bearer   good"]) {
+    assert.deepEqual(await bearerUser(request(header), db, json), { id: "u1", email: "" }, header);
+  }
+});
+
 Deno.test("a missing or rejected token is a 401 with the caller's wording", async () => {
   const db = service({ id: "u1" });
   const missing = await bearerUser(request(), db, json) as Response;

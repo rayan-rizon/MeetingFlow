@@ -36,6 +36,12 @@ Deno.test("every charge is at least a tenth of a credit", () => {
   assertEquals(calculateReservationCredits("openrouter_decision", "typesafe/jev-1.14", null, { text: "" }), 0.1);
 });
 
+Deno.test("a decision's reservation counts the long supporting context it sends", () => {
+  const without = calculateReservationCredits("openrouter_decision", "baseten/mammoth-1", null, { text: "ok" });
+  const withContext = calculateReservationCredits("openrouter_decision", "baseten/mammoth-1", null, { text: "ok", supporting_context: "x".repeat(6000) });
+  assert(withContext > without, `${withContext} should exceed ${without}`);
+});
+
 Deno.test("settlement prefers the provider's billed cost", () => {
   assertEquals(creditsForBilledUSD(PRIMARY_ANSWER_MODEL, 0.002), 2.54);
   assertEquals(measuredCredits(PRIMARY_ANSWER_MODEL, { tokensIn: 999_999, tokensOut: 999_999, costUSD: 0.002 }), 2.54);

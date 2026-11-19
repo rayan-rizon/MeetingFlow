@@ -862,7 +862,12 @@ Deno.serve(async (req: Request) => {
     if (STT_REQUEST_TYPES.has(requestType)) {
       const audioData = new Uint8Array(await req.arrayBuffer());
       if (audioData.byteLength > MAX_STT_AUDIO_BYTES) return jsonResponse({ error: "Audio payload too large" }, 413);
-      trustedAudioDurationSeconds = parseWavDurationSeconds(audioData) ?? wavDurationFloorSeconds(audioData.byteLength);
+      // Upstream decodes this as PCM WAV. A payload whose header cannot be priced
+      // (compressed codec, missing/duplicate chunks, out-of-range format) is
+      // refused: billing it at the byte floor under-charged it by 20x or more.
+      const parsedDuration = parseWavDurationSeconds(audioData);
+      if (parsedDuration === null) return jsonResponse({ error: "Unsupported audio format" }, 400);
+      trustedAudioDurationSeconds = Math.max(parsedDuration, wavDurationFloorSeconds(audioData.byteLength));
       if (trustedAudioDurationSeconds > MAX_STT_AUDIO_SECONDS) return jsonResponse({ error: "Audio clip too long" }, 413);
       const duration = trustedAudioDurationSeconds;
       outcome = await metered.execute({ credits: calculateReservationCredits(requestType, requestedModel, duration),

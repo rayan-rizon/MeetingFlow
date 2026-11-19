@@ -31,6 +31,8 @@ const ALLOWED_WAV_BIT_DEPTHS = new Set([8, 16, 24, 32]);
 // The densest PCM this endpoint will accept (48 kHz stereo 16-bit). Dividing a
 // payload by this yields the SHORTEST real duration those bytes can represent,
 // which is the safe floor to bill when a header cannot be trusted at all.
+const WAVE_FORMAT_PCM = 1;
+const WAVE_FORMAT_EXTENSIBLE = 0xFFFE;
 const MAX_WAV_BYTES_PER_SECOND = MAX_WAV_SAMPLE_RATE * 2 * 2;
 
 export function hasWavSignature(audioData: Uint8Array): boolean {
@@ -52,18 +54,35 @@ export function parseWavDurationSeconds(audioData: Uint8Array): number | null {
   let offset = 12;
   let derivedByteRate: number | null = null;
   let audioBytes: number | null = null;
+  let sawFmt = false;
 
   while (offset + 8 <= audioData.length) {
     const chunkId = decodeASCII(audioData, offset, 4);
     const declaredSize = view.getUint32(offset + 4, true);
     const chunkDataStart = offset + 8;
     const remaining = audioData.length - chunkDataStart;
+
+    if (chunkId === "data") {
+      // A decoder reads to EOF whatever the header claims (streaming WAVs declare
+      // 0xFFFFFFFF), so every byte present is billed. A header that was allowed to
+      // overshoot the payload used to abort the walk here and skip this line.
+      audioBytes = remaining;
+      break;
+    }
     if (declaredSize > remaining) break;
 
     if (chunkId === "fmt " && declaredSize >= 16) {
+      if (sawFmt) return null;
+      sawFmt = true;
+      const audioFormat = view.getUint16(chunkDataStart, true);
       const channels = view.getUint16(chunkDataStart + 2, true);
       const sampleRate = view.getUint32(chunkDataStart + 4, true);
       const bitsPerSample = view.getUint16(chunkDataStart + 14, true);
+      // Only linear PCM is priced from sample rate x width. A compressed codec
+      // packs far more audio per byte, so pricing it as PCM under-bills it.
+      const extensiblePcm = audioFormat === WAVE_FORMAT_EXTENSIBLE && declaredSize >= 40 &&
+        view.getUint16(chunkDataStart + 24, true) === WAVE_FORMAT_PCM;
+      if (audioFormat !== WAVE_FORMAT_PCM && !extensiblePcm) return null;
       if (
         (channels === 1 || channels === 2) &&
         sampleRate >= MIN_WAV_SAMPLE_RATE && sampleRate <= MAX_WAV_SAMPLE_RATE &&
@@ -71,10 +90,6 @@ export function parseWavDurationSeconds(audioData: Uint8Array): number | null {
       ) {
         derivedByteRate = sampleRate * channels * (bitsPerSample / 8);
       }
-    } else if (chunkId === "data") {
-      // Clamp UP to the bytes really present: a decoder that reads to EOF will
-      // transcribe them whatever the header claims, so they must be billed.
-      audioBytes = Math.max(declaredSize, remaining);
     }
 
     offset = chunkDataStart + declaredSize + (declaredSize % 2);

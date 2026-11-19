@@ -6,6 +6,8 @@ import {
   identityFromIdToken,
   normalizeGoogleEvent,
   normalizeGraphEvent,
+  hashClaimTicket,
+  newClaimTicket,
   parseWindow,
   signState,
   upcomingOnly,
@@ -187,4 +189,21 @@ Deno.test("upcomingOnly drops finished meetings and sorts", () => {
     make("soon", "2026-10-19T11:00:00Z", "2026-10-19T12:00:00Z"),
   ], new Date("2026-10-19T10:00:00Z"));
   assert.deepEqual(out.map((e) => e.id), ["soon", "late"]);
+});
+
+Deno.test("a claim state carries the claim flag; a plain state does not", async () => {
+  const claim = await verifyState(await signState("user-1", "google", "secret", 1_000, true), "secret", 1_100);
+  assert.equal(claim?.c, true);
+  const plain = await verifyState(await signState("user-1", "google", "secret", 1_000), "secret", 1_100);
+  assert.equal(plain?.c, undefined);
+});
+
+Deno.test("claim tickets are random, long, and stored only as a hash", async () => {
+  const a = await newClaimTicket();
+  const b = await newClaimTicket();
+  assert.notEqual(a.ticket, b.ticket);
+  assert.ok(a.ticket.length >= 43);
+  assert.equal(a.hash, await hashClaimTicket(a.ticket));
+  assert.notEqual(a.hash, a.ticket);
+  assert.match(a.hash, /^[0-9a-f]{64}$/);
 });

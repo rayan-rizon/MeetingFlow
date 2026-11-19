@@ -5,9 +5,12 @@ import {
   type CalendarProvider,
   decryptToken,
   encryptToken,
+  hashClaimTicket,
   identityFromIdToken,
   isProvider,
+  newClaimTicket,
   PROVIDERS,
+  CLAIM_TTL_SECONDS,
   signState,
   verifyState,
 } from "../_shared/calendar.ts";
@@ -77,39 +80,101 @@ async function handleCallback(url: URL): Promise<Response> {
     const identity = identityFromIdToken(tokens.idToken);
     if (!identity) return returnToApp("error", { provider: state.p, reason: "no_identity" });
 
-    const { data: existing, error: lookupError } = await supabase
-      .from("calendar_connections")
-      .select("id, provider, provider_account_id")
-      .eq("user_id", state.u);
-    if (lookupError) throw new Error(`connection lookup failed: ${lookupError.message}`);
+    const encrypted = tokens.refreshToken ? await encryptToken(tokens.refreshToken, tokenKey) : null;
 
-    const known = existing?.find((c: { provider: string; provider_account_id: string }) => c.provider === state.p && c.provider_account_id === identity.id);
-    if (!known && (existing?.length ?? 0) >= MAX_CONNECTIONS_PER_USER) {
-      return returnToApp("error", { provider: state.p, reason: "too_many" });
+    // Claim flow: hold the tokens until the signed-in app claims them. Only the
+    // browser that was sent back to the app ever sees the ticket.
+    if (state.c) {
+      const { ticket, hash } = await newClaimTicket();
+      await supabase.from("calendar_oauth_claims").delete().lt("expires_at", new Date().toISOString());
+      const { error: parkError } = await supabase.from("calendar_oauth_claims").insert({
+        ticket_hash: hash,
+        user_id: state.u,
+        provider: state.p,
+        provider_account_id: identity.id,
+        account_email: identity.email,
+        scopes: tokens.scope,
+        refresh_token_encrypted: encrypted,
+        expires_at: new Date(Date.now() + CLAIM_TTL_SECONDS * 1000).toISOString(),
+      });
+      if (parkError) throw new Error(`claim save failed: ${parkError.message}`);
+      return returnToApp("ready", { provider: state.p, ticket });
     }
-    // A repeat consent can omit the refresh token; the stored one still works.
-    if (!tokens.refreshToken && !known) return returnToApp("error", { provider: state.p, reason: "no_refresh_token" });
 
-    const row = {
-      user_id: state.u,
-      provider: state.p,
-      provider_account_id: identity.id,
-      account_email: identity.email,
-      scopes: tokens.scope,
-      status: "active",
-      ...(tokens.refreshToken ? { refresh_token_encrypted: await encryptToken(tokens.refreshToken, tokenKey) } : {}),
-    };
-    const { error } = known && !tokens.refreshToken
-      ? await supabase.from("calendar_connections").update(row).eq("id", known.id)
-      : await supabase.from("calendar_connections").upsert(row, { onConflict: "user_id,provider,provider_account_id" });
-    if (error) throw new Error(`save failed: ${error.message}`);
-
+    const saved = await saveConnection({
+      userId: state.u, provider: state.p, accountId: identity.id, email: identity.email,
+      scopes: tokens.scope, refreshTokenEncrypted: encrypted,
+    });
+    if (saved) return returnToApp("error", { provider: state.p, reason: saved });
     return returnToApp("connected", { provider: state.p });
   } catch (error) {
     // The message names the provider and status only; it never holds a token.
     console.error("calendar-oauth callback failed:", error instanceof Error ? error.message : "unknown");
     return returnToApp("error", { provider: state.p, reason: "exchange_failed" });
   }
+}
+
+interface ConnectionToSave {
+  userId: string;
+  provider: CalendarProvider;
+  accountId: string;
+  email: string;
+  scopes: string;
+  refreshTokenEncrypted: string | null;
+}
+
+/** Stores a connection. Returns a failure reason for the app, or null on success. */
+async function saveConnection(c: ConnectionToSave): Promise<string | null> {
+  const { data: existing, error: lookupError } = await supabase
+    .from("calendar_connections")
+    .select("id, provider, provider_account_id")
+    .eq("user_id", c.userId);
+  if (lookupError) throw new Error(`connection lookup failed: ${lookupError.message}`);
+
+  const known = existing?.find((e: { provider: string; provider_account_id: string }) => e.provider === c.provider && e.provider_account_id === c.accountId);
+  if (!known && (existing?.length ?? 0) >= MAX_CONNECTIONS_PER_USER) return "too_many";
+  // A repeat consent can omit the refresh token; the stored one still works.
+  if (!c.refreshTokenEncrypted && !known) return "no_refresh_token";
+
+  const row = {
+    user_id: c.userId,
+    provider: c.provider,
+    provider_account_id: c.accountId,
+    account_email: c.email,
+    scopes: c.scopes,
+    status: "active",
+    ...(c.refreshTokenEncrypted ? { refresh_token_encrypted: c.refreshTokenEncrypted } : {}),
+  };
+  const { error } = known && !c.refreshTokenEncrypted
+    ? await supabase.from("calendar_connections").update(row).eq("id", known.id)
+    : await supabase.from("calendar_connections").upsert(row, { onConflict: "user_id,provider,provider_account_id" });
+  if (error) throw new Error(`save failed: ${error.message}`);
+  return null;
+}
+
+/** The app claims what the callback parked. Single use; only the user it was minted for. */
+async function claimConnection(userId: string, ticket: unknown): Promise<Response> {
+  if (typeof ticket !== "string" || ticket.length < 20 || ticket.length > 200) return json({ error: "invalid_ticket" }, 400);
+  const hash = await hashClaimTicket(ticket);
+  // Deleting returns the row exactly once, so a ticket can never be claimed twice.
+  const { data: claim, error } = await supabase
+    .from("calendar_oauth_claims").delete().eq("ticket_hash", hash).select().maybeSingle();
+  if (error) return json({ error: "Could not complete the connection" }, 500);
+  if (!claim || new Date(claim.expires_at).getTime() <= Date.now()) return json({ error: "invalid_ticket" }, 400);
+  // Someone else's approval can never connect a calendar to this account.
+  if (claim.user_id !== userId) return json({ error: "invalid_ticket" }, 403);
+
+  try {
+    const failure = await saveConnection({
+      userId, provider: claim.provider, accountId: claim.provider_account_id, email: claim.account_email,
+      scopes: claim.scopes, refreshTokenEncrypted: claim.refresh_token_encrypted,
+    });
+    if (failure) return json({ error: failure }, 409);
+  } catch (err) {
+    console.error("calendar-oauth claim failed:", err instanceof Error ? err.message : "unknown");
+    return json({ error: "Could not complete the connection" }, 500);
+  }
+  return json({ ok: true, provider: claim.provider });
 }
 
 // ─── App actions ────────────────────────────────────────────
@@ -127,7 +192,10 @@ async function handleAction(req: Request): Promise<Response> {
 
   switch (body.action) {
     case "start":
-      return await startConnect(user.id, body.provider);
+      // `flow: 2` apps finish through `complete`; older apps keep the direct redirect.
+      return await startConnect(user.id, body.provider, body.flow === 2);
+    case "complete":
+      return await claimConnection(user.id, body.ticket);
     case "list":
       return await listConnections(user.id);
     case "disconnect":
@@ -141,7 +209,7 @@ function availableProviders(): CalendarProvider[] {
   return PROVIDERS.filter((p) => credentialsFor(p) !== null) as CalendarProvider[];
 }
 
-async function startConnect(userId: string, provider: unknown): Promise<Response> {
+async function startConnect(userId: string, provider: unknown, claim: boolean): Promise<Response> {
   if (!isProvider(provider)) return json({ error: "Unknown provider" }, 400);
   const credentials = credentialsFor(provider);
   if (!credentials || !stateSecret || !tokenKey) return json({ error: "not_configured" }, 503);
@@ -157,7 +225,7 @@ async function startConnect(userId: string, provider: unknown): Promise<Response
     });
   }
 
-  const state = await signState(userId, provider, stateSecret);
+  const state = await signState(userId, provider, stateSecret, undefined, claim);
   return json({ url: buildAuthorizeUrl(provider, credentials.clientId, REDIRECT_URI, state) });
 }
 

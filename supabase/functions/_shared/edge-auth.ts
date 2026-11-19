@@ -25,7 +25,7 @@ export async function bearerUser(
 ): Promise<SignedInUser | Response> {
   const authorization = req.headers.get("Authorization");
   if (!authorization) return json({ error: messages.missing }, 401);
-  const { data: { user }, error } = await db.auth.getUser(authorization.replace("Bearer ", ""));
+  const { data: { user }, error } = await db.auth.getUser(authorization.replace(/^Bearer\s+/i, ""));
   if (error || !user) return json({ error: messages.invalid }, 401);
   return { id: user.id, email: user.email || "" };
 }

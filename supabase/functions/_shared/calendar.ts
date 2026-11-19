@@ -52,6 +52,8 @@ export interface OAuthState {
   p: CalendarProvider;
   n: string; // nonce
   exp: number; // epoch seconds
+  /** Claim flow: the callback holds the tokens until the signed-in app claims them. */
+  c?: boolean;
 }
 
 const STATE_TTL_SECONDS = 600;
@@ -71,12 +73,14 @@ export async function signState(
   provider: CalendarProvider,
   secret: string,
   nowSeconds = Math.floor(Date.now() / 1000),
+  claim = false,
 ): Promise<string> {
   const state: OAuthState = {
     u: userId,
     p: provider,
     n: b64urlEncode(crypto.getRandomValues(new Uint8Array(12))),
     exp: nowSeconds + STATE_TTL_SECONDS,
+    ...(claim ? { c: true } : {}),
   };
   const body = b64urlEncode(new TextEncoder().encode(JSON.stringify(state)));
   const sig = new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(secret), new TextEncoder().encode(body)));
@@ -106,6 +110,27 @@ export async function verifyState(
   } catch {
     return null;
   }
+}
+
+// ─── Claim tickets ───────────────────────────────────────────
+// With a claim flow the provider callback (an unauthenticated browser redirect)
+// cannot decide whose account receives the calendar: anyone can mint a state for
+// their own account and get a victim to approve it. The callback therefore parks
+// the tokens under a random ticket that travels only in the `meetingflow://`
+// return link, which opens the app on the machine of whoever approved. That app
+// then claims the ticket with its own JWT, and the claim is refused unless that
+// user is the one the state was minted for.
+
+export const CLAIM_TTL_SECONDS = 600;
+
+export async function newClaimTicket(): Promise<{ ticket: string; hash: string }> {
+  const ticket = b64urlEncode(crypto.getRandomValues(new Uint8Array(32)));
+  return { ticket, hash: await hashClaimTicket(ticket) };
+}
+
+export async function hashClaimTicket(ticket: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ticket)));
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 // ─── Token encryption (AES-256-GCM) ──────────────────────────

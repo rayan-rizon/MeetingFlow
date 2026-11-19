@@ -70,6 +70,15 @@ Deno.test("the email matches the lifecycle template: heading, details, Billing b
   assert.match(decline.html, /Manage subscription/);
 });
 
+Deno.test("a message with replacement patterns or the old marker text is rendered literally", () => {
+  const facts = { product: "Pro", amountPaid: "$14.99", refunded: "$14.99", paidAt: "October 28, 2026" };
+  const body = "You paid $& and $' and $$ and $1.\n\nMFREFUNDBODYMARKER stays as written.";
+  const email = renderRefundEmail({ subject: "Your Meeting Flow refund MFREFUNDBODYMARKER", body }, "approve", facts);
+  assert.match(email.html, /You paid \$&amp; and \$&#39; and \$\$ and \$1\./);
+  assert.match(email.html, /MFREFUNDBODYMARKER stays as written\./);
+  assert.equal(email.html.match(/stays as written/g)?.length, 1, "the body appears once, not in the title or preheader");
+});
+
 Deno.test("replies are always in English, whatever language the customer wrote in", () => {
   const [system, user] = assistMessages({ ...ctx, message: "আমার টাকা ফেরত দিন" });
   assert.match(system.content, /Always write in English/);

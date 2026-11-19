@@ -294,6 +294,27 @@ Deno.serve(async (req: Request) => {
         );
       }
 
+      // Every attempt below reads promo_codes and answers with why a code failed, so
+      // without a budget one account could walk the code space. validate_promo has
+      // its own key: this one must not make validate-then-pay wait.
+      const { data: promoWait, error: promoThrottleError } = await supabase.rpc("throttle_user_action", {
+        p_user_id: userId,
+        p_action: "checkout_promo",
+        p_min_interval_seconds: 2,
+      });
+      if (promoThrottleError) {
+        return new Response(JSON.stringify({ error: "Checkout is temporarily unavailable. Please try again." }), {
+          status: 503,
+          headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+        });
+      }
+      if (typeof promoWait === "number" && promoWait > 0) {
+        return new Response(JSON.stringify({ error: "Please wait a moment before trying another promo code." }), {
+          status: 429,
+          headers: { ...CORS_HEADERS, "Content-Type": "application/json", "Retry-After": String(promoWait) },
+        });
+      }
+
       const { data: candidate, error: promoError } = await supabase
         .from("promo_codes")
         .select(
@@ -313,7 +334,7 @@ Deno.serve(async (req: Request) => {
       const now = Date.now();
       const invalidReason =
         candidate.valid_from && new Date(candidate.valid_from).getTime() > now
-          ? "Promo code is not active yet."
+          ? "Invalid promo code."
           : candidate.valid_until &&
               new Date(candidate.valid_until).getTime() < now
           ? "Promo code has expired."

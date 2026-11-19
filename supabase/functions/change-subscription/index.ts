@@ -35,6 +35,20 @@ Deno.serve(async (req) => {
     if (!["preview", "schedule", "undo", "cancel"].includes(body.action)) {
       return json({ error: "Unknown billing action." }, 400);
     }
+    if (body.action === "preview") {
+      // A preview costs several Stripe calls, and the account-wide Stripe rate limit
+      // is shared with checkout, so it gets its own, shorter budget.
+      const { data: previewWait, error: previewThrottleError } = await db.rpc(
+        "throttle_user_action",
+        { p_user_id: user.id, p_action: "change-subscription-preview", p_min_interval_seconds: 2 },
+      );
+      if (previewThrottleError) {
+        throw new Error("Billing is temporarily unavailable. Try again shortly.");
+      }
+      if (typeof previewWait === "number" && previewWait > 0) {
+        return json({ error: "Please wait a moment and refresh before trying again." }, 429);
+      }
+    }
     const { data: row, error: rowError } = await db.from("user_subscriptions")
       .select("stripe_subscription_id,stripe_customer_id").eq(
         "user_id",

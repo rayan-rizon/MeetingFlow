@@ -81,6 +81,9 @@ try:
     + table(source("20260927140000*"), "blocked_email_domains")
     + function(source("20260927140000*"), "normalized_email"))
     sql(source("20260929225959*"))
+    sql("create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;")
+    sql(source("20260927150000*"))
+    sql(source("20261119110000*"))
     sql("insert into credit_packs(id,name,credits,price_usd_cents,price_bdt_cents) values('boost','Boost',400,499,19900);")
     sql("insert into credit_pack_reversals(payment_intent_id,refunded_share) values('pi_legacy_dispute',1);")
     sql(source("*_credit_boost_purchase_integrity.sql"))
@@ -181,6 +184,27 @@ try:
     assert sql(f"set test.admin='on'; select admin_clear_free_refusal('{uid(31)}');") == "1"
     assert not sql(f"select admit_free_usage('{uid(31)}','device');")
     print("PASS verified-account policy / mailbox recreation / explicit support override")
+
+    # Free-admission hardening: the read-only check writes nothing, a refusal is
+    # replaced once the reason is gone, and a refused account burns no mailbox.
+    add_user(40, "early@example.org", False)
+    for i in range(20):
+        assert sql(f"set test.uid='{uid(40)}'; select check_my_free_admission('squat-{i}');") == "email_required"
+    assert sql("select count(*) from free_usage_admissions where device_hash is not null and user_id='%s';" % uid(40)) == "0", "the check must not record rows"
+    assert sql("select count(*) from free_mailbox_grants where user_id='%s';" % uid(40)) == "0"
+    assert sql(f"select admit_free_usage('{uid(40)}','shared-device');") == "email_required"
+    assert sql(f"select verdict from free_usage_admissions where user_id='{uid(40)}';") == "email_required"
+    sql(f"update auth.users set email_confirmed_at=now() where id='{uid(40)}';")
+    assert not sql(f"select admit_free_usage('{uid(40)}','shared-device');")
+    assert sql(f"select coalesce(verdict,'ADMITTED') from free_usage_admissions where user_id='{uid(40)}';") == "ADMITTED", "email_required must be replaced after verification"
+    add_user(41, "second@example.org")
+    assert sql(f"select admit_free_usage('{uid(41)}','shared-device');") == "free_device_limit", "a second Free account on the same device must be refused"
+    assert sql(f"select count(*) from free_mailbox_grants where user_id='{uid(41)}';") == "0", "a refused account must not burn its mailbox"
+    assert sql(f"set test.uid='{uid(41)}'; select check_my_free_admission('shared-device');") == "free_device_limit"
+    assert sql(f"select verdict from free_usage_admissions where user_id='{uid(33)}';") == "duplicate_email", "duplicate_email is recorded"
+    assert sql(f"set test.admin='on'; select admin_clear_free_refusal('{uid(33)}');") == "1"
+    assert not sql(f"select admit_free_usage('{uid(33)}','rotated');"), "admin override survives re-evaluation"
+    print("PASS free admission: read-only check / refusal replaced after verification / second account refused / support can clear duplicate_email")
 
     for fn in ["admit_quick_top_up(uuid,uuid,text,integer,text,text)", "resolve_quick_top_up(uuid,uuid,text,text)", "fulfill_credit_pack_purchase(uuid,text,text,text,text,integer)", "revoke_credit_pack_purchase(text,double precision)", "finalize_deepgram_stream_usage_lease(uuid,uuid,double precision)", "finalize_deepgram_stream_usage_lease(uuid,uuid)", "admit_free_usage(uuid,text)", "release_uncreated_checkout_promo(uuid,uuid,text)"]:
         assert sql(f"select has_function_privilege('authenticated','{fn}','EXECUTE') or has_function_privilege('anon','{fn}','EXECUTE');") == "f", fn

@@ -1,3 +1,4 @@
+import { deferToWebhook } from "../_shared/subscription-sync.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isOutboundRequestTimeout } from "../_shared/outbound-fetch.ts";
@@ -146,6 +147,18 @@ Deno.serve(async (req: Request) => {
     }
 
     const stripeSub = recorded.sub;
+    // The webhook validates promo reservations before granting; a manual sync must
+    // not be the path that skips that.
+    if (deferToWebhook(stripeSub, existingSub?.stripe_subscription_id)) {
+      return new Response(
+        JSON.stringify({
+          synced: false,
+          plan_id: existingSub?.plan_id ?? "free",
+          message: "Your promotional subscription is activated as soon as Stripe confirms it. Check again in a minute.",
+        }),
+        { status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } },
+      );
+    }
     const ended = ["canceled", "incomplete_expired"].includes(stripeSub.status);
     const plan = { id: ended ? "free" : recorded.planId };
 

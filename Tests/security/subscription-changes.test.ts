@@ -13,6 +13,8 @@ Deno.serve = ((fn: typeof handler) => {
 }) as typeof Deno.serve;
 await import("../../supabase/functions/change-subscription/index.ts");
 const now = Math.floor(Date.now() / 1000), end = now + 3600;
+let throttleWait = 0;
+const rpcLog: { name: string; args: any }[] = [];
 let sub: any,
   schedule: any,
   plans: any[],
@@ -20,6 +22,8 @@ let sub: any,
   authenticated: boolean;
 function reset() {
   authenticated = true;
+  throttleWait = 0;
+  rpcLog.length = 0;
   writes = [];
   schedule = null;
   sub = {
@@ -85,7 +89,7 @@ function reset() {
         },
       };
     },
-    rpc: async () => ({ data: 0, error: null }),
+    rpc: async (name: string, args: any) => { rpcLog.push({ name, args }); return { data: name === "throttle_user_action" ? throttleWait : 0, error: null }; },
   });
   globalThis.fetch = async (input, init) => {
     const path = new URL(String(input)).pathname.replace("/v1", "");
@@ -167,6 +171,15 @@ Deno.test("preview is read-only; confirmation schedules only after the reviewed 
   assert.equal(res.status, 409);
   assert.equal(writes.length, 2);
 });
+Deno.test("previews are throttled before any Stripe call", async () => {
+  reset();
+  throttleWait = 2;
+  const res = await call({ action: "preview" });
+  assert.equal(res.status, 429);
+  assert.equal(rpcLog.find((c) => c.name === "throttle_user_action")?.args.p_action, "change-subscription-preview");
+  assert.equal(writes.length, 0);
+});
+
 Deno.test("pending downgrade can be undone or released before cancellation; foreign schedules are protected", async () => {
   for (const action of ["undo", "cancel"]) {
     reset();

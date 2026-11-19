@@ -6,15 +6,15 @@ let handler: (r:Request)=>Promise<Response>;
 Deno.serve = ((h:typeof handler)=>{handler=h;}) as typeof Deno.serve;
 await import('../../supabase/functions/create-checkout/index.ts');
 let promo:any, reservationAllowed=true, stripeCalls:Array<{path:string,params:URLSearchParams}>=[];
-let snapshotError=false; let canBuyPacks=true; let snapshot:any; let rpcCalls:Array<{name:string,args:any}>=[];
+let throttleWait:number|null=null,throttleFails=false; let snapshotError=false; let canBuyPacks=true; let snapshot:any; let rpcCalls:Array<{name:string,args:any}>=[];
 const uuid='11111111-1111-4111-8111-111111111111';
 function reset(){
  promo={id:uuid,discount_percent:25,valid_from:null,valid_until:null,max_redemptions:3,current_redemptions:0,applicable_plans:null,stripe_coupon_id:null,is_active:true};
- reservationAllowed=true; stripeCalls=[]; snapshotError=false;canBuyPacks=true;rpcCalls=[];snapshot={pack_name:'Boost',amount_cents:499,credits:660};
+ throttleWait=null;throttleFails=false;reservationAllowed=true; stripeCalls=[]; snapshotError=false;canBuyPacks=true;rpcCalls=[];snapshot={pack_name:'Boost',amount_cents:499,credits:660};
  setClient({auth:{getUser:async()=>({data:{user:{id:uuid,email:'test@example.test'}},error:null})},
  from(table:string){const q:any={select(){return q},eq(){return q},update(){return q},limit(){return q},
   async maybeSingle(){return q.single()},async single(){return {error:null,data:table==='profiles'?{country_code:'US'}:table==='credit_packs'?{id:'boost',name:'Boost',credits:660,price_usd_cents:499,stripe_price_id_usd:'price_pack'}:table==='subscription_plans'?{id:'pro',name:'Pro',price_usd_cents:1499,price_usd_annual_cents:14999,stripe_price_id_usd:'price_monthly',stripe_price_id_usd_annual:'price_annual'}:table==='promo_codes'?promo:table==='user_subscriptions'?{stripe_customer_id:'cus_test',stripe_subscription_id:null,status:'active'}:null}},then(resolve:any){return Promise.resolve({data:null,error:null}).then(resolve)}};return q},
- async rpc(name:string,args:any){rpcCalls.push({name,args});return {error:name==='prepare_credit_pack_order'&&snapshotError?{message:'unavailable'}:null,data:name==='prepare_credit_pack_order'?snapshot:name==='claim_checkout_intent'?[{allowed:true}]:name==='reserve_promo_redemption'?(reservationAllowed?uuid:null):name==='can_buy_credit_packs'?canBuyPacks:true}}});
+ async rpc(name:string,args:any){rpcCalls.push({name,args});if(name==='throttle_user_action')return {error:throttleFails?{message:'down'}:null,data:throttleWait};return {error:name==='prepare_credit_pack_order'&&snapshotError?{message:'unavailable'}:null,data:name==='prepare_credit_pack_order'?snapshot:name==='claim_checkout_intent'?[{allowed:true}]:name==='reserve_promo_redemption'?(reservationAllowed?uuid:null):name==='can_buy_credit_packs'?canBuyPacks:true}}});
  globalThis.fetch=async (input:any, init:any)=>{
   const path=new URL(String(input)).pathname; const params=new URLSearchParams(init?.body);stripeCalls.push({path,params});
   if(path.startsWith('/v1/prices/'))return Response.json({id:path.split('/').at(-1),active:true,currency:'usd',product:'prod_pack',unit_amount:path.endsWith('price_pack')?499:path.endsWith('price_annual')?14999:1499,recurring:{interval:path.endsWith('price_annual')?'year':'month',interval_count:1}});
@@ -40,6 +40,14 @@ Deno.test('expired, future, fully redeemed, plan-ineligible, and invalid-discoun
  for(const patch of [{valid_until:'2020-01-01'},{valid_from:'2100-01-01'},{current_redemptions:3},{applicable_plans:['starter']},{discount_percent:0}]){
  reset();Object.assign(promo,patch);const r=await checkout();assert.equal(r.status,400,JSON.stringify(patch));assert.equal(stripeCalls.length,0);
  }
+});
+Deno.test('promo attempts are throttled before the code is looked up, and an unavailable throttle fails closed',async()=>{
+ reset();throttleWait=2;let r=await checkout();assert.equal(r.status,429);assert.equal(r.headers.get('Retry-After'),'2');
+ assert.equal(stripeCalls.length,0);assert.equal(rpcCalls.some(c=>c.name==='claim_checkout_intent'),false);
+ assert.equal(rpcCalls.find(c=>c.name==='throttle_user_action')?.args.p_action,'checkout_promo');
+ reset();throttleFails=true;r=await checkout();assert.equal(r.status,503);assert.equal(stripeCalls.length,0);
+ reset();r=await checkout({promo_code:undefined});assert.equal(r.status,200,'a checkout without a promo is never throttled by the promo budget');
+ assert.equal(rpcCalls.some(c=>c.name==='throttle_user_action'&&c.args.p_action==='checkout_promo'),false);
 });
 Deno.test('reservation rejection prevents a payable checkout; promos cannot discount packs',async()=>{
  reset();reservationAllowed=false;assert.equal((await checkout()).status,409);assert.equal(stripeCalls.some(c=>c.path==='/v1/checkout/sessions'),false);

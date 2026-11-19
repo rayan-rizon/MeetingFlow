@@ -237,7 +237,10 @@ export class MeteredRequest {
 
   private async recordSettlement(result: MeteredProviderResult, operation: MeteredOperation, durationSeconds: number): Promise<void> {
     const settlement = await settlementFor(this.usage(result.usage), {
-      pricedModel: this.model, fixedPrice: operation.fixedPrice === true,
+      // The model that answered sets the rate. A fallback or primary swap inside the
+      // provider call (decisions try mammoth before jev) must not be priced as the
+      // model the client asked for.
+      pricedModel: this.servedModel, fixedPrice: operation.fixedPrice === true,
       heldCredits: this.call.heldCredits, estimatedInputTokens: operation.estimatedInputTokens ?? 0,
       lookupGeneration: this.environment.lookupGeneration,
     });

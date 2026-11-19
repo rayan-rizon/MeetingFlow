@@ -159,6 +159,7 @@ try:
     sql('create trigger profile_limit before insert on saved_profile_slots for each row execute function enforce_saved_profile_limit();')
     sql(source('*_ai_usage_recovery_and_dashboard_aggregation.sql'))
     sql(source('*_preserve_inflight_upgrade_entitlements.sql'))
+    sql(source('20261119130000*'))
     for n in range(1, 35):
         sql(f"insert into auth.users values('{uid(n)}',now()); insert into profiles values('{uid(n)}','USD');")
     # Concurrent retries of a reservation, dispatch and result apply once.
@@ -189,6 +190,23 @@ try:
     complete(21,key,130)
     assert sql(f"select overdraft_credits from usage_summaries where user_id='{uid(21)}';")=='0'
     print('PASS exhaustion / pack funding / measured overdraft')
+
+    # A limit that drops while a request is in flight must not turn allowance usage
+    # into pack credit when that request settles below its hold.
+    sql(f"insert into auth.users values('{uid(60)}',now()) on conflict do nothing; insert into profiles values('{uid(60)}','USD') on conflict do nothing;")
+    sql(f"insert into user_subscriptions(user_id,plan_id,status,current_period_start,current_period_end) values('{uid(60)}','pro','active',date_trunc('month',now()),date_trunc('month',now())+interval '1 month');")
+    reserve(60,500)
+    key,_=reserve(60,60); dispatch(60,key)
+    assert used(60)==560
+    sql(f"delete from user_subscriptions where user_id='{uid(60)}';")  # now Free: 100 credit limit
+    complete(60,key,10)
+    assert used(60)==510, used(60)
+    assert float(sql(f"select coalesce((select available_credits from credit_pack_balances where user_id='{uid(60)}'),0);"))==0, "allowance usage must not become pack credit"
+    # A refund of credit that really came from the pack still returns to the pack.
+    sql(f"insert into auth.users values('{uid(61)}',now()); insert into profiles values('{uid(61)}','USD'); insert into credit_pack_balances values('{uid(61)}',40,now());")
+    key,_=reserve(61,120); dispatch(61,key); complete(61,key,100)
+    assert sql(f"select available_credits from credit_pack_balances where user_id='{uid(61)}';")=='40'
+    print('PASS limit drop mid-flight: no pack credit minted from allowance usage / real pack refunds kept')
 
     # Transaction failure retains the checkpoint; cron completes exactly once.
     key,_=reserve(5,10); dispatch(5,key)

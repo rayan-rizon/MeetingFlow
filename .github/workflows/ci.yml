@@ -216,6 +216,7 @@ jobs:
           python3 Tests/security/ai-usage-database.py
           python3 Tests/security/billing-database.py
           python3 Tests/security/lifecycle-email-database.py
+          python3 Tests/security/sync-capacity-database.py
 
   windows:
     name: Windows CI (.NET)

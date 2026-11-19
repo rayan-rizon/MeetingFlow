@@ -158,7 +158,7 @@ export function calculateReservationCredits(
   }
   if (requestType === "openrouter_decision") {
     const turns = Array.isArray(body?.recent_turns) ? body.recent_turns : [];
-    const text = [body?.text, body?.user_name, body?.last_answered, ...turns.map((turn: any) => turn?.text)]
+    const text = [body?.text, body?.user_name, body?.last_answered, body?.supporting_context, ...turns.map((turn: any) => turn?.text)]
       .filter((part) => typeof part === "string").join("\n");
     // Include the fixed state/questions schema as conservative prompt overhead.
     return creditsForTokens(requestedModel, estimateTokensForText(text) + 800, 0);

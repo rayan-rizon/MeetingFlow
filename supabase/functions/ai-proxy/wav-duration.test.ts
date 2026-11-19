@@ -96,4 +96,20 @@ assert.equal(parseWavDurationSeconds(new Uint8Array(64)), null);
 const denseClaim = buildWav({ pcmBytes: TEN_SECONDS, sampleRate: 48_000, channels: 2 });
 assert.ok((parseWavDurationSeconds(denseClaim) ?? 0) >= wavDurationFloorSeconds(denseClaim.byteLength));
 
+// A data chunk declaring more bytes than the payload holds (streaming 0xFFFFFFFF,
+// or remaining + 1) is billed for every byte present, never routed to the floor.
+for (const dataSize of [0xFFFFFFFF, TEN_SECONDS + 1]) {
+  assert.equal(parseWavDurationSeconds(buildWav({ pcmBytes: TEN_SECONDS, dataSize })), 10, `dataSize ${dataSize}`);
+}
+const lowRateOverclaim = buildWav({ pcmBytes: 1_048_000, sampleRate: 8_000, bits: 8, dataSize: 0xFFFFFFFF });
+assert.ok((parseWavDurationSeconds(lowRateOverclaim) ?? 0) > 60, "8 kHz 8-bit overclaim must exceed the 60s cap");
+
+// Compressed codecs are not priced as PCM.
+const adpcm = buildWav({ pcmBytes: TEN_SECONDS });
+new DataView(adpcm.buffer).setUint16(20, 2, true);
+assert.equal(parseWavDurationSeconds(adpcm), null);
+const mp3 = buildWav({ pcmBytes: TEN_SECONDS });
+new DataView(mp3.buffer).setUint16(20, 0x55, true);
+assert.equal(parseWavDurationSeconds(mp3), null);
+
 console.log("wav duration billing tests passed");

@@ -3,6 +3,7 @@ import { MeteredRequest, type MeteredOperation, type MeteredEnvironment } from "
 import { MeteredCall, UsageAccounting } from "../_shared/metered-call.ts";
 import { jsonResponder } from "../_shared/http.ts";
 import { IncompleteStreamError } from "./openrouter-stream.ts";
+import { creditsForTokens } from "./credit-pricing.ts";
 
 const json = jsonResponder({ "Content-Type": "application/json" });
 const allowed = { plan: { planId: "pro", creditsUsed: 0, creditsLimit: 100 }, budget: null };
@@ -165,4 +166,21 @@ Deno.test("a mapped provider rejection stays a refusal rather than a successful-
   assert.equal(result.status, 503);
   assert.equal((await result.json()).upgrade_required, false);
   assert.equal(f.outcomes()[0]?.p_outcome, "refunded");
+});
+
+Deno.test("usage is priced at the model that served the request, not the one requested", async () => {
+  const f = fixture();
+  const result = await MeteredRequest.admit({ model: "typesafe/jev-1.14", admission: () => Promise.resolve(allowed),
+    resolveModel: model => model }, f.environment);
+  assert.ok(!(result instanceof Response));
+  const out = await result.execute({ credits: 200, generate: () => Promise.resolve({ response: json({ ok: true }, 200),
+    usage: { tokensIn: 1_000_000, tokensOut: 0 }, servedModel: "baseten/mammoth-1" }) });
+  assert.ok(!(out instanceof Response));
+  await Promise.all(f.background);
+  const settled = f.outcomes();
+  assert.equal(settled.length, 1);
+  assert.equal(settled[0].p_model, "baseten/mammoth-1");
+  // 1M tokens at $0.10 x 1.055 fee x 1.2 buffer, 1 credit = $0.001; the old Jev rate gave ~53 credits.
+  assert.equal(settled[0].p_credits, creditsForTokens("baseten/mammoth-1", 1_000_000, 0));
+  assert.ok(Number(settled[0].p_credits) > creditsForTokens("typesafe/jev-1.14", 1_000_000, 0));
 });

@@ -159,7 +159,8 @@ export function renderRefundEmail(d: Draft, kind: "approve" | "decline", facts: 
     { label: "Payment date (UTC)", value: facts.paidAt },
   ];
   const actionLabel = kind === "approve" ? "View billing" : "Manage subscription";
-  const marker = "MFREFUNDBODYMARKER";
+  // Unguessable, so no subject or message text can collide with it.
+  const marker = `MFREFUNDBODY${crypto.randomUUID()}`;
   const html = renderEmailDocument({
     title: d.subject,
     preheader: paragraphs[0]?.slice(0, 140) ?? d.subject,
@@ -172,7 +173,9 @@ export function renderRefundEmail(d: Draft, kind: "approve" | "decline", facts: 
     note: NOTE,
   }).replace(
     marker,
-    paragraphs.map((p) => escapeHtml(p).replace(/\n/g, "<br>")).join("<br><br>"),
+    // A function, not a string: a string's `$&` / `$'` / `$$` would be expanded as
+    // replacement patterns inside the customer's message.
+    () => paragraphs.map((p) => escapeHtml(p).replace(/\n/g, "<br>")).join("<br><br>"),
   );
   const text = `${heading}\n\n${paragraphs.join("\n\n")}\n\n${
     details.map((x) => `${x.label}: ${x.value}`).join("\n")
