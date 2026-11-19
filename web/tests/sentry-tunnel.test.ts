@@ -67,3 +67,14 @@ test("DSN parsing accepts only https sentry.io projects", () => {
   }
   assert.equal(resolveTunnelTarget(envelope(DSN), undefined), null);
 });
+
+test("a body that streams past the cap without declaring a length is refused", async () => {
+  const chunk = new Uint8Array(1024 * 1024);
+  let sent = 0;
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) { if (sent++ < 7) controller.enqueue(chunk); else controller.close(); },
+  });
+  const request = new Request("https://x.test/monitoring", { method: "POST", body: stream, duplex: "half" } as RequestInit);
+  assert.equal((await POST(request)).status, 413);
+  assert.equal(calls.length, 0);
+});
