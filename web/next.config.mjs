@@ -49,6 +49,12 @@ const nextConfig = {
         destination: "/compare",
         permanent: true,
       },
+      // LockedIn AI was replaced by Interview Coder.
+      {
+        source: "/compare/lockedin-ai-alternative",
+        destination: "/compare/interview-coder-alternative",
+        permanent: true,
+      },
     ];
   },
 

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight, Check, Minus, X } from "lucide-react";
+import { RivalLogo } from "@/components/seo/rival-logo";
 import { downloadButtonClassName } from "@/components/site/download-button-styles";
 import type {
   CellState,
@@ -72,7 +73,7 @@ const EDGE_RULE: Record<"us" | "them", string> = {
 
 export function CompareTable({ groups, name }: { groups: CompareGroup[]; name: string }) {
   return (
-    <div className="overflow-hidden rounded-[22px] border border-white/[0.08] bg-[#07070a] shadow-card [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:shadow-panel">
+    <div className="hub-surface hub-rise overflow-hidden rounded-[22px]">
       {/* Stacked rows on phones, a real table from `sm` up. */}
       <table className="block w-full border-collapse text-left sm:table">
         <caption className="sr-only">
@@ -85,12 +86,15 @@ export function CompareTable({ groups, name }: { groups: CompareGroup[]; name: s
             </th>
             <th scope="col" className="w-[38%] px-6 py-4 text-white [html[data-theme=light]_&]:text-[#171717]">
               <span className="inline-flex items-center gap-2">
-                <span aria-hidden="true" className="size-1.5 rounded-full bg-brand-400 shadow-[0_0_8px_#ff5500]" />
+                <RivalLogo name="Meeting Flow" size={20} />
                 Meeting Flow
               </span>
             </th>
             <th scope="col" className="w-[38%] px-6 py-4 text-ink-secondary">
-              {name}
+              <span className="inline-flex items-center gap-2">
+                <RivalLogo name={name} size={20} />
+                {name}
+              </span>
             </th>
           </tr>
         </thead>
@@ -100,13 +104,13 @@ export function CompareTable({ groups, name }: { groups: CompareGroup[]; name: s
               <th
                 scope="colgroup"
                 colSpan={3}
-                className="block bg-white/[0.025] px-5 py-3 text-left font-display text-[13.5px] font-bold tracking-[-0.01em] text-white sm:table-cell sm:px-6 [html[data-theme=light]_&]:bg-black/[0.02] [html[data-theme=light]_&]:text-[#171717]"
+                className="block bg-ink/[0.04] px-5 py-3 text-left font-display text-[13.5px] font-bold tracking-[-0.01em] text-ink sm:table-cell sm:px-6"
               >
                 {group.title}
               </th>
             </tr>
             {group.rows.map((row) => (
-              <tr key={row.feature} className="block border-t border-white/[0.05] sm:table-row [html[data-theme=light]_&]:border-black/[0.05]">
+              <tr key={row.feature} className="block border-t border-ink/[0.07] transition-colors duration-150 sm:table-row [@media(hover:hover)]:hover:bg-ink/[0.025]">
                 <th
                   scope="row"
                   className="block px-5 pt-4 pb-2 align-top text-[14px] font-semibold text-white sm:table-cell sm:px-6 sm:py-4 sm:text-ink-secondary [html[data-theme=light]_&]:text-[#171717]"
@@ -185,84 +189,36 @@ const GLANCE: { key: keyof CompareFacts; label: string }[] = [
 /** The hero's right-hand panel: four facts, Meeting Flow on the left, the rival on the right. */
 export function HeroGlance({ us, them, name }: { us: CompareFacts; them: CompareFacts; name: string }) {
   return (
-    <div className="overflow-hidden rounded-[24px] border border-white/[0.1] bg-gradient-to-b from-[#0d0d12] to-[#060608] shadow-[0_30px_80px_-30px_rgba(255,85,0,0.25),inset_0_1px_0_rgba(255,255,255,0.05)] [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:bg-none [html[data-theme=light]_&]:shadow-panel">
+    <div
+      data-enter
+      style={{ "--d": 2 } as React.CSSProperties}
+      className="hub-surface overflow-hidden rounded-[24px] shadow-[0_30px_80px_-40px_rgba(255,85,0,0.35)]"
+    >
       <dl>
-        <div className="grid grid-cols-2 border-b border-white/[0.08] bg-white/[0.02] text-[13px] font-semibold [html[data-theme=light]_&]:border-black/[0.06] [html[data-theme=light]_&]:bg-black/[0.02]">
-          <dt className="flex items-center gap-2 px-5 py-3.5 text-white [html[data-theme=light]_&]:text-[#171717]">
-            <span aria-hidden="true" className="size-1.5 rounded-full bg-brand-400 shadow-[0_0_8px_#ff5500]" />
+        <div className="grid grid-cols-2 border-b border-ink/10 bg-ink/[0.03] text-[13px] font-semibold">
+          <dt className="flex items-center gap-2 px-5 py-3.5 text-ink">
+            <RivalLogo name="Meeting Flow" size={22} />
             Meeting Flow
           </dt>
-          <dt className="border-l border-white/[0.08] px-5 py-3.5 text-ink-secondary [html[data-theme=light]_&]:border-black/[0.06]">{name}</dt>
+          <dt className="flex items-center gap-2 border-l border-ink/10 px-5 py-3.5 text-ink-secondary">
+            <RivalLogo name={name} size={22} />
+            {name}
+          </dt>
         </div>
         {GLANCE.map((item) => (
-          <div key={item.key} className="border-b border-white/[0.06] last:border-b-0 [html[data-theme=light]_&]:border-black/[0.06]">
+          <div key={item.key} className="border-b border-ink/[0.08] last:border-b-0">
             <dd className="px-5 pt-3.5 text-[12.5px] font-semibold text-ink-tertiary">{item.label}</dd>
             <dd className="grid grid-cols-2 pt-1.5 pb-4">
-              <span className="px-5 font-display text-[16px] leading-snug font-bold tracking-[-0.015em] text-white text-balance [html[data-theme=light]_&]:text-[#171717]">
+              <span className="px-5 font-display text-[16px] leading-snug font-bold tracking-[-0.015em] text-ink text-balance">
                 {String(us[item.key])}
               </span>
-              <span className="border-l border-white/[0.08] px-5 text-[14.5px] leading-snug text-ink-secondary text-balance [html[data-theme=light]_&]:border-black/[0.06]">
+              <span className="border-l border-ink/10 px-5 text-[14.5px] leading-snug text-ink-secondary text-balance">
                 {String(them[item.key])}
               </span>
             </dd>
           </div>
         ))}
       </dl>
-    </div>
-  );
-}
-
-/** Hub hero panel: each product's cheapest paid plan per month, on one scale. */
-export function HubPriceChart({ rows }: { rows: { name: string; facts: CompareFacts; us?: boolean }[] }) {
-  const priced = rows
-    .filter((row) => row.facts.fromMonthly != null)
-    .sort((a, b) => (a.facts.fromMonthly ?? 0) - (b.facts.fromMonthly ?? 0));
-  const unpriced = rows.filter((row) => row.facts.fromMonthly == null);
-  const max = Math.max(1, ...priced.map((row) => row.facts.fromMonthly ?? 0));
-  return (
-    <div className="mx-auto w-full max-w-md rounded-[22px] border border-white/[0.1] bg-gradient-to-b from-[#0d0d12] to-[#060608] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] lg:mr-0 lg:ml-auto [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:bg-none [html[data-theme=light]_&]:shadow-panel">
-      <div className="px-2 pt-1 pb-3">
-        <h2 className="font-display text-[15px] font-bold tracking-[-0.01em] text-white [html[data-theme=light]_&]:text-[#171717]">Cheapest paid plan</h2>
-        <p className="text-[12.5px] text-ink-tertiary">US dollars per month, as listed</p>
-      </div>
-      <ul className="space-y-1">
-        {priced.map((row) => (
-          <li
-            key={row.name}
-            className={cn(
-              "rounded-xl px-3 py-2.5",
-              row.us && "border border-brand-400/25 bg-brand-400/[0.08] [html[data-theme=light]_&]:border-brand-400/35 [html[data-theme=light]_&]:bg-brand-50",
-            )}
-          >
-            <div className="flex items-baseline justify-between gap-4">
-              <span className={cn("text-[13.5px] font-semibold", row.us ? "text-white [html[data-theme=light]_&]:text-[#171717]" : "text-ink-secondary")}>
-                {row.name}
-              </span>
-              <span className="font-display text-[14px] font-bold text-white tabular-nums [html[data-theme=light]_&]:text-[#171717]">
-                ${row.facts.fromMonthly?.toFixed(2)}
-              </span>
-            </div>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/[0.06] [html[data-theme=light]_&]:bg-black/[0.06]">
-              <div
-                style={{ width: `${Math.max(3, ((row.facts.fromMonthly ?? 0) / max) * 100)}%` }}
-                className={cn(
-                  "h-full rounded-full",
-                  row.us ? "bg-gradient-to-r from-brand-500 to-brand-300" : "bg-white/35 [html[data-theme=light]_&]:bg-black/30",
-                )}
-              />
-            </div>
-          </li>
-        ))}
-        {unpriced.map((row) => (
-          <li key={row.name} className="flex items-baseline justify-between gap-4 px-3 py-2.5 text-[13.5px]">
-            <span className="font-semibold text-ink-secondary">{row.name}</span>
-            <span className="text-ink-tertiary">Price not published</span>
-          </li>
-        ))}
-      </ul>
-      <p className="px-2 pt-3 pb-1 text-[12px] leading-snug text-ink-tertiary">
-        Yearly rate where that is the lowest price.
-      </p>
     </div>
   );
 }
@@ -331,14 +287,12 @@ function LadderPanel({
     <section
       aria-label={`${title} plans`}
       className={cn(
-        "rounded-[22px] border bg-[#07070a] px-5 py-6 shadow-card sm:px-7 [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:shadow-panel",
-        tone === "us" ? "border-brand-400/25 [html[data-theme=light]_&]:border-brand-400/35" : "border-white/[0.08] [html[data-theme=light]_&]:border-black/[0.08]",
+        "hub-surface hub-rise rounded-[22px] px-5 py-6 sm:px-7",
+        tone === "us" && "!border-brand-400/40",
       )}
     >
       <h3 className="mb-5 flex items-center gap-2 font-display text-[17px] font-bold tracking-[-0.015em] text-white [html[data-theme=light]_&]:text-[#171717]">
-        {tone === "us" ? (
-          <span aria-hidden="true" className="size-1.5 rounded-full bg-brand-400 shadow-[0_0_8px_#ff5500]" />
-        ) : null}
+        <RivalLogo name={title} size={24} />
         {title}
       </h3>
       <ul className="divide-y divide-white/[0.06] [html[data-theme=light]_&]:divide-black/[0.06]">
@@ -352,7 +306,7 @@ function LadderPanel({
 
 export function SourceList({ sources }: { sources: CompareSource[] }) {
   return (
-    <ul className="divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.08] bg-[#07070a] [html[data-theme=light]_&]:divide-black/[0.06] [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:shadow-panel">
+    <ul className="hub-surface hub-rise divide-y divide-ink/[0.08] overflow-hidden rounded-[22px]">
       {sources.map((source) => (
         <li key={source.url}>
           <a
@@ -391,11 +345,14 @@ export function ComparisonLink({
   return (
     <Link
       href={href}
-      className="group flex h-full flex-col justify-between gap-5 rounded-2xl border border-white/[0.08] bg-gradient-to-b from-[#0b0b0f] to-[#060608] px-5 py-5 transition-[border-color,transform] duration-200 ease-out active:scale-[0.985] [@media(hover:hover)]:hover:border-white/[0.18] [html[data-theme=light]_&]:border-black/[0.08] [html[data-theme=light]_&]:bg-white [html[data-theme=light]_&]:bg-none [html[data-theme=light]_&]:shadow-panel [html[data-theme=light]_&]:[@media(hover:hover)]:hover:border-black/[0.14]"
+      className="hub-surface group flex h-full flex-col justify-between gap-5 rounded-[20px] px-5 py-5 transition-[border-color,transform] duration-200 ease-out active:scale-[0.985] [@media(hover:hover)]:hover:-translate-y-0.5"
     >
       <span>
         <span className="flex items-center justify-between gap-3 font-display text-[16px] font-bold tracking-[-0.015em] text-white [html[data-theme=light]_&]:text-[#171717]">
-          Meeting Flow vs {name}
+          <span className="flex items-center gap-2">
+            <RivalLogo name={name} size={24} />
+            Meeting Flow vs {name}
+          </span>
           <ArrowUpRight
             className="size-4 shrink-0 text-brand-300 transition-transform duration-150 ease-out group-hover:-translate-y-px group-hover:translate-x-px"
             aria-hidden="true"

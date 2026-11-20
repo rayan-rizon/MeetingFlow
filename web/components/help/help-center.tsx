@@ -357,7 +357,7 @@ function HelpSupportLinks() {
         </span>
         <h2 className="font-display text-[18px] font-bold tracking-[-0.015em] text-white">Comparing assistants?</h2>
         <p className="max-w-[44ch] text-[14.5px] leading-relaxed text-ink-secondary">
-          See Meeting Flow next to Cluely, Final Round AI, LockedIn AI, Interview Copilot and Parakeet AI.
+          See Meeting Flow next to Cluely, Final Round AI, Interview Coder, Interview Copilot and Parakeet AI.
         </p>
         <Link
           href="/compare"

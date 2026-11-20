@@ -1,6 +1,6 @@
 import { finalRoundAiComparison } from "./compare-content/final-round-ai";
 import { cluelyComparison } from "./compare-content/cluely";
-import { lockedInAiComparison } from "./compare-content/lockedin-ai";
+import { interviewCoderComparison } from "./compare-content/interview-coder";
 import { interviewCopilotComparison } from "./compare-content/interview-copilot";
 import { parakeetAiComparison } from "./compare-content/parakeet-ai";
 import { formatMeetingTime } from "@/lib/credit-runway";
@@ -158,7 +158,7 @@ export function comparePages(ctx: PageContext): ComparePageContent[] {
   return [
     finalRoundAiComparison(context),
     cluelyComparison(context),
-    lockedInAiComparison(context),
+    interviewCoderComparison(context),
     interviewCopilotComparison(context),
     parakeetAiComparison(context)
   ];
@@ -167,7 +167,7 @@ export function comparePages(ctx: PageContext): ComparePageContent[] {
 export const COMPARE_SLUGS = [
   "final-round-ai-alternative",
   "cluely-alternative",
-  "lockedin-ai-alternative",
+  "interview-coder-alternative",
   "interview-copilot-alternative",
   "parakeet-ai-alternative",
 ] as const;
@@ -177,4 +177,19 @@ export function tally(groups: CompareGroup[]): { us: number; them: number; level
   const rows = groups.flatMap((group) => group.rows);
   const count = (edge: Edge) => rows.filter((row) => row.edge === edge).length;
   return { us: count("us"), them: count("them"), level: count("level"), total: rows.length };
+}
+
+/**
+ * The cheapest plan that hides the overlay from screen share, per month, or
+ * null when the vendor does not say which plans do (or only offers yearly or
+ * one-time prices for them). Drives the hub hero, so it only counts plans
+ * the vendor states are hidden: "partial" never qualifies.
+ */
+export function cheapestHidden(plans: PlanLine[]): { plan: PlanLine; monthly: number } | null {
+  let best: { plan: PlanLine; monthly: number } | null = null;
+  for (const plan of plans) {
+    if (plan.stealth !== "yes" || plan.monthly == null) continue;
+    if (!best || plan.monthly < best.monthly) best = { plan, monthly: plan.monthly };
+  }
+  return best;
 }

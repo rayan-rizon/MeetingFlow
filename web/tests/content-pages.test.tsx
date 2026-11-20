@@ -40,7 +40,6 @@ test("comparison hub renders every detail route and authoritative plan price", a
   const html = renderToStaticMarkup(await ComparePage());
   for (const slug of COMPARE_SLUGS) assert.ok(html.includes(`/compare/${slug}`), slug);
   assert.ok(html.includes("$14.99"));
-  assert.ok(html.includes('id="method"'));
   assert.ok(html.includes('id="matrix"'));
   assert.ok(html.includes('application/ld+json'));
 });

@@ -197,7 +197,7 @@ export function cluelyComparison(context: ComparisonContext): ComparePageContent
     faqs: [
       {
         q: "What are the best Cluely alternatives?",
-        a: `The main ones are Meeting Flow, Final Round AI, LockedIn AI, Interview Copilot and Parakeet AI. Meeting Flow works the same way as Cluely, with no bot in the call, and includes the hidden overlay on every plan. Paid plans start at ${price}/mo, and there is a free plan.`,
+        a: `The main ones are Meeting Flow, Final Round AI, Interview Coder, Interview Copilot and Parakeet AI. Meeting Flow works the same way as Cluely, with no bot in the call, and includes the hidden overlay on every plan. Paid plans start at ${price}/mo, and there is a free plan.`,
       },
       {
         q: "How much is Cluely's hidden overlay?",

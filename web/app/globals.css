@@ -1601,3 +1601,258 @@ html.lenis {
     }
   }
 }
+
+/* Comparison hub.
+   Hero chart: one orchestrated moment on load, the columns rise left to right
+   with a short stagger. Reduced-motion readers get the finished chart. */
+@keyframes hub-col-grow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hub-col {
+    transform-origin: bottom center;
+    animation: hub-col-grow 620ms var(--ease-out-expo) both;
+    animation-delay: calc(var(--i, 0) * 70ms + 120ms);
+  }
+}
+
+/* "Find your match" and "Meeting Flow vs each alternative": the radios drive
+   everything, so it works without script and every answer stays in the page
+   for search. The slider and underline slide to the checked option, and the
+   panels sit in one grid cell and cross-fade, so the height never jumps.
+   One rule per option; add a selector when a list grows past eight. */
+.hub-picker, .hub-tabs {
+  --sel: 0;
+}
+.hub-picker:has(#hub-need-0:checked),
+.hub-tabs:has(#hub-rival-0:checked) {
+  --sel: 0;
+}
+.hub-picker:has(#hub-need-1:checked),
+.hub-tabs:has(#hub-rival-1:checked) {
+  --sel: 1;
+}
+.hub-picker:has(#hub-need-2:checked),
+.hub-tabs:has(#hub-rival-2:checked) {
+  --sel: 2;
+}
+.hub-picker:has(#hub-need-3:checked),
+.hub-tabs:has(#hub-rival-3:checked) {
+  --sel: 3;
+}
+.hub-picker:has(#hub-need-4:checked),
+.hub-tabs:has(#hub-rival-4:checked) {
+  --sel: 4;
+}
+.hub-picker:has(#hub-need-5:checked),
+.hub-tabs:has(#hub-rival-5:checked) {
+  --sel: 5;
+}
+.hub-picker:has(#hub-need-6:checked),
+.hub-tabs:has(#hub-rival-6:checked) {
+  --sel: 6;
+}
+.hub-picker:has(#hub-need-7:checked),
+.hub-tabs:has(#hub-rival-7:checked) {
+  --sel: 7;
+}
+
+.hub-slider {
+  transform: translateY(calc(var(--sel, 0) * 3rem));
+  transition: transform 280ms var(--ease-out-expo);
+}
+.hub-underline {
+  transform: translateX(calc(var(--sel, 0) * 100%));
+  transition: transform 280ms var(--ease-out-expo);
+}
+.hub-stack {
+  display: grid;
+}
+.hub-stack > .hub-panel {
+  grid-area: 1 / 1;
+  min-width: 0;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(8px);
+  filter: blur(2px);
+  transition:
+    opacity 180ms ease-out,
+    transform 250ms var(--ease-out-expo),
+    filter 180ms ease-out,
+    visibility 0s linear 250ms;
+}
+.hub-picker:has(#hub-need-0:checked) #hub-panel-0,
+.hub-picker:has(#hub-need-1:checked) #hub-panel-1,
+.hub-picker:has(#hub-need-2:checked) #hub-panel-2,
+.hub-picker:has(#hub-need-3:checked) #hub-panel-3,
+.hub-picker:has(#hub-need-4:checked) #hub-panel-4,
+.hub-picker:has(#hub-need-5:checked) #hub-panel-5,
+.hub-picker:has(#hub-need-6:checked) #hub-panel-6,
+.hub-picker:has(#hub-need-7:checked) #hub-panel-7,
+.hub-tabs:has(#hub-rival-0:checked) #hub-rival-panel-0,
+.hub-tabs:has(#hub-rival-1:checked) #hub-rival-panel-1,
+.hub-tabs:has(#hub-rival-2:checked) #hub-rival-panel-2,
+.hub-tabs:has(#hub-rival-3:checked) #hub-rival-panel-3,
+.hub-tabs:has(#hub-rival-4:checked) #hub-rival-panel-4,
+.hub-tabs:has(#hub-rival-5:checked) #hub-rival-panel-5,
+.hub-tabs:has(#hub-rival-6:checked) #hub-rival-panel-6,
+.hub-tabs:has(#hub-rival-7:checked) #hub-rival-panel-7 {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+  filter: none;
+  transition-delay: 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hub-slider,
+  .hub-underline {
+    transition: none;
+  }
+  .hub-stack > .hub-panel {
+    transform: none;
+    filter: none;
+    transition: opacity 120ms linear, visibility 0s linear 120ms;
+  }
+}
+
+/* Content inside a panel arrives in order (answer, rows, link) a beat after the
+   panel itself. Leaving is instant, so switching never feels queued. */
+.hub-panel [data-stagger] {
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 120ms ease-out,
+    transform 120ms ease-out;
+}
+.hub-picker:has(#hub-need-0:checked) #hub-panel-0 [data-stagger],
+.hub-picker:has(#hub-need-1:checked) #hub-panel-1 [data-stagger],
+.hub-picker:has(#hub-need-2:checked) #hub-panel-2 [data-stagger],
+.hub-picker:has(#hub-need-3:checked) #hub-panel-3 [data-stagger],
+.hub-picker:has(#hub-need-4:checked) #hub-panel-4 [data-stagger],
+.hub-picker:has(#hub-need-5:checked) #hub-panel-5 [data-stagger],
+.hub-picker:has(#hub-need-6:checked) #hub-panel-6 [data-stagger],
+.hub-picker:has(#hub-need-7:checked) #hub-panel-7 [data-stagger],
+.hub-tabs:has(#hub-rival-0:checked) #hub-rival-panel-0 [data-stagger],
+.hub-tabs:has(#hub-rival-1:checked) #hub-rival-panel-1 [data-stagger],
+.hub-tabs:has(#hub-rival-2:checked) #hub-rival-panel-2 [data-stagger],
+.hub-tabs:has(#hub-rival-3:checked) #hub-rival-panel-3 [data-stagger],
+.hub-tabs:has(#hub-rival-4:checked) #hub-rival-panel-4 [data-stagger],
+.hub-tabs:has(#hub-rival-5:checked) #hub-rival-panel-5 [data-stagger],
+.hub-tabs:has(#hub-rival-6:checked) #hub-rival-panel-6 [data-stagger],
+.hub-tabs:has(#hub-rival-7:checked) #hub-rival-panel-7 [data-stagger] {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 240ms ease-out calc(var(--r, 0) * 45ms + 60ms),
+    transform 320ms var(--ease-out-expo) calc(var(--r, 0) * 45ms + 60ms);
+}
+
+/* Hero chart: each price lands just after its column finishes rising. */
+@keyframes hub-label-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hub-label {
+    animation: hub-label-in 320ms ease-out both;
+    animation-delay: calc(var(--i, 0) * 70ms + 420ms);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hub-panel [data-stagger] {
+    transform: none;
+  }
+}
+
+/* Comparison hub surfaces. Dark keeps a faint lifted fill; light gets a white
+   sheet with a visible edge and a soft shadow, so panels no longer dissolve
+   into the cream page. */
+.hub-surface {
+  background: rgb(255 255 255 / 0.03);
+  border: 1px solid rgb(255 255 255 / 0.1);
+}
+[data-theme="light"] .hub-surface {
+  background: #ffffff;
+  border-color: rgb(23 23 23 / 0.12);
+  box-shadow:
+    0 1px 2px rgb(23 23 23 / 0.05),
+    0 14px 34px -16px rgb(23 23 23 / 0.16);
+}
+.hub-chip {
+  background: rgb(255 255 255 / 0.03);
+  border-color: rgb(255 255 255 / 0.14);
+}
+[data-theme="light"] .hub-chip {
+  background: #ffffff;
+  border-color: rgb(23 23 23 / 0.16);
+  box-shadow: 0 1px 1px rgb(23 23 23 / 0.04);
+}
+
+/* Hero: one orchestrated entrance. Text rises through a soft blur, in order. */
+@keyframes hub-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-enter] {
+    animation: hub-enter 560ms var(--ease-out-expo) both;
+    animation-delay: calc(var(--d, 0) * 80ms);
+  }
+}
+
+/* Below the hero, blocks settle into place as they scroll into view. Driven by
+   scroll position (no script), so browsers without support, and readers who ask
+   for less motion, simply get the finished page. */
+@keyframes hub-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes hub-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .hub-rise {
+      animation: hub-rise linear both;
+      animation-timeline: view();
+      animation-range: entry calc(var(--i, 0) * 6%) entry calc(38% + var(--i, 0) * 6%);
+    }
+    .hub-fade {
+      animation: hub-fade linear both;
+      animation-timeline: view();
+      animation-range: entry calc(var(--i, 0) * 4%) entry calc(60% + var(--i, 0) * 4%);
+    }
+  }
+}
