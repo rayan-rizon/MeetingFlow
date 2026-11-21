@@ -143,6 +143,25 @@ public sealed partial class App
 
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _reviewOpenSettingsTimer;
 
+    /// <summary>
+    /// Shows what changed, once, the first time an updated version opens. macOS parity:
+    /// <c>WhatsNewService.presentIfNeeded</c>. Never blocks startup: any failure is logged.
+    /// </summary>
+    private void ShowWhatsNewIfUpdated()
+    {
+        if (RuntimeLaunchOptions.ReviewUI) return;
+        try
+        {
+            string current = AppSupport.CurrentVersion();
+            var prefs = AppPreferences.Shared;
+            var decision = WhatsNewPolicy.Decide(
+                prefs.LastSeenAppVersion, current, ReleaseNotes.LoadBundled(), existingInstall: prefs.OnboardingComplete);
+            if (decision.Record) prefs.LastSeenAppVersion = current;
+            if (decision.Show is { } release) _dispatcherQueue?.TryEnqueue(() => WhatsNewWindow.Show(release));
+        }
+        catch (Exception ex) { AppLogger.Core.Warning($"What's New unavailable: {ex.Message}"); }
+    }
+
     private void StartPrimaryShell()
     {
         if (RuntimeLaunchOptions.ReviewUI)
@@ -171,6 +190,8 @@ public sealed partial class App
             try { LocalWebServer.Shared.Start(); }
             catch (Exception ex) { AppLogger.Core.Error("Failed to start companion server", ex); }
         }
+
+        ShowWhatsNewIfUpdated();
 
         // Phase 6B: Pre-warm Whisper 2 s after shell start (macOS parity — macOS pre-warms Neural Engine).
         _ = WarmUpWhisperAsync();

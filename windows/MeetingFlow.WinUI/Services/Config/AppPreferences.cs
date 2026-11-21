@@ -86,6 +86,13 @@ public sealed class AppPreferences : INotifyPropertyChanged
         set => Update(d => d.OnboardingStep = value);
     }
 
+    /// <summary>The app version that last opened, so "What's New" shows once per update. Null on a fresh install.</summary>
+    public string? LastSeenAppVersion
+    {
+        get => _data.LastSeenAppVersion;
+        set => Update(d => d.LastSeenAppVersion = value);
+    }
+
     /// <summary>The use case chosen during setup. Empty until the person picks one.</summary>
     public string OnboardingUseCase
     {
@@ -696,6 +703,7 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public bool OnboardingComplete { get; set; }
         public int OnboardingStep { get; set; }
         public string OnboardingUseCase { get; set; } = "";
+        public string? LastSeenAppVersion { get; set; }
         public string? SyncSettingsAccount { get; set; }
         public double OverlayWidth { get; set; } = OverlayLayoutPolicy.DefaultWidth;
         public double OverlaySingleWidth { get; set; }

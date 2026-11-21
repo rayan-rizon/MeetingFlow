@@ -1,0 +1,15 @@
+[
+  {
+    "version": "1.0.0",
+    "title": "Meeting Flow 1.0 for Mac",
+    "summary": "The first stable release: a five-step setup, an answer-first overlay, steadier live transcription, and automatic updates.",
+    "changes": [
+      { "kind": "added", "text": "Setup is five steps: pick your use case, allow the microphone and screen & system audio, sign in, and try the shortcut." },
+      { "kind": "added", "text": "The overlay leads with the answer, with a moment row above it and a one-line composer to ask your own question." },
+      { "kind": "added", "text": "Capture solutions are run for real before they are shown, so code answers are checked." },
+      { "kind": "improved", "text": "Live transcription is steadier when the other side is on your speakers, and questions you pause in the middle of are joined before an answer starts." },
+      { "kind": "improved", "text": "Refreshed app icon and branding, following your light or dark appearance." },
+      { "kind": "fixed", "text": "Choosing a use case in setup no longer risks a crash, and the floating control bar stays hidden until setup is done." }
+    ]
+  }
+]

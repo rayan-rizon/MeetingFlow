@@ -271,11 +271,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         switch route {
         case .showMainApp:
             UnifiedWindowController.shared.show()
+            WhatsNewService.shared.presentIfNeeded()
         case .showMainAppAndRecordSetupDone:
             OnboardingFlowPolicy.commitProfile()
             UserDefaults.standard.set(true, forKey: "onboardingComplete")
             AppLogger.app.info("Onboarding skipped: signed in with permissions already granted")
             UnifiedWindowController.shared.show()
+            WhatsNewService.shared.presentIfNeeded()
         case .showOnboarding:
             showOnboarding()
         case .showSignIn:
