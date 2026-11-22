@@ -907,6 +907,24 @@ public final class SupabaseService: ObservableObject {
         ], authenticated: true)
     }
 
+    /// Limited-time offers that are live now for this account. The database
+    /// decides what is live; the app checks the window and links again.
+    func activePromotions(platform: String, appVersion: String) async throws -> [PromoOffer] {
+        let token = try await getAccessToken()
+        var request = URLRequest(url: URL(string: "\(Self.restURL)/rpc/active_app_promotions")!)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 10
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(Self.anonKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "p_platform": platform, "p_app_version": appVersion,
+        ])
+        let (data, response) = try await session.data(for: request)
+        try validateResponse(response, data: data)
+        return try PromoOffer.decodeList(data)
+    }
+
     public func claimSavedProfileSlot(profileID: UUID) async throws {
         guard let userId = currentUser?.id, let token = accessToken else {
             throw SupabaseError.notAuthenticated

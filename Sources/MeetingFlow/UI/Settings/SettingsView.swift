@@ -93,8 +93,16 @@ struct SettingsView: View {
     /// Same silver edge as the control bar while Stealth Mode hides this window
     /// from screen sharing, so it is clear the window is protected.
     var body: some View {
-        settingsContent
-            .overlay { StealthRim(cornerRadius: SettingsWindow.cornerRadius) }
+        VStack(spacing: 0) {
+            PromoStripHost()
+            settingsContent
+        }
+        .overlay { PromoToastHost() }
+        .overlay { StealthRim(cornerRadius: SettingsWindow.cornerRadius) }
+        .task { await PromoOfferCenter.shared.run() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await PromoOfferCenter.shared.refreshIfStale() }
+        }
     }
 
     private var settingsContent: some View {

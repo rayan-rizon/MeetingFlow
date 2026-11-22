@@ -7,6 +7,7 @@ import { motion } from "framer-motion";
 import {
   ArrowLeft,
   BadgePercent,
+  Megaphone,
   HeartPulse,
   Monitor,
   History,
@@ -99,6 +100,12 @@ const NAV: { label: string; items: NavItem[] }[] = [
         href: "/admin/promo-codes",
         icon: BadgePercent,
         hint: "Discounts and redemptions",
+      },
+      {
+        name: "Offers",
+        href: "/admin/promotions",
+        icon: Megaphone,
+        hint: "Banners shown in the app",
       },
       {
         name: "Billing & abuse",
