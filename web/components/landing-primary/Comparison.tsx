@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { BrandMark } from "@/components/brand-mark";
 
 import { useRef, useState } from "react";
@@ -80,38 +81,17 @@ const RIVALS: RivalInfo[] = [
     ),
   },
   {
-    name: "LockedIn AI",
-    source: "https://www.lockedinai.com/pricing",
-    tag: "Interview copilot",
+    name: "Interview Coder",
+    source: "https://www.interviewcoder.co/",
+    tag: "Coding interviews",
     icon: (
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#0A1019] shadow-[0_2px_8px_rgba(0,0,0,0.45)] outline-1 -outline-offset-1 outline-white/12">
-        <svg viewBox="305 351 567 568" fill="none" className="size-4.5" aria-hidden="true">
-          <path
-            d="M460.654 648.892H418.754C425.657 731.556 491.61 797.516 574.281 804.418V762.519C574.281 754.707 580.644 748.315 588.484 748.315C596.324 748.315 602.687 754.707 602.687 762.519V804.418C685.35 797.544 751.339 731.584 758.213 648.892H716.314C708.473 648.892 702.11 642.501 702.11 634.689C702.11 626.877 708.473 620.486 716.314 620.486H758.213C751.339 537.815 685.35 471.862 602.687 464.96V506.859C602.687 514.671 596.324 521.063 588.484 521.063C580.644 521.063 574.281 514.671 574.281 506.859V464.96C491.61 471.806 425.657 537.766 418.754 620.486H460.654C468.466 620.486 474.857 626.877 474.857 634.689C474.857 642.501 468.466 648.892 460.654 648.892ZM588.484 592.079C611.976 592.079 631.094 611.19 631.094 634.689C631.094 658.181 611.976 677.299 588.484 677.299C564.985 677.299 545.874 658.181 545.874 634.689C545.874 611.19 564.985 592.079 588.484 592.079Z"
-            fill="#FFFFFF"
-          />
-          <path
-            d="M574.281 634.689C574.281 626.842 580.637 620.486 588.484 620.486C596.331 620.486 602.687 626.842 602.687 634.689C602.687 642.536 596.331 648.892 588.484 648.892C580.637 648.892 574.281 642.536 574.281 634.689Z"
-            fill="#06b6d4"
-          />
-          <path
-            d="M574.281 832.825C475.994 825.837 397.336 747.208 390.348 648.892H305.128C312.343 794.164 428.953 910.801 574.281 918.045V832.825Z"
-            fill="#FFFFFF"
-          />
-          <path
-            d="M602.687 436.553C700.974 443.541 779.632 522.171 786.62 620.486H871.84C864.596 475.214 747.987 358.577 602.687 351.333V436.553Z"
-            fill="#FFFFFF"
-          />
-          <path
-            d="M786.62 648.892C779.632 747.208 701.002 825.837 602.687 832.825V918.045C747.959 910.83 864.596 794.192 871.84 648.892H786.62Z"
-            fill="#FFFFFF"
-          />
-          <path
-            d="M390.348 620.486C397.336 522.171 475.965 443.541 574.281 436.553V351.333C429.038 358.548 312.343 475.158 305.128 620.486H390.348Z"
-            fill="#FFFFFF"
-          />
-        </svg>
-      </span>
+      <Image
+        src="/logos/interview-coder.webp"
+        alt=""
+        width={32}
+        height={32}
+        className="size-8 shrink-0 rounded-xl object-contain outline-1 -outline-offset-1 outline-white/12"
+      />
     ),
   },
   {
@@ -156,7 +136,7 @@ const CAPABILITIES: CapabilityRow[] = [
     them: [
       { kind: "yes", label: "All calls" },
       { kind: "partial", label: "Interviews" },
-      { kind: "partial", label: "Interviews" },
+      { kind: "partial", label: "Coding interviews" },
       { kind: "yes", label: "Meetings" },
     ],
   },
@@ -178,7 +158,7 @@ const CAPABILITIES: CapabilityRow[] = [
     them: [
       { kind: "partial", label: "$149.99/mo tier" },
       { kind: "partial", label: "Paid only" },
-      { kind: "partial", label: "Desktop only" },
+      { kind: "yes", label: "Says hidden" },
       { kind: "no", label: "Visible" },
     ],
   },
@@ -211,7 +191,7 @@ const CAPABILITIES: CapabilityRow[] = [
     them: [
       { kind: "yes", label: "Screen" },
       { kind: "yes", label: "Screen & code" },
-      { kind: "partial", label: "Coding support" },
+      { kind: "yes", label: "Coding" },
       { kind: "no", label: "None" },
     ],
   },
@@ -226,7 +206,7 @@ const CAPABILITIES: CapabilityRow[] = [
     them: [
       { kind: "price", label: "$19.99 / mo", detail: "Pro · monthly" },
       { kind: "price", label: "From $25 / mo", detail: "Billing varies · live requires Pro" },
-      { kind: "price", label: "See plans", detail: "Price depends on selected plan" },
+      { kind: "price", label: "$299 / mo", detail: "Or $799 once · no refunds" },
       { kind: "price", label: "$16.99 / mo", detail: "Pro · monthly · free plan available" },
     ],
   },
@@ -369,7 +349,7 @@ function ComparisonDesktopTable({ startingPrice }: { startingPrice: string }) {
       <div className="relative">
         <table className="relative z-10 w-full table-fixed border-collapse text-left">
           <caption className="sr-only">
-            Feature and pricing comparison between Meeting Flow, Cluely, Final Round AI, LockedIn AI, and Otter or Fireflies
+            Feature and pricing comparison between Meeting Flow, Cluely, Final Round AI, Interview Coder, and Otter or Fireflies
           </caption>
           <colgroup>
             <col className="w-[22%]" />

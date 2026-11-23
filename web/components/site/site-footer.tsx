@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import { ArrowRight, Download } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 import { SparkleIcon } from "@/components/ui/sparkle-icon";
@@ -223,6 +224,21 @@ function FooterBrandCol({ downloadHref }: { downloadHref: string }) {
 
         <FooterSocialLinks />
       </div>
+
+      <a
+        href="https://formac.app"
+        target="_blank"
+        rel="noopener"
+        className="mt-4 inline-flex transition-opacity hover:opacity-85"
+      >
+        <Image
+          src="https://formac.app/badge.svg"
+          alt="Featured on Formac"
+          width="200"
+          height="54"
+          unoptimized
+        />
+      </a>
     </div>
   );
 }
