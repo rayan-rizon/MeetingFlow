@@ -35,9 +35,10 @@ public sealed partial class OverlayWindow
         ToggleTranscriptLayoutWithMotion();
     }
 
-    private DispatcherTimer? _transcriptLayoutTimer;
+    private EventHandler<object>? _transcriptLayoutHandler;
     private int _transcriptLayoutStartWidth;
     private int _transcriptLayoutStartHeight;
+    internal bool IsTranscriptLayoutAnimating => _transcriptLayoutHandler is not null;
 
     private void ToggleTranscriptLayoutWithMotion()
     {
@@ -48,10 +49,24 @@ public sealed partial class OverlayWindow
         _transcriptLayoutStartHeight = height;
         ViewModel.ToggleTranscriptLayout();
         ApplyResponseSurfaceForLayout();
+        var toColumn = !ViewModel.UsesTranscriptTicker;
+        if (!MotionIsInstant)
+        {
+            if (toColumn)
+            {
+                if (ContentDivider is not null) RefinedMotion.Enter(ContentDivider, 240);
+                if (ResponsePanel is not null) RefinedMotion.Enter(ResponsePanel, 240, dx: 12);
+            }
+            else
+            {
+                if (ResponsePanel is not null) RefinedMotion.Enter(ResponsePanel, 240, dx: -12);
+                if (TranscriptTickerHost is not null) RefinedMotion.Enter(TranscriptTickerHost, 200, dy: 4);
+            }
+        }
         var area = GetLogicalWorkArea(AppWindow);
         // macOS animates the one surface to the new layout's frame, width and height together. Two columns have a
         // taller floor than one, so the height rides the same tween instead of being clamped up on the first tick
-        // (the window flickered between the two heights while the width moved). The window never shrinks here.
+        // (the window flickered between the two heights while the width moved).
         var targetHeight = Math.Max(height, Math.Min(OverlayLayoutPolicy.MaxHeight, Math.Max(MinExpandedHeight, ResolveExpandedHeight())));
         var fitted = OverlayLayoutPolicy.Fit(ExpandedTargetWidth, targetHeight, area.Width, area.Height);
         var target = fitted.Width;
@@ -64,12 +79,11 @@ public sealed partial class OverlayWindow
         var startHeight = height;
 
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
-        _transcriptLayoutTimer = timer;
-        timer.Tick += (_, _) =>
+        EventHandler<object>? handler = null;
+        handler = (_, _) =>
         {
-            if (_closed || !ReferenceEquals(_transcriptLayoutTimer, timer)) return;
-            var progress = Math.Min(1, clock.Elapsed.TotalMilliseconds / 280);
+            if (_closed || !ReferenceEquals(_transcriptLayoutHandler, handler)) return;
+            var progress = Math.Min(1, clock.Elapsed.TotalMilliseconds / OverlayMotionPolicy.FastMs);
             var eased = OverlayMotionPolicy.SurfaceProgress(progress);
             var width = _transcriptLayoutStartWidth + (target - _transcriptLayoutStartWidth) * eased;
             var tweenedHeight = startHeight + (targetHeight - startHeight) * eased;
@@ -78,13 +92,17 @@ public sealed partial class OverlayWindow
             StopTranscriptLayoutMotion();
             ScheduleContentSizing();
         };
-        timer.Start();
+        _transcriptLayoutHandler = handler;
+        CompositionTarget.Rendering += handler;
     }
 
     private void StopTranscriptLayoutMotion()
     {
-        _transcriptLayoutTimer?.Stop();
-        _transcriptLayoutTimer = null;
+        if (_transcriptLayoutHandler is not null)
+        {
+            CompositionTarget.Rendering -= _transcriptLayoutHandler;
+            _transcriptLayoutHandler = null;
+        }
     }
 
     private void TranscriptLayout_PointerEntered(object sender, PointerRoutedEventArgs e)
@@ -143,9 +161,12 @@ public sealed partial class OverlayWindow
         if (segments.Count == 0)
         {
             TranscriptTickerText.Inlines.Clear();
-            TranscriptTickerText.Text = ViewModel.IsListening ? "Listening\u2026" : "No transcript yet";
+            TranscriptTickerText.Text = ViewModel.TranscriptTickerEmptyText;
             TranscriptTickerText.Foreground = new SolidColorBrush(palette.Earlier);
-            TranscriptTickerDot.Fill = new SolidColorBrush(Color.FromArgb(64, primary.R, primary.G, primary.B));
+            var dotColor = ViewModel.IsUserPaused
+                ? Color.FromArgb(220, 0xFF, 0x9F, 0x0A)
+                : Color.FromArgb(64, primary.R, primary.G, primary.B);
+            TranscriptTickerDot.Fill = new SolidColorBrush(dotColor);
             return;
         }
 

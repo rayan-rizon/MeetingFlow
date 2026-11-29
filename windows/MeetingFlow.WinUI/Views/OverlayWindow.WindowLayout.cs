@@ -36,7 +36,7 @@ public sealed partial class OverlayWindow
             : ViewModel.IsExpanded ? (UsesSingleColumn ? SingleColumnPresetWidth : MinExpandedWidth)
             : Math.Min(MinExpandedWidth, CompactBarWidth);
         int minH;
-        if (_transcriptLayoutTimer is not null) minW = Math.Min(minW, _transcriptLayoutStartWidth);
+        if (IsTranscriptLayoutAnimating) minW = Math.Min(minW, _transcriptLayoutStartWidth);
         // A width morph (pill <-> bar <-> overlay) passes through sizes below the resting minimum.
         if (_isAnimatingHeight && _heightAnimWidthTarget != _heightAnimWidthStart)
             minW = Math.Min(minW, Math.Min(_heightAnimWidthStart, _heightAnimWidthTarget));
@@ -47,7 +47,7 @@ public sealed partial class OverlayWindow
         else
             minH = ViewModel.IsExpanded ? MinExpandedHeight : CompactBarHeight;
         // The column toggle tweens up from the old layout's height; the new floor applies once it lands.
-        if (_transcriptLayoutTimer is not null) minH = Math.Min(minH, _transcriptLayoutStartHeight);
+        if (IsTranscriptLayoutAnimating) minH = Math.Min(minH, _transcriptLayoutStartHeight);
 
         var effectiveWidth = AppWindow.Size.Width / RasterizationScale;
         var effectiveHeight = AppWindow.Size.Height / RasterizationScale;

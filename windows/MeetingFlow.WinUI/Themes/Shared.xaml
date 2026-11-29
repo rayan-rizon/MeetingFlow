@@ -25,23 +25,37 @@
         <Setter Property="controls:Capsule.IsOn" Value="True"/>
         <Setter Property="controls:ButtonMotion.IsOn" Value="True"/>
         <Setter Property="MinHeight" Value="28"/>
-        <Setter Property="Padding" Value="12,5"/>
+        <Setter Property="Padding" Value="12,3"/>
         <Setter Property="FontSize" Value="13"/>
         <Setter Property="FontWeight" Value="Medium"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
         <Setter Property="Foreground" Value="{ThemeResource TextPrimary}"/>
         <Setter Property="Background" Value="{ThemeResource PillSurfaceFill}"/>
         <Setter Property="BorderBrush" Value="{ThemeResource PillSurfaceBorder}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="UseLayoutRounding" Value="True"/>
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-            <Grid x:Name="ButtonRoot" Background="Transparent" UseLayoutRounding="True">
+            <Grid x:Name="ButtonRoot" Background="Transparent" UseLayoutRounding="True" RenderTransformOrigin="0.5,0.5">
+                <Grid.RenderTransform><ScaleTransform x:Name="PressScale" ScaleX="1" ScaleY="1"/></Grid.RenderTransform>
                 <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" BackgroundSizing="OuterBorderEdge" CornerRadius="{TemplateBinding CornerRadius}" controls:CrispBorder.IsOn="True"/>
                 <Border x:Name="Hover" Background="{ThemeResource HoverBackground}" Opacity="0" IsHitTestVisible="False" CornerRadius="{TemplateBinding CornerRadius}" controls:CrispBorder.IsOn="True"/>
                 <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Padding="{TemplateBinding Padding}" Foreground="{TemplateBinding Foreground}" FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}" FontFamily="{TemplateBinding FontFamily}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
                 <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates">
-                    <VisualState x:Name="Normal"><Storyboard><DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></VisualState>
-                    <VisualState x:Name="PointerOver"><Storyboard><DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></VisualState>
-                    <VisualState x:Name="Pressed"><Storyboard><DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.06"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard><VisualState.Setters><Setter Target="Hover.Background" Value="{ThemeResource PressedBackground}"/><Setter Target="ButtonRoot.Opacity" Value="0.92"/></VisualState.Setters></VisualState>
+                    <VisualState x:Name="Normal"><Storyboard>
+                        <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.14"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                        <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.12"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                        <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.12"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                    </Storyboard></VisualState>
+                    <VisualState x:Name="PointerOver"><Storyboard>
+                        <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                        <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.10"/>
+                        <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.10"/>
+                    </Storyboard></VisualState>
+                    <VisualState x:Name="Pressed"><Storyboard>
+                        <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.06"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                        <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleX" To="0.97" Duration="0:0:0.08"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                        <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleY" To="0.97" Duration="0:0:0.08"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                    </Storyboard><VisualState.Setters><Setter Target="Hover.Background" Value="{ThemeResource PressedBackground}"/><Setter Target="ButtonRoot.Opacity" Value="0.88"/></VisualState.Setters></VisualState>
                     <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="ButtonRoot.Opacity" Value="0.4"/></VisualState.Setters></VisualState>
                 </VisualStateGroup></VisualStateManager.VisualStateGroups>
             </Grid>
@@ -93,9 +107,9 @@
         <Setter Property="BorderBrush" Value="{ThemeResource RaisedPillEdge}"/>
         <Setter Property="CornerRadius" Value="14"/>
         <Setter Property="controls:Capsule.IsOn" Value="True"/>
-        <Setter Property="Padding" Value="12,6"/>
+        <Setter Property="Padding" Value="12,3"/>
         <Setter Property="FontSize" Value="12"/>
-        <Setter Property="MinHeight" Value="0"/>
+        <Setter Property="MinHeight" Value="28"/>
         <Setter Property="MinWidth" Value="0"/>
     </Style>
 

@@ -113,12 +113,13 @@ internal sealed class RoundedAcrylicBackdrop : SystemBackdrop
     private bool _floating;
     private double _cardTop;
     private Windows.Foundation.Rect _pill;
+    private Windows.Foundation.Rect? _cardBounds;
     private double? _lastVisibleHeight;
 
-    /// <summary>Mask the acrylic to a pill plus a card starting <paramref name="cardTopDip"/> down, instead of one shape.</summary>
-    public void SetFloating(bool floating, double cardTopDip, Windows.Foundation.Rect pillDip)
+    /// <summary>Mask the acrylic to a pill plus a card starting <paramref name="cardTopDip"/> down (or explicit <paramref name="cardBoundsDip"/>), instead of one shape.</summary>
+    public void SetFloating(bool floating, double cardTopDip, Windows.Foundation.Rect pillDip, Windows.Foundation.Rect? cardBoundsDip = null)
     {
-        _floating = floating; _cardTop = cardTopDip; _pill = pillDip;
+        _floating = floating; _cardTop = cardTopDip; _pill = pillDip; _cardBounds = cardBoundsDip;
         Resize(_radius, _lastVisibleHeight);
     }
 
@@ -143,13 +144,26 @@ internal sealed class RoundedAcrylicBackdrop : SystemBackdrop
         _surface.SourceSize = physical;
         if (_floating && _pillGeometry is not null)
         {
-            var top = MathF.Round((float)Math.Clamp(_cardTop * scale, 0, physical.Y));
-            var cardHeight = MathF.Max(0, MathF.Round(shapeHeight) - top);
-            var cardW = MathF.Max(0, MathF.Round(physical.X) - borderInset * 2);
-            var cardH = MathF.Max(0, cardHeight - borderInset * 2);
-            _geometry.Offset = new Vector2(borderInset, top + borderInset);
-            _geometry.Size = new Vector2(cardW, cardH);
-            _geometry.CornerRadius = new Vector2(MathF.Min((float)(radius * scale) - borderInset, MathF.Min(cardW, cardH) / 2));
+            if (_cardBounds is { Width: > 0, Height: > 0 } explicitCard)
+            {
+                var cx = MathF.Round((float)(explicitCard.X * scale)) + borderInset;
+                var cy = MathF.Round((float)(explicitCard.Y * scale)) + borderInset;
+                var cw = MathF.Max(0, MathF.Round((float)(explicitCard.Width * scale)) - borderInset * 2);
+                var ch = MathF.Max(0, MathF.Round((float)(explicitCard.Height * scale)) - borderInset * 2);
+                _geometry.Offset = new Vector2(cx, cy);
+                _geometry.Size = new Vector2(cw, ch);
+                _geometry.CornerRadius = new Vector2(MathF.Min((float)(radius * scale) - borderInset, MathF.Min(cw, ch) / 2f));
+            }
+            else
+            {
+                var top = MathF.Round((float)Math.Clamp(_cardTop * scale, 0, physical.Y));
+                var cardHeight = MathF.Max(0, MathF.Round(shapeHeight) - top);
+                var cardW = MathF.Max(0, MathF.Round(physical.X) - borderInset * 2);
+                var cardH = MathF.Max(0, cardHeight - borderInset * 2);
+                _geometry.Offset = new Vector2(borderInset, top + borderInset);
+                _geometry.Size = new Vector2(cardW, cardH);
+                _geometry.CornerRadius = new Vector2(MathF.Min((float)(radius * scale) - borderInset, MathF.Min(cardW, cardH) / 2));
+            }
 
             var pillW = MathF.Max(0, MathF.Round((float)(_pill.Width * scale)) - borderInset * 2);
             var pillH = MathF.Max(0, MathF.Round((float)(_pill.Height * scale)) - borderInset * 2);

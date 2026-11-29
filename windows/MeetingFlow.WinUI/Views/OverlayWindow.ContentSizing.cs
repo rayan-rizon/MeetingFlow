@@ -122,7 +122,7 @@ public sealed partial class OverlayWindow
 
     private bool CannotQueueContentSizing => _closed || _contentSizingQueued || !ViewModel.IsExpanded || ViewModel.ShowMeetingReport || _isResizing;
 
-    private bool CannotGrowContent => _closed || !ViewModel.IsExpanded || ViewModel.ShowMeetingReport || ViewModel.ShowCodePanel || _isResizing || _isAnimatingHeight || _transcriptLayoutTimer is not null;
+    private bool CannotGrowContent => _closed || !ViewModel.IsExpanded || ViewModel.ShowMeetingReport || ViewModel.ShowCodePanel || _isResizing || _isAnimatingHeight || IsTranscriptLayoutAnimating;
 
     private bool CaptureIsReadyForSizing => !_screenCapture.IsBusy && (_screenCapture.HasScreenContext || _screenCapture.HasCodeResult);
 

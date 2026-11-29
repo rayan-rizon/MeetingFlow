@@ -47,6 +47,38 @@ public sealed class ControlBarParityTests
         var full = OverlayLayoutPolicy.CollapsedHeight(false, true, refined);
         Assert.Equal(32, compact - bar);
         Assert.True(compact < full);
+
+        var xaml = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "OverlayWindow.xaml"));
+        XElement Named(string name) => xaml.Descendants().Single(e => e.Attribute(Xaml + "Name")?.Value == name);
+        Assert.Equal("CompactNoticePill", Named("CompactNoticePill").Attribute(Xaml + "Name")?.Value);
+        Assert.Equal("{StaticResource ContentDividerBrush}", Named("ContentDivider").Attribute("Background")?.Value);
+        Assert.Equal("1", Named("ContentDivider").Attribute("Opacity")?.Value);
+
+        var settings = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "SettingsWindow.xaml"));
+        var account = settings.Descendants().Single(e => e.Attribute(Xaml + "Name")?.Value == "AccountCardButton");
+        Assert.Equal("19", account.Attribute("CornerRadius")?.Value);
+        Assert.Equal("8,5,10,5", account.Attribute("Padding")?.Value);
+        Assert.Contains(settings.Descendants(), e => e.Attribute(Xaml + "Name")?.Value == "AnswerFormatSelection");
+        var syncBtn = settings.Descendants().Single(e => e.Attribute(Xaml + "Name")?.Value == "SyncActionButton");
+        Assert.Equal("28", syncBtn.Attribute("Height")?.Value);
+
+        var ns = xaml.Root!.Name.Namespace;
+        var barSettingsBorder = xaml.Descendants().Single(e => e.Attribute(Xaml + "Name")?.Value == "BarSettingsFlyout")
+            .Descendants(ns + "Border").First();
+        Assert.Equal("232", barSettingsBorder.Attribute("Width")?.Value);
+
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "windows", "MeetingFlow.WinUI", "Services", "Preflight", "InterviewPreflightService.cs")))
+            root = root.Parent;
+        var preflight = File.ReadAllText(Path.Combine(root!.FullName, "windows", "MeetingFlow.WinUI", "Services", "Preflight", "InterviewPreflightService.cs"));
+        Assert.Contains("\"Permission granted\"", preflight);
+        Assert.Contains("\"Allow access in System Settings\"", preflight);
+        Assert.Contains("\"Waiting for an internet connection\"", preflight);
+
+        var dismiss = xaml.Descendants().Single(e => e.Attribute("Click")?.Value == "DismissCompactNotice_Click");
+        Assert.Equal("{StaticResource CircleHoverButtonStyle}", dismiss.Attribute("Style")?.Value);
+        Assert.Equal("Center", dismiss.Attribute("HorizontalContentAlignment")?.Value);
+        Assert.Equal("Center", dismiss.Attribute("VerticalContentAlignment")?.Value);
     }
 
     [Fact]

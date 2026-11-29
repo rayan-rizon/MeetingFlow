@@ -762,8 +762,17 @@ public sealed class TodayMeetingsStrip : UserControl
         footer.Children.Add(Label("Meeting Flow never changes or shares your events.", 11, "TextSecondary"));
         var notNow = new Button
         {
-            Content = Label("Not now", 11, "TextSecondary", bold: true, wrap: false),
-            Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(6, 2, 0, 2),
+            Content = Label("Not now", 11.5, "TextSecondary", bold: true, wrap: false),
+            Background = _ink("CardBg"),
+            BorderBrush = _ink("CardBorder"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(13),
+            Height = 26,
+            MinWidth = 0,
+            MinHeight = 0,
+            Padding = new Thickness(12, 0, 12, 0),
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
         };
         AutomationProperties.SetName(notNow, "Not now");
         notNow.Click += (_, _) => _calendar.SetEnabled(false);

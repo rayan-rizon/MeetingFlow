@@ -242,8 +242,8 @@ public sealed partial class SettingsWindow
         visual.StopAnimation("Offset.X");
         if (AnimationHelper.ReducedMotion) { visual.Offset = new System.Numerics.Vector3(target, visual.Offset.Y, visual.Offset.Z); return; }
         var animation = visual.Compositor.CreateScalarKeyFrameAnimation();
-        animation.InsertKeyFrame(1, target, visual.Compositor.CreateCubicBezierEasingFunction(new(.22f, 1), new(.36f, 1)));
-        animation.Duration = TimeSpan.FromMilliseconds(160); // SwiftUI .smooth(duration: 0.16)
+        animation.InsertKeyFrame(1, target, visual.Compositor.CreateCubicBezierEasingFunction(new(.23f, 1), new(.32f, 1)));
+        animation.Duration = TimeSpan.FromMilliseconds(150);
         visual.StartAnimation("Offset.X", animation);
     }
 

@@ -79,9 +79,10 @@ public sealed partial class OverlayWindow
         SetLocalGlassFill("GlassCapsuleFillHover", GlassFill.Alphas(isDark, hovered: true));
         SetLocalGlassFill("BarButtonFill", GlassFill.QuietAlphas(isDark, hovered: false));
         SetLocalBrush("ControlBarDivider", isDark ? Color.FromArgb(51, 255, 255, 255) : Color.FromArgb(40, 17, 24, 39));
+        SetLocalBrush("ContentDividerBrush", isDark ? Color.FromArgb(30, 255, 255, 255) : Color.FromArgb(30, 17, 24, 39));
         SetLocalBrush("ControlBarKeycapFill", isDark ? Color.FromArgb(18, 255, 255, 255) : Color.FromArgb(18, 17, 24, 39));
         SetLocalBrush("ControlBarKeycapBorder", isDark ? Color.FromArgb(30, 255, 255, 255) : Color.FromArgb(32, 17, 24, 39));
-        SetLocalBrush("ControlBarHover", isDark ? Color.FromArgb(20, 255, 255, 255) : Color.FromArgb(18, 17, 24, 39));
+        SetLocalBrush("ControlBarHover", isDark ? Color.FromArgb(36, 255, 255, 255) : Color.FromArgb(24, 17, 24, 39));
         SetLocalBrush("SettingsActionHoverFill", isDark ? Color.FromArgb(20, 255, 255, 255) : Color.FromArgb(11, 17, 24, 39));
         SetLocalBrush("SettingsActionHoverStroke", isDark ? Color.FromArgb(15, 255, 255, 255) : Color.FromArgb(15, 17, 24, 39));
         SetLocalBrush("SettingsActionFocus", isDark ? Color.FromArgb(255, 125, 211, 252) : Color.FromArgb(255, 3, 105, 161));

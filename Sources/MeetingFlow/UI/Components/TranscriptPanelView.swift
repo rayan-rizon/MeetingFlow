@@ -130,7 +130,10 @@ private struct EngineActivitySync: ViewModifier {
             .onChange(of: sttService.isCandidateLiveTranscriptSuppressed) { _, _ in sync() }
             .onChange(of: sttService.isCandidateAttributionPending) { _, _ in sync() }
             .onChange(of: sttService.isListening) { _, listening in
-                if listening { sync() } else { reset() }
+                if listening && !sttService.isPaused { sync() } else { reset() }
+            }
+            .onChange(of: sttService.isPaused) { _, paused in
+                if paused { reset() } else if sttService.isListening { sync() }
             }
     }
 }
@@ -1275,7 +1278,7 @@ enum LiveTranscriptFeed {
 
     private static func speakerHasActivity(_ stt: STTService) -> Bool {
         SpeakerLiveTranscriptPresentation.hasActivity(
-            isListening: stt.isListening,
+            isListening: stt.isListening && !stt.isPaused,
             liveText: stt.speakerPartialTranscript,
             isCloudProcessing: stt.isSystemCloudTranscribing || stt.isSystemTranscribing,
             isSpeechDetected: stt.isSpeakerSpeechActive,
@@ -1284,7 +1287,7 @@ enum LiveTranscriptFeed {
     }
 
     private static func candidateHasActivity(_ stt: STTService) -> Bool {
-        guard stt.isListening, !candidateSuppressed(stt) else { return false }
+        guard stt.isListening, !stt.isPaused, !candidateSuppressed(stt) else { return false }
         if !stt.partialTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return true
         }
@@ -1392,19 +1395,26 @@ struct TranscriptTicker: View {
         return result
     }
 
+    static func emptyStatusText(isListening: Bool, isPaused: Bool) -> String {
+        if isPaused { return "Paused" }
+        return isListening ? "Listening…" : "No transcript yet"
+    }
+
     var body: some View {
         let segments = segments
         Button(action: onExpand) {
             HStack(spacing: 7) {
                 // Whose words are at the end of the line.
                 Circle()
-                    .fill(segments.last?.color ?? Color.primary.opacity(0.25))
+                    .fill(segments.isEmpty && sttService.isPaused
+                          ? Color.statusWarning
+                          : (segments.last?.color ?? Color.primary.opacity(0.25)))
                     .frame(width: 6, height: 6)
-                    .opacity(segments.last?.isLive == true ? 1 : 0.6)
+                    .opacity(segments.last?.isLive == true ? 1 : (sttService.isPaused ? 0.85 : 0.6))
                     .accessibilityHidden(true)
                 Group {
                     if segments.isEmpty {
-                        Text(sttService.isListening ? "Listening…" : "No transcript yet")
+                        Text(Self.emptyStatusText(isListening: sttService.isListening, isPaused: sttService.isPaused))
                             .foregroundColor(OverlayInk.secondary(colorScheme))
                     } else {
                         // The newest words are at the end, so the start is cut.

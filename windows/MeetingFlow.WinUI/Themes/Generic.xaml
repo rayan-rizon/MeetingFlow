@@ -68,10 +68,11 @@
     </Style>
 
     <Style TargetType="controls:PillButton" BasedOn="{StaticResource DefaultButtonStyle}">
-        <Setter Property="CornerRadius" Value="20"/>
-        <Setter Property="Padding" Value="12,6"/>
-        <Setter Property="MinHeight" Value="0"/>
+        <Setter Property="CornerRadius" Value="14"/>
+        <Setter Property="Padding" Value="12,3"/>
+        <Setter Property="MinHeight" Value="28"/>
         <Setter Property="MinWidth" Value="0"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
     </Style>
 
     <Style TargetType="controls:InstantText">
@@ -235,7 +236,7 @@
         <Setter Property="Foreground" Value="White"/>
         <Setter Property="FontSize" Value="13"/>
         <Setter Property="FontWeight" Value="Medium"/>
-        <Setter Property="Padding" Value="12,6"/>
+        <Setter Property="Padding" Value="12,3"/>
         <Setter Property="MinHeight" Value="28"/>
         <Setter Property="MinWidth" Value="0"/>
         <Setter Property="HorizontalContentAlignment" Value="Center"/>
@@ -249,11 +250,11 @@
                         <Grid.RenderTransform><ScaleTransform x:Name="PressScale" ScaleX="1" ScaleY="1"/></Grid.RenderTransform>
 
                         <Grid x:Name="Glow" IsHitTestVisible="False" Visibility="Collapsed">
-                            <Border x:Name="GlowOuter" CornerRadius="16" Background="#14FF5500" controls:CrispBorder.IsOn="True"/>
-                            <Border x:Name="GlowInner" CornerRadius="16" Background="#1CFF5500" controls:CrispBorder.IsOn="True"/>
+                            <Border x:Name="GlowOuter" CornerRadius="14" Background="#14FF5500" controls:CrispBorder.IsOn="True"/>
+                            <Border x:Name="GlowInner" CornerRadius="14" Background="#1CFF5500" controls:CrispBorder.IsOn="True"/>
                         </Grid>
 
-                        <Border x:Name="Surface" CornerRadius="16" BorderThickness="1" controls:CrispBorder.IsOn="True" BackgroundSizing="OuterBorderEdge"
+                        <Border x:Name="Surface" CornerRadius="14" BorderThickness="1" controls:CrispBorder.IsOn="True" BackgroundSizing="OuterBorderEdge"
                                 Background="#FFFF5500" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
                             <Border.BorderBrush>
                                 <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">

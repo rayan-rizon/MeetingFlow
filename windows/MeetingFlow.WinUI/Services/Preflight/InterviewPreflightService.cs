@@ -35,7 +35,7 @@ public sealed record InterviewPreflightSnapshot(IReadOnlyList<InterviewPreflight
 
     public string StatusLabel => OverallState switch
     {
-        InterviewPreflightState.Ready => "Ready for meeting",
+        InterviewPreflightState.Ready or InterviewPreflightState.Checking => "Ready for meeting",
         InterviewPreflightState.Limited => "Ready with limitations",
         _ => "Needs attention before you start",
     };
@@ -67,7 +67,7 @@ public static class InterviewPreflightService
                 "Transcription",
                 UsesLocalDraftLane()
                     ? OfflineModelResources.SetupDetail(WhisperState.Shared.Phase, WhisperState.Shared.FailureMessage, UsesCloudInterviewerLane())
-                    : online ? "Live cloud captions · uses credits" : "Reconnect before using cloud transcription.",
+                    : online ? "Live cloud captions · uses credits" : "Waiting for an internet connection",
                 UsesLocalDraftLane()
                     ? (WhisperState.Shared.IsModelReady ? InterviewPreflightState.Ready
                         : OfflineModelResources.IsPreparing(WhisperState.Shared.Phase) ? InterviewPreflightState.Checking : InterviewPreflightState.Limited)
@@ -107,21 +107,21 @@ public static class InterviewPreflightService
     {
         if (IsMicrophoneBlockedByPrivacySetting())
         {
-            return new("Microphone", "Allow microphone access in Windows Settings › Privacy & security", InterviewPreflightState.NeedsAttention);
+            return new("Microphone", "Allow access in System Settings", InterviewPreflightState.NeedsAttention);
         }
 
         return ActiveEndpointCount(NAudio.CoreAudioApi.DataFlow.Capture) switch
         {
-            0 => new("Microphone", "No microphone found. Connect or enable one in Windows Sound settings", InterviewPreflightState.NeedsAttention),
-            < 0 => new("Microphone", "Default microphone is checked on start", InterviewPreflightState.Limited),
-            _ => new("Microphone", "Microphone detected", InterviewPreflightState.Ready),
+            0 => new("Microphone", "No microphone available — check Sound settings", InterviewPreflightState.NeedsAttention),
+            < 0 => new("Microphone", "Permission will be requested when you start", InterviewPreflightState.Limited),
+            _ => new("Microphone", "Permission granted", InterviewPreflightState.Ready),
         };
     }
 
     private static InterviewPreflightCheck InterviewAudioCheck()
     {
         return ActiveEndpointCount(NAudio.CoreAudioApi.DataFlow.Render) == 0
-            ? new("Speaker audio", "No speaker output is available to capture the other speaker", InterviewPreflightState.NeedsAttention)
+            ? new("Speaker audio", "No speaker output available to hear the other speaker", InterviewPreflightState.NeedsAttention)
             : new("Speaker audio", "System audio can be captured", InterviewPreflightState.Ready);
     }
 

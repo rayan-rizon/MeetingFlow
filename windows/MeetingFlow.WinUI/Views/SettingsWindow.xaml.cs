@@ -200,6 +200,9 @@ public sealed partial class SettingsWindow : Window
             });
         }
 
+        if (e.PropertyName is nameof(SettingsViewModel.AnswerFormat) or nameof(SettingsViewModel.SelectedAnswerFormat))
+            DispatcherQueue.TryEnqueue(() => AnimateAnswerFormatSelection(animate: true));
+
         if (e.PropertyName == nameof(SettingsViewModel.IsAnnualBilling))
             DispatcherQueue.TryEnqueue(AnimateBillingSelection);
 

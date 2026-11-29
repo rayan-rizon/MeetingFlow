@@ -146,8 +146,11 @@ public sealed partial class OverlayWindow
                 PresentIsListeningChange(e);
                 return true;
             case nameof(OverlayViewModel.HasUnseenAnswer):
-            case nameof(OverlayViewModel.IsUserPaused):
                 PresentHasUnseenAnswerChange(e);
+                return true;
+            case nameof(OverlayViewModel.IsUserPaused):
+                UpdateMinimizedDot();
+                RenderTranscriptTicker();
                 return true;
         }
         return false;
@@ -169,6 +172,7 @@ public sealed partial class OverlayWindow
     {
         FeedbackBanners.Height = FeedbackHeight;
         PresentWithMotion(FeedbackBanners, ViewModel.ShowBanner, BannerMotion);
+        ApplyFloatingPill();
         if (!ViewModel.IsBarMinimized)
             AnimateWindowHeight(ViewModel.IsExpanded ? ResolveExpandedHeight() : CollapsedBarHeight(false),
                 ViewModel.ShowCompactNoticeBanner ? TimeSpan.Zero : TimeSpan.FromMilliseconds(280));

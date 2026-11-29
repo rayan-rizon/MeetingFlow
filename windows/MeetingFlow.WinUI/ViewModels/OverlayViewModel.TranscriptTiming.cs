@@ -206,7 +206,9 @@ public sealed partial class OverlayViewModel
         }
         PublishTranscriptPresence();
 
-        StatusText = evt.Speaker == SpeakerLabel.Interviewer ? "Generating response..." : "Listening...";
+        StatusText = IsUserPaused
+            ? "Audio paused"
+            : evt.Speaker == SpeakerLabel.Interviewer ? "Generating response..." : "Listening...";
     }
 
     private void HandlePartialTranscription(PartialTranscriptionEvent evt)

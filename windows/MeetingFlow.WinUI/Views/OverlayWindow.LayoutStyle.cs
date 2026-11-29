@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using MeetingFlow.WinUI.Services;
 using MeetingFlow.WinUI.ViewModels;
@@ -32,6 +33,9 @@ public sealed partial class OverlayWindow
     private bool IsFloatingPill =>
         OverlayLayoutStyles.IsFloatingPill(AppPreferences.Shared.OverlayLayoutStyle, ViewModel.IsBarMinimized);
 
+    private bool IsStandaloneCompactNotice =>
+        IsFloatingPill && !ViewModel.IsExpanded && ViewModel.ShowCompactNoticeBanner;
+
     private int FeedbackHeight => OverlayLayoutPolicy.FeedbackHeight(
         ViewModel.ShowBanner, ViewModel.ShowCompactNoticeBanner, IsFloatingPill && !ViewModel.IsExpanded);
 
@@ -54,10 +58,12 @@ public sealed partial class OverlayWindow
     {
         if (_closed || ExpandedBar is null) return;
         var floating = IsFloatingPill;
+        var standaloneNotice = IsStandaloneCompactNotice;
 
         ApplyBarChrome(floating);
         ApplyFloatingControlSizing(floating);
         UpdateChromeLayerMargins(floating);
+        ApplyStandaloneCompactNoticeChrome(standaloneNotice);
         UpdateFloatingBackdrop(floating);
 
         _floatingPillApplied = floating;
@@ -65,6 +71,28 @@ public sealed partial class OverlayWindow
         {
             ScheduleBackdropResync();
         }
+    }
+
+    private void ApplyStandaloneCompactNoticeChrome(bool standaloneNotice)
+    {
+        foreach (var layer in PanelChromeLayers())
+            layer.Opacity = standaloneNotice ? 0 : 1;
+
+        if (CompactNoticePill is null) return;
+        if (standaloneNotice)
+        {
+            CompactNoticePill.Background = new SolidColorBrush(OverlayTintBrush.Color);
+        }
+        else if (RootGrid.Resources.TryGetValue("BarButtonFill", out var fillObj) && fillObj is Brush fill)
+        {
+            CompactNoticePill.Background = fill;
+        }
+    }
+
+    private void CompactNoticePill_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (IsStandaloneCompactNotice)
+            UpdateFloatingBackdrop(IsFloatingPill);
     }
 
     private void ApplyBarChrome(bool floating)
@@ -312,6 +340,17 @@ public sealed partial class OverlayWindow
             }
             var origin = ExpandedBar.TransformToVisual(MainContainer).TransformPoint(new Windows.Foundation.Point(0, 0));
             var pill = new Windows.Foundation.Rect(origin.X, origin.Y, ExpandedBar.ActualWidth, FloatingPillHeight);
+            if (IsStandaloneCompactNotice)
+            {
+                Windows.Foundation.Rect? noticeRect = null;
+                if (CompactNoticePill is { ActualWidth: > 0, ActualHeight: > 0 })
+                {
+                    var no = CompactNoticePill.TransformToVisual(MainContainer).TransformPoint(new Windows.Foundation.Point(0, 0));
+                    noticeRect = new Windows.Foundation.Rect(no.X, no.Y, CompactNoticePill.ActualWidth, CompactNoticePill.ActualHeight);
+                }
+                WindowHelper.SetShapedBackdropFloating(this, true, 9999, pill, noticeRect);
+                return;
+            }
             WindowHelper.SetShapedBackdropFloating(this, true, OverlayLayoutPolicy.RefinedBarHeight, pill);
         }
         catch { /* the pill keeps its own tint; only the blur behind it waits for layout */ }
@@ -339,9 +378,6 @@ public sealed partial class OverlayWindow
         if (!IsRefinedLayout) return;
         switch (e.PropertyName)
         {
-            case nameof(OverlayViewModel.IsExpanded) when ViewModel.IsExpanded:
-                DispatcherQueue.TryEnqueue(() => RefinedMotion.EnterFromTop(OverlayContentBorder));
-                break;
             case nameof(OverlayViewModel.ShowMomentAnswer) when ViewModel.ShowMomentAnswer:
                 DispatcherQueue.TryEnqueue(() =>
                 {
@@ -352,9 +388,40 @@ public sealed partial class OverlayWindow
         }
     }
 
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _copyResetTimer;
+
     // Refined's header Copy: the same action as Ctrl+Alt+C (a click handler, so Classic's "no Copy button" parity
-    // guard on the toolbar stays true).
-    private void RefinedCopy_Click(object sender, RoutedEventArgs e) => ViewModel.CopyAnswerFromShortcut();
+    // guard on the toolbar stays true) plus macOS's 1.5 s "Copied" pill confirmation.
+    private void RefinedCopy_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ViewModel.HasCopyableResponse) return;
+        ViewModel.CopyAnswerFromShortcut();
+        ShowCopiedFeedbackPill();
+    }
+
+    private void ShowCopiedFeedbackPill()
+    {
+        if (RefinedCopyLabel is null || RefinedCopyCheckIcon is null) return;
+        RefinedCopyLabel.Text = "Copied";
+        RefinedCopyCheckIcon.Visibility = Visibility.Visible;
+        _copyResetTimer ??= CreateCopyResetTimer();
+        _copyResetTimer.Stop();
+        _copyResetTimer.Start();
+    }
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer CreateCopyResetTimer()
+    {
+        var timer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromSeconds(1.5);
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) =>
+        {
+            if (_closed) return;
+            if (RefinedCopyLabel is not null) RefinedCopyLabel.Text = "Copy";
+            if (RefinedCopyCheckIcon is not null) RefinedCopyCheckIcon.Visibility = Visibility.Collapsed;
+        };
+        return timer;
+    }
 
     /// <summary>Applies every Refined-only difference; calling it in Classic restores the original look.</summary>
     private void ApplyLayoutStyle()

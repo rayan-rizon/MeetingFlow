@@ -44,6 +44,7 @@ public sealed class MeetingsPage : UserControl
     private readonly Grid _detail = new();
     private Scope _scope = Scope.All;
     private DetailTab _tab = DetailTab.Notes;
+    private bool _animateNextTabSwitch;
     private SessionHistoryItem? _selected;
     private int _renderVersion;
     // Recently Deleted (macOS RecentlyDeletedView parity).
@@ -529,6 +530,12 @@ public sealed class MeetingsPage : UserControl
                 content.Children.Add(panel);
                 break;
         }
+        if (_animateNextTabSwitch)
+        {
+            _animateNextTabSwitch = false;
+            if (!AnimationHelper.ReducedMotion)
+                AnimationHelper.Reveal(content, TimeSpan.FromMilliseconds(110), rise: 2, startOpacity: 0.7f);
+        }
     }
 
     /// <summary>Actions share the top line with the type and date, so the title and its facts get the full width.</summary>
@@ -661,7 +668,7 @@ public sealed class MeetingsPage : UserControl
             Capsule.SetIsOn(button, false);
             ButtonMotion.SetIsOn(button, false);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, tab.ToString());
-            button.Click += (_, _) => { if (_tab == tab) return; _tab = tab; RenderDetail(); };
+            button.Click += (_, _) => { if (_tab == tab) return; _tab = tab; _animateNextTabSwitch = true; RenderDetail(); };
             bar.Children.Add(button);
         }
         return bar;

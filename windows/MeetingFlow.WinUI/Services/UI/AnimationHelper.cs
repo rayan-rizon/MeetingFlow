@@ -20,7 +20,7 @@ public static class AnimationHelper
     /// <summary>Fade element in (opacity 0 → 1) with optional slide-up offset.</summary>
     public static bool ReducedMotion => !new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
 
-    public static void Reveal(UIElement element, TimeSpan duration, int delayMs = 0, float rise = 8)
+    public static void Reveal(UIElement element, TimeSpan duration, int delayMs = 0, float rise = 8, float startOpacity = 0f)
     {
         if (element is null) return;
         ElementCompositionPreview.SetIsTranslationEnabled(element, true);
@@ -31,9 +31,9 @@ public static class AnimationHelper
         visual.Opacity = 1;
         if (ReducedMotion) return;
         var compositor = visual.Compositor;
-        var easing = compositor.CreateCubicBezierEasingFunction(new Vector2(.22f, 1), new Vector2(.36f, 1));
+        var easing = compositor.CreateCubicBezierEasingFunction(new Vector2(.23f, 1), new Vector2(.32f, 1));
         var opacity = compositor.CreateScalarKeyFrameAnimation();
-        opacity.InsertKeyFrame(0, 0); opacity.InsertKeyFrame(1, 1, easing);
+        opacity.InsertKeyFrame(0, startOpacity); opacity.InsertKeyFrame(1, 1, easing);
         opacity.Duration = duration; opacity.DelayTime = TimeSpan.FromMilliseconds(delayMs);
         var translation = compositor.CreateScalarKeyFrameAnimation();
         translation.InsertKeyFrame(0, rise); translation.InsertKeyFrame(1, 0, easing);
@@ -79,8 +79,8 @@ public static class AnimationHelper
         visual.StartAnimation("Translation.Y", translation);
     }
 
-    /// <summary>Natural period of the sidebar pill's spring. Critically damped and snappy so rapid tab clicks retarget without lag.</summary>
-    private const int SettingsPillPeriodMs = 55;
+    /// <summary>Natural period of the sidebar pill's spring. Critically damped (~150ms settle) so rapid tab clicks retarget without lag.</summary>
+    private const int SettingsPillPeriodMs = 36;
 
     /// <summary>
     /// The shared sidebar pill: a critically damped spring (no overshoot) that retargets smoothly

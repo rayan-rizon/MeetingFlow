@@ -120,8 +120,8 @@ public sealed class LiquidGlassButtonTests
         }
         Assert.Contains("height / 2", File.ReadAllText(Path.Combine(dir.FullName, "MeetingFlow.WinUI", "Controls", "Capsule.cs")));
         var combo = File.ReadAllText(Path.Combine(dir.FullName, "MeetingFlow.WinUI", "Controls", "RoundedComboBox.cs"));
-        Assert.Contains("CornerRadius = new CornerRadius(17)", combo);
-        Assert.Contains("MinHeight = 34", combo);
+        Assert.Contains("CornerRadius = new CornerRadius(14)", combo);
+        Assert.Contains("MinHeight = 28", combo);
     }
 
     [Fact]

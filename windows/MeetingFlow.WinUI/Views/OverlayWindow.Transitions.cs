@@ -45,55 +45,59 @@ public sealed partial class OverlayWindow
 
     private void AnimateContentTransition(bool expanded)
     {
-        var transform = OverlayContentBorder.RenderTransform as TranslateTransform;
-        if (transform is null)
+        Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetIsTranslationEnabled(OverlayContentBorder, true);
+        var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(OverlayContentBorder);
+        visual.StopAnimation("Opacity");
+        visual.StopAnimation("Translation");
+        visual.StopAnimation("Scale");
+
+        if (MotionIsInstant)
         {
-            transform = new TranslateTransform { Y = -12 };
-            OverlayContentBorder.RenderTransform = transform;
+            visual.Opacity = expanded ? 1f : 0f;
+            visual.Properties.InsertVector3("Translation", new System.Numerics.Vector3(0, expanded ? 0f : -10f, 0));
+            visual.Scale = System.Numerics.Vector3.One;
+            OverlayContentBorder.Opacity = 1;
+            return;
         }
-        // Snapshot animated values before stopping, so a reversed toggle starts
-        // at the visible frame rather than jumping to an old resting value.
-        var opacity = _contentTransition is null ? (expanded ? 0 : 1) : OverlayContentBorder.Opacity;
-        var offset = transform.Y;
-        _contentTransition?.Stop();
-        OverlayContentBorder.Opacity = expanded ? 1 : 0;
-        transform.Y = expanded ? 0 : -12;
-        _contentTransition = null;
-        if (MotionIsInstant) return;
 
-        // macOS UnifiedView uses offset(y: -12) + opacity. Both properties use
-        // OverlayMotion.surface's curve and duration, matching the reveal mask.
-        var transition = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
-        AddContentTween(transition, OverlayContentBorder, "Opacity", (opacity, expanded ? 1 : 0));
-        AddContentTween(transition, transform, "Y", (offset, expanded ? 0 : -12));
-        _contentTransition = transition;
-        transition.Begin();
+        // Single unified Composition animation on OverlayMotion.surface (cubic-bezier(.22, 1, .36, 1))
+        // so XAML Storyboard and RefinedMotion never fight over the same visual properties.
+        var compositor = visual.Compositor;
+        var ease = compositor.CreateCubicBezierEasingFunction(new System.Numerics.Vector2(0.22f, 1f), new System.Numerics.Vector2(0.36f, 1f));
+        var duration = TimeSpan.FromMilliseconds(OverlayMotionPolicy.FastMs);
+
+        var startOpacity = expanded && visual.Opacity >= 0.99f ? 0f : visual.Opacity;
+        var currentTranslation = System.Numerics.Vector3.Zero;
+        visual.Properties.TryGetVector3("Translation", out currentTranslation);
+        var startY = expanded && currentTranslation.Y == 0f ? -10f : currentTranslation.Y;
+
+        var fade = compositor.CreateScalarKeyFrameAnimation();
+        fade.InsertKeyFrame(0f, startOpacity);
+        fade.InsertKeyFrame(1f, expanded ? 1f : 0f, ease);
+        fade.Duration = duration;
+        visual.StartAnimation("Opacity", fade);
+
+        var slide = compositor.CreateVector3KeyFrameAnimation();
+        slide.InsertKeyFrame(0f, new System.Numerics.Vector3(0, startY, 0));
+        slide.InsertKeyFrame(1f, new System.Numerics.Vector3(0, expanded ? 0f : -10f, 0), ease);
+        slide.Duration = duration;
+        visual.StartAnimation("Translation", slide);
+
+        if (expanded && IsRefinedLayout)
+        {
+            visual.CenterPoint = new System.Numerics.Vector3((float)OverlayContentBorder.ActualWidth / 2f, 0f, 0f);
+            var scale = compositor.CreateVector3KeyFrameAnimation();
+            scale.InsertKeyFrame(0f, new System.Numerics.Vector3(0.97f, 0.97f, 1f));
+            scale.InsertKeyFrame(1f, System.Numerics.Vector3.One, ease);
+            scale.Duration = duration;
+            visual.StartAnimation("Scale", scale);
+        }
+        else
+        {
+            visual.Scale = System.Numerics.Vector3.One;
+        }
     }
 
-    private static void AddContentTween(Microsoft.UI.Xaml.Media.Animation.Storyboard transition,
-        DependencyObject target, string property, (double From, double To) values)
-    {
-        var tween = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimationUsingKeyFrames();
-        tween.KeyFrames.Add(new Microsoft.UI.Xaml.Media.Animation.DiscreteDoubleKeyFrame
-        {
-            KeyTime = TimeSpan.Zero, Value = values.From
-        });
-        tween.KeyFrames.Add(new Microsoft.UI.Xaml.Media.Animation.SplineDoubleKeyFrame
-        {
-            KeyTime = TimeSpan.FromMilliseconds(280), Value = values.To,
-            KeySpline = new Microsoft.UI.Xaml.Media.Animation.KeySpline
-            {
-                ControlPoint1 = new Point(.22, 1), ControlPoint2 = new Point(.36, 1)
-            }
-        });
-        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(tween, target);
-        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(tween, property);
-        transition.Children.Add(tween);
-    }
-
-    // ── Window-height animation (macOS layout-driven resize parity) ──
-
-    private Microsoft.UI.Xaml.Media.Animation.Storyboard? _contentTransition;
     private double? _animatedSurfaceHeight;
 
     // MainContainer lays out exactly 1px shorter than the window (43 vs 44, 35 vs 36). A
@@ -133,11 +137,10 @@ public sealed partial class OverlayWindow
         // Stop any in-flight animation but DO NOT invoke its onCompleted — that callback
         // belongs to the previous direction (e.g. it would hide OverlayContentBorder when
         // the user starts an EXPAND mid-COLLAPSE, breaking the show/hide toggle).
-        if (_heightAnimTimer is not null)
+        if (_isRenderingHeight)
         {
-            _heightAnimTimer.Stop();
-            _heightAnimTimer.Tick -= HeightAnimTick;
-            _heightAnimTimer = null;
+            CompositionTarget.Rendering -= HeightAnimTick;
+            _isRenderingHeight = false;
         }
         _heightAnimClock = null;
         _heightAnimCompleted = null; // drop stale callback without invoking it
@@ -171,14 +174,17 @@ public sealed partial class OverlayWindow
         _heightAnimViewport = viewportHeight;
         SetLogicalWindowSize(_heightAnimWidth, viewportHeight);
 
-        _heightAnimTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
-        _heightAnimTimer.Tick += HeightAnimTick;
-        _heightAnimTimer.Start();
+        _isRenderingHeight = true;
+        CompositionTarget.Rendering += HeightAnimTick;
     }
 
     private void HeightAnimTick(object? sender, object e)
     {
-        if (_heightAnimClock is null) return;
+        if (_closed || _heightAnimClock is null)
+        {
+            StopHeightAnimation();
+            return;
+        }
 
         var t = Math.Min(1.0, _heightAnimClock.Elapsed.TotalMilliseconds / _heightAnimDuration.TotalMilliseconds);
         // Ease-out cubic — approximates the slope of macOS spring(0.4, 0.8).
@@ -207,13 +213,14 @@ public sealed partial class OverlayWindow
         }
     }
 
+    private bool _isRenderingHeight;
+
     private void StopHeightAnimation(bool invokeCompleted = false)
     {
-        if (_heightAnimTimer is not null)
+        if (_isRenderingHeight)
         {
-            _heightAnimTimer.Stop();
-            _heightAnimTimer.Tick -= HeightAnimTick;
-            _heightAnimTimer = null;
+            CompositionTarget.Rendering -= HeightAnimTick;
+            _isRenderingHeight = false;
         }
         _heightAnimClock = null;
         _isAnimatingHeight = false;

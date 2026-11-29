@@ -178,9 +178,10 @@
                  of hard-coded white-on-black values is what makes the bar legible in light
                  mode as well as dark mode. -->
             <SolidColorBrush x:Key="ControlBarDivider" Color="#33FFFFFF"/>
+            <SolidColorBrush x:Key="ContentDividerBrush" Color="#1FFFFFFF"/>
             <SolidColorBrush x:Key="ControlBarKeycapFill" Color="#0DFFFFFF"/>
             <SolidColorBrush x:Key="ControlBarKeycapBorder" Color="#33FFFFFF"/>
-            <SolidColorBrush x:Key="ControlBarHover" Color="#14FFFFFF"/>
+            <SolidColorBrush x:Key="ControlBarHover" Color="#24FFFFFF"/>
             <SolidColorBrush x:Key="SettingsActionHoverFill" Color="#14FFFFFF"/>
             <SolidColorBrush x:Key="SettingsActionHoverStroke" Color="#0FFFFFFF"/>
             <SolidColorBrush x:Key="SettingsActionFocus" Color="#FF7DD3FC"/>
@@ -407,7 +408,8 @@
                                         IsHitTestVisible="False"
                                         controls:CrispBorder.IsOn="True"/>
                                 <Border x:Name="HoverLayer"
-                                        Background="Transparent"
+                                        Background="{StaticResource ControlBarHover}"
+                                        Opacity="0"
                                         CornerRadius="{TemplateBinding CornerRadius}"
                                         IsHitTestVisible="False"
                                         controls:CrispBorder.IsOn="True"/>
@@ -422,12 +424,12 @@
                                         <VisualState x:Name="Normal"/>
                                         <VisualState x:Name="PointerOver">
                                             <VisualState.Setters>
-                                                <Setter Target="HoverLayer.Background" Value="{StaticResource ControlBarHover}"/>
+                                                <Setter Target="HoverLayer.Opacity" Value="0.85"/>
                                             </VisualState.Setters>
                                         </VisualState>
                                         <VisualState x:Name="Pressed">
                                             <VisualState.Setters>
-                                                <Setter Target="HoverLayer.Background" Value="{StaticResource GlassCapsuleFillHover}"/>
+                                                <Setter Target="HoverLayer.Opacity" Value="1"/>
                                             </VisualState.Setters>
                                         </VisualState>
                                         <VisualState x:Name="Disabled">
@@ -1233,8 +1235,9 @@
                                                 FlyoutPresenterStyle="{StaticResource GlassFlyoutPresenterStyle}">
                                             <Flyout.SystemBackdrop><DesktopAcrylicBackdrop/></Flyout.SystemBackdrop>
                                             <!-- macOS ControlBarProfilePopover: width 264, padding 16, VStack spacing 10. -->
-                                            <Border Width="264" CornerRadius="16" Padding="16"
+                                            <Border Width="226" CornerRadius="15" Padding="12,11"
                                                     BorderThickness="1"
+                                                    controls:CrispBorder.IsOn="True"
                                                     Background="{StaticResource GlassPopoverBg}">
                                                 <Border.BorderBrush>
                                                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
@@ -1242,9 +1245,9 @@
                                                         <GradientStop Color="#05FFFFFF" Offset="1"/>
                                                     </LinearGradientBrush>
                                                 </Border.BorderBrush>
-                                                <StackPanel Spacing="10">
+                                                <StackPanel Spacing="7">
                                                     <TextBlock Text="Active Profile"
-                                                               FontSize="14" FontWeight="Bold"
+                                                               FontSize="13.5" FontWeight="Bold"
                                                                Foreground="{StaticResource TextPrimary}"/>
                                                     <TextBlock Text="Choose the profile used for live coaching"
                                                                FontSize="11"
@@ -1256,7 +1259,7 @@
                                                     <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
                                                     <ItemsRepeater ItemsSource="{Binding ProfileChoices}">
                                                         <ItemsRepeater.Layout>
-                                                            <StackLayout Spacing="4"/>
+                                                            <StackLayout Spacing="3"/>
                                                         </ItemsRepeater.Layout>
                                                         <ItemsRepeater.ItemTemplate>
                                                             <DataTemplate>
@@ -1266,8 +1269,9 @@
                                                                         Click="ProfileChoice_Click"
                                                                         HorizontalAlignment="Stretch"
                                                                         HorizontalContentAlignment="Left"
+                                                                        MinHeight="0"
                                                                         Background="{Binding RowBackground}" BorderThickness="0"
-                                                                        Padding="10,5" CornerRadius="6">
+                                                                        Padding="8,4" CornerRadius="6">
                                                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                                                         <Grid Width="16">
                                                                             <controls:AppIcon Glyph="check-circle" FontSize="12"
@@ -1278,8 +1282,8 @@
                                                                                               Visibility="{Binding ShowInactiveCircle, Converter={StaticResource BoolToVisibilityConverter}}"/>
                                                                         </Grid>
                                                                         <TextBlock Text="{Binding ProfileName}"
-                                                                                   FontSize="13" FontWeight="{Binding NameWeight}"
-                                                                                   MaxWidth="188" TextTrimming="CharacterEllipsis"
+                                                                                   FontSize="12.5" FontWeight="{Binding NameWeight}"
+                                                                                   MaxWidth="164" TextTrimming="CharacterEllipsis"
                                                                                    Foreground="{Binding NameBrush}"/>
                                                                     </StackPanel>
                                                                 </Button>
@@ -1289,30 +1293,32 @@
                                                     </ScrollViewer>
                                                     <!-- Always offered, so a single "Default Profile" is not a dead end (macOS parity). -->
                                                     <StackPanel Spacing="2">
-                                                        <Border Height="1" Opacity="0.12" Margin="0,0,0,8">
+                                                        <Border Height="1" Opacity="0.12" Margin="0,0,0,6">
                                                             <Border.Background><SolidColorBrush Color="White"/></Border.Background>
                                                         </Border>
                                                         <Button Command="{Binding NewProfileCommand}"
                                                                 Click="ProfileChoice_Click"
                                                                 Visibility="{Binding CanCreateProfile, Converter={StaticResource BoolToVisibilityConverter}}"
                                                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                                MinHeight="0"
                                                                 Background="Transparent" BorderThickness="0"
-                                                                Padding="10,5" CornerRadius="6" AutomationProperties.Name="New profile">
+                                                                Padding="8,4" CornerRadius="6" AutomationProperties.Name="New profile">
                                                             <StackPanel Orientation="Horizontal" Spacing="8">
                                                                 <controls:AppIcon Glyph="plus-circle" FontSize="12" Width="16" Foreground="{StaticResource TextPrimary}"/>
-                                                                <TextBlock Text="New Profile…" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
+                                                                <TextBlock Text="New Profile…" FontSize="12.5" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
                                                             </StackPanel>
                                                         </Button>
                                                         <Button Command="{Binding OpenProfileSettingsCommand}"
                                                                 Click="ProfileChoice_Click"
                                                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                                MinHeight="0"
                                                                 Background="Transparent" BorderThickness="0"
-                                                                Padding="10,5" CornerRadius="6" AutomationProperties.Name="Edit profiles in Settings">
+                                                                Padding="8,4" CornerRadius="6" AutomationProperties.Name="Edit profiles in Settings">
                                                             <StackPanel Orientation="Horizontal" Spacing="8">
                                                                 <controls:AppIcon Glyph="&#xE9E9;" FontSize="12" Width="16"
                                                                                   Foreground="{StaticResource TextSecondary}"/>
                                                                 <TextBlock Text="Edit Profiles…"
-                                                                           FontSize="13" FontWeight="Medium"
+                                                                           FontSize="12.5" FontWeight="Medium"
                                                                            Foreground="{StaticResource TextSecondary}"/>
                                                             </StackPanel>
                                                         </Button>
@@ -1362,7 +1368,7 @@
                                             <Flyout.SystemBackdrop><DesktopAcrylicBackdrop/></Flyout.SystemBackdrop>
                                             <!-- macOS ControlBarSettingsPopover: .frame(width: 250),
                                                  .padding(16), VStack spacing 10, corner radius 16. -->
-                                            <Border Width="270" CornerRadius="16" Padding="8,12"
+                                            <Border Width="232" CornerRadius="15" Padding="8,10"
                                                     BorderThickness="1"
                                                     controls:CrispBorder.IsOn="True"
                                                     Background="{StaticResource GlassPopoverBg}">
@@ -1375,12 +1381,12 @@
                                                 <!-- macOS VStack(alignment: .leading, spacing: 10) -->
                                                 <StackPanel Spacing="0">
 <StackPanel.Resources><x:Double x:Key="ToggleSwitchPreContentMargin">0</x:Double><x:Double x:Key="ToggleSwitchPostContentMargin">0</x:Double></StackPanel.Resources>
-                                                    <!-- macOS: Text("Settings") 14 bold, padding h10 / top 2 / bottom 10 -->
+                                                    <!-- macOS: Text("Settings") 14 bold, padding h10 / top 2 / bottom 8 -->
                                                     <TextBlock Text="Settings"
-                                                               FontSize="14" FontWeight="Bold"
+                                                               FontSize="13.5" FontWeight="Bold"
                                                                FontFamily="{StaticResource RoundedFont}"
                                                                Foreground="{StaticResource TextPrimary}"
-                                                               Margin="10,2,10,10"/>
+                                                               Margin="10,2,10,8"/>
                                                     <!-- macOS: when capture needs attention the row gains a brand-orange
                                                          retry pill (r8, orange@0.12 fill, orange@0.2 stroke). -->
                                                     <Button x:Name="RetrySpeakerCaptureButton"
@@ -1580,15 +1586,25 @@
                     <!-- ═══════════════════════════════════════════════════════ -->
 <ScrollViewer Grid.Row="1" x:Name="FeedbackBanners" Height="50" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite">
 <StackPanel>
-                        <Border CornerRadius="13" Height="26" Margin="0,3,0,0" Padding="9,0,3,0"
+                        <Border x:Name="CompactNoticePill" CornerRadius="13" Height="26" Margin="0,3,0,0" Padding="11,0,4,0"
                                 HorizontalAlignment="Center" Background="{StaticResource BarButtonFill}"
                                 BorderBrush="{StaticResource GlassCapsuleEdge}" BorderThickness="1" controls:CrispBorder.IsOn="True"
+                                SizeChanged="CompactNoticePill_SizeChanged"
                                 Visibility="{Binding ShowCompactNoticeBanner, Converter={StaticResource BoolToVisibilityConverter}}">
                             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding CompactNotice}" FontSize="12" VerticalAlignment="Center"
                                            Foreground="{StaticResource TextPrimary}"/>
-                                <Button Content="×" Width="22" Height="22" Padding="0" Click="DismissCompactNotice_Click"
-                                        Style="{StaticResource ChromelessButtonStyle}" AutomationProperties.Name="Dismiss notice"/>
+                                <Button Width="20" Height="20" Padding="0" CornerRadius="10" Click="DismissCompactNotice_Click"
+                                        Style="{StaticResource CircleHoverButtonStyle}"
+                                        VerticalAlignment="Center"
+                                        HorizontalContentAlignment="Center"
+                                        VerticalContentAlignment="Center"
+                                        ToolTipService.ToolTip="Dismiss"
+                                        AutomationProperties.Name="Dismiss notice">
+                                    <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE711;" FontSize="9"
+                                                      Foreground="{StaticResource TextSecondary}"
+                                                      HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Button>
                             </StackPanel>
                         </Border>
                         <!-- ═══ RECOVERABLE WARNING BANNER (macOS WarningBannerView) ═══ -->
@@ -2595,11 +2611,11 @@
                         </Border>
 
                         <!-- Divider -->
-                        <Border Grid.Column="1"
+                        <Border Grid.Column="1" x:Name="ContentDivider"
                                 Visibility="{Binding ShowContentDivider, Converter={StaticResource BoolToVisibilityConverter}}"
                                 Width="1"
-                                Opacity="0.12"
-                                Background="White"
+                                Opacity="1"
+                                Background="{StaticResource ContentDividerBrush}"
                                 Margin="0,12"/>
 
                         <!-- ═══ RIGHT: AI RESPONSE PANEL ═══ -->
@@ -2634,19 +2650,27 @@
                                      where the bar's reading toggles used to be. The empty header space drags the window. -->
                                 <StackPanel Grid.Column="5" x:Name="RefinedHeaderActions" Orientation="Horizontal" Spacing="6"
                                             VerticalAlignment="Center" Visibility="Collapsed">
-                                    <Button Click="RefinedCopy_Click" AutomationProperties.Name="Copy the answer"
+                                    <Button x:Name="RefinedCopyButton" Click="RefinedCopy_Click" AutomationProperties.Name="Copy the answer"
                                             ToolTipService.ToolTip="Copy the answer (Ctrl+Alt+C)"
+                                            Visibility="{Binding HasCopyableResponse, Converter={StaticResource BoolToVisibilityConverter}}"
+                                            Style="{StaticResource PillStopButtonStyle}"
                                             Height="26" Padding="10,0" MinWidth="0" MinHeight="0" CornerRadius="13"
-                                            BorderThickness="1" BorderBrush="#29FFFFFF" Background="#12FFFFFF">
-                                        <TextBlock Text="Copy" FontSize="12" FontWeight="Medium" FontFamily="{StaticResource RoundedFont}"
-                                                   Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                                            BorderThickness="1" BorderBrush="#29FFFFFF" Background="#12FFFFFF"
+                                            UseLayoutRounding="True">
+                                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                            <controls:AppIcon x:Name="RefinedCopyCheckIcon" FontFamily="Segoe Fluent Icons" Glyph="&#xE73E;"
+                                                              FontSize="10.5" Foreground="{StaticResource AccentBlue}"
+                                                              Visibility="Collapsed" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="RefinedCopyLabel" Text="Copy" FontSize="12" FontWeight="Medium" FontFamily="{StaticResource RoundedFont}"
+                                                       Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                                        </StackPanel>
                                     </Button>
                                     <Button Command="{Binding ToggleFocusCommand}" AutomationProperties.Name="Toggle large text"
                                             ToolTipService.ToolTip="Large text"
                                             Style="{StaticResource CircleHoverButtonStyle}"
                                             Width="26" Height="26" Padding="0" MinWidth="0" MinHeight="0" CornerRadius="13"
                                             BorderThickness="1" BorderBrush="#29FFFFFF" Background="#12FFFFFF">
-                                        <Grid Width="24" Height="24">
+                                        <Grid Width="26" Height="26">
                                             <Ellipse Fill="#267DD3FC" Visibility="{Binding FocusMode, Converter={StaticResource BoolToVisibilityConverter}}"/>
                                             <controls:AppIcon Glyph="ph:text-aa" FontSize="12" Foreground="{StaticResource TextSecondary}"
                                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -2654,11 +2678,13 @@
                                     </Button>
                                     <Button Command="{Binding ToggleGlanceCommand}" AutomationProperties.Name="Toggle glance mode"
                                             ToolTipService.ToolTip="Key points only (Ctrl+Alt+B)"
+                                            Style="{StaticResource CircleHoverButtonStyle}"
                                             Width="26" Height="26" Padding="0" MinWidth="0" MinHeight="0" CornerRadius="13"
                                             BorderThickness="1" BorderBrush="#29FFFFFF" Background="#12FFFFFF">
                                         <Grid Width="26" Height="26">
                                             <Ellipse Fill="#267DD3FC" Visibility="{Binding LiveAssist.IsGlanceMode, Converter={StaticResource BoolToVisibilityConverter}}"/>
-                                            <controls:AppIcon Glyph="ph:list-bullets" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
+                                            <controls:AppIcon Glyph="ph:list-bullets" FontSize="12" Foreground="{StaticResource TextSecondary}"
+                                                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
                                 </StackPanel>
@@ -2755,7 +2781,7 @@
                                 </Grid>
                                 <!-- The transcript folded to one quiet line of its own (macOS: 20pt high), in the middle of the row between the toggle and the pager.
                                      Its colours are opaque (older words secondary, live words primary): no Opacity on the text. -->
-                                <Grid Grid.Column="1" ColumnSpacing="6" Height="20" Margin="2,0,2,0" VerticalAlignment="Center"
+                                <Grid Grid.Column="1" x:Name="TranscriptTickerHost" ColumnSpacing="6" Height="20" Margin="2,0,2,0" VerticalAlignment="Center"
                                       Visibility="{Binding ShowTranscriptTicker, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                     <!-- Whose words are at the end of the line. -->
@@ -3147,12 +3173,13 @@
                                             </Button>
                                             <Button Grid.Column="2" x:Name="QuickSettingsButton" AutomationProperties.Name="Quick settings"
                                                     ToolTipService.ToolTip="Quick settings"
+                                                    Click="QuickSettingsButton_Click"
                                                     Width="28" Height="28" Padding="0" MinWidth="0" MinHeight="0" CornerRadius="14"
                                                     BorderThickness="0" Background="Transparent" VerticalAlignment="Center"
                                                     controls:ButtonMotion.IsOn="False">
                                                 <Button.OpacityTransition><ScalarTransition Duration="0:0:0.18"/></Button.OpacityTransition>
                                                 <controls:AppIcon Glyph="ph:sliders-horizontal" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
-                                                <Button.Flyout>
+                                                <FlyoutBase.AttachedFlyout>
                                                     <Flyout x:Name="QuickSettingsFlyout"
                                                             Placement="TopEdgeAlignedRight"
                                                             ShouldConstrainToRootBounds="False"
@@ -3160,7 +3187,7 @@
                                                             Opening="QuickSettingsFlyout_Opening">
                                                         <Flyout.SystemBackdrop><DesktopAcrylicBackdrop/></Flyout.SystemBackdrop>
                                                     </Flyout>
-                                                </Button.Flyout>
+                                                </FlyoutBase.AttachedFlyout>
                                             </Button>
                                             <Button Grid.Column="3" x:Name="AnswerNoteSend" Click="AnswerNoteSend_Click" IsEnabled="False"
                                                     AutomationProperties.Name="Send" ToolTipService.ToolTip="Send (Enter)"

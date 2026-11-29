@@ -15,11 +15,13 @@ public sealed class RoundedComboBox : ComboBox
     public RoundedComboBox()
     {
         DefaultStyleKey = typeof(ComboBox);
-        CornerRadius = new CornerRadius(17);
-        MinHeight = 34;
+        CornerRadius = new CornerRadius(14);
+        MinHeight = 28;
+        Height = 28;
+        VerticalContentAlignment = VerticalAlignment.Center;
         UseLayoutRounding = true;
         Capsule.SetIsOn(this, true);
-        Padding = new Thickness(12, 4, 26, 4);
+        Padding = new Thickness(11, 2, 26, 2);
         FontSize = 13;
         FontWeight = Microsoft.UI.Text.FontWeights.Medium;
         Resources["ComboBoxBorderThemeThickness"] = new Thickness(1);

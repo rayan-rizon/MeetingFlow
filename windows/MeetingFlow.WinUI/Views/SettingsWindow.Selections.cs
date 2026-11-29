@@ -43,6 +43,7 @@ public sealed partial class SettingsWindow
             SelectComboValue(WhisperModelBox, ViewModel.SelectedWhisperModel);
             SelectComboValue(ThemeBox, ViewModel.Theme);
             UpdateLayoutStyleCards();
+            AnimateAnswerFormatSelection(animate: false);
             PauseBox.SelectedIndex = ViewModel.PauseIndex;
             if (ProfileBox is not null) ProfileBox.SelectedItem = ViewModel.ActiveProfile;
             if (RoutingModeBox is not null)

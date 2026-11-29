@@ -620,8 +620,8 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
     public int TranscriptPanelColumnSpan => ShowResponsePanel ? 1 : 3;
     public int ResponsePanelColumn => ShowTranscriptPanel ? 2 : 0;
     public int ResponsePanelColumnSpan => ShowTranscriptPanel ? 1 : 3;
-    public bool ShowSpeakerLiveBubble => IsListening && HasSpeakerPartialTranscript;
-    public bool ShowCandidateLiveBubble => ShouldShowCandidateLiveBubble(
+    public bool ShowSpeakerLiveBubble => !IsUserPaused && IsListening && HasSpeakerPartialTranscript;
+    public bool ShowCandidateLiveBubble => !IsUserPaused && ShouldShowCandidateLiveBubble(
         IsListening,
         HasCandidatePartialTranscript);
 
@@ -730,6 +730,7 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
 
     public bool CanClearSession => HasTranscriptContent || HasResponse;
     public bool HasResponse => !string.IsNullOrWhiteSpace(CurrentResponseText) || IsGenerating;
+    public bool HasCopyableResponse => !string.IsNullOrWhiteSpace(CurrentResponseText);
     public bool HasMultipleResponses => _answers.HasMultiple;
     public bool HasFollowUps => FollowUpSuggestions.Count > 0;
     public bool ShowFollowUpSection =>
@@ -1294,16 +1295,23 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
     public string QuestionsAnsweredText => $"{_questionsAnswered} answered";
 
     public string StatusHeadline =>
+        IsUserPaused ? "Paused" :
         IsGenerating ? "Generating" :
         IsListening ? "Listening..." :
         !IsOnline ? "Offline" :
         "TRANSCRIPT";
 
     public string StatusSupportingText =>
+        IsUserPaused ? "Audio paused" :
         IsGenerating ? "Streaming response" :
         IsListening ? (SystemAudioEnabled ? "Meeting Audio" : "Microphone only") :
         !IsOnline ? "Check network" :
         "CTRL+SHIFT+SPACE";
+
+    public string TranscriptTickerEmptyText =>
+        IsUserPaused ? "Paused" :
+        IsListening ? "Listening\u2026" :
+        "No transcript yet";
 
     // macOS OverlayView.emptyState copy, verbatim.
     public string EmptyStateTitle => IsUserPaused ? "Paused" : IsListening ? "Listening for your question…" : "Ready to start";
@@ -1451,6 +1459,7 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
             NotifyOverlayStateChanged();
             OnPropertyChanged(nameof(StatusHeadline));
             OnPropertyChanged(nameof(StatusSupportingText));
+            OnPropertyChanged(nameof(TranscriptTickerEmptyText));
             OnPropertyChanged(nameof(EmptyStateTitle));
             OnPropertyChanged(nameof(EmptyStateSubtitle));
             OnPropertyChanged(nameof(ShowSpeakerLiveBubble));
@@ -1565,6 +1574,12 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
             OnPropertyChanged(nameof(PauseButtonTooltip));
             OnPropertyChanged(nameof(PauseButtonGlyph));
             OnPropertyChanged(nameof(StatusLabel));
+            OnPropertyChanged(nameof(StatusHeadline));
+            OnPropertyChanged(nameof(StatusSupportingText));
+            OnPropertyChanged(nameof(TranscriptTickerEmptyText));
+            OnPropertyChanged(nameof(TranscriptTicker));
+            OnPropertyChanged(nameof(ShowSpeakerLiveBubble));
+            OnPropertyChanged(nameof(ShowCandidateLiveBubble));
             OnPropertyChanged(nameof(EmptyStateTitle));
             OnPropertyChanged(nameof(EmptyStateSubtitle));
             NotifyStatusPresentationChanged();
@@ -2022,6 +2037,7 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
         OnPropertyChanged(nameof(CurrentResponseText));
         OnPropertyChanged(nameof(ActiveStreamingBuffer));
         OnPropertyChanged(nameof(HasResponse));
+        OnPropertyChanged(nameof(HasCopyableResponse));
         OnPropertyChanged(nameof(ShowFooter));
     }
 
@@ -2062,7 +2078,7 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
         LatencyText = $"{evt.LatencyMs:F0} ms";
         TokenCountText = $"{evt.EstimatedOutputTokens} tokens";
         ModelName = AppPreferences.Shared.SelectedModel;
-        StatusText = "Listening...";
+        StatusText = IsUserPaused ? "Audio paused" : "Listening...";
         if (!evt.IsRefinement && !evt.ReplacesPrevious) _questionsAnswered++;
         IsLoadingFollowUps = false;
 
@@ -2177,7 +2193,7 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
                 DismissReport();
                 IsListening = true;
                 RevealTranscriptAutomatically();
-                StatusText = "Listening...";
+                StatusText = IsUserPaused ? "Audio paused" : "Listening...";
                 ErrorMessage = string.Empty;
                 CanRetryLastResponse = false;
                 StartSilenceTimer();
@@ -2207,11 +2223,13 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
             case SessionEventType.Paused:
                 IsUserPaused = true;
                 IsSpeechDetected = false;
+                StatusText = "Audio paused";
                 ResetTranscriptPresence();
                 StopSilenceTimer();
                 break;
             case SessionEventType.Resumed:
                 IsUserPaused = false;
+                StatusText = IsGenerating ? "Generating response..." : "Listening...";
                 StartSilenceTimer();
                 break;
             case SessionEventType.Cleared:
@@ -2394,6 +2412,7 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
         LiveAssist.UpdateDisplayedResponse(CurrentResponseText);
         OnPropertyChanged(nameof(CurrentResponseText));
         OnPropertyChanged(nameof(HasResponse));
+        OnPropertyChanged(nameof(HasCopyableResponse));
         OnPropertyChanged(nameof(ShowFooter));
         OnPropertyChanged(nameof(ShowResponsePanel));
         OnPropertyChanged(nameof(UsesTranscriptTicker));

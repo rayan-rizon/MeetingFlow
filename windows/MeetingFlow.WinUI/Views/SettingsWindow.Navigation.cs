@@ -160,11 +160,9 @@ public sealed partial class SettingsWindow
         var page = ContentGrid.Children.OfType<FrameworkElement>()
             .FirstOrDefault(element => element.Visibility == Visibility.Visible);
         if (page is null) return;
+        if (animatePointerSelection && !AnimationHelper.ReducedMotion)
+            AnimationHelper.Reveal(page, TimeSpan.FromMilliseconds(110), rise: 3, startOpacity: 0.7f);
         var sections = page is Panel panel ? panel.Children.OfType<FrameworkElement>() : new[] { page };
-        // Page content appears at once; only the sidebar capsule slides. The
-        // staggered fade-and-rise read as the page jumping on every switch,
-        // which people do many times a session (macOS parity). Still called so
-        // a section left mid-animation is settled.
         foreach (var section in sections.Where(element => element.Visibility == Visibility.Visible))
             AnimationHelper.RevealSettingsSection(section, animate: false);
     }

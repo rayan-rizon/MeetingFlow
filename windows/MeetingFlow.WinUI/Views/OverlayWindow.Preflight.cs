@@ -113,7 +113,7 @@ public sealed partial class OverlayWindow
 
         return new Border
         {
-            Padding = new Thickness(10, 5.5, 10, 5.5),
+            Padding = new Thickness(9, 4.5, 9, 4.5),
             Background = rowBg,
             Child = row
         };

@@ -27,5 +27,34 @@ public sealed class AnswerControlsParityTests
         Assert.Contains("{Binding MeetingActionChips}", bindings);
         // The bottom navigation row was collapsed and unreachable; the pager replaced it.
         Assert.DoesNotContain(xaml.Descendants(), element => element.Attribute("Text")?.Value == "{Binding ResponseIndexText}");
+
+        // Refined Copy button mirrors macOS hasCopyableResponse gate and "Copied" confirmation label.
+        var copyButton = xaml.Descendants().Single(e => e.Attribute(x + "Name")?.Value == "RefinedCopyButton");
+        Assert.Equal("{Binding HasCopyableResponse, Converter={StaticResource BoolToVisibilityConverter}}",
+            copyButton.Attribute("Visibility")?.Value);
+        Assert.Contains(copyButton.Descendants(), e => e.Attribute(x + "Name")?.Value == "RefinedCopyLabel");
+
+        // QuickSettingsFlyout opens explicitly via QuickSettingsButton_Click anchored to AnswerNoteBorder (never overlapping).
+        var quickSettings = xaml.Descendants().Single(e => e.Attribute(x + "Name")?.Value == "QuickSettingsButton");
+        Assert.Equal("QuickSettingsButton_Click", quickSettings.Attribute("Click")?.Value);
+    }
+
+    [Fact]
+    public void PausedStateShowsPausedNotListeningAcrossBothPlatforms()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "Sources", "MeetingFlow", "UI", "Components", "TranscriptPanelView.swift")))
+            root = root.Parent;
+        Assert.NotNull(root);
+
+        var vmSource = File.ReadAllText(Path.Combine(root!.FullName, "windows", "MeetingFlow.WinUI", "ViewModels", "OverlayViewModel.cs"));
+        var tickerCs = File.ReadAllText(Path.Combine(root.FullName, "windows", "MeetingFlow.WinUI", "Views", "OverlayWindow.TranscriptTicker.cs"));
+        var macPanel = File.ReadAllText(Path.Combine(root.FullName, "Sources", "MeetingFlow", "UI", "Components", "TranscriptPanelView.swift"));
+
+        Assert.Contains("TranscriptTickerEmptyText", vmSource);
+        Assert.Contains("IsUserPaused ? \"Paused\" :", vmSource);
+        Assert.Contains("ViewModel.TranscriptTickerEmptyText", tickerCs);
+        Assert.Contains("if isPaused { return \"Paused\" }", macPanel);
+        Assert.Contains("stt.isListening && !stt.isPaused", macPanel);
     }
 }

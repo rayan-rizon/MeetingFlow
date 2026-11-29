@@ -339,30 +339,29 @@
             <Style x:Key="AnswerFormatSegmentStyle" TargetType="RadioButton">
                 <Setter Property="MinWidth" Value="0"/>
                 <Setter Property="MinHeight" Value="0"/>
-                <Setter Property="Padding" Value="12,5"/>
-                <Setter Property="FontSize" Value="13"/>
+                <Setter Property="Height" Value="26"/>
+                <Setter Property="Padding" Value="12,0"/>
+                <Setter Property="FontSize" Value="12.5"/>
+                <Setter Property="CornerRadius" Value="13"/>
                 <Setter Property="UseSystemFocusVisuals" Value="True"/>
                 <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
                     <Grid Background="Transparent">
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="CommonStates">
                                 <VisualState x:Name="Normal"/>
-                                <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Hover.Opacity" Value="0.04"/></VisualState.Setters></VisualState>
-                                <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Caption.Opacity" Value="0.7"/></VisualState.Setters></VisualState>
+                                <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Hover.Opacity" Value="0.06"/></VisualState.Setters></VisualState>
+                                <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Caption.Opacity" Value="0.72"/></VisualState.Setters></VisualState>
                                 <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Caption.Opacity" Value="0.4"/></VisualState.Setters></VisualState>
                             </VisualStateGroup>
                             <VisualStateGroup x:Name="CheckStates">
                                 <VisualState x:Name="Unchecked"/>
                                 <VisualState x:Name="Checked"><VisualState.Setters>
-                                    <Setter Target="Surface.Background" Value="{StaticResource SidebarSelected}"/>
-                                    <Setter Target="Surface.BorderThickness" Value="0.5"/>
                                     <Setter Target="Caption.Foreground" Value="{StaticResource TextPrimary}"/>
                                     <Setter Target="Caption.FontWeight" Value="SemiBold"/>
                                 </VisualState.Setters></VisualState>
                             </VisualStateGroup>
                         </VisualStateManager.VisualStateGroups>
-                        <Border x:Name="Surface" Background="Transparent" BorderBrush="{StaticResource CardBorder}" CornerRadius="16"/>
-                        <Border x:Name="Hover" Background="{StaticResource TextPrimary}" Opacity="0" CornerRadius="16" IsHitTestVisible="False"/>
+                        <Border x:Name="Hover" Background="{StaticResource TextPrimary}" Opacity="0" CornerRadius="13" IsHitTestVisible="False" controls:CrispBorder.IsOn="True"/>
                         <ContentPresenter x:Name="Caption" Content="{TemplateBinding Content}" Foreground="{StaticResource TextSecondary}"
                             FontSize="{TemplateBinding FontSize}" FontWeight="Medium" Padding="{TemplateBinding Padding}"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"/>
@@ -597,9 +596,9 @@
                             Command="{x:Bind ViewModel.CheckForUpdatesCommand}" VerticalAlignment="Center"/>
                 </Grid>
 
-                <Grid Grid.Row="3" Margin="12,8,12,12">
+                <Grid Grid.Row="3" Margin="12,6,12,10">
                     <Button x:Name="AccountCardButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                            Padding="9,9,12,9" CornerRadius="24" BorderThickness="1"
+                            Padding="8,5,10,5" MinHeight="0" MinWidth="0" CornerRadius="19" BorderThickness="1"
                             Background="{StaticResource SidebarSelected}" BorderBrush="{StaticResource SidebarSelectedStroke}"
                             Visibility="{x:Bind ViewModel.IsAuthenticated, Mode=OneWay}"
                             AutomationProperties.Name="{x:Bind ViewModel.AccountStatusText, Mode=OneWay}"
@@ -617,13 +616,13 @@
                                 </MenuFlyoutItem>
                             </MenuFlyout>
                         </Button.Flyout>
-                        <Grid ColumnSpacing="9">
+                        <Grid ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <Grid Width="30" Height="30" VerticalAlignment="Center">
+                            <Grid Width="26" Height="26" VerticalAlignment="Center">
                                 <Ellipse>
                                     <Ellipse.Fill>
                                         <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
@@ -632,13 +631,13 @@
                                         </LinearGradientBrush>
                                     </Ellipse.Fill>
                                 </Ellipse>
-                                <TextBlock Text="{x:Bind ViewModel.AccountInitial, Mode=OneWay}" FontSize="12" FontWeight="Bold"
+                                <TextBlock Text="{x:Bind ViewModel.AccountInitial, Mode=OneWay}" FontSize="11" FontWeight="Bold"
                                            Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Grid>
-                            <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                            <StackPanel Grid.Column="1" Spacing="0" VerticalAlignment="Center">
                                 <TextBlock Text="{x:Bind ViewModel.AccountDisplayName, Mode=OneWay}" FontSize="12" FontWeight="SemiBold"
                                            Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" MaxLines="1"/>
-                                <TextBlock Text="{x:Bind ViewModel.AccountPlanLine, Mode=OneWay}" FontSize="10.5"
+                                <TextBlock Text="{x:Bind ViewModel.AccountPlanLine, Mode=OneWay}" FontSize="10"
                                            Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" MaxLines="1"/>
                             </StackPanel>
                             <FontIcon Grid.Column="2" Glyph="&#xE70D;" FontSize="9" Foreground="{StaticResource TextDimmed}"
@@ -712,8 +711,9 @@
                                                FontSize="12" Foreground="{StaticResource TextSecondary}"
                                                TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
-                                <Button x:Name="SyncActionButton" AutomationProperties.Name="Sync now" Grid.Column="2" VerticalAlignment="Center" Padding="14,6"
-                                        Click="SyncAction_Click" MinWidth="112">
+                                <Button x:Name="SyncActionButton" AutomationProperties.Name="Sync now" Grid.Column="2" VerticalAlignment="Center" Padding="12,3"
+                                        Height="28" MinHeight="28" CornerRadius="14"
+                                        Click="SyncAction_Click" MinWidth="106">
                                     <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Center">
                                         <controls:AppIcon x:Name="SyncButtonIcon" Glyph="ph:arrows-clockwise" FontSize="13"/>
                                         <TextBlock x:Name="SyncActionText"/>
@@ -793,9 +793,7 @@
                                     AutomationProperties.Name="Meeting type"
                                           ItemsSource="{x:Bind ViewModel.MeetingTypeOptions}"
                                           SelectionChanged="MeetingTypeBox_SelectionChanged"
-                                          HorizontalAlignment="Right" Width="200" Grid.Column="1"
-                                          CornerRadius="14"
-                                          Padding="10,4"/></Grid>
+                                          HorizontalAlignment="Right" Width="200" Grid.Column="1"/></Grid>
                     </controls:ModernSettingsSection>
                     <controls:ModernSettingsSection Title="{x:Bind ViewModel.MeetingContextTitle, Mode=OneWay}" IconGlyph="&#xE8A5;"
                         Visibility="{x:Bind VisibilityFor(ViewModel.ShowMeetingContext), Mode=OneWay}">
@@ -973,7 +971,8 @@
                                     Content="Add Document"
                                     Click="AddReferenceDocBtn_Click"
                                     HorizontalAlignment="Right"
-                                    Padding="12,6"
+                                    Padding="12,3"
+                                    Height="28" MinHeight="28"
                                     CornerRadius="14"
                                     BorderThickness="1"
                                     BorderBrush="{StaticResource CardBorder}"
@@ -988,16 +987,22 @@
                             <Grid ColumnSpacing="16">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <TextBlock Text="Format" FontSize="13" FontWeight="Medium" VerticalAlignment="Center"/>
-                                <Border Grid.Column="1" Width="230" Padding="2" CornerRadius="18"
-                                    Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" BorderThickness="1">
-                                    <Grid ColumnSpacing="2" AutomationProperties.Name="Answer format">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                        <RadioButton Content="Full answer" Tag="Full answer" GroupName="AnswerFormat"
-                                            Style="{StaticResource AnswerFormatSegmentStyle}" HorizontalAlignment="Stretch"
-                                            IsChecked="{x:Bind ViewModel.UsesFullAnswer, Mode=OneWay}" Checked="AnswerFormat_Checked"/>
-                                        <RadioButton Grid.Column="1" Content="Key points" Tag="Key points" GroupName="AnswerFormat"
-                                            Style="{StaticResource AnswerFormatSegmentStyle}" HorizontalAlignment="Stretch"
-                                            IsChecked="{x:Bind IsKeyPoints(ViewModel.AnswerFormat), Mode=OneWay}" Checked="AnswerFormat_Checked"/>
+                                <Border Grid.Column="1" Padding="3" CornerRadius="16"
+                                        Background="{StaticResource SubtleFill}" BorderBrush="{StaticResource SubtleStroke}" BorderThickness="1"
+                                        controls:CrispBorder.IsOn="True">
+                                    <Grid AutomationProperties.Name="Answer format">
+                                        <Border x:Name="AnswerFormatSelection" Width="110" Height="26" CornerRadius="13"
+                                                Background="{StaticResource SidebarSelected}" BorderBrush="{StaticResource SidebarSelectedStroke}" BorderThickness="1"
+                                                HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"
+                                                controls:CrispBorder.IsOn="True"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="2">
+                                            <RadioButton Content="Full answer" Tag="Full answer" GroupName="AnswerFormat" Width="110"
+                                                Style="{StaticResource AnswerFormatSegmentStyle}"
+                                                IsChecked="{x:Bind ViewModel.UsesFullAnswer, Mode=OneWay}" Checked="AnswerFormat_Checked"/>
+                                            <RadioButton Content="Key points" Tag="Key points" GroupName="AnswerFormat" Width="110"
+                                                Style="{StaticResource AnswerFormatSegmentStyle}"
+                                                IsChecked="{x:Bind IsKeyPoints(ViewModel.AnswerFormat), Mode=OneWay}" Checked="AnswerFormat_Checked"/>
+                                        </StackPanel>
                                     </Grid>
                                 </Border>
                             </Grid>
@@ -1007,17 +1012,13 @@
                                     AutomationProperties.Name="Tone"
                                           ItemsSource="{x:Bind ViewModel.ToneOptions}"
                                           SelectionChanged="ToneBox_SelectionChanged"
-                                          HorizontalAlignment="Right" Width="200" Grid.Column="1"
-                                          CornerRadius="14"
-                                          Padding="10,4"/></Grid>
+                                          HorizontalAlignment="Right" Width="200" Grid.Column="1"/></Grid>
 
                             <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Length" FontSize="13" LineHeight="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/><controls:RoundedComboBox x:Name="LengthBox"
                                     AutomationProperties.Name="Length"
                                           ItemsSource="{x:Bind ViewModel.ResponseLengthOptions}"
                                           SelectionChanged="LengthBox_SelectionChanged"
-                                          HorizontalAlignment="Right" Width="200" Grid.Column="1"
-                                          CornerRadius="14"
-                                          Padding="10,4"/></Grid>
+                                          HorizontalAlignment="Right" Width="200" Grid.Column="1"/></Grid>
 
                             <!-- Preview: a sample answer that follows Format, Tone and Length (macOS ResponseStylePreview). -->
                             <Border CornerRadius="16" Padding="16" BorderThickness="1" BorderBrush="#1FFFFFFF" Background="#38000000"
@@ -2539,7 +2540,7 @@
                                 <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
                                     <controls:PrimaryPillButton Command="{x:Bind ViewModel.CopyConnectionLinkCommand}"
                                             IsEnabled="{x:Bind ViewModel.ShowCompanionDetails, Mode=OneWay}"
-                                            Padding="14,6" MinHeight="30"
+                                            Padding="12,3" Height="28" MinHeight="28"
                                             AutomationProperties.Name="Copy phone companion link">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
                                             <controls:AppIcon Glyph="&#xE8C8;" FontSize="12" Foreground="White"/>
@@ -2548,7 +2549,7 @@
                                     </controls:PrimaryPillButton>
                                     <Button Command="{x:Bind ViewModel.OpenCompanionBrowserCommand}"
                                             IsEnabled="{x:Bind ViewModel.ShowCompanionDetails, Mode=OneWay}"
-                                            CornerRadius="14" Padding="14,6" MinHeight="30"
+                                            CornerRadius="14" Padding="12,3" Height="28" MinHeight="28"
                                             AutomationProperties.Name="Open phone companion in browser">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
                                             <controls:AppIcon Glyph="&#xE774;" FontSize="12" Foreground="{StaticResource TextPrimary}"/>

@@ -152,7 +152,6 @@ public sealed partial class OverlayWindow : Window
     // Without this, expanding the overlay snaps the window to its target height
     // in a single frame while the content slides in over 280ms — that mismatch
     // is what reads as "the overlay is growing" to the user.
-    private DispatcherTimer? _heightAnimTimer;
     private DispatcherTimer? _teleprompterTimer;
     private double _heightAnimStart;
     private double _heightAnimTarget;

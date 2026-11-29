@@ -48,7 +48,7 @@ public sealed partial class OverlayWindow
                 _ => (Color.FromArgb(255, 0xF8, 0x71, 0x71), "\uE783"),
             };
 
-            var body = new StackPanel { Spacing = 8 };
+            var body = new StackPanel { Spacing = 7 };
 
             body.Children.Add(BuildPreflightHeader(snapshot, badgeColor, badgeGlyph));
 
@@ -95,6 +95,7 @@ public sealed partial class OverlayWindow
                 BorderBrush = OverlayBrush("CardBorder"),
                 Child = body,
             };
+            Controls.CrispBorder.SetIsOn(card, true);
 
             var flyout = new Flyout
             {
@@ -158,7 +159,9 @@ public sealed partial class OverlayWindow
         {
             "Microphone" when check.State == InterviewPreflightState.NeedsAttention =>
                 ("Open Settings", () => _ = Windows.System.Launcher.LaunchUriAsync(new Uri(
-                    check.Detail.Contains("Privacy") ? "ms-settings:privacy-microphone" : "ms-settings:sound"))),
+                    check.Detail.Contains("System Settings", StringComparison.OrdinalIgnoreCase)
+                        ? "ms-settings:privacy-microphone"
+                        : "ms-settings:sound"))),
             // No playback device to capture: Windows Sound settings is where it is fixed.
             "Speaker audio" when check.State == InterviewPreflightState.NeedsAttention =>
                 ("Open Settings", () => _ = Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:sound"))),
