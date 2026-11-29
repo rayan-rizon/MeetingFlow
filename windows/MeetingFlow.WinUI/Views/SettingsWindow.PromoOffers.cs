@@ -259,39 +259,50 @@ public sealed partial class SettingsWindow
             BorderThickness = new Thickness(1),
             Child = stack,
         };
+        Controls.CrispBorder.SetIsOn(card, true);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(card, $"Offer: {offer.Title}");
         return card;
     }
 
-    private static Border BuildOfferTag() => new()
+    private static Border BuildOfferTag()
     {
-        CornerRadius = new CornerRadius(999),
-        Padding = new Thickness(7, 2, 7, 2),
-        VerticalAlignment = VerticalAlignment.Center,
-        Background = new SolidColorBrush(PromoBrandOrange),
-        Child = new TextBlock
+        var border = new Border
         {
-            Text = "Offer",
-            FontSize = 10,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            Foreground = new SolidColorBrush(Colors.White),
-        },
-    };
+            CornerRadius = new CornerRadius(999),
+            Padding = new Thickness(7, 2, 7, 2),
+            VerticalAlignment = VerticalAlignment.Center,
+            Background = new SolidColorBrush(PromoBrandOrange),
+            Child = new TextBlock
+            {
+                Text = "Offer",
+                FontSize = 10,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(Colors.White),
+            },
+        };
+        Controls.CrispBorder.SetIsOn(border, true);
+        return border;
+    }
 
-    private static Border BuildOfferCountdown(string text) => new()
+    private static Border BuildOfferCountdown(string text)
     {
-        CornerRadius = new CornerRadius(6),
-        Padding = new Thickness(7, 2, 7, 2),
-        VerticalAlignment = VerticalAlignment.Center,
-        Background = new SolidColorBrush(Color.FromArgb(31, PromoBrandOrange.R, PromoBrandOrange.G, PromoBrandOrange.B)),
-        Child = new TextBlock
+        var border = new Border
         {
-            Text = text,
-            FontSize = 11,
-            FontWeight = Microsoft.UI.Text.FontWeights.Medium,
-            Foreground = new SolidColorBrush(PromoBrandOrange),
-        },
-    };
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(7, 2, 7, 2),
+            VerticalAlignment = VerticalAlignment.Center,
+            Background = new SolidColorBrush(Color.FromArgb(31, PromoBrandOrange.R, PromoBrandOrange.G, PromoBrandOrange.B)),
+            Child = new TextBlock
+            {
+                Text = text,
+                FontSize = 11,
+                FontWeight = Microsoft.UI.Text.FontWeights.Medium,
+                Foreground = new SolidColorBrush(PromoBrandOrange),
+            },
+        };
+        Controls.CrispBorder.SetIsOn(border, true);
+        return border;
+    }
 
     private static Button BuildOfferCta(string label, bool fillWidth, Action onOpen)
     {

@@ -147,7 +147,7 @@ public sealed partial class OverlayWindow
             StrokeStop2.Color = rim;
             PanelStrokeLayer.BorderThickness = AppPreferences.Shared.StealthMode
                 ? new Thickness(0)
-                : new Thickness(isDark ? 1.0 : 1.2);
+                : new Thickness(1.0);
         }
         catch { /* non-critical */ }
 

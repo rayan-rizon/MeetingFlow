@@ -224,14 +224,14 @@
                     <Grid x:Name="ActionRoot" Background="Transparent">
                         <Border x:Name="ActionSurface" Background="{StaticResource SettingsActionHoverFill}"
                                 BorderBrush="{StaticResource SettingsActionHoverStroke}" Opacity="0"
-                                BorderThickness="1" CornerRadius="8"/>
+                                BorderThickness="1" CornerRadius="8" controls:CrispBorder.IsOn="True"/>
                         <ContentPresenter Content="{TemplateBinding Content}"
                                           ContentTemplate="{TemplateBinding ContentTemplate}"
                                           Padding="{TemplateBinding Padding}"
                                           HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
                                           VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
                         <Border x:Name="ActionFocus" Background="Transparent" BorderBrush="{StaticResource SettingsActionFocus}"
-                                BorderThickness="2" CornerRadius="8" Opacity="0" IsHitTestVisible="False"/>
+                                BorderThickness="2" CornerRadius="8" Opacity="0" IsHitTestVisible="False" controls:CrispBorder.IsOn="True"/>
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="CommonStates">
                                 <VisualState x:Name="Normal"/>
@@ -282,8 +282,8 @@
                 <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
                     <Grid x:Name="ChipRoot" Background="Transparent" RenderTransformOrigin="0.5,0.5" UseLayoutRounding="True">
                         <Grid.RenderTransform><ScaleTransform x:Name="ChipScale"/></Grid.RenderTransform>
-                        <Border x:Name="ChipSurface" CornerRadius="11" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" BackgroundSizing="OuterBorderEdge" controls:CrispBorder.IsOn="True"/>
-                        <Border x:Name="ChipHover" CornerRadius="11" Background="Transparent"/>
+                        <Border x:Name="ChipSurface" CornerRadius="11" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" BackgroundSizing="OuterBorderEdge" controls:CrispBorder.IsOn="True" IsHitTestVisible="False"/>
+                        <Border x:Name="ChipHover" CornerRadius="11" Background="Transparent" controls:CrispBorder.IsOn="True" IsHitTestVisible="False"/>
                         <ContentPresenter x:Name="ChipContent" Content="{TemplateBinding Content}"
                                           ContentTemplate="{TemplateBinding ContentTemplate}" Padding="{TemplateBinding Padding}"
                                           Foreground="{TemplateBinding Foreground}" Opacity="1"
@@ -303,6 +303,7 @@
                             <VisualState x:Name="Disabled"><VisualState.Setters>
                                 <Setter Target="ChipRoot.Opacity" Value="0.4"/>
                             </VisualState.Setters></VisualState>
+                            <VisualStateGroup.Transitions><VisualTransition GeneratedDuration="0:0:0.12"/></VisualStateGroup.Transitions>
                         </VisualStateGroup></VisualStateManager.VisualStateGroups>
                     </Grid>
                 </ControlTemplate></Setter.Value></Setter>
@@ -335,7 +336,7 @@
                                         </VisualState>
                                     </VisualStateGroup>
                                 </VisualStateManager.VisualStateGroups>
-                                <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}"/><Border x:Name="ButtonHover" Background="White" Opacity="0" CornerRadius="{TemplateBinding CornerRadius}"/>
+                                <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" controls:CrispBorder.IsOn="True" IsHitTestVisible="False"/><Border x:Name="ButtonHover" Background="White" Opacity="0" CornerRadius="{TemplateBinding CornerRadius}" controls:CrispBorder.IsOn="True" IsHitTestVisible="False"/>
                                 <ContentPresenter
                                     Content="{TemplateBinding Content}"
                                     ContentTemplate="{TemplateBinding ContentTemplate}"
@@ -397,16 +398,19 @@
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="Button">
-                            <Grid x:Name="ButtonRoot">
+                            <Grid x:Name="ButtonRoot" Background="Transparent">
                                 <Border x:Name="Surface"
                                         Background="{TemplateBinding Background}"
                                         BorderBrush="{TemplateBinding BorderBrush}"
                                         BorderThickness="{TemplateBinding BorderThickness}"
                                         CornerRadius="{TemplateBinding CornerRadius}"
+                                        IsHitTestVisible="False"
                                         controls:CrispBorder.IsOn="True"/>
                                 <Border x:Name="HoverLayer"
                                         Background="Transparent"
-                                        CornerRadius="{TemplateBinding CornerRadius}"/>
+                                        CornerRadius="{TemplateBinding CornerRadius}"
+                                        IsHitTestVisible="False"
+                                        controls:CrispBorder.IsOn="True"/>
                                 <ContentPresenter
                                     Content="{TemplateBinding Content}"
                                     ContentTemplate="{TemplateBinding ContentTemplate}"
@@ -431,6 +435,9 @@
                                                 <Setter Target="ButtonRoot.Opacity" Value="0.45"/>
                                             </VisualState.Setters>
                                         </VisualState>
+                                        <VisualStateGroup.Transitions>
+                                            <VisualTransition GeneratedDuration="0:0:0.14"/>
+                                        </VisualStateGroup.Transitions>
                                     </VisualStateGroup>
                                 </VisualStateManager.VisualStateGroups>
                             </Grid>
@@ -608,6 +615,7 @@
                                     Height="28" CornerRadius="14" BorderThickness="1"
                                     Padding="10,0,3,0" Margin="4,0,4,0"
                                     VerticalAlignment="Center"
+                                    controls:CrispBorder.IsOn="True"
                                     Visibility="{Binding IsListening, Converter={StaticResource BoolToVisibilityConverter}}">
                                 <Grid ColumnSpacing="4">
                                     <Grid.ColumnDefinitions>
@@ -736,7 +744,8 @@
                                 <Border Grid.Column="1"
                                         Visibility="{Binding ShowAuthLoading, Converter={StaticResource BoolToVisibilityConverter}}"
                                         CornerRadius="18" Padding="16,6"
-                                        VerticalAlignment="Center">
+                                        VerticalAlignment="Center"
+                                        controls:CrispBorder.IsOn="True">
                                     <Border.Background>
                                         <SolidColorBrush Color="#808080" Opacity="0.15"/>
                                     </Border.Background>
@@ -773,7 +782,7 @@
                                             <GradientStop Color="#E64D00" Offset="1"/>
                                         </LinearGradientBrush>
                                     </Button.Background>
-                                    <Border CornerRadius="13" Height="26" Padding="12,0" BorderThickness="1">
+                                    <Border CornerRadius="13" Height="26" Padding="12,0" BorderThickness="1" controls:CrispBorder.IsOn="True">
                                         <Border.BorderBrush>
                                             <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
                                                 <GradientStop Color="#6BFFFFFF" Offset="0"/>
@@ -807,6 +816,7 @@
                                      (x1.14, y1.45) and fades over 2.2 s while the meeting is idle. -->
                                 <Border x:Name="MeetingButtonHalo" CornerRadius="16" BorderThickness="1"
                                         IsHitTestVisible="False" Opacity="0" Visibility="Collapsed"
+                                        controls:CrispBorder.IsOn="True"
                                         RenderTransformOrigin="0.5,0.5">
                                     <Border.BorderBrush><SolidColorBrush Color="#FF5500"/></Border.BorderBrush>
                                     <Border.RenderTransform><ScaleTransform x:Name="MeetingButtonHaloScale"/></Border.RenderTransform>
@@ -850,7 +860,7 @@
                                         <Grid>
                                         <!-- macOS: subtle top light and bottom depth inside the capsule. -->
                                         <Border x:Name="MeetingButtonHighlight" CornerRadius="14" IsHitTestVisible="False"
-                                                Visibility="Collapsed" Margin="-12,0,-12,0">
+                                                Visibility="Collapsed" Margin="-12,0,-12,0" controls:CrispBorder.IsOn="True">
                                             <Border.Background>
                                                 <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
                                                     <GradientStop x:Name="MeetingButtonHighlightTop" Color="#18FFFFFF" Offset="0"/>
@@ -1354,6 +1364,7 @@
                                                  .padding(16), VStack spacing 10, corner radius 16. -->
                                             <Border Width="270" CornerRadius="16" Padding="8,12"
                                                     BorderThickness="1"
+                                                    controls:CrispBorder.IsOn="True"
                                                     Background="{StaticResource GlassPopoverBg}">
                                                 <Border.BorderBrush>
                                                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
@@ -1380,7 +1391,7 @@
                                                             Margin="6,0,6,4" Padding="0"
                                                             AutomationProperties.Name="Retry speaker audio"
                                                             ToolTipService.ToolTip="Restore interviewer audio capture">
-                                                        <Border CornerRadius="8" Padding="10,7" BorderThickness="1">
+                                                        <Border CornerRadius="8" Padding="10,7" BorderThickness="1" controls:CrispBorder.IsOn="True">
                                                             <Border.Background><SolidColorBrush Color="#FF5500" Opacity="0.12"/></Border.Background>
                                                             <Border.BorderBrush><SolidColorBrush Color="#FF5500" Opacity="0.2"/></Border.BorderBrush>
                                                             <Grid>
@@ -1489,6 +1500,7 @@
                                                 BackgroundSizing="OuterBorderEdge"
                                                 Background="{StaticResource GlassCapsuleFill}"
                                                 BorderBrush="{StaticResource GlassCapsuleEdge}"
+                                                IsHitTestVisible="False"
                                                 controls:CrispBorder.IsOn="True"/>
                                         <controls:AppIcon x:Name="SettingsGearIcon"
                                                   FontFamily="Segoe Fluent Icons"

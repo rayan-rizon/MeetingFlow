@@ -138,7 +138,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="controls:ConfidenceCoachView">
-                    <Border x:Name="PART_Root" CornerRadius="8" Padding="8,4">
+                    <Border x:Name="PART_Root" CornerRadius="8" Padding="8,4" controls:CrispBorder.IsOn="True">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <TextBlock x:Name="PART_Label"
                                        FontSize="11"
@@ -155,7 +155,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="controls:CategoryBadge">
-                    <Border x:Name="PART_Root" CornerRadius="20" Padding="8,3">
+                    <Border x:Name="PART_Root" CornerRadius="20" Padding="8,3" controls:CrispBorder.IsOn="True">
                         <TextBlock x:Name="PART_Text"
                                    FontSize="10"
                                    FontWeight="SemiBold"
@@ -190,10 +190,12 @@
                         <!-- Deep surface card with top-lit sheen and top-to-bottom stroke (macOS ModernSettingsSection). -->
                         <Border CornerRadius="14" BorderThickness="1"
                                 BorderBrush="{ThemeResource SectionCardRimBrush}"
-                                Background="{ThemeResource SectionCardBrush}">
+                                Background="{ThemeResource SectionCardBrush}"
+                                controls:CrispBorder.IsOn="True">
                             <Grid>
                                 <Border CornerRadius="13" IsHitTestVisible="False"
-                                        Background="{ThemeResource SectionCardSheenBrush}"/>
+                                        Background="{ThemeResource SectionCardSheenBrush}"
+                                        controls:CrispBorder.IsOn="True"/>
                                 <ContentPresenter Content="{TemplateBinding Content}"
                                                   Margin="16"
                                                   HorizontalAlignment="Stretch"
@@ -210,7 +212,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="controls:SyntaxHighlightedCodeBlock">
-                    <Border x:Name="PART_Root" CornerRadius="8" Padding="12">
+                    <Border x:Name="PART_Root" CornerRadius="8" Padding="12" controls:CrispBorder.IsOn="True">
                         <ScrollViewer HorizontalScrollMode="Auto"
                                       HorizontalScrollBarVisibility="Auto"
                                       VerticalScrollMode="Disabled">
@@ -247,8 +249,8 @@
                         <Grid.RenderTransform><ScaleTransform x:Name="PressScale" ScaleX="1" ScaleY="1"/></Grid.RenderTransform>
 
                         <Grid x:Name="Glow" IsHitTestVisible="False" Visibility="Collapsed">
-                            <Border x:Name="GlowOuter" CornerRadius="16" Background="#14FF5500"/>
-                            <Border x:Name="GlowInner" CornerRadius="16" Background="#1CFF5500"/>
+                            <Border x:Name="GlowOuter" CornerRadius="16" Background="#14FF5500" controls:CrispBorder.IsOn="True"/>
+                            <Border x:Name="GlowInner" CornerRadius="16" Background="#1CFF5500" controls:CrispBorder.IsOn="True"/>
                         </Grid>
 
                         <Border x:Name="Surface" CornerRadius="16" BorderThickness="1" controls:CrispBorder.IsOn="True" BackgroundSizing="OuterBorderEdge"
@@ -261,7 +263,7 @@
                                 </LinearGradientBrush>
                             </Border.BorderBrush>
                             <Grid>
-                                <Border x:Name="Sheen" CornerRadius="15" IsHitTestVisible="False">
+                                <Border x:Name="Sheen" CornerRadius="15" IsHitTestVisible="False" controls:CrispBorder.IsOn="True">
                                     <Border.Background>
                                         <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
                                             <GradientStop x:Name="SheenTop" Color="#18FFFFFF" Offset="0"/>

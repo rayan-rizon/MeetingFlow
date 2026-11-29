@@ -15,12 +15,15 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="TabSurface" CornerRadius="11" Padding="{TemplateBinding Padding}" Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
+                        <Border x:Name="TabSurface" CornerRadius="11" Padding="{TemplateBinding Padding}" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" local:CrispBorder.IsOn="True">
                             <VisualStateManager.VisualStateGroups>
                                 <VisualStateGroup x:Name="CommonStates">
                                     <VisualState x:Name="Normal"/>
                                     <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="TabSurface.Opacity" Value="0.8"/></VisualState.Setters></VisualState>
                                     <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="TabSurface.Opacity" Value="0.6"/></VisualState.Setters></VisualState>
+                                    <VisualStateGroup.Transitions>
+                                        <VisualTransition GeneratedDuration="0:0:0.12"/>
+                                    </VisualStateGroup.Transitions>
                                 </VisualStateGroup>
                                 <VisualStateGroup x:Name="CheckStates">
                                     <VisualState x:Name="Unchecked"/>
@@ -91,6 +94,7 @@
             BorderBrush="{ThemeResource CardBorder}"
             BorderThickness="1"
             CornerRadius="14"
+            local:CrispBorder.IsOn="True"
             Padding="14,0,14,14">
         <Grid RowSpacing="6">
             <Grid.RowDefinitions>
@@ -124,7 +128,7 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <Border CornerRadius="13" Background="{ThemeResource CaptureTabGroupBackground}" HorizontalAlignment="Left" Padding="2" Visibility="{x:Bind ShowCodeTabs, Mode=OneWay}">
+                <Border CornerRadius="13" Background="{ThemeResource CaptureTabGroupBackground}" HorizontalAlignment="Left" Padding="2" local:CrispBorder.IsOn="True" Visibility="{x:Bind ShowCodeTabs, Mode=OneWay}">
                     <StackPanel Orientation="Horizontal" Spacing="2">
                         <RadioButton x:Name="ProblemTab" GroupName="CapturePanelTabs" Content="Screen" IsChecked="{x:Bind IsProblemTab, Mode=OneWay}" Checked="TabChanged"
                                      Style="{StaticResource CaptureTabStyle}" AutomationProperties.Name="Screen insight tab"/>
@@ -136,7 +140,7 @@
                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Visibility="{x:Bind ShowInsightHeader, Mode=OneWay}"><local:AppIcon Glyph="app-window" FontSize="12"/><TextBlock Text="Screen insight" FontSize="12" FontWeight="SemiBold"/></StackPanel>
 
                 <!-- Earlier captures in this meeting. Paging is free: nothing is re-read. -->
-                <Border Grid.Column="1" CornerRadius="11" Background="{ThemeResource CaptureTabGroupBackground}" Padding="2,0" Visibility="{x:Bind HasHistory, Mode=OneWay}" VerticalAlignment="Center">
+                <Border Grid.Column="1" CornerRadius="11" Background="{ThemeResource CaptureTabGroupBackground}" Padding="2,0" local:CrispBorder.IsOn="True" Visibility="{x:Bind HasHistory, Mode=OneWay}" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" Spacing="2">
                         <Button Click="PreviousCapture_Click" IsEnabled="{x:Bind HasPreviousCapture, Mode=OneWay}" Width="20" Height="22" Padding="0" MinWidth="0" MinHeight="0"
                                 Background="Transparent" BorderThickness="0" CornerRadius="11"

@@ -76,14 +76,17 @@ public static class CrispBorder
         if (content is not null) host.Children.Add(content);
         border.Child = host;
 
-        var state = new BorderState(border, backdrop, compositor, shapeVisual, geometry, shape);
+        var state = new BorderState(border, host, backdrop, compositor, shapeVisual, geometry, shape);
         States.Add(border, state);
         state.Initialize();
     }
 
     private sealed class BorderState
     {
+        private static readonly SolidColorBrush TransparentHitTestBrush = new(Colors.Transparent);
+
         private readonly Border _border;
+        private readonly Grid _host;
         private readonly Grid _backdrop;
         private readonly Compositor _compositor;
         private readonly ShapeVisual _shapeVisual;
@@ -104,6 +107,7 @@ public static class CrispBorder
 
         public BorderState(
             Border border,
+            Grid host,
             Grid backdrop,
             Compositor compositor,
             ShapeVisual shapeVisual,
@@ -111,6 +115,7 @@ public static class CrispBorder
             CompositionSpriteShape shape)
         {
             _border = border;
+            _host = host;
             _backdrop = backdrop;
             _compositor = compositor;
             _shapeVisual = shapeVisual;
@@ -126,8 +131,9 @@ public static class CrispBorder
 
             _suppressing = true;
             if (IsSupportedBrush(_baseBackground)) _border.Background = null;
-            if (IsSupportedBrush(_baseBorderBrush)) _border.BorderBrush = null;
+            if (HasUniformBorder() && IsSupportedBrush(_baseBorderBrush)) _border.BorderBrush = null;
             _suppressing = false;
+            SyncHostHitTesting();
 
             _border.SizeChanged += (_, _) => SyncGeometry();
             _border.RegisterPropertyChangedCallback(Border.PaddingProperty, (_, _) => SyncBackdropMargin());
@@ -169,7 +175,7 @@ public static class CrispBorder
                 if (isBackground) _activeBackground = incoming;
                 else _activeBorderBrush = incoming;
 
-                if (IsSupportedBrush(incoming))
+                if (IsSupportedBrush(incoming) && (isBackground || HasUniformBorder()))
                 {
                     _suppressing = true;
                     if (isBackground) _border.Background = null;
@@ -189,7 +195,15 @@ public static class CrispBorder
             }
 
             WatchBrush(isBackground ? _activeBackground : _activeBorderBrush, isBackground);
+            if (isBackground) SyncHostHitTesting();
             SyncBrushes();
+        }
+
+        private void SyncHostHitTesting()
+        {
+            // Moving Background onto DirectComposition leaves Border.Background null; preserve
+            // WinUI hit-testing on the inner host whenever the Border originally had a fill.
+            _host.Background = _activeBackground is not null ? TransparentHitTestBrush : null;
         }
 
         private void WatchBrush(Brush? brush, bool isBackground)
@@ -243,10 +257,8 @@ public static class CrispBorder
 
             _shapeVisual.Size = new Vector2(w, h);
 
-            if (_requestedRadius <= 0 && _border.CornerRadius.TopLeft > 0)
-                _requestedRadius = _border.CornerRadius.TopLeft;
-
-            var outerR = (float)Math.Max(0, Math.Min(_border.CornerRadius.TopLeft, Math.Min(w, h) / 2.0));
+            var sourceRadius = _requestedRadius > 0 ? _requestedRadius : _border.CornerRadius.TopLeft;
+            var outerR = (float)Math.Max(0, Math.Min(sourceRadius, Math.Min(w, h) / 2.0));
             if (Math.Abs(_border.CornerRadius.TopLeft - outerR) > 0.01)
             {
                 _updatingRadius = true;
@@ -254,7 +266,7 @@ public static class CrispBorder
                 _updatingRadius = false;
             }
 
-            var t = (float)Math.Max(0, _border.BorderThickness.Left);
+            var t = HasUniformBorder() ? (float)Math.Max(0, _border.BorderThickness.Left) : 0f;
             if (t > 0)
             {
                 // Composition strokes are centered on the geometry path (half inside, half outside),
@@ -275,10 +287,18 @@ public static class CrispBorder
             }
         }
 
+        private bool HasUniformBorder()
+        {
+            var bt = _border.BorderThickness;
+            return Math.Abs(bt.Left - bt.Top) < 0.01
+                && Math.Abs(bt.Left - bt.Right) < 0.01
+                && Math.Abs(bt.Left - bt.Bottom) < 0.01;
+        }
+
         private void SyncBrushes()
         {
             _shape.FillBrush = IsSupportedBrush(_activeBackground) ? ToCompositionBrush(_activeBackground) : null;
-            _shape.StrokeBrush = _border.BorderThickness.Left > 0 && IsSupportedBrush(_activeBorderBrush)
+            _shape.StrokeBrush = HasUniformBorder() && _border.BorderThickness.Left > 0 && IsSupportedBrush(_activeBorderBrush)
                 ? ToCompositionBrush(_activeBorderBrush)
                 : null;
         }

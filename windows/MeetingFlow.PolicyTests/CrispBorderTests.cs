@@ -154,8 +154,57 @@ public sealed class CrispBorderTests
         // 1.2 DIP (light theme) and 0.5 DIP (the gear's ring) have no whole-pixel width at 100% scale.
         var shape = File.ReadAllText(Path.Combine(Dir("Views"), "OverlayWindow.WindowShape.cs"));
         Assert.DoesNotContain("1.2", shape);
+        var glass = File.ReadAllText(Path.Combine(Dir("Views"), "OverlayWindow.Glass.cs"));
+        Assert.DoesNotContain("isDark ? 1.0 : 1.2", glass);
         var xaml = File.ReadAllText(Path.Combine(Dir("Views"), "OverlayWindow.xaml"));
         Assert.DoesNotContain("StrokeThickness=\"0.5\"", xaml);
+    }
+
+    [Fact]
+    public void HoverSheenAndCardLayersUseCrispBorder()
+    {
+        var shared = File.ReadAllText(Path.Combine(Dir("Themes"), "Shared.xaml"));
+        Assert.Contains("x:Name=\"Hover\"", shared);
+        Assert.Contains("CornerRadius=\"{TemplateBinding CornerRadius}\" controls:CrispBorder.IsOn=\"True\"", shared);
+
+        var generic = File.ReadAllText(Path.Combine(Dir("Themes"), "Generic.xaml"));
+        Assert.Contains("x:Name=\"Sheen\" CornerRadius=\"15\" IsHitTestVisible=\"False\" controls:CrispBorder.IsOn=\"True\"", generic);
+        Assert.Contains("Background=\"{ThemeResource SectionCardBrush}\"", generic);
+        Assert.Contains("controls:CrispBorder.IsOn=\"True\"", generic);
+
+        var overlay = File.ReadAllText(Path.Combine(Dir("Views"), "OverlayWindow.xaml"));
+        Assert.Contains("x:Name=\"ButtonHover\" Background=\"White\" Opacity=\"0\" CornerRadius=\"{TemplateBinding CornerRadius}\" controls:CrispBorder.IsOn=\"True\"", overlay);
+        Assert.Contains("x:Name=\"ChipHover\" CornerRadius=\"11\" Background=\"Transparent\" controls:CrispBorder.IsOn=\"True\"", overlay);
+        Assert.Contains("<Setter Property=\"controls:ButtonMotion.IsOn\" Value=\"True\"/>", overlay);
+
+        var settings = File.ReadAllText(Path.Combine(Dir("Views"), "SettingsWindow.xaml"));
+        Assert.Contains("x:Name=\"ActionSheen\" Background=\"White\" Opacity=\"0\" CornerRadius=\"{TemplateBinding CornerRadius}\" IsHitTestVisible=\"False\" controls:CrispBorder.IsOn=\"True\"", settings);
+
+        var backdrop = File.ReadAllText(Path.Combine(Dir("Services"), "UI", "RoundedAcrylicBackdrop.cs"));
+        Assert.Contains("CompositionBorderMode.Soft", backdrop);
+        Assert.Contains("CompositionBitmapInterpolationMode.Linear", backdrop);
+    }
+
+    [Fact]
+    public void CircleHoverButtonAndCrispBorderPreserveHitTesting()
+    {
+        var overlay = File.ReadAllText(Path.Combine(Dir("Views"), "OverlayWindow.xaml"));
+        var start = overlay.IndexOf("x:Key=\"CircleHoverButtonStyle\"", StringComparison.Ordinal);
+        var style = overlay[start..overlay.IndexOf("</Style>", start, StringComparison.Ordinal)];
+        Assert.Contains("<Grid x:Name=\"ButtonRoot\" Background=\"Transparent\">", style);
+        Assert.Contains("IsHitTestVisible=\"False\"", style);
+
+        var crisp = File.ReadAllText(Path.Combine(Dir("Controls"), "CrispBorder.cs"));
+        Assert.Contains("TransparentHitTestBrush", crisp);
+        Assert.Contains("SyncHostHitTesting", crisp);
+    }
+
+    [Fact]
+    public void AppIconMapsAllUsedSegoeFluentCodepointsToPhosphorVectors()
+    {
+        var appIcon = File.ReadAllText(Path.Combine(Dir("Controls"), "AppIcon.cs"));
+        foreach (var hex in new[] { "E712", "E790", "E7F6", "E8C7", "EA8F", "ED14" })
+            Assert.Contains($"\"\\u{hex}\"", appIcon);
     }
 
     private static string Dir(string sub)

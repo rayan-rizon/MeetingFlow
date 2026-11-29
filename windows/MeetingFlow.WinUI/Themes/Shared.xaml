@@ -36,7 +36,7 @@
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
             <Grid x:Name="ButtonRoot" Background="Transparent" UseLayoutRounding="True">
                 <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" BackgroundSizing="OuterBorderEdge" CornerRadius="{TemplateBinding CornerRadius}" controls:CrispBorder.IsOn="True"/>
-                <Border x:Name="Hover" Background="{ThemeResource HoverBackground}" Opacity="0" IsHitTestVisible="False" CornerRadius="{TemplateBinding CornerRadius}"/>
+                <Border x:Name="Hover" Background="{ThemeResource HoverBackground}" Opacity="0" IsHitTestVisible="False" CornerRadius="{TemplateBinding CornerRadius}" controls:CrispBorder.IsOn="True"/>
                 <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Padding="{TemplateBinding Padding}" Foreground="{TemplateBinding Foreground}" FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}" FontFamily="{TemplateBinding FontFamily}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
                 <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates">
                     <VisualState x:Name="Normal"><Storyboard><DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></VisualState>
@@ -84,6 +84,7 @@
         <Setter Property="CornerRadius" Value="14"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="Padding" Value="14"/>
+        <Setter Property="controls:CrispBorder.IsOn" Value="True"/>
     </Style>
 
     <!-- ═══ Pill Button Style ═══ -->
@@ -120,6 +121,7 @@
     <Style x:Key="MetadataChipStyle" TargetType="Border">
         <Setter Property="CornerRadius" Value="20"/>
         <Setter Property="Padding" Value="8,3"/>
+        <Setter Property="controls:CrispBorder.IsOn" Value="True"/>
     </Style>
 
     <!-- ═══ Transcript Bubble Style ═══ -->
@@ -127,12 +129,14 @@
         <Setter Property="CornerRadius" Value="8"/>
         <Setter Property="Padding" Value="10,6"/>
         <Setter Property="Margin" Value="0,2"/>
+        <Setter Property="controls:CrispBorder.IsOn" Value="True"/>
     </Style>
 
     <!-- ═══ Settings Card Style ═══ -->
     <Style x:Key="SettingsCardStyle" TargetType="Border">
         <Setter Property="CornerRadius" Value="12"/>
         <Setter Property="Padding" Value="20"/>
+        <Setter Property="controls:CrispBorder.IsOn" Value="True"/>
     </Style>
 
     <!-- ═══ Auth Button Style ═══ -->
@@ -203,10 +207,16 @@
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
             <Grid Background="Transparent">
                 <VisualStateManager.VisualStateGroups>
-                    <VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal"/><VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Surface.Background" Value="#10808080"/></VisualState.Setters></VisualState><VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Surface.Opacity" Value="0.7"/></VisualState.Setters></VisualState><VisualState x:Name="Disabled"/></VisualStateGroup>
+                    <VisualStateGroup x:Name="CommonStates">
+                        <VisualState x:Name="Normal"/>
+                        <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Surface.Background" Value="#10808080"/></VisualState.Setters></VisualState>
+                        <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Surface.Opacity" Value="0.7"/></VisualState.Setters></VisualState>
+                        <VisualState x:Name="Disabled"/>
+                        <VisualStateGroup.Transitions><VisualTransition GeneratedDuration="0:0:0.12"/></VisualStateGroup.Transitions>
+                    </VisualStateGroup>
                     <VisualStateGroup x:Name="CheckStates"><VisualState x:Name="Unchecked"/><VisualState x:Name="Checked"><VisualState.Setters><Setter Target="Caption.Foreground" Value="White"/></VisualState.Setters></VisualState></VisualStateGroup>
                 </VisualStateManager.VisualStateGroups>
-                <Border x:Name="Surface" CornerRadius="14" Background="Transparent"/>
+                <Border x:Name="Surface" CornerRadius="14" Background="Transparent" controls:CrispBorder.IsOn="True"/>
                 <ContentPresenter x:Name="Caption" Content="{TemplateBinding Content}" Foreground="{ThemeResource TextPrimary}" Padding="{TemplateBinding Padding}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"/>
             </Grid>
         </ControlTemplate></Setter.Value></Setter>

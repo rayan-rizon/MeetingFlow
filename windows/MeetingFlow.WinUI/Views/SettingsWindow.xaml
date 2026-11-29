@@ -131,6 +131,7 @@
             <Thickness x:Key="CardBorderThickness">1</Thickness>
 
             <Style x:Key="SubscriptionActionStyle" TargetType="Button">
+                <Setter Property="controls:ButtonMotion.IsOn" Value="True"/>
                 <Setter Property="MinHeight" Value="28"/>
                 <Setter Property="MinWidth" Value="0"/>
                 <Setter Property="Padding" Value="10,6"/>
@@ -155,7 +156,7 @@
                             <VisualStateGroup.Transitions><VisualTransition GeneratedDuration="0:0:0.12"/></VisualStateGroup.Transitions>
                         </VisualStateGroup></VisualStateManager.VisualStateGroups>
                         <Border x:Name="ActionSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" BackgroundSizing="OuterBorderEdge" controls:CrispBorder.IsOn="True"/>
-                        <Border x:Name="ActionSheen" Background="White" Opacity="0" CornerRadius="{TemplateBinding CornerRadius}" IsHitTestVisible="False"/>
+                        <Border x:Name="ActionSheen" Background="White" Opacity="0" CornerRadius="{TemplateBinding CornerRadius}" IsHitTestVisible="False" controls:CrispBorder.IsOn="True"/>
                         <ContentPresenter Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="Center"/>
                     </Grid>
                 </ControlTemplate></Setter.Value></Setter>
@@ -209,7 +210,7 @@
                                     </VisualStateGroup>
                                 </VisualStateManager.VisualStateGroups>
                                 <ContentPresenter Content="{TemplateBinding Content}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
-                                <Border x:Name="ActionSheen" Background="White" Opacity="0" CornerRadius="{TemplateBinding CornerRadius}" IsHitTestVisible="False"/>
+                                <Border x:Name="ActionSheen" Background="White" Opacity="0" CornerRadius="{TemplateBinding CornerRadius}" IsHitTestVisible="False" controls:CrispBorder.IsOn="True"/>
                             </Grid>
                         </ControlTemplate>
                     </Setter.Value>
@@ -245,6 +246,7 @@
                 <Setter Property="CornerRadius" Value="6"/>
                 <Setter Property="Padding" Value="8,2"/>
                 <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="controls:CrispBorder.IsOn" Value="True"/>
             </Style>
             <Style x:Key="ValueBadgeText" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="12"/>
@@ -427,8 +429,9 @@
                         HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0"
                         CornerRadius="20" Background="{StaticResource SidebarSelected}"
                         BorderBrush="{StaticResource SidebarSelectedEdge}" BorderThickness="1"
+                        controls:CrispBorder.IsOn="True"
                         IsHitTestVisible="False">
-                        <Border CornerRadius="20" Background="{StaticResource SidebarSelectedHighlight}"/>
+                        <Border CornerRadius="20" Background="{StaticResource SidebarSelectedHighlight}" controls:CrispBorder.IsOn="True"/>
                     </Border>
                 <ListBox x:Name="SideNav"
                          SelectedIndex="{x:Bind ViewModel.SelectedTabIndex, Mode=OneWay}"
@@ -446,9 +449,9 @@
                          <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
                           <Grid x:Name="NavigationRow" Background="Transparent" RenderTransformOrigin="0.5,0.5">
                            <Grid.RenderTransform><ScaleTransform x:Name="NavigationPressTransform"/></Grid.RenderTransform>
-                           <Border x:Name="HoverSurface" Visibility="{Binding IsSelected, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource UnselectedHoverVisibility}}" CornerRadius="20" Background="{StaticResource SidebarHoverFill}" BorderBrush="{StaticResource SidebarHoverStroke}" BorderThickness="1" Opacity="0" IsHitTestVisible="False"/>
+                           <Border x:Name="HoverSurface" Visibility="{Binding IsSelected, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource UnselectedHoverVisibility}}" CornerRadius="20" Background="{StaticResource SidebarHoverFill}" BorderBrush="{StaticResource SidebarHoverStroke}" BorderThickness="1" Opacity="0" IsHitTestVisible="False" controls:CrispBorder.IsOn="True"/>
                            <ContentPresenter x:Name="NavigationContent" Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}" HorizontalContentAlignment="Stretch"/>
-                           <Border x:Name="NavigationFocus" CornerRadius="20" Background="Transparent" BorderBrush="{StaticResource SidebarFocus}" BorderThickness="2" Opacity="0" IsHitTestVisible="False"/>
+                           <Border x:Name="NavigationFocus" CornerRadius="20" Background="Transparent" BorderBrush="{StaticResource SidebarFocus}" BorderThickness="2" Opacity="0" IsHitTestVisible="False" controls:CrispBorder.IsOn="True"/>
                            <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="CommonStates">
                              <VisualState x:Name="Normal"/>

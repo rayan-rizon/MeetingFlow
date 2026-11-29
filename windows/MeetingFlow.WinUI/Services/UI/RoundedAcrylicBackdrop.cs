@@ -79,7 +79,7 @@ internal sealed class RoundedAcrylicBackdrop : SystemBackdrop
         _pillGeometry.Size = Vector2.Zero;
         var pillSprite = compositor.CreateSpriteShape(_pillGeometry);
         pillSprite.FillBrush = compositor.CreateColorBrush(Microsoft.UI.Colors.White);
-        _shape = compositor.CreateShapeVisual(); _shape.Size = new Vector2(1, 1); _shape.Shapes.Add(sprite); _shape.Shapes.Add(pillSprite);
+        _shape = compositor.CreateShapeVisual(); _shape.BorderMode = CompositionBorderMode.Soft; _shape.Size = new Vector2(1, 1); _shape.Shapes.Add(sprite); _shape.Shapes.Add(pillSprite);
         _surface = compositor.CreateVisualSurface(); _surface.SourceVisual = _shape; _surface.SourceSize = new Vector2(1, 1);
         var masked = new AlphaMaskEffect { Source = new CompositionEffectSourceParameter("Material"), AlphaMask = new CompositionEffectSourceParameter("Shape") };
         // The material fades with the opacity slider: at low opacity the panel is clear glass with a faint
@@ -90,6 +90,7 @@ internal sealed class RoundedAcrylicBackdrop : SystemBackdrop
         _brush.Properties.InsertScalar("Fade.Opacity", _strength);
         _brush.SetSourceParameter("Material", acrylic);
         var mask = compositor.CreateSurfaceBrush(_surface);
+        mask.BitmapInterpolationMode = CompositionBitmapInterpolationMode.Linear;
         mask.Stretch = CompositionStretch.None;
         mask.HorizontalAlignmentRatio = 0;
         mask.VerticalAlignmentRatio = 0;
@@ -132,8 +133,8 @@ internal sealed class RoundedAcrylicBackdrop : SystemBackdrop
         // The HWND backdrop surface uses physical pixels; XAML supplies logical
         // sizes. Explicit scaling keeps an un-stretched mask correct at high DPI.
         var physical = new Vector2(
-            (float)(content?.ActualWidth > 0 ? content.ActualWidth * scale : Math.Max(1, size.Width)),
-            (float)(content?.ActualHeight > 0 ? content.ActualHeight * scale : Math.Max(1, size.Height)));
+            MathF.Max(1, MathF.Round((float)(content?.ActualWidth > 0 ? content.ActualWidth * scale : size.Width))),
+            MathF.Max(1, MathF.Round((float)(content?.ActualHeight > 0 ? content.ActualHeight * scale : size.Height))));
         // Keep the sampling surface fixed while revealing the shape. Resizing this
         // surface every frame makes Windows resample the bar's acrylic and flash.
         var shapeHeight = (float)Math.Clamp(visibleHeight * scale ?? physical.Y, 1, physical.Y);
