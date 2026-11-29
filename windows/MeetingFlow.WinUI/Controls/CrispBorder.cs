@@ -63,6 +63,7 @@ public static class CrispBorder
         border.UseLayoutRounding = true;
 
         var shapeVisual = compositor.CreateShapeVisual();
+        shapeVisual.BorderMode = CompositionBorderMode.Soft;
         var geometry = compositor.CreateRoundedRectangleGeometry();
         var shape = compositor.CreateSpriteShape(geometry);
         shapeVisual.Shapes.Add(shape);

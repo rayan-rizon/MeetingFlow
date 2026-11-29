@@ -12,6 +12,10 @@ namespace MeetingFlow.WinUI.Services;
 public static class UrlSchemeRegistrar
 {
     private const string Scheme = "meetingflow";
+    internal const string OpenAppUri = "meetingflow://open/";
+
+    internal static bool IsOpenAppActivation(Uri? uri) =>
+        uri is { IsAbsoluteUri: true } && uri.AbsoluteUri == OpenAppUri;
 
     /// <summary>
     /// Register the meetingflow:// URL scheme for the current user.

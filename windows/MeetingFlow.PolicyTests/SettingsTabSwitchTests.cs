@@ -42,7 +42,7 @@ public sealed class SettingsTabSwitchTests
         // A Windows checkout has CRLF line endings; the body search below looks for "}\n".
         var code = File.ReadAllText(Path.Combine(Root(), "Services", "UI", "AnimationHelper.cs")).Replace("\r\n", "\n");
         var start = code.IndexOf("public static void MoveSettingsSelection", StringComparison.Ordinal);
-        var body = code[start..code.IndexOf("}\n", start + 400, StringComparison.Ordinal)];
+        var body = code[start..code.IndexOf("\n    }\n", start, StringComparison.Ordinal)];
         Assert.Contains("SettingsPillPeriodMs", code);
         var m = System.Text.RegularExpressions.Regex.Match(code, "SettingsPillPeriodMs = (\\d+)");
         Assert.True(m.Success && int.Parse(m.Groups[1].Value) <= 200, "natural period must be <= 200 ms");

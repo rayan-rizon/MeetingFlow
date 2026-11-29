@@ -79,26 +79,43 @@ public static class AnimationHelper
         visual.StartAnimation("Translation.Y", translation);
     }
 
-    /// <summary>Natural period of the sidebar pill's spring. The macOS spring settles in about half a second; a pill that
-    /// people drag through many times a session reads as lag at that speed, so this one is critically damped and quick.</summary>
-    private const int SettingsPillPeriodMs = 80;
+    /// <summary>Natural period of the sidebar pill's spring. Critically damped and snappy so rapid tab clicks retarget without lag.</summary>
+    private const int SettingsPillPeriodMs = 55;
 
     /// <summary>
-    /// The shared sidebar pill: a critically damped spring (no overshoot) that settles in about 250 ms.
+    /// The shared sidebar pill: a critically damped spring (no overshoot) that retargets smoothly
+    /// in GPU composition without mutating layout margins.
     /// </summary>
-    public static void MoveSettingsSelection(UIElement element, double offsetY)
+    public static void MoveSettingsSelection(UIElement element, double targetX, double targetY, bool animate)
     {
         ElementCompositionPreview.SetIsTranslationEnabled(element, true);
         var visual = ElementCompositionPreview.GetElementVisual(element);
-        visual.Properties.StopAnimation("Translation");
-        visual.Properties.InsertVector3("Translation", Vector3.Zero);
-        if (ReducedMotion || Math.Abs(offsetY) < 0.5) return;
+        var target = new Vector3((float)targetX, (float)targetY, 0);
+        if (!animate || ReducedMotion) { visual.Properties.StopAnimation("Translation"); visual.Properties.InsertVector3("Translation", target); return; }
         var motion = visual.Compositor.CreateSpringVector3Animation();
-        motion.InitialValue = new Vector3(0, (float)offsetY, 0);
-        motion.FinalValue = Vector3.Zero;
+        motion.FinalValue = target;
         motion.DampingRatio = 1f;
         motion.Period = TimeSpan.FromMilliseconds(SettingsPillPeriodMs);
         visual.Properties.StartAnimation("Translation", motion);
+    }
+
+    /// <summary>Smoothly animates a UIElement's visual opacity with a cubic ease-out curve.</summary>
+    public static void AnimateOpacity(UIElement element, float toOpacity, int durationMs = 140)
+    {
+        if (element is null) return;
+        var visual = ElementCompositionPreview.GetElementVisual(element);
+        if (ReducedMotion)
+        {
+            visual.StopAnimation("Opacity");
+            visual.Opacity = toOpacity;
+            return;
+        }
+        var compositor = visual.Compositor;
+        var easing = compositor.CreateCubicBezierEasingFunction(new Vector2(0.22f, 1f), new Vector2(0.36f, 1f));
+        var anim = compositor.CreateScalarKeyFrameAnimation();
+        anim.InsertKeyFrame(1f, toOpacity, easing);
+        anim.Duration = TimeSpan.FromMilliseconds(durationMs);
+        visual.StartAnimation("Opacity", anim);
     }
     /// <summary>A glyph arriving in a rolling number: from <paramref name="fromY"/> below to rest, fading in (280 ms, SwiftUI smooth).</summary>
     public static void RollIn(UIElement element, float fromY)

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -11,6 +12,10 @@ namespace MeetingFlow.WinUI;
 
 public static class Program
 {
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool AllowSetForegroundWindow(uint processId);
+
     [STAThread]
     public static void Main(string[] args)
     {
@@ -45,6 +50,11 @@ public static class Program
             var activationArgs = AppInstance.GetCurrent().GetActivatedEventArgs();
             try
             {
+                // The browser grants foreground rights to the process it launches.
+                // Pass those rights to the instance that owns the app window.
+                if (UrlSchemeRegistrar.IsOpenAppActivation(App.TryExtractActivationUri(activationArgs)))
+                    AllowSetForegroundWindow(mainInstance.ProcessId);
+
                 mainInstance.RedirectActivationToAsync(activationArgs).AsTask().GetAwaiter().GetResult();
             }
             finally

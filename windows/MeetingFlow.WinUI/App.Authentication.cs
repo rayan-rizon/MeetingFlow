@@ -34,6 +34,37 @@ public sealed partial class App
         TryShowOnboarding(startAtAccount: true, closeAfterSignIn: AppPreferences.Shared.OnboardingComplete);
     }
 
+    private void HandleGoogleSignInCompleted() => _dispatcherQueue?.TryEnqueue(ReturnToSignedInWindow);
+
+    private void ReturnToSignedInWindow()
+    {
+        if (_onboardingWindow is { } onboarding)
+        {
+            WindowHelper.BringToFront(onboarding);
+            if (AppPreferences.Shared.OnboardingComplete)
+            {
+                onboarding.Closed -= ReturnToSignedInShellAfterClose;
+                onboarding.Closed += ReturnToSignedInShellAfterClose;
+            }
+            return;
+        }
+
+        ShowSignedInShell();
+    }
+
+    private void ReturnToSignedInShellAfterClose(object sender, WindowEventArgs args) =>
+        _dispatcherQueue?.TryEnqueue(ShowSignedInShell);
+
+    private void ShowSignedInShell()
+    {
+        ClearHiddenByUser();
+        if (TryFocusSettingsWindow(tabIndex: null)) return;
+
+        RevealOverlay();
+        if (_overlayWindow is { } overlay)
+            WindowHelper.BringToFront(overlay);
+    }
+
     private void ToggleAuth()
     {
         if (SupabaseService.Shared.IsAuthenticated)

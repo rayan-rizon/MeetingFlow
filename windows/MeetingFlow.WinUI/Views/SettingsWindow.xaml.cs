@@ -25,7 +25,7 @@ namespace MeetingFlow.WinUI.Views;
 public sealed partial class SettingsWindow : Window
 {
     private bool _animateNextSettingsTabChange;
-    private double? _lastNavigationY;
+    private bool _hasInitializedNavPill;
     private int _settingsNavigationVersion;
     private readonly WindowSizeConstraints _windowSizeConstraints;
     public SettingsViewModel ViewModel { get; }
@@ -271,10 +271,10 @@ public sealed partial class SettingsWindow : Window
         SetSettingsBrush("SubtleStroke", palette.Choose(Color.FromArgb(10, 0, 0, 0), Color.FromArgb(20, 255, 255, 255)));
         SetSettingsBrush("RowHoverFill", palette.Choose(Color.FromArgb(8, 0, 0, 0), Color.FromArgb(10, 255, 255, 255)));
         SetSettingsBrush("RowPressedFill", palette.Choose(Color.FromArgb(14, 0, 0, 0), Color.FromArgb(16, 255, 255, 255)));
-        SetSettingsBrush("SidebarSelected", palette.Choose(Color.FromArgb(6, 255, 255, 255), Color.FromArgb(45, 255, 255, 255)));
-        SetSettingsBrush("SidebarSelectedStroke", palette.Choose(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(10, 255, 255, 255)));
-        SetSettingsBrush("SidebarHoverFill", palette.Choose(Color.FromArgb(8, 0, 0, 0), Color.FromArgb(11, 255, 255, 255)));
-        SetSettingsBrush("SidebarHoverStroke", palette.Choose(Color.FromArgb(18, 17, 24, 39), Color.FromArgb(18, 255, 255, 255)));
+        SetSettingsBrush("SidebarSelected", palette.Choose(Color.FromArgb(215, 255, 255, 255), Color.FromArgb(42, 255, 255, 255)));
+        SetSettingsBrush("SidebarSelectedStroke", palette.Choose(Color.FromArgb(20, 0, 0, 0), Color.FromArgb(14, 255, 255, 255)));
+        SetSettingsBrush("SidebarHoverFill", palette.Choose(Color.FromArgb(12, 0, 0, 0), Color.FromArgb(15, 255, 255, 255)));
+        SetSettingsBrush("SidebarHoverStroke", palette.Choose(Color.FromArgb(18, 0, 0, 0), Color.FromArgb(22, 255, 255, 255)));
         SetSettingsBrush("SidebarFocus", palette.Choose(Color.FromArgb(255, 3, 105, 161), Color.FromArgb(255, 125, 211, 252)));
         ApplySidebarGradients(palette);
         SetSettingsBrush("SidebarAccent", palette.Choose(Color.FromArgb(32, 14, 116, 144), Color.FromArgb(22, 125, 211, 252)));

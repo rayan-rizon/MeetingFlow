@@ -84,6 +84,7 @@ public sealed partial class App
 
         // Auth state transitions
         SupabaseService.Shared.PropertyChanged += HandleSupabaseStateChanged;
+        SupabaseService.Shared.GoogleSignInCompleted += HandleGoogleSignInCompleted;
 
         // Phase 6: Wire URL scheme (protocol) activation handler for meetingflow:// deep links
         try { AppInstance.GetCurrent().Activated += OnAppInstanceActivated; }

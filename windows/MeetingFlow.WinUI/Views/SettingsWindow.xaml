@@ -424,14 +424,14 @@
                 <!-- Nav items -->
                 <Grid x:Name="SettingsNavigationHost" Grid.Row="1">
                     <Border x:Name="NavigationSelectionCapsule" Height="40" Width="220"
-                        HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12,12,0,0"
+                        HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0"
                         CornerRadius="20" Background="{StaticResource SidebarSelected}"
                         BorderBrush="{StaticResource SidebarSelectedEdge}" BorderThickness="1"
                         IsHitTestVisible="False">
                         <Border CornerRadius="20" Background="{StaticResource SidebarSelectedHighlight}"/>
                     </Border>
                 <ListBox x:Name="SideNav"
-                         SelectedIndex="{x:Bind ViewModel.SelectedTabIndex, Mode=TwoWay}"
+                         SelectedIndex="{x:Bind ViewModel.SelectedTabIndex, Mode=OneWay}"
                          SelectionChanged="SideNav_SelectionChanged"
                          Background="Transparent"
                          BorderThickness="0"
@@ -454,15 +454,17 @@
                              <VisualState x:Name="Normal"/>
                              <VisualState x:Name="PointerOver"><VisualState.Setters>
                               <Setter Target="HoverSurface.Opacity" Value="1"/>
+                              <Setter Target="NavigationContent.Opacity" Value="0.94"/>
                              </VisualState.Setters></VisualState>
                              <VisualState x:Name="Pressed"><VisualState.Setters>
                               <Setter Target="HoverSurface.Opacity" Value="1"/>
+                              <Setter Target="NavigationContent.Opacity" Value="1"/>
                               <Setter Target="NavigationPressTransform.ScaleX" Value="0.992"/>
                               <Setter Target="NavigationPressTransform.ScaleY" Value="0.992"/>
                              </VisualState.Setters></VisualState>
                              <VisualState x:Name="Disabled"/>
                              <VisualStateGroup.Transitions>
-                              <VisualTransition GeneratedDuration="0:0:0.06"/>
+                              <VisualTransition GeneratedDuration="0:0:0.15"/>
                              </VisualStateGroup.Transitions>
                             </VisualStateGroup>
                             <VisualStateGroup x:Name="SelectionStates">
@@ -476,7 +478,7 @@
                               <Setter Target="NavigationContent.Opacity" Value="1"/>
                              </VisualState.Setters></VisualState>
                              <VisualStateGroup.Transitions>
-                              <VisualTransition GeneratedDuration="0:0:0"/>
+                              <VisualTransition GeneratedDuration="0:0:0.12"/>
                              </VisualStateGroup.Transitions>
                             </VisualStateGroup>
                             <VisualStateGroup x:Name="FocusStates">

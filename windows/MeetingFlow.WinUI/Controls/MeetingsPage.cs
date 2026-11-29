@@ -29,9 +29,13 @@ public sealed class MeetingsPage : UserControl
     private enum Scope { All, Interviews, Meetings }
     private enum DetailTab { Notes, Transcript, Insights }
 
+    private sealed record RowHandle(Guid Id, Button RowButton, Border HoverLayer, Border SelectedLayer, Border GlyphBorder, Border AccentBar, Color KindTint);
+
     private readonly Func<string, SolidColorBrush> _ink;
     private readonly Func<IntPtr> _windowHandle;
     private readonly List<SessionHistoryItem> _items = [];
+    private readonly Dictionary<Guid, RowHandle> _rowHandles = [];
+    private readonly HashSet<Guid> _hoveredRows = [];
     private readonly StackPanel _list = new() { Spacing = 2, Padding = new Thickness(8, 0, 8, 14) };
     private readonly ScrollViewer _listScroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, IsTabStop = true };
     private readonly TextBlock _countLine = new() { FontSize = 12, FontWeight = FontWeights.Medium };
@@ -75,6 +79,15 @@ public sealed class MeetingsPage : UserControl
         _listScroll.KeyDown += OnListKeyDown;
         Loaded += (_, _) => EventBus.Shared.OnMeetingInsightsChanged += OnInsightsChanged;
         Unloaded += (_, _) => EventBus.Shared.OnMeetingInsightsChanged -= OnInsightsChanged;
+        ActualThemeChanged += (_, _) =>
+        {
+            foreach (var handle in _rowHandles.Values)
+            {
+                ApplyLayerBrushes(handle.HoverLayer, hovered: true, selected: false);
+                ApplyLayerBrushes(handle.SelectedLayer, hovered: false, selected: true);
+                UpdateRowVisual(handle, _selected?.Id == handle.Id, _hoveredRows.Contains(handle.Id), animate: false);
+            }
+        };
     }
 
     private FontFamily? Rounded => Application.Current.Resources.TryGetValue("RoundedFont", out var font) ? font as FontFamily : null;
@@ -229,6 +242,8 @@ public sealed class MeetingsPage : UserControl
 
         RebuildTrashEntry();
         _list.Children.Clear();
+        _rowHandles.Clear();
+        _hoveredRows.Clear();
         var visible = VisibleItems();
         if (_items.Count == 0) { if (!_showsDeleted) ShowDetailEmpty(); return; }
         if (visible.Count == 0)
@@ -303,31 +318,86 @@ public sealed class MeetingsPage : UserControl
 
         var surface = new Grid();
         surface.Children.Add(grid);
-        if (selected)
-            surface.Children.Add(new Border { Width = 3, CornerRadius = new CornerRadius(1.5), Margin = new Thickness(-6, 5, 0, 5), HorizontalAlignment = HorizontalAlignment.Left, Background = _ink("AccentOrange") });
+        var accentBar = new Border
+        {
+            Width = 3,
+            CornerRadius = new CornerRadius(1.5),
+            Margin = new Thickness(-6, 5, 0, 5),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Background = _ink("AccentOrange"),
+            Opacity = selected ? 1 : 0,
+            IsHitTestVisible = false,
+        };
+        surface.Children.Add(accentBar);
 
-        var restBg = new SolidColorBrush(selected ? Color.FromArgb(23, 255, 255, 255) : Microsoft.UI.Colors.Transparent);
-        var hoverBg = new SolidColorBrush(Color.FromArgb(selected ? (byte)28 : (byte)13, 255, 255, 255));
-        var rowBorder = new Border
+        var hoverLayer = new Border
         {
             CornerRadius = new CornerRadius(10),
-            BorderThickness = new Thickness(0),
+            BorderThickness = new Thickness(1),
+            Opacity = 0,
+            IsHitTestVisible = false,
+        };
+        ApplyLayerBrushes(hoverLayer, hovered: true, selected: false);
+
+        var selectedLayer = new Border
+        {
+            CornerRadius = new CornerRadius(10),
+            BorderThickness = new Thickness(1),
+            Opacity = selected ? 1 : 0,
+            IsHitTestVisible = false,
+        };
+        ApplyLayerBrushes(selectedLayer, hovered: false, selected: true);
+
+        var rowContent = new Border
+        {
             Padding = new Thickness(10, 9, 10, 9),
-            Background = restBg,
             Child = surface,
         };
-        CrispBorder.SetIsOn(rowBorder, true);
+        var rowRoot = new Grid
+        {
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5),
+            RenderTransform = new ScaleTransform(),
+        };
+        rowRoot.Children.Add(hoverLayer);
+        rowRoot.Children.Add(selectedLayer);
+        rowRoot.Children.Add(rowContent);
+
         var row = new Button
         {
-            Content = rowBorder, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Content = rowRoot, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Padding = new Thickness(0), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(0),
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             Template = PlainButtonTemplate(),
         };
         Capsule.SetIsOn(row, false);
         ButtonMotion.SetIsOn(row, false);
-        row.PointerEntered += (_, _) => rowBorder.Background = hoverBg;
-        row.PointerExited += (_, _) => rowBorder.Background = restBg;
+        var handle = new RowHandle(item.Id, row, hoverLayer, selectedLayer, glyph, accentBar, kind.Tint);
+        _rowHandles[item.Id] = handle;
+
+        void SetPressedScale(double scale)
+        {
+            if (rowRoot.RenderTransform is ScaleTransform st)
+            {
+                st.ScaleX = scale;
+                st.ScaleY = scale;
+            }
+        }
+        row.PointerEntered += (_, _) =>
+        {
+            _hoveredRows.Add(item.Id);
+            UpdateRowVisual(handle, _selected?.Id == item.Id, hovered: true, animate: true);
+        };
+        row.PointerExited += (_, _) =>
+        {
+            _hoveredRows.Remove(item.Id);
+            SetPressedScale(1.0);
+            UpdateRowVisual(handle, _selected?.Id == item.Id, hovered: false, animate: true);
+        };
+        row.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => SetPressedScale(0.992)), true);
+        row.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => SetPressedScale(1.0)), true);
+        row.PointerCanceled += (_, _) => SetPressedScale(1.0);
+        row.PointerCaptureLost += (_, _) => SetPressedScale(1.0);
         var parts = new List<string> { item.DisplayTitle, item.Date.ToString("MMM d, h:mm tt") };
         if (item.DurationText is { } duration) parts.Add(duration);
         if (item.HasNotes) parts.Add("notes ready");
@@ -339,6 +409,39 @@ public sealed class MeetingsPage : UserControl
         menu.Items.Add(delete);
         row.ContextFlyout = menu;
         return row;
+    }
+
+    private Color PrimaryInkColor() =>
+        ActualTheme == ElementTheme.Light
+            ? Color.FromArgb(255, 0, 0, 0)
+            : Color.FromArgb(255, 255, 255, 255);
+
+    private void ApplyLayerBrushes(Border layer, bool hovered, bool selected)
+    {
+        var ink = PrimaryInkColor();
+        byte bgAlpha = selected ? (byte)24 : (hovered ? (byte)14 : (byte)0);
+        byte borderAlpha = selected ? (byte)22 : (hovered ? (byte)14 : (byte)0);
+        layer.Background = new SolidColorBrush(bgAlpha == 0 ? Microsoft.UI.Colors.Transparent : Color.FromArgb(bgAlpha, ink.R, ink.G, ink.B));
+        layer.BorderBrush = new SolidColorBrush(borderAlpha == 0 ? Microsoft.UI.Colors.Transparent : Color.FromArgb(borderAlpha, ink.R, ink.G, ink.B));
+    }
+
+    private static void UpdateRowVisual(RowHandle handle, bool selected, bool hovered, bool animate)
+    {
+        float selectedOpacity = selected ? 1f : 0f;
+        float hoverOpacity = !selected && hovered ? 1f : 0f;
+        handle.GlyphBorder.Background = new SolidColorBrush(Color.FromArgb((byte)(selected ? 56 : 31), handle.KindTint.R, handle.KindTint.G, handle.KindTint.B));
+        if (animate)
+        {
+            AnimationHelper.AnimateOpacity(handle.SelectedLayer, selectedOpacity, 140);
+            AnimationHelper.AnimateOpacity(handle.HoverLayer, hoverOpacity, 120);
+            AnimationHelper.AnimateOpacity(handle.AccentBar, selectedOpacity, 140);
+        }
+        else
+        {
+            handle.SelectedLayer.Opacity = selectedOpacity;
+            handle.HoverLayer.Opacity = hoverOpacity;
+            handle.AccentBar.Opacity = selectedOpacity;
+        }
     }
 
     private void OnListKeyDown(object sender, KeyRoutedEventArgs e)
@@ -355,12 +458,23 @@ public sealed class MeetingsPage : UserControl
 
     private void Select(SessionHistoryItem? item)
     {
+        var previousId = _selected?.Id;
+        var wasShowingDeleted = _showsDeleted;
         if (item is not null) _showsDeleted = false;
-        bool changed = _selected?.Id != item?.Id;
+        bool changed = previousId != item?.Id;
+        if (!changed && !wasShowingDeleted && _detail.Children.Count > 0) return;
         _selected = item;
         if (changed && item is not null)
             _tab = item.HasNotes || item.Session.Turns.Count == 0 ? DetailTab.Notes : DetailTab.Transcript;
-        RebuildList();
+
+        if (previousId is { } prev && _rowHandles.TryGetValue(prev, out var prevHandle))
+            UpdateRowVisual(prevHandle, selected: false, hovered: _hoveredRows.Contains(prev), animate: true);
+        if (item is not null && _rowHandles.TryGetValue(item.Id, out var nextHandle))
+        {
+            UpdateRowVisual(nextHandle, selected: true, hovered: _hoveredRows.Contains(item.Id), animate: true);
+            nextHandle.RowButton.StartBringIntoView();
+        }
+        if (wasShowingDeleted) RebuildTrashEntry();
         RenderDetail();
     }
 

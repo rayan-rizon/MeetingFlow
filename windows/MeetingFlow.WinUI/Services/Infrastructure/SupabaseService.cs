@@ -57,6 +57,7 @@ public sealed class SupabaseService : INotifyPropertyChanged
     private SupabaseUser? _currentUser;
     private readonly object _oauthLock = new();
     private OAuthAttempt? _pendingOAuth;
+    private GoogleOAuthLoopback? _googleBrowserHandoff;
     private readonly object _restoreLock = new();
     private Task? _restoreTask;
 
@@ -135,12 +136,19 @@ public sealed class SupabaseService : INotifyPropertyChanged
     }
 
     // ── Auth: OAuth ───────────────────────────────────────
+    internal event Action? GoogleSignInCompleted;
+
     public Task SignInWithGoogleAsync() => SignInWithOAuthAsync("google");
     public Task SignInWithAppleAsync() => SignInWithOAuthAsync("apple");
 
+    internal void AcknowledgeGoogleBrowserHandoff() =>
+        Volatile.Read(ref _googleBrowserHandoff)?.AcknowledgeAppOpened();
+
     private async Task SignInWithOAuthAsync(string provider)
     {
-        OAuthAttempt attempt;
+        var attempt = new OAuthAttempt();
+        using var loopback = provider == "google" ? new GoogleOAuthLoopback(attempt.Nonce) : null;
+        attempt.LoopbackRedirect = loopback?.RedirectUri;
         lock (_oauthLock)
         {
             // Starting again supersedes whatever was in flight, rather than being refused.
@@ -156,30 +164,23 @@ public sealed class SupabaseService : INotifyPropertyChanged
                     new SupabaseException("Sign-in was restarted."));
             }
 
-            attempt = new OAuthAttempt();
             _pendingOAuth = attempt;
         }
 
-        var authURL = BuildOAuthUrl(
-            provider,
-            attempt.Nonce,
-            CreateOAuthChallenge(attempt.Verifier));
-
-        // Open the system default browser for the provider handshake. Google blocks OAuth in
-        // embedded webviews, so a real browser is required. Supabase redirects back to
-        // meetingflow://auth/callback, which the OS routes to this app; App.OnAppInstanceActivated
-        // → HandleUrlActivation → HandleOAuthCallbackAsync completes the sign-in.
-        AppLogger.Auth.Info($"Starting {provider} OAuth with PKCE.");
-
         try
         {
+            var authURL = BuildOAuthUrl(provider, CreateOAuthChallenge(attempt.Verifier), attempt.LoopbackRedirect);
+            AppLogger.Auth.Info($"Starting {provider} OAuth with PKCE.");
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
             {
                 FileName = authURL,
                 UseShellExecute = true
             });
 
-            await attempt.Completion.Task.WaitAsync(TimeSpan.FromMinutes(5));
+            if (loopback is null)
+                await attempt.Completion.Task.WaitAsync(TimeSpan.FromMinutes(5));
+            else
+                await CompleteGoogleOAuthInBrowserAsync(attempt, loopback);
         }
         catch
         {
@@ -188,25 +189,66 @@ public sealed class SupabaseService : INotifyPropertyChanged
         }
     }
 
-    internal static string BuildGoogleOAuthUrl(
-        string oauthNonce,
-        string codeChallenge) => BuildOAuthUrl("google", oauthNonce, codeChallenge);
+    private async Task CompleteGoogleOAuthInBrowserAsync(OAuthAttempt attempt, GoogleOAuthLoopback loopback)
+    {
+        var receive = loopback.ReceiveAsync();
+        var completion = attempt.Completion.Task;
+        var ready = await Task.WhenAny(receive, completion).WaitAsync(TimeSpan.FromMinutes(5));
+        if (ready == receive && await receive is { } context)
+        {
+            try
+            {
+                await HandleOAuthCallbackAsync(context.Request.Url!.AbsoluteUri);
+            }
+            catch (Exception exception)
+            {
+                FailPendingOAuth(attempt, exception);
+            }
 
-    internal static string BuildOAuthUrl(string provider, string oauthNonce, string codeChallenge)
+            await SendGoogleBrowserResultAsync(loopback, context.Response, completion.IsCompletedSuccessfully);
+        }
+
+        await completion;
+    }
+
+    private async Task SendGoogleBrowserResultAsync(
+        GoogleOAuthLoopback loopback, System.Net.HttpListenerResponse response, bool success)
+    {
+        if (success)
+        {
+            Volatile.Write(ref _googleBrowserHandoff, loopback);
+            GoogleSignInCompleted?.Invoke();
+        }
+
+        try
+        {
+            await GoogleOAuthLoopback.RespondAsync(response, success);
+            if (success) await loopback.WaitForBrowserCleanupAsync();
+        }
+        catch (Exception exception) when (exception is System.Net.HttpListenerException or System.IO.IOException)
+        {
+            AppLogger.Auth.Info("The browser disconnected before receiving the OAuth result.");
+        }
+        finally
+        {
+            if (success) Interlocked.CompareExchange(ref _googleBrowserHandoff, null, loopback);
+        }
+    }
+
+    internal static string BuildOAuthUrl(string provider, string codeChallenge, Uri? loopbackRedirect = null)
     {
         if (provider is not ("google" or "apple"))
             throw new ArgumentException("Unsupported sign-in provider.", nameof(provider));
 
-        if (string.IsNullOrWhiteSpace(oauthNonce))
-            throw new ArgumentException("OAuth nonce is required.", nameof(oauthNonce));
+        if (provider == "google" && loopbackRedirect is null)
+            throw new ArgumentException("Google sign-in requires a loopback redirect.", nameof(loopbackRedirect));
 
         if (string.IsNullOrWhiteSpace(codeChallenge))
             throw new ArgumentException("PKCE challenge is required.", nameof(codeChallenge));
 
-        // Keep the exact allow-listed redirect. The retained verifier binds the
-        // one-use authorization code to this process and sign-in attempt.
+        var redirect = loopbackRedirect?.AbsoluteUri ?? RedirectURL;
         return $"{ProjectURL}/auth/v1/authorize?provider={provider}" +
-            $"&redirect_to={Uri.EscapeDataString(RedirectURL)}" +
+            $"&redirect_to={Uri.EscapeDataString(redirect)}" +
             $"&code_challenge={Uri.EscapeDataString(codeChallenge)}&code_challenge_method=s256";
     }
 
@@ -253,7 +295,7 @@ public sealed class SupabaseService : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Handle the OAuth callback URL (called from custom URI handler: meetingflow://auth/callback).
+    /// Handle the OAuth callback from the browser listener or custom URI handler.
     /// Supabase returns a one-use PKCE authorization code on success.
     /// </summary>
     public async Task HandleOAuthCallbackAsync(string callbackUrl)
@@ -271,9 +313,7 @@ public sealed class SupabaseService : INotifyPropertyChanged
                 description.Contains("oauth state", StringComparison.OrdinalIgnoreCase))
             {
                 var exception = new SupabaseException(
-                    "OAuth state mismatch. This usually means the Supabase project's Site URL " +
-                    "is set to localhost instead of meetingflow://auth/callback. " +
-                    "Check Supabase Dashboard → Authentication → URL Configuration.");
+                    "The sign-in request expired or could not be verified. Please try signing in again.");
                 FailPendingOAuth(attempt, exception);
                 throw exception;
             }
@@ -354,11 +394,11 @@ public sealed class SupabaseService : INotifyPropertyChanged
                 throw new SupabaseException("Unexpected OAuth callback without an active sign-in request.");
             }
 
-            // The nonce is no longer carried in redirect_to (see BuildGoogleOAuthUrl — an extra
-            // query broke Supabase's allow-list match). It is still honoured when present, so a
-            // stale callback from an older attempt cannot consume the current one; when absent,
-            // PKCE remains the binding control and the single pending attempt is the target.
-            if (!IsValidOAuthCallbackShape(callbackUrl))
+            var matchesRedirect = attempt.LoopbackRedirect is { } redirect
+                ? Uri.TryCreate(callbackUrl, UriKind.Absolute, out var uri) &&
+                  uri.GetLeftPart(UriPartial.Path) == redirect.AbsoluteUri
+                : IsValidOAuthCallbackShape(callbackUrl);
+            if (!matchesRedirect)
                 throw new SupabaseException("OAuth callback did not match the active sign-in request.");
 
             if (OAuthCallbackCarriesNonce(callbackUrl)
@@ -720,6 +760,7 @@ public sealed class SupabaseService : INotifyPropertyChanged
             new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal string Nonce { get; } = CreateOAuthNonce();
         internal string Verifier { get; } = CreateOAuthVerifier();
+        internal Uri? LoopbackRedirect { get; set; }
         internal bool CallbackConsumed { get; set; }
     }
 

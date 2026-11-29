@@ -46,23 +46,35 @@ public sealed partial class SettingsWindow
     /// </summary>
     private void SideNav_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        ContentScrollViewer?.ChangeView(null, 0, null, disableAnimation: true);
         MoveSettingsSelection(_animateNextSettingsTabChange);
+        int targetIndex = SideNav.SelectedIndex;
+        if (targetIndex >= 0 && ViewModel.SelectedTabIndex != targetIndex)
+        {
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (SideNav.SelectedIndex == targetIndex && ViewModel.SelectedTabIndex != targetIndex)
+                {
+                    ContentScrollViewer?.ChangeView(null, 0, null, disableAnimation: true);
+                    ViewModel.SelectedTabIndex = targetIndex;
+                }
+            });
+        }
+        else
+        {
+            ContentScrollViewer?.ChangeView(null, 0, null, disableAnimation: true);
+        }
     }
 
     private void MoveSettingsSelection(bool animate)
     {
         if (SideNav.ContainerFromIndex(SideNav.SelectedIndex) is not ListBoxItem item) return;
         var position = item.TransformToVisual(SettingsNavigationHost).TransformPoint(new Windows.Foundation.Point());
-        var offset = animate && _lastNavigationY is { } previous ? previous - position.Y : 0;
-        _lastNavigationY = position.Y;
-        if (NavigationSelectionCapsule.Margin.Top != position.Y || NavigationSelectionCapsule.Margin.Left != position.X)
-            NavigationSelectionCapsule.Margin = new Thickness(position.X, position.Y, 0, 0);
         if (NavigationSelectionCapsule.Width != item.ActualWidth)
             NavigationSelectionCapsule.Width = item.ActualWidth;
         if (NavigationSelectionCapsule.Height != item.ActualHeight)
             NavigationSelectionCapsule.Height = item.ActualHeight;
-        AnimationHelper.MoveSettingsSelection(NavigationSelectionCapsule, offset);
+        AnimationHelper.MoveSettingsSelection(NavigationSelectionCapsule, position.X, position.Y, animate && _hasInitializedNavPill);
+        _hasInitializedNavPill = true;
     }
 
     private void SideNav_PointerPressed(object sender, PointerRoutedEventArgs e)
@@ -116,8 +128,8 @@ public sealed partial class SettingsWindow
             {
                 double durationMs = group.Name switch
                 {
-                    "CommonStates" => 60,
-                    "SelectionStates" => 0,
+                    "CommonStates" => 150,
+                    "SelectionStates" => 120,
                     _ => 0
                 };
                 if (!animationsEnabled) durationMs = 0;

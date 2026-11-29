@@ -798,26 +798,55 @@ public sealed class TodayMeetingsStrip : UserControl
         grid.Children.Add(text);
 
         var restBorder = Faded("TextPrimary", 0.10);
-        var hoverBorder = _ink("AccentOrange");
+        var hoverOutline = new Border
+        {
+            CornerRadius = new CornerRadius(12),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(153, 255, 85, 0)),
+            BorderThickness = new Thickness(1),
+            Opacity = 0,
+            IsHitTestVisible = false,
+        };
+        CrispBorder.SetIsOn(hoverOutline, true);
         var card = new Border
         {
             Width = 260, Height = 66, Padding = new Thickness(10), CornerRadius = new CornerRadius(12),
             Background = _ink("Bg"), BorderBrush = restBorder, BorderThickness = new Thickness(1), Child = grid,
         };
         CrispBorder.SetIsOn(card, true);
+        var tileHost = new Grid
+        {
+            RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5),
+            RenderTransform = new ScaleTransform(),
+        };
+        tileHost.Children.Add(card);
+        tileHost.Children.Add(hoverOutline);
         var button = new Button
         {
-            Content = card, Padding = new Thickness(0), BorderThickness = new Thickness(0), Background = new SolidColorBrush(Colors.Transparent),
+            Content = tileHost, Padding = new Thickness(0), BorderThickness = new Thickness(0), Background = new SolidColorBrush(Colors.Transparent),
             HorizontalContentAlignment = HorizontalAlignment.Stretch, IsEnabled = !busy, CornerRadius = new CornerRadius(12),
+            Template = (ControlTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(
+                "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Button'>" +
+                "<ContentPresenter Content='{TemplateBinding Content}' ContentTemplate='{TemplateBinding ContentTemplate}' " +
+                "Padding='{TemplateBinding Padding}' HorizontalContentAlignment='{TemplateBinding HorizontalContentAlignment}' " +
+                "VerticalContentAlignment='{TemplateBinding VerticalContentAlignment}'/>" +
+                "</ControlTemplate>"),
         };
         Capsule.SetIsOn(button, false);
         ButtonMotion.SetIsOn(button, false);
-        button.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Colors.Transparent);
-        button.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Colors.Transparent);
-        button.Resources["ButtonBorderBrushPointerOver"] = new SolidColorBrush(Colors.Transparent);
-        button.Resources["ButtonBorderBrushPressed"] = new SolidColorBrush(Colors.Transparent);
-        button.PointerEntered += (_, _) => card.BorderBrush = hoverBorder;
-        button.PointerExited += (_, _) => card.BorderBrush = restBorder;
+        void SetPressedScale(double scale)
+        {
+            if (tileHost.RenderTransform is ScaleTransform st)
+            {
+                st.ScaleX = scale;
+                st.ScaleY = scale;
+            }
+        }
+        button.PointerEntered += (_, _) => AnimationHelper.AnimateOpacity(hoverOutline, 1f, 150);
+        button.PointerExited += (_, _) => { SetPressedScale(1.0); AnimationHelper.AnimateOpacity(hoverOutline, 0f, 150); };
+        button.AddHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => SetPressedScale(0.985)), true);
+        button.AddHandler(UIElement.PointerReleasedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => SetPressedScale(1.0)), true);
+        button.PointerCanceled += (_, _) => SetPressedScale(1.0);
+        button.PointerCaptureLost += (_, _) => SetPressedScale(1.0);
         AutomationProperties.SetName(button, title);
         AutomationProperties.SetHelpText(button, caption);
         button.Click += (_, _) => onClick();

@@ -9,41 +9,112 @@ namespace MeetingFlow.Tests;
 
 public sealed class OAuthRegressionTests
 {
-    [Theory]
-    [InlineData("google")]
-    [InlineData("apple")]
-    public void BuildOAuthUrl_BindsBothProvidersToTheRetainedPkceVerifier(string provider)
+    [Fact]
+    public void BuildOAuthUrl_BindsAppleToTheRetainedPkceVerifier()
     {
         var verifier = SupabaseService.CreateOAuthVerifier();
         var challenge = SupabaseService.CreateOAuthChallenge(verifier);
-        var url = new Uri(SupabaseService.BuildOAuthUrl(provider, "nonce", challenge));
+        var url = new Uri(SupabaseService.BuildOAuthUrl("apple", challenge));
         var query = ParseQuery(url.Query);
-        Assert.Equal(provider, query["provider"]);
+        Assert.Equal("apple", query["provider"]);
         Assert.Equal("meetingflow://auth/callback", query["redirect_to"]);
         Assert.Equal(challenge, query["code_challenge"]);
         Assert.Equal("s256", query["code_challenge_method"]);
         Assert.DoesNotContain(verifier, url.AbsoluteUri);
         Assert.False(query.ContainsKey("state"));
-        Assert.Throws<ArgumentException>(() => SupabaseService.BuildOAuthUrl(provider, "nonce", ""));
+        Assert.Throws<ArgumentException>(() => SupabaseService.BuildOAuthUrl("apple", ""));
     }
 
     [Fact]
     public void BuildOAuthUrl_RejectsUnrecognisedProviders()
     {
-        Assert.Throws<ArgumentException>(() => SupabaseService.BuildOAuthUrl("apple&redirect_to=https://attacker.example", "nonce", "challenge"));
+        Assert.Throws<ArgumentException>(() => SupabaseService.BuildOAuthUrl("apple&redirect_to=https://attacker.example", "challenge"));
     }
 
     [Fact]
     public void BuildGoogleOAuthUrl_RequiresPkceWithExactAllowlistedRedirect()
     {
-        var url = new Uri(SupabaseService.BuildGoogleOAuthUrl("nonce", "pkce-challenge"));
+        using var callback = new GoogleOAuthLoopback(SupabaseService.CreateOAuthNonce());
+        var url = new Uri(SupabaseService.BuildOAuthUrl("google", "pkce-challenge", callback.RedirectUri));
         var query = ParseQuery(url.Query);
-        Assert.Equal("meetingflow://auth/callback", query["redirect_to"]);
+        Assert.Equal(callback.RedirectUri.AbsoluteUri, query["redirect_to"]);
         Assert.Equal("google", query["provider"]);
         Assert.Equal("pkce-challenge", query["code_challenge"]);
         Assert.Equal("s256", query["code_challenge_method"]);
         Assert.False(query.ContainsKey("state"));
-        Assert.Throws<ArgumentException>(() => SupabaseService.BuildGoogleOAuthUrl("nonce", ""));
+        Assert.Throws<ArgumentException>(() => SupabaseService.BuildOAuthUrl("google", "", callback.RedirectUri));
+        Assert.Throws<ArgumentException>(() => SupabaseService.BuildOAuthUrl("google", "pkce-challenge"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GoogleLoopbackCallback_ReturnsBrowserResultAfterTheAppProcessesTheCode(
+        bool success)
+    {
+        var nonce = SupabaseService.CreateOAuthNonce();
+        using var callback = new GoogleOAuthLoopback(nonce);
+        using var browser = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        Assert.Equal("127.0.0.1", callback.RedirectUri.Host);
+        Assert.Equal($"/auth/callback/{nonce}/", callback.RedirectUri.AbsolutePath);
+
+        var receive = callback.ReceiveAsync();
+        var navigation = browser.GetAsync(new Uri(callback.RedirectUri + "?code=one-use-code"), timeout.Token);
+        var request = await receive.WaitAsync(timeout.Token);
+
+        Assert.NotNull(request);
+        Assert.Equal("?code=one-use-code", request.Request.Url!.Query);
+        Assert.False(navigation.IsCompleted);
+        await GoogleOAuthLoopback.RespondAsync(request.Response, success);
+        using var response = await navigation;
+        var page = await response.Content.ReadAsStringAsync(timeout.Token);
+        Assert.True(response.Headers.CacheControl!.NoStore);
+        Assert.DoesNotContain("one-use-code", page);
+        if (success)
+        {
+            Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+            Assert.Contains("history.replaceState", page);
+            Assert.Contains("meetingflow://open/", page);
+            Assert.Contains("about:blank", page);
+            Assert.DoesNotContain("meetingflowapp.com", page);
+        }
+        else
+        {
+            Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("text/html", response.Content.Headers.ContentType!.MediaType);
+            Assert.Null(response.Headers.Location);
+            Assert.Contains("Sign-in could not be completed", page);
+            Assert.Contains("try signing in again", page);
+            Assert.DoesNotContain("<script", page);
+        }
+    }
+
+    [Fact]
+    public async Task GoogleBrowserCleanup_WaitsForTheWindowsAppToHandleTheLink()
+    {
+        using var callback = new GoogleOAuthLoopback(SupabaseService.CreateOAuthNonce());
+        using var browser = new HttpClient();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var handoff = callback.WaitForBrowserCleanupAsync();
+        var cleanup = browser.GetAsync(new Uri(callback.RedirectUri, "opened"), timeout.Token);
+        Assert.False(cleanup.IsCompleted);
+        callback.AcknowledgeAppOpened();
+
+        using var response = await cleanup;
+        Assert.Equal(System.Net.HttpStatusCode.NoContent, response.StatusCode);
+        Assert.True(response.Headers.CacheControl!.NoStore);
+        await handoff.WaitAsync(timeout.Token);
+    }
+
+    [Theory]
+    [InlineData("meetingflow://open/", true)]
+    [InlineData("meetingflow://open/?code=unexpected", false)]
+    [InlineData("meetingflow://open/settings", false)]
+    [InlineData("https://open/", false)]
+    public void OpenAppActivation_AcceptsOnlyTheCredentialFreeAppLink(string address, bool expected)
+    {
+        Assert.Equal(expected, UrlSchemeRegistrar.IsOpenAppActivation(new Uri(address)));
     }
 
     [Theory]

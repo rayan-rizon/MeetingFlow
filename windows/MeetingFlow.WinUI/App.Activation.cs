@@ -78,12 +78,23 @@ public sealed partial class App
     ///
     /// Supported paths:
     ///   meetingflow://auth/callback   — Supabase OAuth redirect
+    ///   meetingflow://open/          — Returns to the desktop after Google sign-in
     ///   meetingflow://calendar        — Google / Outlook calendar sign-in result
     ///   meetingflow://subscription    — Opens subscription settings tab
     ///   meetingflow://settings        — Opens settings (optional deep-link)
     /// </summary>
     private void HandleUrlActivation(Uri uri)
     {
+        if (UrlSchemeRegistrar.IsOpenAppActivation(uri))
+        {
+            if (SupabaseService.Shared.IsAuthenticated)
+            {
+                ReturnToSignedInWindow();
+                SupabaseService.Shared.AcknowledgeGoogleBrowserHandoff();
+            }
+            return;
+        }
+
         if (IsAuthCallback(uri))
         {
             // Forward the full URI to Supabase for token exchange
