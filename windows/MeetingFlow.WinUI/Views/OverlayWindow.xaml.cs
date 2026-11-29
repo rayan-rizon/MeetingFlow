@@ -135,6 +135,7 @@ public sealed partial class OverlayWindow : Window
     private bool _isDraggingWindow;
     private UIElement? _dragSource;
     private PointInt32 _lastDragCursor;
+    private PointInt32 _dragStartWindowPos;
 
     // Composition for orb animations
     private Compositor? _compositor;

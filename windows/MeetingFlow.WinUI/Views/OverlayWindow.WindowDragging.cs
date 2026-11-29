@@ -87,6 +87,7 @@ public sealed partial class OverlayWindow
         _isDraggingWindow = true;
         _dragSource = dragSource;
         _lastDragCursor = WindowHelper.GetCursorPosition();
+        _dragStartWindowPos = AppWindow?.Position ?? new PointInt32(0, 0);
         dragSource.CapturePointer(e.Pointer);
         e.Handled = true;
     }
@@ -104,14 +105,11 @@ public sealed partial class OverlayWindow
         }
 
         var cursor = WindowHelper.GetCursorPosition();
-        var dx = cursor.X - _lastDragCursor.X;
-        var dy = cursor.Y - _lastDragCursor.Y;
-        if (dx != 0 || dy != 0)
-        {
-            WindowHelper.MoveWindowBy(this, dx, dy);
-            _horizontalCenterPhysical = AppWindow.Position.X + AppWindow.Size.Width / 2.0;
-            _lastDragCursor = cursor;
-        }
+        int targetX = _dragStartWindowPos.X + (cursor.X - _lastDragCursor.X);
+        int targetY = _dragStartWindowPos.Y + (cursor.Y - _lastDragCursor.Y);
+        WindowHelper.MoveWindowToClamped(this, targetX, targetY);
+        if (AppWindow is { } appWindow)
+            _horizontalCenterPhysical = appWindow.Position.X + appWindow.Size.Width / 2.0;
 
         e.Handled = true;
     }

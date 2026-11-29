@@ -214,22 +214,17 @@ public sealed partial class App
         viewModel.ShowShortcutFeedback(shortcut.Name, "\uE945");
     }
 
+    private static readonly Dictionary<int, (int Dx, int Dy)> MoveDeltas = new()
+    {
+        [HotkeyService.HotkeyMoveLeft] = (-40, 0),
+        [HotkeyService.HotkeyMoveRight] = (40, 0),
+        [HotkeyService.HotkeyMoveUp] = (0, -40),
+        [HotkeyService.HotkeyMoveDown] = (0, 40),
+    };
+
     private void MoveOverlay(int direction)
     {
-        if (_overlayWindow is null) return;
-        const double step = 40.0;
-        var appWindow = _overlayWindow.AppWindow;
-        if (appWindow is null) return;
-
-        var pos = appWindow.Position;
-        var (x, y) = (pos.X, pos.Y);
-        switch (direction)
-        {
-            case HotkeyService.HotkeyMoveLeft:  x -= (int)step; break;
-            case HotkeyService.HotkeyMoveRight: x += (int)step; break;
-            case HotkeyService.HotkeyMoveUp:    y -= (int)step; break;
-            case HotkeyService.HotkeyMoveDown:  y += (int)step; break;
-        }
-        appWindow.Move(new Windows.Graphics.PointInt32(x, y));
+        if (_overlayWindow is null || !MoveDeltas.TryGetValue(direction, out var delta)) return;
+        WindowHelper.MoveWindowBy(_overlayWindow, delta.Dx, delta.Dy);
     }
 }

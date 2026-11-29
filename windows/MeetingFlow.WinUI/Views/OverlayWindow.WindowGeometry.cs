@@ -50,9 +50,8 @@ public sealed partial class OverlayWindow
         var proposedX = !_isResizing || _resizeAnchorCenter
             ? (_horizontalCenterPhysical.Value - pw / 2.0) / RasterizationScale
             : previousFrame.X;
-        var margin = OverlayLayoutPolicy.ScreenMargin;
-        var x = Math.Clamp(proposedX, area.X + margin, Math.Max(area.X + margin, area.X + area.Width - width - margin));
-        var y = Math.Clamp(previousFrame.Y, area.Y + margin, Math.Max(area.Y + margin, area.Y + area.Height - height - margin));
+        var x = Math.Clamp(proposedX, area.X, Math.Max(area.X, area.X + area.Width - width));
+        var y = Math.Clamp(previousFrame.Y, area.Y, Math.Max(area.Y, area.Y + area.Height - height));
         var px = ToPhysicalPosition(x);
         var py = ToPhysicalPosition(y);
         if (AppWindow.Size.Width != pw || AppWindow.Size.Height != ph ||

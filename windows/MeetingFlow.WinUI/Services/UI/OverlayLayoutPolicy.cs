@@ -1,5 +1,24 @@
 namespace MeetingFlow.WinUI.Services;
 
+public readonly struct ScreenRect
+{
+    public ScreenRect(int x, int y, int width, int height)
+    {
+        X = x;
+        Y = y;
+        Width = width;
+        Height = height;
+    }
+
+    public int X { get; init; }
+    public int Y { get; init; }
+    public int Width { get; init; }
+    public int Height { get; init; }
+    public int Right => X + Width;
+    public int Bottom => Y + Height;
+    public bool ContainsPoint(int px, int py) => px >= X && px < Right && py >= Y && py < Bottom;
+}
+
 public static class OverlayLayoutPolicy
 {
     /// <summary>The two-column overlay's standard width (macOS defaultWidth / minWidth).</summary>
@@ -144,4 +163,56 @@ public static class OverlayLayoutPolicy
 
     public static bool ShowGlance(bool enabled, bool muted, int bulletCount, bool generating) =>
         enabled && !muted && bulletCount > 0 && !generating;
+
+    /// <summary>
+    /// Clamps a moved window to display work areas so no outer monitor edge or taskbar cuts it off,
+    /// while still permitting smooth drags across shared edges onto adjacent monitors.
+    /// </summary>
+    public static (int X, int Y) ClampToWorkAreas(
+        ScreenRect candidate,
+        ScreenRect targetArea,
+        System.Collections.Generic.IReadOnlyList<ScreenRect> allAreas)
+    {
+        int x = ClampHorizontalAxis(candidate, targetArea, allAreas);
+        var updated = candidate with { X = x };
+        int y = ClampVerticalAxis(updated, targetArea, allAreas);
+        return (x, y);
+    }
+
+    private static int ClampHorizontalAxis(
+        ScreenRect candidate,
+        ScreenRect targetArea,
+        System.Collections.Generic.IReadOnlyList<ScreenRect> allAreas)
+    {
+        int x = candidate.X;
+        int midY = candidate.Y + candidate.Height / 2;
+        if (!HasAreaAt(allAreas, x - 1, midY))
+            x = Math.Max(x, targetArea.X);
+        if (!HasAreaAt(allAreas, x + candidate.Width, midY))
+            x = Math.Min(x, Math.Max(targetArea.X, targetArea.Right - candidate.Width));
+        return x;
+    }
+
+    private static int ClampVerticalAxis(
+        ScreenRect candidate,
+        ScreenRect targetArea,
+        System.Collections.Generic.IReadOnlyList<ScreenRect> allAreas)
+    {
+        int y = candidate.Y;
+        int midX = candidate.X + candidate.Width / 2;
+        if (!HasAreaAt(allAreas, midX, y - 1))
+            y = Math.Max(y, targetArea.Y);
+        if (!HasAreaAt(allAreas, midX, y + candidate.Height))
+            y = Math.Min(y, Math.Max(targetArea.Y, targetArea.Bottom - candidate.Height));
+        return y;
+    }
+
+    private static bool HasAreaAt(System.Collections.Generic.IReadOnlyList<ScreenRect> areas, int px, int py)
+    {
+        foreach (var area in areas)
+        {
+            if (area.ContainsPoint(px, py)) return true;
+        }
+        return false;
+    }
 }

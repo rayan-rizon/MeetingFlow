@@ -521,17 +521,52 @@ public static class WindowHelper
         SetForegroundWindow(hwnd);
     }
 
-    /// <summary>Move a window by a delta offset (for hotkey nudging).</summary>
+    /// <summary>Move a window by a delta offset (clamped inside visible display work areas).</summary>
     public static void MoveWindowBy(Window window, int dx, int dy)
     {
         var hwnd = WindowNative.GetWindowHandle(window);
         if (GetWindowRect(hwnd, out var rect))
+            MoveWindowToClamped(window, rect.Left + dx, rect.Top + dy);
+    }
+
+    /// <summary>Move a window to screen coordinates, clamping outer edges to display work areas.</summary>
+    public static void MoveWindowToClamped(Window window, int targetX, int targetY)
+    {
+        var hwnd = WindowNative.GetWindowHandle(window);
+        if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out var rect)) return;
+
+        int width = Math.Max(1, rect.Right - rect.Left);
+        int height = Math.Max(1, rect.Bottom - rect.Top);
+        var (clampedX, clampedY) = ClampPositionToDisplays(new ScreenRect(targetX, targetY, width, height));
+
+        if (rect.Left != clampedX || rect.Top != clampedY)
+            SetWindowPos(hwnd, IntPtr.Zero, clampedX, clampedY, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+
+    private static (int X, int Y) ClampPositionToDisplays(ScreenRect candidate)
+    {
+        try
         {
-            SetWindowPos(hwnd, IntPtr.Zero,
-                rect.Left + dx, rect.Top + dy, 0, 0,
-                SWP_NOSIZE | SWP_NOACTIVATE);
+            var center = new Windows.Graphics.PointInt32(
+                candidate.X + candidate.Width / 2,
+                candidate.Y + candidate.Height / 2);
+            var primary = ToScreenRect(Microsoft.UI.Windowing.DisplayArea.GetFromPoint(
+                center, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea);
+            var allDisplays = Microsoft.UI.Windowing.DisplayArea.FindAll();
+            var areas = new List<ScreenRect>(allDisplays.Count);
+            for (int i = 0; i < allDisplays.Count; i++)
+                areas.Add(ToScreenRect(allDisplays[i].WorkArea));
+
+            return OverlayLayoutPolicy.ClampToWorkAreas(candidate, primary, areas);
+        }
+        catch
+        {
+            return (candidate.X, candidate.Y);
         }
     }
+
+    private static ScreenRect ToScreenRect(Windows.Graphics.RectInt32 rect) =>
+        new(rect.X, rect.Y, rect.Width, rect.Height);
 
     /// <summary>Get the current cursor position in physical screen pixels.</summary>
     public static Windows.Graphics.PointInt32 GetCursorPosition()

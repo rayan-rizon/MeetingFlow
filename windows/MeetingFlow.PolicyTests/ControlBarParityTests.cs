@@ -137,4 +137,46 @@ public sealed class ControlBarParityTests
         Assert.Equal("16", Named("BarLogoMark").Attribute("LogoSize")?.Value);
         Assert.Contains(Named("MeetingButtonShadowHost").Ancestors(), e => e.Attribute(Xaml + "Name")?.Value == "MeetingStartGroup");
     }
+
+    public static TheoryData<ScreenRect, (int X, int Y)> OuterEdgeCases => new()
+    {
+        { new ScreenRect(640, -24, 640, 40), (640, 0) },      // top border cut-off prevented
+        { new ScreenRect(-45, 200, 640, 40), (0, 200) },      // left border cut-off prevented
+        { new ScreenRect(1400, 200, 640, 40), (1280, 200) },  // right border cut-off prevented
+        { new ScreenRect(640, 1005, 640, 40), (640, 992) },   // bottom / taskbar border cut-off prevented
+    };
+
+    [Theory]
+    [MemberData(nameof(OuterEdgeCases))]
+    public void ClampToWorkAreas_PreventsCuttingOffAtAnyOuterScreenEdge(ScreenRect candidate, (int X, int Y) expected)
+    {
+        var work = new ScreenRect(0, 0, 1920, 1032);
+        var actual = OverlayLayoutPolicy.ClampToWorkAreas(candidate, work, [work]);
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public void ClampToWorkAreas_AllowsMultiMonitorCrossingWhileClampingOuterTopEdge()
+    {
+        var left = new ScreenRect(0, 0, 1920, 1032);
+        var right = new ScreenRect(1920, 0, 1920, 1032);
+        var actual = OverlayLayoutPolicy.ClampToWorkAreas(
+            new ScreenRect(1700, -18, 640, 40),
+            right,
+            [left, right]);
+        Assert.Equal((1700, 0), actual);
+    }
+
+    [Fact]
+    public void OverlayMovementRoutesThroughClampedHelper()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "windows", "MeetingFlow.WinUI", "App.Hotkeys.cs")))
+            root = root.Parent;
+
+        var hotkeys = File.ReadAllText(Path.Combine(root!.FullName, "windows", "MeetingFlow.WinUI", "App.Hotkeys.cs"));
+        var dragging = File.ReadAllText(Path.Combine(root.FullName, "windows", "MeetingFlow.WinUI", "Views", "OverlayWindow.WindowDragging.cs"));
+        Assert.Contains("WindowHelper.MoveWindowBy(_overlayWindow", hotkeys);
+        Assert.Contains("WindowHelper.MoveWindowToClamped(", dragging);
+    }
 }
