@@ -650,19 +650,27 @@
             </Grid>
         </Border>
 
-        <!-- ═══ Meetings (macOS parity): a list and a reading pane that each scroll on their own,
-             outside the page scroll — inside it they made three nested scroll areas. ═══ -->
-        <Border x:Name="MeetingsHost" Grid.Column="1" Margin="0,28,0,0"
-                BorderBrush="{StaticResource CardBorder}" BorderThickness="0,1,0,0"
-                Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 0), Mode=OneWay}"/>
+        <!-- ═══ Right Content Host (optional promo strip above Meetings / Settings pages) ═══ -->
+        <Grid Grid.Column="1" Margin="0,28,0,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
 
-        <!-- ═══ Content Panels ═══ -->
-        <ScrollViewer Grid.Column="1"
-                      x:Name="ContentScrollViewer"
-                      Visibility="{x:Bind IsTabHidden(ViewModel.SelectedTabIndex, 0), Mode=OneWay}"
-                      Margin="0,28,0,0"
-                      VerticalScrollBarVisibility="Auto"
-                      Background="Transparent">
+            <Border x:Name="PromoStripHost" Grid.Row="0" Visibility="Collapsed"/>
+
+            <!-- ═══ Meetings (macOS parity): a list and a reading pane that each scroll on their own,
+                 outside the page scroll — inside it they made three nested scroll areas. ═══ -->
+            <Border x:Name="MeetingsHost" Grid.Row="1"
+                    BorderBrush="{StaticResource CardBorder}" BorderThickness="0,1,0,0"
+                    Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 0), Mode=OneWay}"/>
+
+            <!-- ═══ Content Panels ═══ -->
+            <ScrollViewer Grid.Row="1"
+                          x:Name="ContentScrollViewer"
+                          Visibility="{x:Bind IsTabHidden(ViewModel.SelectedTabIndex, 0), Mode=OneWay}"
+                          VerticalScrollBarVisibility="Auto"
+                          Background="Transparent">
             <Grid x:Name="ContentGrid" Margin="24">
 
                 <!-- ══════════════════════════════════════════════ -->
@@ -2634,6 +2642,10 @@
 
             </Grid>
         </ScrollViewer>
+        </Grid>
+        <!-- Bottom-trailing offer card (macOS PromoToastHost). Leaves the rest of the window clickable. -->
+        <Border x:Name="PromoToastHost" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                Margin="16" Visibility="Collapsed"/>
         <!-- macOS StealthRim parity: outer soft silver glow + 1pt inner silver edge + 0.9s white sweep while hidden from screen sharing. -->
         <Border x:Name="StealthRimGlow" Grid.ColumnSpan="2" IsHitTestVisible="False" CornerRadius="8" BorderThickness="3.5"
                 BorderBrush="#24CCDEFF" Visibility="Collapsed"/>

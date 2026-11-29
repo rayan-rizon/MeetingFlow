@@ -58,6 +58,8 @@ public class WhatsNewPolicyTests
         Assert.NotEmpty(notes);
         Assert.All(notes, n => Assert.NotEmpty(n.Changes));
         Assert.Equal("New", notes[0].Changes[0].Label);
+        Assert.Contains("Windows", notes[0].WindowsTitle, StringComparison.Ordinal);
+        Assert.DoesNotContain("Mac", notes[0].WindowsTitle, StringComparison.OrdinalIgnoreCase);
         Assert.Empty(ReleaseNotes.Parse("not json"));
     }
 }

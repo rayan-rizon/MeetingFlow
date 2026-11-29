@@ -1050,6 +1050,37 @@ public sealed class SupabaseService : INotifyPropertyChanged
     }
 
     // ── Networking Helpers ────────────────────────────────
+    /// <summary>
+    /// Limited-time offers that are live now for this account. The database
+    /// decides what is live; the app checks the window and links again.
+    /// macOS parity: <c>SupabaseService.activePromotions</c>.
+    /// </summary>
+    public async Task<IReadOnlyList<PromoOffer>> GetActivePromotionsAsync(
+        string platform,
+        string appVersion,
+        CancellationToken cancellationToken = default)
+    {
+        await EnsureFreshSessionAsync(cancellationToken);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{ProjectURL}/rest/v1/rpc/active_app_promotions");
+        request.Content = new StringContent(
+            JsonSerializer.Serialize(new { p_platform = platform, p_app_version = appVersion }),
+            Encoding.UTF8,
+            "application/json");
+        request.Headers.Add("apikey", AnonKey);
+        if (_accessToken is not null)
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _accessToken);
+
+        using var response = await _http.SendAsync(request, timeout.Token);
+        var responseBody = await response.Content.ReadAsStringAsync(timeout.Token);
+        if (!response.IsSuccessStatusCode)
+            throw new SupabaseException($"API error ({(int)response.StatusCode}): {responseBody}", (int)response.StatusCode);
+
+        return PromoOffer.DecodeList(responseBody);
+    }
+
     public Task<List<BasicSyncRecord>> ReadBasicSyncAsync(string userId) =>
         PostAsync<List<BasicSyncRecord>>("/rest/v1/rpc/read_basic_sync", new { }, authenticated: true, expectedUserId: userId);
 

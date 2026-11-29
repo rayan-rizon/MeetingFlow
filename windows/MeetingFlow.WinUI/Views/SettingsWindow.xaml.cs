@@ -50,12 +50,14 @@ public sealed partial class SettingsWindow : Window
 
         Title = "Settings — Meeting Flow";
 
-        // Picks up plan changes made on the website or another device.
+        // Picks up plan changes made on the website or another device, and refreshes live offers.
         Activated += async (_, e) =>
         {
             if (e.WindowActivationState == WindowActivationState.Deactivated) return;
             try { await SubscriptionService.Shared.RefreshIfStaleAsync(TimeSpan.FromSeconds(60)); }
             catch (Exception ex) { AppLogger.Net.Warning($"Activation refresh failed: {ex.Message}"); }
+            try { await PromoOfferCenter.Shared.RefreshIfStaleAsync(TimeSpan.FromSeconds(60)); }
+            catch (Exception ex) { AppLogger.Net.Warning($"Offers refresh failed: {ex.Message}"); }
         };
         ExtendsContentIntoTitleBar = true;
         WindowHelper.ApplyDarkWindowChrome(this);
@@ -135,6 +137,7 @@ public sealed partial class SettingsWindow : Window
         WireAppearanceSliders();
         InitializeSyncCard();
         InitializeShortcuts();
+        InitializePromoOffers();
         this.Closed += Window_Closed;
 
         // Initialize ComboBox selections once the visual tree is ready. Persona/profile
@@ -348,6 +351,7 @@ public sealed partial class SettingsWindow : Window
         StopMicTest();
         EndAppearancePreview();
         DetachSyncCard();
+        DetachPromoOffers();
         _windowSizeConstraints.Dispose();
         try
         {

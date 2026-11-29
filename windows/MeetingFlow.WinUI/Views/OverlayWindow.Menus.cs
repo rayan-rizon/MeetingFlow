@@ -163,51 +163,6 @@ public sealed partial class OverlayWindow
         Grid.SetColumn(size, 3); sizeRow.Children.Add(size);
         plus = Step("", "Larger text", 1); Grid.SetColumn(plus, 4); sizeRow.Children.Add(plus);
         ShowSize();
-        // Overlay size (Compact 600, Standard 640, Wide 760) and Overlay appearance (Dark, Match system): three-way and
-        // two-way pickers, one segment each, the chosen one tinted. The same two settings are in Settings › Appearance.
-        Grid Segmented(string title, string automationName, string[] labels, Func<int> current, Action<int> choose)
-        {
-            var row = new Grid { ColumnSpacing = 8 };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var caption = Label(title); row.Children.Add(caption);
-            var segments = new Grid { ColumnSpacing = 3 };
-            Grid.SetColumn(segments, 1);
-            var fills = new List<Border>();
-            void Show()
-            {
-                for (var i = 0; i < fills.Count; i++)
-                {
-                    var on = i == current();
-                    fills[i].Background = new SolidColorBrush(on ? Color.FromArgb(0x2E, 0xFF, 0x55, 0x00) : Color.FromArgb(0x14, 0x80, 0x80, 0x80));
-                    ((TextBlock)fills[i].Child).FontWeight = on ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
-                }
-            }
-            for (var i = 0; i < labels.Length; i++)
-            {
-                var index = i;
-                segments.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                var fill = new Border
-                {
-                    CornerRadius = new CornerRadius(7), Padding = new Thickness(6, 4, 6, 4),
-                    Child = new TextBlock { Text = labels[i], FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis },
-                };
-                fills.Add(fill);
-                var button = new Button
-                {
-                    Content = fill, Padding = new Thickness(0), MinWidth = 0, MinHeight = 0, BorderThickness = new Thickness(0),
-                    Background = new SolidColorBrush(Colors.Transparent), HorizontalAlignment = HorizontalAlignment.Stretch,
-                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                };
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, $"{automationName}: {labels[i]}");
-                button.Click += (_, _) => { choose(index); Show(); };
-                Grid.SetColumn(button, i);
-                segments.Children.Add(button);
-            }
-            row.Children.Add(segments);
-            Show();
-            return row;
-        }
         // The Overlay size picker is gone from the UI (as on macOS); the stored preset stays the default width.
         panel.Children.Add(Section("Overlay", opacityRow, sizeRow));
 

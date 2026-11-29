@@ -93,6 +93,13 @@ public sealed class AppPreferences : INotifyPropertyChanged
         set => Update(d => d.LastSeenAppVersion = value);
     }
 
+    /// <summary>Ids of limited-time offers the user dismissed, bounded to 50 entries (macOS PromoDismissals).</summary>
+    public IReadOnlyList<string> DismissedPromoOffers
+    {
+        get => _data.DismissedPromoOffers;
+        set => Update(d => d.DismissedPromoOffers = value?.Where(id => !string.IsNullOrEmpty(id)).Distinct(StringComparer.Ordinal).TakeLast(50).ToList() ?? new List<string>());
+    }
+
     /// <summary>The use case chosen during setup. Empty until the person picks one.</summary>
     public string OnboardingUseCase
     {
@@ -704,6 +711,7 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public int OnboardingStep { get; set; }
         public string OnboardingUseCase { get; set; } = "";
         public string? LastSeenAppVersion { get; set; }
+        public List<string> DismissedPromoOffers { get; set; } = new();
         public string? SyncSettingsAccount { get; set; }
         public double OverlayWidth { get; set; } = OverlayLayoutPolicy.DefaultWidth;
         public double OverlaySingleWidth { get; set; }

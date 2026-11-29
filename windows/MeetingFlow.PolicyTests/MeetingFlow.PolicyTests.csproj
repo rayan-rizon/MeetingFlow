@@ -65,6 +65,7 @@
     <Compile Include="../MeetingFlow.WinUI/Services/Infrastructure/OfflineModelResources.cs" Link="OfflineModelResources.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Infrastructure/AutoUpdateService.cs" Link="AutoUpdateService.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Infrastructure/WhatsNew.cs" Link="WhatsNew.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/Infrastructure/PromoOffer.cs" Link="PromoOffer.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Infrastructure/AppSupport.cs" Link="AppSupport.cs" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
     <PackageReference Include="xunit" Version="2.9.0" />

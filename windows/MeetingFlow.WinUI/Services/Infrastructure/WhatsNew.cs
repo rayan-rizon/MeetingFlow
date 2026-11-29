@@ -23,6 +23,10 @@ public sealed record ReleaseNotes(
     [property: JsonPropertyName("summary")] string Summary,
     [property: JsonPropertyName("changes")] IReadOnlyList<ReleaseChange> Changes)
 {
+    /// <summary>Adapts the shared release title when rendered on Windows.</summary>
+    public string WindowsTitle =>
+        Title.Replace(" for Mac", " for Windows", StringComparison.OrdinalIgnoreCase);
+
     public static IReadOnlyList<ReleaseNotes> Parse(string json)
     {
         try { return JsonSerializer.Deserialize<List<ReleaseNotes>>(json) ?? []; }

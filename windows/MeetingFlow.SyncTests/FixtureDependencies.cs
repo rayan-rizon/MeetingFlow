@@ -23,7 +23,21 @@ namespace MeetingFlow.WinUI.Services {
     internal static class ReferenceDocumentStore {
         public static void DeleteDocuments(string scopeId, Guid profileId) { }
     }
-    internal static class OverlayLayoutPolicy { public const double DefaultWidth = 800; }
+    internal static class OverlayLayoutPolicy
+    {
+        public const double DefaultWidth = 800;
+        public static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim().ToLowerInvariant();
+    }
+    internal static class OverlayLayoutStyles
+    {
+        public static string Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? "classic" : value.Trim().ToLowerInvariant();
+    }
+    internal static class OverlayReadability
+    {
+        public const string DarkAppearance = "dark";
+        public const string SystemAppearance = "system";
+        public static string NormalizeAppearance(string? value) => string.IsNullOrWhiteSpace(value) ? DarkAppearance : value.Trim().ToLowerInvariant();
+    }
     internal static class LocalDataProtection {
         public sealed record Opened(byte[] Data, bool WasPlaintext = false);
         public static Opened ReadFile(string path, string context) => new(File.ReadAllBytes(path));

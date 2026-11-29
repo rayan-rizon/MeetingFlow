@@ -66,7 +66,7 @@ internal sealed class WhatsNewWindow : Window
         });
         header.Children.Add(new TextBlock
         {
-            Text = release.Title,
+            Text = release.WindowsTitle,
             FontSize = 22,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap,
@@ -108,6 +108,7 @@ internal sealed class WhatsNewWindow : Window
             AppWindow.Resize(new SizeInt32((int)(ContentWidth * scale), (int)(ContentHeight * scale) + (int)(40 * scale)));
         };
         try { WindowHelper.ApplyBrandIcon(this); } catch { /* icon is cosmetic */ }
+        ThemeManager.Initialize(this);
         WindowStealthManager.Apply(this, AppPreferences.Shared.StealthMode);
     }
 }
