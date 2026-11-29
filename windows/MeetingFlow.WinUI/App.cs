@@ -35,6 +35,7 @@ public sealed partial class App : Application
     private HotkeyService? _hotkeys;
     private TaskbarIcon? _trayIcon;
     private System.Drawing.Icon? _trayNativeIcon;
+    private TrayMenuWindow? _trayMenuWindow;
     private DispatcherQueue? _dispatcherQueue;
     private MeetingSessionService? _session;
     private int _questionsAnswered;
@@ -65,7 +66,6 @@ public sealed partial class App : Application
 
     private bool _appHiddenByUser;
     private bool _settingsWasOpenWhenHidden;
-    private MenuFlyoutItem? _appVisibilityTrayItem;
 
     // ── Key hints (hold Ctrl+Alt) ────────────────────────────
 

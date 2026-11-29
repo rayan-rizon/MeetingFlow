@@ -43,8 +43,8 @@ public sealed class OverlayLayoutStylesTests
 
     [Theory]
     [InlineData("classic", true)]
-    [InlineData("refined", false)]
-    public void ShowsMinimizeButton_HiddenInRefinedIdleAndLive(string style, bool expected) =>
+    [InlineData("refined", true)]
+    public void ShowsMinimizeButton_ShownInBothClassicAndRefined(string style, bool expected) =>
         Assert.Equal(expected, OverlayLayoutStyles.ShowsMinimizeButton(style));
 
     [Theory]

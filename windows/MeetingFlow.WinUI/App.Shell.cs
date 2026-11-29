@@ -71,8 +71,6 @@ public sealed partial class App
                 _overlayWindow?.AppWindow?.Hide();
                 _appHiddenByUser = true;
             }
-            if (_appVisibilityTrayItem is not null)
-                _appVisibilityTrayItem.Text = _appHiddenByUser ? "Show Meeting Flow" : "Hide Meeting Flow";
             RefreshOnScreenShortcuts();
         }
         catch (Exception ex)
@@ -87,7 +85,6 @@ public sealed partial class App
         if (!_appHiddenByUser) return;
         _appHiddenByUser = false;
         _settingsWasOpenWhenHidden = false;
-        if (_appVisibilityTrayItem is not null) _appVisibilityTrayItem.Text = "Hide Meeting Flow";
         RefreshOnScreenShortcuts();
     }
 

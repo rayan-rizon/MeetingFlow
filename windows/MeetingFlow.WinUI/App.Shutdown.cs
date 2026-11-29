@@ -20,6 +20,8 @@ namespace MeetingFlow.WinUI;
 public sealed partial class App
 {
 
+    private bool _isShuttingDown;
+
     // ── Cleanup ──────────────────────────────────────────────
     /// <summary>
     /// Restarts into a downloaded update. Never interrupts a live meeting: the
@@ -28,34 +30,55 @@ public sealed partial class App
     internal bool RestartToApplyUpdate()
     {
         if (_updates is not { HasPendingUpdate: true } || IsSessionRunning) return false;
-        ShutdownApplication(restartForUpdate: true);
+        _ = ShutdownApplicationAsync(restartForUpdate: true);
         return true;
     }
 
     /// <summary>A user-chosen quit: confirm first while a meeting is live.</summary>
     private void QuitFromUser()
     {
+        AppLogger.Core.Info($"Quit requested by user (live={IsSessionRunning})");
         if (IsSessionRunning && !WindowHelper.ConfirmQuitDuringMeeting()) return;
-        ShutdownApplication();
+        _ = ShutdownApplicationAsync();
     }
 
-    private void ShutdownApplication(bool restartForUpdate = false)
+    private async Task ShutdownApplicationAsync(bool restartForUpdate = false)
     {
-        EventBus.Shared.PublishAppWillTerminate();
-        ProfileManager.Shared.FlushPendingSave();
-        StopMeeting();
-        _session?.Dispose();
-        _session = null;
-        try { LocalWebServer.Shared.Stop(); } catch { /* best-effort */ }
-        MemoryPressureResponder.Shared.Stop();
-        MemoryPressureHandler.Shared.Dispose();
-        _hotkeys?.Dispose();
-        _trayIcon?.Dispose();
-        _trayNativeIcon?.Dispose();
-        _overlayWindow?.Close();
-        _settingsWindow?.Close();
-        _updates?.ApplyOnExit(restartForUpdate);
-        AppLogger.Shutdown();
-        Environment.Exit(0);
+        if (_isShuttingDown) return;
+        _isShuttingDown = true;
+        AppLogger.Core.Info($"Shutdown initiated (restartForUpdate={restartForUpdate})");
+        try
+        {
+            try { _trayMenuWindow?.Dismiss(); } catch { }
+            _trayMenuWindow = null;
+
+            try { EventBus.Shared.PublishAppWillTerminate(); } catch (Exception ex) { AppLogger.Core.Warning($"PublishAppWillTerminate failed: {ex.Message}"); }
+            try { ProfileManager.Shared.FlushPendingSave(); } catch (Exception ex) { AppLogger.Core.Warning($"FlushPendingSave failed: {ex.Message}"); }
+
+            await StopMeetingAsync();
+
+            try { _session?.Dispose(); } catch (Exception ex) { AppLogger.Core.Warning($"Session dispose failed: {ex.Message}"); }
+            _session = null;
+            try { LocalWebServer.Shared.Stop(); } catch { /* best-effort */ }
+            try { MemoryPressureResponder.Shared.Stop(); } catch { }
+            try { MemoryPressureHandler.Shared.Dispose(); } catch { }
+            try { _hotkeys?.Dispose(); } catch { }
+            _hotkeys = null;
+            try { _trayIcon?.Dispose(); } catch { }
+            _trayIcon = null;
+            try { _trayNativeIcon?.Dispose(); } catch { }
+            _trayNativeIcon = null;
+            try { _overlayWindow?.Close(); } catch { }
+            _overlayWindow = null;
+            try { _settingsWindow?.Close(); } catch { }
+            _settingsWindow = null;
+            try { _updates?.ApplyOnExit(restartForUpdate); } catch (Exception ex) { AppLogger.Core.Warning($"ApplyOnExit failed: {ex.Message}"); }
+            AppLogger.Core.Info("Shutdown complete — exiting");
+            AppLogger.Shutdown();
+        }
+        finally
+        {
+            Environment.Exit(0);
+        }
     }
 }

@@ -29,9 +29,25 @@ public sealed partial class App
     private void ApplyTrayStealth()
     {
         if (_trayIcon is null) return;
-        _trayIcon.Visibility = AppPreferences.Shared.StealthMode && !RuntimeLaunchOptions.ReviewUI
-            ? Visibility.Collapsed
-            : Visibility.Visible;
+        bool shouldShow = !AppPreferences.Shared.StealthMode || RuntimeLaunchOptions.ReviewUI;
+        _trayIcon.Visibility = shouldShow ? Visibility.Visible : Visibility.Collapsed;
+        if (!shouldShow) _trayMenuWindow?.Dismiss();
+
+        // TaskbarIcon lives in code-behind rather than a Window visual tree, so Loaded
+        // never fires on it. Create the native NotifyIcon on first reveal (without
+        // Windows Efficiency Mode, which would throttle live audio/STT capture).
+        if (shouldShow && !_trayIcon.IsCreated)
+        {
+            try
+            {
+                _trayIcon.ForceCreate(enablesEfficiencyMode: false);
+                AppLogger.Core.Info($"System tray icon created (isCreated={_trayIcon.IsCreated})");
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Core.Warning($"System tray icon creation failed: {ex.Message}");
+            }
+        }
     }
 
     private void SetupTray()
@@ -42,56 +58,44 @@ public sealed partial class App
             ToolTipText = "Meeting Flow",
             // Load the native ICO directly. The ImageSource/OLE conversion of
             // a PNG can throw asynchronously and leave the tray unavailable.
-            Icon = _trayNativeIcon
+            Icon = _trayNativeIcon,
+            NoLeftClickDelay = true
         };
 
-        var menu = new MenuFlyout();
-
-        var statsItem = new MenuFlyoutItem { Text = "Questions: 0" };
-        menu.Items.Add(statsItem);
-        menu.Items.Add(new MenuFlyoutSeparator());
-
-        var toggleItem = new MenuFlyoutItem { Text = "Show Overlay" };
-        toggleItem.Click += (_, _) => ToggleOverlay();
-        menu.Items.Add(toggleItem);
-
-        var appItem = new MenuFlyoutItem { Text = "Hide Meeting Flow" };
-        appItem.Click += (_, _) => _dispatcherQueue?.TryEnqueue(ToggleAppVisibility);
-        _appVisibilityTrayItem = appItem;
-        menu.Items.Add(appItem);
-
-        var settingsItem = new MenuFlyoutItem { Text = "Settings" };
-        settingsItem.Click += (_, _) => _dispatcherQueue?.TryEnqueue(() => ShowSettingsWindow());
-        menu.Items.Add(settingsItem);
-
-        // Updates, support and Sign Out live in Settings; the tray keeps only
-        // what is needed while the overlay is hidden.
-        menu.Items.Add(new MenuFlyoutSeparator());
-
-        var authItem = new MenuFlyoutItem
-        {
-            Text = "Sign In...",
-            Visibility = SupabaseService.Shared.IsAuthenticated ? Visibility.Collapsed : Visibility.Visible
-        };
-        authItem.Click += (_, _) => _dispatcherQueue?.TryEnqueue(ToggleAuth);
-        menu.Items.Add(authItem);
-
-        var quitItem = new MenuFlyoutItem { Text = "Quit Meeting Flow" };
-        quitItem.Click += (_, _) => _dispatcherQueue?.TryEnqueue(QuitFromUser);
-        menu.Items.Add(quitItem);
-
-        _trayIcon.ContextFlyout = menu;
         _trayIcon.LeftClickCommand = new RelayCommand(ToggleOverlay);
+        _trayIcon.RightClickCommand = new RelayCommand(() =>
+        {
+            if (_dispatcherQueue?.HasThreadAccess == true) ShowTrayMenu();
+            else _dispatcherQueue?.TryEnqueue(ShowTrayMenu);
+        });
         ApplyTrayStealth();
+    }
 
-        // Update stats when responses come in
-        EventBus.Shared.OnResponseComplete += _ =>
-            _dispatcherQueue?.TryEnqueue(() =>
-                statsItem.Text = $"Questions: {_questionsAnswered}");
+    private void ShowTrayMenu()
+    {
+        if (_trayMenuWindow is { } existing)
+        {
+            existing.Dismiss();
+            _trayMenuWindow = null;
+        }
 
-        // Update auth label on auth changes
-        SupabaseService.Shared.PropertyChanged += (_, _) =>
-            _dispatcherQueue?.TryEnqueue(() =>
-                authItem.Visibility = SupabaseService.Shared.IsAuthenticated ? Visibility.Collapsed : Visibility.Visible);
+        TrayMenuWindow? menu = null;
+        menu = new TrayMenuWindow(new TrayMenuOptions(
+            IsAppHidden: _appHiddenByUser,
+            IsListening: IsSessionRunning,
+            IsAuthenticated: SupabaseService.Shared.IsAuthenticated,
+            OnToggleTranscript: ToggleOverlay,
+            OnToggleApp: () => _dispatcherQueue?.TryEnqueue(ToggleAppVisibility),
+            OnOpenSettings: () => _dispatcherQueue?.TryEnqueue(() => ShowSettingsWindow()),
+            OnSignIn: () => _dispatcherQueue?.TryEnqueue(ToggleAuth),
+            OnQuit: () => _dispatcherQueue?.TryEnqueue(QuitFromUser)));
+        _trayMenuWindow = menu;
+        menu.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_trayMenuWindow, menu))
+                _trayMenuWindow = null;
+        };
+        menu.Activate();
+        WindowHelper.BringToFront(menu);
     }
 }

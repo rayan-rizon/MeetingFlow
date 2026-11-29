@@ -48,85 +48,85 @@ public sealed partial class OverlayWindow
 
     private void WireHoverAnimations()
     {
-        // ControlBar buttons — matching macOS scaleEffect(1.02-1.04) spring interactions
-        if (MeetingButton is not null)
+        WireMeetingButtonHover();
+        WireControlBarHoverScales();
+        WireCapsuleHoverFills();
+        WireCollapseAndGearHovers();
+        WireStopButtonOpacity(LiveStopButton, LiveStopBorder, restingOpacity: 0.90);
+        WireStopButtonOpacity(MinimizedStopButton, MinimizedStopBorder, restingOpacity: 0.92);
+        ApplyScaleIfPresent(FocusBtn, hoverScale: 1.0f, pressScale: 0.92f);
+    }
+
+    private void WireMeetingButtonHover()
+    {
+        if (MeetingButton is null) return;
+        AnimationHelper.ApplyHoverScale(MeetingButton, hoverScale: 1.02f, pressScale: 0.95f);
+        MeetingButton.PointerEntered += (_, _) => SetMeetingButtonHovered(true);
+        MeetingButton.PointerExited += (_, _) => SetMeetingButtonHovered(false);
+    }
+
+    private void SetMeetingButtonHovered(bool hovered)
+    {
+        _isMeetingButtonHovered = hovered;
+        UpdateMeetingButtonColor();
+    }
+
+    private void WireControlBarHoverScales()
+    {
+        ApplyScaleIfPresent(SignInButton, hoverScale: 1.03f, pressScale: 0.95f);
+        ApplyScaleIfPresent(NewSessionButton, hoverScale: 1.0f, pressScale: 0.95f);
+        ApplyScaleIfPresent(ShowHideButton, hoverScale: 1.0f, pressScale: 0.95f);
+        ApplyScaleIfPresent(ProfileChipButton, hoverScale: 1.0f, pressScale: 0.95f);
+        ApplyScaleIfPresent(IdleScreenButton, hoverScale: 1.0f, pressScale: 0.95f);
+        ApplyScaleIfPresent(MinimizeBarButton, hoverScale: 1.04f, pressScale: 0.95f);
+        ApplyScaleIfPresent(MinimizedPauseButton, hoverScale: 1.0f, pressScale: 0.95f);
+    }
+
+    private void WireCapsuleHoverFills()
+    {
+        foreach (var capsule in new[] { NewSessionCapsule, ShowHideCapsule, ProfileCapsule, IdleScreenCapsule })
         {
-            AnimationHelper.ApplyHoverScale(MeetingButton, hoverScale: 1.02f, pressScale: 0.95f);
-            MeetingButton.PointerEntered += (_, _) =>
-            {
-                _isMeetingButtonHovered = true;
-                UpdateMeetingButtonColor();
-            };
-            MeetingButton.PointerExited += (_, _) =>
-            {
-                _isMeetingButtonHovered = false;
-                UpdateMeetingButtonColor();
-            };
+            if (capsule is not null)
+                AnimationHelper.ApplyGlassCapsuleHover(capsule, quiet: true);
         }
-        if (SignInButton is not null)
-            AnimationHelper.ApplyHoverScale(SignInButton, hoverScale: 1.03f, pressScale: 0.95f);
-        if (NewSessionButton is not null)
-            AnimationHelper.ApplyHoverScale(NewSessionButton, hoverScale: 1.0f, pressScale: 0.95f);
-        if (ShowHideButton is not null)
-            AnimationHelper.ApplyHoverScale(ShowHideButton, hoverScale: 1.0f, pressScale: 0.95f);
-        if (ProfileChipButton is not null)
-            AnimationHelper.ApplyHoverScale(ProfileChipButton, hoverScale: 1.0f, pressScale: 0.95f);
+    }
 
-        // Glass capsules brighten on hover (macOS GlassCapsuleFill: white@0.15 → white@0.22 dark, white@0.85 → white@0.95 light).
-        if (NewSessionCapsule is not null)
-            AnimationHelper.ApplyGlassCapsuleHover(NewSessionCapsule, quiet: true);
-        if (ShowHideCapsule is not null)
-            AnimationHelper.ApplyGlassCapsuleHover(ShowHideCapsule, quiet: true);
-        if (ProfileCapsule is not null)
-            AnimationHelper.ApplyGlassCapsuleHover(ProfileCapsule, quiet: true);
-        if (IdleScreenButton is not null)
-            AnimationHelper.ApplyHoverScale(IdleScreenButton, hoverScale: 1.0f, pressScale: 0.95f);
-        if (IdleScreenCapsule is not null)
-            AnimationHelper.ApplyGlassCapsuleHover(IdleScreenCapsule, quiet: true);
-
-        // Settings gear — 1.05 scale, 120 ms, no decorative rotation.
+    private void WireCollapseAndGearHovers()
+    {
         if (SettingsGearButton is not null)
             AnimationHelper.ApplyGearHoverAnimation(SettingsGearButton);
 
-        // Minimize/collapse bar buttons
-        if (MinimizeBarButton is not null)
-            AnimationHelper.ApplyHoverScale(MinimizeBarButton, hoverScale: 1.05f, pressScale: 0.95f);
-        if (CollapseBarButton is not null)
-            AnimationHelper.ApplyHoverScale(CollapseBarButton, hoverScale: 1.05f, pressScale: 0.95f);
+        if (CollapseBarButton is null) return;
+        AnimationHelper.ApplyHoverScale(CollapseBarButton, hoverScale: 1.04f, pressScale: 0.95f);
+        CollapseBarButton.PointerEntered += (_, _) => SetCollapseIconBrush("TextPrimary");
+        CollapseBarButton.PointerExited += (_, _) => SetCollapseIconBrush("TextSecondary");
+    }
 
-        // Live and Minimized Stop buttons (macOS PillPressStyle: pressScale 0.95, hover opacity 0.90/0.92 -> 1.0)
-        if (LiveStopButton is not null)
-        {
-            AnimationHelper.ApplyHoverScale(LiveStopButton, hoverScale: 1.0f, pressScale: 0.95f);
-            LiveStopButton.PointerEntered += (_, _) =>
-            {
-                if (LiveStopBorder is not null)
-                    AnimateElementOpacity(LiveStopBorder, 1.0, 120);
-            };
-            LiveStopButton.PointerExited += (_, _) =>
-            {
-                if (LiveStopBorder is not null)
-                    AnimateElementOpacity(LiveStopBorder, 0.90, 120);
-            };
-        }
-        if (MinimizedStopButton is not null)
-        {
-            AnimationHelper.ApplyHoverScale(MinimizedStopButton, hoverScale: 1.0f, pressScale: 0.95f);
-            MinimizedStopButton.PointerEntered += (_, _) =>
-            {
-                if (MinimizedStopBorder is not null)
-                    AnimateElementOpacity(MinimizedStopBorder, 1.0, 120);
-            };
-            MinimizedStopButton.PointerExited += (_, _) =>
-            {
-                if (MinimizedStopBorder is not null)
-                    AnimateElementOpacity(MinimizedStopBorder, 0.92, 120);
-            };
-        }
+    private void SetCollapseIconBrush(string resourceKey)
+    {
+        if (CollapseBarIcon is null) return;
+        if (RootGrid.Resources.TryGetValue(resourceKey, out var brush) && brush is Brush resolved)
+            CollapseBarIcon.Foreground = resolved;
+    }
 
-        // Overlay action buttons
-        if (FocusBtn is not null)
-            AnimationHelper.ApplyHoverScale(FocusBtn, hoverScale: 1.0f, pressScale: 0.92f);
+    private void WireStopButtonOpacity(Button? button, Border? border, double restingOpacity)
+    {
+        if (button is null) return;
+        AnimationHelper.ApplyHoverScale(button, hoverScale: 1.0f, pressScale: 0.95f);
+        button.PointerEntered += (_, _) => UpdateStopBorderOpacity(border, 1.0);
+        button.PointerExited += (_, _) => UpdateStopBorderOpacity(border, restingOpacity);
+    }
+
+    private void UpdateStopBorderOpacity(Border? border, double opacity)
+    {
+        if (border is not null)
+            AnimateElementOpacity(border, opacity, 120);
+    }
+
+    private static void ApplyScaleIfPresent(UIElement? element, float hoverScale, float pressScale)
+    {
+        if (element is not null)
+            AnimationHelper.ApplyHoverScale(element, hoverScale: hoverScale, pressScale: pressScale);
     }
 
     private static void AnimateElementOpacity(UIElement element, double targetOpacity, int durationMs = 120)

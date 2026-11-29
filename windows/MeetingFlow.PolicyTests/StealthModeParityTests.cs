@@ -86,4 +86,37 @@ public sealed class StealthModeParityTests
         var source = ReadSource("Views/MeetingDetectedPromptWindow.cs");
         Assert.Matches(new Regex(@"WindowStealthManager\.Apply\s*\(\s*this"), source);
     }
+
+    // ── System Tray (macOS StatusBarController parity) ────────────────
+
+    [Fact]
+    public void AppTray_ForceCreatesCodeBehindTaskbarIconWhenShown()
+    {
+        var source = ReadSource("App.Tray.cs");
+        Assert.Matches(new Regex(@"ForceCreate\s*\(\s*enablesEfficiencyMode\s*:\s*false\s*\)"), source);
+        Assert.Contains("ApplyTrayStealth()", source);
+        Assert.Contains("TrayMenuWindow", source);
+        Assert.DoesNotContain("Questions:", source);
+
+        var menuSource = ReadSource("Views/TrayMenuWindow.cs");
+        Assert.Contains("\"Show/Hide Transcript\"", menuSource);
+        Assert.Contains("\"Hide Meeting Flow\"", menuSource);
+        Assert.Contains("\"Settings\"", menuSource);
+        Assert.Contains("\"Sign In…\"", menuSource);
+        Assert.Contains("\"Quit Meeting Flow\"", menuSource);
+        Assert.Contains("\"Credits\"", menuSource);
+        Assert.DoesNotContain("Questions:", menuSource);
+
+        var shutdownSource = ReadSource("App.Shutdown.cs");
+        Assert.Contains("await StopMeetingAsync()", shutdownSource);
+        Assert.DoesNotContain("StopMeeting();", shutdownSource);
+    }
+
+    [Fact]
+    public void AppStealth_TogglesTrayStealthLive()
+    {
+        var source = ReadSource("App.Stealth.cs");
+        Assert.Contains("ApplyTrayStealth()", source);
+        Assert.Contains("nameof(AppPreferences.StealthMode)", source);
+    }
 }

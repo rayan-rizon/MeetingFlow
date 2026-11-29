@@ -694,17 +694,17 @@
                                     IsHitTestVisible="False"
                                     Visibility="{Binding IsListening, Converter={StaticResource BoolToVisibilityConverter}}"/>
 
-                            <!-- Expand: the arrow points the way the bar will grow. -->
+                            <!-- Expand: left chevron points the way the bar will grow (macOS ControlBarView.minimizedBar). -->
                             <Button x:Name="MinimizeBarButton" Grid.Column="3"
                                     Style="{StaticResource CircleHoverButtonStyle}"
                                     AutomationProperties.Name="Expand control bar"
                                     Command="{Binding ToggleBarMinimizedCommand}"
-                                    Width="26" Height="26" Padding="0" Margin="0,0,2,0" CornerRadius="13"
+                                    Width="28" Height="28" Padding="0" Margin="0" CornerRadius="14"
                                     Background="#1FFFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1"
                                     VerticalAlignment="Center"
                                     ToolTipService.ToolTip="Expand Meeting Flow">
-                                <controls:AppIcon Glyph="ph:arrows-out-simple"
-                                                  FontSize="11" Foreground="{StaticResource TextPrimary}"
+                                <controls:AppIcon Glyph="ph:caret-left"
+                                                  FontSize="12" Foreground="{StaticResource TextPrimary}"
                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Button>
                         </Grid>
@@ -1561,17 +1561,15 @@
                                         Style="{StaticResource CircleHoverButtonStyle}"
                                         AutomationProperties.Name="Minimize control bar"
                                         Command="{Binding ToggleBarMinimizedCommand}"
-                                        CornerRadius="14"
-                                        Width="28" Height="28"
-                                        Padding="0" Margin="6,0,0,0"
+                                        CornerRadius="13"
+                                        Width="26" Height="26"
+                                        Padding="0" Margin="0"
                                         VerticalAlignment="Center"
-
-
-                                        ToolTipService.ToolTip="Minimize control bar">
-                                    <controls:AppIcon FontFamily="Segoe Fluent Icons"
-                                              Glyph="&#xE73F;"
-                                              FontSize="13"
-                                              Foreground="{StaticResource TextSecondary}"/>
+                                        ToolTipService.ToolTip="Minimize to a small pill">
+                                    <controls:AppIcon x:Name="CollapseBarIcon"
+                                                      Glyph="ph:caret-right"
+                                                      FontSize="12"
+                                                      Foreground="{StaticResource TextSecondary}"/>
                                 </Button>
                             </Grid>
                         </Border>

@@ -22,8 +22,8 @@ public static class OverlayLayoutStyles
     public static bool IsFloatingPill(string? style, bool isBarMinimized) =>
         IsRefined(style) && !isBarMinimized;
 
-    /// <summary>Refined removes the standalone Minimize button from the floating pill in both idle and live states.</summary>
-    public static bool ShowsMinimizeButton(string? style) => !IsRefined(style);
+    /// <summary>Minimize button stays reachable on the trailing edge of the control bar in both Classic and Refined.</summary>
+    public static bool ShowsMinimizeButton(string? style) => true;
 
     /// <summary>Action buttons stretch to fill spare bar width only when the bar is not a self-sizing floating pill.</summary>
     public static bool StretchesBarActions(string? style, bool isBarMinimized) =>

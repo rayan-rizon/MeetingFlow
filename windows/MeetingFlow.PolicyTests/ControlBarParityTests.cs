@@ -78,6 +78,16 @@ public sealed class ControlBarParityTests
         var dismiss = xaml.Descendants().Single(e => e.Attribute("Click")?.Value == "DismissCompactNotice_Click");
         Assert.Equal("{StaticResource CircleHoverButtonStyle}", dismiss.Attribute("Style")?.Value);
         Assert.Equal("Center", dismiss.Attribute("HorizontalContentAlignment")?.Value);
+
+        var collapseBtn = Named("CollapseBarButton");
+        Assert.Equal("26", collapseBtn.Attribute("Width")?.Value);
+        Assert.Equal("26", collapseBtn.Attribute("Height")?.Value);
+        Assert.Equal("ph:caret-right", collapseBtn.Descendants().First().Attribute("Glyph")?.Value);
+
+        var expandBtn = Named("MinimizeBarButton");
+        Assert.Equal("28", expandBtn.Attribute("Width")?.Value);
+        Assert.Equal("28", expandBtn.Attribute("Height")?.Value);
+        Assert.Equal("ph:caret-left", expandBtn.Descendants().First().Attribute("Glyph")?.Value);
         Assert.Equal("Center", dismiss.Attribute("VerticalContentAlignment")?.Value);
     }
 
