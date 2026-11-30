@@ -54,6 +54,8 @@ public sealed partial class SettingsWindow : Window
         Activated += async (_, e) =>
         {
             if (e.WindowActivationState == WindowActivationState.Deactivated) return;
+            if (ViewModel.SelectedTabIndex == SettingsViewModel.AppearanceTabIndex && _recordingId is null)
+                CheckShortcutConflicts();
             try { await SubscriptionService.Shared.RefreshIfStaleAsync(TimeSpan.FromSeconds(60)); }
             catch (Exception ex) { AppLogger.Net.Warning($"Activation refresh failed: {ex.Message}"); }
             try { await PromoOfferCenter.Shared.RefreshIfStaleAsync(TimeSpan.FromSeconds(60)); }
@@ -226,6 +228,11 @@ public sealed partial class SettingsWindow : Window
                 if (selected == SettingsViewModel.HistoryTabIndex) _meetingsPage.Refresh();
                 else if (selected == SettingsViewModel.DataPrivacyTabIndex) ViewModel.LoadSessions();
                 else if (selected == SettingsViewModel.SubscriptionTabIndex) ViewModel.RefreshSubscriptionCommand.Execute(null);
+                else if (selected == SettingsViewModel.AppearanceTabIndex)
+                {
+                    if (_recordingId is null) CheckShortcutConflicts();
+                    ConsumePendingShortcutsFocus();
+                }
             });
         }
 

@@ -176,6 +176,7 @@ public struct AppearanceSettingsView: View {
             ModernSettingsSection("Shortcuts", icon: "command") {
                 ShortcutsSettingsContent()
             }
+            .id("shortcuts")
         }
     }
 

@@ -126,7 +126,7 @@ public sealed partial class OverlayViewModel
     private CancellationTokenSource? _compactNoticeDismiss;
 
     public bool ShowCompactNoticeBanner =>
-        !IsBarMinimized && !HasError && !HasWarning && !HasReminder && !HasCall && CompactNotice.Length != 0;
+        !IsBarMinimized && !HasError && !HasWarning && !HasShortcutConflictBanner && !HasReminder && !HasCall && CompactNotice.Length != 0;
 
     public void ShowCompactNotice(string message, TimeSpan duration)
     {
@@ -154,8 +154,59 @@ public sealed partial class OverlayViewModel
         OnPropertyChanged(nameof(ShowCompactNoticeBanner));
         OnPropertyChanged(nameof(ShowBanner));
         OnPropertyChanged(nameof(ShowWarningBanner));
+        OnPropertyChanged(nameof(ShowShortcutConflictBanner));
         OnPropertyChanged(nameof(ShowReminderBanner));
         OnPropertyChanged(nameof(ShowCallBanner));
+    }
+
+    private bool _hasShortcutConflictBanner;
+    public bool HasShortcutConflictBanner
+    {
+        get => _hasShortcutConflictBanner;
+        private set
+        {
+            if (SetField(ref _hasShortcutConflictBanner, value))
+                NotifyBannerChanged();
+        }
+    }
+
+    private string _shortcutConflictPrefix = string.Empty;
+    public string ShortcutConflictPrefix { get => _shortcutConflictPrefix; private set => SetField(ref _shortcutConflictPrefix, value); }
+
+    private IReadOnlyList<string> _shortcutConflictKeys = [];
+    public IReadOnlyList<string> ShortcutConflictKeys { get => _shortcutConflictKeys; private set => SetField(ref _shortcutConflictKeys, value); }
+
+    private string _shortcutConflictSuffix = string.Empty;
+    public string ShortcutConflictSuffix { get => _shortcutConflictSuffix; private set => SetField(ref _shortcutConflictSuffix, value); }
+
+    private string _shortcutConflictTooltip = string.Empty;
+    public string ShortcutConflictTooltip { get => _shortcutConflictTooltip; private set => SetField(ref _shortcutConflictTooltip, value); }
+
+    private void HandleShortcutConflictsChanged() => EventBus.DispatchUI(ApplyShortcutConflicts);
+
+    private void ApplyShortcutConflicts()
+    {
+        var service = ShortcutConflictService.Shared;
+        var snapshot = service.Current;
+        if (!service.IsBannerVisible || snapshot.PrimaryConflict is not { } primary)
+        {
+            ShortcutConflictPrefix = string.Empty;
+            ShortcutConflictKeys = [];
+            ShortcutConflictSuffix = string.Empty;
+            ShortcutConflictTooltip = string.Empty;
+            HasShortcutConflictBanner = false;
+            OnPropertyChanged(nameof(ShowScreenKeycap));
+            OnPropertyChanged(nameof(ShowStartKeycap));
+            return;
+        }
+
+        ShortcutConflictPrefix = snapshot.BannerPrefix();
+        ShortcutConflictKeys = primary.Chord.Keys;
+        ShortcutConflictSuffix = snapshot.BannerSuffix();
+        ShortcutConflictTooltip = snapshot.BannerTooltip();
+        HasShortcutConflictBanner = true;
+        OnPropertyChanged(nameof(ShowScreenKeycap));
+        OnPropertyChanged(nameof(ShowStartKeycap));
     }
 
     private void HandleCallChanged() => EventBus.DispatchUI(async () =>

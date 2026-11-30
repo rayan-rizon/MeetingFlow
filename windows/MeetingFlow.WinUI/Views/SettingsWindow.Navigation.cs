@@ -146,6 +146,7 @@ public sealed partial class SettingsWindow
             // OnViewModelPropertyChanged loads History / refreshes Subscription for the new tab.
             ViewModel.SelectedTabIndex = index;
             ConsumePendingNewProfile();
+            ConsumePendingShortcutsFocus();
         }
         catch (Exception ex)
         {

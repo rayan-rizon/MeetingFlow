@@ -218,4 +218,21 @@ final class InterviewPreflightTests: XCTestCase {
         let speaker = snapshot.checks.first { $0.id == "interview-audio" }
         XCTAssertEqual(speaker?.state, .needsAttention)
     }
+
+    func testShortcutConflictSurfacesAsLimitedCheckBeforeStart() {
+        let snapshot = InterviewPreflightEngine.snapshot(for: InterviewPreflightInputs(
+            microphone: .authorized,
+            screenRecordingGranted: true,
+            transcriptionEngine: .whisper,
+            transcriptionReady: true,
+            networkOnline: true,
+            aiReady: true,
+            shortcutConflictDetail: "Toggle Visibility (⌥Space) is in use by another app or macOS"
+        ))
+
+        let shortcuts = snapshot.checks.first { $0.id == "shortcuts" }
+        XCTAssertEqual(shortcuts?.state, .limited)
+        XCTAssertEqual(snapshot.overallState, .limited)
+        XCTAssertTrue(shortcuts?.detail.contains("in use by another app") == true)
+    }
 }

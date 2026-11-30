@@ -82,6 +82,7 @@
     <Compile Include="../MeetingFlow.WinUI/Services/Config/OverlayShortcut.cs" Link="OverlayShortcut.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Config/ShortcutCatalog.cs" Link="ShortcutCatalog.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Config/ShortcutBindings.cs" Link="ShortcutBindings.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/Config/ShortcutConflictService.cs" Link="ShortcutConflictService.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Config/ReplyModePolicy.cs" Link="ReplyModePolicy.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/MicrophoneRoutingPolicy.cs" Link="MicrophoneRoutingPolicy.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/MicrophoneRecoveryPolicy.cs" Link="MicrophoneRecoveryPolicy.cs" />

@@ -105,6 +105,7 @@ public sealed partial class OverlayWindow
         {
             RestoreClassicBarChrome();
         }
+        InvalidateBarFit();
     }
 
     private void ApplyFloatingBarChrome()
@@ -135,7 +136,8 @@ public sealed partial class OverlayWindow
         ExpandedBar.BorderBrush = new SolidColorBrush(Colors.Transparent);
         ExpandedBar.BorderThickness = new Thickness(0);
         BarSpacerColumn.Width = new GridLength(1, GridUnitType.Star);
-        BarSpacerColumn.MinWidth = 12;
+        BarSpacerColumn.MinWidth = _barTightness >= 2 ? 0 : _barTightness == 1 ? 4 : 12;
+        QueueBarFit();
     }
 
     private void UpdateChromeLayerMargins(bool floating)
@@ -317,6 +319,7 @@ public sealed partial class OverlayWindow
         var padding = standaloneBanner ? new Thickness(12, 0, 12, 0) : new Thickness(10, 6, 10, 6);
 
         ApplyBannerStyle(WarningBanner, margin, cornerRadius, borderThickness, padding);
+        ApplyBannerStyle(ShortcutConflictBanner, margin, cornerRadius, borderThickness, padding);
         ApplyBannerStyle(ErrorBanner, margin, cornerRadius, borderThickness, padding);
     }
 

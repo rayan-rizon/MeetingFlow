@@ -21,7 +21,30 @@ public sealed partial class App
 {
 
     // ── Hotkeys ──────────────────────────────────────────────
+    private static readonly TimeSpan IdleConflictScanInterval = TimeSpan.FromSeconds(4);
+    private DateTime _lastIdleConflictScanUtc;
+    private IntPtr _lastForegroundHwnd;
+
     internal string? CheckShortcutAvailability(ShortcutChord chord) => _hotkeys?.Availability(chord);
+
+    internal ShortcutConflictSnapshot RefreshShortcutConflicts()
+    {
+        _lastIdleConflictScanUtc = DateTime.UtcNow;
+        return _hotkeys?.RefreshConflicts() ?? ShortcutConflictService.Shared.Current;
+    }
+
+    internal void RefreshShortcutConflictsIfIdle()
+    {
+        if (IsSessionRunning || _hotkeys?.IsRecording == true) return;
+        if (DateTime.UtcNow - _lastIdleConflictScanUtc < TimeSpan.FromSeconds(1.5)) return;
+        RefreshShortcutConflicts();
+    }
+
+    internal void OpenShortcutSettings(string? entryId = null)
+    {
+        SettingsWindow.RequestShortcutsFocus(entryId);
+        ShowSettingsWindow(SettingsViewModel.AppearanceTabIndex);
+    }
 
     private void SetupHotkeys()
     {
@@ -31,7 +54,7 @@ public sealed partial class App
         // Before any key is registered: on AltGr layouts Ctrl+Alt + a letter types a character.
         AltGrGuard.Probe = KeyboardLayoutProbe.TypedWithAltGr;
         _hotkeys.Initialize(_overlayWindow);
-        _hotkeys.OnToggleOverlay += ToggleOverlay;
+        _hotkeys.OnToggleOverlay += () => _dispatcherQueue?.TryEnqueue(ToggleOverlay);
         _hotkeys.OnToggleAppShortcut += () => _dispatcherQueue?.TryEnqueue(ToggleAppVisibility);
         _hotkeys.OnStartStopShortcut += () => _dispatcherQueue?.TryEnqueue(StartOrStopMeetingFromShortcut);
         _hotkeys.OnCheatSheetShortcut += () => _dispatcherQueue?.TryEnqueue(ToggleShortcutCheatSheet);
@@ -115,7 +138,11 @@ public sealed partial class App
         if (_hintTimer is not null || _dispatcherQueue is null) return;
         _hintTimer = _dispatcherQueue.CreateTimer();
         _hintTimer.Interval = TimeSpan.FromMilliseconds(100);
-        _hintTimer.Tick += (_, _) => TickShortcutHints();
+        _hintTimer.Tick += (_, _) =>
+        {
+            TickShortcutHints();
+            PollIdleShortcutConflicts();
+        };
         _hintTimer.Start();
     }
 
@@ -135,10 +162,25 @@ public sealed partial class App
         vm.IsShortcutHintVisible = DateTime.UtcNow - _hintChordSince.Value >= ShortcutCatalog.HintHoldDelay;
     }
 
+    private void PollIdleShortcutConflicts()
+    {
+        if (IsSessionRunning || _appHiddenByUser || _hotkeys is not { IsRecording: false } || !ShortcutBindingStore.Current.IsEnabled)
+            return;
+        var fg = NativeKeyState.GetForegroundWindow();
+        if (fg != _lastForegroundHwnd || DateTime.UtcNow - _lastIdleConflictScanUtc >= IdleConflictScanInterval)
+        {
+            _lastForegroundHwnd = fg;
+            RefreshShortcutConflictsIfIdle();
+        }
+    }
+
     private static class NativeKeyState
     {
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         internal static extern short GetAsyncKeyState(int vKey);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        internal static extern IntPtr GetForegroundWindow();
     }
 
     /// <summary>

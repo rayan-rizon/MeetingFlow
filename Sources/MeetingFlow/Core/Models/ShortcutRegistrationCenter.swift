@@ -16,9 +16,68 @@ final class ShortcutRegistrationCenter: ObservableObject {
 
     @Published private(set) var entries = ShortcutCatalog.all
     @Published private(set) var issues: [ShortcutRegistration: String] = [:]
+    @Published private(set) var bannerDismissed = false
+    @Published var pendingRebindEntryID: String?
+    @Published private(set) var pendingScrollEntryID: String?
+    @Published private(set) var conflictSignature = ""
     private var references: [ShortcutRegistration: EventHotKeyRef] = [:]
 
     private init() {}
+
+    var conflictEntries: [ShortcutEntry] {
+        guard ShortcutStore.isEnabled() else { return [] }
+        return entries.filter { !issues(for: $0.id).isEmpty }
+    }
+
+    var primaryConflictEntry: ShortcutEntry? {
+        let conflicted = conflictEntries
+        return conflicted.first { $0.isRebindable || $0.isCustom } ?? conflicted.first
+    }
+
+    var isBannerVisible: Bool {
+        ShortcutStore.isEnabled() && !issues.isEmpty && !bannerDismissed
+    }
+
+    var preflightDetail: String? {
+        let conflicted = conflictEntries
+        guard let first = primaryConflictEntry else { return nil }
+        if conflicted.count == 1 {
+            return "\(first.title) (\(first.label)) is in use by another app or macOS"
+        }
+        return "\(conflicted.count) shortcuts (including \(first.label)) are in use by another app or macOS"
+    }
+
+    var bannerTooltip: String? {
+        let lines = conflictEntries.compactMap { entry -> String? in
+            guard let reason = issues(for: entry.id).first else { return nil }
+            return "• \(entry.title) (\(entry.label)): \(reason)"
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
+
+    func dismissBanner() {
+        guard !issues.isEmpty else { return }
+        bannerDismissed = true
+    }
+
+    func requestRebind(entryID: String? = nil) {
+        let target = entryID ?? primaryConflictEntry?.id
+        pendingRebindEntryID = target
+        pendingScrollEntryID = target
+        EventBus.shared.publish(.settingsOpenRequested(tab: "Appearance"))
+    }
+
+    func consumePendingRebindEntryID() -> String? {
+        let id = pendingRebindEntryID
+        pendingRebindEntryID = nil
+        return id
+    }
+
+    func consumePendingScrollEntryID() -> String? {
+        let id = pendingScrollEntryID
+        pendingScrollEntryID = nil
+        return id
+    }
 
     func update(activeEntryIDs: Set<String>, checkInactive: Bool) {
         refreshCatalog()
@@ -37,12 +96,24 @@ final class ShortcutRegistrationCenter: ObservableObject {
         for route in inactive {
             failures[route] = Self.probe(route.chord, systemKeys: systemKeys)
         }
+        let nextSignature = failures.keys
+            .sorted { ($0.entryID, $0.id) < ($1.entryID, $1.id) }
+            .map { "\($0.entryID):\($0.id)" }
+            .joined(separator: "|")
+        if nextSignature.isEmpty || nextSignature != conflictSignature {
+            bannerDismissed = false
+        }
+        conflictSignature = nextSignature
         if issues != failures { issues = failures }
     }
 
     func suspend(clearIssues: Bool) {
         release(unless: [])
-        if clearIssues, !issues.isEmpty { issues = [:] }
+        if clearIssues {
+            if !issues.isEmpty { issues = [:] }
+            conflictSignature = ""
+            bannerDismissed = false
+        }
         refreshCatalog()
     }
 

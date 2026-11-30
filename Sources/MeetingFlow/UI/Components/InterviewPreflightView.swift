@@ -184,6 +184,11 @@ struct InterviewPreflightView: View {
                     (NSApp.delegate as? AppDelegate)?.showSignIn()
                 }
             }
+        case "shortcuts":
+            return PreflightFix(title: "Rebind") {
+                isPresented = false
+                ShortcutRegistrationCenter.shared.requestRebind()
+            }
         default:
             return nil
         }

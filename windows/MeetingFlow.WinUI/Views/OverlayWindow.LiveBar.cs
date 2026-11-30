@@ -30,6 +30,7 @@ public sealed partial class OverlayWindow
         var state = (live, amberNow, ViewModel.ShowMeetingButton, ViewModel.IsUserPaused);
         if (_liveBarState == state) return;
         _liveBarState = state;
+        _barFitKey = null;
         ApplyLiveBarSurfaces(new ControlBarLayout { Live = live });
         // The overlay's tools live on the signed-in bar in and out of a meeting (macOS
         // barHoldsOverlayTools); outside one, Screen joins them.
@@ -70,7 +71,7 @@ public sealed partial class OverlayWindow
         LivePauseGlyph.FontSize = IsRefinedLayout ? 11 : 12;
         LivePauseGlyph.Width = 12;
         LivePauseChip.Padding = new Thickness(IsRefinedLayout ? 7 : 8, 0, IsRefinedLayout ? 7 : 8, 0);
-        LiveStatusCapsule.Padding = new Thickness(8, 0, IsRefinedLayout ? 2 : 3, 0);
+        LiveStatusCapsule.Padding = new Thickness(_barTightness >= 2 ? 7 : 8, 0, IsRefinedLayout || _barTightness >= 2 ? 2 : 3, 0);
         LivePauseChip.Background = new SolidColorBrush(paused ? Color.FromArgb(0xFF, 0xFF, 0x55, 0x00) : Color.FromArgb(0x2B, ink.R, ink.G, ink.B));
         LivePauseChip.BorderBrush = new SolidColorBrush(paused ? Colors.Transparent : Color.FromArgb(0x1F, ink.R, ink.G, ink.B));
         if (paused)
@@ -125,8 +126,14 @@ public sealed partial class OverlayWindow
     // (two steps of tighter padding and gaps), then the profile name truncates. The status chip trims on its own: it
     // lives in the bar's flexible column.
     private bool _barFitQueued;
-    private (double Width, bool Live, bool Meeting, bool Auth, string Profile, bool Keycaps, bool Paused, bool Status, bool Refined)? _barFitKey;
+    private (double Width, bool Live, bool Meeting, bool Auth, string Profile, bool Keycaps, bool Paused, bool Status, bool Refined, string AnswerKey, string ScreenKey)? _barFitKey;
     private int _barTightness;
+
+    private void InvalidateBarFit()
+    {
+        _barFitKey = null;
+        QueueBarFit();
+    }
 
     private void QueueBarFit()
     {
@@ -146,11 +153,15 @@ public sealed partial class OverlayWindow
         var style = AppPreferences.Shared.OverlayLayoutStyle;
         var refined = OverlayLayoutStyles.IsRefined(style);
         var key = (available, ViewModel.IsListening, ViewModel.ShowMeetingButton, ViewModel.IsAuthenticated,
-            ViewModel.ActiveProfileName ?? "", ViewModel.ShowStartKeycap, ViewModel.IsUserPaused, ViewModel.ShowBarStatus, refined);
+            ViewModel.ActiveProfileName ?? "", ViewModel.ShowStartKeycap, ViewModel.IsUserPaused, ViewModel.ShowBarStatus, refined,
+            ViewModel.AnswerNowKeyLabel, ViewModel.CaptureKeyLabel);
         if (_barFitKey == key) return;
         _barFitKey = key;
 
         ProfileNameLabel.MaxWidth = ProfileNameMaxWidth;
+        LiveScreenKeycap.Visibility = BarVisibility(ViewModel.ShowScreenKeycap);
+        LiveAnswerKeycap.Visibility = Visibility.Visible;
+
         var level = 0;
         // Measure from the designed spacing, with no stretch left over from the last fit.
         ApplyBarTightness(0);
@@ -162,6 +173,19 @@ public sealed partial class OverlayWindow
             need = MeasureBarNeed();
         }
         if (level != _barTightness || level == 0) ApplyBarTightness(level);
+
+        // Drop secondary keycaps before allowing trailing controls (Stop, Minimize) to clip past the right edge.
+        if (need > available + 0.5 && LiveScreenKeycap.Visibility == Visibility.Visible)
+        {
+            LiveScreenKeycap.Visibility = Visibility.Collapsed;
+            need = MeasureBarNeed();
+        }
+        if (need > available + 0.5 && LiveAnswerKeycap.Visibility == Visibility.Visible)
+        {
+            LiveAnswerKeycap.Visibility = Visibility.Collapsed;
+            need = MeasureBarNeed();
+        }
+
         // Roomy bar: the action buttons share the spare width (macOS fillsWidth) in Classic instead of
         // leaving one hole before the trailing cluster. Refined's floating pill hugs its buttons instead.
         if (level == 0 && OverlayLayoutStyles.StretchesBarActions(style, ViewModel.IsBarMinimized))
@@ -253,8 +277,14 @@ public sealed partial class OverlayWindow
         ShowHideButton.Margin = new Thickness(gap, 0, 0, 0);
         SettingsGearButton.Margin = new Thickness(gap, 0, 0, 0);
         LiveStopButton.Margin = new Thickness(gap, 0, pill ? 3 : 0, 0);
-        CollapseBarButton.Margin = new Thickness(gap, 0, 0, 0);
+        CollapseBarButton.Margin = new Thickness(level >= 2 ? 2 : gap, 0, 0, 0);
         LiveReadingToggles.Margin = new Thickness(gap, 0, 0, 0);
+        ReadingToggleButtons.Spacing = level >= 2 ? 4 : level == 1 ? 6 : 8;
+        var dividerMargin = level >= 2 ? 5 : level == 1 ? 6 : 8;
+        BarDividerLead.Margin = new Thickness(dividerMargin, 0, dividerMargin, 0);
+        LiveStatusStack.Spacing = level >= 2 ? 5 : 7;
+        LiveStatusCapsule.Padding = new Thickness(level >= 2 ? 7 : 8, 0, IsRefinedLayout || level >= 2 ? 2 : 3, 0);
+        if (!pill) BarSpacerColumn.MinWidth = level >= 2 ? 0 : level == 1 ? 4 : 12;
         LiveActionButtons.Spacing = gap;
         BarLogoMark.Margin = new Thickness(0, 0, pill ? 5 : level switch { 0 => 8, 1 => 6, _ => 4 }, 0);
     }

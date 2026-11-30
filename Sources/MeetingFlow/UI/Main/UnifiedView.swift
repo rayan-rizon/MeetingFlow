@@ -14,6 +14,7 @@ struct UnifiedView: View {
     @ObservedObject private var calendarReminder = CalendarReminderCenter.shared
     @ObservedObject private var callDetection = CallDetectionCenter.shared
     @ObservedObject private var subscription = SubscriptionService.shared
+    @ObservedObject private var shortcutRegistrations = ShortcutRegistrationCenter.shared
     @AppStorage("isControlBarMinimized") private var isMinimized: Bool = false
     @AppStorage("overlayOpacity") private var overlayOpacity = OverlaySurface.defaultOpacity
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
@@ -50,6 +51,7 @@ struct UnifiedView: View {
             || regularWarning != nil
             || responseManager.lastErrorMessage != nil
             || showsPermissionBanner
+            || shortcutRegistrations.isBannerVisible
             || calendarReminder.current != nil
             || callDetection.current != nil {
             return .full
@@ -136,6 +138,19 @@ struct UnifiedView: View {
                     showsAction: STTService.warningOpensSettings(warning),
                     onDismiss: {
                         withAnimation(.easeOut(duration: 0.2)) { sttService.warningMessage = nil }
+                    },
+                    isStandaloneCard: isStandaloneBannerCard
+                )
+                .transition(bannerTransition)
+            } else if shortcutRegistrations.isBannerVisible,
+                      let entry = shortcutRegistrations.primaryConflictEntry {
+                ShortcutConflictBannerView(
+                    entry: entry,
+                    totalCount: shortcutRegistrations.conflictEntries.count,
+                    tooltipText: shortcutRegistrations.bannerTooltip,
+                    onRebind: { shortcutRegistrations.requestRebind(entryID: entry.id) },
+                    onDismiss: {
+                        withAnimation(.easeOut(duration: 0.16)) { shortcutRegistrations.dismissBanner() }
                     },
                     isStandaloneCard: isStandaloneBannerCard
                 )
@@ -339,17 +354,17 @@ struct UnifiedView: View {
             )
     }
 
-    /// Banners drop out from under the bar and leave the same way, a little
-    /// faster than they arrive. Reduce Motion keeps the fade, not the slide.
+    /// Banners reveal from the bar's bottom edge with a crisp ease-out scale and fade.
+    /// Reduce Motion keeps the fade, not the scale or offset.
     private var bannerTransition: AnyTransition {
-        let enter = Animation.easeOut(duration: 0.2)
-        let exit = Animation.easeOut(duration: 0.15)
+        let enter = Animation.easeOut(duration: 0.18)
+        let exit = Animation.easeOut(duration: 0.14)
         guard !reduceMotion else {
             return .asymmetric(insertion: .opacity.animation(enter), removal: .opacity.animation(exit))
         }
         return .asymmetric(
-            insertion: .offset(y: -8).combined(with: .opacity).animation(enter),
-            removal: .offset(y: -8).combined(with: .opacity).animation(exit)
+            insertion: .scale(scale: 0.97, anchor: .top).combined(with: .opacity).animation(enter),
+            removal: .scale(scale: 0.97, anchor: .top).combined(with: .opacity).animation(exit)
         )
     }
 

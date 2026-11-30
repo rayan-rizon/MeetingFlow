@@ -217,6 +217,7 @@ public sealed partial class OverlayWindow
                 "Transcription" => "waveform",
                 "Internet" => "\uE701",
                 "AI access" => "\uE734",
+                "Shortcuts" => "\uE765",
                 _ => "\uE7F4",
             },
             FontSize = 12,

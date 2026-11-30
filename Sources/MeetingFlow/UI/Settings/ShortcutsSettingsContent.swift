@@ -66,6 +66,9 @@ struct ShortcutsSettingsContent: View {
         }
         .animation(reduceMotion ? nil : OverlayMotion.surface(OverlayMotion.fast), value: hasCustomizedKeys)
         .onAppear(perform: checkConflicts)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            checkConflicts()
+        }
     }
 
     // MARK: Master switch
@@ -106,30 +109,62 @@ struct ShortcutsSettingsContent: View {
         }
     }
 
+    @ViewBuilder
     private var conflictSummary: some View {
         let count = Set(registrations.issues.keys.map(\.entryID)).count
-        return HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                if count > 0 {
-                    Label(count == 1 ? "1 shortcut unavailable" : "\(count) shortcuts unavailable",
-                          systemImage: "exclamationmark.triangle.fill")
-                        .font(.system(size: 12, weight: .semibold))
+        if count > 0 {
+            let summaryMessage = count == 1
+                ? "1 shortcut below (marked \"In use\") is claimed by another app on your system and won't fire. Record a new key combo to fix it."
+                : "\(count) shortcuts below (marked \"In use\") are claimed by another app on your system and won't fire. Record a new key combo for each to fix it."
+            HStack(alignment: .center, spacing: 12) {
+                ZStack {
+                    Circle()
+                        .fill(Color.statusWarning.opacity(0.18))
+                        .frame(width: 24, height: 24)
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(Color.statusWarning)
-                } else if checkedForConflicts {
-                    Text("No registered conflicts found")
-                        .font(.system(size: 12, weight: .semibold))
                 }
-                Text("Checks macOS assignments and registered global shortcuts. Apps may also use keys in their own windows.")
+                Text(summaryMessage)
                     .font(.system(size: 12))
-                    .foregroundStyle(Color.settingsSecondary)
+                    .foregroundStyle(Color.statusWarning)
                     .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Button("Re-check", action: checkConflicts)
+                    .buttonStyle(.pill)
+                    .fixedSize()
             }
-            Spacer(minLength: 8)
-            Button("Check for conflicts", action: checkConflicts)
-                .buttonStyle(.pill)
-                .fixedSize()
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color.statusWarning.opacity(0.12))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color.statusWarning.opacity(0.35), lineWidth: 0.75)
+            )
+            .transition(reduceMotion ? .opacity : .scale(scale: 0.98, anchor: .top).combined(with: .opacity))
+        } else {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    if checkedForConflicts {
+                        Label("All global shortcuts are available", systemImage: "checkmark.circle.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Color.statusSuccess)
+                    }
+                    Text("Checks macOS assignments and registered global shortcuts. Apps may also use keys in their own windows.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.settingsSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Button("Check for conflicts", action: checkConflicts)
+                    .buttonStyle(.pill)
+                    .fixedSize()
+            }
+            .padding(.horizontal, 8)
         }
-        .padding(.horizontal, 8)
     }
 
     private func checkConflicts() {
@@ -205,6 +240,7 @@ struct ShortcutsSettingsContent: View {
             .padding(.bottom, 2)
             ForEach(entries) { entry in
                 ShortcutRecorderRow(entryID: entry.id)
+                    .id("shortcut-\(entry.id)")
             }
         }
     }
@@ -249,6 +285,7 @@ struct ShortcutsSettingsContent: View {
                         .transition(.opacity)
                 } else {
                     ShortcutRecorderRow(entryID: entry.id, onEdit: { editingID = $0 })
+                        .id("shortcut-\(entry.id)")
                 }
             }
 

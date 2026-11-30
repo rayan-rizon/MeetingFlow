@@ -58,6 +58,7 @@ public sealed partial class App
             };
 
             if (tabIndex is { } requestedTab) window.SelectTab(requestedTab);
+            else window.ConsumePendingShortcutsFocus();
 
             // Activate first, then hide the overlay: this eliminates the single-frame flash
             // that appeared when the overlay vanished before the settings window was on-screen.
@@ -121,6 +122,7 @@ public sealed partial class App
             // A closed WinUI window cannot be reactivated; its Content access throws.
             if (window.Content is null) return false;
             if (tabIndex is { } requestedTab) window.SelectTab(requestedTab);
+            else window.ConsumePendingShortcutsFocus();
             // Foreground Settings first, then drop the bar, so there is never a frame with neither.
             WindowHelper.BringToFront(window);
             HideOverlayForSettings();

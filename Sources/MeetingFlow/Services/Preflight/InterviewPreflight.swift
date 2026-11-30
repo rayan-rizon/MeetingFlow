@@ -75,6 +75,9 @@ public struct InterviewPreflightInputs: Equatable, Sendable {
     /// user's plan or credits, so it must not read as "sign in or add credits".
     public let accountUnreachable: Bool
 
+    /// Non-nil when one or more configured shortcuts are claimed by another app or macOS.
+    public let shortcutConflictDetail: String?
+
     public init(
         microphone: InterviewMicrophonePermission,
         screenRecordingGranted: Bool,
@@ -87,7 +90,8 @@ public struct InterviewPreflightInputs: Equatable, Sendable {
         networkLatencyMs: Int = 0,
         aiReady: Bool,
         aiChecking: Bool = false,
-        accountUnreachable: Bool = false
+        accountUnreachable: Bool = false,
+        shortcutConflictDetail: String? = nil
     ) {
         self.microphone = microphone
         self.screenRecordingGranted = screenRecordingGranted
@@ -101,6 +105,7 @@ public struct InterviewPreflightInputs: Equatable, Sendable {
         self.aiReady = aiReady
         self.aiChecking = aiChecking
         self.accountUnreachable = accountUnreachable
+        self.shortcutConflictDetail = shortcutConflictDetail
     }
 }
 
@@ -211,6 +216,10 @@ public enum InterviewPreflightEngine {
             ))
         }
 
+        if let shortcutConflictDetail = inputs.shortcutConflictDetail, !shortcutConflictDetail.isEmpty {
+            checks.append(check("shortcuts", "Shortcuts", shortcutConflictDetail, "keyboard", .limited))
+        }
+
         return InterviewPreflightSnapshot(checks: checks)
     }
 
@@ -258,6 +267,7 @@ public final class InterviewPreflightService: ObservableObject {
     }
 
     public func refresh() {
+        UnifiedWindowController.shared.refreshHotkeys(checkInactive: true)
         snapshot = InterviewPreflightEngine.snapshot(for: Self.currentInputs())
         startModelIfNeeded()
     }
@@ -311,7 +321,8 @@ public final class InterviewPreflightService: ObservableObject {
             aiReady: aiReady,
             aiChecking: SupabaseService.shared.isAuthenticated,
             accountUnreachable: SubscriptionService.shared.isAccountUnreachable
-                && (!SubscriptionService.shared.hasLoadedInitialData || SubscriptionService.shared.isLoading)
+                && (!SubscriptionService.shared.hasLoadedInitialData || SubscriptionService.shared.isLoading),
+            shortcutConflictDetail: ShortcutRegistrationCenter.shared.preflightDetail
         )
     }
 }

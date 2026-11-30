@@ -1912,7 +1912,7 @@
                         </StackPanel>
                     </controls:ModernSettingsSection>
 
-                    <controls:ModernSettingsSection Title="Shortcuts" IconGlyph="&#xE92E;">
+                    <controls:ModernSettingsSection x:Name="ShortcutsSection" Title="Shortcuts" IconGlyph="&#xE92E;">
                         <!-- Built in SettingsWindow.Shortcuts.cs: its rows change with every key the user records.
                              Every shortcut is read from ShortcutCatalog, the same groups the overlay's
                              Ctrl+Alt+/ cheat sheet shows. -->

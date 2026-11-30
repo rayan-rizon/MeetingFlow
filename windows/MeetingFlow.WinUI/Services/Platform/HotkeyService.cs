@@ -55,11 +55,21 @@ public sealed class HotkeyService : IDisposable
     /// <summary>
     /// Initialize the hotkey service with a WinUI 3 window.
     /// </summary>
-    public void Initialize(Microsoft.UI.Xaml.Window window)
+    public void Initialize(Microsoft.UI.Xaml.Window window) =>
+        Initialize(WinRT.Interop.WindowNative.GetWindowHandle(window));
+
+    internal void Initialize(IntPtr hwnd)
     {
-        _hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
+        if (hwnd == IntPtr.Zero)
+        {
+            AppLogger.Core.Warning("HotkeyService.Initialize called with a null window handle.");
+            return;
+        }
+        _msgHandler?.Dispose();
+        _hwnd = hwnd;
         _msgHandler = new NativeMessageHandler(_hwnd, OnHotkeyMessage);
         RegisterAlwaysOnShortcuts();
+        RefreshConflicts();
     }
 
     // The keys the user may rebind are registered from their choices (macOS registerRebindableHotkeys), and
@@ -80,6 +90,9 @@ public sealed class HotkeyService : IDisposable
     private bool _onScreenShortcutsOn;
     private bool _answerWritingShortcutsOn;
     private bool _recording;
+
+    /// <summary>True while Settings is recording a new key combination.</summary>
+    public bool IsRecording => _recording;
 
     /// <summary>The master switch: off, no global key is registered and no other app loses one.</summary>
     private bool Armed => !_recording && _hwnd != IntPtr.Zero && ShortcutBindingStore.Current.IsEnabled;
@@ -129,6 +142,7 @@ public sealed class HotkeyService : IDisposable
         SetMeetingShortcutsEnabled(_meetingShortcutsOn);
         SetCapturePanelShortcutsEnabled(_capturePanelShortcutsOn);
         SetAnswerWritingShortcutsEnabled(_answerWritingShortcutsOn);
+        RefreshConflicts();
     }
 
     /// <summary>
@@ -344,23 +358,26 @@ public sealed class HotkeyService : IDisposable
 
     private void ReportRegistrationFailures()
     {
+        bool hadIssue = false;
         if (_typingKeys.Count > 0)
         {
+            hadIssue = true;
             var keys = string.Join(", ", _typingKeys);
             _typingKeys.Clear();
-            var typing = $"On your keyboard {keys} types a character, so Meeting Flow left it free for typing. " +
-                         "Pick another key in Settings › Shortcuts, or choose Function keys under Key style.";
-            AppLogger.Core.Info(typing);
-            EventBus.Shared.PublishWarning(new WarningEvent("Shortcuts", typing));
+            AppLogger.Core.Info($"On this keyboard {keys} types a character, so Meeting Flow left it free for typing.");
         }
-        if (_failedShortcuts.Count == 0) return;
-        var names = string.Join(", ", _failedShortcuts);
-        var message = _failedShortcuts.Count == 1
-            ? $"The {names} shortcut is unavailable because another app is using it."
-            : $"These shortcuts are unavailable because another app is using them: {names}.";
-        _failedShortcuts.Clear();
-        AppLogger.Core.Warning(message);
-        EventBus.Shared.PublishWarning(new WarningEvent("Shortcuts", message));
+        if (_failedShortcuts.Count > 0)
+        {
+            hadIssue = true;
+            var names = string.Join(", ", _failedShortcuts);
+            var message = _failedShortcuts.Count == 1
+                ? $"The {names} shortcut is unavailable because another app is using it."
+                : $"These shortcuts are unavailable because another app is using them: {names}.";
+            _failedShortcuts.Clear();
+            AppLogger.Core.Warning(message);
+        }
+        if (hadIssue && !_refreshingConflicts)
+            RefreshConflicts();
     }
 
     private void ToggleOverlay() => OnToggleOverlay?.Invoke();
@@ -401,11 +418,11 @@ public sealed class HotkeyService : IDisposable
 
     private readonly Dictionary<int, ShortcutChord> _registeredChords = new();
 
-    public string? Availability(ShortcutChord chord)
+    public ShortcutProbeResult? ProbeChord(ShortcutChord chord)
     {
         if (_registeredChords.ContainsValue(chord)) return null;
         if (AltGrGuard.TypedCharacter(chord) is { } typed)
-            return $"This shortcut types “{typed}” on the current keyboard layout.";
+            return new ShortcutProbeResult(ShortcutConflictKind.TypesCharacter, $"Types “{typed}” on the current keyboard layout.");
 
         const int probeId = 0xB001;
         if (NativeMethods.RegisterHotKey(IntPtr.Zero, probeId, chord.Modifiers, chord.Key))
@@ -414,8 +431,25 @@ public sealed class HotkeyService : IDisposable
             return null;
         }
         var error = Marshal.GetLastWin32Error();
-        return error == 1409 ? "Already registered by another app or Windows."
-            : $"Windows could not register this shortcut ({error}).";
+        return error == 1409
+            ? new ShortcutProbeResult(ShortcutConflictKind.ClaimedByOtherApp, "Already registered by another app or Windows.")
+            : new ShortcutProbeResult(ShortcutConflictKind.SystemFailure, $"Windows could not register this shortcut ({error}).");
+    }
+
+    public string? Availability(ShortcutChord chord) => ProbeChord(chord)?.Reason;
+
+    private bool _refreshingConflicts;
+
+    /// <summary>
+    /// Scans all active and meeting-scoped shortcuts so conflicts with other active apps are
+    /// surfaced proactively before a meeting or live test starts.
+    /// </summary>
+    public ShortcutConflictSnapshot RefreshConflicts()
+    {
+        if (_refreshingConflicts) return ShortcutConflictService.Shared.Current;
+        _refreshingConflicts = true;
+        try { return ShortcutConflictService.Shared.Refresh(ProbeChord, _recording); }
+        finally { _refreshingConflicts = false; }
     }
 
     public bool Register(int id, ModifierKeys modifiers, VirtualKey key, Action handler)
@@ -461,50 +495,59 @@ public sealed class HotkeyService : IDisposable
         internal static extern bool UnregisterHotKey(IntPtr hWnd, int id);
     }
 
-    /// <summary>WinUI 3 subclass handler — intercepts WM_HOTKEY messages.</summary>
+    /// <summary>WinUI 3 subclass handler — intercepts WM_HOTKEY messages safely alongside other subclasses.</summary>
     private sealed class NativeMessageHandler : IDisposable
     {
-        private const int WM_HOTKEY = 0x0312;
-        private const int GWLP_WNDPROC = -4;
-        private readonly IntPtr _hwnd;
+        private const uint WM_HOTKEY = 0x0312;
+        private const uint WM_NCDESTROY = 0x0082;
+        private static readonly UIntPtr SubclassId = new(0x4D46484B); // "MFHK"
         private readonly Action<int> _onHotkey;
-        private IntPtr _oldWndProc;
-        private NativeWndProc? _newWndProc;
+        private readonly SubclassProc _subclassProc;
+        private IntPtr _hwnd;
 
-        private delegate IntPtr NativeWndProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
+        [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+        private delegate IntPtr SubclassProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr data);
 
         public NativeMessageHandler(IntPtr hwnd, Action<int> onHotkey)
         {
             _hwnd = hwnd;
             _onHotkey = onHotkey;
-            _newWndProc = WndProc;
-            _oldWndProc = SetWindowLongPtr(_hwnd, GWLP_WNDPROC,
-                Marshal.GetFunctionPointerForDelegate(_newWndProc));
+            _subclassProc = HandleMessage;
+            if (!SetWindowSubclass(_hwnd, _subclassProc, SubclassId, UIntPtr.Zero))
+            {
+                var err = Marshal.GetLastWin32Error();
+                AppLogger.Core.Warning($"HotkeyService failed to subclass window 0x{_hwnd.ToInt64():X} (error {err}).");
+                _hwnd = IntPtr.Zero;
+            }
         }
 
-        private IntPtr WndProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam)
+        private IntPtr HandleMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr data)
         {
             if (msg == WM_HOTKEY)
-            {
                 _onHotkey(wParam.ToInt32());
-            }
-            return CallWindowProc(_oldWndProc, hwnd, msg, wParam, lParam);
+            else if (msg == WM_NCDESTROY)
+                Dispose();
+
+            return DefSubclassProc(hwnd, msg, wParam, lParam);
         }
 
         public void Dispose()
         {
-            if (_oldWndProc != IntPtr.Zero)
-            {
-                SetWindowLongPtr(_hwnd, GWLP_WNDPROC, _oldWndProc);
-                _oldWndProc = IntPtr.Zero;
-            }
-            _newWndProc = null;
+            if (_hwnd == IntPtr.Zero) return;
+            RemoveWindowSubclass(_hwnd, _subclassProc, SubclassId);
+            _hwnd = IntPtr.Zero;
+            GC.KeepAlive(_subclassProc);
         }
 
-        [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
-        private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+        [DllImport("comctl32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetWindowSubclass(IntPtr hwnd, SubclassProc callback, UIntPtr id, UIntPtr data);
 
-        [DllImport("user32.dll")]
-        private static extern IntPtr CallWindowProc(IntPtr lpPrevWndFunc, IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+        [DllImport("comctl32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool RemoveWindowSubclass(IntPtr hwnd, SubclassProc callback, UIntPtr id);
+
+        [DllImport("comctl32.dll")]
+        private static extern IntPtr DefSubclassProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
     }
 }

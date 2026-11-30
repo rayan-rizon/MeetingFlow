@@ -1468,9 +1468,17 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.refreshHotkeys() }
             .store(in: &cancellables)
+
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)
+            .debounce(for: .milliseconds(350), scheduler: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let self, !STTService.shared.isListening, !self.isHiddenByUser, !self.isRecordingShortcut else { return }
+                self.refreshHotkeys(checkInactive: true)
+            }
+            .store(in: &cancellables)
     }
 
-    func refreshHotkeys(checkInactive: Bool = false) {
+    func refreshHotkeys(checkInactive: Bool = true) {
         let enabled = ShortcutStore.isEnabled()
         ShortcutHintState.shared.setActive(enabled && !isHiddenByUser && !isRecordingShortcut)
         guard eventHandlerRef != nil, enabled, !isRecordingShortcut else {

@@ -92,6 +92,13 @@ public sealed partial class OverlayWindow
         // black@0.3 / white@0.4 reflective layer rather than an opaque replacement.
         SetLocalBrush("GlassPopoverBg", isDark ? Color.FromArgb(77, 20, 21, 26) : Color.FromArgb(102, 250, 251, 253));
         SetLocalBrush("GlassPopoverDivider", isDark ? Color.FromArgb(31, 255, 255, 255) : Color.FromArgb(28, 17, 24, 39));
+        SetLocalBrush("ConflictBannerFill", isDark ? Color.FromArgb(20, 255, 176, 32) : Color.FromArgb(24, 217, 119, 6));
+        SetLocalBrush("ConflictBannerBorder", isDark ? Color.FromArgb(71, 255, 176, 32) : Color.FromArgb(64, 217, 119, 6));
+        SetLocalBrush("ConflictIconBg", isDark ? Color.FromArgb(46, 255, 176, 32) : Color.FromArgb(36, 217, 119, 6));
+        SetLocalBrush("ConflictAccentBrush", isDark ? Color.FromArgb(255, 255, 176, 32) : Color.FromArgb(255, 217, 119, 6));
+        SetLocalBrush("ConflictRebindFill", isDark ? Color.FromArgb(46, 255, 176, 32) : Color.FromArgb(32, 217, 119, 6));
+        SetLocalBrush("ConflictRebindBorder", isDark ? Color.FromArgb(102, 255, 176, 32) : Color.FromArgb(88, 217, 119, 6));
+        SetLocalBrush("ConflictRebindText", isDark ? Color.FromArgb(255, 255, 224, 138) : Color.FromArgb(255, 146, 64, 14));
         SetLocalBrush("BrandIconRim", isDark ? Color.FromArgb(61, 255, 255, 255) : Color.FromArgb(128, 184, 92, 0));
         // macOS MeetingFlowCapsuleGlass: windowBackgroundColor@0.42 under a material, hairline
         // stroke at primary@0.14. A flat stroke, never a gradient.

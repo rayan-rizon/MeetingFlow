@@ -102,6 +102,7 @@ public sealed partial class App
     private Task<bool> ShowInterviewPreflightAsync()
     {
         if (_overlayWindow is null) return Task.FromResult(true);
+        RefreshShortcutConflicts();
         return _overlayWindow.ShowInterviewPreflightAsync(InterviewPreflightService.Current());
     }
 

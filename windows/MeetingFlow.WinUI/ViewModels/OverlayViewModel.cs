@@ -171,7 +171,9 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
         EventBus.Shared.OnSessionEvent += HandleSessionEvent;
         CalendarReminderCenter.Shared.Changed += HandleReminderChanged;
         CallDetectionCenter.Shared.Changed += HandleCallChanged;
+        ShortcutConflictService.Shared.Changed += HandleShortcutConflictsChanged;
         CalendarReminderCenter.Shared.Start();
+        ApplyShortcutConflicts();
         EventBus.Shared.OnSystemAudioStateChanged += NotifyPopoverRowsChanged;
         ProfileManager.Shared.Profiles.CollectionChanged += (_, _) => RefreshProfileChoices();
         ProfileManager.Shared.PropertyChanged += (_, _) => RefreshProfileChoices();
@@ -347,8 +349,9 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
 
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
 
-    public bool ShowBanner => !IsBarMinimized && (HasError || HasWarning || HasReminder || HasCall || CompactNotice.Length != 0);
+    public bool ShowBanner => !IsBarMinimized && (HasError || HasWarning || HasShortcutConflictBanner || HasReminder || HasCall || CompactNotice.Length != 0);
     public bool ShowWarningBanner => ShowBanner && !HasError && HasWarning;
+    public bool ShowShortcutConflictBanner => ShowBanner && !HasError && !HasWarning && HasShortcutConflictBanner;
 
     // ── Calendar reminder ────────────────────────────────────
     // "Your meeting starts in 4 min" with a Start button (macOS UnifiedView reminder banner). It is the
@@ -373,7 +376,7 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
         }
     }
     public bool HasReminder => !string.IsNullOrEmpty(ReminderMessage);
-    public bool ShowReminderBanner => ShowBanner && !HasError && !HasWarning && !HasCall && HasReminder;
+    public bool ShowReminderBanner => ShowBanner && !HasError && !HasWarning && !HasShortcutConflictBanner && !HasCall && HasReminder;
 
     // ── Call detected (macOS CallDetectedBanner) ─────────────
     // "Zoom detected · Start Meeting Flow to follow along." Under the bar, inside the
@@ -388,7 +391,7 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
     private string _callDetail = string.Empty;
     public string CallDetail { get => _callDetail; private set => SetField(ref _callDetail, value); }
     public bool HasCall => !string.IsNullOrEmpty(CallTitle);
-    public bool ShowCallBanner => ShowBanner && !HasError && !HasWarning && HasCall;
+    public bool ShowCallBanner => ShowBanner && !HasError && !HasWarning && !HasShortcutConflictBanner && HasCall;
     public ICommand StartCallCommand { get; } = new WinUIRelayCommand(() => CallDetectionCenter.Shared.Start());
     public ICommand DismissCallCommand { get; } = new WinUIRelayCommand(() => CallDetectionCenter.Shared.NotNow());
 
@@ -1338,7 +1341,8 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
         OnPropertyChanged(nameof(MeetingActionChips));
     }
 
-    public bool ShowScreenKeycap => ShortcutBindingStore.Current.IsEnabled;
+    public bool ShowScreenKeycap => ShortcutBindingStore.Current.IsEnabled
+        && !ShortcutConflictService.Shared.Current.HasConflict("capture");
     public string StartStopKeyLabel => ShortcutCatalog.Label("startStop");
     public string ToggleKeyLabel => ShortcutCatalog.Label("toggle");
     public string PauseKeyLabel => ShortcutCatalog.Label("pause");
@@ -1346,7 +1350,9 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
     public string CaptureKeyLabel => ShortcutCatalog.Label("capture");
     public string SelectAreaKeyLabel => ShortcutCatalog.Label("selectArea");
     /// <summary>Start's keycap shows only before a meeting; Stop's key is pressed twice, so it stays in the tooltip.</summary>
-    public bool ShowStartKeycap => !IsListening && _showBarKeycaps && StartStopKeyLabel.Length != 0 && ShortcutBindingStore.Current.IsEnabled;
+    public bool ShowStartKeycap => !IsListening && _showBarKeycaps && StartStopKeyLabel.Length != 0
+        && ShortcutBindingStore.Current.IsEnabled
+        && !ShortcutConflictService.Shared.Current.HasConflict("startStop");
     private bool _showBarKeycaps = true;
 
     /// <summary>Set by the overlay's width rule (UpdateControlBarDensity): the bar shows keycaps only when they fit.</summary>
@@ -1607,6 +1613,8 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
     public ICommand DismissErrorCommand { get; private set; } = null!;
     public ICommand RetryLastResponseCommand { get; private set; } = null!;
     public ICommand DismissWarningCommand { get; private set; } = null!;
+    public ICommand RebindShortcutConflictCommand { get; private set; } = null!;
+    public ICommand DismissShortcutConflictCommand { get; private set; } = null!;
     public ICommand RequestScreenCaptureCommand { get; private set; } = null!;
     public ICommand RequestIntentResponseCommand { get; private set; } = null!;
     public ICommand ReturnToLatestAnswerCommand { get; private set; } = null!;
@@ -2347,6 +2355,7 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
         EventBus.Shared.OnSessionEvent -= HandleSessionEvent;
         CalendarReminderCenter.Shared.Changed -= HandleReminderChanged;
         CallDetectionCenter.Shared.Changed -= HandleCallChanged;
+        ShortcutConflictService.Shared.Changed -= HandleShortcutConflictsChanged;
         EventBus.Shared.OnSystemAudioStateChanged -= NotifyPopoverRowsChanged;
         EventBus.Shared.OnNetworkStatusChanged -= HandleNetworkStatusChanged;
         EventBus.Shared.OnMeetingReportReady -= PresentReport;
@@ -2494,6 +2503,13 @@ public sealed partial class OverlayViewModel : INotifyPropertyChanged, IDisposab
             EventBus.Shared.PublishRetryLastResponseRequested();
         });
         DismissWarningCommand = new WinUIRelayCommand(() => WarningMessage = string.Empty);
+        RebindShortcutConflictCommand = new WinUIRelayCommand(() =>
+        {
+            var current = ShortcutConflictService.Shared.Current;
+            var target = current.PrimaryRebindableConflict?.EntryId ?? current.PrimaryConflict?.EntryId;
+            App.Current?.OpenShortcutSettings(target);
+        });
+        DismissShortcutConflictCommand = new WinUIRelayCommand(() => ShortcutConflictService.Shared.DismissBanner());
         StartReminderCommand = new WinUIRelayCommand(() => CalendarReminderCenter.Shared.StartCurrent());
         DismissReminderCommand = new WinUIRelayCommand(() => CalendarReminderCenter.Shared.Dismiss());
         RequestScreenCaptureCommand = new WinUIRelayCommand(() => EventBus.Shared.PublishScreenCaptureRequested());

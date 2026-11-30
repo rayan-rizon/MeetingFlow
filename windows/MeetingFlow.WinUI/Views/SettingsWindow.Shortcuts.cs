@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using MeetingFlow.WinUI.Services;
+using MeetingFlow.WinUI.ViewModels;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -30,19 +31,96 @@ public sealed partial class SettingsWindow
 {
     private const string NewShortcutId = "new";
 
+    private static bool _pendingShortcutsScroll;
+    private static string? _pendingShortcutTargetId;
+
     private string? _recordingId;
     private string? _editingId;
+    private string? _highlightedShortcutId;
     private string _draftName = "";
     private string _draftPrompt = "";
     private bool _rebuildingShortcuts;
+    private bool _pendingRecordFocus;
     private TextBlock? _recordingLabel;
     private readonly Dictionary<string, string> _shortcutErrors = [];
     private readonly Dictionary<string, Button> _keyCaps = [];
+    private readonly Dictionary<string, FrameworkElement> _shortcutRows = [];
     private readonly Dictionary<string, string> _shortcutAvailability = [];
+
+    /// <summary>
+    /// Schedules Settings › Overlay &amp; Assistance to scroll straight to Shortcuts (and optionally
+    /// focus/record a specific conflicting entry) once visible.
+    /// </summary>
+    public static void RequestShortcutsFocus(string? entryId = null)
+    {
+        _pendingShortcutsScroll = true;
+        _pendingShortcutTargetId = entryId;
+    }
+
+    internal void ConsumePendingShortcutsFocus()
+    {
+        if (!_pendingShortcutsScroll || ViewModel.SelectedTabIndex != SettingsViewModel.AppearanceTabIndex) return;
+        _pendingShortcutsScroll = false;
+        var targetId = _pendingShortcutTargetId;
+        _pendingShortcutTargetId = null;
+
+        _highlightedShortcutId = targetId;
+        if (_recordingId is null) CheckShortcutConflicts();
+
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            FocusShortcutsTarget(targetId);
+        });
+    }
+
+    private void FocusShortcutsTarget(string? targetId)
+    {
+        try
+        {
+            if (targetId is not null
+                && ShortcutCatalog.All.FirstOrDefault(e => e.Id == targetId) is { } entry
+                && (entry.Rebindable || entry.IsCustom)
+                && _recordingId != targetId)
+            {
+                StartRecording(targetId);
+            }
+
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                try
+                {
+                    if (ContentScrollViewer is null) return;
+                    var scrollContent = ContentScrollViewer.Content as UIElement;
+                    FrameworkElement? target = targetId is not null && _shortcutRows.TryGetValue(targetId, out var row)
+                        ? row
+                        : ShortcutsSection;
+                    if (target is null) return;
+                    target.UpdateLayout();
+                    if (scrollContent is not null)
+                    {
+                        var offset = target.TransformToVisual(scrollContent).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+                        ContentScrollViewer.ChangeView(null, Math.Max(0, offset - 20), null, disableAnimation: true);
+                    }
+                    if (targetId is not null && _recordingId == targetId && _keyCaps.TryGetValue(targetId, out var cap))
+                        FocusRecordingCap(cap, targetId);
+                }
+                catch (Exception innerEx)
+                {
+                    AppLogger.UI.Warning($"Could not scroll to shortcut target: {innerEx.Message}");
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            AppLogger.UI.Warning($"Could not focus shortcut target: {ex.Message}");
+        }
+    }
 
     private void InitializeShortcuts()
     {
         ShortcutBindingStore.Current.Changed += OnShortcutBindingsChanged;
+        if (ShortcutsSection is not null)
+            ShortcutsSection.Loaded += (_, _) => ConsumePendingShortcutsFocus();
         Closed += (_, _) =>
         {
             ShortcutBindingStore.Current.Changed -= OnShortcutBindingsChanged;
@@ -58,8 +136,21 @@ public sealed partial class SettingsWindow
     {
         _shortcutAvailability.Clear();
         if (ShortcutBindingStore.Current.IsEnabled && _recordingId is null)
-            foreach (var entry in ShortcutCatalog.All)
-                CheckShortcutEntry(entry);
+        {
+            var snapshot = App.Current?.RefreshShortcutConflicts() ?? ShortcutConflictService.Shared.Current;
+            foreach (var entryId in snapshot.Conflicts.Select(c => c.EntryId).Distinct(StringComparer.Ordinal))
+            {
+                if (snapshot.EntryGuidance(entryId) is { } guidance)
+                    _shortcutAvailability[entryId] = guidance;
+            }
+
+            // Fallback when App.Current isn't running or hasn't probed yet
+            if (snapshot.Conflicts.Count == 0 && App.Current is not null)
+            {
+                foreach (var entry in ShortcutCatalog.All)
+                    CheckShortcutEntry(entry);
+            }
+        }
         RebuildShortcuts();
     }
 
@@ -84,6 +175,10 @@ public sealed partial class SettingsWindow
     private SolidColorBrush White(byte alpha) => RootGrid?.ActualTheme == ElementTheme.Light
         ? new(Color.FromArgb(alpha, 17, 24, 39))
         : new(Color.FromArgb(alpha, 255, 255, 255));
+    private bool IsLightTheme => RootGrid?.ActualTheme == ElementTheme.Light;
+    private Color AmberGlyphColor => IsLightTheme ? Color.FromArgb(255, 0xD9, 0x77, 0x06) : Color.FromArgb(255, 0xFF, 0xB0, 0x20);
+    private Color AmberTextColor => IsLightTheme ? Color.FromArgb(255, 0x92, 0x40, 0x0E) : Color.FromArgb(255, 0xFF, 0xD8, 0x75);
+    private SolidColorBrush AmberBrush(byte alpha) => new(Color.FromArgb(alpha, 0xFF, 0xB0, 0x20));
     private static readonly Color Orange = Color.FromArgb(255, 0xFF, 0x55, 0x00);
 
     // ── Build ────────────────────────────────────────────────
@@ -95,19 +190,19 @@ public sealed partial class SettingsWindow
         {
             ShortcutsHost.Children.Clear();
             _keyCaps.Clear();
+            _shortcutRows.Clear();
             _recordingLabel = null;
             var store = ShortcutBindingStore.Current;
 
             ShortcutsHost.Children.Add(BuildMasterCard(store));
+            if (BuildConflictSummaryBanner(store) is { } summaryBanner)
+                ShortcutsHost.Children.Add(summaryBanner);
             var presetCard = BuildPresetCard();
             presetCard.Opacity = store.IsEnabled ? 1 : 0.4;
             presetCard.IsHitTestVisible = store.IsEnabled;
             ShortcutsHost.Children.Add(presetCard);
 
             var body = new StackPanel { Spacing = 16 };
-            var check = new Button { Content = "Check for conflicts", IsEnabled = store.IsEnabled && _recordingId is null };
-            check.Click += (_, _) => CheckShortcutConflicts();
-            body.Children.Add(check);
             body.Children.Add(BuildHintRow(store));
             foreach (var group in ShortcutCatalog.Groups(includeUnbound: true))
                 body.Children.Add(BuildGroup(group));
@@ -118,10 +213,127 @@ public sealed partial class SettingsWindow
             ShortcutsHost.Children.Add(body);
 
             // A refused key keeps recording, so the second try is one key press, not two clicks.
-            if (_recordingId is not null && _keyCaps.TryGetValue(_recordingId, out var cap))
-                cap.Focus(FocusState.Programmatic);
+            // Defer focus until the rebuilt Button enters the visual tree so WinUI accepts keyboard focus.
+            if (_recordingId is { } recordingId && _keyCaps.TryGetValue(recordingId, out var cap))
+                FocusRecordingCap(cap, recordingId);
+            else
+                _pendingRecordFocus = false;
         }
         finally { _rebuildingShortcuts = false; }
+    }
+
+    private void FocusRecordingCap(Button cap, string entryId)
+    {
+        _pendingRecordFocus = true;
+        void AttemptFocus()
+        {
+            if (_recordingId != entryId) { _pendingRecordFocus = false; return; }
+            if (cap.Focus(FocusState.Programmatic)) _pendingRecordFocus = false;
+        }
+
+        if (cap.IsLoaded)
+        {
+            AttemptFocus();
+            if (_pendingRecordFocus)
+                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, AttemptFocus);
+            return;
+        }
+
+        void OnLoaded(object sender, RoutedEventArgs args)
+        {
+            cap.Loaded -= OnLoaded;
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Normal, AttemptFocus);
+        }
+        cap.Loaded += OnLoaded;
+    }
+
+    private FrameworkElement? BuildConflictSummaryBanner(ShortcutBindingStore store)
+    {
+        if (!store.IsEnabled) return null;
+
+        var snapshot = ShortcutConflictService.Shared.Current;
+        var hasConflicts = snapshot.HasConflicts || _shortcutAvailability.Count > 0;
+        var check = PillButton(hasConflicts ? "Re-check" : "Check for conflicts", "\uE72C");
+        check.IsEnabled = _recordingId is null;
+        check.Click += (_, _) => CheckShortcutConflicts();
+
+        if (!hasConflicts)
+        {
+            var clearGrid = new Grid { ColumnSpacing = 12, Padding = new Thickness(4, 0, 4, 0) };
+            clearGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            clearGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            clearGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            clearGrid.Children.Add(new FontIcon
+            {
+                Glyph = "\uE73E",
+                FontFamily = new FontFamily("Segoe Fluent Icons"),
+                FontSize = 12,
+                Foreground = new SolidColorBrush(Color.FromArgb(255, 0x34, 0xD3, 0x99)),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            var status = new TextBlock
+            {
+                Text = "All global shortcuts are available. Apps may still use keys inside their own windows.",
+                FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Muted, VerticalAlignment = VerticalAlignment.Center,
+            };
+            Grid.SetColumn(status, 1);
+            clearGrid.Children.Add(status);
+            Grid.SetColumn(check, 2);
+            clearGrid.Children.Add(check);
+            return clearGrid;
+        }
+
+        var grid = new Grid { ColumnSpacing = 12 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var iconBadge = new Grid { Width = 24, Height = 24, VerticalAlignment = VerticalAlignment.Center };
+        iconBadge.Children.Add(new Border
+        {
+            Width = 24, Height = 24, CornerRadius = new CornerRadius(12),
+            Background = AmberBrush(0x28),
+        });
+        iconBadge.Children.Add(new FontIcon
+        {
+            Glyph = "\uE7BA",
+            FontFamily = new FontFamily("Segoe Fluent Icons"),
+            FontSize = 11.5,
+            Foreground = new SolidColorBrush(AmberGlyphColor),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        grid.Children.Add(iconBadge);
+
+        var summaryText = snapshot.HasConflicts
+            ? snapshot.SettingsSummaryText()
+            : "Some shortcuts below (marked \"In use\") are claimed by another app on your system and won't fire. Record a new key combo for each to fix it.";
+        var message = new TextBlock
+        {
+            Text = summaryText,
+            FontSize = 12,
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = new SolidColorBrush(AmberTextColor),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Polite);
+        Grid.SetColumn(message, 1);
+        grid.Children.Add(message);
+
+        Grid.SetColumn(check, 2);
+        check.VerticalAlignment = VerticalAlignment.Center;
+        grid.Children.Add(check);
+
+        return new Border
+        {
+            Child = grid,
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(14, 10, 14, 10),
+            Background = AmberBrush(0x1E),
+            BorderBrush = AmberBrush(0x55),
+            BorderThickness = new Thickness(1),
+        };
     }
 
     private FrameworkElement BuildMasterCard(ShortcutBindingStore store)
@@ -276,6 +488,10 @@ public sealed partial class SettingsWindow
             }));
         }
 
+        var hasConflict = store.IsEnabled && _shortcutAvailability.ContainsKey(entry.Id);
+        if (hasConflict && !recording)
+            right.Children.Add(BuildInUseBadge(entry.Title));
+
         if (entry.Rebindable || entry.IsCustom)
             right.Children.Add(BuildKeyCap(entry, recording));
         else
@@ -283,10 +499,59 @@ public sealed partial class SettingsWindow
         Grid.SetColumn(right, 2);
         grid.Children.Add(right);
 
-        var row = new StackPanel { Spacing = 3, Margin = new Thickness(0, 0, 0, 2) };
+        var row = new StackPanel { Spacing = 3 };
         row.Children.Add(grid);
         AddShortcutStatus(row, entry);
-        return row;
+
+        var isHighlighted = _highlightedShortcutId == entry.Id;
+        FrameworkElement container = (hasConflict || isHighlighted)
+            ? new Border
+            {
+                Child = row,
+                CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(8, 5, 8, 5),
+                Margin = new Thickness(-8, 0, -8, 2),
+                Background = AmberBrush(isHighlighted ? (byte)0x18 : (byte)0x0E),
+                BorderBrush = AmberBrush(isHighlighted ? (byte)0x66 : (byte)0x38),
+                BorderThickness = new Thickness(1),
+            }
+            : row;
+        if (container == row) row.Margin = new Thickness(0, 0, 0, 2);
+        _shortcutRows[entry.Id] = container;
+        return container;
+    }
+
+    private Border BuildInUseBadge(string title)
+    {
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+        content.Children.Add(new FontIcon
+        {
+            Glyph = "\uE7BA",
+            FontFamily = new FontFamily("Segoe Fluent Icons"),
+            FontSize = 10,
+            Foreground = new SolidColorBrush(AmberGlyphColor),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        content.Children.Add(new TextBlock
+        {
+            Text = "In use",
+            FontSize = 10.5,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Foreground = new SolidColorBrush(AmberTextColor),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        var badge = new Border
+        {
+            Child = content,
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(7, 2, 7, 2),
+            Background = AmberBrush(0x24),
+            BorderBrush = AmberBrush(0x66),
+            BorderThickness = new Thickness(1),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetName(badge, $"{title} is in use by another app");
+        return badge;
     }
 
     private void AddShortcutStatus(StackPanel row, ShortcutEntry entry)
@@ -298,7 +563,9 @@ public sealed partial class SettingsWindow
         var message = new TextBlock
         {
             Text = detail, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(34, 0, 0, 0),
-            Foreground = problem is null ? Muted : new SolidColorBrush(Orange),
+            Foreground = _shortcutErrors.ContainsKey(entry.Id)
+                ? new SolidColorBrush(Orange)
+                : problem is not null ? new SolidColorBrush(AmberTextColor) : Muted,
         };
         AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Polite);
         row.Children.Add(message);
@@ -357,10 +624,14 @@ public sealed partial class SettingsWindow
         };
         cap.PreviewKeyDown += (_, e) => OnRecordKeyDown(entry, e);
         cap.PreviewKeyUp += (_, e) => { if (_recordingId == entry.Id) e.Handled = true; };
+        cap.GotFocus += (_, _) =>
+        {
+            if (_recordingId == entry.Id) _pendingRecordFocus = false;
+        };
         cap.LostFocus += (_, _) =>
         {
-            // The rebuild after a refused key moves focus on purpose; only a real click away cancels.
-            if (!_rebuildingShortcuts && _recordingId == entry.Id) StopRecording();
+            // The rebuild after a refused key moves focus on purpose, and initial focus can settle on Loaded.
+            if (!_rebuildingShortcuts && !_pendingRecordFocus && _recordingId == entry.Id) StopRecording();
         };
         _keyCaps[entry.Id] = cap;
         return cap;
@@ -379,10 +650,12 @@ public sealed partial class SettingsWindow
 
     private void StopRecording()
     {
+        _pendingRecordFocus = false;
         if (_recordingId is null) return;
         _recordingId = null;
+        _highlightedShortcutId = null;
         App.Current?.SetShortcutRecording(false);
-        RebuildShortcuts();
+        CheckShortcutConflicts();
     }
 
     private static uint HeldModifiers()

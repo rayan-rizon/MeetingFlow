@@ -55,6 +55,8 @@ struct ShortcutRecorderRow: View {
 
     var body: some View {
         if let entry {
+            let entryIssues = registrations.issues(for: entry.id)
+            let hasConflict = !entryIssues.isEmpty && ShortcutStore.isEnabled()
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 10) {
                     ShortcutRowIcon(systemName: ShortcutRowIcon.symbol(for: entry))
@@ -83,6 +85,10 @@ struct ShortcutRecorderRow: View {
                         .transition(.opacity)
                     }
 
+                    if hasConflict, !isRecording {
+                        inUseBadge(title: entry.title)
+                    }
+
                     keys(entry)
                 }
 
@@ -90,9 +96,8 @@ struct ShortcutRecorderRow: View {
                     conflictNotice(error, confirmed: true)
                         .transition(.opacity)
                 } else if !isRecording {
-                    let issues = registrations.issues(for: entry.id)
-                    ForEach(issues, id: \.self) { conflictNotice($0, confirmed: true) }
-                    if issues.isEmpty, ShortcutStore.isEnabled(), let note = entry.overlapNote {
+                    ForEach(entryIssues, id: \.self) { conflictNotice($0, confirmed: true) }
+                    if entryIssues.isEmpty, ShortcutStore.isEnabled(), let note = entry.overlapNote {
                         conflictNotice(note, confirmed: false)
                     }
                 }
@@ -101,17 +106,62 @@ struct ShortcutRecorderRow: View {
             .padding(.vertical, 5)
             .background(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(Color.primary.opacity(isHovering || isRecording ? 0.05 : 0))
+                    .fill(hasConflict
+                          ? Color.statusWarning.opacity(0.08)
+                          : Color.primary.opacity(isHovering || isRecording ? 0.05 : 0))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(
+                        isRecording ? Color.brandOrange.opacity(0.38)
+                            : hasConflict ? Color.statusWarning.opacity(0.28)
+                            : isHovering ? Color.primary.opacity(0.08)
+                            : Color.clear,
+                        lineWidth: 0.75
+                    )
             )
             .onHover { isHovering = $0 }
             .animation(reduceMotion ? nil : OverlayMotion.hover, value: isHovering)
             .animation(reduceMotion ? nil : OverlayMotion.surface(OverlayMotion.quick), value: isRecording)
             .animation(reduceMotion ? nil : OverlayMotion.surface(OverlayMotion.quick), value: error)
+            .onAppear { startPendingRebindIfTargeted(entry) }
+            .onChange(of: registrations.pendingRebindEntryID) { _, _ in
+                startPendingRebindIfTargeted(entry)
+            }
             .onDisappear(perform: stopRecording)
         }
     }
 
     // MARK: Pieces
+
+    private func inUseBadge(title: String) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 9.5, weight: .semibold))
+            Text("In use")
+                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+        }
+        .foregroundStyle(Color.statusWarning)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 2)
+        .background(
+            Capsule().fill(Color.statusWarning.opacity(0.16))
+        )
+        .overlay(
+            Capsule().strokeBorder(Color.statusWarning.opacity(0.42), lineWidth: 0.75)
+        )
+        .accessibilityLabel("\(title) is in use by another app")
+    }
+
+    private func startPendingRebindIfTargeted(_ entry: ShortcutEntry) {
+        guard registrations.pendingRebindEntryID == entry.id,
+              entry.isRebindable || entry.isCustom,
+              !isRecording else { return }
+        _ = registrations.consumePendingRebindEntryID()
+        DispatchQueue.main.async {
+            if !isRecording { startRecording() }
+        }
+    }
 
     private func conflictNotice(_ message: String, confirmed: Bool) -> some View {
         Label(message, systemImage: confirmed ? "exclamationmark.triangle.fill" : "info.circle")

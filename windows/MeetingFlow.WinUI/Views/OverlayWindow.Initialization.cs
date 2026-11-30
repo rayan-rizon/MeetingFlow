@@ -90,6 +90,7 @@ public sealed partial class OverlayWindow
         Activated += async (_, e) =>
         {
             if (e.WindowActivationState == WindowActivationState.Deactivated) return;
+            App.Current?.RefreshShortcutConflictsIfIdle();
             try { await SubscriptionService.Shared.RefreshIfStaleAsync(TimeSpan.FromSeconds(60)); }
             catch (Exception ex) { AppLogger.Net.Warning($"Activation refresh failed: {ex.Message}"); }
         };

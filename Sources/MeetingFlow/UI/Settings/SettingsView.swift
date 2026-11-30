@@ -85,6 +85,7 @@ struct SettingsView: View {
 
     @State private var selectedTab: SettingsTab
     @State private var animateTabChanges = true
+    @ObservedObject private var shortcutRegistrations = ShortcutRegistrationCenter.shared
 
     init(initialTab: SettingsTab = .interviewSetup) {
         _selectedTab = State(initialValue: initialTab)
@@ -156,35 +157,57 @@ struct SettingsView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color(nsColor: .windowBackgroundColor))
             } else {
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 24) {
-                    if !selectedTab.rendersOwnHeader {
-                        settingsPageHeader(for: selectedTab)
-                            .modifier(SettingsSectionEntrance(order: 0))
-                    }
+            ScrollViewReader { scrollProxy in
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: 24) {
+                        if !selectedTab.rendersOwnHeader {
+                            settingsPageHeader(for: selectedTab)
+                                .modifier(SettingsSectionEntrance(order: 0))
+                        }
 
-                    liquidGlassContent(for: selectedTab)
+                        liquidGlassContent(for: selectedTab)
+                    }
+                    .padding(24)
+                    .frame(maxWidth: 1064, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .center)
                 }
-                .padding(24)
-                .frame(maxWidth: 1064, alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: .center)
+                // Recreate only the detail scroll surface for a new tab. This resets
+                // the scroll position synchronously without ScrollViewReader's second
+                // layout pass or an animated jump from the previous page.
+                .id(selectedTab)
+                .scrollIndicators(.visible)
+                .background(Color(nsColor: .windowBackgroundColor))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onAppear { scrollToPendingShortcutIfNeeded(proxy: scrollProxy) }
+                .onChange(of: selectedTab) { _, _ in
+                    scrollToPendingShortcutIfNeeded(proxy: scrollProxy)
+                }
+                .onChange(of: shortcutRegistrations.pendingScrollEntryID) { _, _ in
+                    scrollToPendingShortcutIfNeeded(proxy: scrollProxy)
+                }
             }
-            // Recreate only the detail scroll surface for a new tab. This resets
-            // the scroll position synchronously without ScrollViewReader's second
-            // layout pass or an animated jump from the previous page.
-            .id(selectedTab)
-            .scrollIndicators(.visible)
-            .background(Color(nsColor: .windowBackgroundColor))
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .environment(\.settingsEntranceEnabled, animateTabChanges)
         .frame(minWidth: DesktopWindowLayout.settingsMinimum.width, idealWidth: 980, maxWidth: DesktopWindowLayout.settingsMaximum.width,
                minHeight: DesktopWindowLayout.settingsMinimum.height, idealHeight: 740, maxHeight: DesktopWindowLayout.settingsMaximum.height)
         .onReceive(NotificationCenter.default.publisher(for: .settingsTabChange)) { note in
-            if let tabRaw = note.object as? String,
-               let tab = SettingsTab(rawValue: tabRaw) {
-                selectTab(tab)
+            if let tabRaw = note.object as? String {
+                if tabRaw.caseInsensitiveCompare("shortcuts") == .orderedSame {
+                    selectTab(.appearance)
+                } else if let tab = SettingsTab(rawValue: tabRaw) {
+                    selectTab(tab)
+                }
+            }
+        }
+    }
+
+    private func scrollToPendingShortcutIfNeeded(proxy: ScrollViewProxy) {
+        guard selectedTab == .appearance,
+              let targetID = shortcutRegistrations.consumePendingScrollEntryID() else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            withAnimation(.easeOut(duration: 0.18)) {
+                proxy.scrollTo("shortcut-\(targetID)", anchor: .center)
             }
         }
     }

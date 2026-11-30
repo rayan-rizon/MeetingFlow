@@ -55,12 +55,18 @@ public sealed partial class OverlayWindow
             // ── One grouped card for all checks (compact, single border) ──
             var checks = new StackPanel { Spacing = 0 };
             Flyout? preflightFlyout = null;
+            void RefreshSnapshot()
+            {
+                App.Current?.RefreshShortcutConflicts();
+                RenderChecks(InterviewPreflightService.Current());
+            }
+
             void RenderChecks(InterviewPreflightSnapshot current)
             {
                 checks.Children.Clear();
                 for (int i = 0; i < current.Checks.Count; i++)
                 {
-                    checks.Children.Add(BuildPreflightCheckRow(current.Checks[i], () => preflightFlyout?.Hide(), () => RenderChecks(InterviewPreflightService.Current())));
+                    checks.Children.Add(BuildPreflightCheckRow(current.Checks[i], () => preflightFlyout?.Hide(), RefreshSnapshot));
                     if (i < current.Checks.Count - 1)
                     {
                         checks.Children.Add(new Border
@@ -82,7 +88,7 @@ public sealed partial class OverlayWindow
                 Child = checks,
             });
 
-            var (actions, start, cancel) = BuildPreflightActions(() => RenderChecks(InterviewPreflightService.Current()));
+            var (actions, start, cancel) = BuildPreflightActions(RefreshSnapshot);
             body.Children.Add(actions);
 
             var card = new Border
@@ -169,6 +175,14 @@ public sealed partial class OverlayWindow
                 ("Sign In", () => { closePreflight(); EventBus.Shared.PublishOpenAuthRequested(); }),
             "AI access" =>
                 ("Add Credits", () => { closePreflight(); EventBus.Shared.PublishSettingsOpenRequested("subscription"); }),
+            "Shortcuts" =>
+                ("Rebind", () =>
+                {
+                    closePreflight();
+                    var target = ShortcutConflictService.Shared.Current.PrimaryRebindableConflict?.EntryId
+                        ?? ShortcutConflictService.Shared.Current.PrimaryConflict?.EntryId;
+                    App.Current?.OpenShortcutSettings(target);
+                }),
             _ => null,
         };
         if (action is null) return null;

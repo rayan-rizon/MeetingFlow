@@ -32,6 +32,8 @@ public sealed partial class App
             int? tabIndex = ResolveSettingsTab(tab);
             if (string.Equals(tab, "profile-new", StringComparison.OrdinalIgnoreCase))
                 Views.SettingsWindow.PendingNewProfile = true;
+            else if (tab?.ToLowerInvariant() is "shortcuts" or "hotkeys" or "keybindings")
+                Views.SettingsWindow.RequestShortcutsFocus();
             _dispatcherQueue?.TryEnqueue(() => ShowSettingsWindow(tabIndex));
         };
         EventBus.Shared.OnOverlayToggleRequested += ToggleOverlay;
@@ -104,7 +106,7 @@ public sealed partial class App
                 // meetingflow://settings/<Tab> lands on the same destination.
                 "interview setup" or "profile" or "profile-new" or "general" or "interview" => SettingsViewModel.ProfileTabIndex,
                 "audio & models" or "ai" or "model" or "audio" => SettingsViewModel.AudioTabIndex,
-                "appearance" or "overlay & assistance" => SettingsViewModel.AppearanceTabIndex,
+                "appearance" or "overlay & assistance" or "shortcuts" or "hotkeys" or "keybindings" => SettingsViewModel.AppearanceTabIndex,
                 "mobile sync" or "mobile" or "sync" or "phone companion" => SettingsViewModel.MobileSyncTabIndex,
                 _ => null
             };

@@ -135,6 +135,125 @@ struct WarningBannerView: View {
     }
 }
 
+private struct BannerActionPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(reduceMotion ? nil : OverlayMotion.press, value: configuration.isPressed)
+    }
+}
+
+/// Proactive overlay banner shown before a session starts when any global shortcut
+/// is claimed by another active app or macOS Keyboard Shortcuts.
+struct ShortcutConflictBannerView: View {
+    let entry: ShortcutEntry
+    let totalCount: Int
+    var tooltipText: String? = nil
+    let onRebind: () -> Void
+    let onDismiss: () -> Void
+    var isStandaloneCard: Bool = false
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHoveringRebind = false
+    @State private var isHoveringDismiss = false
+
+    private var suffixText: String {
+        let extra = totalCount > 1 ? " · +\(totalCount - 1) more" : ""
+        return "is in use\(extra)"
+    }
+
+    var body: some View {
+        HStack(spacing: isStandaloneCard ? 8 : 9) {
+            ZStack {
+                Circle()
+                    .fill(Color.statusWarning.opacity(0.18))
+                    .frame(width: 22, height: 22)
+                Image(systemName: "keyboard")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color.statusWarning)
+            }
+
+            HStack(spacing: 6) {
+                Text("\(entry.title) hotkey")
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if !entry.keys.isEmpty {
+                    ShortcutKeys(keys: entry.keys, compact: true)
+                }
+                Text(suffixText)
+                    .font(.system(size: 12, design: .rounded))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .help(tooltipText ?? "")
+
+            Spacer(minLength: 8)
+
+            Button(action: onRebind) {
+                Text("Rebind")
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Color.statusWarning)
+                    .padding(.horizontal, 10)
+                    .frame(height: 24)
+                    .background(
+                        Capsule().fill(Color.statusWarning.opacity(isHoveringRebind ? 0.26 : 0.16))
+                    )
+                    .overlay(
+                        Capsule().strokeBorder(Color.statusWarning.opacity(isHoveringRebind ? 0.56 : 0.40), lineWidth: 0.5)
+                    )
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(BannerActionPressStyle())
+            .onHover { isHoveringRebind = $0 }
+            .animation(reduceMotion ? nil : OverlayMotion.hover, value: isHoveringRebind)
+            .help("Open Settings to assign a free key combo")
+            .accessibilityLabel("Rebind conflicting shortcut")
+
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(isHoveringDismiss ? .primary : .secondary)
+                    .frame(width: 22, height: 22)
+                    .background(Circle().fill(Color.primary.opacity(isHoveringDismiss ? 0.10 : 0.0)))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(BannerActionPressStyle())
+            .onHover { isHoveringDismiss = $0 }
+            .animation(reduceMotion ? nil : OverlayMotion.hover, value: isHoveringDismiss)
+            .help("Dismiss")
+            .accessibilityLabel("Dismiss shortcut conflict")
+        }
+        .padding(.horizontal, isStandaloneCard ? 12 : 10)
+        .padding(.vertical, isStandaloneCard ? 0 : 6)
+        .frame(maxWidth: .infinity, maxHeight: isStandaloneCard ? .infinity : nil)
+        .background {
+            if isStandaloneCard {
+                Color.statusWarning.opacity(0.08)
+            } else {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.ultraThinMaterial)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.statusWarning.opacity(0.07))
+                }
+            }
+        }
+        .overlay {
+            if !isStandaloneCard {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(Color.statusWarning.opacity(0.24), lineWidth: 0.5)
+            }
+        }
+        .padding(.horizontal, isStandaloneCard ? 0 : 8)
+        .padding(.top, isStandaloneCard ? 0 : 6)
+        .transition(.move(edge: .top).combined(with: .opacity))
+    }
+}
+
 enum OverlayBannerKind {
     case none, compact, full
 }

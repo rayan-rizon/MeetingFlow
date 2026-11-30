@@ -48,7 +48,7 @@ public sealed record InterviewPreflightSnapshot(IReadOnlyList<InterviewPreflight
 /// </summary>
 public static class InterviewPreflightService
 {
-    public static InterviewPreflightSnapshot Current()
+    public static InterviewPreflightSnapshot Current(ShortcutConflictSnapshot? shortcutConflicts = null)
     {
         var microphone = MicrophoneCheck();
         var interviewAudio = InterviewAudioCheck();
@@ -94,6 +94,15 @@ public static class InterviewPreflightService
                         : "Answers may not arrive — sign in or add credits",
                     aiReady ? InterviewPreflightState.Ready : InterviewPreflightState.Limited),
         };
+
+        var conflicts = shortcutConflicts ?? ShortcutConflictService.Shared.Current;
+        if (conflicts.HasConflicts)
+        {
+            checks.Add(new(
+                "Shortcuts",
+                conflicts.PreflightDetail(),
+                InterviewPreflightState.Limited));
+        }
 
         return new InterviewPreflightSnapshot(checks);
     }

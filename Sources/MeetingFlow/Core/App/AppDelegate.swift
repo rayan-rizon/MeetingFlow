@@ -590,6 +590,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in
                 self?.restoreUnifiedPanelIfAppropriate()
                 self?.meetingPipeline.retrySpeakerCaptureIfPermissionGranted()
+                UnifiedWindowController.shared.refreshHotkeys(checkInactive: true)
                 // Picks up changes made on the website or another device.
                 Task { @MainActor in await SubscriptionService.shared.refreshIfStale(maxAge: 60); await BasicSyncService.shared.sync() }
             }
@@ -807,7 +808,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        let initialTab = SettingsView.SettingsTab(rawValue: tabIdentifier ?? "") ?? .interviewSetup
+        let initialTab: SettingsView.SettingsTab = tabIdentifier?.caseInsensitiveCompare("shortcuts") == .orderedSame
+            ? .appearance
+            : (SettingsView.SettingsTab(rawValue: tabIdentifier ?? "") ?? .interviewSetup)
         // A floating non-activating panel otherwise sits above the normal-level
         // Settings window and makes the settings look trapped under the overlay.
         UnifiedWindowController.shared.setInteractionEnabled(false)
