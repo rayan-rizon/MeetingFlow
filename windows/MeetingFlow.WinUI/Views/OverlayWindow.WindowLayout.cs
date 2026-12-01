@@ -138,17 +138,17 @@ public sealed partial class OverlayWindow
             var ease = _compositor.CreateCubicBezierEasingFunction(
                 new System.Numerics.Vector2(0.22f, 1f),
                 new System.Numerics.Vector2(0.36f, 1f));
-            var duration = TimeSpan.FromMilliseconds(180);
+            var duration = TimeSpan.FromMilliseconds(160);
             if (target is FrameworkElement fe)
                 visual.CenterPoint = new System.Numerics.Vector3((float)Math.Max(1, fe.ActualWidth) / 2f, (float)Math.Max(1, fe.ActualHeight) / 2f, 0f);
 
             var fade = _compositor.CreateScalarKeyFrameAnimation();
-            fade.InsertKeyFrame(0f, 0f);
+            fade.InsertKeyFrame(0f, 0.25f);
             fade.InsertKeyFrame(1f, 1f, ease);
             fade.Duration = duration;
 
             var scale = _compositor.CreateVector3KeyFrameAnimation();
-            scale.InsertKeyFrame(0f, new System.Numerics.Vector3(0.93f, 0.93f, 1f));
+            scale.InsertKeyFrame(0f, new System.Numerics.Vector3(0.97f, 0.97f, 1f));
             scale.InsertKeyFrame(1f, System.Numerics.Vector3.One, ease);
             scale.Duration = duration;
 
@@ -189,7 +189,7 @@ public sealed partial class OverlayWindow
 
         AnimateWindowHeight(
             ResolveExpandTargetHeight(),
-            TimeSpan.FromMilliseconds(280),
+            TimeSpan.FromMilliseconds(OverlayMotionPolicy.FastMs),
             onCompleted: ResyncFloatingBackdropIfNeeded,
             targetWidth: morphWidth ? expandW : null);
     }
@@ -214,7 +214,7 @@ public sealed partial class OverlayWindow
         AnimateContentTransition(false);
         AnimateWindowHeight(
             CollapsedBarHeight(ViewModel.IsBarMinimized),
-            TimeSpan.FromMilliseconds(280),
+            TimeSpan.FromMilliseconds(OverlayMotionPolicy.FastMs),
             onCompleted: () => OverlayContentBorder.Visibility = Visibility.Collapsed);
     }
 

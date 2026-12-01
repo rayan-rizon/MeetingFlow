@@ -99,14 +99,11 @@ public sealed partial class OverlayWindow
 
     private IntPtr ConfigureNativeWindow()
     {
-        // ── Extend content into title bar so window is fully custom ──
-        ExtendsContentIntoTitleBar = true;
-
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(hwnd);
         var appWindow = AppWindow.GetFromWindowId(windowId);
 
-        // ── Hide min/max buttons; keep close (required for app cleanup) ──
+        // ── Hide min/max buttons and native chrome (keep close for cleanup) ──
         if (appWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.IsMinimizable = false;
@@ -115,19 +112,8 @@ public sealed partial class OverlayWindow
             // Manual pointer dragging replaces native caption dragging.
         }
 
-        // ── Collapse title bar to 0px so content fills the full window with no chrome ──
-        appWindow.TitleBar.ExtendsContentIntoTitleBar = true;
-        appWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Collapsed;
-
-        // ── Make all title-bar button colors transparent so they're invisible ──
-        appWindow.TitleBar.ButtonBackgroundColor          = Colors.Transparent;
-        appWindow.TitleBar.ButtonForegroundColor          = Colors.Transparent;
-        appWindow.TitleBar.ButtonHoverBackgroundColor     = Colors.Transparent;
-        appWindow.TitleBar.ButtonHoverForegroundColor     = Colors.Transparent;
-        appWindow.TitleBar.ButtonPressedBackgroundColor   = Colors.Transparent;
-        appWindow.TitleBar.ButtonPressedForegroundColor   = Colors.Transparent;
-        appWindow.TitleBar.ButtonInactiveBackgroundColor  = Colors.Transparent;
-        appWindow.TitleBar.ButtonInactiveForegroundColor  = Colors.Transparent;
+        // Disable Windows DWM open/hide ghost transition so Show/Hide feels instantaneous.
+        WindowHelper.SetTransitionsDisabled(this, true);
 
         // ── Apply DWM rounded corners + dark title bar ──
         WindowHelper.ApplyModernWindowStyle(this, isTransient: true);

@@ -137,7 +137,7 @@ public sealed partial class OverlayWindow
     // (two steps of tighter padding and gaps), then the profile name truncates. The status chip trims on its own: it
     // lives in the bar's flexible column.
     private bool _barFitQueued;
-    private (double Width, bool Live, bool Meeting, bool Auth, string Profile, bool Keycaps, bool Status, bool Refined, string AnswerKey, string ScreenKey)? _barFitKey;
+    private (double Width, bool Live, bool Meeting, bool Auth, string Profile, bool Keycaps, bool Status, bool Refined, string AnswerKey, string ScreenKey, bool ScreenKeycap, string ToggleKey)? _barFitKey;
     private int _barTightness;
 
     private void InvalidateBarFit()
@@ -160,12 +160,13 @@ public sealed partial class OverlayWindow
     private void FitBarToWidth()
     {
         if (ExpandedBar is null || ExpandedBar.Visibility != Visibility.Visible || ViewModel.IsBarMinimized) return;
+        if (_isAnimatingHeight && _heightAnimWidthTarget != _heightAnimWidthStart) return;
         var available = AppWindow.Size.Width / RasterizationScale;
         var style = AppPreferences.Shared.OverlayLayoutStyle;
         var refined = OverlayLayoutStyles.IsRefined(style);
         var key = (available, ViewModel.IsListening, ViewModel.ShowMeetingButton, ViewModel.IsAuthenticated,
             ViewModel.ActiveProfileName ?? "", ViewModel.ShowStartKeycap, ViewModel.ShowBarStatus, refined,
-            ViewModel.AnswerNowKeyLabel, ViewModel.CaptureKeyLabel);
+            ViewModel.AnswerNowKeyLabel, ViewModel.CaptureKeyLabel, ViewModel.ShowScreenKeycap, ViewModel.ToggleKeyLabel);
         if (_barFitKey == key) return;
         _barFitKey = key;
 
@@ -258,14 +259,38 @@ public sealed partial class OverlayWindow
     /// <summary>The bar's width with everything at its natural size, the status chip counted as only its 12 minimum.</summary>
     private double MeasureBarNeed()
     {
-        ExpandedBar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        var need = ExpandedBar.DesiredSize.Width;
-        if (BarStatusChip.Visibility == Visibility.Visible)
+        var savedSpacerWidth = BarSpacerColumn.Width;
+        var savedBarWidth = ExpandedBar.Width;
+        if (!IsFloatingPill) BarSpacerColumn.Width = GridLength.Auto;
+        if (!double.IsNaN(savedBarWidth)) ExpandedBar.ClearValue(FrameworkElement.WidthProperty);
+        try
         {
-            var chip = BarStatusChip.DesiredSize.Width + BarStatusChip.Margin.Left + BarStatusChip.Margin.Right;
-            if (chip > 12) need -= chip - 12;
+            InvalidateBarMeasureTree();
+            ExpandedBar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var need = ExpandedBar.DesiredSize.Width;
+            if (BarStatusChip.Visibility == Visibility.Visible)
+            {
+                var chip = BarStatusChip.DesiredSize.Width + BarStatusChip.Margin.Left + BarStatusChip.Margin.Right;
+                if (chip > 12) need -= chip - 12;
+            }
+            return need;
         }
-        return need;
+        finally
+        {
+            if (!IsFloatingPill) BarSpacerColumn.Width = savedSpacerWidth;
+            if (!double.IsNaN(savedBarWidth)) ExpandedBar.Width = savedBarWidth;
+        }
+    }
+
+    private void InvalidateBarMeasureTree()
+    {
+        foreach (FrameworkElement? el in new FrameworkElement?[]
+                 { ShowHideCapsule, ShowHideButton, IdleScreenCapsule, IdleScreenButton,
+                   LiveAnswerFill, LiveAnswerButton, LiveScreenCapsule, LiveScreenButton,
+                   LiveReadingToggles, LiveActionButtons, ExpandedBar.Child as FrameworkElement, ExpandedBar })
+        {
+            el?.InvalidateMeasure();
+        }
     }
 
     /// <summary>0 is the designed spacing; 1 and 2 shorten padding and gaps, never a label or a keycap.</summary>
@@ -289,7 +314,7 @@ public sealed partial class OverlayWindow
         SettingsGearButton.Margin = new Thickness(gap, 0, 0, 0);
         LiveStopButton.Margin = new Thickness(gap, 0, pill ? 3 : 0, 0);
         CollapseBarButton.Margin = new Thickness(level >= 2 ? 2 : gap, 0, 0, 0);
-        LiveReadingToggles.Margin = new Thickness(gap, 0, 0, 0);
+        LiveReadingToggles.Margin = new Thickness(ViewModel.IsListening ? gap : 0, 0, 0, 0);
         ReadingToggleButtons.Spacing = level >= 2 ? 4 : level == 1 ? 6 : 8;
         var dividerMargin = level >= 2 ? 5 : level == 1 ? 6 : 8;
         BarDividerLead.Margin = new Thickness(dividerMargin, 0, dividerMargin, 0);

@@ -115,10 +115,15 @@ public sealed partial class FormattedResponseText : ContentControl
             if (block != lead.Line || _rtb.Blocks[block] is not Paragraph target) return;
             // A bullet line starts with its own "•  " run, which the key-line start does not count.
             var prefix = target.Inlines.Count > 0 && target.Inlines[0] is Run first && first.Text == "•  " ? first.Text.Length : 0;
+            var isLight = ActualTheme == ElementTheme.Light;
             var box = new TextHighlighter
             {
-                Background = new SolidColorBrush(Windows.UI.Color.FromArgb(LeadBoxAlpha, 0xFF, 0xFF, 0xFF)),
-                Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
+                Background = new SolidColorBrush(isLight
+                    ? Windows.UI.Color.FromArgb(18, 0x00, 0x00, 0x00)
+                    : Windows.UI.Color.FromArgb(LeadBoxAlpha, 0xFF, 0xFF, 0xFF)),
+                Foreground = Foreground is SolidColorBrush fgBrush
+                    ? new SolidColorBrush(fgBrush.Color)
+                    : new SolidColorBrush(isLight ? Windows.UI.Color.FromArgb(255, 0x1F, 0x1C, 0x1A) : Microsoft.UI.Colors.White),
             };
             box.Ranges.Add(new TextRange { StartIndex = offset + prefix + lead.Start, Length = lead.Length });
             _rtb.TextHighlighters.Add(box);

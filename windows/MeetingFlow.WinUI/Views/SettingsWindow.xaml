@@ -104,6 +104,10 @@
             <SolidColorBrush x:Key="TitleBandBg" Color="#00000000"/>
             <SolidColorBrush x:Key="SubtleFill" Color="#0AFFFFFF"/>
             <SolidColorBrush x:Key="SubtleStroke" Color="#14FFFFFF"/>
+            <SolidColorBrush x:Key="PreviewCardBg" Color="#38000000"/>
+            <SolidColorBrush x:Key="PreviewCardBorder" Color="#1FFFFFFF"/>
+            <SolidColorBrush x:Key="PreviewQuestionBg" Color="#17FFFFFF"/>
+            <SolidColorBrush x:Key="PreviewAnswerBg" Color="#24FFFFFF"/>
             <SolidColorBrush x:Key="RowHoverFill" Color="#0AFFFFFF"/>
             <SolidColorBrush x:Key="RowPressedFill" Color="#10FFFFFF"/>
             <SolidColorBrush x:Key="SidebarSelected" Color="#2DFFFFFF"/>
@@ -339,6 +343,35 @@
                 <Setter Property="FontFamily" Value="Segoe UI Variable Small"/>
                 <Setter Property="VerticalAlignment" Value="Center"/>
                 <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
+            </Style>
+
+            <Style x:Key="BillingSegmentStyle" TargetType="RadioButton">
+                <Setter Property="MinHeight" Value="0"/>
+                <Setter Property="MinWidth" Value="0"/>
+                <Setter Property="UseSystemFocusVisuals" Value="True"/>
+                <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+                    <Grid Background="Transparent">
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal"/>
+                                <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Hover.Opacity" Value="0.06"/></VisualState.Setters></VisualState>
+                                <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Caption.Opacity" Value="0.72"/></VisualState.Setters></VisualState>
+                                <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Caption.Opacity" Value="0.4"/></VisualState.Setters></VisualState>
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="CheckStates">
+                                <VisualState x:Name="Unchecked"/>
+                                <VisualState x:Name="Checked"><VisualState.Setters>
+                                    <Setter Target="Caption.Foreground" Value="White"/>
+                                    <Setter Target="Caption.FontWeight" Value="SemiBold"/>
+                                </VisualState.Setters></VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <Border x:Name="Hover" Background="{StaticResource TextPrimary}" Opacity="0" CornerRadius="14" IsHitTestVisible="False" controls:CrispBorder.IsOn="True"/>
+                        <ContentPresenter x:Name="Caption" Content="{TemplateBinding Content}" Foreground="{StaticResource TextSecondary}"
+                            FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}" Padding="{TemplateBinding Padding}"
+                            HorizontalContentAlignment="Center" VerticalContentAlignment="Center"/>
+                    </Grid>
+                </ControlTemplate></Setter.Value></Setter>
             </Style>
 
             <Style x:Key="AnswerFormatSegmentStyle" TargetType="RadioButton">
@@ -957,8 +990,8 @@
                                          ScrollViewer.VerticalScrollBarVisibility="Auto"
                                          TextWrapping="Wrap"
                                          CornerRadius="8"
-                                         Background="{StaticResource CardBg}"
-                                         BorderBrush="{StaticResource CardBorder}"/>
+                                         Background="{StaticResource TextControlBackground}"
+                                         BorderBrush="{StaticResource TextControlBorderBrush}"/>
                             </StackPanel>
 
 
@@ -1026,22 +1059,23 @@
                                           HorizontalAlignment="Right" Width="200" Grid.Column="1"/></Grid>
 
                             <!-- Preview: a sample answer that follows Format, Tone and Length (macOS ResponseStylePreview). -->
-                            <Border CornerRadius="16" Padding="16" BorderThickness="1" BorderBrush="#1FFFFFFF" Background="#38000000"
+                            <Border CornerRadius="16" Padding="16" BorderThickness="1" BorderBrush="{StaticResource PreviewCardBorder}" Background="{StaticResource PreviewCardBg}"
+                                    controls:CrispBorder.IsOn="True"
                                     AutomationProperties.Name="Example answer" ToolTipService.ToolTip="{x:Bind ViewModel.StylePreviewDetails, Mode=OneWay}">
                                 <StackPanel Spacing="14">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <TextBlock Text="Example" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Example" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
                                         <TextBlock Text="Changes as you adjust the settings" FontSize="11" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
                                     </StackPanel>
                                     <StackPanel Spacing="5">
                                         <TextBlock Text="They ask" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}"/>
-                                        <Border CornerRadius="14" Padding="14,9" Background="#17FFFFFF" HorizontalAlignment="Left">
+                                        <Border CornerRadius="14" Padding="14,9" Background="{StaticResource PreviewQuestionBg}" HorizontalAlignment="Left" controls:CrispBorder.IsOn="True">
                                             <TextBlock Text="{x:Bind ViewModel.StylePreviewQuestion, Mode=OneWay}" FontSize="13" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
                                         </Border>
                                     </StackPanel>
                                     <StackPanel Spacing="5">
                                         <TextBlock Text="You'd say" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}"/>
-                                        <Border CornerRadius="14" Padding="14,11" Background="#24FFFFFF">
+                                        <Border CornerRadius="14" Padding="14,11" Background="{StaticResource PreviewAnswerBg}" controls:CrispBorder.IsOn="True">
                                             <controls:FormattedResponseText MarkdownText="{x:Bind ViewModel.StylePreviewAnswer, Mode=OneWay}"
                                                                             ResponseFontSize="14" HighlightsKeyLines="False"
                                                                             Foreground="{StaticResource TextPrimary}"/>
@@ -1068,8 +1102,8 @@
                                          ScrollViewer.VerticalScrollBarVisibility="Auto"
                                          TextWrapping="Wrap"
                                          CornerRadius="8"
-                                         Background="{StaticResource CardBg}"
-                                         BorderBrush="{StaticResource CardBorder}"/>
+                                         Background="{StaticResource TextControlBackground}"
+                                         BorderBrush="{StaticResource TextControlBorderBrush}"/>
                                 <TextBlock Text="Only the first 2,000 characters are used. Meeting context is kept separately." TextWrapping="Wrap" Opacity="0.7" FontSize="11" />
                             </StackPanel>
 
@@ -1825,7 +1859,13 @@
                                                 Background="#06FFFFFF" BorderBrush="#18FFFFFF"
                                                 BackgroundSizing="OuterBorderEdge" controls:CrispBorder.IsOn="True">
                                             <StackPanel Spacing="8" HorizontalAlignment="Stretch">
-                                                <Border Height="62" CornerRadius="7" Background="#40000000" Padding="7" controls:CrispBorder.IsOn="True">
+                                                <Border Height="62" CornerRadius="7" Padding="7" controls:CrispBorder.IsOn="True">
+                                                    <Border.Background>
+                                                        <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
+                                                            <GradientStop Color="#FF333540" Offset="0"/>
+                                                            <GradientStop Color="#FF1A1A21" Offset="1"/>
+                                                        </LinearGradientBrush>
+                                                    </Border.Background>
                                                     <Border CornerRadius="4" Background="#16FFFFFF" Padding="6,4" controls:CrispBorder.IsOn="True">
                                                         <StackPanel Spacing="4">
                                                             <Grid Height="14">
@@ -1861,7 +1901,13 @@
                                                 Background="#06FFFFFF" BorderBrush="#18FFFFFF"
                                                 BackgroundSizing="OuterBorderEdge" controls:CrispBorder.IsOn="True">
                                             <StackPanel Spacing="8" HorizontalAlignment="Stretch">
-                                                <Border Height="62" CornerRadius="7" Background="#40000000" Padding="7" controls:CrispBorder.IsOn="True">
+                                                <Border Height="62" CornerRadius="7" Padding="7" controls:CrispBorder.IsOn="True">
+                                                    <Border.Background>
+                                                        <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
+                                                            <GradientStop Color="#FF333540" Offset="0"/>
+                                                            <GradientStop Color="#FF1A1A21" Offset="1"/>
+                                                        </LinearGradientBrush>
+                                                    </Border.Background>
                                                     <Grid RowSpacing="5">
                                                         <Grid.RowDefinitions>
                                                             <RowDefinition Height="Auto"/>
@@ -2192,16 +2238,16 @@
                                        Visibility="{x:Bind ViewModel.SubscriptionSubtitleVisibility, Mode=OneWay}"/>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom" Visibility="{x:Bind ViewModel.IsAuthenticated, Mode=OneWay}">
-                            <Border Padding="3" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" BorderThickness="1" CornerRadius="17">
+                            <Border Padding="3" Background="{StaticResource SubtleFill}" BorderBrush="{StaticResource SubtleStroke}" BorderThickness="1" CornerRadius="17" controls:CrispBorder.IsOn="True">
                                 <Grid>
-                                    <Border x:Name="BillingSelection" Width="76" Height="28" CornerRadius="14" Background="{StaticResource AccentOrange}" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                                    <Border x:Name="BillingSelection" Width="76" Height="28" CornerRadius="14" Background="{StaticResource AccentOrange}" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False" controls:CrispBorder.IsOn="True"/>
                                     <StackPanel Orientation="Horizontal" Spacing="2">
                                         <RadioButton Content="Monthly" GroupName="SubscriptionBilling" Checked="MonthlyBilling_Click" IsChecked="{x:Bind ViewModel.IsMonthlyBilling, Mode=OneWay}" Style="{StaticResource BillingSegmentStyle}" Width="76" Padding="8,6" FontSize="11" FontWeight="SemiBold" CornerRadius="14"/>
                                         <RadioButton Content="Annual" GroupName="SubscriptionBilling" Checked="AnnualBilling_Click" IsChecked="{x:Bind ViewModel.IsAnnualBilling, Mode=OneWay}" Style="{StaticResource BillingSegmentStyle}" Width="76" Padding="8,6" FontSize="11" FontWeight="SemiBold" CornerRadius="14"/>
                                     </StackPanel>
                                 </Grid>
                             </Border>
-                            <Border Background="#1A34D399" CornerRadius="11" Padding="8,5" VerticalAlignment="Center" Visibility="{x:Bind ViewModel.AnnualSavingsVisibility, Mode=OneWay}"><TextBlock Text="{x:Bind ViewModel.AnnualSavingsText, Mode=OneWay}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource AccentGreen}"/></Border>
+                            <Border Background="#1A34D399" CornerRadius="11" Padding="8,5" VerticalAlignment="Center" Visibility="{x:Bind ViewModel.AnnualSavingsVisibility, Mode=OneWay}" controls:CrispBorder.IsOn="True"><TextBlock Text="{x:Bind ViewModel.AnnualSavingsText, Mode=OneWay}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource AccentGreen}"/></Border>
                         </StackPanel>
                     </Grid>
 
@@ -2271,7 +2317,7 @@
                             </Grid>
                             <!-- macOS heroStatusCard: one number, the meeting time it buys,
                                  then the allowance. The fine print is the info icon's tooltip. -->
-                            <Border Background="{StaticResource SubtleFill}" CornerRadius="12" Padding="12">
+                            <Border Background="{StaticResource SubtleFill}" BorderBrush="{StaticResource SubtleStroke}" BorderThickness="1" CornerRadius="12" Padding="12" controls:CrispBorder.IsOn="True">
                                 <StackPanel Spacing="9">
                                     <Grid ColumnSpacing="8">
                                         <Grid.ColumnDefinitions>
@@ -2345,22 +2391,22 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="services:PlanCardModel">
                                         <Border Background="{x:Bind PlanSurfaceBrush}" CornerRadius="16" Padding="16"
-                                                BorderBrush="{x:Bind PlanBorderBrush}" BorderThickness="1">
+                                                BorderBrush="{x:Bind PlanBorderBrush}" BorderThickness="1" controls:CrispBorder.IsOn="True">
                                             <Grid RowSpacing="10"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                                 <!-- Header: plan name + semantic badges -->
                                                 <controls:ChipFlowPanel Grid.Row="0" CenterRows="False" Spacing="7">
                                                     <TextBlock Text="{x:Bind Name}" FontSize="15" FontWeight="Bold"
                                                                Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
                                                     <Border Background="#1AF6A50D" CornerRadius="10" Padding="7,3" VerticalAlignment="Center"
-                                                            Visibility="{x:Bind ShowPopular}">
+                                                            Visibility="{x:Bind ShowPopular}" controls:CrispBorder.IsOn="True">
                                                         <StackPanel Orientation="Horizontal" Spacing="4"><controls:AppIcon Glyph="star" FontSize="9" Foreground="{StaticResource AccentOrange}"/><TextBlock Text="MOST POPULAR" FontSize="8.5" FontWeight="Bold" Foreground="{StaticResource AccentOrange}"/></StackPanel>
                                                     </Border>
                                                     <Border Background="#1A22C55E" CornerRadius="10" Padding="7,3" VerticalAlignment="Center"
-                                                            Visibility="{x:Bind ShowCurrentLabel}">
+                                                            Visibility="{x:Bind ShowCurrentLabel}" controls:CrispBorder.IsOn="True">
                                                         <StackPanel Orientation="Horizontal" Spacing="4"><controls:AppIcon Glyph="check-circle" FontSize="9" Foreground="{StaticResource AccentGreen}"/><TextBlock Text="CURRENT" FontSize="8.5" FontWeight="Bold" Foreground="{StaticResource AccentGreen}"/></StackPanel>
                                                     </Border>
                                                     <Border Background="#22D49A28" BorderBrush="#40D49A28" BorderThickness="1" CornerRadius="10" Padding="7,3" VerticalAlignment="Center"
-                                                            Visibility="{x:Bind ShowBestValue}">
+                                                            Visibility="{x:Bind ShowBestValue}" controls:CrispBorder.IsOn="True">
                                                         <StackPanel Orientation="Horizontal" Spacing="4"><controls:AppIcon Glyph="crown-fill" FontSize="9" Foreground="#D49A28"/><TextBlock Text="BEST VALUE" FontSize="8.5" FontWeight="Bold" Foreground="#D49A28"/></StackPanel>
                                                     </Border>
                                                 </controls:ChipFlowPanel>
@@ -2393,7 +2439,7 @@
                                                         HorizontalAlignment="Stretch"
                                                         Background="{x:Bind PlanActionBrush}"
                                                         BorderBrush="{x:Bind PlanActionEdgeBrush}" BorderThickness="1"
-                                                        Foreground="White"
+                                                        Foreground="{x:Bind PlanActionForegroundBrush}"
                                                         FontWeight="SemiBold"
                                                         Padding="0,6" FontSize="10.5" MinHeight="30"
                                                         CornerRadius="15"><StackPanel Orientation="Horizontal" Spacing="5"><controls:AppIcon Glyph="check-circle" FontSize="11" Foreground="{StaticResource AccentGreen}" Visibility="{x:Bind ShowCurrentLabel}"/><TextBlock Text="{x:Bind PlanActionText}"/></StackPanel></Button>
@@ -2419,7 +2465,7 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="services:CreditPackRow">
                                         <Border Background="{ThemeResource SubscriptionPackSurface}" CornerRadius="13" Padding="12"
-                                                BorderBrush="{StaticResource CardBorder}" BorderThickness="1">
+                                                BorderBrush="{StaticResource SubtleStroke}" BorderThickness="1" controls:CrispBorder.IsOn="True">
                                             <StackPanel Spacing="10">
                                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                                     <Border Width="30" Height="30" CornerRadius="15" Background="#29FF5500">
@@ -2563,8 +2609,8 @@
                                     </Button>
                                 </StackPanel>
 
-                                <Border Background="#1AFFFFFF" CornerRadius="12" Padding="12,5"
-                                        HorizontalAlignment="Center">
+                                <Border Background="{StaticResource SubtleFill}" BorderBrush="{StaticResource SubtleStroke}" BorderThickness="1" CornerRadius="12" Padding="12,5"
+                                        HorizontalAlignment="Center" controls:CrispBorder.IsOn="True">
                                     <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                         <Ellipse Width="6" Height="6"
                                                  Fill="{x:Bind DeviceDotBrush(ViewModel.HasCompanionDevices), Mode=OneWay}"/>

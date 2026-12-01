@@ -165,18 +165,37 @@ public sealed partial class OverlayWindow
         _heightAnimWidthTarget = endWidth;
         _heightAnimDuration = duration;
         _heightAnimCompleted = onCompleted;
+        // Start the clock on the first rendered tick so Frame-0 XAML layout cost does not
+        // consume the initial 50-90ms of the tween and cause a visible jump.
+        _heightAnimFirstTickPending = true;
         _heightAnimClock = System.Diagnostics.Stopwatch.StartNew();
         _isAnimatingHeight = true;
         _animatedSurfaceHeight = currentHeight;
-        // Allocate the final viewport once. The bar stays at its fixed screen
-        // position while only its XAML/acrylic silhouette changes each frame.
+
+        // Allocate the outer viewport ONCE at the larger of start/target bounds so we never
+        // invoke synchronous Win32 AppWindow.MoveAndResize per frame during the animation.
+        var viewportWidth = Math.Max(startWidth, endWidth);
         var viewportHeight = Math.Max(targetHeight, (int)Math.Round(AppWindow.Size.Height / RasterizationScale));
         _heightAnimViewport = viewportHeight;
-        SetLogicalWindowSize(_heightAnimWidth, viewportHeight);
+        SetLogicalWindowSize(viewportWidth, viewportHeight);
+        MainContainer.VerticalAlignment = VerticalAlignment.Top;
+        MainContainer.Height = currentHeight;
+        if (_heightAnimWidthTarget != _heightAnimWidthStart)
+        {
+            MainContainer.HorizontalAlignment = HorizontalAlignment.Center;
+            MainContainer.Width = startWidth;
+            // In Classic layout, pin ExpandedBar to full target width during width morph so inner
+            // CrispBorder capsules do not re-measure and re-allocate 2x VisualSurfaces on every frame.
+            // Refined layout already auto-sizes ExpandedBar centered with BarSpacerColumn = Auto.
+            if (!IsFloatingPill)
+                ExpandedBar.Width = Math.Max(startWidth, endWidth);
+        }
 
         _isRenderingHeight = true;
         CompositionTarget.Rendering += HeightAnimTick;
     }
+
+    private bool _heightAnimFirstTickPending;
 
     private void HeightAnimTick(object? sender, object e)
     {
@@ -186,30 +205,34 @@ public sealed partial class OverlayWindow
             return;
         }
 
+        if (_heightAnimFirstTickPending)
+        {
+            _heightAnimFirstTickPending = false;
+            _heightAnimClock.Restart();
+        }
+
         var t = Math.Min(1.0, _heightAnimClock.Elapsed.TotalMilliseconds / _heightAnimDuration.TotalMilliseconds);
         // Ease-out cubic — approximates the slope of macOS spring(0.4, 0.8).
         var eased = OverlayMotionPolicy.SurfaceProgress(t);
         var current = _heightAnimStart + (_heightAnimTarget - _heightAnimStart) * eased;
         _animatedSurfaceHeight = current;
+        MainContainer.Height = current;
         if (_heightAnimWidthTarget != _heightAnimWidthStart)
         {
-            // Width rides the same curve and clock as the height, so the surface morphs as one shape.
-            var width = (int)Math.Round(_heightAnimWidthStart + (_heightAnimWidthTarget - _heightAnimWidthStart) * eased);
-            if (width != _heightAnimWidth)
-            {
-                _heightAnimWidth = width;
-                SetLogicalWindowSize(width, _heightAnimViewport);
-            }
+            // Width rides the same curve and clock without Win32 MoveAndResize churn.
+            var w = _heightAnimWidthStart + (_heightAnimWidthTarget - _heightAnimWidthStart) * eased;
+            _heightAnimWidth = (int)Math.Round(w);
+            MainContainer.Width = w;
         }
         ApplyPanelCornerRadius(CurrentCornerRadius);
 
         if (t >= 1.0)
         {
             _heightAnimWidth = _heightAnimWidthTarget;
-            SetLogicalWindowSize(_heightAnimWidth, (int)Math.Round(_heightAnimTarget));
             StopHeightAnimation(invokeCompleted: true);
-            if (Math.Abs(MainContainer.ActualHeight - _heightAnimTarget) < SurfaceSettleTolerance)
-                _animatedSurfaceHeight = null;
+            SetLogicalWindowSize(_heightAnimWidthTarget, (int)Math.Round(_heightAnimTarget));
+            _animatedSurfaceHeight = null;
+            ApplyPanelCornerRadius(CurrentCornerRadius);
         }
     }
 
@@ -222,12 +245,20 @@ public sealed partial class OverlayWindow
             CompositionTarget.Rendering -= HeightAnimTick;
             _isRenderingHeight = false;
         }
+        MainContainer.ClearValue(FrameworkElement.HeightProperty);
+        MainContainer.ClearValue(FrameworkElement.WidthProperty);
+        MainContainer.ClearValue(FrameworkElement.HorizontalAlignmentProperty);
+        MainContainer.ClearValue(FrameworkElement.VerticalAlignmentProperty);
+        var widthMorphed = _heightAnimWidthTarget != _heightAnimWidthStart;
+        ExpandedBar.ClearValue(FrameworkElement.WidthProperty);
         _heightAnimClock = null;
         _isAnimatingHeight = false;
         var done = _heightAnimCompleted;
         _heightAnimCompleted = null;
         if (invokeCompleted)
             done?.Invoke();
+        if (widthMorphed)
+            InvalidateBarFit();
     }
 
     private void FollowUpBorder_Loaded(object sender, RoutedEventArgs e)

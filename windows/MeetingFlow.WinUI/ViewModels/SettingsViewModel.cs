@@ -1949,16 +1949,22 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Credit Boost packs are sold to paid plans only.</summary>
     public bool ShowCreditBoosts => IsAuthenticated && !Sub.IsFreePlan;
 
-    private void RebuildPlanCards()
+    private void RebuildPlanCards(bool forceReplace = false)
     {
         var updated = PlanCardModel.Build(Sub, IsAnnualBilling);
-        if (PlanCards.Count == updated.Count && PlanCards.Zip(updated).All(pair => pair.First.HasSamePlanDetails(pair.Second)))
+        if (!forceReplace && PlanCards.Count == updated.Count && PlanCards.Zip(updated).All(pair => pair.First.HasSamePlanDetails(pair.Second)))
         {
             for (int i = 0; i < updated.Count; i++) PlanCards[i].UpdateBilling(updated[i]);
             return;
         }
         PlanCards.Clear();
         foreach (var card in updated) PlanCards.Add(card);
+    }
+
+    public void RefreshThemePresentation()
+    {
+        OnPropertyChanged(nameof(HeroRunwayBrush));
+        RebuildPlanCards(forceReplace: true);
     }
 
     public string PlanBadgeText => Sub.PlanId switch
@@ -2020,9 +2026,9 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     {
         CreditRunwayLevel.Critical => new Microsoft.UI.Xaml.Media.SolidColorBrush(RunwayRed),
         CreditRunwayLevel.Low => new Microsoft.UI.Xaml.Media.SolidColorBrush(RunwayOrange),
-        // The settings window's own TextPrimary (#F5F5F7); the app-level key follows the
-        // system theme and would turn dark on this always-dark page.
-        _ => new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xF5, 0xF5, 0xF7)),
+        _ => new Microsoft.UI.Xaml.Media.SolidColorBrush(ThemeManager.IsDark
+            ? Windows.UI.Color.FromArgb(255, 0xF5, 0xF5, 0xF7)
+            : Windows.UI.Color.FromArgb(255, 0x24, 0x24, 0x24)),
     };
     public string HeroRunwayWarningText
     {
@@ -2189,6 +2195,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     {
         ResponseCache.Shared.Clear();
         SessionStore.Shared.WipeAllData();
+        WritingStyleStore.Shared.Clear();
         ProfileManager.Shared.WipeAllData();
         AppPreferences.Shared.Reset();
         try { await SupabaseService.Shared.SignOutAsync(); } catch { /* best-effort */ }

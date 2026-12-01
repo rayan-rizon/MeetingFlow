@@ -40,8 +40,17 @@ public sealed class MeetingsPage : UserControl
     private readonly ScrollViewer _listScroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, IsTabStop = true };
     private readonly TextBlock _countLine = new() { FontSize = 12, FontWeight = FontWeights.Medium };
     private readonly TextBox _search = new() { PlaceholderText = "Search meetings", FontSize = 13 };
+    private readonly TextBlock _indexingLine = new() { Text = "Still reading your meetings…", FontSize = 11, Visibility = Visibility.Collapsed };
     private readonly StackPanel _scopes = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
     private readonly Grid _detail = new();
+    private readonly Border _storageBanner = new() { Visibility = Visibility.Collapsed };
+    private readonly Grid _mainContent = new();
+    private readonly StackPanel _signedOutGate = new() { Visibility = Visibility.Collapsed };
+    private readonly DispatcherTimer _searchDebounce = new() { Interval = TimeSpan.FromMilliseconds(180) };
+    private int _searchVersion;
+    private bool _suppressStoreRefresh;
+    private Button? _resumeButton;
+    private Button? _againButton;
     private Scope _scope = Scope.All;
     private DetailTab _tab = DetailTab.Notes;
     private bool _animateNextTabSwitch;
@@ -62,24 +71,59 @@ public sealed class MeetingsPage : UserControl
         // HistoryDataView: TodayMeetingsStrip, then SessionHistoryView).
         var page = new Grid();
         page.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        page.RowDefinitions.Add(new() { Height = GridLength.Auto });
         page.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star) });
         page.Children.Add(new TodayMeetingsStrip(_ink));
 
-        var root = new Grid();
-        root.ColumnDefinitions.Add(new() { Width = new GridLength(264) });
-        root.ColumnDefinitions.Add(new() { Width = new GridLength(1) });
-        root.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
-        root.Children.Add(BuildSidebar());
-        var divider = new Border { Background = _ink("CardBorder") }; Grid.SetColumn(divider, 1); root.Children.Add(divider);
-        Grid.SetColumn(_detail, 2); root.Children.Add(_detail);
-        Grid.SetRow(root, 1);
-        page.Children.Add(root);
+        BuildStorageBanner();
+        Grid.SetRow(_storageBanner, 1);
+        page.Children.Add(_storageBanner);
+
+        _mainContent.ColumnDefinitions.Add(new() { Width = new GridLength(264) });
+        _mainContent.ColumnDefinitions.Add(new() { Width = new GridLength(1) });
+        _mainContent.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+        _mainContent.Children.Add(BuildSidebar());
+        var divider = new Border { Background = _ink("CardBorder") }; Grid.SetColumn(divider, 1); _mainContent.Children.Add(divider);
+        Grid.SetColumn(_detail, 2); _mainContent.Children.Add(_detail);
+        Grid.SetRow(_mainContent, 2);
+        page.Children.Add(_mainContent);
+
+        BuildSignedOutGate();
+        Grid.SetRow(_signedOutGate, 2);
+        page.Children.Add(_signedOutGate);
+
         Content = page;
-        _search.TextChanged += (_, _) => { RefreshSearchHits(); RebuildList(); };
+        _searchDebounce.Tick += (_, _) => { _searchDebounce.Stop(); StartAsyncSearch(); };
+        _search.TextChanged += (_, _) =>
+        {
+            _searchDebounce.Stop();
+            if (string.IsNullOrWhiteSpace(_search.Text))
+            {
+                _searchVersion++;
+                _indexingLine.Visibility = Visibility.Collapsed;
+                _searchHits = [];
+                RebuildList();
+                return;
+            }
+            _searchDebounce.Start();
+        };
         _undoTimer.Tick += (_, _) => HideUndo();
         _listScroll.KeyDown += OnListKeyDown;
-        Loaded += (_, _) => EventBus.Shared.OnMeetingInsightsChanged += OnInsightsChanged;
-        Unloaded += (_, _) => EventBus.Shared.OnMeetingInsightsChanged -= OnInsightsChanged;
+        Loaded += (_, _) =>
+        {
+            EventBus.Shared.OnMeetingInsightsChanged += OnInsightsChanged;
+            SessionStore.Shared.Changed += OnSessionStoreChanged;
+            SupabaseService.Shared.PropertyChanged += OnAuthPropertyChanged;
+            CalendarService.Shared.Changed += OnCalendarChanged;
+            UpdateAccessAndStorageBanners();
+        };
+        Unloaded += (_, _) =>
+        {
+            EventBus.Shared.OnMeetingInsightsChanged -= OnInsightsChanged;
+            SessionStore.Shared.Changed -= OnSessionStoreChanged;
+            SupabaseService.Shared.PropertyChanged -= OnAuthPropertyChanged;
+            CalendarService.Shared.Changed -= OnCalendarChanged;
+        };
         ActualThemeChanged += (_, _) =>
         {
             foreach (var handle in _rowHandles.Values)
@@ -89,6 +133,85 @@ public sealed class MeetingsPage : UserControl
                 UpdateRowVisual(handle, _selected?.Id == handle.Id, _hoveredRows.Contains(handle.Id), animate: false);
             }
         };
+    }
+
+    private void BuildStorageBanner()
+    {
+        var row = new Grid { ColumnSpacing = 10, Padding = new Thickness(16, 8, 16, 8) };
+        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        row.Children.Add(new AppIcon { Glyph = "ph:warning-circle", FontSize = 14, Foreground = new SolidColorBrush(NotesUi.Warning), VerticalAlignment = VerticalAlignment.Center });
+        var message = Label("Some meeting changes couldn’t be saved to disk.", 12, bold: true);
+        message.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(message, 1);
+        row.Children.Add(message);
+        var retry = NotesUi.PillButton("Retry saving", "ph:arrow-clockwise");
+        retry.Padding = new Thickness(10, 4, 10, 4);
+        retry.MinHeight = 0;
+        retry.Click += (_, _) => { SessionStore.Shared.RetryFailedSaves(); UpdateAccessAndStorageBanners(); };
+        Grid.SetColumn(retry, 2);
+        row.Children.Add(retry);
+        _storageBanner.Background = new SolidColorBrush(Color.FromArgb(26, 245, 158, 11));
+        _storageBanner.BorderBrush = new SolidColorBrush(Color.FromArgb(72, 245, 158, 11));
+        _storageBanner.BorderThickness = new Thickness(0, 0, 0, 1);
+        _storageBanner.Child = row;
+    }
+
+    private void BuildSignedOutGate()
+    {
+        _signedOutGate.Spacing = 10;
+        _signedOutGate.HorizontalAlignment = HorizontalAlignment.Center;
+        _signedOutGate.VerticalAlignment = VerticalAlignment.Center;
+        _signedOutGate.Padding = new Thickness(28);
+        _signedOutGate.Children.Add(new AppIcon { Glyph = "ph:lock-simple", FontSize = 28, Foreground = _ink("TextMuted"), HorizontalAlignment = HorizontalAlignment.Center });
+        var title = Label("Sign in to see your meetings.", 15, bold: true);
+        title.HorizontalAlignment = HorizontalAlignment.Center;
+        _signedOutGate.Children.Add(title);
+        var sub = Label("Your meeting notes and transcripts stay scoped to your account on this PC.", 12, "TextSecondary");
+        sub.TextAlignment = TextAlignment.Center;
+        sub.MaxWidth = 320;
+        sub.HorizontalAlignment = HorizontalAlignment.Center;
+        _signedOutGate.Children.Add(sub);
+    }
+
+    private void UpdateAccessAndStorageBanners()
+    {
+        bool signedIn = SupabaseService.Shared.IsAuthenticated;
+        _mainContent.Visibility = signedIn ? Visibility.Visible : Visibility.Collapsed;
+        _signedOutGate.Visibility = signedIn ? Visibility.Collapsed : Visibility.Visible;
+        _storageBanner.Visibility = signedIn && SessionStore.Shared.HasFailedSaves ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnAuthPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(SupabaseService.IsAuthenticated) or "" or null)
+            DispatcherQueue?.TryEnqueue(() => { UpdateAccessAndStorageBanners(); Refresh(); });
+    }
+
+    private void OnSessionStoreChanged()
+    {
+        if (_suppressStoreRefresh) return;
+        DispatcherQueue?.TryEnqueue(() => { UpdateAccessAndStorageBanners(); Refresh(); });
+    }
+
+    private void OnCalendarChanged()
+    {
+        DispatcherQueue?.TryEnqueue(() =>
+        {
+            bool running = CalendarService.Shared.IsMeetingActive;
+            if (_resumeButton is not null)
+            {
+                _resumeButton.IsEnabled = !running;
+                ToolTipService.SetToolTip(_resumeButton, running ? "A meeting is already running" : "Continue this meeting: its transcript comes back");
+            }
+            if (_againButton is not null && _selected is { } item)
+            {
+                _againButton.IsEnabled = !running;
+                var title = MeetingResume.StartAgainTitle(item.Session.Company);
+                ToolTipService.SetToolTip(_againButton, running ? "A meeting is already running" : $"{title}: a new meeting with these notes as context");
+            }
+        });
     }
 
     private FontFamily? Rounded => Application.Current.Resources.TryGetValue("RoundedFont", out var font) ? font as FontFamily : null;
@@ -136,23 +259,41 @@ public sealed class MeetingsPage : UserControl
     /// <summary>Full-text hits for the current query (macOS SessionHistoryView.searchHits).</summary>
     private Dictionary<Guid, uniffi.meeting_flow_core.MeetingSearchHit> _searchHits = [];
 
-    private void RefreshSearchHits()
+    private void StartAsyncSearch()
     {
         var query = _search.Text ?? string.Empty;
-        if (query.Trim().Length == 0) { _searchHits = []; return; }
-        try
+        if (string.IsNullOrWhiteSpace(query)) { _searchHits = []; _indexingLine.Visibility = Visibility.Collapsed; RebuildList(); return; }
+        int version = ++_searchVersion;
+        var sessions = _items.Select(item => item.Session).ToList();
+        _indexingLine.Foreground = _ink("TextSecondary");
+        _indexingLine.Visibility = Visibility.Visible;
+        RebuildList();
+        System.Threading.Tasks.Task.Run(() =>
         {
-            MeetingSearchService.Shared.Refresh(_items.Select(item => item.Session).ToList());
-            _searchHits = MeetingSearchService.Shared.Search(query)
-                .Where(hit => Guid.TryParse(hit.meetingId, out _))
-                .GroupBy(hit => Guid.Parse(hit.meetingId))
-                .ToDictionary(group => group.Key, group => group.First());
-        }
-        catch (Exception ex)
+            try
+            {
+                MeetingSearchService.Shared.Refresh(sessions);
+                return MeetingSearchService.Shared.Search(query)
+                    .Where(hit => Guid.TryParse(hit.meetingId, out _))
+                    .GroupBy(hit => Guid.Parse(hit.meetingId))
+                    .ToDictionary(group => group.Key, group => group.First());
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Core.Warning($"Meeting search failed: {ex.Message}");
+                return new Dictionary<Guid, uniffi.meeting_flow_core.MeetingSearchHit>();
+            }
+        }).ContinueWith(t =>
         {
-            AppLogger.Core.Warning($"Meeting search failed: {ex.Message}");
-            _searchHits = [];
-        }
+            if (t.IsFaulted || t.IsCanceled) return;
+            DispatcherQueue?.TryEnqueue(() =>
+            {
+                if (version != _searchVersion) return;
+                _searchHits = t.Result;
+                _indexingLine.Visibility = Visibility.Collapsed;
+                RebuildList();
+            });
+        });
     }
 
     private List<SessionHistoryItem> VisibleItems()
@@ -173,16 +314,22 @@ public sealed class MeetingsPage : UserControl
 
     private void OnInsightsChanged(MeetingInsightsUpdate update)
     {
-        // New notes bring a title and the notes badge; keep the row in step.
+        // New notes bring a title and the notes badge; keep the row and open detail in step.
         if (update.IsLoading || _items.All(item => item.Id != update.Report.SessionId)) return;
         DispatcherQueue.TryEnqueue(() =>
         {
             int index = _items.FindIndex(item => item.Id == update.Report.SessionId);
             if (index < 0 || SessionStore.Shared.Load(update.Report.SessionId) is not { } saved) return;
+            bool hadReport = _items[index].Report is not null;
             bool wasSelected = _selected?.Id == saved.Id;
             _items[index] = new SessionHistoryItem(saved);
             RebuildList();
-            if (wasSelected) { _selected = _items[index]; RenderHeaderOnly(); }
+            if (wasSelected)
+            {
+                _selected = _items[index];
+                if (!hadReport || _tab == DetailTab.Notes) RenderDetail();
+                else RenderHeaderOnly();
+            }
         });
     }
 
@@ -202,21 +349,22 @@ public sealed class MeetingsPage : UserControl
         _countLine.Foreground = _ink("TextSecondary");
         heading.Children.Add(_countLine);
         top.Children.Add(heading);
-        // macOS: a capsule with a magnifier at its leading edge.
-        _search.CornerRadius = new CornerRadius(16);
+        // macOS: a 9pt rounded field with a magnifier at its leading edge.
+        _search.CornerRadius = new CornerRadius(9);
         _search.MinHeight = 32;
-        _search.Padding = new Thickness(36, 6, 12, 6);
+        _search.Padding = new Thickness(34, 6, 12, 6);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_search, "Search meetings");
         var searchField = new Grid();
         searchField.Children.Add(_search);
         searchField.Children.Add(new AppIcon
         {
-            Glyph = "ph:magnifying-glass", FontSize = 14, Width = 16,
+            Glyph = "ph:magnifying-glass", FontSize = 13, Width = 16,
             Foreground = _ink("TextSecondary"), IsHitTestVisible = false,
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(13, 0, 0, 0),
+            Margin = new Thickness(12, 0, 0, 0),
         });
         top.Children.Add(searchField);
+        top.Children.Add(_indexingLine);
         top.Children.Add(_scopes);
         sidebar.Children.Add(top);
 
@@ -268,14 +416,15 @@ public sealed class MeetingsPage : UserControl
     private Button ScopeChip(Scope scope)
     {
         bool selected = _scope == scope;
-        var label = Label(scope.ToString(), 12, selected ? "AccentOrange" : "TextSecondary", bold: true, wrap: false);
+        var ink = PrimaryInkColor();
+        var label = Label(scope.ToString(), 12, selected ? "TextPrimary" : "TextSecondary", bold: true, wrap: false);
         var chip = new Button
         {
             Content = label, Padding = new Thickness(11, 4, 11, 4), CornerRadius = new CornerRadius(14), MinHeight = 0,
-            Background = new SolidColorBrush(selected ? Color.FromArgb(36, 255, 85, 0) : Color.FromArgb(14, 128, 128, 128)),
-            BorderBrush = new SolidColorBrush(selected ? Color.FromArgb(90, 255, 85, 0) : Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(1),
+            Background = new SolidColorBrush(selected ? Color.FromArgb(36, ink.R, ink.G, ink.B) : Color.FromArgb(14, 128, 128, 128)),
+            BorderBrush = new SolidColorBrush(selected ? Color.FromArgb(56, ink.R, ink.G, ink.B) : Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(1),
         };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(chip, $"Show {scope.ToString().ToLowerInvariant()}");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(chip, $"Show {scope.ToString().ToLowerInvariant()}{(selected ? ", selected" : "")}");
         chip.Click += (_, _) => { _scope = scope; RebuildList(); var visible = VisibleItems(); if (_selected is null || !visible.Contains(_selected)) Select(visible.FirstOrDefault()); };
         return chip;
     }
@@ -312,7 +461,7 @@ public sealed class MeetingsPage : UserControl
 
         if (item.HasNotes)
         {
-            var badge = new AppIcon { Glyph = "ph:file-text", FontSize = 12, Foreground = new SolidColorBrush(NotesUi.BrandSoft), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
+            var badge = new AppIcon { Glyph = "ph:file-text", FontSize = 12, Foreground = _ink("TextSecondary"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
             ToolTipService.SetToolTip(badge, "Notes ready");
             Grid.SetColumn(badge, 2); grid.Children.Add(badge);
         }
@@ -369,6 +518,7 @@ public sealed class MeetingsPage : UserControl
             Content = rowRoot, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Padding = new Thickness(0), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(0),
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            UseSystemFocusVisuals = true,
             Template = PlainButtonTemplate(),
         };
         Capsule.SetIsOn(row, false);
@@ -402,6 +552,7 @@ public sealed class MeetingsPage : UserControl
         var parts = new List<string> { item.DisplayTitle, item.Date.ToString("MMM d, h:mm tt") };
         if (item.DurationText is { } duration) parts.Add(duration);
         if (item.HasNotes) parts.Add("notes ready");
+        if (selected) parts.Add("selected");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(row, string.Join(", ", parts));
         row.Click += (_, _) => { Select(item); _listScroll.Focus(FocusState.Programmatic); };
         var menu = new MenuFlyout();
@@ -566,12 +717,14 @@ public sealed class MeetingsPage : UserControl
         resume.IsEnabled = !meetingRunning;
         ToolTipService.SetToolTip(resume, meetingRunning ? "A meeting is already running" : "Continue this meeting: its transcript comes back");
         resume.Click += (_, _) => MeetingResumeStarter.Start(item.Session);
+        _resumeButton = resume;
         back.Children.Add(resume);
         var again = NotesUi.PillButton("Start Again", "ph:arrow-counter-clockwise");
         again.IsEnabled = !meetingRunning;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(again, MeetingResume.StartAgainTitle(item.Session.Company));
         ToolTipService.SetToolTip(again, meetingRunning ? "A meeting is already running" : $"{MeetingResume.StartAgainTitle(item.Session.Company)}: a new meeting with these notes as context");
         again.Click += (_, _) => MeetingResumeStarter.StartAgain(item.Session);
+        _againButton = again;
         back.Children.Add(again);
         Grid.SetColumn(back, 2); top.Children.Add(back);
         header.Children.Add(top);
@@ -579,7 +732,7 @@ public sealed class MeetingsPage : UserControl
         var title = Label(item.DisplayTitle, 21, bold: true); title.MaxLines = 2; title.IsTextSelectionEnabled = true;
         header.Children.Add(title);
 
-        var meta = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
+        var meta = new FlowLayoutPanel { HorizontalSpacing = 14, VerticalSpacing = 4, Alignment = FlowAlignment.Left };
         void Fact(string glyph, string text)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
@@ -607,11 +760,26 @@ public sealed class MeetingsPage : UserControl
         }
         var icons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
         var copy = IconButton("ph:copy", "Copy", "Copy notes or transcript");
+        DispatcherTimer? copyReset = null;
+        void ShowCopied(string what)
+        {
+            copy.Content = new AppIcon { Glyph = "ph:check", FontSize = 13, Foreground = new SolidColorBrush(NotesUi.Success) };
+            ToolTipService.SetToolTip(copy, $"{what} copied");
+            copyReset?.Stop();
+            copyReset = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.8) };
+            copyReset.Tick += (_, _) =>
+            {
+                copyReset.Stop();
+                copy.Content = new AppIcon { Glyph = "ph:copy", FontSize = 13, Foreground = _ink("TextSecondary") };
+                ToolTipService.SetToolTip(copy, "Copy notes or transcript");
+            };
+            copyReset.Start();
+        }
         var copyMenu = new MenuFlyout();
         var copyNotes = new MenuFlyoutItem { Text = "Copy Notes", IsEnabled = item.HasNotes };
-        copyNotes.Click += (_, _) => CopyText(item.Session.Report?.Recap?.PlainText);
+        copyNotes.Click += (_, _) => { CopyText(item.Session.Report?.Recap?.PlainText); ShowCopied("Notes"); };
         var copyTranscript = new MenuFlyoutItem { Text = "Copy Transcript", IsEnabled = item.Session.Turns.Count > 0 };
-        copyTranscript.Click += (_, _) => CopyText(TranscriptText(item));
+        copyTranscript.Click += (_, _) => { CopyText(TranscriptText(item)); ShowCopied("Transcript"); };
         copyMenu.Items.Add(copyNotes); copyMenu.Items.Add(copyTranscript);
         copy.Flyout = copyMenu;
         icons.Children.Add(copy);
@@ -643,10 +811,9 @@ public sealed class MeetingsPage : UserControl
         {
             bool selected = _tab == tab;
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            row.Children.Add(new FontIcon
+            row.Children.Add(new AppIcon
             {
-                Glyph = tab switch { DetailTab.Notes => "\uE70B", DetailTab.Transcript => "\uE8E4", _ => "\uE9D2" },
-                FontFamily = new FontFamily("Segoe Fluent Icons"),
+                Glyph = tab switch { DetailTab.Notes => "ph:file-text", DetailTab.Transcript => "ph:chat-text", _ => "ph:chart-bar" },
                 FontSize = 12,
                 Foreground = _ink(selected ? "TextPrimary" : "TextSecondary"),
                 VerticalAlignment = VerticalAlignment.Center,
@@ -654,20 +821,24 @@ public sealed class MeetingsPage : UserControl
             row.Children.Add(Label(tab.ToString(), 13, selected ? "TextPrimary" : "TextSecondary", bold: true, wrap: false));
             if (tab == DetailTab.Notes && item.HasNotes)
                 row.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 5, Height = 5, Fill = _ink("AccentOrange"), VerticalAlignment = VerticalAlignment.Center });
+            var underline = new Border { Height = 2, CornerRadius = new CornerRadius(1), Background = _ink("AccentOrange"), Opacity = selected ? 1 : 0 };
+            if (selected && _animateNextTabSwitch && !AnimationHelper.ReducedMotion)
+                AnimationHelper.AnimateOpacity(underline, 1f, 160);
             var stack = new StackPanel { Spacing = 7 };
             stack.Children.Add(row);
-            stack.Children.Add(new Border { Height = 2, CornerRadius = new CornerRadius(1), Background = selected ? _ink("AccentOrange") : new SolidColorBrush(Microsoft.UI.Colors.Transparent) });
+            stack.Children.Add(underline);
             var button = new Button
             {
                 Content = stack,
                 Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
                 BorderThickness = new Thickness(0),
                 Padding = new Thickness(0, 4, 0, 0),
+                UseSystemFocusVisuals = true,
                 Template = PlainButtonTemplate(),
             };
             Capsule.SetIsOn(button, false);
             ButtonMotion.SetIsOn(button, false);
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, tab.ToString());
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, selected ? $"{tab}, selected" : tab.ToString());
             button.Click += (_, _) => { if (_tab == tab) return; _tab = tab; _animateNextTabSwitch = true; RenderDetail(); };
             bar.Children.Add(button);
         }
@@ -717,8 +888,6 @@ public sealed class MeetingsPage : UserControl
         return string.Join("\n", turns.Select(turn => $"[{HistoryFormat.Offset(turn.Timestamp, start)}] {SpeakerLabel(turn)}: {turn.Text}"));
     }
 
-    private static bool _showAIAnswers = true;
-
     private UIElement TranscriptContent(SessionHistoryItem item)
     {
         if (item.Session.Turns.Count == 0)
@@ -734,7 +903,7 @@ public sealed class MeetingsPage : UserControl
         var find = new TextBox { PlaceholderText = "Find in transcript", FontSize = 12, MaxWidth = 260, HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new CornerRadius(8) };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(find, "Find in transcript");
         toolbar.Children.Add(find);
-        var aiToggle = new ToggleSwitch { Header = null, OnContent = "Show AI answers", OffContent = "Show AI answers", IsOn = _showAIAnswers, MinWidth = 0 };
+        var aiToggle = new ToggleSwitch { Header = null, OnContent = "Show AI answers", OffContent = "Show AI answers", IsOn = AppPreferences.Shared.ShowAiAnswersInHistory, MinWidth = 0 };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(aiToggle, "Show AI answers");
         Grid.SetColumn(aiToggle, 1); toolbar.Children.Add(aiToggle);
         layout.Children.Add(toolbar);
@@ -750,7 +919,8 @@ public sealed class MeetingsPage : UserControl
             var all = TranscriptTurns(item);
             DateTime? start = all.FirstOrDefault()?.Timestamp;
             var query = (find.Text ?? string.Empty).Trim();
-            var turns = all.Where(turn => (_showAIAnswers || turn.Speaker is not ("ai" or "assistant"))
+            var showAi = AppPreferences.Shared.ShowAiAnswersInHistory;
+            var turns = all.Where(turn => (showAi || turn.Speaker is not ("ai" or "assistant"))
                 && (query.Length == 0 || (turn.Text ?? "").Contains(query, StringComparison.OrdinalIgnoreCase))).ToList();
             if (turns.Count == 0) { rows.Children.Add(Label($"No line contains “{query}”.", 13, "TextSecondary")); return; }
             int next = 0;
@@ -771,7 +941,7 @@ public sealed class MeetingsPage : UserControl
             Batch();
         }
         find.TextChanged += (_, _) => Render();
-        aiToggle.Toggled += (_, _) => { _showAIAnswers = aiToggle.IsOn; Render(); };
+        aiToggle.Toggled += (_, _) => { AppPreferences.Shared.ShowAiAnswersInHistory = aiToggle.IsOn; Render(); };
         Render();
         return layout;
     }
@@ -794,7 +964,7 @@ public sealed class MeetingsPage : UserControl
             heading.Children.Add(name);
             if (!isAi)
             {
-                var rename = new Button { Content = new AppIcon { Glyph = "", FontSize = 10, Foreground = _ink("TextMuted") }, Padding = new Thickness(3), MinHeight = 0, MinWidth = 0, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0) };
+                var rename = new Button { Content = new AppIcon { Glyph = "pencil", FontSize = 10, Foreground = _ink("TextMuted") }, Padding = new Thickness(3), MinHeight = 0, MinWidth = 0, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0) };
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(rename, $"Name or correct {SpeakerLabel(turn)}");
                 ToolTipService.SetToolTip(rename, "Name or correct this speaker");
                 rename.Click += async (_, _) => await RenameSpeaker(item, turn);
@@ -837,11 +1007,17 @@ public sealed class MeetingsPage : UserControl
         var form = new StackPanel { Spacing = 10 };
         form.Children.Add(name); form.Children.Add(all);
         form.Children.Add(new TextBlock { Text = "Voice labels can be wrong. This corrects labels only; original words and action owners stay unchanged.", TextWrapping = TextWrapping.Wrap, Opacity = 0.7 });
-        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "Speaker label", Content = form, PrimaryButtonText = "Save label", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary };
+        var dialog = new ContentDialog { XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = "Speaker label", Content = form, PrimaryButtonText = "Save label", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary || account != SupabaseService.Shared.CurrentUser?.Id) return;
-        if (!SessionStore.Shared.NameSpeaker(item.Session.Id, turn.Id, name.Text, all.IsChecked == true)) return;
+        _suppressStoreRefresh = true;
+        bool savedOk;
+        try { savedOk = SessionStore.Shared.NameSpeaker(item.Session.Id, turn.Id, name.Text, all.IsChecked == true); }
+        finally { _suppressStoreRefresh = false; }
+        if (!savedOk) return;
+        var trimmed = name.Text.Trim();
+        var updatedName = trimmed.Length == 0 ? null : trimmed;
         foreach (var saved in item.Session.Turns.Where(t => t.Id == turn.Id || (all.IsChecked == true && turn.SpeakerIdentityId != null && t.SpeakerIdentityId == turn.SpeakerIdentityId)))
-            saved.SpeakerName = name.Text.Trim();
+            saved.SpeakerName = updatedName;
         item.InvalidateReport();
         RenderDetail();
     }
@@ -856,7 +1032,9 @@ public sealed class MeetingsPage : UserControl
     {
         var visible = HistoryFormat.Group(VisibleItems(), DateTime.Now).SelectMany(group => group.Items).ToList();
         int index = visible.FindIndex(candidate => candidate.Id == item.Id);
-        SessionStore.Shared.MoveToRecentlyDeleted(item.Session.Id);
+        _suppressStoreRefresh = true;
+        try { SessionStore.Shared.MoveToRecentlyDeleted(item.Session.Id); }
+        finally { _suppressStoreRefresh = false; }
         _items.RemoveAll(candidate => candidate.Id == item.Id);
         _deleted = SessionStore.Shared.LoadRecentlyDeleted();
         ShowUndo(item);
@@ -893,6 +1071,8 @@ public sealed class MeetingsPage : UserControl
         _undoBar.BorderBrush = _ink("CardBorder");
         _undoBar.BorderThickness = new Thickness(1);
         _undoBar.Visibility = Visibility.Visible;
+        if (!AnimationHelper.ReducedMotion)
+            AnimationHelper.Reveal(_undoBar, TimeSpan.FromMilliseconds(180), rise: 6, startOpacity: 0.2f);
         _undoTimer.Stop();
         _undoTimer.Start();
     }
@@ -907,7 +1087,11 @@ public sealed class MeetingsPage : UserControl
     private void Restore(Guid id)
     {
         if (_undoableId == id) HideUndo();
-        if (!SessionStore.Shared.RestoreDeleted(id)) return;
+        _suppressStoreRefresh = true;
+        bool restored;
+        try { restored = SessionStore.Shared.RestoreDeleted(id); }
+        finally { _suppressStoreRefresh = false; }
+        if (!restored) return;
         _showsDeleted = false;
         _scope = Scope.All;
         _items.Clear();
@@ -959,19 +1143,22 @@ public sealed class MeetingsPage : UserControl
         heading.Children.Add(title);
         heading.Children.Add(Label($"Meetings stay here for {SessionStore.RecentlyDeletedDays} days, then they’re erased from this PC.", 12, "TextSecondary"));
         header.Children.Add(heading);
-        var eraseAll = DangerPillButton("Erase All", "ph:trash");
+        var eraseAll = NotesUi.PillButton("Erase All…", "ph:trash");
+        eraseAll.Padding = new Thickness(12, 5, 12, 5);
         eraseAll.VerticalAlignment = VerticalAlignment.Top;
         ToolTipService.SetToolTip(eraseAll, "Permanently erase all deleted meetings");
         eraseAll.Click += async (_, _) =>
         {
             var dialog = new ContentDialog
             {
-                XamlRoot = XamlRoot, Title = "Erase all deleted meetings?",
+                XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = "Erase all deleted meetings?",
                 Content = new TextBlock { Text = "Their transcripts, notes and insights are removed from this PC. This can’t be undone.", TextWrapping = TextWrapping.Wrap },
                 PrimaryButtonText = $"Erase {_deleted.Count} Meeting{(_deleted.Count == 1 ? "" : "s")}", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close,
             };
             if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
-            SessionStore.Shared.EmptyRecentlyDeleted();
+            _suppressStoreRefresh = true;
+            try { SessionStore.Shared.EmptyRecentlyDeleted(); }
+            finally { _suppressStoreRefresh = false; }
             Refresh();
         };
         Grid.SetColumn(eraseAll, 1); header.Children.Add(eraseAll);
@@ -1012,39 +1199,38 @@ public sealed class MeetingsPage : UserControl
         ToolTipService.SetToolTip(restore, "Restore meeting");
         restore.Click += (_, _) => Restore(item.Id);
 
-        var erase = DangerPillButton("Erase", "ph:trash");
-        erase.Padding = new Thickness(11, 4, 11, 4);
-        erase.MinHeight = 0;
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(erase, $"Erase {item.DisplayTitle}");
-        ToolTipService.SetToolTip(erase, "Erase meeting permanently");
+        var more = new Button
+        {
+            Content = new AppIcon { Glyph = "dots-three", FontSize = 13, Foreground = _ink("TextSecondary") },
+            Width = 28, Height = 28, Padding = new Thickness(0), MinHeight = 0, MinWidth = 0,
+            CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(0),
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(more, $"More options for {item.DisplayTitle}");
+        var moreMenu = new MenuFlyout();
+        var erase = new MenuFlyoutItem { Text = "Erase Now…" };
         erase.Click += async (_, _) =>
         {
             var dialog = new ContentDialog
             {
-                XamlRoot = XamlRoot, Title = "Erase this meeting now?",
+                XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = "Erase this meeting now?",
                 Content = new TextBlock { Text = $"“{item.DisplayTitle}” is removed from this PC. This can’t be undone.", TextWrapping = TextWrapping.Wrap },
                 PrimaryButtonText = "Erase Meeting", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close,
             };
             if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
-            SessionStore.Shared.EraseDeleted(item.Id);
+            _suppressStoreRefresh = true;
+            try { SessionStore.Shared.EraseDeleted(item.Id); }
+            finally { _suppressStoreRefresh = false; }
             Refresh();
         };
+        moreMenu.Items.Add(erase);
+        more.Flyout = moreMenu;
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
         actions.Children.Add(restore);
-        actions.Children.Add(erase);
+        actions.Children.Add(more);
         Grid.SetColumn(actions, 2); row.Children.Add(actions);
         return row;
-    }
-
-    private static Button DangerPillButton(string label, string glyph)
-    {
-        var button = NotesUi.PillButton(label, glyph);
-        button.Foreground = new SolidColorBrush(Color.FromArgb(255, 0xF8, 0x71, 0x71));
-        button.Background = new SolidColorBrush(Color.FromArgb(20, 0xEF, 0x44, 0x44));
-        button.BorderBrush = new SolidColorBrush(Color.FromArgb(56, 0xEF, 0x44, 0x44));
-        button.BorderThickness = new Thickness(1);
-        return button;
     }
 
     private static void CopyText(string? text)
@@ -1061,7 +1247,7 @@ public sealed class MeetingsPage : UserControl
             WinRT.Interop.InitializeWithWindow.Initialize(picker, _windowHandle());
             picker.SuggestedStartLocation = PickerLocationId.DocumentsLibrary;
             picker.FileTypeChoices.Add("PDF Document", [".pdf"]);
-            picker.SuggestedFileName = $"MeetingFlow-Report-{report.ProfileName.Replace(" ", "-")}-{report.Date:yyyy-MM-dd}";
+            picker.SuggestedFileName = ReportPdfBuilder.SuggestedFileName(report);
             StorageFile? file = await picker.PickSaveFileAsync();
             if (file is null) return;
             await FileIO.WriteBytesAsync(file, ReportPdfBuilder.Build(report));
@@ -1071,7 +1257,7 @@ public sealed class MeetingsPage : UserControl
             AppLogger.App.Error("PDF export failed", ex);
             await new ContentDialog
             {
-                XamlRoot = XamlRoot, Title = "PDF not exported",
+                XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = "PDF not exported",
                 Content = new TextBlock { Text = "The PDF could not be saved. Choose another location and try again.", TextWrapping = TextWrapping.Wrap },
                 CloseButtonText = "OK",
             }.ShowAsync();

@@ -43,7 +43,24 @@ internal static class ReportTextFormatter
         if (report.Captures.Count > 0)
         {
             Section("Captured screens");
-            foreach (var c in report.Captures) { Add(c.ScreenContext); Add(c.SolutionApproach); Add(c.SolutionCode, ReportLineKind.Code); Add(""); }
+            foreach (var c in report.Captures)
+            {
+                var meta = string.IsNullOrWhiteSpace(c.Language)
+                    ? $"{c.ProblemType} · {c.CapturedAt.ToLocalTime():t}"
+                    : $"{c.ProblemType} · {c.Language} · {c.CapturedAt.ToLocalTime():t}";
+                Add(meta, ReportLineKind.Metadata);
+                Add(!string.IsNullOrWhiteSpace(c.ProblemText) ? c.ProblemText : c.ScreenContext);
+                if (!string.IsNullOrWhiteSpace(c.SolutionApproach))
+                {
+                    Add("Approach", ReportLineKind.Metadata);
+                    Add(c.SolutionApproach);
+                }
+                if (!string.IsNullOrWhiteSpace(c.SolutionCode))
+                    Add(c.SolutionCode, ReportLineKind.Code);
+                else if (c.ContainsCode)
+                    Add("No solution was generated for this capture.", ReportLineKind.Metadata);
+                Add("");
+            }
         }
         return lines;
     }

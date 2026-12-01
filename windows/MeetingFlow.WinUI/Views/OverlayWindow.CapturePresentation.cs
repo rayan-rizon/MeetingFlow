@@ -74,7 +74,7 @@ public sealed partial class OverlayWindow
                 CodePanel?.SetHistory(_screenCapture.HistoryLabel, _screenCapture.HasPreviousCapture, _screenCapture.HasNextCapture);
                 break;
             case nameof(ScreenCaptureViewModel.TypingLineText):
-                CodePanel?.SetTypingLine(_screenCapture.TypingPosition, _screenCapture.TypingLineText);
+                CodePanel?.SetTypingLine(_screenCapture.TypingPosition, _screenCapture.TypingLineText, _screenCapture.IsTypingMode ? _screenCapture.TypingLine + 1 : 0);
                 break;
             case nameof(ScreenCaptureViewModel.SolutionLanguage):
                 CodePanel?.SetLanguage(_screenCapture.LanguagePreference, _screenCapture.SolutionLanguage, _screenCapture.IsDebugging);
@@ -91,6 +91,7 @@ public sealed partial class OverlayWindow
         if (CodePanel is null) return;
         var analysis = _screenCapture.AnalysisResult;
         if (ReferenceEquals(analysis, _shownAnalysis)) return;
+        bool wasSolutionTab = CodePanel.IsSolutionTab;
         _shownAnalysis = analysis;
         _shownSolution = null;
         if (analysis is null)
@@ -105,6 +106,8 @@ public sealed partial class OverlayWindow
         CodePanel.SetHistory(_screenCapture.HistoryLabel, _screenCapture.HasPreviousCapture, _screenCapture.HasNextCapture);
         CodePanel.SetLanguage(_screenCapture.LanguagePreference, _screenCapture.SolutionLanguage, _screenCapture.IsDebugging);
         ShowCaptureSolution();
+        if (_screenCapture.IsCurrentFromHistory && wasSolutionTab && CodePanel.ShowSolutionTab)
+            CodePanel.IsProblemTab = false;
         ViewModel.ShowCodePanel = true;
         ViewModel.IsExpanded = true;
         if (ViewModel.IsExpanded) FitWindowToCodePanel();
@@ -115,9 +118,9 @@ public sealed partial class OverlayWindow
         if (CodePanel is null) return;
         if (_screenCapture.CodeSolution is not { } solution) return;
         if (ReferenceEquals(solution, _shownSolution)) return;
-        // Move to the Solution tab only when the first part of a solution arrives,
-        // not on every streamed token.
-        bool first = _shownSolution is null;
+        // Move to the Solution tab only when the first part of a solution arrives on a live capture,
+        // never when paging through history or on every streamed token.
+        bool first = _shownSolution is null && !_screenCapture.IsCurrentFromHistory;
         _shownSolution = solution;
         CodePanel.SetSolution(solution, _screenCapture.ChangedSolutionLines, selectTab: first,
             isStreaming: _screenCapture.IsSolvingCode || _screenCapture.IsRunningFollowUp);

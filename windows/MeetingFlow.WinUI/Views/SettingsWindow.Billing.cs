@@ -12,6 +12,7 @@ using MeetingFlow.WinUI.Services;
 using MeetingFlow.WinUI.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
@@ -235,16 +236,23 @@ public sealed partial class SettingsWindow
                 AnimationHelper.Reveal((UIElement)element, TimeSpan.FromMilliseconds(280), rise: -8);
         });
     }
-    private void AnimateBillingSelection()
+    private void AnimateBillingSelection(bool animate = true)
     {
-        var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(BillingSelection);
-        float target = ViewModel.IsAnnualBilling ? 78 : 0;
-        visual.StopAnimation("Offset.X");
-        if (AnimationHelper.ReducedMotion) { visual.Offset = new System.Numerics.Vector3(target, visual.Offset.Y, visual.Offset.Z); return; }
-        var animation = visual.Compositor.CreateScalarKeyFrameAnimation();
-        animation.InsertKeyFrame(1, target, visual.Compositor.CreateCubicBezierEasingFunction(new(.23f, 1), new(.32f, 1)));
-        animation.Duration = TimeSpan.FromMilliseconds(150);
-        visual.StartAnimation("Offset.X", animation);
+        if (BillingSelection is null) return;
+        ElementCompositionPreview.SetIsTranslationEnabled(BillingSelection, true);
+        var visual = ElementCompositionPreview.GetElementVisual(BillingSelection);
+        var target = new System.Numerics.Vector3(ViewModel.IsAnnualBilling ? 78f : 0f, 0f, 0f);
+        if (!animate || AnimationHelper.ReducedMotion)
+        {
+            visual.Properties.StopAnimation("Translation");
+            visual.Properties.InsertVector3("Translation", target);
+            return;
+        }
+        var spring = visual.Compositor.CreateSpringVector3Animation();
+        spring.FinalValue = target;
+        spring.DampingRatio = 1f;
+        spring.Period = TimeSpan.FromMilliseconds(32);
+        visual.Properties.StartAnimation("Translation", spring);
     }
 
     /// <summary>

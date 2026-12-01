@@ -12,10 +12,38 @@ namespace MeetingFlow.WinUI.Services;
 /// </summary>
 internal static class ReportPdfBuilder
 {
+    static ReportPdfBuilder()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        PdfEncoding = Encoding.GetEncoding(1252);
+    }
+
+    private static readonly Encoding PdfEncoding;
+
     // US Letter: 612 x 792 pt
     private const float PageWidth   = 612f;
     private const float PageHeight  = 792f;
     private const float Margin      = 50f;
+
+    internal static string SuggestedFileName(MeetingReportModel report)
+    {
+        var safeProfile = SanitizeFileNameComponent(report.ProfileName);
+        return $"MeetingFlow-Report-{safeProfile}-{report.Date:yyyy-MM-dd}";
+    }
+
+    internal static string SanitizeFileNameComponent(string? raw)
+    {
+        var trimmed = (raw ?? string.Empty).Trim();
+        var invalid = System.IO.Path.GetInvalidFileNameChars();
+        var sb = new StringBuilder(trimmed.Length);
+        foreach (char ch in trimmed)
+        {
+            if (char.IsWhiteSpace(ch)) sb.Append('-');
+            else if (Array.IndexOf(invalid, ch) < 0) sb.Append(ch);
+        }
+        var clean = sb.ToString().Trim('.', '-');
+        return string.IsNullOrEmpty(clean) ? "Session" : clean;
+    }
 
     public static byte[] Build(MeetingReportModel report)
     {
@@ -107,7 +135,7 @@ internal static class ReportPdfBuilder
         {
             while (offsets.Count < id)
                 offsets.Add(0);
-            offsets[id - 1] = sb.Length;
+            offsets[id - 1] = PdfEncoding.GetByteCount(sb.ToString());
             Append($"{id} 0 obj\n{body}\nendobj\n");
         }
 
@@ -121,7 +149,7 @@ internal static class ReportPdfBuilder
         // Page + Content pairs
         for (int i = 0; i < pageContents.Count; i++)
         {
-            var encoded = Encoding.Latin1.GetBytes(pageContents[i]);
+            var encoded = PdfEncoding.GetBytes(pageContents[i]);
             EmitObject(pageRefs[i],
                 $"<< /Type /Page /Parent {pagesRef} 0 R " +
                 $"/MediaBox [0 0 {PageWidth} {PageHeight}] " +
@@ -132,12 +160,12 @@ internal static class ReportPdfBuilder
                 $"<< /Length {encoded.Length} >>\nstream\n{pageContents[i]}\nendstream");
         }
 
-        // Fonts (standard Type1)
-        EmitObject(font1Ref, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
-        EmitObject(font2Ref, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>");
+        // Fonts (standard Type1 with WinAnsiEncoding so punctuation such as em-dash, bullets, and smart quotes render properly)
+        EmitObject(font1Ref, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+        EmitObject(font2Ref, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
 
         // xref
-        int xrefOffset = sb.Length;
+        int xrefOffset = PdfEncoding.GetByteCount(sb.ToString());
         int totalObjects = offsets.Count + 1; // +1 for free entry
         Append($"xref\n0 {totalObjects}\n");
         Append("0000000000 65535 f \n");
@@ -147,7 +175,7 @@ internal static class ReportPdfBuilder
         Append($"trailer\n<< /Size {totalObjects} /Root {catalogRef} 0 R >>\n");
         Append($"startxref\n{xrefOffset}\n%%EOF\n");
 
-        return Encoding.Latin1.GetBytes(sb.ToString());
+        return PdfEncoding.GetBytes(sb.ToString());
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────
@@ -178,13 +206,24 @@ internal static class ReportPdfBuilder
 
     private static string EscapePdf(string text)
     {
-        return text
+        var normalized = NormalizeForWinAnsi(text)
             .Replace("\\", "\\\\")
             .Replace("(", "\\(")
             .Replace(")", "\\)")
             .Replace("\r", "")
             .Replace("\n", " ");
+        // Ensure every character encodes cleanly into WinAnsi (1252) so byte offsets stay exact.
+        var bytes = PdfEncoding.GetBytes(normalized);
+        return PdfEncoding.GetString(bytes);
     }
+
+    private static string NormalizeForWinAnsi(string text) => text
+        .Replace("→", "->")
+        .Replace("←", "<-")
+        .Replace("✓", "[x]")
+        .Replace("✕", "[!]")
+        .Replace("≈", "~=")
+        .Replace("▍", "");
 
     // ── Page context (current Y, content buffer) ──────────────────────────
 

@@ -51,21 +51,21 @@
    <Grid x:Name="Header" Margin="20,12,20,10" ColumnSpacing="12">
     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
     <Border x:Name="HeaderBadge" Width="34" Height="34" CornerRadius="10" Background="#28FF5500" BorderBrush="#4DFF5500" BorderThickness="1">
-     <controls:AppIcon Glyph="&#xE8A5;" FontSize="18" Foreground="{StaticResource AccentOrange}"/>
+     <controls:AppIcon Glyph="ph:chart-bar" FontSize="17" Foreground="{StaticResource AccentOrange}"/>
     </Border>
     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-     <TextBlock x:Name="HeaderTitle" Text="Session report" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-     <TextBlock x:Name="ReportMetaText" FontSize="10" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
+     <TextBlock x:Name="HeaderTitle" Text="Session report" FontSize="16" FontWeight="SemiBold" FontFamily="{StaticResource RoundedFont}" Foreground="{StaticResource TextPrimary}"/>
+     <TextBlock x:Name="ReportMetaText" FontSize="11.5" FontFamily="{StaticResource RoundedFont}" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
     </StackPanel>
     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
      <Button x:Name="CopyButton" Click="CopyButton_Click" Style="{StaticResource ReportHeaderButtonStyle}" AutomationProperties.Name="Copy report to clipboard" ToolTipService.ToolTip="Copy report">
-      <controls:AppIcon x:Name="CopyIcon" Glyph="&#xE8C8;" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
+      <controls:AppIcon x:Name="CopyIcon" Glyph="ph:copy" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
      </Button>
      <Button x:Name="ExportPdfButton" Click="ExportPdfButton_Click" Style="{StaticResource ReportHeaderButtonStyle}" AutomationProperties.Name="Export report as PDF" ToolTipService.ToolTip="Export PDF">
-      <controls:AppIcon x:Name="ExportPdfIcon" Glyph="&#xEDE1;" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
+      <controls:AppIcon x:Name="ExportPdfIcon" Glyph="ph:export" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
      </Button>
      <Button x:Name="DismissButton" Click="DismissButton_Click" Style="{StaticResource ReportHeaderButtonStyle}" AutomationProperties.Name="Dismiss report" ToolTipService.ToolTip="Dismiss report">
-      <controls:AppIcon Glyph="&#xE711;" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
+      <controls:AppIcon Glyph="ph:x" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
      </Button>
     </StackPanel>
    </Grid>

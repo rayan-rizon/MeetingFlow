@@ -52,7 +52,7 @@ public sealed partial class OverlayWindow
     private static void StyleTranscriptLane(FrameworkElement element)
     {
         if (element.DataContext is not TranscriptItem item) return;
-        var light = element.ActualTheme == ElementTheme.Light;
+        var light = !ThemeManager.OverlayIsDark;
         var color = TranscriptSpeakerColor(item.IsSpeaker && !item.IsUnattributedMicrophone, item.IsUnattributedMicrophone, light);
         if (element.FindName("TranscriptLane") is StackPanel lane)
             lane.Margin = item.IsSpeaker ? new Thickness(10, 0, 44, 0) : new Thickness(44, 0, 10, 0);

@@ -158,7 +158,7 @@ public sealed class MeetingReportModel
 
         int[] candidateWordCounts = candidateTurns.Select(t => WordCount(t.Text)).ToArray();
         int totalWords = candidateWordCounts.Sum();
-        double duration = Math.Max(0, ((session.EndedAt ?? DateTime.UtcNow) - session.StartedAt).TotalSeconds);
+        double duration = ResolveDurationSeconds(session);
         // Match the Mac's bounded estimate, based on candidate turns rather than
         // session wall-clock time. Show it only with enough captured speech.
         double speakingSeconds = candidateWordCounts.Sum(words => Math.Max(1.0, words / 2.5));
@@ -180,9 +180,7 @@ public sealed class MeetingReportModel
                                         .Where(text => !string.IsNullOrWhiteSpace(text)).Select(text => text!).ToList()),
             Date                  = session.StartedAt.ToLocalTime(),
             ProfileName           = session.ProfileName,
-            DurationSeconds       = session.EndedAt.HasValue
-                                        ? (session.EndedAt.Value - session.StartedAt).TotalSeconds
-                                        : (DateTime.UtcNow - session.StartedAt).TotalSeconds,
+            DurationSeconds       = saved?.DurationSeconds > 0 ? saved.DurationSeconds : duration,
             TotalTurns            = session.Turns.Count,
             InterviewerQuestions  = saved?.InterviewerQuestions > 0 ? saved.InterviewerQuestions : interviewerTurns.Count,
             CandidateResponses    = saved?.CandidateResponses > 0 ? saved.CandidateResponses : candidateTurns.Count,
@@ -208,6 +206,18 @@ public sealed class MeetingReportModel
 
     internal static int WordCount(string? text) =>
         string.IsNullOrWhiteSpace(text) ? 0 : text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+
+    /// <summary>Matches macOS MeetingReport duration fallback so incomplete sessions never grow to UtcNow.</summary>
+    private static double ResolveDurationSeconds(MeetingSession session)
+    {
+        if (session.EndedAt is { } ended)
+            return Math.Max(0, (ended - session.StartedAt).TotalSeconds);
+        if (session.Turns.Count >= 2)
+            return Math.Max(0, (session.Turns[^1].Timestamp - session.Turns[0].Timestamp).TotalSeconds);
+        if (session.Report?.Captures is { Count: >= 2 } captures)
+            return Math.Max(0, (captures[^1].CapturedAt - captures[0].CapturedAt).TotalSeconds);
+        return 0;
+    }
 
     private static IReadOnlyList<ReportQuestionModel> BuildQuestions(IReadOnlyList<ConversationTurn> turns, DateTime startedAt)
     {

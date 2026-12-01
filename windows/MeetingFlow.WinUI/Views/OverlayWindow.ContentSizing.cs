@@ -124,7 +124,8 @@ public sealed partial class OverlayWindow
 
     private bool CannotGrowContent => _closed || !ViewModel.IsExpanded || ViewModel.ShowMeetingReport || ViewModel.ShowCodePanel || _isResizing || _isAnimatingHeight || IsTranscriptLayoutAnimating;
 
-    private bool CaptureIsReadyForSizing => !_screenCapture.IsBusy && (_screenCapture.HasScreenContext || _screenCapture.HasCodeResult);
+    private bool CaptureIsReadyForSizing => !(_screenCapture.IsCapturing || (_screenCapture.IsAnalyzing && !_screenCapture.HasScreenContext))
+        && (_screenCapture.HasScreenContext || _screenCapture.HasCodeResult);
 
     /// <summary>
     /// How much taller (positive) or shorter (negative) the answer viewport should be to show the answer exactly,

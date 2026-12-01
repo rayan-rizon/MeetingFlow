@@ -32,6 +32,7 @@ public enum CaptureSelectionKind { Area, Window, FullScreen }
 /// </summary>
 public sealed record CaptureSelection(
     CaptureSelectionKind Kind,
+    Rectangle Monitor,
     Rectangle MonitorPixels,
     IntPtr Window,
     string Name,
@@ -54,12 +55,39 @@ public sealed record CaptureSelection(
 /// </summary>
 internal sealed class CaptureSelectionWindow : Window
 {
-    private readonly TaskCompletionSource<CaptureSelection?> _result = new();
+    private sealed class SelectionCoordinator
+    {
+        public readonly TaskCompletionSource<CaptureSelection?> Result = new();
+        public readonly List<CaptureSelectionWindow> Pickers = new();
+        public bool StackOnly;
+        private bool _closingAll;
+
+        public void ToggleMode()
+        {
+            StackOnly = !StackOnly;
+            foreach (var picker in Pickers) picker.UpdateModeText();
+        }
+
+        public void Complete(CaptureSelection? selection)
+        {
+            if (_closingAll) return;
+            _closingAll = true;
+            Result.TrySetResult(selection);
+            foreach (var picker in Pickers.ToArray())
+            {
+                try { picker.Close(); } catch { /* already closed */ }
+            }
+            var activeOverlay = App.Current?.ActiveOverlayWindow;
+            if (activeOverlay is not null && activeOverlay.AppWindow?.IsVisible == true)
+                WindowHelper.SetTopmost(activeOverlay, true);
+        }
+    }
+
+    private readonly SelectionCoordinator _coordinator;
     private readonly System.Drawing.Size _pixels;
     private readonly Rectangle _monitor;
     private readonly IReadOnlyList<ScreenCaptureService.CaptureTarget> _windows;
     private ScreenCaptureService.CaptureTarget? _highlighted;
-    private bool _stackOnly;
 
     private static readonly WinColor Accent = WinColor.FromArgb(0xFF, 0xFF, 0x55, 0x00);
     private readonly Microsoft.UI.Xaml.Shapes.Path _dim = new() { Fill = new SolidColorBrush(WinColor.FromArgb(0x60, 0, 0, 0)) };
@@ -75,21 +103,31 @@ internal sealed class CaptureSelectionWindow : Window
     private Windows.Foundation.Point _current;
 
     public static async Task<CaptureSelection?> SelectAsync(
-        Bitmap frozen, Rectangle monitor, IReadOnlyList<ScreenCaptureService.CaptureTarget> windows, bool stackOnly)
+        IReadOnlyList<(Bitmap Frozen, Rectangle Monitor)> monitors,
+        IReadOnlyList<ScreenCaptureService.CaptureTarget> windows,
+        bool stackOnly)
     {
-        using var stream = new MemoryStream();
-        frozen.Save(stream, ImageFormat.Png);
-        var onMonitor = windows.Where(window => window.Bounds.IntersectsWith(monitor)).ToArray();
-        var picker = new CaptureSelectionWindow(stream.ToArray(), monitor, onMonitor, stackOnly);
-        return await picker._result.Task;
+        var coordinator = new SelectionCoordinator { StackOnly = stackOnly };
+        foreach (var (frozen, monitor) in monitors)
+        {
+            using var stream = new MemoryStream();
+            frozen.Save(stream, ImageFormat.Png);
+            var onMonitor = windows.Where(window => window.Bounds.IntersectsWith(monitor)).ToArray();
+            var picker = new CaptureSelectionWindow(coordinator, stream.ToArray(), monitor, onMonitor);
+            coordinator.Pickers.Add(picker);
+        }
+        // Activate the primary/cursor monitor first (monitors[0]).
+        if (coordinator.Pickers.Count > 0)
+            coordinator.Pickers[0].Activate();
+        return await coordinator.Result.Task;
     }
 
-    private CaptureSelectionWindow(byte[] png, Rectangle monitor, IReadOnlyList<ScreenCaptureService.CaptureTarget> windows, bool stackOnly)
+    private CaptureSelectionWindow(SelectionCoordinator coordinator, byte[] png, Rectangle monitor, IReadOnlyList<ScreenCaptureService.CaptureTarget> windows)
     {
+        _coordinator = coordinator;
         _pixels = monitor.Size;
         _monitor = monitor;
         _windows = windows;
-        _stackOnly = stackOnly;
         _labelBadge = new Border
         {
             Child = _label, Padding = new Thickness(6, 2, 6, 2), CornerRadius = new CornerRadius(4),
@@ -123,6 +161,7 @@ internal sealed class CaptureSelectionWindow : Window
         root.Children.Add(image);
         root.Children.Add(_canvas);
         root.Children.Add(hint);
+        root.PointerEntered += (_, _) => { Activate(); root.Focus(FocusState.Programmatic); };
         root.PointerPressed += OnPressed;
         root.PointerMoved += OnMoved;
         root.PointerReleased += OnReleased;
@@ -131,27 +170,24 @@ internal sealed class CaptureSelectionWindow : Window
         {
             GetCursorPos(out var cursor);
             HighlightAt(new System.Drawing.Point(cursor.X, cursor.Y));
-            root.Focus(FocusState.Programmatic);
+            if (monitor.Contains(cursor.X, cursor.Y)) root.Focus(FocusState.Programmatic);
         };
         root.SizeChanged += (_, _) => Redraw();
         root.IsTabStop = true;
         Content = root;
-        Closed += (_, _) =>
-        {
-            _result.TrySetResult(null);
-            var activeOverlay = App.Current?.ActiveOverlayWindow;
-            if (activeOverlay is not null && activeOverlay.AppWindow?.IsVisible == true)
-            {
-                WindowHelper.SetTopmost(activeOverlay, true);
-            }
-        };
+        Closed += (_, _) => _coordinator.Complete(null);
 
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         SetWindowDisplayAffinity(hwnd, 0x11 /* WDA_EXCLUDEFROMCAPTURE */);
-        AppWindow.Move(new PointInt32(monitor.Left, monitor.Top));
-        AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
+        if (AppWindow.Presenter is OverlappedPresenter presenter)
+        {
+            presenter.SetBorderAndTitleBar(false, false);
+            presenter.IsResizable = false;
+            presenter.IsAlwaysOnTop = true;
+        }
         AppWindow.IsShownInSwitchers = false;
-        Activate();
+        AppWindow.MoveAndResize(new RectInt32(monitor.Left, monitor.Top, monitor.Width, monitor.Height));
+        AppWindow.Show(activateWindow: false);
 
         // macOS parity: keep the overlay visible on top during capture selection so the user can read the transcript.
         var overlay = App.Current?.ActiveOverlayWindow;
@@ -159,7 +195,7 @@ internal sealed class CaptureSelectionWindow : Window
         {
             WindowHelper.SetTopmost(overlay, true);
         }
-        AppLogger.Core.Info($"Capture picker opened: {windows.Count} windows, stack={stackOnly}");
+        AppLogger.Core.Info($"Capture picker opened on {monitor}: {windows.Count} windows, stack={coordinator.StackOnly}");
     }
 
     /// <summary>The cursor is a protected member of UIElement, so the panel sets its own.</summary>
@@ -227,7 +263,7 @@ internal sealed class CaptureSelectionWindow : Window
                 (int)Math.Round(selection.Right * scale), (int)Math.Round(selection.Bottom * scale));
             pixels.Intersect(new Rectangle(System.Drawing.Point.Empty, _pixels));
             if (pixels.Width > 0 && pixels.Height > 0)
-                Finish(new CaptureSelection(CaptureSelectionKind.Area, pixels, IntPtr.Zero, $"Area {pixels.Width}×{pixels.Height}", _stackOnly || shift));
+                Finish(new CaptureSelection(CaptureSelectionKind.Area, _monitor, pixels, IntPtr.Zero, $"Area {pixels.Width}×{pixels.Height}", _coordinator.StackOnly || shift));
             return;
         }
         // A click on a window captures that window; a click on nothing does nothing.
@@ -256,8 +292,7 @@ internal sealed class CaptureSelectionWindow : Window
                 Cycle(backwards: shift);
                 break;
             case Windows.System.VirtualKey.Space:
-                _stackOnly = !_stackOnly;
-                UpdateModeText();
+                _coordinator.ToggleMode();
                 break;
             default:
                 return;
@@ -281,7 +316,7 @@ internal sealed class CaptureSelectionWindow : Window
         Redraw();
     }
 
-    private void UpdateModeText() => _modeText.Text = _stackOnly ? "Add to stack" : "Read now";
+    private void UpdateModeText() => _modeText.Text = _coordinator.StackOnly ? "Add to stack" : "Read now";
 
     // ── Finish ────────────────────────────────────────────────
 
@@ -290,18 +325,14 @@ internal sealed class CaptureSelectionWindow : Window
         if (_highlighted is not { } window) return;
         var local = Rectangle.Intersect(window.Bounds, _monitor);
         local.Offset(-_monitor.Left, -_monitor.Top);
-        Finish(new CaptureSelection(CaptureSelectionKind.Window, local, window.Handle, window.PickerLabel, _stackOnly || shift));
+        Finish(new CaptureSelection(CaptureSelectionKind.Window, _monitor, local, window.Handle, window.PickerLabel, _coordinator.StackOnly || shift));
     }
 
     private void FinishWithFullScreen(bool shift) =>
-        Finish(new CaptureSelection(CaptureSelectionKind.FullScreen, new Rectangle(System.Drawing.Point.Empty, _pixels),
-            IntPtr.Zero, "Full screen", _stackOnly || shift));
+        Finish(new CaptureSelection(CaptureSelectionKind.FullScreen, _monitor, new Rectangle(System.Drawing.Point.Empty, _pixels),
+            IntPtr.Zero, "Full screen", _coordinator.StackOnly || shift));
 
-    private void Finish(CaptureSelection? selection)
-    {
-        if (!_result.TrySetResult(selection)) return;
-        Close();
-    }
+    private void Finish(CaptureSelection? selection) => _coordinator.Complete(selection);
 
     // ── Drawing ───────────────────────────────────────────────
 

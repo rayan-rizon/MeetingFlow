@@ -134,38 +134,71 @@ public sealed partial class OverlayWindow
     /// </remarks>
     private void ShapeOpaqueWindow() => WindowHelper.UseAntialiasedDwmCorners(this);
 
+    private double? _lastAppliedPanelRadius;
+    private Microsoft.UI.Composition.CompositionRoundedRectangleGeometry? _gpuRevealClipGeometry;
+    private Microsoft.UI.Composition.CompositionGeometricClip? _gpuRevealClip;
+
     private void ApplyPanelCornerRadius(int radius)
     {
         // Match the acrylic's clamped radius, including the compact capsule.
         var width = MainContainer.ActualWidth > 0 ? MainContainer.ActualWidth : AppWindow.Size.Width / RasterizationScale;
         var height = _animatedSurfaceHeight ?? (MainContainer.ActualHeight > 0 ? MainContainer.ActualHeight : AppWindow.Size.Height / RasterizationScale);
-        radius = (int)Math.Min(radius, Math.Min(width, height) / 2);
+        var exactRadius = Math.Max(0, Math.Min(radius, Math.Min(width, height) / 2.0));
         // On an opaque surface the window's real shape is DWM's, not ours. Drawing the scrim
         // at the macOS radius inside that shape would leave four bright wedges where the bare
         // acrylic is visible past the scrim's rounded edge.
         if (!_isSurfaceTransparent && !_hasShapedBackdrop)
-            radius = Math.Min(radius, DwmShellCornerRadius);
+            exactRadius = Math.Min(exactRadius, DwmShellCornerRadius);
 
-        var cr = new CornerRadius(radius);
-        ApplyPanelLayerCorners(cr);
-        PanelStrokeLayer.BackgroundSizing = BackgroundSizing.OuterBorderEdge;
-        PanelStrokeLayer.BorderThickness = AppPreferences.Shared.StealthMode
+        if (_lastAppliedPanelRadius is null || Math.Abs(_lastAppliedPanelRadius.Value - exactRadius) > 0.01)
+        {
+            _lastAppliedPanelRadius = exactRadius;
+            ApplyPanelLayerCorners(new CornerRadius(exactRadius));
+        }
+        var targetBorderThickness = AppPreferences.Shared.StealthMode
             ? new Thickness(0)
             : new Thickness(1.0);
-        // Clear any stale Composition geometric clip so anti-aliased edge pixels on PanelStrokeLayer
-        // and ExpandedBar are never hard-chopped at 100% scale; the border layers clip their own corners.
+        if (PanelStrokeLayer.BorderThickness != targetBorderThickness)
+        {
+            PanelStrokeLayer.BackgroundSizing = BackgroundSizing.OuterBorderEdge;
+            PanelStrokeLayer.BorderThickness = targetBorderThickness;
+        }
+
+        // Clear any stale Composition geometric clip on MainContainer so anti-aliased edge pixels
+        // on PanelStrokeLayer and ExpandedBar are never hard-chopped at 100% scale.
         var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(MainContainer);
         if (visual.Clip is not null) visual.Clip = null;
+
+        var rootVisual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(RootGrid);
         if (_animatedSurfaceHeight is not null)
         {
-            _revealClipGeometry ??= new RectangleGeometry();
-            _revealClipGeometry.Rect = new Rect(0, 0, Math.Max(1, width), Math.Max(1, height));
-            RootGrid.Clip = _revealClipGeometry;
+            var clipW = (float)Math.Max(1, _isAnimatingHeight && _heightAnimWidth > 0 ? _heightAnimWidth : width);
+            var clipH = (float)Math.Max(1, height);
+            var clipR = (float)Math.Min(exactRadius, Math.Min(clipW, clipH) / 2.0);
+            if (_gpuRevealClipGeometry is null && _compositor is not null)
+            {
+                _gpuRevealClipGeometry = _compositor.CreateRoundedRectangleGeometry();
+                _gpuRevealClip = _compositor.CreateGeometricClip(_gpuRevealClipGeometry);
+            }
+            if (_gpuRevealClipGeometry is not null && _gpuRevealClip is not null)
+            {
+                _gpuRevealClipGeometry.Offset = new System.Numerics.Vector2(
+                    (float)Math.Max(0, (RootGrid.ActualWidth - clipW) / 2.0), 0f);
+                _gpuRevealClipGeometry.Size = new System.Numerics.Vector2(clipW, clipH);
+                _gpuRevealClipGeometry.CornerRadius = new System.Numerics.Vector2(clipR, clipR);
+                if (!ReferenceEquals(rootVisual.Clip, _gpuRevealClip))
+                    rootVisual.Clip = _gpuRevealClip;
+            }
         }
-        else RootGrid.Clip = null;
+        else if (rootVisual.Clip is not null)
+        {
+            rootVisual.Clip = null;
+        }
+        if (RootGrid.Clip is not null) RootGrid.Clip = null;
 
         // The acrylic lives behind the XAML tree, so its mask has to be told the new shape.
-        WindowHelper.UpdateShapedBackdrop(this, radius, _animatedSurfaceHeight);
+        double? animatedWidth = _isAnimatingHeight && _heightAnimWidth > 0 ? _heightAnimWidth : null;
+        WindowHelper.UpdateShapedBackdrop(this, exactRadius, _animatedSurfaceHeight, animatedWidth);
     }
 
     private void ApplyPanelLayerCorners(CornerRadius radius)

@@ -149,7 +149,7 @@ public sealed partial class OverlayWindow
     {
         if (TranscriptTickerText is null) return;
         var segments = ViewModel.UsesTranscriptTicker ? ViewModel.TranscriptTicker : Array.Empty<OverlayViewModel.TickerSegment>();
-        var light = TranscriptTickerText.ActualTheme == ElementTheme.Light;
+        var light = !ThemeManager.OverlayIsDark;
         // Opaque colours chosen for contrast on the reading surface (OverlayReadability), not the primary text at low
         // alpha: older lines in the secondary colour (4.5:1 or more), the words being spoken now in the primary one.
         var palette = new TickerPalette(

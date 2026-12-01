@@ -58,6 +58,15 @@ public sealed class AreaCaptureService
         Changed?.Invoke();
     }
 
+    /// <summary>Removes one screenshot from the stack by index (macOS AreaCaptureService.remove).</summary>
+    public void RemoveAt(int index)
+    {
+        if (index < 0 || index >= _attachments.Count) return;
+        _attachments.RemoveAt(index);
+        ErrorMessage = null;
+        Changed?.Invoke();
+    }
+
     /// <summary>Shown when a capture is tried with no meeting running.</summary>
     public const string NoMeetingReason = "Start a meeting first. Screenshots work during a meeting.";
 
@@ -105,6 +114,37 @@ public sealed class AreaCaptureService
     {
         var monitor = MonitorUnderCursor();
         return (FreezeMonitor(monitor), monitor);
+    }
+
+    /// <summary>All connected monitors, frozen, with their bounds in virtual screen pixels (macOS NSScreen.screens parity).</summary>
+    internal static List<(Bitmap Frozen, Rectangle Monitor)> FreezeAllMonitors()
+    {
+        var bounds = new List<Rectangle>();
+        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr hMonitor, IntPtr hdc, ref RECT rect, IntPtr data) =>
+        {
+            var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            if (GetMonitorInfo(hMonitor, ref info))
+            {
+                var r = Rectangle.FromLTRB(info.rcMonitor.Left, info.rcMonitor.Top, info.rcMonitor.Right, info.rcMonitor.Bottom);
+                if (r.Width > 0 && r.Height > 0) bounds.Add(r);
+            }
+            return true;
+        }, IntPtr.Zero);
+
+        if (bounds.Count == 0)
+            return new List<(Bitmap, Rectangle)> { FreezeMonitorUnderCursor() };
+
+        var cursor = MonitorUnderCursor();
+        // Put the cursor monitor first so primary/focused display opens first.
+        bounds = bounds.OrderByDescending(b => b == cursor).ToList();
+        var frozen = new List<(Bitmap, Rectangle)>(bounds.Count);
+        foreach (var b in bounds)
+        {
+            try { frozen.Add((FreezeMonitor(b), b)); }
+            catch (Exception ex) { AppLogger.Core.Warning($"FreezeMonitor failed for {b}: {ex.Message}"); }
+        }
+        if (frozen.Count == 0) frozen.Add(FreezeMonitorUnderCursor());
+        return frozen;
     }
 
     internal static Bitmap FreezeMonitor(Rectangle monitor)
@@ -226,7 +266,10 @@ public sealed class AreaCaptureService
     [StructLayout(LayoutKind.Sequential)]
     private struct MONITORINFO { public int cbSize; public RECT rcMonitor; public RECT rcWork; public uint dwFlags; }
 
+    private delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdcMonitor, ref RECT lprcMonitor, IntPtr dwData);
+
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT point);
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(POINT point, uint flags);
     [DllImport("user32.dll")] private static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
+    [DllImport("user32.dll")] private static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr lprcClip, MonitorEnumProc lpfnEnum, IntPtr dwData);
 }

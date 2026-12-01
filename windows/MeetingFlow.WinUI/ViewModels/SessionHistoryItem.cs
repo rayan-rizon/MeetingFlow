@@ -117,20 +117,20 @@ public sealed class SessionHistoryItem
 /// <summary>How each kind of meeting is drawn in the list and the detail header (macOS MeetingKindStyle).</summary>
 public sealed record MeetingKindStyle(string Label, string Glyph, Color Tint)
 {
-    public static readonly Color Brand = Color.FromArgb(255, 0xFF, 0x55, 0x00);
-    public static readonly Color Info = Color.FromArgb(255, 0x7D, 0xD3, 0xFC);
+    // macOS MeetingKindStyle: one neutral tint for every kind so the icon and label identify it quietly.
+    public static readonly Color Neutral = Color.FromArgb(255, 142, 142, 150);
 
     public static MeetingKindStyle For(string? type)
     {
-        if (type is null || MeetingModePolicy.IsInterview(type)) return new(MeetingTitle.Label(type), "ph:briefcase-fill", Brand);
-        if (MeetingModePolicy.IsClient(type)) return new(MeetingTitle.Label(type), "ph:chat-circle-fill", Info);
-        if (MeetingModePolicy.IsPresentation(type)) return new(MeetingTitle.Label(type), "ph:desktop-fill", Info);
+        if (type is null || MeetingModePolicy.IsInterview(type)) return new(MeetingTitle.Label(type), "ph:briefcase-fill", Neutral);
+        if (MeetingModePolicy.IsClient(type)) return new(MeetingTitle.Label(type), "ph:chat-circle-fill", Neutral);
+        if (MeetingModePolicy.IsPresentation(type)) return new(MeetingTitle.Label(type), "ph:desktop-fill", Neutral);
         return type switch
         {
-            "Casual Conversation" or "Networking Event" => new(MeetingTitle.Label(type), "ph:chats-circle-fill", Info),
-            "Brainstorming / Ideation" => new(MeetingTitle.Label(type), "ph:lightbulb-fill", Info),
-            "Business Meeting" or "Team Sync / Standup" or "1:1 Meeting" or "Project Planning" => new(MeetingTitle.Label(type), "ph:user-list-fill", Info),
-            _ => new(MeetingTitle.Label(type), "ph:waveform", Info),
+            "Casual Conversation" or "Networking Event" => new(MeetingTitle.Label(type), "ph:chats-circle-fill", Neutral),
+            "Brainstorming / Ideation" => new(MeetingTitle.Label(type), "ph:lightbulb-fill", Neutral),
+            "Business Meeting" or "Team Sync / Standup" or "1:1 Meeting" or "Project Planning" => new(MeetingTitle.Label(type), "ph:user-list-fill", Neutral),
+            _ => new(MeetingTitle.Label(type), "ph:waveform", Neutral),
         };
     }
 }

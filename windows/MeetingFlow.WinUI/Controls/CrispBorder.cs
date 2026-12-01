@@ -67,7 +67,16 @@ public static class CrispBorder
         var geometry = compositor.CreateRoundedRectangleGeometry();
         var shape = compositor.CreateSpriteShape(geometry);
         shapeVisual.Shapes.Add(shape);
-        ElementCompositionPreview.SetElementChildVisual(backdrop, shapeVisual);
+
+        var surface = compositor.CreateVisualSurface();
+        surface.SourceVisual = shapeVisual;
+        var brush = compositor.CreateSurfaceBrush(surface);
+        brush.Stretch = CompositionStretch.Fill;
+        brush.BitmapInterpolationMode = CompositionBitmapInterpolationMode.Linear;
+        var spriteVisual = compositor.CreateSpriteVisual();
+        spriteVisual.BorderMode = CompositionBorderMode.Soft;
+        spriteVisual.Brush = brush;
+        ElementCompositionPreview.SetElementChildVisual(backdrop, spriteVisual);
 
         var content = border.Child;
         border.Child = null;
@@ -76,7 +85,7 @@ public static class CrispBorder
         if (content is not null) host.Children.Add(content);
         border.Child = host;
 
-        var state = new BorderState(border, host, backdrop, compositor, shapeVisual, geometry, shape);
+        var state = new BorderState(border, host, backdrop, compositor, shapeVisual, surface, spriteVisual, geometry, shape);
         States.Add(border, state);
         state.Initialize();
     }
@@ -90,6 +99,8 @@ public static class CrispBorder
         private readonly Grid _backdrop;
         private readonly Compositor _compositor;
         private readonly ShapeVisual _shapeVisual;
+        private readonly CompositionVisualSurface _surface;
+        private readonly SpriteVisual _spriteVisual;
         private readonly CompositionRoundedRectangleGeometry _geometry;
         private readonly CompositionSpriteShape _shape;
 
@@ -111,6 +122,8 @@ public static class CrispBorder
             Grid backdrop,
             Compositor compositor,
             ShapeVisual shapeVisual,
+            CompositionVisualSurface surface,
+            SpriteVisual spriteVisual,
             CompositionRoundedRectangleGeometry geometry,
             CompositionSpriteShape shape)
         {
@@ -119,6 +132,8 @@ public static class CrispBorder
             _backdrop = backdrop;
             _compositor = compositor;
             _shapeVisual = shapeVisual;
+            _surface = surface;
+            _spriteVisual = spriteVisual;
             _geometry = geometry;
             _shape = shape;
             _requestedRadius = border.CornerRadius.TopLeft;
@@ -255,7 +270,16 @@ public static class CrispBorder
             var h = (float)_border.ActualHeight;
             if (w <= 0 || h <= 0) return;
 
-            _shapeVisual.Size = new Vector2(w, h);
+            // Rasterize directly at 2x geometry coordinates into SourceSize (Scale on VisualSurface.SourceVisual
+            // is ignored by DWM) and bilinearly downsample onto SpriteVisual for 4x SSAA at 100% DPI.
+            var targetScale = (w <= 1400f && h <= 1400f) ? 2f : 1f;
+            var surfW = MathF.Max(1f, MathF.Round(w * targetScale));
+            var surfH = MathF.Max(1f, MathF.Round(h * targetScale));
+            var sx = surfW / w;
+            var sy = surfH / h;
+            _shapeVisual.Size = new Vector2(surfW, surfH);
+            _surface.SourceSize = new Vector2(surfW, surfH);
+            _spriteVisual.Size = new Vector2(w, h);
 
             var sourceRadius = _requestedRadius > 0 ? _requestedRadius : _border.CornerRadius.TopLeft;
             var outerR = (float)Math.Max(0, Math.Min(sourceRadius, Math.Min(w, h) / 2.0));
@@ -272,17 +296,17 @@ public static class CrispBorder
                 // Composition strokes are centered on the geometry path (half inside, half outside),
                 // so insetting by t/2 aligns the outer edge of the stroke flush with the Border bounds.
                 var half = t * 0.5f;
-                _geometry.Offset = new Vector2(half, half);
-                _geometry.Size = new Vector2(Math.Max(0, w - t), Math.Max(0, h - t));
+                _geometry.Offset = new Vector2(half * sx, half * sy);
+                _geometry.Size = new Vector2(Math.Max(0, w - t) * sx, Math.Max(0, h - t) * sy);
                 var r = Math.Max(0, outerR - half);
-                _geometry.CornerRadius = new Vector2(r, r);
-                _shape.StrokeThickness = t;
+                _geometry.CornerRadius = new Vector2(r * sx, r * sy);
+                _shape.StrokeThickness = t * ((sx + sy) * 0.5f);
             }
             else
             {
                 _geometry.Offset = Vector2.Zero;
-                _geometry.Size = new Vector2(w, h);
-                _geometry.CornerRadius = new Vector2(outerR, outerR);
+                _geometry.Size = new Vector2(surfW, surfH);
+                _geometry.CornerRadius = new Vector2(outerR * sx, outerR * sy);
                 _shape.StrokeThickness = 0f;
             }
         }

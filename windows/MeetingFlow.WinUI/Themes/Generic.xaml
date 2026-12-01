@@ -264,7 +264,7 @@
                                 </LinearGradientBrush>
                             </Border.BorderBrush>
                             <Grid>
-                                <Border x:Name="Sheen" CornerRadius="15" IsHitTestVisible="False" controls:CrispBorder.IsOn="True">
+                                <Border x:Name="Sheen" CornerRadius="13" IsHitTestVisible="False" controls:CrispBorder.IsOn="True">
                                     <Border.Background>
                                         <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
                                             <GradientStop x:Name="SheenTop" Color="#18FFFFFF" Offset="0"/>

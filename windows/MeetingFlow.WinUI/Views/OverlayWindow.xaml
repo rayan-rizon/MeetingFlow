@@ -187,6 +187,10 @@
             <SolidColorBrush x:Key="SettingsActionFocus" Color="#FF7DD3FC"/>
             <SolidColorBrush x:Key="GlassPopoverBg" Color="#FB111318"/>
             <SolidColorBrush x:Key="GlassPopoverDivider" Color="#1FFFFFFF"/>
+            <LinearGradientBrush x:Key="GlassPopoverBorderBrush" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#26FFFFFF" Offset="0"/>
+                <GradientStop Color="#05FFFFFF" Offset="1"/>
+            </LinearGradientBrush>
             <SolidColorBrush x:Key="OverlayChipFill" Color="#12FFFFFF"/>
             <SolidColorBrush x:Key="OverlayChipBorder" Color="#29FFFFFF"/>
             <SolidColorBrush x:Key="AnswerCardFill" Color="#12FFFFFF"/>
@@ -668,7 +672,7 @@
                                             ToolTipService.ToolTip="{Binding PauseButtonTooltip}"
                                             Command="{Binding TogglePauseCommand}" IsEnabled="{Binding CanPauseMeeting}"
                                             Width="22" Height="22" Padding="0" CornerRadius="11"
-                                            Background="#1FFFFFFF"
+                                            Background="{StaticResource BarButtonFill}"
                                             VerticalAlignment="Center">
                                         <controls:AppIcon Glyph="{Binding PauseButtonGlyph}"
                                                           FontSize="10" Foreground="{StaticResource TextPrimary}"/>
@@ -712,7 +716,7 @@
 
                             <!-- Hairline between the capsule and the expand button (macOS PillGroupDivider). -->
                             <Border Grid.Column="2" Width="1" Height="16" Margin="0,0,4,0"
-                                    Background="#29FFFFFF" VerticalAlignment="Center"
+                                    Background="{StaticResource ControlBarDivider}" VerticalAlignment="Center"
                                     IsHitTestVisible="False"
                                     Visibility="{Binding IsListening, Converter={StaticResource BoolToVisibilityConverter}}"/>
 
@@ -722,7 +726,7 @@
                                     AutomationProperties.Name="Expand control bar"
                                     Command="{Binding ToggleBarMinimizedCommand}"
                                     Width="28" Height="28" Padding="0" Margin="0" CornerRadius="14"
-                                    Background="#1FFFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1"
+                                    Background="{StaticResource BarButtonFill}" BorderBrush="{StaticResource GlassCapsuleEdge}" BorderThickness="1"
                                     VerticalAlignment="Center"
                                     ToolTipService.ToolTip="Expand Meeting Flow">
                                 <controls:AppIcon Glyph="ph:caret-left"
@@ -1053,7 +1057,7 @@
                                                 <controls:AppIcon x:Name="IdleScreenIcon" FontFamily="Segoe Fluent Icons" Glyph="&#xE722;" FontSize="14" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
                                                 <TextBlock x:Name="IdleScreenLabel" Text="Screen" FontSize="13" FontWeight="SemiBold" FontFamily="{StaticResource RoundedFont}"
                                                            Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
-                                                <controls:KeycapPair Label="{Binding CaptureKeyLabel}" VerticalAlignment="Center"
+                                                <controls:KeycapPair x:Name="IdleScreenKeycap" Label="{Binding CaptureKeyLabel}" VerticalAlignment="Center"
                                                                      Visibility="{Binding ShowScreenKeycap, Converter={StaticResource BoolToVisibilityConverter}}"/>
                                             </StackPanel>
                                         </Border>
@@ -1267,13 +1271,8 @@
                                             <Border Width="226" CornerRadius="15" Padding="12,11"
                                                     BorderThickness="1"
                                                     controls:CrispBorder.IsOn="True"
+                                                    BorderBrush="{StaticResource GlassPopoverBorderBrush}"
                                                     Background="{StaticResource GlassPopoverBg}">
-                                                <Border.BorderBrush>
-                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                                        <GradientStop Color="#26FFFFFF" Offset="0"/>
-                                                        <GradientStop Color="#05FFFFFF" Offset="1"/>
-                                                    </LinearGradientBrush>
-                                                </Border.BorderBrush>
                                                 <StackPanel Spacing="7">
                                                     <TextBlock Text="Active Profile"
                                                                FontSize="13.5" FontWeight="Bold"
@@ -1401,13 +1400,8 @@
                                             <Border Width="232" CornerRadius="15" Padding="8,10"
                                                     BorderThickness="1"
                                                     controls:CrispBorder.IsOn="True"
+                                                    BorderBrush="{StaticResource GlassPopoverBorderBrush}"
                                                     Background="{StaticResource GlassPopoverBg}">
-                                                <Border.BorderBrush>
-                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                                        <GradientStop Color="#30FFFFFF" Offset="0"/>
-                                                        <GradientStop Color="#08FFFFFF" Offset="1"/>
-                                                    </LinearGradientBrush>
-                                                </Border.BorderBrush>
                                                 <!-- macOS VStack(alignment: .leading, spacing: 10) -->
                                                 <StackPanel Spacing="0">
 <StackPanel.Resources><x:Double x:Key="ToggleSwitchPreContentMargin">0</x:Double><x:Double x:Key="ToggleSwitchPostContentMargin">0</x:Double></StackPanel.Resources>
@@ -2348,7 +2342,8 @@
                                                 FlyoutPresenterStyle="{StaticResource GlassFlyoutPresenterStyle}">
                                             <Flyout.SystemBackdrop><DesktopAcrylicBackdrop/></Flyout.SystemBackdrop>
                                             <Border Width="220" CornerRadius="12" Padding="6" BorderThickness="1"
-                                                    Background="{StaticResource GlassPopoverBg}" BorderBrush="{StaticResource CardBorder}">
+                                                    controls:CrispBorder.IsOn="True"
+                                                    Background="{StaticResource GlassPopoverBg}" BorderBrush="{StaticResource GlassPopoverBorderBrush}">
                                                 <StackPanel Spacing="2">
                                                     <Button x:Name="CaptureOptionLastReading" Click="CaptureOptionLastReading_Click" Style="{StaticResource CaptureOptionRowStyle}" Visibility="Collapsed" AutomationProperties.Name="Show the last reading">
                                                         <Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -3257,33 +3252,22 @@
                                     <StackPanel Spacing="8">
                                         <TextBlock x:Name="AreaErrorText" FontSize="11" TextWrapping="Wrap"
                                                    Foreground="{StaticResource AccentAmber}" Visibility="Collapsed"/>
-                                        <Grid x:Name="AttachmentTray" Visibility="Collapsed" ColumnSpacing="10" Padding="7"
+                                        <Grid x:Name="AttachmentTray" Visibility="Collapsed" ColumnSpacing="8" Padding="7"
                                               CornerRadius="9" Background="#0DFFFFFF">
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                            <Border Width="54" Height="36" CornerRadius="6" BorderThickness="1" BorderBrush="#2EFFFFFF">
-                                                <Image x:Name="AttachmentThumb" Stretch="UniformToFill"/>
-                                            </Border>
-                                            <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
-                                                <TextBlock x:Name="AttachmentTitle" Text="1 screenshot" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                                                <TextBlock x:Name="AttachmentDetail" Text="Ask about it, or press Send. Add screenshot adds another (up to 4)." FontSize="10.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
-                                            </StackPanel>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <StackPanel x:Name="AttachmentStrip" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1" x:Name="AttachmentTitle" Text="1 screenshot" FontSize="10.5" FontWeight="Medium" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                             <!-- Read the stack as one screen in the capture panel instead of asking
                                                  about it here: a long problem scrolled in pieces is read as one. -->
                                             <Button Grid.Column="2" x:Name="ReadStackButton" Click="ReadStack_Click"
                                                     AutomationProperties.Name="Read the screenshots together"
                                                     ToolTipService.ToolTip="Read the screenshots together in the capture panel (Ctrl+Alt+Enter). Uses AI credits."
-                                                    FontSize="11" FontWeight="SemiBold" Padding="9,3" MinHeight="0" CornerRadius="12"
+                                                    FontSize="10.5" FontWeight="SemiBold" Padding="9,4" MinHeight="0" CornerRadius="12"
                                                     BorderThickness="0" Foreground="{StaticResource AccentBlue}" Background="#1F7DD3FC" VerticalAlignment="Center">
                                                 <StackPanel Orientation="Horizontal" Spacing="4">
-                                                    <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8A1;" FontSize="10" VerticalAlignment="Center"/>
+                                                    <controls:AppIcon Glyph="ph:scan" FontSize="10" VerticalAlignment="Center"/>
                                                     <TextBlock Text="Read as one"/>
                                                 </StackPanel>
-                                            </Button>
-                                            <Button Grid.Column="3" Style="{StaticResource CircleHoverButtonStyle}" Click="RemoveAttachment_Click" AutomationProperties.Name="Remove the attached screenshots"
-                                                    ToolTipService.ToolTip="Remove the attached screenshots"
-                                                    Width="22" Height="22" Padding="0" MinWidth="0" MinHeight="0" CornerRadius="11"
-                                                    BorderThickness="0" Background="{StaticResource OverlayChipFill}" VerticalAlignment="Center">
-                                                <controls:AppIcon Glyph="ph:x" FontSize="9"/>
                                             </Button>
                                         </Grid>
                                         <!-- One line (macOS AnswerComposer): the question, then a screenshot to ask

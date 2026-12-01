@@ -90,8 +90,11 @@ public sealed partial class OverlayWindow
         // A near-opaque plate (alpha 242/248) is what made these read as a big flat menu.
         // Flyout.SystemBackdrop supplies real desktop blur; the tint is the source's
         // black@0.3 / white@0.4 reflective layer rather than an opaque replacement.
-        SetLocalBrush("GlassPopoverBg", isDark ? Color.FromArgb(77, 20, 21, 26) : Color.FromArgb(102, 250, 251, 253));
+        SetLocalBrush("GlassPopoverBg", isDark ? Color.FromArgb(77, 20, 21, 26) : Color.FromArgb(148, 250, 251, 253));
         SetLocalBrush("GlassPopoverDivider", isDark ? Color.FromArgb(31, 255, 255, 255) : Color.FromArgb(28, 17, 24, 39));
+        SetLocalGradientEdge("GlassPopoverBorderBrush",
+            isDark ? Color.FromArgb(46, 255, 255, 255) : Color.FromArgb(36, 17, 24, 39),
+            isDark ? Color.FromArgb(10, 255, 255, 255) : Color.FromArgb(14, 17, 24, 39));
         SetLocalBrush("ConflictBannerFill", isDark ? Color.FromArgb(20, 255, 176, 32) : Color.FromArgb(24, 217, 119, 6));
         SetLocalBrush("ConflictBannerBorder", isDark ? Color.FromArgb(71, 255, 176, 32) : Color.FromArgb(64, 217, 119, 6));
         SetLocalBrush("ConflictIconBg", isDark ? Color.FromArgb(46, 255, 176, 32) : Color.FromArgb(36, 217, 119, 6));
@@ -127,6 +130,11 @@ public sealed partial class OverlayWindow
         ApplyResponseSurfaceForLayout();
         SetComposerFocused(_isComposerFocused);
         UpdateTranscriptLayoutButton();
+        RefreshCapsuleHoverFills();
+        MeetingButtonKeycap?.RefreshTheme();
+        LiveScreenKeycap?.RefreshTheme();
+        IdleScreenKeycap?.RefreshTheme();
+        TranscriptKeycap?.RefreshTheme();
         WindowHelper.UpdateBackdropTheme(isDark);
         ApplyOverlayOpacity(AppPreferences.Shared.OverlayOpacity);
     }

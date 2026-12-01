@@ -298,7 +298,11 @@ public sealed partial class OverlayViewModel
         NotifyResponseChanged();
     }
 
-    public void RefreshThemePresentation() => NotifyStatusPresentationChanged();
+    public void RefreshThemePresentation()
+    {
+        NotifyStatusPresentationChanged();
+        RefreshProfileChoices();
+    }
 
     private void UpdateFilteredTranscripts()
     {

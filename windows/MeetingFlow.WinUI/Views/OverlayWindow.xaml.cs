@@ -197,8 +197,9 @@ public sealed partial class OverlayWindow : Window
         // ── Theme ──
         ThemeManager.Initialize(this, () => OverlayIsDark);
         ApplyAdaptiveThemeResources();
-        // Classic needs nothing here; Refined re-applies its bar, header and Send styling.
-        if (IsRefinedLayout) ApplyLayoutStyle();
+        // Apply the active layout style (Classic or Refined) from frame 1 so the bar height and
+        // stretched action capsules match before and after the first Hide/Show toggle.
+        ApplyLayoutStyle();
         // "Match system": a Windows theme change repaints the overlay's brushes; "dark" never changes, so it is a no-op.
         RootGrid.ActualThemeChanged += (_, _) => ApplyAdaptiveThemeResources();
 
@@ -398,6 +399,5 @@ public sealed partial class OverlayWindow : Window
     /// </summary>
     private const int DwmShellCornerRadius = 8;
 
-    private RectangleGeometry? _revealClipGeometry;
     private static bool IsLayoutPreview => RuntimeLaunchOptions.LayoutPreview || RuntimeLaunchOptions.ReportPreview || RuntimeLaunchOptions.CapturePreview;
 }

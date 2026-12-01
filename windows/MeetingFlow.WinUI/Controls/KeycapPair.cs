@@ -31,10 +31,13 @@ public sealed class KeycapPair : ContentControl
         VerticalAlignment = VerticalAlignment.Center;
         IsTabStop = false;
         Content = _caps;
-        // The caps' colours follow the element theme (the overlay pins itself dark), so draw again when it changes.
+        // The caps' colours follow the overlay theme, so draw again on load and when theme changes.
+        Loaded += (_, _) => Render();
         ActualThemeChanged += (_, _) => Render();
         Render();
     }
+
+    public void RefreshTheme() => Render();
 
     private void Render()
     {
@@ -47,7 +50,7 @@ public sealed class KeycapPair : ContentControl
 
     private Border Cap(string text)
     {
-        var light = ActualTheme == ElementTheme.Light;
+        var light = !ThemeManager.OverlayIsDark;
         // Opaque text chosen for 4.5:1 on the bar (OverlayReadability); on the orange Start button the caps are a darker
         // plate under white text, because white on orange alone is only 3:1.
         var foreground = OnAccent ? Colors.White

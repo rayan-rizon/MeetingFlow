@@ -113,6 +113,7 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
 
     public int RecordCount => _records.Count;
     public int CurrentIndex => _currentIndex;
+    public bool IsCurrentFromHistory { get; private set; }
     public bool HasPreviousCapture => _currentIndex > 0;
     public bool HasNextCapture => _currentIndex < _records.Count - 1;
     public string HistoryLabel => _records.Count > 1 ? $"{_currentIndex + 1}/{_records.Count}" : string.Empty;
@@ -219,16 +220,17 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
 
         _isSelecting = true;
         _area.SetSelecting(true);
-        Bitmap? frozen = null;
+        List<(Bitmap Frozen, Rectangle Monitor)>? frozenMonitors = null;
         try
         {
-            (frozen, var monitor) = AreaCaptureService.FreezeMonitorUnderCursor();
+            frozenMonitors = AreaCaptureService.FreezeAllMonitors();
             var windows = ScreenCaptureService.Shared.GetWindowsFrontToBack();
-            var picked = await CaptureSelectionWindow.SelectAsync(frozen, monitor, windows, stackOnly);
+            var picked = await CaptureSelectionWindow.SelectAsync(frozenMonitors, windows, stackOnly);
             if (picked is null) return;
 
-            var source = new CaptureSource(picked.Kind, picked.Window, monitor, picked.MonitorPixels, picked.Name);
-            using var image = await GrabAsync(source, frozen);
+            var matched = frozenMonitors.FirstOrDefault(m => m.Monitor == picked.Monitor);
+            var source = new CaptureSource(picked.Kind, picked.Window, picked.Monitor, picked.MonitorPixels, picked.Name);
+            using var image = await GrabAsync(source, matched.Frozen);
             if (image is null) return;
             _lastSource = source;
             OnPropertyChanged(nameof(CanRecapture));
@@ -257,7 +259,8 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
         }
         finally
         {
-            frozen?.Dispose();
+            if (frozenMonitors is not null)
+                foreach (var (bmp, _) in frozenMonitors) bmp.Dispose();
             _isSelecting = false;
             _area.SetSelecting(false);
         }
@@ -579,6 +582,7 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
         int target = _currentIndex + step;
         if (target < 0 || target >= _records.Count) return;
         _currentIndex = target;
+        IsCurrentFromHistory = true;
         IsTypingMode = false;
         NotifyRecord();
     }
@@ -588,6 +592,7 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
         _records.Add(record);
         if (_records.Count > MaximumRecords) _records.RemoveRange(0, _records.Count - MaximumRecords);
         _currentIndex = _records.Count - 1;
+        IsCurrentFromHistory = false;
         NotifyRecord();
     }
 

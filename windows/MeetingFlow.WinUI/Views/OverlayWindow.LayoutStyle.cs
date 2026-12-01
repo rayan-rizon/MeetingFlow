@@ -204,7 +204,7 @@ public sealed partial class OverlayWindow
         {
             MeetingButtonCapsule.Height = 26;
             MeetingButtonCapsule.CornerRadius = new CornerRadius(13);
-            MeetingButtonCapsule.MinWidth = floating ? 92 : 150;
+            MeetingButtonCapsule.MinWidth = floating || !ViewModel.IsAuthenticated ? 92 : 150;
         }
 
         if (MeetingButtonShadowHost is not null)
@@ -374,9 +374,10 @@ public sealed partial class OverlayWindow
             if (arriving && ViewModel.IsExpanded && !MotionIsInstant)
                 RefinedMotion.EnterFromEdge(TranscriptPanel);
         }
-        // The pill follows the meeting, sign-in and expand state whatever else changes.
+        // The pill follows the meeting, sign-in and minimize state; IsExpanded only alters standalone notices in Refined.
         if (e.PropertyName is nameof(OverlayViewModel.IsListening) or nameof(OverlayViewModel.IsAuthenticated)
-            or nameof(OverlayViewModel.IsBarMinimized) or nameof(OverlayViewModel.IsExpanded))
+            or nameof(OverlayViewModel.IsBarMinimized)
+            || (e.PropertyName == nameof(OverlayViewModel.IsExpanded) && (IsRefinedLayout || IsFloatingPill != _floatingPillApplied)))
             ApplyFloatingPill();
         if (!IsRefinedLayout) return;
         switch (e.PropertyName)

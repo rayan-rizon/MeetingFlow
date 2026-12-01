@@ -61,8 +61,6 @@ public sealed partial class OverlayWindow
 
     private void SelectArea_Click(object sender, RoutedEventArgs e) => AreaCaptureService.Shared.SelectArea();
 
-    private void RemoveAttachment_Click(object sender, RoutedEventArgs e) => AreaCaptureService.Shared.Clear();
-
     /// <summary>Attachment tray, error, placeholder and Send state (macOS AnswerComposer).</summary>
     private async void UpdateComposer()
     {
@@ -88,8 +86,7 @@ public sealed partial class OverlayWindow
         // the words under the cursor.
         AnswerNoteBox.PlaceholderText = ComposerPlaceholder(hasAttachment, count);
         AnswerNoteSend.IsEnabled = ViewModel.CanSendNote && (hasAttachment || !string.IsNullOrWhiteSpace(AnswerNoteBox.Text));
-        await UpdateAttachmentThumbnailAsync(area, hasAttachment, count);
-        if (!hasAttachment) AttachmentThumb.Source = null;
+        await UpdateAttachmentStripAsync(area, hasAttachment, count);
         UpdateCaptureStackBadge(count, grew: count > _attachmentCount);
         // Make room for the screenshot row as it appears, and give it back when the last goes.
         if (ShouldResizeForAttachments(hasAttachment))
@@ -122,31 +119,147 @@ public sealed partial class OverlayWindow
         ReadStackButton.IsEnabled = string.IsNullOrWhiteSpace(AnswerNoteBox.Text);
         var count = area.Attachments.Count;
         AttachmentTitle.Text = count == 1 ? "1 screenshot" : $"{count} screenshots";
-        AttachmentDetail.Text = area.CanAddAttachment
-            ? "Ask about it, or press Send. Add screenshot adds another (up to 4)."
-            : "Ask about them, or press Send. That's the most for one question.";
         return count;
     }
 
-    private async System.Threading.Tasks.Task UpdateAttachmentThumbnailAsync(AreaCaptureService area, bool hasAttachment, int count)
+    private int _stripRenderVersion;
+
+    private async System.Threading.Tasks.Task UpdateAttachmentStripAsync(AreaCaptureService area, bool hasAttachment, int count)
     {
-        bool isNewAttachment = hasAttachment && count != _attachmentCount;
-        if (isNewAttachment && area.AttachmentJpeg is { } jpeg)
+        int version = ++_stripRenderVersion;
+        if (!hasAttachment)
+        {
+            AttachmentStrip.Children.Clear();
+            return;
+        }
+        if (count > _attachmentCount)
         {
             // A fresh capture means the user is about to ask about it.
             ViewModel.BeginComposingNote();
             AnswerNoteBox.Focus(FocusState.Keyboard);
-            try
-            {
-                using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
-                await stream.WriteAsync(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsBuffer(jpeg));
-                stream.Seek(0);
-                var bitmap = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
-                await bitmap.SetSourceAsync(stream);
-                AttachmentThumb.Source = bitmap;
-            }
-            catch { /* the tray still says an area is attached */ }
         }
+
+        AttachmentStrip.Children.Clear();
+        bool showNumbers = count > 1;
+        for (int i = 0; i < count; i++)
+        {
+            int index = i;
+            var jpeg = area.Attachments[i];
+            var tile = BuildAttachmentTile(index, showNumbers ? index + 1 : null, jpeg, version);
+            AttachmentStrip.Children.Add(tile);
+        }
+
+        if (area.CanAddAttachment)
+        {
+            var dashStroke = new SolidColorBrush(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF));
+            var addTile = new Grid { Width = 40, Height = 40 };
+            addTile.Children.Add(new Microsoft.UI.Xaml.Shapes.Rectangle
+            {
+                RadiusX = 7, RadiusY = 7,
+                Stroke = dashStroke, StrokeThickness = 1,
+                StrokeDashArray = new DoubleCollection { 3, 3 },
+            });
+            addTile.Children.Add(new Controls.AppIcon
+            {
+                Glyph = "ph:plus", FontSize = 12,
+                Foreground = new SolidColorBrush(Color.FromArgb(0xB3, 0xFF, 0xFF, 0xFF)),
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            });
+            var addButton = new Button
+            {
+                Content = addTile,
+                Width = 40, Height = 40, Padding = new Thickness(0), MinWidth = 0, MinHeight = 0,
+                Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0),
+                CornerRadius = new CornerRadius(7), IsEnabled = !area.IsSelecting,
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(addButton, "Add another screenshot");
+            ToolTipService.SetToolTip(addButton, $"Add another screenshot ({ShortcutCatalog.Label("selectArea")})");
+            addButton.Click += (_, _) => AreaCaptureService.Shared.SelectArea();
+            AttachmentStrip.Children.Add(addButton);
+        }
+
+        await System.Threading.Tasks.Task.CompletedTask;
+    }
+
+    private FrameworkElement BuildAttachmentTile(int index, int? number, byte[] jpeg, int version)
+    {
+        var image = new Microsoft.UI.Xaml.Controls.Image { Stretch = Stretch.UniformToFill };
+        _ = LoadThumbAsync(image, jpeg, version);
+
+        var dimOverlay = new Border { Background = new SolidColorBrush(Color.FromArgb(0x47, 0, 0, 0)), Opacity = 0, IsHitTestVisible = false };
+        var frame = new Border
+        {
+            Width = 58, Height = 40, CornerRadius = new CornerRadius(7),
+            BorderThickness = new Thickness(1), BorderBrush = new SolidColorBrush(Color.FromArgb(0x2E, 0xFF, 0xFF, 0xFF)),
+            Child = new Grid { Children = { image, dimOverlay } },
+        };
+
+        var root = new Grid { Width = 58, Height = 40 };
+        root.Children.Add(frame);
+
+        if (number is { } n)
+        {
+            var badge = new Border
+            {
+                Width = 15, Height = 15, CornerRadius = new CornerRadius(7.5),
+                Background = new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0x55, 0x00)),
+                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = new Thickness(3), IsHitTestVisible = false,
+                Child = new TextBlock
+                {
+                    Text = n.ToString(), FontSize = 9, FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                    Foreground = new SolidColorBrush(Colors.White),
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                },
+            };
+            root.Children.Add(badge);
+        }
+
+        var removeBtn = new Button
+        {
+            Width = 16, Height = 16, Padding = new Thickness(0), MinWidth = 0, MinHeight = 0,
+            CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)),
+            Background = new SolidColorBrush(Color.FromArgb(0xC8, 0, 0, 0)),
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, -4, -4, 0),
+            Opacity = 0, IsHitTestVisible = false,
+            Content = new Controls.AppIcon { Glyph = "ph:x", FontSize = 8, Foreground = new SolidColorBrush(Colors.White) },
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(removeBtn, $"Remove screenshot {number ?? 1}");
+        ToolTipService.SetToolTip(removeBtn, "Remove this screenshot");
+        removeBtn.Click += (_, _) => AreaCaptureService.Shared.RemoveAt(index);
+        root.Children.Add(removeBtn);
+
+        root.PointerEntered += (_, _) =>
+        {
+            dimOverlay.Opacity = 1;
+            frame.BorderBrush = new SolidColorBrush(Color.FromArgb(0x58, 0xFF, 0xFF, 0xFF));
+            removeBtn.Opacity = 1;
+            removeBtn.IsHitTestVisible = true;
+        };
+        root.PointerExited += (_, _) =>
+        {
+            dimOverlay.Opacity = 0;
+            frame.BorderBrush = new SolidColorBrush(Color.FromArgb(0x2E, 0xFF, 0xFF, 0xFF));
+            removeBtn.Opacity = 0;
+            removeBtn.IsHitTestVisible = false;
+        };
+        return root;
+    }
+
+    private async System.Threading.Tasks.Task LoadThumbAsync(Microsoft.UI.Xaml.Controls.Image target, byte[] jpeg, int version)
+    {
+        try
+        {
+            using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+            await stream.WriteAsync(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsBuffer(jpeg));
+            stream.Seek(0);
+            var bitmap = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage { DecodePixelWidth = 140 };
+            await bitmap.SetSourceAsync(stream);
+            if (version == _stripRenderVersion) target.Source = bitmap;
+        }
+        catch { /* tile stays empty if decode fails */ }
     }
 
 }

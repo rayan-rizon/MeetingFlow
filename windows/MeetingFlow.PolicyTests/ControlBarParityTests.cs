@@ -231,4 +231,32 @@ public sealed class ControlBarParityTests
         Assert.Contains("BorderThickness=\"{TemplateBinding BorderThickness}\"", chromeless);
         Assert.Contains("BackgroundSizing=\"OuterBorderEdge\"", chromeless);
     }
+
+    [Fact]
+    public void ClassicShowHideDoesNotReflipOrGrowBarButtons()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "windows", "MeetingFlow.WinUI", "Views", "OverlayWindow.LiveBar.cs")))
+            root = root.Parent;
+
+        var xamlCs = File.ReadAllText(Path.Combine(root!.FullName, "windows", "MeetingFlow.WinUI", "Views", "OverlayWindow.xaml.cs"));
+        var layoutStyle = File.ReadAllText(Path.Combine(root.FullName, "windows", "MeetingFlow.WinUI", "Views", "OverlayWindow.LayoutStyle.cs"));
+        var liveBar = File.ReadAllText(Path.Combine(root.FullName, "windows", "MeetingFlow.WinUI", "Views", "OverlayWindow.LiveBar.cs"));
+        var transitions = File.ReadAllText(Path.Combine(root.FullName, "windows", "MeetingFlow.WinUI", "Views", "OverlayWindow.Transitions.cs"));
+
+        // Classic initializes layout styling from frame 1 instead of waiting for the first Hide/Show toggle.
+        Assert.DoesNotContain("if (IsRefinedLayout) ApplyLayoutStyle();", xamlCs);
+        Assert.Contains("ApplyLayoutStyle();", xamlCs);
+
+        // Show/Hide in Classic does not churn floating pill chrome or fit state needlessly.
+        Assert.Contains("IsRefinedLayout || IsFloatingPill != _floatingPillApplied", layoutStyle);
+        Assert.Contains("floating || !ViewModel.IsAuthenticated ? 92 : 150", layoutStyle);
+
+        // Natural bar measurement temporarily collapses BarSpacerColumn.Width so it never reads the arranged window width.
+        Assert.Contains("BarSpacerColumn.Width = GridLength.Auto;", liveBar);
+        Assert.Contains("InvalidateBarMeasureTree();", liveBar);
+        Assert.Contains("_isAnimatingHeight && _heightAnimWidthTarget != _heightAnimWidthStart", liveBar);
+        Assert.Contains("ViewModel.IsListening ? gap : 0", liveBar);
+        Assert.Contains("if (widthMorphed)", transitions);
+    }
 }

@@ -179,6 +179,13 @@ public sealed class AppPreferences : INotifyPropertyChanged
         set => Update(d => d.VerifySolutionsByRunning = value);
     }
 
+    /// <summary>Whether AI answers appear inline in saved meeting transcripts (macOS showAIAnswers).</summary>
+    public bool ShowAiAnswersInHistory
+    {
+        get => _data.ShowAiAnswersInHistory;
+        set => Update(d => d.ShowAiAnswersInHistory = value);
+    }
+
     public bool OverlayExpanded
     {
         get => _data.OverlayExpanded;
@@ -721,6 +728,7 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public double CodePanelHeight { get; set; } = 340;
         public string CodingLanguage { get; set; } = "auto";
         public bool VerifySolutionsByRunning { get; set; } = true;
+        public bool ShowAiAnswersInHistory { get; set; } = true;
         public bool CodingSupportEnabled { get; set; } = true;
         public bool OverlayExpanded { get; set; }
         public bool ControlBarMinimized { get; set; }

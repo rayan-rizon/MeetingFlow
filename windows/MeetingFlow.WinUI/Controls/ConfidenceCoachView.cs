@@ -42,7 +42,7 @@ public sealed class ConfidenceCoachView : ContentControl
     {
         _border.CornerRadius = new CornerRadius(16);
         _border.Padding = new Thickness(10, 6, 10, 6);
-        _border.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(30, 255, 255, 255));
+        CrispBorder.SetIsOn(_border, true);
 
         var panel = new StackPanel
         {
@@ -64,15 +64,13 @@ public sealed class ConfidenceCoachView : ContentControl
         {
             FontSize = 12,
             FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-            VerticalAlignment = VerticalAlignment.Center,
-            Foreground = new SolidColorBrush(Colors.White)
+            VerticalAlignment = VerticalAlignment.Center
         };
 
         _tipLabel = new TextBlock
         {
             FontSize = 11,
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(180, 255, 255, 255)),
             MaxWidth = 200,
             TextTrimming = TextTrimming.CharacterEllipsis
         };
@@ -82,6 +80,22 @@ public sealed class ConfidenceCoachView : ContentControl
         panel.Children.Add(_tipLabel);
         _border.Child = panel;
         Content = _border;
+        ApplyThemeBrushes();
+        ActualThemeChanged += (_, _) => ApplyThemeBrushes();
+    }
+
+    private void ApplyThemeBrushes()
+    {
+        bool isLight = ActualTheme == ElementTheme.Light;
+        _border.Background = new SolidColorBrush(isLight
+            ? Windows.UI.Color.FromArgb(16, 0, 0, 0)
+            : Windows.UI.Color.FromArgb(30, 255, 255, 255));
+        _scoreLabel.Foreground = new SolidColorBrush(isLight
+            ? Windows.UI.Color.FromArgb(255, 31, 28, 26)
+            : Colors.White);
+        _tipLabel.Foreground = new SolidColorBrush(isLight
+            ? Windows.UI.Color.FromArgb(190, 31, 28, 26)
+            : Windows.UI.Color.FromArgb(180, 255, 255, 255));
 
         UpdateVisual();
     }

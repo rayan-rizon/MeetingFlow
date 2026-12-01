@@ -44,6 +44,7 @@ public sealed partial class SettingsWindow
             SelectComboValue(ThemeBox, ViewModel.Theme);
             UpdateLayoutStyleCards();
             AnimateAnswerFormatSelection(animate: false);
+            AnimateBillingSelection(animate: false);
             PauseBox.SelectedIndex = ViewModel.PauseIndex;
             if (ProfileBox is not null) ProfileBox.SelectedItem = ViewModel.ActiveProfile;
             if (RoutingModeBox is not null)
@@ -258,8 +259,13 @@ public sealed partial class SettingsWindow
             if (card is null) continue;
             if (frame is not null)
             {
-                frame.Background = new SolidColorBrush(SubtleChrome("SubtleFill"));
-                frame.BorderBrush = new SolidColorBrush(selected ? Windows.UI.Color.FromArgb(204, 0xFF, 0x55, 0x00) : SubtleChrome("SubtleStroke"));
+                bool isLight = RootGrid.ActualTheme == ElementTheme.Light;
+                frame.Background = new SolidColorBrush(isLight
+                    ? Windows.UI.Color.FromArgb(204, 255, 255, 255)
+                    : SubtleChrome("SubtleFill"));
+                frame.BorderBrush = new SolidColorBrush(selected
+                    ? Windows.UI.Color.FromArgb(204, 0xFF, 0x55, 0x00)
+                    : (isLight ? Windows.UI.Color.FromArgb(46, 0, 0, 0) : Windows.UI.Color.FromArgb(36, 255, 255, 255)));
                 frame.BorderThickness = new Thickness(1.5);
             }
             if (check is not null) check.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;

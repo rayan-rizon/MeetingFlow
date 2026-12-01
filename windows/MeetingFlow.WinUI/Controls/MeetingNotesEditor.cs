@@ -24,6 +24,12 @@ public sealed class MeetingNotesEditor : StackPanel
     private MeetingRecap _recap;
     private readonly Action<MeetingRecap>? _save;
     private bool _copied;
+    private bool _isSendingShare;
+    private string? _shareStatusText;
+    private string? _shareStatusUrl;
+    private bool _shareStatusIsError;
+    private DispatcherTimer? _copyResetTimer;
+    private DispatcherTimer? _shareStatusTimer;
 
     public MeetingNotesEditor(MeetingRecap recap, Action<MeetingRecap>? save)
     {
@@ -124,7 +130,7 @@ public sealed class MeetingNotesEditor : StackPanel
         body.Children.Add(text);
         var facts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         facts.Children.Add(NotesUi.Fact("ph:user", item.ReviewedOwner == "Not assigned" ? "No owner" : item.ReviewedOwner, item.ReviewedOwner == "Not assigned"));
-        facts.Children.Add(NotesUi.Fact("", item.ReviewedDue == "Not specified" ? "No date" : item.ReviewedDue, item.ReviewedDue == "Not specified"));
+        facts.Children.Add(NotesUi.Fact("calendar", item.ReviewedDue == "Not specified" ? "No date" : item.ReviewedDue, item.ReviewedDue == "Not specified"));
         if (IsEditable && !confirmed)
         {
             var confirm = NotesUi.LinkButton("Confirm", $"Confirm {item.ReviewedText}");
@@ -137,21 +143,34 @@ public sealed class MeetingNotesEditor : StackPanel
         body.Children.Add(facts);
         Grid.SetColumn(body, 1); row.Children.Add(body);
 
+        Button? editButton = null;
         if (IsEditable)
         {
-            var edit = new Button
+            editButton = new Button
             {
-                Content = new AppIcon { Glyph = "", FontSize = 11, Foreground = NotesUi.Brush(Color.FromArgb(170, 128, 128, 128)) },
+                Content = new AppIcon { Glyph = "pencil", FontSize = 11, Foreground = NotesUi.Brush(Color.FromArgb(190, 128, 128, 128)) },
                 Background = NotesUi.Brush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(5), VerticalAlignment = VerticalAlignment.Top,
+                Opacity = 0.45,
             };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(edit, $"Edit {item.ReviewedText}");
-            ToolTipService.SetToolTip(edit, "Edit wording, owner or due date");
-            edit.Click += async (_, _) => await EditAction(item);
-            Grid.SetColumn(edit, 2); row.Children.Add(edit);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(editButton, $"Edit {item.ReviewedText}");
+            ToolTipService.SetToolTip(editButton, "Edit wording, owner or due date");
+            editButton.Click += async (_, _) => await EditAction(item);
+            Grid.SetColumn(editButton, 2); row.Children.Add(editButton);
         }
         var chip = NotesUi.EvidenceChip(item); chip.VerticalAlignment = VerticalAlignment.Top; Grid.SetColumn(chip, 3); row.Children.Add(chip);
 
-        return new Border { Child = row, Padding = new Thickness(10, 8, 10, 8), CornerRadius = new CornerRadius(10), Background = NotesUi.Brush(Color.FromArgb(10, 128, 128, 128)) };
+        var card = new Border { Child = row, Padding = new Thickness(10, 8, 10, 8), CornerRadius = new CornerRadius(10), Background = NotesUi.Brush(Color.FromArgb(10, 128, 128, 128)) };
+        card.PointerEntered += (_, _) =>
+        {
+            card.Background = NotesUi.Brush(Color.FromArgb(18, 128, 128, 128));
+            if (editButton is not null) editButton.Opacity = 1;
+        };
+        card.PointerExited += (_, _) =>
+        {
+            card.Background = NotesUi.Brush(Color.FromArgb(10, 128, 128, 128));
+            if (editButton is not null) editButton.Opacity = 0.45;
+        };
+        return card;
     }
 
     private async System.Threading.Tasks.Task EditAction(MeetingRecapEntry item)
@@ -163,7 +182,7 @@ public sealed class MeetingNotesEditor : StackPanel
         form.Children.Add(text); form.Children.Add(owner); form.Children.Add(due);
         form.Children.Add(NotesUi.Notice($"Said at {item.TimeLabel}: “{item.Quote}”", Color.FromArgb(255, 128, 128, 128)));
         form.Children.Add(NotesUi.Text("Saving confirms the action. The quote stays as it was said.", 12, secondary: true));
-        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "Edit action", Content = form, PrimaryButtonText = "Save", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary };
+        var dialog = new ContentDialog { XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = "Edit action", Content = form, PrimaryButtonText = "Save", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary };
         text.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(text.Text);
         if (await dialog.ShowAsync() == ContentDialogResult.Primary && !string.IsNullOrWhiteSpace(text.Text))
             Save(_recap with { Actions = _recap.Actions.Select(x => x.Id == item.Id ? x with { Review = new(text.Text.Trim(), owner.Text.Trim(), due.Text.Trim(), x.Review?.Completed ?? false) } : x).ToList() });
@@ -174,11 +193,15 @@ public sealed class MeetingNotesEditor : StackPanel
         var footer = new StackPanel { Spacing = 8 };
         footer.Children.Add(new Border { Height = 1, Background = NotesUi.Brush(Color.FromArgb(30, 128, 128, 128)) });
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        var copy = NotesUi.PillButton(_copied ? "Copied" : "Copy notes", _copied ? "" : "ph:copy");
+        var copy = NotesUi.PillButton(_copied ? "Copied" : "Copy notes", _copied ? "ph:check" : "ph:copy");
         copy.Click += (_, _) =>
         {
             var data = new DataPackage(); data.SetText(_recap.PlainText); Clipboard.SetContent(data);
             _copied = true; Render();
+            _copyResetTimer?.Stop();
+            _copyResetTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            _copyResetTimer.Tick += (_, _) => { _copyResetTimer.Stop(); _copied = false; Render(); };
+            _copyResetTimer.Start();
         };
         buttons.Children.Add(copy);
         buttons.Children.Add(ShareButton());
@@ -194,6 +217,30 @@ public sealed class MeetingNotesEditor : StackPanel
                 rebuild.VerticalAlignment = VerticalAlignment.Center;
                 rebuild.Click += async (_, _) => await EditDraft(true);
                 buttons.Children.Add(rebuild);
+            }
+        }
+        if (!string.IsNullOrWhiteSpace(_shareStatusText))
+        {
+            var statusColor = _shareStatusIsError ? NotesUi.Warning : NotesUi.Success;
+            if (!string.IsNullOrEmpty(_shareStatusUrl) && Services.ExternalLinks.TryGetHttps(_shareStatusUrl, out var linkUri))
+            {
+                var link = new HyperlinkButton
+                {
+                    Content = $"{_shareStatusText} · Open",
+                    FontSize = 11.5,
+                    Padding = new Thickness(4, 0, 4, 0),
+                    Foreground = NotesUi.Brush(statusColor),
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                link.Click += async (_, _) => await Windows.System.Launcher.LaunchUriAsync(linkUri);
+                buttons.Children.Add(link);
+            }
+            else
+            {
+                var status = NotesUi.Text(_shareStatusText, 11.5, bold: true);
+                status.Foreground = NotesUi.Brush(statusColor);
+                status.VerticalAlignment = VerticalAlignment.Center;
+                buttons.Children.Add(status);
             }
         }
         footer.Children.Add(buttons);
@@ -247,34 +294,45 @@ public sealed class MeetingNotesEditor : StackPanel
         ToolTipService.SetToolTip(aiDraft, aiDraft.IsEnabled
             ? "Rewrite this email from the notes in your own voice. Uses AI credits."
             : "Available on plans with meeting notes.");
-        var styleNote = NotesUi.Text(WritingStyleStore.Shared.Samples.Count == 0
-            ? "Learns your style from drafts you rewrite and save."
-            : $"Style: {WritingStyleStore.Shared.Samples.Count} sample{(WritingStyleStore.Shared.Samples.Count == 1 ? "" : "s")}", 11, secondary: true);
-        styleNote.VerticalAlignment = VerticalAlignment.Center;
+        string StyleLabel() => WritingStyleStore.Shared.Samples.Count == 0
+            ? "Teach my style…"
+            : $"Style: {WritingStyleStore.Shared.Samples.Count} sample{(WritingStyleStore.Shared.Samples.Count == 1 ? "" : "s")}";
+        var styleButton = NotesUi.LinkButton(StyleLabel(), "Inspect or teach your writing style");
+        styleButton.VerticalAlignment = VerticalAlignment.Center;
+        Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase.SetAttachedFlyout(
+            styleButton,
+            BuildWritingStyleFlyout(() => styleButton.Content = StyleLabel()));
+        styleButton.Click += (_, _) => Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase.ShowAttachedFlyout(styleButton);
+        var styleError = NotesUi.Text(string.Empty, 11, secondary: true);
+        styleError.Foreground = NotesUi.Brush(NotesUi.Warning);
+        styleError.VerticalAlignment = VerticalAlignment.Center;
         styleRow.Children.Add(aiDraft);
-        styleRow.Children.Add(styleNote);
+        styleRow.Children.Add(styleButton);
+        styleRow.Children.Add(styleError);
         content.Children.Insert(1, styleRow);
         string startingText = Stored();
         aiDraft.Click += async (_, _) =>
         {
             aiDraft.IsEnabled = false;
-            aiDraft.Content = NotesUi.PillContent("Drafting…", "");
+            styleError.Text = string.Empty;
+            aiDraft.Content = NotesUi.PillContent("Drafting…", "ph:clock");
             var language = ProfileManager.Shared.ActiveProfile.InterviewLanguage;
             var draft = await FollowUpEmailService.Shared.DraftAsync(_recap, _recap.Title ?? "", language);
             aiDraft.Content = NotesUi.PillContent("Draft in my style", "ph:magic-wand");
             aiDraft.IsEnabled = true;
             if (draft is null)
             {
-                styleNote.Text = FollowUpEmailService.Shared.Error ?? "Couldn't draft the email.";
+                styleError.Text = FollowUpEmailService.Shared.Error ?? "Couldn't draft the email.";
                 return;
             }
             var (draftSubject, draftBody) = FollowUpEmail.Compose(draft);
             subject.Text = draftSubject;
             message.Text = draftBody;
             startingText = draft;
+            styleButton.Content = StyleLabel();
         };
 
-        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "Follow-up email", Content = content, PrimaryButtonText = "Save draft", CloseButtonText = "Close", DefaultButton = ContentDialogButton.Primary };
+        var dialog = new ContentDialog { XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = "Follow-up email", Content = content, PrimaryButtonText = "Save draft", CloseButtonText = "Close", DefaultButton = ContentDialogButton.Primary };
         string original = Stored();
         bool discardConfirmed = false;
         void Edited() { copy.Content = NotesUi.PillContent("Copy", "ph:copy"); discardConfirmed = false; dialog.CloseButtonText = "Close"; CountWords(); }
@@ -307,9 +365,83 @@ public sealed class MeetingNotesEditor : StackPanel
 
     // ── Share (macOS MeetingNotesShareMenu) ──────────────────────────────
 
+    /// <summary>What the follow-up writer has learnt, and a place to paste an example (macOS WritingStyleSheet).</summary>
+    private Flyout BuildWritingStyleFlyout(Action onStyleChanged)
+    {
+        var flyout = new Flyout();
+        var panel = new StackPanel { Spacing = 12, Width = 380 };
+        panel.Children.Add(NotesUi.Text("Your writing style", 16, bold: true));
+        var summary = NotesUi.Text(string.Empty, 12, secondary: true);
+        var sampleBox = new TextBox
+        {
+            PlaceholderText = "Paste an email you wrote (at least 8 words)…",
+            AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 110, MaxHeight = 180, MaxLength = 12000,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(sampleBox, "Paste an email you wrote");
+        var privacy = NotesUi.Text("Samples stay on this PC, encrypted. Only a few short excerpts go into a draft request.", 11, secondary: true);
+        var forget = NotesUi.PillButton("Forget samples", "ph:trash");
+        var add = NotesUi.ProminentButton("Add sample");
+
+        void RefreshSummary()
+        {
+            var profile = WritingStyleStore.Shared.Profile;
+            if (profile.sampleCount == 0)
+            {
+                summary.Text = "No samples yet. Paste an email you wrote, or edit a follow-up and save it.";
+                forget.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                var parts = new List<string>
+                {
+                    $"{profile.sampleCount} sample{(profile.sampleCount == 1 ? "" : "s")}",
+                    profile.formality.ToString().ToLowerInvariant(),
+                };
+                if (!string.IsNullOrWhiteSpace(profile.greeting)) parts.Add($"opens “{profile.greeting}”");
+                if (!string.IsNullOrWhiteSpace(profile.signOff)) parts.Add($"signs “{profile.signOff.Replace("\n", " ")}”");
+                summary.Text = string.Join(" · ", parts);
+                forget.Visibility = Visibility.Visible;
+            }
+            add.IsEnabled = sampleBox.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length >= 8;
+        }
+
+        sampleBox.TextChanged += (_, _) =>
+            add.IsEnabled = sampleBox.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length >= 8;
+        add.Click += (_, _) =>
+        {
+            WritingStyleStore.Shared.Add(sampleBox.Text);
+            sampleBox.Text = string.Empty;
+            RefreshSummary();
+            onStyleChanged();
+        };
+        forget.Click += (_, _) =>
+        {
+            WritingStyleStore.Shared.Clear();
+            RefreshSummary();
+            onStyleChanged();
+        };
+
+        var actions = new Grid { ColumnSpacing = 8 };
+        actions.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        actions.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        actions.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        actions.Children.Add(forget);
+        Grid.SetColumn(add, 2);
+        actions.Children.Add(add);
+
+        panel.Children.Add(summary);
+        panel.Children.Add(sampleBox);
+        panel.Children.Add(privacy);
+        panel.Children.Add(actions);
+        flyout.Opening += (_, _) => RefreshSummary();
+        flyout.Content = panel;
+        return flyout;
+    }
+
     private Button ShareButton()
     {
-        var share = NotesUi.PillButton("Share", "ph:share-network");
+        var share = NotesUi.PillButton(_isSendingShare ? "Sending…" : "Share", _isSendingShare ? "ph:clock" : "ph:share-network");
+        share.IsEnabled = !_isSendingShare;
         ToolTipService.SetToolTip(share, "Send these notes to Slack or Notion. Only the notes are sent, never the transcript.");
         share.Click += (_, _) =>
         {
@@ -333,18 +465,31 @@ public sealed class MeetingNotesEditor : StackPanel
                 var data = new DataPackage();
                 data.SetText(uniffi.meeting_flow_core.MeetingFlowCoreMethods.MeetingNotesMarkdown(CurrentExport()));
                 Clipboard.SetContent(data);
+                SetShareStatus("Markdown copied", isError: false);
             };
             menu.Items.Add(markdown);
             foreach (var destination in new[] { MeetingNotesExporter.Destination.Slack, MeetingNotesExporter.Destination.Notion })
             {
                 if (!exporter.IsConnected(destination)) continue;
                 var disconnect = new MenuFlyoutItem { Text = $"Disconnect {destination}" };
-                disconnect.Click += (_, _) => exporter.Disconnect(destination);
+                disconnect.Click += (_, _) => { exporter.Disconnect(destination); SetShareStatus($"Disconnected {destination}", isError: false); };
                 menu.Items.Add(disconnect);
             }
             menu.ShowAt(share);
         };
         return share;
+    }
+
+    private void SetShareStatus(string text, bool isError, string? url = null)
+    {
+        _shareStatusText = text;
+        _shareStatusUrl = url;
+        _shareStatusIsError = isError;
+        Render();
+        _shareStatusTimer?.Stop();
+        _shareStatusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(isError ? 6 : 4) };
+        _shareStatusTimer.Tick += (_, _) => { _shareStatusTimer.Stop(); _shareStatusText = null; _shareStatusUrl = null; Render(); };
+        _shareStatusTimer.Start();
     }
 
     private uniffi.meeting_flow_core.MeetingNotesExport CurrentExport() =>
@@ -363,7 +508,7 @@ public sealed class MeetingNotesEditor : StackPanel
         form.Children.Add(first);
         if (destination == MeetingNotesExporter.Destination.Notion) form.Children.Add(second);
         form.Children.Add(error);
-        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = $"Connect {destination}", Content = form, PrimaryButtonText = "Connect and send", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary };
+        var dialog = new ContentDialog { XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = $"Connect {destination}", Content = form, PrimaryButtonText = "Connect and send", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary };
         dialog.PrimaryButtonClick += (_, args) =>
         {
             var problem = destination == MeetingNotesExporter.Destination.Slack
@@ -376,17 +521,23 @@ public sealed class MeetingNotesEditor : StackPanel
 
     private async System.Threading.Tasks.Task SendAsync(MeetingNotesExporter.Destination destination)
     {
-        var (error, pageUrl) = await MeetingNotesExporter.Shared.SendAsync(CurrentExport(), destination);
-        var dialog = new ContentDialog
+        _isSendingShare = true;
+        _shareStatusText = null;
+        Render();
+        try
         {
-            XamlRoot = XamlRoot,
-            Title = error is null ? $"Sent to {destination}" : $"Couldn't send to {destination}",
-            Content = NotesUi.Text(error ?? (pageUrl is null ? "The notes are in your channel." : "The notes are on a new Notion page."), 13),
-            CloseButtonText = "OK",
-            PrimaryButtonText = pageUrl is null ? "" : "Open page",
-        };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary && pageUrl is not null && MeetingFlow.WinUI.Services.ExternalLinks.TryGetHttps(pageUrl, out var uri))
-            await Windows.System.Launcher.LaunchUriAsync(uri);
+            var (error, pageUrl) = await MeetingNotesExporter.Shared.SendAsync(CurrentExport(), destination);
+            _isSendingShare = false;
+            if (error is not null)
+                SetShareStatus(error, isError: true);
+            else
+                SetShareStatus($"Sent to {destination}", isError: false, url: pageUrl);
+        }
+        catch (Exception ex)
+        {
+            _isSendingShare = false;
+            SetShareStatus(ErrorPresentation.Message(ex, $"Couldn't send to {destination}"), isError: true);
+        }
     }
 }
 
@@ -401,11 +552,17 @@ internal static class NotesUi
 
     public static SolidColorBrush Brush(Color color) => new(color);
 
-    public static TextBlock Text(string value, double size, bool bold = false, bool secondary = false) => new()
+    public static TextBlock Text(string value, double size, bool bold = false, bool secondary = false)
     {
-        Text = value, FontSize = size, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, LineHeight = size * 1.4,
-        FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, Opacity = secondary ? 0.68 : 1,
-    };
+        var block = new TextBlock
+        {
+            Text = value, FontSize = size, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, LineHeight = size * 1.4,
+            FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, Opacity = secondary ? 0.68 : 1,
+        };
+        if (Application.Current?.Resources.TryGetValue("RoundedFont", out var font) == true && font is FontFamily rounded)
+            block.FontFamily = rounded;
+        return block;
+    }
 
     public static Border Notice(string text, Color tint)
     {

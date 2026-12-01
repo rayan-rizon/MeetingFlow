@@ -30,8 +30,9 @@ internal static class AnswerDiagramView
         var stroke = new SolidColorBrush(Color(0x8C, 0xFF, 0xFF, 0xFF));
         var fill = new SolidColorBrush(Color(0x24, 0xFF, 0x55, 0x00));
         var text = new SolidColorBrush(Colors.White);
+        var edgeText = new SolidColorBrush(Color(0xB3, 0xFF, 0xFF, 0xFF));
 
-        foreach (var edge in diagram.edges) DrawEdge(canvas, edge, stroke, fontSize);
+        foreach (var edge in diagram.edges) DrawEdge(canvas, edge, stroke, edgeText, fontSize);
         foreach (var node in diagram.nodes) DrawNode(canvas, node, stroke, fill, text, fontSize);
 
         var labels = diagram.nodes.ToDictionary(n => n.id, n => n.label);
@@ -43,6 +44,16 @@ internal static class AnswerDiagramView
             // Centred under the answer's text, as on macOS.
             HorizontalAlignment = HorizontalAlignment.Center,
         };
+        void ApplyTheme(ElementTheme theme)
+        {
+            bool light = theme == ElementTheme.Light;
+            stroke.Color = light ? Color(0x8C, 0x1F, 0x1C, 0x1A) : Color(0x8C, 0xFF, 0xFF, 0xFF);
+            fill.Color = light ? Color(0x1F, 0xFF, 0x55, 0x00) : Color(0x24, 0xFF, 0x55, 0x00);
+            text.Color = light ? Color(0xFF, 0x1F, 0x1C, 0x1A) : Color(0xFF, 0xF5, 0xF5, 0xF7);
+            edgeText.Color = light ? Color(0xB3, 0x1F, 0x1C, 0x1A) : Color(0xB3, 0xFF, 0xFF, 0xFF);
+        }
+        view.Loaded += (_, _) => ApplyTheme(view.ActualTheme);
+        view.ActualThemeChanged += (_, _) => ApplyTheme(view.ActualTheme);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(view, "Diagram: " + string.Join(", ",
             diagram.edges.Select(e => $"{labels.GetValueOrDefault(e.from, e.from)} to {labels.GetValueOrDefault(e.to, e.to)}")));
         return view;
@@ -94,7 +105,7 @@ internal static class AnswerDiagramView
         Place(canvas, label, x, y + node.height / 2 - fontSize * 0.7 + offset);
     }
 
-    private static void DrawEdge(Canvas canvas, DiagramEdge edge, Brush stroke, double fontSize)
+    private static void DrawEdge(Canvas canvas, DiagramEdge edge, Brush stroke, Brush edgeText, double fontSize)
     {
         double x1 = edge.startX + Padding, y1 = edge.startY + Padding;
         double x2 = edge.endX + Padding, y2 = edge.endY + Padding;
@@ -117,7 +128,7 @@ internal static class AnswerDiagramView
 
         if (!string.IsNullOrEmpty(edge.label))
         {
-            var label = new TextBlock { Text = edge.label, FontSize = fontSize - 2, Opacity = 0.7 };
+            var label = new TextBlock { Text = edge.label, FontSize = fontSize - 2, Foreground = edgeText };
             label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             Place(canvas, label, (x1 + x2) / 2 - label.DesiredSize.Width / 2, (y1 + y2) / 2 - fontSize - 2);
         }

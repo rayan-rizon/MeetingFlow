@@ -370,6 +370,10 @@ public static class WindowHelper
         else
             SetWindowLong(hwnd, GWL_STYLE, (int)style);
 
+        // Strip ALL non-client borders via WM_NCCALCSIZE before SWP_FRAMECHANGED so WinAppSDK
+        // cannot push DesktopChildSiteBridge down 1px or paint a 1px white top border line.
+        InstallBorderlessPopupSubclass(hwnd);
+
         // Force the frame to recompute so the new style takes effect immediately.
         SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0,
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
@@ -396,6 +400,45 @@ public static class WindowHelper
             SetClassLong32(hwnd, GCL_STYLE, classStyle);
         }
     }
+
+    private delegate IntPtr BorderlessSubclassProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam, UIntPtr uIdSubclass, UIntPtr dwRefData);
+    private static readonly Dictionary<IntPtr, BorderlessSubclassProc> _borderlessSubclasses = new();
+    private static readonly UIntPtr BorderlessSubclassId = new(0x4D460001);
+
+    private static void InstallBorderlessPopupSubclass(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero || _borderlessSubclasses.ContainsKey(hwnd)) return;
+        BorderlessSubclassProc proc = BorderlessWindowProc;
+        if (SetWindowSubclass(hwnd, proc, BorderlessSubclassId, UIntPtr.Zero))
+            _borderlessSubclasses[hwnd] = proc;
+    }
+
+    private static IntPtr BorderlessWindowProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam, UIntPtr uIdSubclass, UIntPtr dwRefData)
+    {
+        const uint WM_ERASEBKGND = 0x0014;
+        const uint WM_NCDESTROY = 0x0082;
+        const uint WM_NCCALCSIZE = 0x0083;
+        const uint WM_NCPAINT = 0x0085;
+
+        if (msg == WM_NCCALCSIZE && wParam != IntPtr.Zero) return IntPtr.Zero;
+        if (msg == WM_NCPAINT) return IntPtr.Zero;
+        if (msg == WM_ERASEBKGND) return new IntPtr(1);
+        if (msg == WM_NCDESTROY)
+        {
+            RemoveWindowSubclass(hwnd, _borderlessSubclasses.GetValueOrDefault(hwnd)!, BorderlessSubclassId);
+            _borderlessSubclasses.Remove(hwnd);
+        }
+        return DefSubclassProc(hwnd, msg, wParam, lParam);
+    }
+
+    [DllImport("comctl32.dll", SetLastError = true)]
+    private static extern bool SetWindowSubclass(IntPtr hWnd, BorderlessSubclassProc pfnSubclass, UIntPtr uIdSubclass, UIntPtr dwRefData);
+
+    [DllImport("comctl32.dll", SetLastError = true)]
+    private static extern bool RemoveWindowSubclass(IntPtr hWnd, BorderlessSubclassProc pfnSubclass, UIntPtr uIdSubclass);
+
+    [DllImport("comctl32.dll")]
+    private static extern IntPtr DefSubclassProc(IntPtr hWnd, uint uMsg, IntPtr wParam, IntPtr lParam);
 
     /// <summary>
     /// Initiate window drag by sending a caption-area mouse-down message.
@@ -765,10 +808,10 @@ public static class WindowHelper
             return false;
         }
     }
-    public static void UpdateShapedBackdrop(Window window, double cornerRadius, double? visibleHeight = null)
+    public static void UpdateShapedBackdrop(Window window, double cornerRadius, double? visibleHeight = null, double? visibleWidth = null)
     {
         if (!_shapedBackdrops.ContainsKey(WindowNative.GetWindowHandle(window))) return;
-        if (window.SystemBackdrop is RoundedAcrylicBackdrop backdrop) backdrop.Resize(cornerRadius, visibleHeight);
+        if (window.SystemBackdrop is RoundedAcrylicBackdrop backdrop) backdrop.Resize(cornerRadius, visibleHeight, visibleWidth);
     }
     /// <summary>Refined layout: mask the acrylic to a floating pill plus a card below it (see RoundedAcrylicBackdrop.SetFloating).</summary>
     public static void SetShapedBackdropFloating(Window window, bool floating, double cardTopDip, Windows.Foundation.Rect pillDip, Windows.Foundation.Rect? cardBoundsDip = null)

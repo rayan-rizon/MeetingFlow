@@ -44,7 +44,7 @@ public sealed class ScreenCaptureService
         public string DetailsLabel => $"{Bounds.Width}×{Bounds.Height} · Only this window";
         public string PickerLabel => IsMonitor
             ? DisplayName
-            : string.IsNullOrWhiteSpace(WindowTitle) ? DisplayName : WindowTitle;
+            : string.IsNullOrWhiteSpace(DisplayName) ? WindowTitle : DisplayName;
     }
 
     /// <summary>Returns eligible external windows; display capture is never implicit.</summary>
@@ -70,7 +70,8 @@ public sealed class ScreenCaptureService
             if (bounds.Width < 32 || bounds.Height < 32)
                 return true;
 
-            targets.Add(new CaptureTarget(window, title, title, bounds, IsMonitor: false, ProcessId: processId));
+            var label = FormatWindowPickerLabel(processId, title);
+            targets.Add(new CaptureTarget(window, label, title, bounds, IsMonitor: false, ProcessId: processId));
             return true;
         }, IntPtr.Zero);
 
@@ -90,6 +91,7 @@ public sealed class ScreenCaptureService
     {
         var targets = new List<CaptureTarget>();
         var currentProcessId = Environment.ProcessId;
+        var processNames = new Dictionary<uint, string>();
         EnumWindows((window, _) =>
         {
             if (window == IntPtr.Zero || !IsWindowVisible(window) || IsIconic(window) || IsCloaked(window)) return true;
@@ -99,10 +101,46 @@ public sealed class ScreenCaptureService
             if (string.IsNullOrWhiteSpace(title)) return true;
             var bounds = VisibleBounds(window);
             if (bounds.Width < 160 || bounds.Height < 120) return true;
-            targets.Add(new CaptureTarget(window, title, title, bounds, IsMonitor: false, ProcessId: processId));
+            if (!processNames.TryGetValue(processId, out var procName))
+            {
+                procName = ResolveProcessDisplayName(processId);
+                processNames[processId] = procName;
+            }
+            var label = FormatWindowPickerLabel(procName, title);
+            targets.Add(new CaptureTarget(window, label, title, bounds, IsMonitor: false, ProcessId: processId));
             return true;
         }, IntPtr.Zero);
         return targets;
+    }
+
+    private static string FormatWindowPickerLabel(uint processId, string title) =>
+        FormatWindowPickerLabel(ResolveProcessDisplayName(processId), title);
+
+    private static string FormatWindowPickerLabel(string appName, string title)
+    {
+        if (string.IsNullOrWhiteSpace(appName)
+            || title.Equals(appName, StringComparison.OrdinalIgnoreCase)
+            || title.StartsWith(appName + " — ", StringComparison.OrdinalIgnoreCase)
+            || title.EndsWith(" — " + appName, StringComparison.OrdinalIgnoreCase)
+            || title.EndsWith(" - " + appName, StringComparison.OrdinalIgnoreCase))
+            return title;
+        return $"{appName} — {title}";
+    }
+
+    private static string ResolveProcessDisplayName(uint processId)
+    {
+        try
+        {
+            using var process = System.Diagnostics.Process.GetProcessById((int)processId);
+            var raw = process.ProcessName;
+            if (string.IsNullOrWhiteSpace(raw) || raw.Equals("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase))
+                return string.Empty;
+            return char.ToUpperInvariant(raw[0]) + raw[1..];
+        }
+        catch
+        {
+            return string.Empty;
+        }
     }
 
     /// <summary>

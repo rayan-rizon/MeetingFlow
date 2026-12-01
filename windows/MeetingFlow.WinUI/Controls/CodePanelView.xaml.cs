@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -12,13 +13,24 @@ using Windows.System;
 
 namespace MeetingFlow.WinUI.Controls;
 
-/// <summary>One numbered follow-up chip; the number is the key that runs it.</summary>
+/// <summary>Resize handle button with vertical resize cursor.</summary>
+public sealed class VerticalResizeButton : Button
+{
+    public VerticalResizeButton() => ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeNorthSouth);
+}
+
 /// <summary>One fact on the Screen tab with the rail brush of its kind.</summary>
 public sealed record KeyPointRow(string Text, Brush Rail);
 
-public sealed record FollowUpChip(int Number, string Label)
+public sealed record FollowUpChip(int Number, string Label, bool Armed = false)
 {
     public string Hint => $"{Label} (key {Number}). Uses AI credits.";
+    public Brush BadgeBackground => Armed
+        ? new SolidColorBrush(Windows.UI.Color.FromArgb(0x33, 0x7D, 0xD3, 0xFC))
+        : (Brush)Application.Current.Resources["CaptureTabGroupBackground"];
+    public Brush BadgeForeground => Armed
+        ? (Brush)Application.Current.Resources["StatusInfo"]
+        : (Brush)Application.Current.Resources["TextSecondary"];
 
     /// <summary>The chip's icon, the Phosphor twin of the SF Symbol the shared core names for each follow-up (capture_follow_up_icon_name).</summary>
     public string Icon => Label switch
@@ -150,7 +162,9 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     private string _checksLabelCore = "Examples";
     private string _checksSummaryCore = "";
     private bool _isRunningExamples;
-    public string ChecksBadgeLabel => _isRunningExamples ? "Examples" : _checksLabelCore;
+    public string ChecksBadgeLabel => "Examples";
+    public bool ShowChecksBadgeIcon => !_isRunningExamples;
+    public bool IsRunningExamples => _isRunningExamples;
     /// <summary>What the examples badge means, for its tooltip and screen readers.</summary>
     public string ChecksBadgeHelp => _isRunningExamples ? "Running the code on the examples from the screen"
         : _checksLabelCore == "Examples" ? "The AI worked through these examples by hand. The code was not run."
@@ -167,6 +181,11 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     public string ChecksIcon { get; private set; } = "sparkle";
     public Brush ChecksIconBrush { get; private set; } = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x9A, 0xA0, 0xAC));
     public Brush ChecksBackground { get; private set; } = new SolidColorBrush(Windows.UI.Color.FromArgb(0x20, 0x34, 0xD3, 0x99));
+    public Brush ChecksBorderBrush { get; private set; } = new SolidColorBrush(Windows.UI.Color.FromArgb(0x28, 0x80, 0x80, 0x80));
+    public IReadOnlyList<int> ChangedLineNumbers { get; private set; } = Array.Empty<int>();
+    public int CurrentTypingLine => IsTypingMode ? _typingLineNumber : 0;
+    private int _typingLineNumber;
+    public bool IsSolutionStreaming => _isStreaming;
     public string ChangedLinesText { get; private set; } = "";
     private bool _isStreaming;
 
@@ -197,7 +216,7 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     public bool IsNoteStreaming { get; private set; }
     public bool HasNote => !string.IsNullOrEmpty(NoteLabel);
     public bool HasFollowUps { get; private set; }
-    public bool ShowFollowUpSection => !HasError && !IsAnalyzing && (HasNote || HasFollowUps) && (IsSolutionTab || !ShowSolutionTab);
+    public bool ShowFollowUpSection => !ShowFatalError && !IsAnalyzing && (HasNote || HasFollowUps) && (IsSolutionTab || !ShowSolutionTab);
 
     public string HistoryLabel { get; private set; } = "";
     public bool HasHistory => !string.IsNullOrEmpty(HistoryLabel);
@@ -217,11 +236,18 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     public bool IsSolutionTab => !_isProblemTab;
     public bool IsAnalyzing { get => _isAnalyzing; set { _isAnalyzing = value; Refresh(); } }
     public bool ShowSolutionTab { get => _showSolutionTab; private set { _showSolutionTab = value; Refresh(); } }
-    public bool ShowCodeTabs => ShowSolutionTab && !IsAnalyzing && !HasError;
+    public bool ShowFatalError => HasError && !_hasAnalysis;
+    public bool ShowInlineProblemError => HasError && _hasAnalysis && IsProblemTab;
+    public bool ShowSolutionBody => HasSolutionCode || HasApproach;
+    public bool ShowSolutionLoading => IsSolutionTab && !ShowSolutionBody && IsBusy;
+    public bool ShowSolutionError => IsSolutionTab && !ShowSolutionBody && !IsBusy && HasError;
+    public bool ShowSolutionEmpty => IsSolutionTab && !ShowSolutionBody && !IsBusy && !HasError;
+    public string SolutionLoadingHeading => _isDebugging ? "Finding the fix…" : "Writing the solution…";
+    public bool ShowCodeTabs => ShowSolutionTab && !IsAnalyzing && !ShowFatalError;
     public bool ShowInsightHeader => !ShowCodeTabs;
-    public bool ShowProblemPanel => IsProblemTab && !HasError && !IsAnalyzing && !ShowUnreadable && !ShowEmptyState;
+    public bool ShowProblemPanel => IsProblemTab && !ShowFatalError && !IsAnalyzing && !ShowUnreadable && !ShowEmptyState;
     /// <summary>A reading came back with nothing legible in it (macOS unreadableScreenView).</summary>
-    public bool ShowUnreadable => _hasAnalysis && !_hasInsight && IsProblemTab && !HasError && !IsAnalyzing;
+    public bool ShowUnreadable => _hasAnalysis && !_hasInsight && IsProblemTab && !ShowFatalError && !IsAnalyzing;
     public bool ShowEmptyState => !_hasAnalysis && !HasProblem && string.IsNullOrEmpty(Headline) && string.IsNullOrEmpty(KeyPointsText) && !_isAnalyzing && !HasError;
     private bool _hasAnalysis;
     private bool _hasInsight;
@@ -361,7 +387,7 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     public void SetSolution(Services.CodeSolution solution, IReadOnlyList<int> changedLines, bool selectTab, bool isStreaming)
     {
         SolutionApproach = solution.Approach;
-        SolutionCode = isStreaming && !string.IsNullOrEmpty(solution.Code) ? solution.Code + " ▍" : solution.Code;
+        SolutionCode = solution.Code;
         SolutionLanguageLabel = solution.Language;
         SolutionExplanation = solution.Explanation;
         TimeComplexity = solution.TimeComplexity;
@@ -370,6 +396,7 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
         EdgeCasesText = string.Join("\n", solution.EdgeCases);
         EdgeCaseItems = solution.EdgeCases.ToList();
         SetExamples(solution);
+        ChangedLineNumbers = changedLines.ToArray();
         ChangedLinesText = changedLines.Count > 0 ? $"Changed lines: {string.Join(", ", changedLines)}" : "";
         _isStreaming = isStreaming;
         ShowSolutionTab = true;
@@ -392,6 +419,7 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
             ChecksHeading = "Not run · the model's own trace";
             ChecksText = string.Join("\n", solution.Checks);
             ChecksBackground = new SolidColorBrush(Windows.UI.Color.FromArgb(0x0A, 0x80, 0x80, 0x80));
+            ChecksBorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0x28, 0x80, 0x80, 0x80));
             ChecksIcon = "sparkle";
             ChecksIconBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x9A, 0xA0, 0xAC));
             return;
@@ -409,6 +437,9 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
         ChecksBackground = new SolidColorBrush(failed == 0
             ? Windows.UI.Color.FromArgb(0x20, 0x34, 0xD3, 0x99)
             : Windows.UI.Color.FromArgb(0x24, 0xF8, 0x71, 0x71));
+        ChecksBorderBrush = new SolidColorBrush(failed == 0
+            ? Windows.UI.Color.FromArgb(0x48, 0x34, 0xD3, 0x99)
+            : Windows.UI.Color.FromArgb(0x48, 0xF8, 0x71, 0x71));
     }
 
     private static string ExampleLine(uniffi.meeting_flow_core.ExampleResult r) => r.outcome switch
@@ -446,13 +477,19 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
         Refresh();
     }
 
+    private IReadOnlyList<string> _followUpLabels = Array.Empty<string>();
+
     public void SetFollowUps(IReadOnlyList<string> labels)
     {
-        FollowUpChips.ItemsSource = labels.Select((label, index) => new FollowUpChip(index + 1, label)).ToList();
+        _followUpLabels = labels;
+        RebuildFollowUpChips();
         HasFollowUps = labels.Count > 0;
         _followUpCount = labels.Count;
         Refresh();
     }
+
+    private void RebuildFollowUpChips() =>
+        FollowUpChips.ItemsSource = _followUpLabels.Select((label, index) => new FollowUpChip(index + 1, label, KeyboardArmed)).ToList();
 
     public void SetHistory(string label, bool hasPrevious, bool hasNext)
     {
@@ -462,11 +499,12 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
         Refresh();
     }
 
-    public void SetTypingLine(string position, string text)
+    public void SetTypingLine(string position, string text, int lineNumber = 0)
     {
         IsTypingMode = !string.IsNullOrEmpty(position);
         TypingPosition = position;
         TypingLineText = string.IsNullOrEmpty(text) ? " " : text;
+        _typingLineNumber = IsTypingMode ? lineNumber : 0;
         if (IsTypingMode) IsProblemTab = false;
         Refresh();
     }
@@ -474,11 +512,7 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     public void SetBusy(bool busy)
     {
         IsBusy = busy;
-        if (!busy && _isStreaming && SolutionCode.EndsWith(" ▍", StringComparison.Ordinal))
-        {
-            SolutionCode = SolutionCode[..^2];
-            _isStreaming = false;
-        }
+        if (!busy) _isStreaming = false;
         Refresh();
     }
 
@@ -652,7 +686,10 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
         _isRunningExamples = false;
         ExamplesNote = "";
         ChecksHeading = "Not run · the model's own trace";
+        ChecksBorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0x28, 0x80, 0x80, 0x80));
+        ChangedLineNumbers = Array.Empty<int>();
         IsTypingMode = false;
+        _typingLineNumber = 0;
         TypingPosition = TypingLineText = "";
         _isStreaming = false;
     }
@@ -673,6 +710,7 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     public string AskNextKeysHint => KeyboardArmed
         ? $"press 1–{_followUpCount}"
         : $"{Services.ShortcutCatalog.Label("panelTab")}, then 1–{_followUpCount}";
+    public Brush AskNextHintBrush => ThemeBrush(KeyboardArmed ? "StatusInfo" : "TextDimmed");
     private int _followUpCount;
 
     /// <summary>Shown only on the Screen tab and only while there is more of the reading below the fold.</summary>
@@ -719,6 +757,7 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
             KeyboardArmed = true;
             KeyboardStateChanged?.Invoke(this, true);
             ApplyArmedOutline();
+            RebuildFollowUpChips();
             Refresh();
         }
         if (focus) CaptureContentScroll.Focus(FocusState.Programmatic);
@@ -730,6 +769,7 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
         KeyboardArmed = false;
         KeyboardStateChanged?.Invoke(this, false);
         ApplyArmedOutline();
+        RebuildFollowUpChips();
         Refresh();
     }
 
@@ -766,8 +806,8 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
             case VirtualKey.R: if (CanRegenerate) RegenerateRequested?.Invoke(this, EventArgs.Empty); break;
             case VirtualKey.E: if (CanRerunExamples) RerunExamplesRequested?.Invoke(this, EventArgs.Empty); break;
             case VirtualKey.C: CopyButton_Click(this, new RoutedEventArgs()); break;
-            case VirtualKey.Left: PreviousCaptureRequested?.Invoke(this, EventArgs.Empty); break;
-            case VirtualKey.Right: NextCaptureRequested?.Invoke(this, EventArgs.Empty); break;
+            case VirtualKey.Left or (VirtualKey)219: PreviousCaptureRequested?.Invoke(this, EventArgs.Empty); break;
+            case VirtualKey.Right or (VirtualKey)221: NextCaptureRequested?.Invoke(this, EventArgs.Empty); break;
             case VirtualKey.Escape:
                 if (IsBusy) StopRequested?.Invoke(this, EventArgs.Empty);
                 else { DisarmKeyboard(); DismissRequested?.Invoke(this, EventArgs.Empty); }
@@ -888,7 +928,7 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     private void ResizeGrip_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key is not (VirtualKey.Up or VirtualKey.Down)) return;
-        SetContentHeight(PanelContentHeight + (e.Key == VirtualKey.Up ? 20 : -20));
+        SetContentHeight(PanelContentHeight + (e.Key == VirtualKey.Up ? 40 : -40));
         QueueWantedHeightChanged();
         e.Handled = true;
     }

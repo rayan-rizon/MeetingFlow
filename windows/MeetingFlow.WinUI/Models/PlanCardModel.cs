@@ -98,12 +98,30 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
         ? Vertical(Color.FromArgb(255, 255, 112, 41), Color.FromArgb(255, 255, 85, 0), Color.FromArgb(255, 230, 77, 0))
         // Sideways moves get the raised neutral surface (SubscriptionActionStyle);
         // "Current plan" a firmer green, so neither sinks into the card.
-        : IsCurrent ? new SolidColorBrush(Color.FromArgb(51, 52, 211, 153))
-        : Vertical(Color.FromArgb(51, 255, 255, 255), Color.FromArgb(42, 255, 255, 255), Color.FromArgb(33, 255, 255, 255));
+        : IsCurrent ? new SolidColorBrush(ThemeManager.IsDark ? Color.FromArgb(51, 52, 211, 153) : Color.FromArgb(38, 5, 150, 105))
+        : ThemeManager.IsDark
+            ? Vertical(Color.FromArgb(51, 255, 255, 255), Color.FromArgb(42, 255, 255, 255), Color.FromArgb(33, 255, 255, 255))
+            : Vertical(Color.FromArgb(255, 250, 250, 250), Color.FromArgb(255, 240, 240, 240), Color.FromArgb(255, 230, 230, 230));
     public Brush PlanActionEdgeBrush => CanUpgrade
         ? Vertical(Color.FromArgb(107, 255, 255, 255), Color.FromArgb(15, 255, 255, 255), Color.FromArgb(46, 0, 0, 0))
-        : IsCurrent ? new SolidColorBrush(Color.FromArgb(140, 52, 211, 153))
-        : Vertical(Color.FromArgb(77, 255, 255, 255), Color.FromArgb(40, 255, 255, 255), Color.FromArgb(26, 255, 255, 255));
+        : IsCurrent ? new SolidColorBrush(ThemeManager.IsDark ? Color.FromArgb(140, 52, 211, 153) : Color.FromArgb(115, 5, 150, 105))
+        : ThemeManager.IsDark
+            ? Vertical(Color.FromArgb(77, 255, 255, 255), Color.FromArgb(40, 255, 255, 255), Color.FromArgb(26, 255, 255, 255))
+            : Vertical(Color.FromArgb(26, 0, 0, 0), Color.FromArgb(36, 0, 0, 0), Color.FromArgb(46, 0, 0, 0));
+    public Brush PlanActionForegroundBrush => new SolidColorBrush(ResolveActionForegroundColor(CanUpgrade, IsCurrent, ThemeManager.IsDark));
+
+    internal static Color ResolveActionForegroundColor(bool canUpgrade, bool isCurrent, bool isDark) => canUpgrade
+        ? Colors.White
+        : isCurrent ? (isDark ? Color.FromArgb(255, 52, 211, 153) : Color.FromArgb(255, 5, 150, 105))
+        : (isDark ? Color.FromArgb(255, 245, 245, 247) : Color.FromArgb(255, 31, 28, 26));
+
+    internal static Color ResolveSurfaceColor(bool isCurrent, bool isRecommended, bool isDark) => isCurrent
+        ? (isDark ? Color.FromArgb(30, 52, 211, 153) : Color.FromArgb(28, 5, 150, 105))
+        : isRecommended ? Color.FromArgb(18, 255, 85, 0)
+        : (isDark ? Color.FromArgb(18, 128, 128, 128) : Color.FromArgb(228, 255, 255, 255));
+
+    internal static Color ResolveNeutralBorderColor(bool isDark) =>
+        isDark ? Color.FromArgb(31, 255, 255, 255) : Color.FromArgb(28, 0, 0, 0);
 
     private static LinearGradientBrush Vertical(Color top, Color middle, Color bottom) => new()
     {
@@ -116,15 +134,14 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
             new GradientStop { Color = bottom, Offset = 1 },
         },
     };
-    public Brush PlanSurfaceBrush => new SolidColorBrush(IsCurrent ? Color.FromArgb(30, 52, 211, 153)
-        : IsRecommended ? Color.FromArgb(18, 255, 85, 0) : Color.FromArgb(18, 128, 128, 128));
+    public Brush PlanSurfaceBrush => new SolidColorBrush(ResolveSurfaceColor(IsCurrent, IsRecommended, ThemeManager.IsDark));
     // macOS planGridCard: the one card to look at is yours, or the recommended upgrade.
     public bool IsRecommended => Id == "pro" && !IsCurrent && (CanUpgrade || !SupabaseService.Shared.IsAuthenticated);
     public Brush PlanBorderBrush => IsCurrent || IsRecommended
         ? Vertical(IsCurrent ? Color.FromArgb(140, 52, 211, 153) : Color.FromArgb(140, 255, 85, 0),
                    IsCurrent ? Color.FromArgb(70, 52, 211, 153) : Color.FromArgb(70, 255, 85, 0),
                    IsCurrent ? Color.FromArgb(30, 52, 211, 153) : Color.FromArgb(30, 255, 85, 0))
-        : new SolidColorBrush(Color.FromArgb(31, 255, 255, 255));
+        : new SolidColorBrush(ResolveNeutralBorderColor(ThemeManager.IsDark));
     public string CurrentLabel => "CURRENT PLAN";
     public Visibility ShowCurrentLabel => IsCurrent ? Visibility.Visible : Visibility.Collapsed;
 

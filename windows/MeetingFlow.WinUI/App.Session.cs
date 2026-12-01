@@ -72,6 +72,11 @@ public sealed partial class App
 
     private async Task StartCalendarMeetingAsync()
     {
+        if (_settingsWindow is not null)
+        {
+            _settingsWindow.Close();
+            _settingsWindow = null;
+        }
         var wasHidden = _overlayWindow?.AppWindow?.IsVisible != true;
         if (_overlayWindow is null) ShowOverlay();
         else if (wasHidden) _overlayWindow.AppWindow?.Show();

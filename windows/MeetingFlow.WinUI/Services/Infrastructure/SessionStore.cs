@@ -16,7 +16,9 @@ public sealed class SessionStore
     public static readonly SessionStore Shared = new();
     private readonly object _lock = new();
     private readonly Dictionary<Guid, MeetingSession> _failedSaves = new();
+    public event Action? Changed;
     public bool HasFailedSaves { get { lock (_lock) return _failedSaves.Count > 0; } }
+    private void NotifyChanged() => Changed?.Invoke();
     public void RetryFailedSaves()
     {
         lock (_lock) foreach (var session in _failedSaves.Values.ToArray()) Save(session);
@@ -51,6 +53,7 @@ public sealed class SessionStore
                 EventBus.Shared.PublishWarning(new WarningEvent("Storage", "Couldn’t save meeting history. " + ErrorPresentation.Message(ex, "Check storage space and folder permissions, then retry saving.")));
             }
         }
+        NotifyChanged();
     }
 
     public List<MeetingSession> LoadAll()
@@ -166,6 +169,7 @@ public sealed class SessionStore
                 AppLogger.Core.Error($"Failed to delete session {id}", ex);
             }
         }
+        NotifyChanged();
     }
 
     // ── Recently Deleted (macOS SessionStore.moveToRecentlyDeleted parity) ──
@@ -198,6 +202,7 @@ public sealed class SessionStore
                 AppLogger.Core.Error($"Failed to move session {id} to Recently Deleted", ex);
             }
         }
+        NotifyChanged();
     }
 
     /// <summary>Deleted meetings, newest deletion first. Expired ones are erased on the way.</summary>
@@ -254,6 +259,7 @@ public sealed class SessionStore
             try { File.Delete(Path.Combine(DeletedDirectory, $"session_{id:N}.json")); }
             catch (Exception ex) { AppLogger.Core.Error($"Failed to erase session {id}", ex); }
         }
+        NotifyChanged();
     }
 
     public void EmptyRecentlyDeleted()
@@ -263,6 +269,7 @@ public sealed class SessionStore
             try { if (Directory.Exists(DeletedDirectory)) Directory.Delete(DeletedDirectory, true); }
             catch (Exception ex) { AppLogger.Core.Error("Failed to empty Recently Deleted", ex); }
         }
+        NotifyChanged();
     }
 
     public void DeleteAll()
@@ -281,6 +288,7 @@ public sealed class SessionStore
                 AppLogger.Core.Error("Failed to delete all sessions", ex);
             }
         }
+        NotifyChanged();
     }
 
     public void ReloadForUser(string? userId)
@@ -300,6 +308,7 @@ public sealed class SessionStore
             _currentScopeId = nextScopeId;
         }
         AppLogger.Core.Info($"Session store scope switched to {_currentScopeId}");
+        NotifyChanged();
     }
 
     public void WipeAllData()
@@ -455,6 +464,7 @@ public class MeetingReport
     public string AnswerLanguage { get; set; } = "en";
     public MeetingFlow.WinUI.Models.MeetingRecap? Recap { get; set; }
     public List<MeetingFlow.WinUI.Models.ReportCapture> Captures { get; set; } = new();
+    public double DurationSeconds { get; set; }
     public int InterviewerQuestions { get; set; }
     public int CandidateResponses { get; set; }
     public int AiResponsesGenerated { get; set; }

@@ -379,9 +379,20 @@ public static class AnimationHelper
         border.PointerExited += (_, _) => StartTween(rest);
     }
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Microsoft.UI.Xaml.Controls.Border, Action> _glassCapsuleRefreshers = new();
+
+    /// <summary>
+    /// Refreshes a glass capsule border's gradient stops for the current <see cref="ThemeManager.OverlayIsDark"/> state.
+    /// </summary>
+    public static void RefreshGlassCapsuleHover(Microsoft.UI.Xaml.Controls.Border? border)
+    {
+        if (border is not null && _glassCapsuleRefreshers.TryGetValue(border, out var refresh))
+            refresh();
+    }
+
     /// <summary>
     /// Theme-aware glass capsule fill, lit from above (<see cref="GlassFill"/>): a three-stop gradient whose stops
-    /// brighten together on hover. Automatically follows the theme when ActualTheme changes.
+    /// brighten together on hover. Automatically follows the theme when ActualTheme or OverlayAppearance changes.
     /// </summary>
     public static void ApplyGlassCapsuleHover(Microsoft.UI.Xaml.Controls.Border border, bool quiet = false)
     {
@@ -460,16 +471,21 @@ public static class AnimationHelper
             timer.Start();
         }
 
-        border.PointerEntered += (_, _) => StartTween(hovered: true);
-        border.PointerExited += (_, _) => StartTween(hovered: false);
-        border.ActualThemeChanged += (_, _) =>
+        void SyncRestTheme()
         {
             timer?.Stop();
             var dark = ThemeManager.OverlayIsDark;
             var now = alphas(dark, false);
             var nowRim = RimAlphas(dark, false);
             Paint([now[0], now[1], now[2]], [nowRim[0], nowRim[1]], dark);
-        };
+        }
+
+        _glassCapsuleRefreshers.Remove(border);
+        _glassCapsuleRefreshers.Add(border, SyncRestTheme);
+        border.PointerEntered += (_, _) => StartTween(hovered: true);
+        border.PointerExited += (_, _) => StartTween(hovered: false);
+        border.Loaded += (_, _) => SyncRestTheme();
+        border.ActualThemeChanged += (_, _) => SyncRestTheme();
     }
 
     /// <summary>

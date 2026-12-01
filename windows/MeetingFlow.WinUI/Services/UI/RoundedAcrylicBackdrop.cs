@@ -94,6 +94,7 @@ internal sealed class RoundedAcrylicBackdrop : SystemBackdrop
         mask.Stretch = CompositionStretch.None;
         mask.HorizontalAlignmentRatio = 0;
         mask.VerticalAlignmentRatio = 0;
+        mask.TransformMatrix = Matrix3x2.CreateScale(0.5f);
         _brush.SetSourceParameter("Shape", mask);
         Resize(_radius);
         _target.SystemBackdrop = _brush;
@@ -115,18 +116,20 @@ internal sealed class RoundedAcrylicBackdrop : SystemBackdrop
     private Windows.Foundation.Rect _pill;
     private Windows.Foundation.Rect? _cardBounds;
     private double? _lastVisibleHeight;
+    private double? _lastVisibleWidth;
 
     /// <summary>Mask the acrylic to a pill plus a card starting <paramref name="cardTopDip"/> down (or explicit <paramref name="cardBoundsDip"/>), instead of one shape.</summary>
     public void SetFloating(bool floating, double cardTopDip, Windows.Foundation.Rect pillDip, Windows.Foundation.Rect? cardBoundsDip = null)
     {
         _floating = floating; _cardTop = cardTopDip; _pill = pillDip; _cardBounds = cardBoundsDip;
-        Resize(_radius, _lastVisibleHeight);
+        Resize(_radius, _lastVisibleHeight, _lastVisibleWidth);
     }
 
-    public void Resize(double radius, double? visibleHeight = null)
+    public void Resize(double radius, double? visibleHeight = null, double? visibleWidth = null)
     {
         _radius = radius;
         _lastVisibleHeight = visibleHeight;
+        _lastVisibleWidth = visibleWidth;
         if (_geometry is null || _shape is null || _surface is null) return;
         var size = _window.AppWindow.Size;
         float scale = (float)WindowHelper.GetRasterizationScale(_window);
@@ -138,10 +141,13 @@ internal sealed class RoundedAcrylicBackdrop : SystemBackdrop
             MathF.Max(1, MathF.Round((float)(content?.ActualHeight > 0 ? content.ActualHeight * scale : size.Height))));
         // Keep the sampling surface fixed while revealing the shape. Resizing this
         // surface every frame makes Windows resample the bar's acrylic and flash.
+        const float ss = 2f;
         var shapeHeight = (float)Math.Clamp(visibleHeight * scale ?? physical.Y, 1, physical.Y);
+        var shapeWidth = (float)Math.Clamp(visibleWidth * scale ?? physical.X, 1, physical.X);
         var borderInset = MathF.Max(0.5f, scale * 0.5f);
-        _shape.Size = physical;
-        _surface.SourceSize = physical;
+        var surfSize = new Vector2(physical.X * ss, physical.Y * ss);
+        _shape.Size = surfSize;
+        _surface.SourceSize = surfSize;
         if (_floating && _pillGeometry is not null)
         {
             if (_cardBounds is { Width: > 0, Height: > 0 } explicitCard)
@@ -150,9 +156,9 @@ internal sealed class RoundedAcrylicBackdrop : SystemBackdrop
                 var cy = MathF.Round((float)(explicitCard.Y * scale)) + borderInset;
                 var cw = MathF.Max(0, MathF.Round((float)(explicitCard.Width * scale)) - borderInset * 2);
                 var ch = MathF.Max(0, MathF.Round((float)(explicitCard.Height * scale)) - borderInset * 2);
-                _geometry.Offset = new Vector2(cx, cy);
-                _geometry.Size = new Vector2(cw, ch);
-                _geometry.CornerRadius = new Vector2(MathF.Min((float)(radius * scale) - borderInset, MathF.Min(cw, ch) / 2f));
+                _geometry.Offset = new Vector2(cx * ss, cy * ss);
+                _geometry.Size = new Vector2(cw * ss, ch * ss);
+                _geometry.CornerRadius = new Vector2(MathF.Min((float)(radius * scale) - borderInset, MathF.Min(cw, ch) / 2f) * ss);
             }
             else
             {
@@ -160,26 +166,27 @@ internal sealed class RoundedAcrylicBackdrop : SystemBackdrop
                 var cardHeight = MathF.Max(0, MathF.Round(shapeHeight) - top);
                 var cardW = MathF.Max(0, MathF.Round(physical.X) - borderInset * 2);
                 var cardH = MathF.Max(0, cardHeight - borderInset * 2);
-                _geometry.Offset = new Vector2(borderInset, top + borderInset);
-                _geometry.Size = new Vector2(cardW, cardH);
-                _geometry.CornerRadius = new Vector2(MathF.Min((float)(radius * scale) - borderInset, MathF.Min(cardW, cardH) / 2));
+                _geometry.Offset = new Vector2(borderInset * ss, (top + borderInset) * ss);
+                _geometry.Size = new Vector2(cardW * ss, cardH * ss);
+                _geometry.CornerRadius = new Vector2(MathF.Min((float)(radius * scale) - borderInset, MathF.Min(cardW, cardH) / 2) * ss);
             }
 
             var pillW = MathF.Max(0, MathF.Round((float)(_pill.Width * scale)) - borderInset * 2);
             var pillH = MathF.Max(0, MathF.Round((float)(_pill.Height * scale)) - borderInset * 2);
             _pillGeometry.Offset = new Vector2(
-                MathF.Round((float)(_pill.X * scale)) + borderInset,
-                MathF.Round((float)(_pill.Y * scale)) + borderInset);
-            _pillGeometry.Size = new Vector2(pillW, pillH);
-            _pillGeometry.CornerRadius = new Vector2(pillH / 2f);
+                (MathF.Round((float)(_pill.X * scale)) + borderInset) * ss,
+                (MathF.Round((float)(_pill.Y * scale)) + borderInset) * ss);
+            _pillGeometry.Size = new Vector2(pillW * ss, pillH * ss);
+            _pillGeometry.CornerRadius = new Vector2((pillH / 2f) * ss);
             return;
         }
         if (_pillGeometry is not null) _pillGeometry.Size = Vector2.Zero;
-        var w = MathF.Max(0, MathF.Round(physical.X) - borderInset * 2);
+        var offsetX = MathF.Round((physical.X - shapeWidth) / 2f) + borderInset;
+        var w = MathF.Max(0, MathF.Round(shapeWidth) - borderInset * 2);
         var h = MathF.Max(0, MathF.Round(shapeHeight) - borderInset * 2);
-        _geometry.Offset = new Vector2(borderInset, borderInset);
-        _geometry.Size = new Vector2(w, h);
-        _geometry.CornerRadius = new Vector2(MathF.Max(0, MathF.Min((float)(radius * scale) - borderInset, MathF.Min(w, h) / 2)));
+        _geometry.Offset = new Vector2(offsetX * ss, borderInset * ss);
+        _geometry.Size = new Vector2(w * ss, h * ss);
+        _geometry.CornerRadius = new Vector2(MathF.Max(0, MathF.Min((float)(radius * scale) - borderInset, MathF.Min(w, h) / 2)) * ss);
     }
 
     protected override void OnTargetDisconnected(Microsoft.UI.Composition.ICompositionSupportsSystemBackdrop target)

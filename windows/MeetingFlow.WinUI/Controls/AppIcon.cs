@@ -51,6 +51,8 @@ public sealed class AppIcon : ContentControl
         ["eye"] = "M2 12C2 12 5 5 12 5C19 5 22 12 22 12C22 12 19 19 12 19C5 19 2 12 2 12Z M12 9A3 3 0 1 1 12 15A3 3 0 1 1 12 9",
         ["eye-slash"] = "M10.73 5.08A10.43 10.43 0 0 1 12 5C19 5 22 12 22 12C22 12 21.4 13 20.33 14.68 M6.61 6.61C4.5 8.2 2 12 2 12C2 12 5 19 12 19C14.07 19 15.96 18.39 17.39 17.39 M2 2L22 22 M9.88 9.88A3 3 0 1 0 14.12 14.12",
         ["dots-three"] = "M5.5 12A1 1 0 1 0 6.5 12A1 1 0 1 0 5.5 12 M11.5 12A1 1 0 1 0 12.5 12A1 1 0 1 0 11.5 12 M17.5 12A1 1 0 1 0 18.5 12A1 1 0 1 0 17.5 12",
+        ["pencil"] = "M16.5 3.5A2.1 2.1 0 0 1 19.5 6.5L7.5 18.5L3 20L4.5 15.5Z M14 6L18 10",
+        ["wrench"] = "M14.7 6.3A4.5 4.5 0 0 0 8.5 11.9L3.5 16.9A1.5 1.5 0 0 0 5.6 19L10.6 14A4.5 4.5 0 0 0 16.2 7.8L14 10L12.5 8.5Z",
     };
 
     private readonly record struct Symbol(string Name, bool Fill = false);
@@ -58,6 +60,10 @@ public sealed class AppIcon : ContentControl
     private static readonly Dictionary<string, Symbol> Map = new()
     {
         // Semantic names
+        ["pencil"] = new("pencil"),
+        ["wrench"] = new("wrench"),
+        ["dots-three"] = new("dots-three"),
+        ["calendar"] = new("calendar"),
         ["profile-card"] = new("identification-card"),
         ["phone-forward"] = new("device-mobile"),
         ["waveform"] = new("waveform"),
@@ -176,6 +182,7 @@ public sealed class AppIcon : ContentControl
         [""] = new("gear-six"),
         [""] = new("sign-out"),
         [""] = new("gear-six", true),
+        ["\uE70F"] = new("pencil"),
         ["\uE712"] = new("dots-three"),
         ["\uE714"] = new("video"),
         ["\uE71B"] = new("arrow-square-out"),

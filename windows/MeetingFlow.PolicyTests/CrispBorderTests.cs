@@ -168,7 +168,7 @@ public sealed class CrispBorderTests
         Assert.Contains("CornerRadius=\"{TemplateBinding CornerRadius}\" controls:CrispBorder.IsOn=\"True\"", shared);
 
         var generic = File.ReadAllText(Path.Combine(Dir("Themes"), "Generic.xaml"));
-        Assert.Contains("x:Name=\"Sheen\" CornerRadius=\"15\" IsHitTestVisible=\"False\" controls:CrispBorder.IsOn=\"True\"", generic);
+        Assert.Contains("x:Name=\"Sheen\" CornerRadius=\"13\" IsHitTestVisible=\"False\" controls:CrispBorder.IsOn=\"True\"", generic);
         Assert.Contains("Background=\"{ThemeResource SectionCardBrush}\"", generic);
         Assert.Contains("controls:CrispBorder.IsOn=\"True\"", generic);
 

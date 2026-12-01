@@ -206,7 +206,7 @@ public sealed partial class SettingsWindow : Window
             DispatcherQueue.TryEnqueue(() => AnimateAnswerFormatSelection(animate: true));
 
         if (e.PropertyName == nameof(SettingsViewModel.IsAnnualBilling))
-            DispatcherQueue.TryEnqueue(AnimateBillingSelection);
+            DispatcherQueue.TryEnqueue(() => AnimateBillingSelection(animate: true));
 
         if (e.PropertyName == nameof(SettingsViewModel.SelectedTabIndex))
         {
@@ -257,21 +257,21 @@ public sealed partial class SettingsWindow : Window
         SetSettingsBrush("SidebarBg", palette.Choose(Color.FromArgb(255, 247, 247, 247), Color.FromArgb(255, 36, 36, 38)));
         SetSettingsBrush("CardBg", palette.Choose(Color.FromArgb(10, 0, 0, 0), Color.FromArgb(77, 0, 0, 0)));
         SetSettingsBrush("CardBorder", palette.Choose(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(31, 255, 255, 255)));
-        SetSettingsBrush("TextControlBorderBrush", palette.Choose(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(36, 255, 255, 255)));
-        SetSettingsBrush("TextControlBorderBrushPointerOver", palette.Choose(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(51, 255, 255, 255)));
-        SetSettingsBrush("TextControlBorderBrushFocused", palette.Choose(Color.FromArgb(70, 0, 0, 0), Color.FromArgb(71, 255, 255, 255)));
-        SetSettingsBrush("TextControlBorderBrushDisabled", palette.Choose(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(20, 255, 255, 255)));
+        SetSettingsBrush("TextControlBorderBrush", palette.Choose(Color.FromArgb(30, 0, 0, 0), Color.FromArgb(36, 255, 255, 255)));
+        SetSettingsBrush("TextControlBorderBrushPointerOver", palette.Choose(Color.FromArgb(46, 0, 0, 0), Color.FromArgb(51, 255, 255, 255)));
+        SetSettingsBrush("TextControlBorderBrushFocused", palette.Choose(Color.FromArgb(90, 0, 0, 0), Color.FromArgb(71, 255, 255, 255)));
+        SetSettingsBrush("TextControlBorderBrushDisabled", palette.Choose(Color.FromArgb(16, 0, 0, 0), Color.FromArgb(20, 255, 255, 255)));
         SetSettingsBrush("TextControlElevationBorderBrush", Color.FromArgb(0, 0, 0, 0));
         SetSettingsBrush("TextControlElevationBorderFocusedBrush", Color.FromArgb(0, 0, 0, 0));
-        SetSettingsBrush("TextControlBackground", palette.Choose(Color.FromArgb(10, 0, 0, 0), Color.FromArgb(20, 255, 255, 255)));
-        SetSettingsBrush("TextControlBackgroundPointerOver", palette.Choose(Color.FromArgb(15, 0, 0, 0), Color.FromArgb(26, 255, 255, 255)));
-        SetSettingsBrush("TextControlBackgroundFocused", palette.Choose(Color.FromArgb(20, 0, 0, 0), Color.FromArgb(31, 255, 255, 255)));
-        SetSettingsBrush("TextControlBackgroundDisabled", palette.Choose(Color.FromArgb(6, 0, 0, 0), Color.FromArgb(51, 0, 0, 0)));
-        SetSettingsBrush("ControlElevationBorderBrush", palette.Choose(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(36, 255, 255, 255)));
-        SetSettingsBrush("CircleElevationBorderBrush", palette.Choose(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(36, 255, 255, 255)));
-        SetSettingsBrush("ComboBoxBorderBrush", palette.Choose(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(36, 255, 255, 255)));
-        SetSettingsBrush("ComboBoxBorderBrushPointerOver", palette.Choose(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(51, 255, 255, 255)));
-        SetSettingsBrush("ComboBoxBorderBrushPressed", palette.Choose(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(71, 255, 255, 255)));
+        SetSettingsBrush("TextControlBackground", palette.Choose(Color.FromArgb(215, 255, 255, 255), Color.FromArgb(20, 255, 255, 255)));
+        SetSettingsBrush("TextControlBackgroundPointerOver", palette.Choose(Color.FromArgb(235, 255, 255, 255), Color.FromArgb(26, 255, 255, 255)));
+        SetSettingsBrush("TextControlBackgroundFocused", palette.Choose(Color.FromArgb(250, 255, 255, 255), Color.FromArgb(31, 255, 255, 255)));
+        SetSettingsBrush("TextControlBackgroundDisabled", palette.Choose(Color.FromArgb(140, 255, 255, 255), Color.FromArgb(51, 0, 0, 0)));
+        SetSettingsBrush("ControlElevationBorderBrush", palette.Choose(Color.FromArgb(26, 0, 0, 0), Color.FromArgb(36, 255, 255, 255)));
+        SetSettingsBrush("CircleElevationBorderBrush", palette.Choose(Color.FromArgb(26, 0, 0, 0), Color.FromArgb(36, 255, 255, 255)));
+        SetSettingsBrush("ComboBoxBorderBrush", palette.Choose(Color.FromArgb(30, 0, 0, 0), Color.FromArgb(36, 255, 255, 255)));
+        SetSettingsBrush("ComboBoxBorderBrushPointerOver", palette.Choose(Color.FromArgb(46, 0, 0, 0), Color.FromArgb(51, 255, 255, 255)));
+        SetSettingsBrush("ComboBoxBorderBrushPressed", palette.Choose(Color.FromArgb(70, 0, 0, 0), Color.FromArgb(71, 255, 255, 255)));
         SetSettingsBrush("TextPrimary", palette.Choose(Color.FromArgb(255, 36, 36, 36), Color.FromArgb(255, 245, 245, 247)));
         SetSettingsBrush("TextSecondary", palette.Choose(Color.FromArgb(255, 62, 62, 62), Color.FromArgb(191, 255, 255, 255)));
         SetSettingsBrush("TextMuted", palette.Choose(Color.FromArgb(255, 62, 62, 62), Color.FromArgb(189, 255, 255, 255)));
@@ -280,8 +280,12 @@ public sealed partial class SettingsWindow : Window
         SetSettingsBrush("TitleBandBg", palette.Choose(Color.FromArgb(255, 247, 247, 247), Color.FromArgb(0, 0, 0, 0)));
         SetSettingsBrush("SidebarDivider", palette.Choose(Color.FromArgb(255, 228, 228, 228), Color.FromArgb(31, 255, 255, 255)));
         SetSettingsBrush("AccentRed", palette.Choose(Color.FromArgb(255, 209, 59, 47), Color.FromArgb(255, 248, 113, 113)));
-        SetSettingsBrush("SubtleFill", palette.Choose(Color.FromArgb(5, 0, 0, 0), Color.FromArgb(10, 255, 255, 255)));
-        SetSettingsBrush("SubtleStroke", palette.Choose(Color.FromArgb(10, 0, 0, 0), Color.FromArgb(20, 255, 255, 255)));
+        SetSettingsBrush("SubtleFill", palette.Choose(Color.FromArgb(8, 0, 0, 0), Color.FromArgb(10, 255, 255, 255)));
+        SetSettingsBrush("SubtleStroke", palette.Choose(Color.FromArgb(22, 0, 0, 0), Color.FromArgb(20, 255, 255, 255)));
+        SetSettingsBrush("PreviewCardBg", palette.Choose(Color.FromArgb(10, 0, 0, 0), Color.FromArgb(56, 0, 0, 0)));
+        SetSettingsBrush("PreviewCardBorder", palette.Choose(Color.FromArgb(28, 0, 0, 0), Color.FromArgb(31, 255, 255, 255)));
+        SetSettingsBrush("PreviewQuestionBg", palette.Choose(Color.FromArgb(215, 255, 255, 255), Color.FromArgb(23, 255, 255, 255)));
+        SetSettingsBrush("PreviewAnswerBg", palette.Choose(Color.FromArgb(240, 255, 255, 255), Color.FromArgb(36, 255, 255, 255)));
         SetSettingsBrush("RowHoverFill", palette.Choose(Color.FromArgb(8, 0, 0, 0), Color.FromArgb(10, 255, 255, 255)));
         SetSettingsBrush("RowPressedFill", palette.Choose(Color.FromArgb(14, 0, 0, 0), Color.FromArgb(16, 255, 255, 255)));
         SetSettingsBrush("SidebarSelected", palette.Choose(Color.FromArgb(215, 255, 255, 255), Color.FromArgb(42, 255, 255, 255)));
@@ -319,6 +323,8 @@ public sealed partial class SettingsWindow : Window
 
         WindowHelper.ApplyWindowChrome(this, !isLight);
         WindowHelper.UpdateBackdropTheme(!isLight);
+        ViewModel?.RefreshThemePresentation();
+        UpdateLayoutStyleCards();
         if (ShortcutsHost is not null && ShortcutsHost.Children.Count > 0)
             RebuildShortcuts();
     }

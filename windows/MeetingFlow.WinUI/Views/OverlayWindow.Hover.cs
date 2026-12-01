@@ -111,6 +111,14 @@ public sealed partial class OverlayWindow
         }
     }
 
+    private void RefreshCapsuleHoverFills()
+    {
+        foreach (var capsule in new[] { NewSessionCapsule, ShowHideCapsule, ProfileCapsule, IdleScreenCapsule, LiveScreenCapsule })
+        {
+            AnimationHelper.RefreshGlassCapsuleHover(capsule);
+        }
+    }
+
     private void WireCollapseAndGearHovers()
     {
         if (SettingsGearButton is not null)
