@@ -49,4 +49,20 @@ public sealed class CreditPackDeepLinkParityTests
         // Must have the pack-specific delays rather than generic [3, 6]
         Assert.Matches(new Regex(@"\b1\b.*\b2\b.*\b3\b.*\b4\b.*\b5\b"), source);
     }
+
+    [Fact]
+    public void AppActivation_SurfacesPrimaryUiWhenRelaunchedWithoutUri()
+    {
+        var activation = ReadSource("App.Activation.cs");
+        Assert.Contains("RevealPrimaryUiFromReactivation", activation);
+        Assert.Contains("ClearHiddenByUser()", activation);
+        Assert.Contains("RevealOverlay()", activation);
+        Assert.Contains("SetCloaked", activation);
+
+        var program = ReadSource("Program.cs");
+        Assert.Contains("AllowSetForegroundWindow(mainInstance.ProcessId);", program);
+
+        var shell = ReadSource("App.Shell.cs");
+        Assert.Contains("SetCloaked(_overlayWindow, false)", shell);
+    }
 }

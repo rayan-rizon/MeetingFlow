@@ -119,4 +119,19 @@ public sealed class StealthModeParityTests
         Assert.Contains("ApplyTrayStealth()", source);
         Assert.Contains("nameof(AppPreferences.StealthMode)", source);
     }
+
+    [Fact]
+    public void OverlayWindow_DefersInitialStealthUntilAfterActivationAndLoaded()
+    {
+        var initSource = ReadSource("Views/OverlayWindow.Initialization.cs");
+        Assert.Contains("WindowHelper.SetCloaked(this, true)", initSource);
+        Assert.DoesNotContain("WindowStealthManager.Apply(this", initSource);
+
+        var xamlCs = ReadSource("Views/OverlayWindow.xaml.cs");
+        Assert.Contains("WindowStealthManager.ApplyAsync(this, true)", xamlCs);
+        Assert.Contains("WindowHelper.SetCloaked(this, false)", xamlCs);
+
+        var liveAssist = ReadSource("Services/Response/LiveAssistService.cs");
+        Assert.Contains("_answerReadyPlayer.CommandManager.IsEnabled = false", liveAssist);
+    }
 }

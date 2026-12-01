@@ -13,6 +13,37 @@
   <SolidColorBrush x:Key="TextSecondary" Color="#B3FFFFFF"/>
   <SolidColorBrush x:Key="TextDimmed" Color="#80FFFFFF"/>
   <SolidColorBrush x:Key="AccentOrange" Color="#FF5500"/>
+  <Style x:Key="ReportHeaderButtonStyle" TargetType="Button">
+   <Setter Property="controls:ButtonMotion.IsOn" Value="True"/>
+   <Setter Property="Width" Value="30"/>
+   <Setter Property="Height" Value="30"/>
+   <Setter Property="Padding" Value="0"/>
+   <Setter Property="MinWidth" Value="0"/>
+   <Setter Property="MinHeight" Value="0"/>
+   <Setter Property="CornerRadius" Value="15"/>
+   <Setter Property="Background" Value="Transparent"/>
+   <Setter Property="BorderThickness" Value="1"/>
+   <Setter Property="BorderBrush" Value="Transparent"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="Button">
+      <Grid x:Name="BtnRoot" Background="Transparent">
+       <Border x:Name="Hover" Background="{ThemeResource HoverBackground}" BorderBrush="{ThemeResource CardBorder}" BorderThickness="1" BackgroundSizing="OuterBorderEdge" CornerRadius="15" Opacity="0" controls:CrispBorder.IsOn="True" IsHitTestVisible="False"/>
+       <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+       <VisualStateManager.VisualStateGroups>
+        <VisualStateGroup x:Name="CommonStates">
+         <VisualState x:Name="Normal"/>
+         <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Hover.Opacity" Value="1"/></VisualState.Setters></VisualState>
+         <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Hover.Opacity" Value="1"/><Setter Target="BtnRoot.Opacity" Value="0.82"/></VisualState.Setters></VisualState>
+         <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="BtnRoot.Opacity" Value="0.4"/></VisualState.Setters></VisualState>
+         <VisualStateGroup.Transitions><VisualTransition GeneratedDuration="0:0:0.12"/></VisualStateGroup.Transitions>
+        </VisualStateGroup>
+       </VisualStateManager.VisualStateGroups>
+      </Grid>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
  </UserControl.Resources>
  <Border x:Name="ReportFrame" Background="Transparent" BorderThickness="0" CornerRadius="0">
   <Grid>
@@ -27,13 +58,13 @@
      <TextBlock x:Name="ReportMetaText" FontSize="10" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
     </StackPanel>
     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-     <Button x:Name="CopyButton" Click="CopyButton_Click" Width="30" Height="30" Padding="0" CornerRadius="15" Background="Transparent" BorderThickness="0" AutomationProperties.Name="Copy report to clipboard" ToolTipService.ToolTip="Copy report">
+     <Button x:Name="CopyButton" Click="CopyButton_Click" Style="{StaticResource ReportHeaderButtonStyle}" AutomationProperties.Name="Copy report to clipboard" ToolTipService.ToolTip="Copy report">
       <controls:AppIcon x:Name="CopyIcon" Glyph="&#xE8C8;" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
      </Button>
-     <Button x:Name="ExportPdfButton" Click="ExportPdfButton_Click" Width="30" Height="30" Padding="0" CornerRadius="15" Background="Transparent" BorderThickness="0" AutomationProperties.Name="Export report as PDF" ToolTipService.ToolTip="Export PDF">
+     <Button x:Name="ExportPdfButton" Click="ExportPdfButton_Click" Style="{StaticResource ReportHeaderButtonStyle}" AutomationProperties.Name="Export report as PDF" ToolTipService.ToolTip="Export PDF">
       <controls:AppIcon x:Name="ExportPdfIcon" Glyph="&#xEDE1;" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
      </Button>
-     <Button x:Name="DismissButton" Click="DismissButton_Click" Width="30" Height="30" Padding="0" CornerRadius="15" Background="Transparent" BorderThickness="0" AutomationProperties.Name="Dismiss report" ToolTipService.ToolTip="Dismiss report">
+     <Button x:Name="DismissButton" Click="DismissButton_Click" Style="{StaticResource ReportHeaderButtonStyle}" AutomationProperties.Name="Dismiss report" ToolTipService.ToolTip="Dismiss report">
       <controls:AppIcon Glyph="&#xE711;" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
      </Button>
     </StackPanel>

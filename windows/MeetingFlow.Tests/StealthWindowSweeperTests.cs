@@ -52,6 +52,40 @@ public sealed class StealthWindowSweeperTests
         }
     }
 
+    [Fact]
+    public void HiddenOverlappedWindowIsSkippedBySweep()
+    {
+        // Mirrors MediaPlayer SMTC / unactivated overlapped hosts: !IsWindowVisible and not WS_POPUP.
+        var overlapped = CreateWindowEx(0x00000100, "STATIC", "Hidden Overlapped Host",
+            0x04CF0000, 0, 0, 136, 39, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        Assert.NotEqual(IntPtr.Zero, overlapped);
+        try
+        {
+            Assert.False(StealthWindowSweeper.ShouldProtectWindow(overlapped));
+            StealthWindowSweeper.SetActive(true);
+            StealthWindowSweeper.Sweep();
+            Assert.True(GetWindowDisplayAffinity(overlapped, out var affinity));
+            Assert.Equal(0u, affinity);
+        }
+        finally
+        {
+            StealthWindowSweeper.SetActive(false);
+            DestroyWindow(overlapped);
+        }
+    }
+
+    [Fact]
+    public void HelperWindowClassesAreExcludedFromSweep()
+    {
+        Assert.False(StealthWindowSweeper.ShouldProtectWindow(IntPtr.Zero));
+        Assert.False(StealthWindowSweeper.ShouldProtectClassName("MediaPlayer SMTC window - {00000000}"));
+        Assert.False(StealthWindowSweeper.ShouldProtectClassName("H.NotifyIcon_1234"));
+        Assert.False(StealthWindowSweeper.ShouldProtectClassName("IME"));
+        Assert.False(StealthWindowSweeper.ShouldProtectClassName("MSCTFIME UI"));
+        Assert.True(StealthWindowSweeper.ShouldProtectClassName("Microsoft.UI.Content.PopupWindowSiteBridge"));
+        Assert.True(StealthWindowSweeper.ShouldProtectClassName("WinUIDesktopWin32WindowClass"));
+    }
+
     private static IntPtr CreateHiddenPopup()
     {
         // A layered, non-activating tool popup owned by this test process. It is

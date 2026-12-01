@@ -284,19 +284,24 @@
                                 <VisualStateManager.VisualStateGroups>
                                     <VisualStateGroup x:Name="CommonStates">
                                         <VisualState x:Name="Normal"/>
-                                        <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="RowSurface.Background" Value="{StaticResource RowHoverFill}"/></VisualState.Setters></VisualState>
-                                        <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="RowSurface.Background" Value="{StaticResource RowPressedFill}"/></VisualState.Setters></VisualState>
+                                        <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="RowBg.Background" Value="{StaticResource RowHoverFill}"/></VisualState.Setters></VisualState>
+                                        <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="RowBg.Background" Value="{StaticResource RowPressedFill}"/></VisualState.Setters></VisualState>
+                                        <VisualStateGroup.Transitions>
+                                            <VisualTransition GeneratedDuration="0:0:0.12"/>
+                                        </VisualStateGroup.Transitions>
                                     </VisualStateGroup>
                                     <VisualStateGroup x:Name="CheckStates">
                                         <VisualState x:Name="Unchecked"/>
                                         <VisualState x:Name="Checked"><VisualState.Setters>
-                                            <Setter Target="RowSurface.Background" Value="#12FF5500"/>
+                                            <Setter Target="RowBg.Background" Value="#12FF5500"/>
+                                            <Setter Target="RowBg.BorderBrush" Value="#2EFF5500"/>
                                             <Setter Target="ChosenIcon.Visibility" Value="Visible"/>
                                             <Setter Target="OpenIcon.Visibility" Value="Collapsed"/>
                                         </VisualState.Setters></VisualState>
                                     </VisualStateGroup>
                                 </VisualStateManager.VisualStateGroups>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <Border x:Name="RowBg" Grid.ColumnSpan="2" Margin="-12,-9" CornerRadius="10" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" BackgroundSizing="OuterBorderEdge" controls:CrispBorder.IsOn="True" IsHitTestVisible="False"/>
                                 <controls:AppIcon x:Name="OpenIcon" Glyph="circle" FontSize="18" Foreground="{StaticResource TextPrimary}" Opacity="0.45" VerticalAlignment="Top" HorizontalAlignment="Center"/>
                                 <controls:AppIcon x:Name="ChosenIcon" Glyph="check-circle" FontSize="18" Foreground="#FF5500" Visibility="Collapsed" VerticalAlignment="Top" HorizontalAlignment="Center"/>
                                 <ContentPresenter Grid.Column="1" Content="{TemplateBinding Content}" HorizontalContentAlignment="Stretch"/>

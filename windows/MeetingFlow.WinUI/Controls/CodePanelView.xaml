@@ -15,12 +15,13 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="TabSurface" CornerRadius="11" Padding="{TemplateBinding Padding}" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" local:CrispBorder.IsOn="True">
+                        <Border x:Name="TabSurface" CornerRadius="11" Padding="{TemplateBinding Padding}" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" BackgroundSizing="OuterBorderEdge" local:CrispBorder.IsOn="True">
                             <VisualStateManager.VisualStateGroups>
                                 <VisualStateGroup x:Name="CommonStates">
                                     <VisualState x:Name="Normal"/>
-                                    <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="TabSurface.Opacity" Value="0.8"/></VisualState.Setters></VisualState>
-                                    <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="TabSurface.Opacity" Value="0.6"/></VisualState.Setters></VisualState>
+                                    <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="TabSurface.Background" Value="{ThemeResource HoverBackground}"/><Setter Target="TabCaption.Foreground" Value="{ThemeResource TextSecondary}"/></VisualState.Setters></VisualState>
+                                    <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="TabSurface.Background" Value="{ThemeResource PressedBackground}"/><Setter Target="TabCaption.Opacity" Value="0.82"/></VisualState.Setters></VisualState>
+                                    <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="TabSurface.Opacity" Value="0.45"/></VisualState.Setters></VisualState>
                                     <VisualStateGroup.Transitions>
                                         <VisualTransition GeneratedDuration="0:0:0.12"/>
                                     </VisualStateGroup.Transitions>
@@ -49,43 +50,75 @@
         </Style>
         <!-- macOS solutionToolbar chip: 26 pt capsule, 6% fill, 10.5 semibold secondary text. -->
         <Style x:Key="PanelChipStyle" TargetType="Button">
+            <Setter Property="local:ButtonMotion.IsOn" Value="True"/>
             <Setter Property="Height" Value="26"/>
             <Setter Property="Padding" Value="10,0"/>
             <Setter Property="MinHeight" Value="0"/>
             <Setter Property="MinWidth" Value="0"/>
             <Setter Property="CornerRadius" Value="13"/>
-            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BorderBrush" Value="{ThemeResource CardBorderSubtle}"/>
             <Setter Property="FontSize" Value="10.5"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Background" Value="{ThemeResource CaptureTabGroupBackground}"/>
             <Setter Property="Foreground" Value="{ThemeResource TextSecondary}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid x:Name="ChipRoot" Background="Transparent">
+                            <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" BackgroundSizing="OuterBorderEdge" CornerRadius="{TemplateBinding CornerRadius}" local:CrispBorder.IsOn="True" IsHitTestVisible="False"/>
+                            <Border x:Name="HoverOverlay" Background="{ThemeResource HoverBackground}" BorderBrush="{ThemeResource CardBorder}" BorderThickness="{TemplateBinding BorderThickness}" BackgroundSizing="OuterBorderEdge" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" local:CrispBorder.IsOn="True" IsHitTestVisible="False"/>
+                            <ContentPresenter x:Name="ChipContent" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Padding="{TemplateBinding Padding}" Foreground="{TemplateBinding Foreground}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal"/>
+                                    <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="HoverOverlay.Opacity" Value="1"/><Setter Target="ChipContent.Foreground" Value="{ThemeResource TextPrimary}"/></VisualState.Setters></VisualState>
+                                    <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="HoverOverlay.Opacity" Value="1"/><Setter Target="ChipRoot.Opacity" Value="0.82"/></VisualState.Setters></VisualState>
+                                    <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="ChipRoot.Opacity" Value="0.4"/></VisualState.Setters></VisualState>
+                                    <VisualStateGroup.Transitions><VisualTransition GeneratedDuration="0:0:0.12"/></VisualStateGroup.Transitions>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
         <!-- macOS pillButton: capsule, 10 semibold rounded, tinted when prominent. -->
-        <Style x:Key="PanelPillButtonStyle" TargetType="Button">
+        <Style x:Key="PanelPillButtonStyle" TargetType="Button" BasedOn="{StaticResource PanelChipStyle}">
+            <Setter Property="Height" Value="NaN"/>
             <Setter Property="Padding" Value="10,5"/>
-            <Setter Property="MinHeight" Value="0"/>
-            <Setter Property="MinWidth" Value="0"/>
-            <Setter Property="CornerRadius" Value="13"/>
-            <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="FontSize" Value="10"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="FontFamily" Value="{StaticResource RoundedFont}"/>
-            <Setter Property="Background" Value="{ThemeResource CaptureTabGroupBackground}"/>
+            <Setter Property="Foreground" Value="{ThemeResource TextPrimary}"/>
         </Style>
         <Style x:Key="PanelPillProminentStyle" TargetType="Button" BasedOn="{StaticResource PanelPillButtonStyle}">
             <Setter Property="Background" Value="#267DD3FC"/>
+            <Setter Property="BorderBrush" Value="#407DD3FC"/>
         </Style>
         <!-- macOS headerIconButton: 28 pt circle, 6% fill, 9 bold glyph. -->
-        <Style x:Key="PanelHeaderButtonStyle" TargetType="Button">
+        <Style x:Key="PanelHeaderButtonStyle" TargetType="Button" BasedOn="{StaticResource PanelChipStyle}">
             <Setter Property="Width" Value="28"/>
             <Setter Property="Height" Value="28"/>
             <Setter Property="Padding" Value="0"/>
+            <Setter Property="CornerRadius" Value="14"/>
+        </Style>
+        <Style x:Key="PanelSubtleGripStyle" TargetType="Button">
             <Setter Property="MinHeight" Value="0"/>
             <Setter Property="MinWidth" Value="0"/>
-            <Setter Property="CornerRadius" Value="14"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Background" Value="{ThemeResource CaptureTabGroupBackground}"/>
-            <Setter Property="Foreground" Value="{ThemeResource TextSecondary}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Background="Transparent">
+                            <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </UserControl.Resources>
 
@@ -107,8 +140,7 @@
 
             <!-- A hairline of the kind's colour along the top edge (macOS: the only always-visible signal of what the panel is about). -->
             <Border Grid.Row="0" Grid.RowSpan="5" Height="1.5" VerticalAlignment="Top" Margin="-14,0,-14,0" Background="{x:Bind KindHairline, Mode=OneWay}" IsHitTestVisible="False" Visibility="{x:Bind HasHairline, Mode=OneWay}"/>
-            <Button Grid.Row="0" x:Name="ResizeGrip" HorizontalAlignment="Stretch" Height="20" MinHeight="0"
-                    Padding="0" Background="Transparent" BorderThickness="0"
+            <Button Grid.Row="0" x:Name="ResizeGrip" Style="{StaticResource PanelSubtleGripStyle}" HorizontalAlignment="Stretch" Height="20" MinHeight="0"
                     PointerEntered="ResizeGrip_PointerEntered" PointerExited="ResizeGrip_PointerExited"
                     AutomationProperties.Name="Resize Screen insight"
                     AutomationProperties.HelpText="Drag upward to enlarge, or use the Up and Down arrow keys."
@@ -140,16 +172,14 @@
                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Visibility="{x:Bind ShowInsightHeader, Mode=OneWay}"><local:AppIcon Glyph="app-window" FontSize="12"/><TextBlock Text="Screen insight" FontSize="12" FontWeight="SemiBold"/></StackPanel>
 
                 <!-- Earlier captures in this meeting. Paging is free: nothing is re-read. -->
-                <Border Grid.Column="1" CornerRadius="11" Background="{ThemeResource CaptureTabGroupBackground}" Padding="2,0" local:CrispBorder.IsOn="True" Visibility="{x:Bind HasHistory, Mode=OneWay}" VerticalAlignment="Center">
+                <Border Grid.Column="1" CornerRadius="11" Background="{ThemeResource CaptureTabGroupBackground}" BorderBrush="{ThemeResource CardBorderSubtle}" BorderThickness="1" BackgroundSizing="OuterBorderEdge" Padding="2,0" local:CrispBorder.IsOn="True" Visibility="{x:Bind HasHistory, Mode=OneWay}" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" Spacing="2">
-                        <Button Click="PreviousCapture_Click" IsEnabled="{x:Bind HasPreviousCapture, Mode=OneWay}" Width="20" Height="22" Padding="0" MinWidth="0" MinHeight="0"
-                                Background="Transparent" BorderThickness="0" CornerRadius="11"
+                        <Button Click="PreviousCapture_Click" IsEnabled="{x:Bind HasPreviousCapture, Mode=OneWay}" Style="{StaticResource PanelHeaderButtonStyle}" Width="20" Height="22" CornerRadius="11" Background="Transparent" BorderThickness="0"
                                 AutomationProperties.Name="Earlier capture" ToolTipService.ToolTip="Earlier capture (Left arrow)">
                             <local:AppIcon Glyph="caret-left" FontSize="9" SymbolWeight="Bold"/>
                         </Button>
                         <TextBlock Text="{x:Bind HistoryLabel, Mode=OneWay}" FontSize="10" FontWeight="SemiBold" FontFamily="Consolas" VerticalAlignment="Center" Foreground="{ThemeResource TextSecondary}"/>
-                        <Button Click="NextCapture_Click" IsEnabled="{x:Bind HasNextCapture, Mode=OneWay}" Width="20" Height="22" Padding="0" MinWidth="0" MinHeight="0"
-                                Background="Transparent" BorderThickness="0" CornerRadius="11"
+                        <Button Click="NextCapture_Click" IsEnabled="{x:Bind HasNextCapture, Mode=OneWay}" Style="{StaticResource PanelHeaderButtonStyle}" Width="20" Height="22" CornerRadius="11" Background="Transparent" BorderThickness="0"
                                 AutomationProperties.Name="Later capture" ToolTipService.ToolTip="Later capture (Right arrow)">
                             <local:AppIcon Glyph="caret-right" FontSize="9" SymbolWeight="Bold"/>
                         </Button>

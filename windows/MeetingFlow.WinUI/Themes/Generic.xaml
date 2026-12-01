@@ -249,9 +249,9 @@
                     <Grid x:Name="Root" RenderTransformOrigin="0.5,0.5">
                         <Grid.RenderTransform><ScaleTransform x:Name="PressScale" ScaleX="1" ScaleY="1"/></Grid.RenderTransform>
 
-                        <Grid x:Name="Glow" IsHitTestVisible="False" Visibility="Collapsed">
+                        <Grid x:Name="Glow" IsHitTestVisible="False" Opacity="0" Margin="-2,-1,-2,-3">
                             <Border x:Name="GlowOuter" CornerRadius="14" Background="#14FF5500" controls:CrispBorder.IsOn="True"/>
-                            <Border x:Name="GlowInner" CornerRadius="14" Background="#1CFF5500" controls:CrispBorder.IsOn="True"/>
+                            <Border x:Name="GlowInner" CornerRadius="14" Background="#1CFF5500" Margin="1" controls:CrispBorder.IsOn="True"/>
                         </Grid>
 
                         <Border x:Name="Surface" CornerRadius="14" BorderThickness="1" controls:CrispBorder.IsOn="True" BackgroundSizing="OuterBorderEdge"

@@ -26,8 +26,7 @@ public sealed partial class OverlayWindow
         if (LiveStatusCapsule is null) return;
         ApplyLiveStatusAppearance();
         bool live = ViewModel.IsListening && ViewModel.ShowMeetingButton;
-        var amberNow = ViewModel.IsUserPaused || ViewModel.HasUnseenAnswer;
-        var state = (live, amberNow, ViewModel.ShowMeetingButton, ViewModel.IsUserPaused);
+        var state = (live, ViewModel.ShowMeetingButton);
         if (_liveBarState == state) return;
         _liveBarState = state;
         _barFitKey = null;
@@ -50,8 +49,15 @@ public sealed partial class OverlayWindow
     {
         if (LiveStatusCapsule is null) return;
         var amber = ViewModel.IsUserPaused || ViewModel.HasUnseenAnswer;
+        var paused = ViewModel.IsUserPaused;
+        var isDark = ThemeManager.OverlayIsDark;
+        var isRefined = IsRefinedLayout;
+        var state = (amber, paused, isDark, isRefined, _isLivePauseHovered, _barTightness);
+        if (_liveStatusAppearanceState == state) return;
+        _liveStatusAppearanceState = state;
+
         var tint = amber ? Color.FromArgb(0xFF, 0xFF, 0x55, 0x00)
-            : ThemeManager.OverlayIsDark ? Color.FromArgb(0xFF, 0xF8, 0x71, 0x71) : Color.FromArgb(0xFF, 0xDC, 0x26, 0x26);
+            : isDark ? Color.FromArgb(0xFF, 0xF8, 0x71, 0x71) : Color.FromArgb(0xFF, 0xDC, 0x26, 0x26);
         LiveBarDot.Fill = new SolidColorBrush(tint);
         LiveStatusCapsule.Background = new SolidColorBrush(Color.FromArgb(0x24, tint.R, tint.G, tint.B));
         LiveStatusCapsule.BorderBrush = new SolidColorBrush(Color.FromArgb(0x4D, tint.R, tint.G, tint.B));
@@ -64,24 +70,29 @@ public sealed partial class OverlayWindow
         // Pause: a solid neutral chip while live; brand orange with a white glyph while
         // paused, so "press here to resume" is the loudest thing in the capsule.
         var paused = ViewModel.IsUserPaused;
-        var ink = ThemeManager.OverlayIsDark ? Colors.White : Colors.Black;
-        LivePauseGlyph.Glyph = paused ? "ph:play-fill" : "ph:pause-fill";
-        LivePauseGlyph.FontSize = IsRefinedLayout ? 11 : 12;
+        var hovered = _isLivePauseHovered;
+        var isDark = ThemeManager.OverlayIsDark;
+        var ink = isDark ? Colors.White : Color.FromArgb(0xFF, 0x11, 0x18, 0x27);
         LivePauseGlyph.Glyph = paused ? "ph:play-fill" : "ph:pause-fill";
         LivePauseGlyph.FontSize = IsRefinedLayout ? 11 : 12;
         LivePauseGlyph.Width = 12;
+        LivePauseGlyph.Height = 12;
         LivePauseChip.Padding = new Thickness(IsRefinedLayout ? 7 : 8, 0, IsRefinedLayout ? 7 : 8, 0);
         LiveStatusCapsule.Padding = new Thickness(_barTightness >= 2 ? 7 : 8, 0, IsRefinedLayout || _barTightness >= 2 ? 2 : 3, 0);
-        LivePauseChip.Background = new SolidColorBrush(paused ? Color.FromArgb(0xFF, 0xFF, 0x55, 0x00) : Color.FromArgb(0x2B, ink.R, ink.G, ink.B));
-        LivePauseChip.BorderBrush = new SolidColorBrush(paused ? Colors.Transparent : Color.FromArgb(0x1F, ink.R, ink.G, ink.B));
         if (paused)
         {
+            LivePauseChip.Background = new SolidColorBrush(hovered ? Color.FromArgb(0xFF, 0xFF, 0x6A, 0x1F) : Color.FromArgb(0xFF, 0xFF, 0x55, 0x00));
+            LivePauseChip.BorderBrush = new SolidColorBrush(Color.FromArgb(hovered ? (byte)0x59 : (byte)0x38, 0xFF, 0xFF, 0xFF));
             LivePauseGlyph.Foreground = new SolidColorBrush(Colors.White);
             LivePauseKeycap.Background = new SolidColorBrush(Color.FromArgb(0x2E, 0xFF, 0xFF, 0xFF));
             LivePauseKeyText.Foreground = new SolidColorBrush(Color.FromArgb(0xEB, 0xFF, 0xFF, 0xFF));
         }
         else
         {
+            byte fillAlpha = isDark ? (hovered ? (byte)0x3D : (byte)0x2B) : (hovered ? (byte)0x24 : (byte)0x17);
+            byte borderAlpha = isDark ? (hovered ? (byte)0x38 : (byte)0x24) : (hovered ? (byte)0x2E : (byte)0x1F);
+            LivePauseChip.Background = new SolidColorBrush(Color.FromArgb(fillAlpha, ink.R, ink.G, ink.B));
+            LivePauseChip.BorderBrush = new SolidColorBrush(Color.FromArgb(borderAlpha, ink.R, ink.G, ink.B));
             LivePauseGlyph.Foreground = (Brush)RootGrid.Resources["TextPrimary"];
             LivePauseKeycap.ClearValue(Border.BackgroundProperty);
             LivePauseKeyText.ClearValue(TextBlock.ForegroundProperty);
@@ -126,7 +137,7 @@ public sealed partial class OverlayWindow
     // (two steps of tighter padding and gaps), then the profile name truncates. The status chip trims on its own: it
     // lives in the bar's flexible column.
     private bool _barFitQueued;
-    private (double Width, bool Live, bool Meeting, bool Auth, string Profile, bool Keycaps, bool Paused, bool Status, bool Refined, string AnswerKey, string ScreenKey)? _barFitKey;
+    private (double Width, bool Live, bool Meeting, bool Auth, string Profile, bool Keycaps, bool Status, bool Refined, string AnswerKey, string ScreenKey)? _barFitKey;
     private int _barTightness;
 
     private void InvalidateBarFit()
@@ -153,7 +164,7 @@ public sealed partial class OverlayWindow
         var style = AppPreferences.Shared.OverlayLayoutStyle;
         var refined = OverlayLayoutStyles.IsRefined(style);
         var key = (available, ViewModel.IsListening, ViewModel.ShowMeetingButton, ViewModel.IsAuthenticated,
-            ViewModel.ActiveProfileName ?? "", ViewModel.ShowStartKeycap, ViewModel.IsUserPaused, ViewModel.ShowBarStatus, refined,
+            ViewModel.ActiveProfileName ?? "", ViewModel.ShowStartKeycap, ViewModel.ShowBarStatus, refined,
             ViewModel.AnswerNowKeyLabel, ViewModel.CaptureKeyLabel);
         if (_barFitKey == key) return;
         _barFitKey = key;

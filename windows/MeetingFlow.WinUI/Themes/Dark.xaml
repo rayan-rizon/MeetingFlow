@@ -13,6 +13,7 @@
     </LinearGradientBrush>
     <SolidColorBrush x:Key="PillSurfaceFill" Color="#1FFFFFFF"/>
     <SolidColorBrush x:Key="PillSurfaceBorder" Color="#24FFFFFF"/>
+    <SolidColorBrush x:Key="PillHoverBorder" Color="#47FFFFFF"/>
     <!-- Override WinUI 3 bottom-underline elevation borders on TextBox/ComboBox/Control so inputs have a clean uniform macOS FieldChrome border -->
     <SolidColorBrush x:Key="TextControlBorderBrush" Color="#24FFFFFF"/>
     <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#33FFFFFF"/>
@@ -85,8 +86,8 @@
     <SolidColorBrush x:Key="AIText" Color="#FFFF5500"/>
 
     <!-- ═══ Interactive States ═══ -->
-    <SolidColorBrush x:Key="HoverBackground" Color="#15FFFFFF"/>
-    <SolidColorBrush x:Key="PressedBackground" Color="#20FFFFFF"/>
+    <SolidColorBrush x:Key="HoverBackground" Color="#1AFFFFFF"/>
+    <SolidColorBrush x:Key="PressedBackground" Color="#26FFFFFF"/>
     <SolidColorBrush x:Key="SelectedBackground" Color="#25FFFFFF"/>
 
     <!-- ═══ Status Colors ═══ -->

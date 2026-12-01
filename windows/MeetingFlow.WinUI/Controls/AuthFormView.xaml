@@ -220,6 +220,7 @@
                         <Grid ColumnSpacing="9">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <Button x:Name="GoogleBtn"
+                                controls:ButtonMotion.IsOn="True"
                                 Command="{x:Bind ViewModel.GoogleCommand}"
                                 AutomationProperties.Name="Continue with Google"
                                 Grid.Column="0" HorizontalAlignment="Stretch"
@@ -229,6 +230,12 @@
                                 BorderThickness="1"
                                 Height="42" Padding="0"
                                 CornerRadius="{StaticResource ButtonRadius}">
+                            <Button.Resources>
+                                <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#1AFFFFFF"/>
+                                <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#24FFFFFF"/>
+                                <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#2EFFFFFF"/>
+                                <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#3DFFFFFF"/>
+                            </Button.Resources>
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <ProgressRing IsActive="{x:Bind ViewModel.IsGoogleSubmitting, Mode=OneWay}"
                                               Visibility="{x:Bind ViewModel.IsGoogleSubmitting, Mode=OneWay}"
@@ -243,6 +250,7 @@
                         </Button>
 
                         <Button x:Name="AppleBtn"
+                                controls:ButtonMotion.IsOn="True"
                                 Command="{x:Bind ViewModel.AppleCommand}"
                                 AutomationProperties.Name="Continue with Apple"
                                 Grid.Column="1" HorizontalAlignment="Stretch"
@@ -251,6 +259,12 @@
                                 BorderBrush="{StaticResource Hairline}" BorderThickness="1"
                                 Height="42" Padding="0"
                                 CornerRadius="{StaticResource ButtonRadius}">
+                            <Button.Resources>
+                                <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#FFF0F0F2"/>
+                                <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#FFE2E2E6"/>
+                                <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#33FFFFFF"/>
+                                <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#33FFFFFF"/>
+                            </Button.Resources>
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <ProgressRing IsActive="{x:Bind ViewModel.IsAppleSubmitting, Mode=OneWay}"
                                               Visibility="{x:Bind ViewModel.IsAppleSubmitting, Mode=OneWay}"

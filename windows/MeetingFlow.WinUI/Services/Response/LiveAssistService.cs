@@ -37,6 +37,7 @@ public sealed class LiveAssistService : INotifyPropertyChanged, IDisposable
 
     private LiveAssistService()
     {
+        try { _answerReadyPlayer.CommandManager.IsEnabled = false; } catch { /* headless / test hosts */ }
         EventBus.Shared.OnResponseComplete += HandleResponseComplete;
         EventBus.Shared.OnTranscriptionComplete += HandleTranscriptionComplete;
         EventBus.Shared.OnPartialTranscription += HandlePartialTranscription;

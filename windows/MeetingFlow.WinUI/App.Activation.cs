@@ -32,6 +32,36 @@ public sealed partial class App
         {
             AppLogger.Core.Info($"URL scheme activated: {uri}");
             _dispatcherQueue?.TryEnqueue(() => HandleUrlActivation(uri));
+            return;
+        }
+
+        AppLogger.Core.Info("Secondary app launch redirected; surfacing primary window.");
+        _dispatcherQueue?.TryEnqueue(RevealPrimaryUiFromReactivation);
+    }
+
+    private void RevealPrimaryUiFromReactivation()
+    {
+        try
+        {
+            if (_onboardingWindow is not null && !AppPreferences.Shared.OnboardingComplete)
+            {
+                _onboardingWindow.Activate();
+                WindowHelper.BringToFront(_onboardingWindow);
+                return;
+            }
+
+            ClearHiddenByUser();
+            RevealOverlay();
+            if (_overlayWindow is not null)
+            {
+                WindowHelper.SetCloaked(_overlayWindow, false);
+                WindowHelper.SetTopmost(_overlayWindow, true);
+                _overlayWindow.Activate();
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Warning($"Revealing primary window on re-activation failed: {ex.Message}");
         }
     }
 

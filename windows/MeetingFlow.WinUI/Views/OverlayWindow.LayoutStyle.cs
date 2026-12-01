@@ -436,6 +436,7 @@ public sealed partial class OverlayWindow
 
         // The bar: re-run the live-bar layout so the toggles / minimize / gear follow the style.
         _liveBarState = null;
+        _liveStatusAppearanceState = null;
         _barFitKey = null;
         ApplyLiveBarLayout();
         UpdateControlBarDensity();

@@ -67,6 +67,7 @@ internal static partial class StealthWindowSweeper
             int changed = 0;
             foreach (IntPtr hwnd in OwnTopLevelWindows())
             {
+                if (!ShouldProtectWindow(hwnd)) continue;
                 if (GetWindowDisplayAffinity(hwnd, out uint affinity) && affinity != WdaNone) continue;
                 if (!SetWindowDisplayAffinity(hwnd, WdaExcludeFromCapture)) continue;
                 ExcludedBySweep.Add(hwnd);
@@ -88,6 +89,37 @@ internal static partial class StealthWindowSweeper
             return true;
         }, IntPtr.Zero);
         return windows;
+    }
+
+    /// <summary>
+    /// Protects visible application windows and pre-frame popup hosts (WS_POPUP) while skipping
+    /// invisible system/framework helper windows (MediaPlayer SMTC's hidden 136x39 overlapped
+    /// window, H.NotifyIcon, IME hosts) and unactivated WinUIDesktopWin32WindowClass windows,
+    /// whose DWM alpha composition or ghost titlebars at (0, 0) break if excluded early.
+    /// </summary>
+    internal static bool ShouldProtectWindow(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return false;
+        var cls = new System.Text.StringBuilder(256);
+        string className = GetClassName(hwnd, cls, cls.Capacity) > 0 ? cls.ToString() : string.Empty;
+        if (!ShouldProtectClassName(className)) return false;
+        if (IsWindowVisible(hwnd)) return true;
+        if (string.Equals(className, "WinUIDesktopWin32WindowClass", StringComparison.Ordinal)) return false;
+        long style = GetWindowStyle(hwnd);
+        const long WsPopup = 0x80000000L;
+        return (style & WsPopup) != 0;
+    }
+
+    internal static bool ShouldProtectClassName(string className)
+        => !className.StartsWith("H.NotifyIcon", StringComparison.Ordinal)
+            && !className.StartsWith("MediaPlayer SMTC", StringComparison.Ordinal)
+            && !string.Equals(className, "IME", StringComparison.Ordinal)
+            && !string.Equals(className, "MSCTFIME UI", StringComparison.Ordinal);
+
+    private static long GetWindowStyle(IntPtr hwnd)
+    {
+        const int GwlStyle = -16;
+        return IntPtr.Size == 8 ? GetWindowLongPtr64(hwnd, GwlStyle).ToInt64() : GetWindowLong32(hwnd, GwlStyle);
     }
 
     private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
@@ -114,4 +146,10 @@ internal static partial class StealthWindowSweeper
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    private static extern IntPtr GetWindowLongPtr64(IntPtr hwnd, int index);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+    private static extern int GetWindowLong32(IntPtr hwnd, int index);
 }

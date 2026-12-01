@@ -3,7 +3,9 @@ Param(
     [string]$Configuration = 'Release',
     [switch]$NoBuild,
     [switch]$Onboarding,
-    [switch]$ReviewUI
+    [switch]$ReviewUI,
+    [switch]$Interactive,
+    [switch]$Direct
 )
 
 $ErrorActionPreference = 'Stop'
@@ -46,6 +48,41 @@ if (-not $appPath) { throw "Build output not found in: $($candidates -join '; ')
 $launchArguments = @()
 if ($Onboarding) { $launchArguments += '--onboarding' }
 if ($ReviewUI) { $launchArguments += '--ui-review' }
+
+$useInteractiveTask = $Interactive -or (-not $Direct)
+if ($useInteractiveTask) {
+    $taskName = 'MeetingFlowLaunchDesktop'
+    $workDir = Split-Path -Parent $appPath
+    $argString = ($launchArguments | ForEach-Object { "`"$_`"" }) -join ' '
+    $actionParams = @{ Execute = $appPath; WorkingDirectory = $workDir }
+    if ($argString) { $actionParams.Argument = $argString }
+    try {
+        $action = New-ScheduledTaskAction @actionParams
+        $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive
+        Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Force | Out-Null
+        try {
+            Start-ScheduledTask -TaskName $taskName
+            $deadline = [DateTime]::UtcNow.AddSeconds(10)
+            $launched = $null
+            while ([DateTime]::UtcNow -lt $deadline) {
+                $launched = Get-Process -Name MeetingFlow.WinUI -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($launched -and $launched.Responding) { break }
+                Start-Sleep -Milliseconds 250
+            }
+            if (-not $launched) {
+                throw "MeetingFlow.WinUI did not start in the interactive desktop session."
+            }
+            Write-Host "Started current $Configuration build on interactive desktop (PID $($launched.Id), Session $($launched.SessionId)): $appPath"
+            exit 0
+        } finally {
+            Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+        }
+    } catch {
+        if ($Interactive) { throw }
+        Write-Warning "Interactive scheduled launch unavailable ($($_.Exception.Message)); falling back to direct Start-Process."
+    }
+}
+
 $startOptions = @{ FilePath = $appPath; WorkingDirectory = Split-Path -Parent $appPath; PassThru = $true }
 if ($launchArguments.Count -gt 0) { $startOptions.ArgumentList = $launchArguments }
 $appProcess = Start-Process @startOptions

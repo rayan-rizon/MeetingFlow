@@ -179,4 +179,56 @@ public sealed class ControlBarParityTests
         Assert.Contains("WindowHelper.MoveWindowBy(_overlayWindow", hotkeys);
         Assert.Contains("WindowHelper.MoveWindowToClamped(", dragging);
     }
+
+    [Fact]
+    public void PlayPauseDoesNotResetBarLayoutOrShiftCapsules()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "windows", "MeetingFlow.WinUI", "Views", "OverlayWindow.LiveBar.cs")))
+            root = root.Parent;
+
+        var liveBar = File.ReadAllText(Path.Combine(root!.FullName, "windows", "MeetingFlow.WinUI", "Views", "OverlayWindow.LiveBar.cs"));
+        var layoutStart = liveBar.IndexOf("private void ApplyLiveBarLayout()", StringComparison.Ordinal);
+        var layoutEnd = liveBar.IndexOf("private void ApplyLiveStatusAppearance()", layoutStart, StringComparison.Ordinal);
+        var layoutBody = liveBar[layoutStart..layoutEnd];
+        Assert.Contains("var state = (live, ViewModel.ShowMeetingButton);", layoutBody);
+        Assert.DoesNotContain("IsUserPaused", layoutBody);
+
+        var fitStart = liveBar.IndexOf("private void FitBarToWidth()", StringComparison.Ordinal);
+        var fitEnd = liveBar.IndexOf("private const double ProfileNameMaxWidth", fitStart, StringComparison.Ordinal);
+        var fitBody = liveBar[fitStart..fitEnd];
+        Assert.DoesNotContain("IsUserPaused", fitBody);
+
+        var xaml = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "OverlayWindow.xaml"));
+        XElement Named(string name) => xaml.Descendants().Single(e => e.Attribute(Xaml + "Name")?.Value == name);
+        var liveGlyph = Named("LivePauseGlyph");
+        Assert.Equal("12", liveGlyph.Attribute("Width")?.Value);
+        Assert.Equal("12", liveGlyph.Attribute("Height")?.Value);
+        Assert.Equal("True", Named("LivePauseChip").Attributes().Single(a => a.Name.LocalName == "CrispBorder.IsOn").Value);
+        Assert.Equal("True", Named("LiveStatusCapsule").Attributes().Single(a => a.Name.LocalName == "CrispBorder.IsOn").Value);
+        var durations = xaml.Descendants().Where(e => e.Attribute("Text")?.Value == "{Binding MeetingDuration}").ToArray();
+        Assert.NotEmpty(durations);
+        Assert.All(durations, d => Assert.Equal("Tabular", d.Attribute("Typography.NumeralAlignment")?.Value));
+    }
+
+    [Fact]
+    public void BarCapsulesAndChromelessButtonsPreserveBordersAndHover()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "windows", "MeetingFlow.WinUI", "Views", "OverlayWindow.Hover.cs")))
+            root = root.Parent;
+
+        var hover = File.ReadAllText(Path.Combine(root!.FullName, "windows", "MeetingFlow.WinUI", "Views", "OverlayWindow.Hover.cs"));
+        Assert.Contains("LiveScreenCapsule", hover);
+        Assert.Contains("LivePauseButton", hover);
+        Assert.Contains("LiveAnswerButton", hover);
+
+        var xaml = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "OverlayWindow.xaml"));
+        var chromelessStart = xaml.IndexOf("x:Key=\"ChromelessButtonStyle\"", StringComparison.Ordinal);
+        var chromelessEnd = xaml.IndexOf("</Style>", chromelessStart, StringComparison.Ordinal);
+        var chromeless = xaml[chromelessStart..chromelessEnd];
+        Assert.Contains("BorderBrush=\"{TemplateBinding BorderBrush}\"", chromeless);
+        Assert.Contains("BorderThickness=\"{TemplateBinding BorderThickness}\"", chromeless);
+        Assert.Contains("BackgroundSizing=\"OuterBorderEdge\"", chromeless);
+    }
 }

@@ -50,10 +50,9 @@ public static class Program
             var activationArgs = AppInstance.GetCurrent().GetActivatedEventArgs();
             try
             {
-                // The browser grants foreground rights to the process it launches.
-                // Pass those rights to the instance that owns the app window.
-                if (UrlSchemeRegistrar.IsOpenAppActivation(App.TryExtractActivationUri(activationArgs)))
-                    AllowSetForegroundWindow(mainInstance.ProcessId);
+                // The browser (or a desktop re-launch) grants foreground rights to the new process.
+                // Pass those rights to the primary instance so it can surface its window.
+                AllowSetForegroundWindow(mainInstance.ProcessId);
 
                 mainInstance.RedirectActivationToAsync(activationArgs).AsTask().GetAwaiter().GetResult();
             }

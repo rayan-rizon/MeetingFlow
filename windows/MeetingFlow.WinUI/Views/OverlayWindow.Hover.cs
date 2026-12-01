@@ -49,12 +49,27 @@ public sealed partial class OverlayWindow
     private void WireHoverAnimations()
     {
         WireMeetingButtonHover();
+        WireLiveButtonHovers();
         WireControlBarHoverScales();
         WireCapsuleHoverFills();
         WireCollapseAndGearHovers();
         WireStopButtonOpacity(LiveStopButton, LiveStopBorder, restingOpacity: 0.90);
         WireStopButtonOpacity(MinimizedStopButton, MinimizedStopBorder, restingOpacity: 0.92);
         ApplyScaleIfPresent(FocusBtn, hoverScale: 1.0f, pressScale: 0.92f);
+    }
+
+    private void WireLiveButtonHovers()
+    {
+        if (LivePauseButton is not null)
+        {
+            LivePauseButton.PointerEntered += (_, _) => { _isLivePauseHovered = true; ApplyLiveStatusAppearance(); };
+            LivePauseButton.PointerExited += (_, _) => { _isLivePauseHovered = false; ApplyLiveStatusAppearance(); };
+        }
+        if (LiveAnswerButton is not null)
+        {
+            LiveAnswerButton.PointerEntered += (_, _) => { _isLiveAnswerHovered = true; ApplyLiveAnswerButton(); };
+            LiveAnswerButton.PointerExited += (_, _) => { _isLiveAnswerHovered = false; ApplyLiveAnswerButton(); };
+        }
     }
 
     private void WireMeetingButtonHover()
@@ -78,13 +93,18 @@ public sealed partial class OverlayWindow
         ApplyScaleIfPresent(ShowHideButton, hoverScale: 1.0f, pressScale: 0.95f);
         ApplyScaleIfPresent(ProfileChipButton, hoverScale: 1.0f, pressScale: 0.95f);
         ApplyScaleIfPresent(IdleScreenButton, hoverScale: 1.0f, pressScale: 0.95f);
+        ApplyScaleIfPresent(LiveScreenButton, hoverScale: 1.0f, pressScale: 0.95f);
+        ApplyScaleIfPresent(LiveAnswerButton, hoverScale: 1.0f, pressScale: 0.96f);
+        ApplyScaleIfPresent(LivePauseButton, hoverScale: 1.0f, pressScale: 0.95f);
+        ApplyScaleIfPresent(TranscriptLayoutButton, hoverScale: 1.0f, pressScale: 0.96f);
+        ApplyScaleIfPresent(RefinedCopyButton, hoverScale: 1.0f, pressScale: 0.96f);
         ApplyScaleIfPresent(MinimizeBarButton, hoverScale: 1.04f, pressScale: 0.95f);
         ApplyScaleIfPresent(MinimizedPauseButton, hoverScale: 1.0f, pressScale: 0.95f);
     }
 
     private void WireCapsuleHoverFills()
     {
-        foreach (var capsule in new[] { NewSessionCapsule, ShowHideCapsule, ProfileCapsule, IdleScreenCapsule })
+        foreach (var capsule in new[] { NewSessionCapsule, ShowHideCapsule, ProfileCapsule, IdleScreenCapsule, LiveScreenCapsule })
         {
             if (capsule is not null)
                 AnimationHelper.ApplyGlassCapsuleHover(capsule, quiet: true);

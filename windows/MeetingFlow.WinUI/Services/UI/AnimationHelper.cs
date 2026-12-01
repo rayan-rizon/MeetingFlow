@@ -388,33 +388,60 @@ public static class AnimationHelper
         if (border is null) return;
         Func<bool, bool, byte[]> alphas = quiet ? GlassFill.QuietAlphas : GlassFill.Alphas;
         static Windows.UI.Color White(byte alpha) => Windows.UI.Color.FromArgb(alpha, 0xFF, 0xFF, 0xFF);
+        static Windows.UI.Color RimColor(bool dark, byte alpha) => dark
+            ? Windows.UI.Color.FromArgb(alpha, 0xFF, 0xFF, 0xFF)
+            : Windows.UI.Color.FromArgb(alpha, 0x11, 0x18, 0x27);
+        static byte[] RimAlphas(bool dark, bool hovered) => (dark, hovered) switch
+        {
+            (true, false) => [34, 14],
+            (true, true) => [76, 28],
+            (false, false) => [28, 14],
+            (false, true) => [56, 24],
+        };
 
         var brush = new Microsoft.UI.Xaml.Media.LinearGradientBrush
         {
             StartPoint = new Windows.Foundation.Point(0.5, 0),
             EndPoint = new Windows.Foundation.Point(0.5, 1),
         };
-        var rest = alphas(ThemeManager.OverlayIsDark, false);
+        var edgeBrush = new Microsoft.UI.Xaml.Media.LinearGradientBrush
+        {
+            StartPoint = new Windows.Foundation.Point(0.5, 0),
+            EndPoint = new Windows.Foundation.Point(0.5, 1),
+        };
+        var isDark = ThemeManager.OverlayIsDark;
+        var rest = alphas(isDark, false);
+        var restRim = RimAlphas(isDark, false);
         double[] offsets = [0, 0.5, 1];
         for (var i = 0; i < 3; i++)
             brush.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = White(rest[i]), Offset = offsets[i] });
+        edgeBrush.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = RimColor(isDark, restRim[0]), Offset = 0 });
+        edgeBrush.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = RimColor(isDark, restRim[1]), Offset = 1 });
         border.Background = brush;
+        border.BorderBrush = edgeBrush;
 
         Microsoft.UI.Xaml.DispatcherTimer? timer = null;
         var from = new double[3];
         var to = new double[3];
+        var rimFrom = new double[2];
+        var rimTo = new double[2];
         var clock = new System.Diagnostics.Stopwatch();
         var duration = TimeSpan.FromMilliseconds(140);
 
-        void Paint(double[] alphas)
+        void Paint(double[] fillAlphas, double[] edgeAlphas, bool dark)
         {
-            for (var i = 0; i < 3; i++) brush.GradientStops[i].Color = White((byte)Math.Clamp(alphas[i], 0, 255));
+            for (var i = 0; i < 3; i++) brush.GradientStops[i].Color = White((byte)Math.Clamp(fillAlphas[i], 0, 255));
+            for (var i = 0; i < 2; i++) edgeBrush.GradientStops[i].Color = RimColor(dark, (byte)Math.Clamp(edgeAlphas[i], 0, 255));
         }
 
         void StartTween(bool hovered)
         {
-            for (var i = 0; i < 3; i++) { from[i] = brush.GradientStops[i].Color.A; to[i] = alphas(ThemeManager.OverlayIsDark, hovered)[i]; }
-            if (ReducedMotion) { timer?.Stop(); Paint(to); return; }
+            var dark = ThemeManager.OverlayIsDark;
+            var targetFill = alphas(dark, hovered);
+            var targetRim = RimAlphas(dark, hovered);
+            for (var i = 0; i < 3; i++) { from[i] = brush.GradientStops[i].Color.A; to[i] = targetFill[i]; }
+            for (var i = 0; i < 2; i++) { rimFrom[i] = edgeBrush.GradientStops[i].Color.A; rimTo[i] = targetRim[i]; }
+            if (ReducedMotion) { timer?.Stop(); Paint(to, rimTo, dark); return; }
             clock.Restart();
             if (timer is null)
             {
@@ -423,7 +450,10 @@ public static class AnimationHelper
                 {
                     var t = Math.Clamp(clock.Elapsed.TotalMilliseconds / duration.TotalMilliseconds, 0.0, 1.0);
                     var e = 1.0 - Math.Pow(1.0 - t, 3.0);
-                    Paint([from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e, from[2] + (to[2] - from[2]) * e]);
+                    Paint(
+                        [from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e, from[2] + (to[2] - from[2]) * e],
+                        [rimFrom[0] + (rimTo[0] - rimFrom[0]) * e, rimFrom[1] + (rimTo[1] - rimFrom[1]) * e],
+                        ThemeManager.OverlayIsDark);
                     if (t >= 1.0) timer!.Stop();
                 };
             }
@@ -435,8 +465,10 @@ public static class AnimationHelper
         border.ActualThemeChanged += (_, _) =>
         {
             timer?.Stop();
-            var now = alphas(ThemeManager.OverlayIsDark, false);
-            Paint([now[0], now[1], now[2]]);
+            var dark = ThemeManager.OverlayIsDark;
+            var now = alphas(dark, false);
+            var nowRim = RimAlphas(dark, false);
+            Paint([now[0], now[1], now[2]], [nowRim[0], nowRim[1]], dark);
         };
     }
 

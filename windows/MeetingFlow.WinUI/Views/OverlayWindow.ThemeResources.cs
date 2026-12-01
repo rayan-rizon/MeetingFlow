@@ -108,11 +108,22 @@ public sealed partial class OverlayWindow
         SetLocalGradientEdge("GlassCapsuleEdge",
             isDark ? Color.FromArgb(30, 255, 255, 255) : Color.FromArgb(26, 17, 24, 39),
             isDark ? Color.FromArgb(14, 255, 255, 255) : Color.FromArgb(14, 17, 24, 39));
+        SetLocalBrush("AccentBlue", isDark ? Color.FromArgb(255, 0x7D, 0xD3, 0xFC) : Color.FromArgb(255, 0x03, 0x69, 0xA1));
+        SetLocalBrush("OverlayChipFill", isDark ? Color.FromArgb(0x12, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x12, 0x11, 0x18, 0x27));
+        SetLocalBrush("OverlayChipBorder", isDark ? Color.FromArgb(0x29, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x24, 0x11, 0x18, 0x27));
+        SetLocalBrush("AnswerCardFill", isDark ? Color.FromArgb(0x12, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0xB8, 0xFF, 0xFF, 0xFF));
+        SetLocalBrush("AnswerCardBorder", isDark ? Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x1C, 0x11, 0x18, 0x27));
+        SetLocalBrush("ScrollBarThumbFill", isDark ? Color.FromArgb(0xFF, 0x17, 0x17, 0x19) : Color.FromArgb(0x4D, 0x11, 0x18, 0x27));
+        SetLocalBrush("ScrollBarThumbFillPointerOver", isDark ? Color.FromArgb(0xFF, 0x26, 0x26, 0x29) : Color.FromArgb(0x73, 0x11, 0x18, 0x27));
+        SetLocalBrush("ScrollBarThumbFillPressed", isDark ? Color.FromArgb(0xFF, 0x30, 0x30, 0x34) : Color.FromArgb(0x8C, 0x11, 0x18, 0x27));
+        SetLocalBrush("ScrollBarPanningThumbBackground", isDark ? Color.FromArgb(0xFF, 0x17, 0x17, 0x19) : Color.FromArgb(0x4D, 0x11, 0x18, 0x27));
         ApplyPanelGlassTheme(isDark);
         WindowHelper.UpdateShapedBackdropTheme(isDark);
         ApplyOverlayOpacity(AppPreferences.Shared.OverlayOpacity);
         ViewModel.RefreshThemePresentation();
+        _liveStatusAppearanceState = null;
         ApplyLiveStatusAppearance();
+        ApplyLiveAnswerButton();
         ApplyResponseSurfaceForLayout();
         SetComposerFocused(_isComposerFocused);
         UpdateTranscriptLayoutButton();

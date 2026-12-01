@@ -34,9 +34,16 @@ public sealed partial class App
                 _overlayWindow = null;
             };
             _overlayWindow.Activate();
+            if (!AppPreferences.Shared.StealthMode || RuntimeLaunchOptions.ReviewUI)
+                WindowHelper.SetCloaked(_overlayWindow, false);
+            if (_overlayWindow.AppWindow?.IsVisible != true)
+                _overlayWindow.AppWindow?.Show();
         }
         else
         {
+            WindowHelper.SetCloaked(_overlayWindow, false);
+            if (_overlayWindow.AppWindow?.IsVisible != true)
+                _overlayWindow.AppWindow?.Show();
             _overlayWindow.Activate();
         }
         SetupHotkeys();
@@ -128,7 +135,9 @@ public sealed partial class App
     private void RevealOverlay()
     {
         if (_overlayWindow is null) { ShowOverlay(); return; }
+        WindowHelper.SetCloaked(_overlayWindow, false);
         if (_overlayWindow.AppWindow?.IsVisible != true) _overlayWindow.AppWindow?.Show();
+        WindowHelper.SetTopmost(_overlayWindow, true);
     }
 
     /// <summary>

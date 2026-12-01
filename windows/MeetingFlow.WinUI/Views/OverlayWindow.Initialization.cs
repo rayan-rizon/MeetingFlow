@@ -185,11 +185,18 @@ public sealed partial class OverlayWindow
         ApplyInitialInteractionPreferences();
     }
 
+    private bool _initialStealthPending;
+
     private void ApplyInitialInteractionPreferences()
     {
-        // ── Stealth mode ──
+        // Defer SetWindowDisplayAffinity until MainContainer.Loaded (after Activate + DWM blur
+        // setup), keeping the window cloaked in the meantime so no frame leaks to screen shares
+        // and DWM does not lock an opaque white surface onto the unactivated Win32 window.
         if (AppPreferences.Shared.StealthMode && !RuntimeLaunchOptions.ReviewUI)
-            WindowStealthManager.Apply(this, true);
+        {
+            _initialStealthPending = true;
+            WindowHelper.SetCloaked(this, true);
+        }
 
         // ── Click-through ──
         if (AppPreferences.Shared.ClickThrough)

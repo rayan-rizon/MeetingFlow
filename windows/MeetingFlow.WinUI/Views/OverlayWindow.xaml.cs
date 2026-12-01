@@ -166,6 +166,8 @@ public sealed partial class OverlayWindow : Window
     private Action? _heightAnimCompleted;
     private bool _isAnimatingHeight;
     private bool _isMeetingButtonHovered;
+    private bool _isLivePauseHovered;
+    private bool _isLiveAnswerHovered;
     private WindowGeometry? _frameBeforeReport;
     private WindowGeometry? _reportTargetFrame;
     private bool _wasExpandedBeforeReport;
@@ -242,9 +244,19 @@ public sealed partial class OverlayWindow : Window
         // ── Set initial pill shape, no border ──
         // Radius is derived from CurrentCornerRadius so the XAML CornerRadius and
         // code-behind region stay in sync from frame one.
-        MainContainer.Loaded += (_, _) => UpdateContainerShape(
-            cornerRadius: CurrentCornerRadius,
-            showBorder: ViewModel.IsExpanded);
+        MainContainer.Loaded += async (_, _) =>
+        {
+            UpdateContainerShape(
+                cornerRadius: CurrentCornerRadius,
+                showBorder: ViewModel.IsExpanded);
+            if (_initialStealthPending)
+            {
+                _initialStealthPending = false;
+                if (AppPreferences.Shared.StealthMode && !RuntimeLaunchOptions.ReviewUI)
+                    await WindowStealthManager.ApplyAsync(this, true);
+                if (!_closed) WindowHelper.SetCloaked(this, false);
+            }
+        };
     }
 
     // ── Size Persistence ──────────────────────────────────────
@@ -258,7 +270,8 @@ public sealed partial class OverlayWindow : Window
     /// "···" (settings) and a small red stop. The profile, New Session and the big Stop wait
     /// until the meeting ends.
     /// </summary>
-    private (bool Live, bool Amber, bool SignedIn, bool Paused)? _liveBarState;
+    private (bool Live, bool SignedIn)? _liveBarState;
+    private (bool Amber, bool Paused, bool IsDark, bool IsRefined, bool Hovered, int Tightness)? _liveStatusAppearanceState;
 
     /// <summary>
     /// Updates container corner radius and border to match macOS UnifiedView dynamic styling.
