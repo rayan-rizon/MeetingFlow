@@ -122,15 +122,29 @@ public sealed partial class OverlayWindow
 
     private bool MotionIsInstant => _instantMotion || !new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
 
-    private void AnimateWindowHeight(int targetHeight, TimeSpan duration, Action? onCompleted = null, int? targetWidth = null)
+    /// <param name="targetHeight">The window's height when the tween ends.</param>
+    /// <param name="targetWidth">The window's width when the tween ends (default: unchanged).</param>
+    /// <param name="morph">
+    /// The visible surface the tween draws, when that is not the window (a Refined floating bar is narrower than its
+    /// window): it runs from <see cref="SurfaceMorph.FromWidth"/> to <see cref="SurfaceMorph.ToWidth"/> while the window
+    /// is allocated once and set to <paramref name="targetWidth"/> x <paramref name="targetHeight"/> at the end.
+    /// </param>
+    private void AnimateWindowHeight(int targetHeight, TimeSpan duration, Action? onCompleted = null, int? targetWidth = null, SurfaceMorph? morph = null)
     {
-        var startWidth = (int)Math.Round(AppWindow.Size.Width / RasterizationScale);
-        var endWidth = targetWidth ?? startWidth;
+        var windowWidth = (int)Math.Round(AppWindow.Size.Width / RasterizationScale);
+        var windowEndWidth = targetWidth ?? windowWidth;
+        var wasAnimating = _isAnimatingHeight;
+        var wasMorphingWidth = wasAnimating && _heightAnimWidthTarget != _heightAnimWidthStart;
+        // A morph that interrupts another continues from where the surface is now rather than from its own start.
+        var startWidth = morph is { } m ? (wasMorphingWidth ? _heightAnimWidth : m.FromWidth) : windowWidth;
+        var endWidth = morph?.ToWidth ?? windowEndWidth;
+        var tweenTargetHeight = morph?.ToHeight ?? targetHeight;
+        if (morph?.HoldChrome != true) ReleaseChromeHold();
         if (MotionIsInstant || duration == TimeSpan.Zero)
         {
             StopHeightAnimation();
             _animatedSurfaceHeight = targetHeight;
-            SetLogicalWindowSize(endWidth, targetHeight);
+            SetLogicalWindowSize(windowEndWidth, targetHeight);
             onCompleted?.Invoke();
             return;
         }
@@ -146,17 +160,21 @@ public sealed partial class OverlayWindow
         _heightAnimCompleted = null; // drop stale callback without invoking it
         _isAnimatingHeight = false;
 
-        var currentHeight = _animatedSurfaceHeight ?? AppWindow.Size.Height / RasterizationScale;
-        if (Math.Abs(currentHeight - targetHeight) < 0.5 && endWidth == startWidth)
+        var currentHeight = (wasAnimating ? _animatedSurfaceHeight : null) is { } animatedHeight && morph is not null
+            ? animatedHeight
+            : morph?.FromHeight ?? _animatedSurfaceHeight ?? AppWindow.Size.Height / RasterizationScale;
+        if (Math.Abs(currentHeight - tweenTargetHeight) < 0.5 && endWidth == startWidth)
         {
             _animatedSurfaceHeight = targetHeight;
-            SetLogicalWindowSize(endWidth, targetHeight);
+            SetLogicalWindowSize(windowEndWidth, targetHeight);
             onCompleted?.Invoke();
             return;
         }
 
         _heightAnimStart = currentHeight;
-        _heightAnimTarget = targetHeight;
+        _heightAnimTarget = tweenTargetHeight;
+        _heightAnimWindowWidth = windowEndWidth;
+        _heightAnimWindowHeight = targetHeight;
         // Snapshot the width at the START of the animation so concurrent resize
         // events (e.g. bar minimize firing mid-tween) can't be undone by a tick
         // that reads back a stale AppWindow.Size.Width.
@@ -174,10 +192,12 @@ public sealed partial class OverlayWindow
 
         // Allocate the outer viewport ONCE at the larger of start/target bounds so we never
         // invoke synchronous Win32 AppWindow.MoveAndResize per frame during the animation.
-        var viewportWidth = Math.Max(startWidth, endWidth);
+        var viewportWidth = Math.Max(Math.Max(startWidth, endWidth), Math.Max(windowWidth, windowEndWidth));
         var viewportHeight = Math.Max(targetHeight, (int)Math.Round(AppWindow.Size.Height / RasterizationScale));
         _heightAnimViewport = viewportHeight;
-        SetLogicalWindowSize(viewportWidth, viewportHeight);
+        // The surface is centred in the viewport from the first frame (pinned just below), so a grow must not
+        // show the old, left-anchored layout for a frame first.
+        ResizeKeepingCenteredContent(viewportWidth, viewportHeight);
         MainContainer.VerticalAlignment = VerticalAlignment.Top;
         MainContainer.Height = currentHeight;
         if (_heightAnimWidthTarget != _heightAnimWidthStart)
@@ -205,6 +225,8 @@ public sealed partial class OverlayWindow
             return;
         }
 
+        if (_growPending) return; // the window is still growing under a hidden root (ResizeKeepingCenteredContent)
+
         if (_heightAnimFirstTickPending)
         {
             _heightAnimFirstTickPending = false;
@@ -226,11 +248,28 @@ public sealed partial class OverlayWindow
         }
         ApplyPanelCornerRadius(CurrentCornerRadius);
 
-        if (t >= 1.0)
+        // A shrinking surface spends its last 120 ms crawling the final pixels (the ease-out tail). The window
+        // resize that ends it clears the window's surface for a frame, so do it as soon as the capsule is within
+        // 24 px, while the content is still just empty glass, and let the pill arrive afterwards (BarMorph). The
+        // few pixels left snap inside that blank frame, so nothing is seen to jump.
+        var settledEarly = _heightAnimWidthTarget < _heightAnimWidthStart
+            && _heightAnimWindowWidth == _heightAnimWidthTarget
+            && Math.Abs(MainContainer.Width - _heightAnimWidthTarget) <= 24
+            && Math.Abs(current - _heightAnimTarget) <= 2;
+        if (t >= 1.0 || settledEarly)
         {
-            _heightAnimWidth = _heightAnimWidthTarget;
+            if (settledEarly && t < 1.0)
+            {
+                MainContainer.Width = _heightAnimWidthTarget;
+                MainContainer.Height = _heightAnimTarget;
+            }
+            _heightAnimWidth = _heightAnimWindowWidth;
+            // Shrink the HWND while the surface is still pinned to its final size and centred, holding the
+            // content where it is on screen until XAML has re-centred it (see ResizeKeepingCenteredContent).
+            // Releasing the pins first (the old order) left the pill clipped away for a frame and back late.
+            ResizeKeepingCenteredContent(_heightAnimWindowWidth, _heightAnimWindowHeight);
             StopHeightAnimation(invokeCompleted: true);
-            SetLogicalWindowSize(_heightAnimWidthTarget, (int)Math.Round(_heightAnimTarget));
+            BarSurfaceSettled();
             _animatedSurfaceHeight = null;
             ApplyPanelCornerRadius(CurrentCornerRadius);
         }
@@ -238,8 +277,12 @@ public sealed partial class OverlayWindow
 
     private bool _isRenderingHeight;
 
+    private int _heightAnimWindowWidth;
+    private int _heightAnimWindowHeight;
+
     private void StopHeightAnimation(bool invokeCompleted = false)
     {
+        ReleaseChromeHold();
         if (_isRenderingHeight)
         {
             CompositionTarget.Rendering -= HeightAnimTick;

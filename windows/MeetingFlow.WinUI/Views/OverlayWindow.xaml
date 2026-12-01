@@ -622,8 +622,10 @@
                              read as an oval. The live group takes the spare width, so the outer
                              insets stay even however long the timer reads. The panel behind is
                              already the glass, so this draws content only. -->
+                        <!-- Visibility is code-driven (OverlayWindow.BarMorph): the bar and the pill cross-fade
+                             while the surface resizes, so neither can be a plain IsBarMinimized binding. -->
                         <Grid x:Name="MinimizedBar"
-                              Visibility="{Binding IsBarMinimized, Converter={StaticResource BoolToVisibilityConverter}}"
+                              Visibility="Collapsed"
                               Height="36" Padding="4"
                               HorizontalAlignment="Stretch" VerticalAlignment="Center">
                             <Grid.ColumnDefinitions>
@@ -737,7 +739,6 @@
 
                         <!-- ── EXPANDED BAR (macOS: HStack spacing:10, padding: .horizontal 16, .vertical 4) ── -->
                         <Border x:Name="ExpandedBar"
-                                Visibility="{Binding ShowExpandedBar, Converter={StaticResource BoolToVisibilityConverter}}"
                                 Height="36"
                                 Padding="10,0"
                                 controls:CrispBorder.IsOn="True">

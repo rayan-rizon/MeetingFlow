@@ -56,7 +56,8 @@ public sealed partial class OverlayWindow
 
     private void ApplyFloatingPill()
     {
-        if (_closed || ExpandedBar is null) return;
+        // A bar growing out of the pill keeps the container's chrome until the tween ends (BarMorph.HoldContainerChrome).
+        if (_closed || ExpandedBar is null || _chromeHeld) return;
         var floating = IsFloatingPill;
         var standaloneNotice = IsStandaloneCompactNotice;
 
@@ -336,7 +337,7 @@ public sealed partial class OverlayWindow
     {
         try
         {
-            if (!floating)
+            if (!floating || _chromeHeld)
             {
                 WindowHelper.SetShapedBackdropFloating(this, false, 0, default);
                 return;

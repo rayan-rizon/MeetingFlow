@@ -27,7 +27,12 @@ public sealed partial class OverlayWindow
     {
         UpdateControlBarDensity();
         ApplyRefinedMotion(e);
-        if (e.PropertyName == nameof(OverlayViewModel.IsBarMinimized)) UpdateResizeEdges();
+        if (e.PropertyName == nameof(OverlayViewModel.IsBarMinimized))
+        {
+            // After the chrome switch above, which resets the bar's alignment: the cross-fade pins it afterwards.
+            SyncBarPresence();
+            UpdateResizeEdges();
+        }
         if (e.PropertyName == nameof(OverlayViewModel.IsListening)) ResizeMinimizedPill();
         if (ApplyMeetingStateChange(e)) return;
         if (ApplyContentStateChange(e)) return;
@@ -173,10 +178,18 @@ public sealed partial class OverlayWindow
         FeedbackBanners.Height = FeedbackHeight;
         PresentWithMotion(FeedbackBanners, ViewModel.ShowBanner, BannerMotion);
         ApplyFloatingPill();
-        if (!ViewModel.IsBarMinimized)
+        // The view model re-raises ShowBanner whenever the bar is minimized or restored although nothing about the
+        // banner changed. Re-sizing the window for that raced the real minimize/restore tween: it resized the pill's
+        // window to the full bar height before the tween started, and the minimum-width clamp then grew it to the full
+        // bar width in one step, a frame before the surface began to grow.
+        var bannerChanged = ViewModel.ShowBanner != _bannerWasShown;
+        _bannerWasShown = ViewModel.ShowBanner;
+        if (!ViewModel.IsBarMinimized && bannerChanged)
             AnimateWindowHeight(ViewModel.IsExpanded ? ResolveExpandedHeight() : CollapsedBarHeight(false),
                 ViewModel.ShowCompactNoticeBanner ? TimeSpan.Zero : TimeSpan.FromMilliseconds(280));
     }
+
+    private bool _bannerWasShown;
 
     private void PresentShowCodePanelChange(PropertyChangedEventArgs e)
     {

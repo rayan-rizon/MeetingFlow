@@ -133,12 +133,10 @@ internal sealed class RoundedAcrylicBackdrop : SystemBackdrop
         if (_geometry is null || _shape is null || _surface is null) return;
         var size = _window.AppWindow.Size;
         float scale = (float)WindowHelper.GetRasterizationScale(_window);
-        var content = _window.Content as FrameworkElement;
-        // The HWND backdrop surface uses physical pixels; XAML supplies logical
-        // sizes. Explicit scaling keeps an un-stretched mask correct at high DPI.
-        var physical = new Vector2(
-            MathF.Max(1, MathF.Round((float)(content?.ActualWidth > 0 ? content.ActualWidth * scale : size.Width))),
-            MathF.Max(1, MathF.Round((float)(content?.ActualHeight > 0 ? content.ActualHeight * scale : size.Height))));
+        // The mask lives in the HWND's own pixel space, so size it from the window, which updates the moment it is
+        // resized. The XAML root's ActualWidth lags a frame or two behind a resize, and a mask centred on that stale
+        // width sat outside the shrunken window, leaving the pill without its glass.
+        var physical = new Vector2(MathF.Max(1, size.Width), MathF.Max(1, size.Height));
         // Keep the sampling surface fixed while revealing the shape. Resizing this
         // surface every frame makes Windows resample the bar's acrylic and flash.
         const float ss = 2f;

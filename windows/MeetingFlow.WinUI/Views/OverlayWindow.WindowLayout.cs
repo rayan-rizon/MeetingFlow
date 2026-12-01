@@ -88,7 +88,6 @@ public sealed partial class OverlayWindow
             ApplyRestoredBarSurface(duration);
 
         RefreshDragRegion();
-        PlayBarMorphReveal(minimized ? MinimizedBar : ExpandedBar);
     }
 
     private void ApplyMinimizedBarSurface(TimeSpan duration)
@@ -96,7 +95,12 @@ public sealed partial class OverlayWindow
         if (OverlayContentBorder.Visibility == Visibility.Visible && !MotionIsInstant)
             AnimateElementOpacity(OverlayContentBorder, 0.0, 110);
         UpdateContainerShape(cornerRadius: MinimizedBarRadius, showBorder: false);
-        AnimateWindowHeight(MinimizedBarHeight, duration, onCompleted: SettleCollapsedContent, targetWidth: MinimizedBarWidth);
+
+        // Refined: the surface that shrinks is the floating capsule, not the (wider) window around it.
+        SurfaceMorph? morph = IsRefinedLayout && _lastExpandedBarWidth > 0
+            ? new SurfaceMorph((int)Math.Round(_lastExpandedBarWidth), MinimizedBarHeight, MinimizedBarWidth, MinimizedBarHeight)
+            : null;
+        AnimateWindowHeight(MinimizedBarHeight, duration, onCompleted: SettleCollapsedContent, targetWidth: MinimizedBarWidth, morph: morph);
     }
 
     private void ApplyRestoredBarSurface(TimeSpan duration)
@@ -106,7 +110,20 @@ public sealed partial class OverlayWindow
         UpdateContainerShape(
             cornerRadius: ViewModel.IsExpanded ? ExpandedRadius : CompactBarRadius,
             showBorder: ViewModel.IsExpanded);
-        AnimateWindowHeight(barH, duration, onCompleted: SettleRestoredBar, targetWidth: w);
+
+        // Refined: the pill grows into the floating capsule (not the wider window around it). The container's chrome
+        // stands in for the capsule until the tween ends, so the glass and the shape grow together.
+        SurfaceMorph? morph = null;
+        if (IsRefinedLayout && !ViewModel.IsExpanded && barH == OverlayLayoutPolicy.RefinedBarHeight)
+        {
+            var barWidth = Math.Min(MeasureFloatingBarWidth(), w);
+            if (barWidth > MinimizedBarWidth)
+            {
+                HoldContainerChrome();
+                morph = new SurfaceMorph(MinimizedBarWidth, MinimizedBarHeight, barWidth, MinimizedBarHeight, HoldChrome: true);
+            }
+        }
+        AnimateWindowHeight(barH, duration, onCompleted: SettleRestoredBar, targetWidth: w, morph: morph);
     }
 
     /// <summary>A tween that replaced a collapse drops that collapse's callback, so the hidden panel is settled here.</summary>
@@ -119,43 +136,6 @@ public sealed partial class OverlayWindow
     {
         SettleCollapsedContent();
         if (_floatingPillApplied) ScheduleBackdropResync();
-    }
-
-    private void PlayBarMorphReveal(UIElement? target)
-    {
-        if (target is null) return;
-        try
-        {
-            var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(target);
-            visual.StopAnimation("Opacity");
-            visual.StopAnimation("Scale");
-            if (MotionIsInstant || _compositor is null)
-            {
-                visual.Opacity = 1f;
-                visual.Scale = System.Numerics.Vector3.One;
-                return;
-            }
-            var ease = _compositor.CreateCubicBezierEasingFunction(
-                new System.Numerics.Vector2(0.22f, 1f),
-                new System.Numerics.Vector2(0.36f, 1f));
-            var duration = TimeSpan.FromMilliseconds(160);
-            if (target is FrameworkElement fe)
-                visual.CenterPoint = new System.Numerics.Vector3((float)Math.Max(1, fe.ActualWidth) / 2f, (float)Math.Max(1, fe.ActualHeight) / 2f, 0f);
-
-            var fade = _compositor.CreateScalarKeyFrameAnimation();
-            fade.InsertKeyFrame(0f, 0.25f);
-            fade.InsertKeyFrame(1f, 1f, ease);
-            fade.Duration = duration;
-
-            var scale = _compositor.CreateVector3KeyFrameAnimation();
-            scale.InsertKeyFrame(0f, new System.Numerics.Vector3(0.97f, 0.97f, 1f));
-            scale.InsertKeyFrame(1f, System.Numerics.Vector3.One, ease);
-            scale.Duration = duration;
-
-            visual.StartAnimation("Opacity", fade);
-            visual.StartAnimation("Scale", scale);
-        }
-        catch { }
     }
 
     /// <summary>The pill is wider while a meeting runs (timer, stop, pause): follow the meeting state as macOS does.</summary>
@@ -185,7 +165,6 @@ public sealed partial class OverlayWindow
 
         UpdateContentMode(animate: true);
         if (!ViewModel.ShowMeetingReport) AnimateContentTransition(true);
-        RevealRestoredExpandedBarIfNeeded(morphWidth, currentW);
 
         AnimateWindowHeight(
             ResolveExpandTargetHeight(),
@@ -201,12 +180,6 @@ public sealed partial class OverlayWindow
     {
         if (currentW != expandW && !morphWidth)
             SetLogicalWindowSize(expandW, (int)Math.Round(AppWindow.Size.Height / RasterizationScale));
-    }
-
-    private void RevealRestoredExpandedBarIfNeeded(bool morphWidth, int currentW)
-    {
-        if (morphWidth && currentW <= MinimizedBarWidthListening + 20)
-            PlayBarMorphReveal(ExpandedBar);
     }
 
     private void CollapseOverlaySurface()

@@ -215,6 +215,7 @@ public sealed partial class OverlayWindow : Window
 
         // ── Get compositor for animations ──
         _compositor = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(MainContainer).Compositor;
+        InitializeBarPresence();
 
         WireResizeHandles();
 
