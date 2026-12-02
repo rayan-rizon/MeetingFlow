@@ -135,7 +135,7 @@ fn containment(first: &str, second: &str) -> f64 {
 }
 
 fn word_set(text: &str) -> std::collections::HashSet<String> {
-    text.split(|c: char| !c.is_alphanumeric() && c != '\'')
+    text.split(|c: char| !crate::response_quality::is_word_char(c) && c != '\'')
         .filter(|word| !word.is_empty())
         .map(str::to_lowercase)
         .collect()

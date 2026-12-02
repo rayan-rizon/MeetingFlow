@@ -105,4 +105,30 @@ final class AdaptiveResponsePolicyTests: XCTestCase {
         XCTAssertNotEqual(policy.band, .expanded)
         XCTAssertLessThanOrEqual(policy.maxSentences, 4)
     }
+
+    /// A language that costs about twice the tokens per word doubles the policy's
+    /// allowance. The live budget must keep that doubling through the Swift policy
+    /// struct, which rebuilds the core record: a cap tuned in English tokens cut
+    /// Bengali answers at half the words they were asked for.
+    func testANonEnglishAnswerKeepsItsDoubledLiveBudget() {
+        func budget(_ language: String) -> (policy: Int, live: Int) {
+            var profile = UserProfile(length: .detailed)
+            profile.interviewLanguage = language
+            let turn = ConversationTurn(
+                speaker: .interviewer,
+                text: "Tell me about a time you debugged a hard production incident under pressure.",
+                confidence: 0.95,
+                detectedLanguage: language,
+                questionCategory: .technical,
+                utteranceIntent: .question
+            )
+            let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: profile)
+            return (policy.maxOutputTokens, ResponseStreamingBudget.liveTokenBudget(for: .gpt6Luna, policy: policy, category: .technical))
+        }
+        let english = budget("en")
+        let bengali = budget("bn")
+        XCTAssertEqual(bengali.policy, english.policy * 2)
+        XCTAssertEqual(english.live, english.policy)
+        XCTAssertEqual(bengali.live, bengali.policy)
+    }
 }

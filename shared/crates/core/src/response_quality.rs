@@ -16,6 +16,7 @@ mod grounding;
 mod profile_facts;
 mod stream;
 mod text;
+pub(crate) use text::{is_sentence_terminator, is_word_char};
 mod validation;
 
 pub use coherence::check_session_coherence;

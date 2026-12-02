@@ -20094,6 +20094,17 @@ public func planRefinement(answer: RefinementAnswer, turn: RefinementTurn, canRe
 })
 }
 /**
+ * How many times the English token allowance this policy was resolved with,
+ * read back from its key so callers need not carry the language separately.
+ */
+public func policyLanguageScale(policy: AdaptiveResponsePolicy) -> UInt32 {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_policy_language_scale(
+        FfiConverterTypeAdaptiveResponsePolicy.lower(policy),$0
+    )
+})
+}
+/**
  * Fix casing of technical/profile terms in an English transcript.
  * Longer needles win (e.g. "swift ui" before "swift") — Swift parity.
  */
@@ -21281,6 +21292,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_plan_refinement() != 7937) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_policy_language_scale() != 64336) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_post_process_transcript() != 15964) {

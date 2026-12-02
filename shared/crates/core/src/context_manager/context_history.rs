@@ -34,18 +34,18 @@ pub(super) fn build_history_section(
     if let Some(summary) = summary_section {
         sections.push(format!("=== Earlier Conversation Summary ===\n{}", summary));
     }
-    sections.extend(recent_history_sections(&recent_turns, prompt_meeting_type(profile)));
+    sections.extend(recent_history_sections(&recent_turns));
     if sections.is_empty() {
         return session_start_label(prompt_meeting_type(profile)).to_string();
     }
     sections.join("\n\n")
 }
 
-fn recent_history_sections(turns: &[ConversationTurn], mode: PromptMeetingType) -> Vec<String> {
+fn recent_history_sections(turns: &[ConversationTurn]) -> Vec<String> {
     let human: Vec<_> = turns.iter().filter(|turn| turn.speaker != SpeakerLabel::Ai).cloned().collect();
     let mut sections = Vec::new();
     if !human.is_empty() {
-        sections.push(format!("=== Conversation History ===\n{}", history_lines(&human, mode).join("\n")));
+        sections.push(format!("=== Conversation History ===\n{}", history_lines(&human).join("\n")));
     }
     let mut drafts = turns.iter().rev().filter(|turn| turn.speaker == SpeakerLabel::Ai);
     if let Some(draft) = drafts.next() {
@@ -288,10 +288,7 @@ fn cap_facts(facts: Vec<String>, max: usize) -> Vec<String> {
     out
 }
 
-fn history_lines(
-    recent_turns: &[ConversationTurn],
-    meeting_type: PromptMeetingType,
-) -> Vec<String> {
+fn history_lines(recent_turns: &[ConversationTurn]) -> Vec<String> {
     let verbatim_count = AppConfig::VERBATIM_HISTORY_TURNS;
     recent_turns
         .iter()
@@ -301,7 +298,7 @@ fn history_lines(
             if distance_from_end < verbatim_count {
                 prompt_representation(turn)
             } else {
-                compress_turn_for_prompt(turn, meeting_type)
+                compress_turn_for_prompt(turn)
             }
         })
         .collect()
@@ -335,21 +332,26 @@ fn build_summary_section(state: &ContextState) -> Option<String> {
     }
 }
 
-fn prompt_representation(turn: &ConversationTurn) -> String {
-    let role = match turn.speaker {
+fn speaker_role(speaker: SpeakerLabel) -> &'static str {
+    match speaker {
         SpeakerLabel::Interviewer => "Interviewer",
         SpeakerLabel::Candidate => "You",
         SpeakerLabel::Ai => "AI draft (not human evidence)",
         SpeakerLabel::Unknown => "Unknown",
-    };
+    }
+}
+
+fn prompt_representation(turn: &ConversationTurn) -> String {
     format!(
         "{}: {}",
-        role,
+        speaker_role(turn.speaker),
         crate::answer_diagram::without_diagram(&turn.text)
     )
 }
 
-fn compress_turn_for_prompt(turn: &ConversationTurn, meeting_type: PromptMeetingType) -> String {
+/// The other speaker's turns stay whole (they are the question evidence); every
+/// other turn is compressed to its first sentences.
+fn compress_turn_for_prompt(turn: &ConversationTurn) -> String {
     if turn.speaker == SpeakerLabel::Interviewer {
         return prompt_representation(turn);
     }
@@ -359,25 +361,7 @@ fn compress_turn_for_prompt(turn: &ConversationTurn, meeting_type: PromptMeeting
         &crate::answer_diagram::without_diagram(&turn.text),
         AppConfig::COMPRESSED_HISTORY_MAX_SENTENCES,
     );
-    let role = match turn.speaker {
-        SpeakerLabel::Interviewer => interviewer_name(meeting_type),
-        SpeakerLabel::Candidate => "You",
-        SpeakerLabel::Ai => "AI draft (not human evidence)",
-        SpeakerLabel::Unknown => "Unknown",
-    };
-    format!("[{}] {}", role, compressed)
-}
-
-fn interviewer_name(meeting_type: PromptMeetingType) -> &'static str {
-    match meeting_type {
-        PromptMeetingType::Interview => "Interviewer",
-        PromptMeetingType::Meeting => "Colleague",
-        PromptMeetingType::ClientCall => "Client",
-        PromptMeetingType::Casual => "Person",
-        PromptMeetingType::Brainstorming => "Facilitator",
-        PromptMeetingType::Presentation => "Audience",
-        PromptMeetingType::Unknown => "Speaker",
-    }
+    format!("[{}] {}", speaker_role(turn.speaker), compressed)
 }
 
 fn compress_turn_text(text: &str, max_sentences: usize) -> String {

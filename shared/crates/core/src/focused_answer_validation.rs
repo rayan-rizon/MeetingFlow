@@ -43,7 +43,12 @@ fn sourced_extraction(text: &str, sources: &[String], action: bool) -> bool {
     if quote.is_empty() {
         return false;
     }
-    let sourced = sources.iter().any(|source| source.contains(quote));
+    // The prompt closes the current speech with "." when the transcript had no
+    // end mark, so a verbatim copy may carry a stop the stored source lacks.
+    let unstopped = quote.trim_end_matches(crate::response_quality::is_sentence_terminator);
+    let sourced = sources
+        .iter()
+        .any(|source| source.contains(quote) || (!unstopped.is_empty() && source.contains(unstopped)));
     let attribution = !action || attributed_fields(&fields, quote);
     sourced && attribution
 }

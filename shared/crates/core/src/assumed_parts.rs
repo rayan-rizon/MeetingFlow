@@ -209,7 +209,7 @@ fn profile_words(profile: &UserProfile) -> HashSet<String> {
     // tool or name that only it mentions is not something the user has done.
     [&profile.resume_text, &profile.extra_context, &profile.company_name, &profile.role, &profile.industry]
         .iter()
-        .flat_map(|text| text.split(|c: char| !c.is_alphanumeric()))
+        .flat_map(|text| text.split(|c: char| !crate::response_quality::is_word_char(c)))
         .filter(|w| !w.is_empty())
         .map(str::to_lowercase)
         .collect()

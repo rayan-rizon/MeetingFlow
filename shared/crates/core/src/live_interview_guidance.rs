@@ -228,7 +228,7 @@ fn meaningful_tokens(text: &str) -> HashSet<String> {
     ];
 
     text.to_lowercase()
-        .split(|character: char| !character.is_alphanumeric())
+        .split(|character: char| !crate::response_quality::is_word_char(character))
         .filter(|token| token.len() > 1 && !STOP_WORDS.contains(token))
         .map(stem_token)
         .collect()

@@ -579,3 +579,13 @@ fn auto_fix_removes_known_placeholders_only() {
 fn auto_fix_collapses_double_spaces_even_with_nothing_to_strip() {
     assert_eq!(auto_fix("  one  two   three  "), "one two  three");
 }
+
+#[test]
+fn minimum_substance_treats_every_sentence_terminator_as_complete() {
+    // A short Bengali, Hindi, Chinese or Arabic answer that ends in its own full
+    // stop is as complete as an English one ending in ".".
+    let english = check_minimum_substance(7, ResponseBand::Standard, "this is a fairly short answer here.", false);
+    for text in ["এটা একটি খুব ছোট কিন্তু সম্পূর্ণ উত্তর।", "यह एक छोटा लेकिन पूरा उत्तर है॥", "这是一个简短但完整的回答。", "هذا جواب قصير لكنه كامل؟"] {
+        assert_eq!(check_minimum_substance(7, ResponseBand::Standard, text, false), english, "{text}");
+    }
+}

@@ -34,6 +34,10 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
     public let shouldLeadWithDirectAnswer: Bool
     public let speakabilityHint: String
     public internal(set) var requiresCode = false
+    /// Times the English token allowance this policy was resolved with (2 for a
+    /// language that costs about twice the tokens per word). Carried in the cache
+    /// key so the core's live budget scales its cap with it after the round trip.
+    public internal(set) var tokenScale = 1
 
     public var isBrief: Bool {
         band <= .short
@@ -72,7 +76,7 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
             "t\(maxOutputTokens)",
             prefersBullets ? "bullets" : "prose",
             allowsMultipleParagraphs ? "multi-paragraph" : "single-paragraph"
-        ].joined(separator: "|") + (requiresCode ? "|code" : "")
+        ].joined(separator: "|") + (tokenScale > 1 ? "|x\(tokenScale)" : "") + (requiresCode ? "|code" : "")
     }
 
 
@@ -91,7 +95,7 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
             profile: effectiveProfile,
             speechLanguageCode: effectiveProfile.interviewLanguage
         )
-        return AdaptiveResponsePolicy(
+        var policy = AdaptiveResponsePolicy(
             utteranceIntent: core.utteranceIntent.toSwift(),
             band: core.band.toAdaptiveBand(),
             minSentences: Int(core.minSentences),
@@ -105,6 +109,8 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
             speakabilityHint: core.speakabilityHint,
             requiresCode: core.requiresCode
         )
+        policy.tokenScale = Int(MeetingFlowCore.policyLanguageScale(policy: core))
+        return policy
     }
 
     public static func isRolePlay(_ text: String) -> Bool {

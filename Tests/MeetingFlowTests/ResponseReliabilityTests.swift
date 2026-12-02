@@ -296,6 +296,15 @@ final class ResponseManagerReliabilityTests: XCTestCase {
         XCTAssertEqual(AIProxyClient.joinTextParts(["I compared them.»", "Later I shared it"], mode: .repairWordBoundaries), "I compared them.» Later I shared it")
     }
 
+    /// Bengali, Hindi, Chinese, Japanese and Arabic answers end in their own full
+    /// stop. Reading only `. ! ?` held a finished Micro answer back as unfinished.
+    func testEverySentenceTerminatorEndsAPreview() {
+        for ending in ["আমি এটা করেছি।", "मैंने यह किया है॥", "我已经完成了。", "完了しました！", "هل فعلت ذلك؟", "یہ کیا ہے۔"] {
+            XCTAssertTrue(ResponseStreamingPreviewPolicy.hasTerminalEnding(ResponsePreviewText(rawValue: ending)), ending)
+        }
+        XCTAssertFalse(ResponseStreamingPreviewPolicy.hasTerminalEnding(ResponsePreviewText(rawValue: "আমি এটা করেছি")))
+    }
+
     func testShortVisibleFlashPreviewArmsTimeoutRecovery() {
         XCTAssertTrue(
             ResponseManager.shouldArmStreamTimeout(

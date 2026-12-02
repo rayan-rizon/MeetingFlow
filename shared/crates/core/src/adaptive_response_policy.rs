@@ -256,6 +256,8 @@ pub fn resolve_adaptive_policy(
         .to_string(),
     ];
     cache_variant_parts.extend(language_part);
+    let language_scale = language_token_multiplier(&profile);
+    cache_variant_parts.extend((language_scale > 1).then(|| format!("{LANGUAGE_SCALE_KEY_PREFIX}{language_scale}")));
     cache_variant_parts.extend(requires_code.then(|| "code".to_string()));
     let cache_variant_key = cache_variant_parts.join("|");
 
@@ -634,12 +636,38 @@ fn is_minimal_reply_intent(intent: UtteranceIntent) -> bool {
     )
 }
 
-fn token_budget(band: ResponseBand, profile: &UserProfile, speech_language_code: &str) -> u32 {
-    let multiplier: u32 = if profile.interview_language.eq_ignore_ascii_case("en") {
+/// Tokens a word costs outside English, relative to English: Bengali, Hindi,
+/// Arabic and CJK answers take about twice as many.
+fn language_token_multiplier(profile: &UserProfile) -> u32 {
+    if profile.interview_language.eq_ignore_ascii_case("en") {
         1
     } else {
         2
-    };
+    }
+}
+
+/// The key part that records a non-English token allowance (`x2`). English keys
+/// keep their original shape.
+const LANGUAGE_SCALE_KEY_PREFIX: &str = "x";
+
+/// How many times the English token allowance this policy was resolved with,
+/// read back from its key so callers need not carry the language separately.
+#[uniffi::export]
+pub fn policy_language_scale(policy: AdaptiveResponsePolicy) -> u32 {
+    language_scale_of(&policy)
+}
+
+pub(crate) fn language_scale_of(policy: &AdaptiveResponsePolicy) -> u32 {
+    policy
+        .cache_variant_key
+        .split('|')
+        .find_map(|part| part.strip_prefix(LANGUAGE_SCALE_KEY_PREFIX)?.parse::<u32>().ok())
+        .unwrap_or(1)
+        .max(1)
+}
+
+fn token_budget(band: ResponseBand, profile: &UserProfile, speech_language_code: &str) -> u32 {
+    let multiplier = language_token_multiplier(profile);
     let base_budget: u32 = match (profile.length, band) {
         (ResponseLength::Concise, ResponseBand::Micro) => 48,
         (ResponseLength::Concise, ResponseBand::Short) => 96,

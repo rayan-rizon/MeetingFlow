@@ -48,8 +48,14 @@ static ERROR_LINE_PATTERNS: Lazy<Vec<Regex>> = Lazy::new(|| {
 
 // Inline error pattern (no options => default). Note Swift default `.` does NOT
 // match newline; the regex crate default also does not.
+//
+// It is anchored to the start of a line: a leaked provider error is a line of its
+// own ("error calling the Gemini API: quota exceeded"). Matching anywhere cut a
+// spoken sentence at "failed" whenever "API" followed it on the same line
+// ("When a request failed on the payment API, I added retries" became
+// "When a request").
 static INLINE_ERROR_PATTERN: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(r"\b(ERROR|error|failed|timeout|exception|crash|fatal)\b.*\bAPI\b.*").unwrap()
+    Regex::new(r"(?m)^[^\w\n]*(ERROR|error|failed|timeout|exception|crash|fatal)\b.*\bAPI\b.*").unwrap()
 });
 
 // Step 1: delimiter blocks. `[\s\S]` matches everything incl. newlines.
@@ -92,9 +98,6 @@ static META_PATTERNS: Lazy<Vec<Regex>> = Lazy::new(|| {
         r"(?mi)^\*?Reasoning:.*$",
         r"(?mi)^\*?Analysis:.*$",
         r"(?mi)^\*?Let me think.*$",
-        r"(?mi)^\*?Wait,.*$",
-        r"(?mi)^\*?Actually,.*$",
-        r"(?mi)^\*?Hmm,.*$",
         r"(?mi)^\*?On second thought.*$",
         r"(?mi)^\*?Correction:.*$",
         r"(?mi)^\*?Re-evaluating:.*$",
@@ -107,6 +110,37 @@ static META_PATTERNS: Lazy<Vec<Regex>> = Lazy::new(|| {
     .map(|p| Regex::new(p).unwrap())
     .collect()
 });
+
+// Step 4b: conversational openers. A model that leaks its reasoning writes
+// "Wait, let me redo that." on its own line, but a spoken answer can open with
+// the same words ("Actually, we migrated that service last quarter."). A reply
+// that is a single such line without any self-talk is kept; see
+// `is_single_spoken_line`.
+static CONVERSATIONAL_OPENER_PATTERNS: Lazy<Vec<Regex>> = Lazy::new(|| {
+    [r"(?mi)^\*?Wait,.*$", r"(?mi)^\*?Actually,.*$", r"(?mi)^\*?Hmm,.*$"]
+        .iter()
+        .map(|p| Regex::new(p).unwrap())
+        .collect()
+});
+
+/// Words that make an opener line a model talking to itself, not to the room.
+static REASONING_CUE: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(
+        r"(?i)\b(?:let me|let's|i should|i need to|i'll|i will (?:re|try)|reconsider|re-?(?:read|think|evaluate|check)|rephrase|redo|misread|second thought|the user|the question|my (?:answer|response|previous))\b",
+    )
+    .unwrap()
+});
+
+/// The whole reply is one line that opens with "Wait," / "Actually," / "Hmm,"
+/// and does not reason about itself: that is a spoken answer ("Actually, we
+/// migrated that service last quarter"), not a leaked self-correction.
+fn is_single_spoken_line(text: &str) -> bool {
+    let mut lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
+    let (Some(line), None) = (lines.next(), lines.next()) else {
+        return false;
+    };
+    CONVERSATIONAL_OPENER_PATTERNS.iter().any(|re| re.is_match(line)) && !REASONING_CUE.is_match(line)
+}
 
 // Step 5: placeholder token patterns (no options => default, case-sensitive)
 static PLACEHOLDER_PATTERNS: Lazy<Vec<Regex>> = Lazy::new(|| {
@@ -253,6 +287,11 @@ pub fn sanitize_response_output(text: String) -> String {
     // 4. Strip lines starting with meta-commentary markers
     for re in META_PATTERNS.iter() {
         result = re.replace_all(&result, "").into_owned();
+    }
+    if !is_single_spoken_line(&result) {
+        for re in CONVERSATIONAL_OPENER_PATTERNS.iter() {
+            result = re.replace_all(&result, "").into_owned();
+        }
     }
 
     // 5. Drop any sentence that needed a placeholder. Deleting only the token left
@@ -582,12 +621,50 @@ mod tests {
     }
 
     #[test]
-    fn inline_error_with_api_stripped() {
-        // "failed ... API ..." inline error pattern strips from match to EOL.
-        let input = "The request failed because the API returned 500.".to_string();
-        let out = sanitize_response_output(input);
-        // "failed because the API returned 500." matches \b(failed)\b.*\bAPI\b.*
-        assert_eq!(out, "The request");
+    fn a_spoken_sentence_about_a_failed_api_call_is_kept_whole() {
+        // An engineer describing an incident says "failed" and "API" in one
+        // sentence; cutting from "failed" to the end of the line truncated it.
+        for input in [
+            "When a request failed on the payment API, I added idempotent retries.",
+            "The request failed because the API returned 500, so we added a circuit breaker.",
+            "Our timeout on the public API was too low, so I raised it and added backoff.",
+        ] {
+            assert_eq!(sanitize_response_output(input.to_string()), input);
+        }
+    }
+
+    #[test]
+    fn a_leaked_api_error_line_is_still_stripped() {
+        let input = "failed to reach the API: connection timeout\nReal content here works fine.";
+        assert_eq!(sanitize_response_output(input.to_string()), "Real content here works fine.");
+        let input = "error calling the Gemini API: quota exceeded\nReal content here works fine.";
+        assert_eq!(sanitize_response_output(input.to_string()), "Real content here works fine.");
+    }
+
+    #[test]
+    fn a_lone_self_correction_is_still_stripped() {
+        for input in [
+            "Wait, let me redo that.",
+            "Hmm, I should rephrase my answer.",
+            "Actually, the user is asking about Kafka, so I need to reconsider.",
+            "Wait, reconsider Y\nHmm, actually Z is the answer.",
+        ] {
+            assert_eq!(sanitize_response_output(input.to_string()), "", "{input}");
+        }
+    }
+
+    #[test]
+    fn a_spoken_opener_that_is_the_whole_answer_is_not_erased() {
+        // "Actually," / "Wait," / "Hmm," lines are stripped as leaked
+        // self-correction, but only when a real answer remains. As the entire
+        // reply they are the answer, and erasing them withheld a good answer.
+        for input in [
+            "Actually, we migrated that service last quarter and it cut latency.",
+            "Wait, that was a different project, and we used Kafka there.",
+            "Hmm, I would start by measuring the p99 before changing anything.",
+        ] {
+            assert_eq!(sanitize_response_output(input.to_string()), input);
+        }
     }
 
     #[test]

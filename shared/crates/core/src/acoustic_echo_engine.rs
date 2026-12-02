@@ -24,6 +24,7 @@ pub(super) struct EchoEngine {
     neural_requested: bool,
 }
 impl EchoEngine {
+    #[cfg(test)]
     pub(super) fn new() -> Self {
         Self::with_neural(false)
     }

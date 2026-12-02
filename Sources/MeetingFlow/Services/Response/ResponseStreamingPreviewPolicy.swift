@@ -46,7 +46,12 @@ enum ResponseStreamingPreviewPolicy {
         let trimmed = text.trimmed
         guard let last = trimmed.last else { return false }
         // "»" closes a drafted-answer mark like a closing quote: ".»" is a finished sentence.
-        let terminalCharacters: Set<Character> = [".", "!", "?", ")", "]", "}", "\"", "'", "»", "”", "’"]
+        // Every script's full stop ends a sentence: the danda "।" "॥" (Bengali, Hindi),
+        // "。" "！" "？" (Chinese, Japanese) and "؟" "۔" (Arabic, Urdu).
+        let terminalCharacters: Set<Character> = [
+            ".", "!", "?", ")", "]", "}", "\"", "'", "»", "”", "’",
+            "।", "॥", "。", "！", "？", "．", "؟", "۔",
+        ]
         return terminalCharacters.contains(last)
     }
 

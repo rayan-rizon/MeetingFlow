@@ -212,7 +212,8 @@ fn punctuated_user_text(turn: &ConversationTurn) -> String {
 }
 
 fn has_terminal_punctuation(text: &str) -> bool {
-    text.ends_with('.') || text.ends_with('?') || text.ends_with('!')
+    // Any script's full stop counts: appending "." to "…বলুন।" made "।.".
+    text.chars().next_back().is_some_and(crate::response_quality::is_sentence_terminator)
 }
 
 fn prompt_lead_in(turn: &ConversationTurn) -> &'static str {

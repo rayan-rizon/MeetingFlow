@@ -377,6 +377,41 @@ final class ResponseTransportSeamTests: XCTestCase {
         XCTAssertEqual(transport.requests.count, 1, "\(transport.summary)")
     }
 
+    /// A spoken answer about an API failure says "failed" and "API" in one sentence. The
+    /// output sanitizer used to cut such a line from "failed" onward, so the answer the
+    /// user was about to say ended after "When a request".
+    func testASpokenSentenceAboutAFailedAPICallIsDeliveredWhole() async throws {
+        let sentence = "When a request failed on the payment API, I added idempotent retries with backoff so a duplicate charge could never happen."
+        let reply = sentence + " I also put a circuit breaker in front of the provider and alerted on the error rate, so the team heard about trouble before customers did."
+        let transport = ScriptedAnswerTransport(
+            streams: [[.token(reply), .completed(cleanly: true, usage: nil, ttftMs: 90)]],
+            generated: [reply])
+        let manager = ResponseManager(transport: transport)
+
+        await ask(manager, "Tell me about a time a request failed on your payment API and how you handled it.")
+        await settle(manager)
+
+        let delivered = try XCTUnwrap(manager.currentResponse, "error: \(manager.lastErrorMessage ?? "none")")
+        XCTAssertTrue(delivered.text.contains(sentence), delivered.text)
+        XCTAssertEqual(transport.requests.count, 1, "\(transport.summary)")
+    }
+
+    /// "Actually," opens real spoken answers; as the whole reply it is not a leaked
+    /// self-correction and must not be erased.
+    func testAnAnswerThatOpensWithActuallyIsNotErased() async throws {
+        let reply = "Actually, we moved that service to a queue last quarter, which took the slow database write off the request path and made the p99 far more predictable."
+        let transport = ScriptedAnswerTransport(
+            streams: [[.token(reply), .completed(cleanly: true, usage: nil, ttftMs: 90)]],
+            generated: [reply])
+        let manager = ResponseManager(transport: transport)
+
+        await ask(manager, "How did you reduce latency on the checkout service?")
+        await settle(manager)
+
+        let delivered = try XCTUnwrap(manager.currentResponse, "error: \(manager.lastErrorMessage ?? "none")")
+        XCTAssertTrue(delivered.text.contains("we moved that service to a queue"), delivered.text)
+    }
+
     func testTheManagerReachesTheModelOnlyThroughTheSeam() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         for file in ["ResponseManager.swift", "ResponseQualityRetryCoordinator.swift"] {

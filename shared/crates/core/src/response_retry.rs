@@ -70,7 +70,10 @@ pub fn build_quality_retry_prompt(
 }
 
 fn language_hint(turn: &ConversationTurn) -> String {
-    if turn.detected_language == "en" {
+    // "auto" and "" mean the speech language is not known yet; a code the model
+    // cannot read would override the user's own language setting.
+    let language = turn.detected_language.trim();
+    if language.is_empty() || language.eq_ignore_ascii_case("en") || language.eq_ignore_ascii_case("auto") {
         String::new()
     } else {
         format!(" Respond in the language with code: {}.", turn.detected_language)
@@ -213,5 +216,17 @@ mod tests {
     fn non_english_turn_adds_language_hint() {
         let prompt = build_quality_retry_prompt("P".to_string(), turn("ja"), flags());
         assert!(prompt.contains("Respond in the language with code: ja."));
+    }
+
+    #[test]
+    fn an_undetected_language_is_not_sent_as_a_language_code() {
+        // "auto" means the speech language is not known yet; telling the model to
+        // respond "in the language with code: auto" overrides the user's setting.
+        for language in ["auto", "", "AUTO"] {
+            let prompt = build_quality_retry_prompt("Original".to_string(), turn(language), flags());
+            assert!(!prompt.contains("Respond in the language"), "{language:?}");
+        }
+        let prompt = build_quality_retry_prompt("Original".to_string(), turn("bn"), flags());
+        assert!(prompt.contains("Respond in the language with code: bn."));
     }
 }

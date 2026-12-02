@@ -17,6 +17,18 @@ pub(crate) fn is_sentence_terminator(c: char) -> bool {
     )
 }
 
+/// A character that belongs inside a word in any script. Rust's `is_alphanumeric`
+/// is false for the Indic virama and nukta and for combining accents, so splitting
+/// on `!is_alphanumeric` shredded Bengali "প্রশ্ন" into "প", "রশ", "ন".
+pub(crate) fn is_word_char(c: char) -> bool {
+    c.is_alphanumeric()
+        || matches!(
+            c,
+            '\u{0300}'..='\u{036F}' | '\u{064B}'..='\u{065F}'
+            | '\u{0900}'..='\u{0963}' | '\u{0966}'..='\u{0DFF}'
+        )
+}
+
 /// Han, kana and the Southeast Asian scripts that put no spaces between words.
 /// Korean (Hangul) uses spaces and is deliberately absent. Mirrors
 /// `SpokenWordCount.isUnspacedScript` in the macOS app.

@@ -29,8 +29,13 @@ pub fn live_token_budget(
     } else {
         0
     };
+    // The cap is tuned in English tokens; the policy already scaled its own
+    // allowance for a language that costs more tokens per word, so the cap scales
+    // with it. Otherwise a Bengali answer is cut at half the words it was asked for.
+    let cap = (model_base_cap(model) + category_boost(category) + band_boost(&policy))
+        * crate::adaptive_response_policy::language_scale_of(&policy);
     let capped = (policy.max_output_tokens + diagram)
-        .min(model_base_cap(model) + category_boost(category) + band_boost(&policy) + diagram)
+        .min(cap + diagram)
         .min(MAX_LIVE_BUDGET);
     capped.max(96)
 }
@@ -61,6 +66,7 @@ pub fn recovery_token_budget(
         }
     };
 
+    let recovery_cap = recovery_cap * crate::adaptive_response_policy::language_scale_of(&policy);
     let budget = live_token_budget.max((f64::from(live_token_budget) * 1.25) as u32);
     // Never below the live call: a retry of a design answer still needs the
     // room its diagram was given.
@@ -172,5 +178,33 @@ mod tests {
         let mut micro = policy_for(QuestionCategory::SmallTalk);
         micro.band = ResponseBand::Micro;
         assert_eq!(cut_off_signal_threshold(micro), 4);
+    }
+
+    #[test]
+    fn a_non_english_answer_keeps_the_policys_doubled_allowance() {
+        // Bengali, Hindi and Arabic take about twice the tokens per word, so the
+        // policy doubles its allowance. The model/category cap is tuned in
+        // English tokens and must scale with it, or the answer is cut mid-sentence.
+        let mut turn = ConversationTurn::new(
+            SpeakerLabel::Interviewer,
+            "tell me about a time you debugged a hard production incident under pressure".to_string(),
+            0.9,
+        );
+        turn.utterance_intent = UtteranceIntent::Question;
+        turn.question_category = QuestionCategory::Technical;
+        let english = resolve_adaptive_policy(turn.clone(), UserProfile::default(), "en".to_string());
+        let mut bengali_profile = UserProfile::default();
+        bengali_profile.interview_language = "bn".to_string();
+        let bengali = resolve_adaptive_policy(turn, bengali_profile, "bn".to_string());
+        assert_eq!(bengali.max_output_tokens, english.max_output_tokens * 2);
+        let english_live = live_token_budget(GeminiModel::Gpt6Luna, english.clone(), QuestionCategory::Technical);
+        let bengali_live = live_token_budget(GeminiModel::Gpt6Luna, bengali.clone(), QuestionCategory::Technical);
+        assert_eq!(english_live, 320);
+        assert_eq!(bengali_live, bengali.max_output_tokens);
+        // A repair of a cut-off Bengali answer gets room to finish it, as English does.
+        let english_recovery = recovery_token_budget(GeminiModel::Gpt6Luna, english_live, english);
+        assert!(english_recovery > english_live);
+        let bengali_recovery = recovery_token_budget(GeminiModel::Gpt6Luna, bengali_live, bengali);
+        assert!(bengali_recovery > bengali_live);
     }
 }

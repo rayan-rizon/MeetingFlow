@@ -262,3 +262,19 @@ fn a_spoken_control_never_asks_the_user_for_details() {
         assert!(built(task).prompt.contains("never a request to the user for details"), "{task}");
     }
 }
+
+#[test]
+fn an_evidence_quote_may_carry_the_period_the_prompt_added_to_the_speech() {
+    // The prompt shows the current speech with a closing "." when the transcript
+    // had none, so a model that copies it verbatim must not be rejected for it.
+    let mut spoken = plan("decision");
+    spoken.human_sources = vec!["We agreed Sarah sends it Friday".into()];
+    let result = |text: &str| focused_answer_is_valid(FocusedAnswerResult {
+        text: text.into(),
+        plan: spoken.clone(),
+        profile: UserProfile::default(),
+        question: "What next?".into(),
+    });
+    assert!(result("Decision: Sarah sends it Friday\nEvidence: \"We agreed Sarah sends it Friday.\""));
+    assert!(!result("Decision: Sarah sends it Monday\nEvidence: \"We agreed Sarah sends it Monday.\""));
+}

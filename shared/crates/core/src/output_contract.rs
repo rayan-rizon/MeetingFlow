@@ -110,7 +110,7 @@ fn repeats_the_question(text: &str, question: &str, previous: &str, task: &str) 
     if !matches!(task, "shorter" | "giveexample" | "moretechnical" | "strongerresult" | "note") {
         return false;
     }
-    let opening = |s: &str| s.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).take(2).map(str::to_lowercase).collect::<Vec<_>>();
+    let opening = |s: &str| s.split(|c: char| !crate::response_quality::is_word_char(c)).filter(|w| !w.is_empty()).take(2).map(str::to_lowercase).collect::<Vec<_>>();
     let asked = opening(question);
     asked.len() == 2
         && words(question).split_whitespace().count() >= 3
@@ -134,7 +134,7 @@ pub fn focused_keep_notice(reason: String) -> String {
 /// matched on whole words in any script.
 fn words(text: &str) -> String {
     let joined = text
-        .split(|c: char| !c.is_alphanumeric())
+        .split(|c: char| !crate::response_quality::is_word_char(c))
         .filter(|w| !w.is_empty())
         .map(str::to_lowercase)
         .collect::<Vec<_>>()
@@ -173,3 +173,16 @@ fn talks_about_the_prompt(text: &str, result: &FocusedAnswerResult, previous: &s
 #[cfg(test)]
 #[path = "output_contract_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod word_tests {
+    use super::words;
+
+    #[test]
+    fn conjuncts_and_vowel_signs_stay_inside_their_word() {
+        // The Bengali virama (U+09CD) is not alphanumeric to Rust; splitting on it
+        // shredded "প্রশ্ন" into "প", "রশ", "ন" so no phrase could match.
+        assert_eq!(words("প্রশ্ন কিন্তু"), " প্রশ্ন কিন্তু ");
+        assert_eq!(words("Hello, world!"), " hello world ");
+    }
+}

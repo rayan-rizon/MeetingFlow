@@ -92,7 +92,6 @@ fn finalize_prose(
     if is_substantive_question(&turn) {
         output = ensure_profile_length(&output, &turn, &profile);
         output = ensure_meeting_type_footprint(&output, &turn, &profile);
-        output = ensure_experience_depth(&output, &turn, &profile);
     }
     // A short answer to "and?" is not replaced: the canned follow-through
     // sentence that used to stand in for it discarded what the model said.
@@ -138,10 +137,6 @@ fn is_self_reply_sentence_end(c: char) -> bool {
 /// Whatever follows a cue is a claim about the user the prompt could not have
 /// supported. No cue, or a digit in a cue sentence (an invented age or year),
 /// leaves only the blank to fill in.
-fn cue_only_reply(output: &str) -> String {
-    reduce_self_reply(output, false)
-}
-
 /// Reduce a reply to a question that asks for a checkable fact about an unknown
 /// user. Cue sentences stay. With `keep_generic` (the question also asked about a
 /// low-stakes topic) a sentence with no cue stays too, if it is generic: nothing
@@ -359,20 +354,8 @@ fn ensure_profile_length(text: &str, turn: &ConversationTurn, profile: &UserProf
                 trimmed
             }
         }
-        ResponseLength::Detailed => {
-            if words < 100 {
-                trimmed.clone()
-            } else {
-                trimmed
-            }
-        }
-        ResponseLength::Comprehensive => {
-            if words < 230 {
-                trimmed.clone()
-            } else {
-                trimmed
-            }
-        }
+        // Detailed and Comprehensive are never trimmed: model retries supply depth.
+        ResponseLength::Detailed | ResponseLength::Comprehensive => trimmed,
     }
 }
 
@@ -401,50 +384,12 @@ fn ensure_meeting_type_footprint(
                 trimmed
             }
         }
-        MeetingGroup::Presentation => {
-            if word_count(&trimmed) < 100 {
-                trimmed.clone()
-            } else {
-                trimmed
-            }
-        }
-        MeetingGroup::Brainstorming => trimmed,
-        MeetingGroup::Interview | MeetingGroup::ClientCall | MeetingGroup::Unknown => trimmed,
-    }
-}
-
-fn ensure_experience_depth(text: &str, turn: &ConversationTurn, profile: &UserProfile) -> String {
-    if meeting_group(profile.meeting_type) != MeetingGroup::Interview {
-        return text.to_string();
-    }
-    if is_closing_question(turn.text.clone()) {
-        return text.to_string();
-    }
-    let trimmed = text.trim().to_string();
-
-    match profile.experience_level.as_str() {
-        "Junior" => {
-            if word_count(&trimmed) > 105 {
-                compact_to_target(&trimmed, 92, 55)
-            } else {
-                trimmed
-            }
-        }
-        "Mid-Level" => {
-            if word_count(&trimmed) < 105 {
-                trimmed.clone()
-            } else {
-                trimmed
-            }
-        }
-        "Senior" => {
-            if word_count(&trimmed) < 155 {
-                trimmed.clone()
-            } else {
-                trimmed
-            }
-        }
-        _ => trimmed,
+        // The other groups are never trimmed.
+        MeetingGroup::Presentation
+        | MeetingGroup::Brainstorming
+        | MeetingGroup::Interview
+        | MeetingGroup::ClientCall
+        | MeetingGroup::Unknown => trimmed,
     }
 }
 
@@ -921,7 +866,7 @@ mod unknown_self_guard_tests {
         );
         assert_eq!(finalize("I studied at «your university».", "which university did you attend", p), "I studied at «your university».");
         assert_eq!(
-            cue_only_reply("আমার নাম «আপনার নাম»। আমি ঢাকায় থাকি।"),
+            reduce_self_reply("আমার নাম «আপনার নাম»। আমি ঢাকায় থাকি।", false),
             "আমার নাম «আপনার নাম»।"
         );
     }
