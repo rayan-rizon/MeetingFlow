@@ -38,7 +38,7 @@
     "lightningcss": "1.33.0",
     "lucide-react": "0.447.0",
     "metal-fx": "^2.0.11",
-    "next": "^16.5.0",
+    "next": "~16.4.6",
     "postcss": "^8.5.26",
     "react": "19.2.8",
     "react-dom": "19.2.8",
@@ -48,12 +48,12 @@
     "voice-glow": "^0.2.1"
   },
   "devDependencies": {
-    "@opennextjs/cloudflare": "^1.20.15",
+    "@opennextjs/cloudflare": "^1.20.19",
     "@playwright/test": "^1.62.1",
     "@types/react-dom": "^19.2.4",
     "esbuild": "^0.25.4",
     "eslint": "^9.39.5",
-    "eslint-config-next": "^16.5.0",
+    "eslint-config-next": "~16.4.6",
     "playwright": "^1.61.0",
     "wrangler": "^4.148.0"
   },
