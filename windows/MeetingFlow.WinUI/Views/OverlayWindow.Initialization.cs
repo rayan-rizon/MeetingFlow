@@ -46,6 +46,9 @@ public sealed partial class OverlayWindow
             args.Handled = true;
         };
         RootGrid.KeyboardAccelerators.Add(newSession);
+        // WinUI shows an element's accelerator as a tooltip on hover; on the root that put "Ctrl+N" over
+        // every transcript line the pointer rested on.
+        RootGrid.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
         InitializeTranscriptSearchShortcut();
         EventBus.Shared.OnReplyRoutingNotice += OnReplyRoutingNotice;
         AppPreferences.Shared.PropertyChanged += OnReplyModePreferenceChanged;

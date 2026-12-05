@@ -1,7 +1,7 @@
 param([string]$Script,[string]$Exe,[string]$Out,[string]$Mode = "minimize",[string]$Style = "classic")
 $name = 'MFVerifyBarMorph'
 Remove-Item $Out -ErrorAction SilentlyContinue
-$arg = "-NoProfile -ExecutionPolicy Bypass -File `"$Script`" -Exe `"$Exe`" -Out `"$Out`" -Mode $Mode -Style `"$Style`""
+$arg = "-NoProfile -ExecutionPolicy Bypass -File `"$Script`" -Exe `"$Exe`" -Out `"$Out`" -Mode `"$Mode`" -Style `"$Style`""
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arg
 $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive
 Register-ScheduledTask -TaskName $name -Action $action -Principal $principal -Force | Out-Null

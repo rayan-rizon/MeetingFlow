@@ -5,6 +5,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 
 namespace MeetingFlow.WinUI.Services;
@@ -66,7 +67,32 @@ public static class UiZoom
         window.AppWindow.Changed += (_, args) =>
         {
             if (args.DidPositionChange) Update(window, state, notify: true);
+            if (args.DidSizeChange) RecomposeAfterResize(panel);
         };
+    }
+
+    /// <summary>
+    /// A window resize clears its surface for a frame. When nothing in the tree changes after that (a bar
+    /// that finished its fade before the resize landed), no new frame is composed and the window stays
+    /// blank: measured 2 of 13 minimizes showed an empty pill while every element reported opacity 1 at
+    /// the right size and place. A one-frame opacity nudge on the root, two frames after the resize,
+    /// makes the compositor draw the retained tree again.
+    /// </summary>
+    private static void RecomposeAfterResize(ZoomPanel panel)
+    {
+        var visual = ElementCompositionPreview.GetElementVisual(panel);
+        var frames = 0;
+        void OnRendering(object? sender, object e)
+        {
+            frames++;
+            if (frames == 2) visual.Opacity = 0.999f;
+            else if (frames >= 3)
+            {
+                visual.Opacity = 1f;
+                CompositionTarget.Rendering -= OnRendering;
+            }
+        }
+        CompositionTarget.Rendering += OnRendering;
     }
 
     private static void Update(Window window, State state, bool notify)

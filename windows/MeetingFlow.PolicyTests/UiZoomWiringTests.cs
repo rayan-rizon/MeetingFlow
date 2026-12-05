@@ -39,4 +39,19 @@ public sealed class UiZoomWiringTests
         foreach (var file in Directory.GetFiles(Path.Combine(Views(), "Views"), "*.cs"))
             Assert.DoesNotContain("XamlRoot?.RasterizationScale", File.ReadAllText(file));
     }
+
+    [Fact]
+    public void AZoomedWindowIsRecomposedAfterEveryResize()
+    {
+        // 2 of 13 minimizes left an empty pill: the resize cleared the surface after the last change.
+        var zoom = File.ReadAllText(Path.Combine(Views(), "Services", "UI", "UiZoom.cs"));
+        Assert.Contains("if (args.DidSizeChange) RecomposeAfterResize(panel);", zoom);
+    }
+
+    [Fact]
+    public void TheOverlayRootNeverShowsItsShortcutAsATooltip()
+    {
+        var init = File.ReadAllText(Path.Combine(Views(), "Views", "OverlayWindow.Initialization.cs"));
+        Assert.Contains("RootGrid.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;", init);
+    }
 }
