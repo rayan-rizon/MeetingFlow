@@ -580,6 +580,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
                 == TurnContinuationPolicy.Hold.Answer)
             {
                 if (_heldTurnId == turnId) _heldTurnId = null;
+                AppLogger.AI.Debug($"Answer hold released after {(DateTime.UtcNow - committedAt).TotalSeconds:F1}s");
                 return false;
             }
             await Task.Delay(50);
@@ -958,24 +959,31 @@ internal sealed partial class WindowsResponseManager : IDisposable
         PrimaryGenerationRequest request)
     {
         var setup = await PreparePrimaryGenerationSetupAsync(generation, request);
+        var clock = setup.Context.Stopwatch;
+        AppLogger.AI.Info("Answer started");
         if (await TryPublishCachedResponseAsync(setup.Context))
         {
+            AppLogger.AI.Info($"Answer from cache in {clock.ElapsedMilliseconds}ms");
             return;
         }
 
         generation.Token.ThrowIfCancellationRequested();
 
         await ConversationContextManager.Shared.AwaitReferenceVectorAsync(ReferenceTurn(setup.Context.Question));
+        AppLogger.AI.Debug($"Answer: reference passages ready at {clock.ElapsedMilliseconds}ms");
         var liveGeneration = BuildLiveGenerationPlan(setup.Context);
         setup = setup with { Context = setup.Context with { CacheScope = CacheScopeForEvidence(setup.Context) } };
         if (await TryPublishSpeculativeResponseAsync(setup.Context, liveGeneration.Policy))
         {
+            AppLogger.AI.Info($"Answer from the early draft in {clock.ElapsedMilliseconds}ms");
             return;
         }
 
         EnsureLiveGenerationAvailable(setup.CanUseBillableAi);
 
+        AppLogger.AI.Debug($"Answer: request sent at {clock.ElapsedMilliseconds}ms");
         await GenerateAndPublishLiveResponseAsync(setup.Context, liveGeneration, generation.Token);
+        AppLogger.AI.Info($"Answer finished in {clock.ElapsedMilliseconds}ms");
     }
 
     private async Task<PrimaryGenerationSetup> PreparePrimaryGenerationSetupAsync(
@@ -1974,6 +1982,12 @@ internal sealed partial class WindowsResponseManager : IDisposable
             _rateLimiter.RecordError();
         }
 
+        if (!response.IsSuccessStatusCode)
+        {
+            // The proxy says why it refused in the body; without it a 400 was undiagnosable.
+            string body = await response.Content.ReadAsStringAsync(requestOptions.CancellationToken);
+            AppLogger.AI.Warning($"AI proxy refused {(int)response.StatusCode}: {(body.Length > 400 ? body[..400] : body)}");
+        }
         response.EnsureSuccessStatusCode();
         return response;
     }
@@ -2105,14 +2119,13 @@ internal sealed partial class WindowsResponseManager : IDisposable
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
         }
 
+        // The system prompt travels in the body (system_instruction), as on macOS. It also went base64 in an
+        // x-system-instruction header that the proxy never reads; once the prompt grew past the gateway's
+        // header limit every answer came back "400 Bad Request" (measured live 2026-12-06).
         var cachedContentName = SystemPromptCache.Shared.GetIfValid(requestOptions.SystemPrompt);
         if (!string.IsNullOrWhiteSpace(cachedContentName))
         {
             request.Headers.Add("x-cached-content", cachedContentName);
-        }
-        else
-        {
-            request.Headers.Add("x-system-instruction", Convert.ToBase64String(Encoding.UTF8.GetBytes(requestOptions.SystemPrompt)));
         }
 
         var requestBody = new {

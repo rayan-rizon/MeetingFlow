@@ -2159,6 +2159,26 @@
                                 </StackPanel>
                             </Border>
 
+                            <!-- Screen context chip (macOS ScreenContextBadge): shown once a screen read
+                                 has context; hovering shows what was read. -->
+                            <Grid x:Name="ScreenContextChip"
+                                  Visibility="{Binding ScreenCapture.HasScreenContext, Converter={StaticResource BoolToVisibilityConverter}}"
+                                  Height="18"
+                                  Margin="8,0,0,0"
+                                  VerticalAlignment="Center"
+                                  ToolTipService.ToolTip="{Binding ScreenCapture.ScreenContext}"
+                                  AutomationProperties.Name="Screen context">
+                                <Border Background="{StaticResource StatusSuccess}" Opacity="0.08" CornerRadius="9"/>
+                                <StackPanel Orientation="Horizontal" Spacing="4" Padding="6,0" VerticalAlignment="Center">
+                                    <Ellipse Width="5" Height="5" Fill="{StaticResource StatusSuccess}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Screen"
+                                               FontSize="9" FontWeight="Bold"
+                                               FontFamily="{StaticResource RoundedFont}"
+                                               Foreground="{StaticResource StatusSuccess}" Opacity="0.8"
+                                               VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Grid>
+
                             <!-- System mute chip — positive endpoint mute is reliable;
                                  in-app meeting mute is intentionally not guessed. -->
                             <Border

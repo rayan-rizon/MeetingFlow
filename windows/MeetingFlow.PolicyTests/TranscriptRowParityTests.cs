@@ -71,4 +71,16 @@ public sealed class TranscriptRowParityTests
                 $"Border {border.Attribute(X + "Name")?.Value ?? "(unnamed)"} has CornerRadius {r} on Height {height}");
         }
     }
+
+    [Fact]
+    public void ScreenContextChipMatchesMacBadge()
+    {
+        var chip = Named(Overlay(), "ScreenContextChip");
+        Assert.Contains("ScreenCapture.HasScreenContext", chip.Attribute("Visibility")?.Value);
+        Assert.Contains("ScreenCapture.ScreenContext", chip.Attribute("ToolTipService.ToolTip")?.Value);
+        Assert.Equal("Screen", chip.Descendants().Single(e => e.Name.LocalName == "TextBlock").Attribute("Text")?.Value);
+        var pill = chip.Elements().First(e => e.Name.LocalName == "Border");
+        Assert.Equal(double.Parse(chip.Attribute("Height")!.Value, CultureInfo.InvariantCulture) / 2,
+            double.Parse(pill.Attribute("CornerRadius")!.Value, CultureInfo.InvariantCulture));   // capsule
+    }
 }

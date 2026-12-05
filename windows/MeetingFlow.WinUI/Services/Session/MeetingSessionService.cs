@@ -318,10 +318,17 @@ public sealed class MeetingSessionService : IDisposable
         _lifecycleLock.Dispose();
     }
 
+    /// <summary>A turn is handled without awaiting it; a fault there used to vanish with the answer it was writing.</summary>
+    private async Task HandleTurnLoggingFaultsAsync(TranscriptionEvent evt)
+    {
+        try { await _responseManager.HandleTurnAsync(evt); }
+        catch (Exception ex) { AppLogger.AI.Error($"Turn handling failed: {ex.Message}", ex); }
+    }
+
     private void HandleTranscription(TranscriptionEvent evt)
     {
         OnTranscription?.Invoke(evt.Text);
-        _ = _responseManager.HandleTurnAsync(evt);
+        _ = HandleTurnLoggingFaultsAsync(evt);
         OnStatusChange?.Invoke(evt.Speaker == SpeakerLabel.Interviewer ? "Generating response..." : "Listening...");
     }
 

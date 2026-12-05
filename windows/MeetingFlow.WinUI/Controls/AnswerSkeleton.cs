@@ -156,6 +156,8 @@ public sealed class AnswerSkeleton : ContentControl
     {
         foreach (var (_, sweep, _) in _parts)
         {
+            // Stop can run before Start ever enabled Translation on this band.
+            ElementCompositionPreview.SetIsTranslationEnabled(sweep, true);
             var visual = ElementCompositionPreview.GetElementVisual(sweep);
             visual.StopAnimation("Translation");
             sweep.Opacity = 0;

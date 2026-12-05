@@ -108,10 +108,12 @@ public sealed class ShimmerStatusLine : ContentControl
 
     private static void Settle(UIElement element)
     {
+        // Translation must be enabled before it is touched: stopping it first threw "property not found",
+        // which aborted the answer that changed this line.
+        ElementCompositionPreview.SetIsTranslationEnabled(element, true);
         var visual = ElementCompositionPreview.GetElementVisual(element);
         visual.StopAnimation("Opacity");
         visual.StopAnimation("Translation");
-        ElementCompositionPreview.SetIsTranslationEnabled(element, true);
         visual.Properties.InsertVector3("Translation", Vector3.Zero);
         visual.Opacity = 1;
     }
