@@ -78,6 +78,7 @@ internal sealed class TrayMenuWindow : Window
 
         var root = CreateRootGrid(palette, _surface);
         Content = root;
+        UiZoom.Attach(this); // the 125% look on low-density displays (UiZoomPolicy)
 
         bool hasBackdrop = ConfigurePopupChrome(palette.IsDark);
         double menuHeight = MeasureAndPositionMenu();

@@ -2,6 +2,7 @@ using System;
 using Windows.Foundation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using MeetingFlow.WinUI.Services;
 
 namespace MeetingFlow.WinUI.Controls;
 
@@ -74,7 +75,7 @@ public sealed class FlowLayoutPanel : Panel
             var childSize = child.DesiredSize;
 
             // Check if we need to wrap
-            if (!isFirstInRow && currentX + HorizontalSpacing + childSize.Width > availableSize.Width)
+            if (!isFirstInRow && !FlowRowPolicy.FitsOnRow(currentX, HorizontalSpacing, childSize.Width, availableSize.Width))
             {
                 // Move to next row
                 totalHeight += rowHeight + VerticalSpacing;
@@ -137,7 +138,7 @@ public sealed class FlowLayoutPanel : Panel
             var childSize = child.DesiredSize;
 
             // Check if we need to wrap
-            if (!isFirstInRow && currentX + HorizontalSpacing + childSize.Width > finalSize.Width)
+            if (!isFirstInRow && !FlowRowPolicy.FitsOnRow(currentX, HorizontalSpacing, childSize.Width, finalSize.Width))
             {
                 // Arrange current row
                 ArrangeRow();

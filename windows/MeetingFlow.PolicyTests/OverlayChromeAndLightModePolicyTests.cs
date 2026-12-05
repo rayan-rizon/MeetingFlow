@@ -29,13 +29,8 @@ public sealed class OverlayChromeAndLightModePolicyTests
     }
 
     [Fact]
-    public void CrispBorderAndAcrylicBackdropUseSupersampledGpuSurfaces()
+    public void AcrylicBackdropUsesASupersampledGpuSurface()
     {
-        var crisp = ReadSource("Controls/CrispBorder.cs");
-        Assert.Contains("CreateVisualSurface", crisp);
-        Assert.Contains("CompositionBitmapInterpolationMode.Linear", crisp);
-        Assert.DoesNotContain("_shapeVisual.Scale", crisp);
-
         var backdrop = ReadSource("Services/UI/RoundedAcrylicBackdrop.cs");
         Assert.Contains("Matrix3x2.CreateScale(0.5f)", backdrop);
         Assert.DoesNotContain("_shape.Scale", backdrop);

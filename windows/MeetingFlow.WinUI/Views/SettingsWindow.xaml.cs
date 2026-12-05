@@ -41,6 +41,7 @@ public sealed partial class SettingsWindow : Window
     {
         ViewModel = new SettingsViewModel();
         this.InitializeComponent();
+        UiZoom.Attach(this); // the 125% look on low-density displays (UiZoomPolicy)
         // Cloak from the first moment there is a window handle: the resize/move/presenter changes below
         // can otherwise show a blank frame with the DWM open animation before XAML has rendered. The
         // opener (App.ShowSettingsWindow) uncloaks it once the first real frame is ready.

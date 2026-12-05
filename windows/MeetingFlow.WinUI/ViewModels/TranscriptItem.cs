@@ -73,7 +73,15 @@ public class TranscriptItem : INotifyPropertyChanged
     /// <summary>Microphone audio that is not proven to be the candidate (never true for the interviewer).</summary>
     public bool IsUnattributedMicrophone => IsMicrophoneOnly && Speaker != SpeakerLabel.Interviewer;
 
-    public string SpeakerDisplayName => !string.IsNullOrWhiteSpace(SpeakerName) ? SpeakerName : SpeakerIdentityId is { } identity ? "Voice " + (VoiceNumber?.ToString() ?? identity.Split(':').Last()) : IsUnattributedMicrophone ? "Microphone" : Speaker.DisplayName();
+    public string SpeakerDisplayName => !string.IsNullOrWhiteSpace(SpeakerName) ? SpeakerName : SpeakerIdentityId is { } identity ? "Voice " + (VoiceNumber?.ToString() ?? identity.Split(':').Last()) : IsUnattributedMicrophone ? "Microphone" : RowTitle(Speaker);
+
+    /// <summary>The row header's name, in title case like macOS ("Speaker", "You"); DisplayName() is the uppercase caption.</summary>
+    private static string RowTitle(SpeakerLabel label) => label switch
+    {
+        SpeakerLabel.Interviewer => "Speaker",
+        SpeakerLabel.Candidate => "You",
+        _ => label.DisplayName(),
+    };
 
     public bool IsPinned
     {

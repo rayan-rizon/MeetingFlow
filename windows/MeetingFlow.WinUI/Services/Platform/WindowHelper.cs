@@ -619,7 +619,12 @@ public static class WindowHelper
             : new Windows.Graphics.PointInt32(0, 0);
     }
 
-    public static double GetRasterizationScale(Window window)
+    /// <summary>Physical pixels per DIP of this window's content: the display scale times the app's own zoom
+    /// (<see cref="UiZoom"/>). Use it for every DIP-to-pixel conversion of the window.</summary>
+    public static double GetRasterizationScale(Window window) => GetDisplayScale(window) * UiZoom.For(window);
+
+    /// <summary>The display's own scale for this window (1.0 at 100%), without the app's zoom.</summary>
+    public static double GetDisplayScale(Window window)
     {
         var hwnd = WindowNative.GetWindowHandle(window);
         if (hwnd == IntPtr.Zero)

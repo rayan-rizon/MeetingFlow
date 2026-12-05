@@ -1457,7 +1457,7 @@
                                                                        Foreground="{Binding PopoverStealthSubtitleBrush}"/>
                                                         </StackPanel>
                                                         <ToggleSwitch Grid.Column="2"
-                                                            AutomationProperties.Name="Stealth Mode"
+                                                            AutomationProperties.Name="Stealth Mode" Width="40"
                                                                       IsOn="{Binding PopoverStealthMode, Mode=TwoWay}"
                                                                       OnContent="" OffContent=""
                                                                       MinWidth="0" MinHeight="0" Padding="0"
@@ -1483,7 +1483,7 @@
                                                                        Foreground="{StaticResource TextSecondary}"/>
                                                         </StackPanel>
                                                         <ToggleSwitch Grid.Column="2"
-                                                            AutomationProperties.Name="Transcribe My Voice"
+                                                            AutomationProperties.Name="Transcribe My Voice" Width="40"
                                                                       IsOn="{Binding PopoverTranscribeMicrophone, Mode=TwoWay}"
                                                                       OnContent="" OffContent=""
                                                                       MinWidth="0" MinHeight="0" Padding="0"
@@ -2652,10 +2652,16 @@
                                                     <Grid>
                                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                         <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Left" FlowDirection="LeftToRight">
-                                                            <controls:AppIcon Glyph="&#xE77B;" FontSize="9" Foreground="{StaticResource SpeakerBubbleLabel}" VerticalAlignment="Center"/>
-                                                            <TextBlock Text="SPEAKER" FontSize="9" FontWeight="Bold" CharacterSpacing="50" Foreground="{StaticResource SpeakerBubbleLabel}"/>
-                                                            <Border CornerRadius="8" Padding="5,2" Background="{StaticResource SpeakerBubbleBg}">
-                                                                <TextBlock Text="LIVE" FontSize="8" FontWeight="Bold" Foreground="{StaticResource SpeakerBubbleLabel}"/>
+                                                            <controls:AppIcon Glyph="ph:user-fill" FontSize="9" Width="12" Foreground="{StaticResource SpeakerBubbleLabel}" VerticalAlignment="Center"/>
+                                                            <TextBlock Text="Speaker" FontSize="11" FontWeight="SemiBold" FontFamily="{StaticResource RoundedFont}" FlowDirection="LeftToRight" VerticalAlignment="Center" Foreground="{StaticResource SpeakerBubbleLabel}"/>
+                                                            <!-- macOS liveTag: a static dot and LISTENING in a true capsule (radius = half of the 14 DIP height;
+                                                                 a larger radius drew elliptical ends). -->
+                                                            <Border Height="14" CornerRadius="7" Padding="5,0" VerticalAlignment="Center" FlowDirection="LeftToRight" Background="{StaticResource SpeakerBubbleBg}">
+                                                                <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                                                                    <Ellipse Width="5" Height="5" Fill="{StaticResource SpeakerBubbleLabel}" VerticalAlignment="Center"/>
+                                                                    <TextBlock Text="LISTENING" FontSize="8" FontWeight="Black" CharacterSpacing="70" FontFamily="{StaticResource RoundedFont}"
+                                                                               VerticalAlignment="Center" Foreground="{StaticResource SpeakerBubbleLabel}"/>
+                                                                </StackPanel>
                                                             </Border>
                                                         </StackPanel>
                                                     </Grid>
@@ -2687,10 +2693,16 @@
                                                     <Grid>
                                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                         <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" FlowDirection="RightToLeft">
-                                                            <controls:AppIcon Glyph="&#xE77B;" FontSize="9" Foreground="{StaticResource CandidateBubbleLabel}" VerticalAlignment="Center"/>
-                                                            <TextBlock Text="YOU" FontSize="9" FontWeight="Bold" CharacterSpacing="50" Foreground="{StaticResource CandidateBubbleLabel}"/>
-                                                            <Border CornerRadius="8" Padding="5,2" Background="{StaticResource CandidateBubbleBg}">
-                                                                <TextBlock Text="LIVE" FontSize="8" FontWeight="Bold" Foreground="{StaticResource CandidateBubbleLabel}"/>
+                                                            <controls:AppIcon Glyph="ph:user-fill" FontSize="9" Width="12" Foreground="{StaticResource CandidateBubbleLabel}" VerticalAlignment="Center"/>
+                                                            <TextBlock Text="You" FontSize="11" FontWeight="SemiBold" FontFamily="{StaticResource RoundedFont}" FlowDirection="LeftToRight" VerticalAlignment="Center" Foreground="{StaticResource CandidateBubbleLabel}"/>
+                                                            <!-- macOS liveTag: a static dot and LISTENING in a true capsule (radius = half of the 14 DIP height;
+                                                                 a larger radius drew elliptical ends). -->
+                                                            <Border Height="14" CornerRadius="7" Padding="5,0" VerticalAlignment="Center" FlowDirection="LeftToRight" Background="{StaticResource CandidateBubbleBg}">
+                                                                <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                                                                    <Ellipse Width="5" Height="5" Fill="{StaticResource CandidateBubbleLabel}" VerticalAlignment="Center"/>
+                                                                    <TextBlock Text="LISTENING" FontSize="8" FontWeight="Black" CharacterSpacing="70" FontFamily="{StaticResource RoundedFont}"
+                                                                               VerticalAlignment="Center" Foreground="{StaticResource CandidateBubbleLabel}"/>
+                                                                </StackPanel>
                                                             </Border>
                                                         </StackPanel>
                                                     </Grid>
@@ -2718,7 +2730,7 @@
                                             </ItemsRepeater.Layout>
                                             <ItemsRepeater.ItemTemplate>
                                                 <DataTemplate                               >
-                                                    <Grid x:Name="TranscriptRowFrame" Padding="8,7" CornerRadius="8">
+                                                    <Grid x:Name="TranscriptRowFrame" Padding="8,7" CornerRadius="8" Background="Transparent">
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="Auto"/>
                                                             <ColumnDefinition Width="*"/>
@@ -2728,19 +2740,53 @@
                                                         <StackPanel x:Name="TranscriptLane" Grid.Column="1" Spacing="3" HorizontalAlignment="Stretch">
                                                             <Grid>
                                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                                <StackPanel x:Name="TranscriptIdentity" Orientation="Horizontal" Spacing="6">
-                                                                    <controls:AppIcon x:Name="TranscriptSpeakerIcon" Glyph="&#xE77B;" FontSize="9" VerticalAlignment="Center"/>
-                                                                    <Button Content="Name speaker" Tag="{Binding}" Click="NameSpeaker_Click" FontSize="9" Padding="4,0"/>
-                                                                    <Button Content="Ask AI" Tag="{Binding}" Click="AskAI_Click" FontSize="9" Padding="4,0"/>
-                                                                    <!-- Misheard words are fixed on the line where they were said (macOS parity). -->
-                                                                    <Button Content="Fix" Tag="{Binding}" Click="FixTranscriptLine_Click" FontSize="9" Padding="4,0"
-                                                                            AutomationProperties.Name="Fix misheard words on this line"
-                                                                            ToolTipService.ToolTip="Misheard? Fix the words on this line"/>
-                                                                    <TextBlock x:Name="SpeakerCaption" Text="{Binding SpeakerDisplayName}" FontSize="9" FontWeight="Bold" CharacterSpacing="50"/>
-                                                                    <!-- Time sits beside the name on both sides (macOS parity), not
-                                                                         pushed to the opposite edge of the row. -->
-                                                                    <TextBlock x:Name="TranscriptTimestamp" Text="{Binding TimestampText}" FontSize="9" Foreground="{StaticResource TextDimmed}"
-                                                                               FlowDirection="LeftToRight" VerticalAlignment="Center"/>
+                                                                <!-- macOS TranscriptRowHeader: icon, name, time, then the row's tools. The order
+                                                                     mirrors for "You" (FlowDirection set in StyleTranscriptLane); the line is 16 high. -->
+                                                                <StackPanel x:Name="TranscriptIdentity" Orientation="Horizontal" Spacing="6" Height="16">
+                                                                    <controls:AppIcon x:Name="TranscriptSpeakerIcon" Glyph="ph:user-fill" FontSize="9" Width="12" VerticalAlignment="Center"/>
+                                                                    <TextBlock x:Name="SpeakerCaption" Text="{Binding SpeakerDisplayName}" FontSize="11" FontWeight="SemiBold"
+                                                                               FontFamily="{StaticResource RoundedFont}" FlowDirection="LeftToRight"
+                                                                               TextTrimming="CharacterEllipsis" MaxWidth="160" VerticalAlignment="Center"/>
+                                                                    <!-- macOS trailing slot: pin mark, time, then the tools, always in this order;
+                                                                         only the slot's side of the name mirrors for "You". -->
+                                                                    <StackPanel Orientation="Horizontal" Spacing="8" FlowDirection="LeftToRight">
+                                                                        <controls:AppIcon x:Name="TranscriptPinMark" Glyph="ph:push-pin-fill" FontSize="8"
+                                                                                          Foreground="{StaticResource AccentOrange}" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                                                        <!-- Time sits beside the name on both sides (macOS parity), not
+                                                                             pushed to the opposite edge of the row. -->
+                                                                        <TextBlock x:Name="TranscriptTimestamp" Text="{Binding TimestampText}" FontSize="10" FontWeight="Medium"
+                                                                                   FontFamily="{StaticResource RoundedFont}" Foreground="{StaticResource TextSecondary}"
+                                                                                   FlowDirection="LeftToRight" VerticalAlignment="Center"/>
+                                                                        <!-- The row's tools are icons that show on hover (macOS actionButton, 22x20),
+                                                                             so a resting transcript reads as words, not a column of buttons.
+                                                                             Opacity only, so the line never reflows under the pointer. -->
+                                                                        <StackPanel x:Name="TranscriptActions" Orientation="Horizontal" Spacing="2" Opacity="0" FlowDirection="LeftToRight">
+                                                                            <!-- Misheard words are fixed on the line where they were said (macOS parity). -->
+                                                                            <Button Style="{StaticResource CircleHoverButtonStyle}" Tag="{Binding}" Click="FixTranscriptLine_Click"
+                                                                                    Width="22" Height="20" CornerRadius="6"
+                                                                                    AutomationProperties.Name="Fix misheard words on this line"
+                                                                                    ToolTipService.ToolTip="Misheard? Fix the words on this line">
+                                                                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE70F;" FontSize="10" Foreground="{StaticResource TextSecondary}"/>
+                                                                            </Button>
+                                                                            <Button Style="{StaticResource CircleHoverButtonStyle}" Tag="{Binding}" Click="NameSpeaker_Click"
+                                                                                    Width="22" Height="20" CornerRadius="6"
+                                                                                    AutomationProperties.Name="Name or correct this speaker"
+                                                                                    ToolTipService.ToolTip="Name or correct this speaker">
+                                                                                <controls:AppIcon Glyph="ph:user-circle" FontSize="11" Foreground="{StaticResource TextSecondary}"/>
+                                                                            </Button>
+                                                                            <Button Style="{StaticResource CircleHoverButtonStyle}" Tag="{Binding}" Click="AskAI_Click"
+                                                                                    Width="22" Height="20" CornerRadius="6"
+                                                                                    AutomationProperties.Name="Ask AI about this speech"
+                                                                                    ToolTipService.ToolTip="Ask AI about this speech. Uses AI credits.">
+                                                                                <controls:AppIcon Glyph="ph:sparkle" FontSize="11" Foreground="{ThemeResource BrandOrangeSoft}"/>
+                                                                            </Button>
+                                                                            <Button x:Name="TranscriptPinButton" Style="{StaticResource CircleHoverButtonStyle}" Tag="{Binding}" Click="TogglePinLine_Click"
+                                                                                    Width="22" Height="20" CornerRadius="6"
+                                                                                    AutomationProperties.Name="Pin this line" ToolTipService.ToolTip="Pin this line">
+                                                                                <controls:AppIcon x:Name="TranscriptPinIcon" Glyph="ph:push-pin" FontSize="11" Foreground="{StaticResource TextSecondary}"/>
+                                                                            </Button>
+                                                                        </StackPanel>
+                                                                    </StackPanel>
                                                                 </StackPanel>
                                                             </Grid>
                                                             <Border x:Name="TranscriptBubble" Padding="12,9" CornerRadius="14">

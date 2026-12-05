@@ -184,6 +184,10 @@ public sealed partial class OverlayWindow : Window
         ViewModel = new OverlayViewModel();
         _screenCapture = ScreenCaptureViewModel.Shared;
         this.InitializeComponent();
+        // Low-density displays get the 125% look (UiZoomPolicy); before any sizing reads the scale.
+        UiZoom.Attach(this);
+        // Moved to a display with another density: the same DIP layout now needs a different pixel size.
+        UiZoom.ZoomChanged += window => { if (ReferenceEquals(window, this)) ScheduleContentSizing(); };
         InitializeOverlayControls();
 
         Title = "Meeting Flow";
@@ -283,8 +287,8 @@ public sealed partial class OverlayWindow : Window
     /// </summary>
     private bool? _lastStealthRimState;
 
-    private double RasterizationScale =>
-        Content?.XamlRoot?.RasterizationScale ?? WindowHelper.GetRasterizationScale(this);
+    // Display scale x the app's zoom (UiZoom): physical pixels per DIP of the overlay's own layout.
+    private double RasterizationScale => WindowHelper.GetRasterizationScale(this);
 
     // ── ViewModel Property Changes ────────────────────────────
 

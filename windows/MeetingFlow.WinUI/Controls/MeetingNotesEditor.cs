@@ -369,6 +369,7 @@ public sealed class MeetingNotesEditor : StackPanel
     private Flyout BuildWritingStyleFlyout(Action onStyleChanged)
     {
         var flyout = new Flyout();
+        UiZoom.Prepare(flyout);
         var panel = new StackPanel { Spacing = 12, Width = 380 };
         panel.Children.Add(NotesUi.Text("Your writing style", 16, bold: true));
         var summary = NotesUi.Text(string.Empty, 12, secondary: true);
@@ -595,6 +596,7 @@ internal static class NotesUi
         flyout.Children.Add(Text($"Said at {item.TimeLabel}", 11, bold: true, secondary: true));
         flyout.Children.Add(Text($"“{item.Quote}”", 13));
         chip.Flyout = new Flyout { Content = flyout };
+        UiZoom.Prepare(chip.Flyout);
         return chip;
     }
 
@@ -649,6 +651,7 @@ internal static class NotesUi
             Background = Brush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(4),
             Flyout = new Flyout { Content = body }, VerticalAlignment = VerticalAlignment.Center,
         };
+        UiZoom.Prepare(button.Flyout);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, "About these notes");
         ToolTipService.SetToolTip(button, "About these notes");
         return button;

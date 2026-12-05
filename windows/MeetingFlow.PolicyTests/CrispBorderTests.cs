@@ -114,14 +114,15 @@ public sealed class CrispBorderTests
     }
 
     [Fact]
-    public void CrispBorderUsesCompositionShapeVisualForAntialiasedBorders()
+    public void CrispBorderLeavesBordersToTheNativeRenderer()
     {
+        // 2026-12-05, measured on the PC: the composition re-render (ShapeVisual into a 2x VisualSurface)
+        // gave the same corner antialiasing as a native Border at 100%, and at 125% it dropped the bar
+        // pills' fill and drew square blocks behind the keycaps. Native Borders are correct at every scale.
         var crisp = File.ReadAllText(Path.Combine(Dir("Controls"), "CrispBorder.cs"));
-        Assert.Contains("CreateShapeVisual", crisp);
-        Assert.Contains("CreateRoundedRectangleGeometry", crisp);
-        Assert.Contains("CreateSpriteShape", crisp);
-        Assert.Contains("UseLayoutRounding = true", crisp);
-        Assert.DoesNotContain("Microsoft.UI.Xaml.Shapes", crisp);
+        foreach (var api in new[] { "CreateShapeVisual", "CreateVisualSurface", "SetElementChildVisual", "CreateSpriteShape" })
+            Assert.DoesNotContain(api, crisp);
+        Assert.Contains("UseLayoutRounding = true", crisp);   // whole-pixel edges stay
     }
 
     [Fact]
@@ -194,9 +195,9 @@ public sealed class CrispBorderTests
         Assert.Contains("<Grid x:Name=\"ButtonRoot\" Background=\"Transparent\">", style);
         Assert.Contains("IsHitTestVisible=\"False\"", style);
 
+        // The Border keeps its own Background (nothing clears it to draw a replacement), so it stays hit-testable.
         var crisp = File.ReadAllText(Path.Combine(Dir("Controls"), "CrispBorder.cs"));
-        Assert.Contains("TransparentHitTestBrush", crisp);
-        Assert.Contains("SyncHostHitTesting", crisp);
+        Assert.DoesNotContain(".Background = null", crisp);
     }
 
     [Fact]

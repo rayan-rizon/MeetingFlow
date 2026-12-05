@@ -3,7 +3,7 @@
 # Usage: scripts/win.sh <check|sync|build|test|run <cmd>>
 set -euo pipefail
 HOST="${WIN_HOST:-winpc}"
-WIN_DIR='/c/Users/rayan/Desktop/Project/Meeting Flow'
+WIN_DIR='/c/Users/user/OneDrive/Desktop/Meeting Flow/MeetingFlow'
 cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 rsh() { ssh -o BatchMode=yes -o ConnectTimeout=8 "$HOST" "cd \"$WIN_DIR\" && $*" 2> >(grep -v -e '^\*\*' >&2); }
 

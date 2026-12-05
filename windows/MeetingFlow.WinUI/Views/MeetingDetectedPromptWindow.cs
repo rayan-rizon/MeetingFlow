@@ -147,6 +147,7 @@ internal sealed class MeetingDetectedPromptWindow : Window
         root.PointerEntered += (_, _) => Fade(_close, 1, 150);
         root.PointerExited += (_, _) => Fade(_close, 0, 150);
         Content = root;
+        UiZoom.Attach(this); // the 125% look on low-density displays (UiZoomPolicy)
 
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {

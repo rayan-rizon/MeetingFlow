@@ -48,6 +48,7 @@ public sealed partial class OverlayWindow
         panel.Children.Add(row);
         flyout.Content = panel;
         flyout.Opened += (_, _) => { box.Focus(FocusState.Programmatic); box.SelectAll(); };
+        UiZoom.Prepare(flyout);
         flyout.ShowAt(button);
     }
 

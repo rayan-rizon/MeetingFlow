@@ -110,6 +110,7 @@ public sealed partial class OverlayWindow
                 Content = card,
                 SystemBackdrop = new DesktopAcrylicBackdrop(),
             };
+            UiZoom.Prepare(flyout);
             // The presenter style lives in RootGrid's own resources, not the app's. A plain
             // indexer lookup on a ResourceDictionary THROWS when the key is absent, so reaching
             // for it on Application.Current aborted the whole popover — the caught failure is

@@ -63,6 +63,7 @@ public sealed partial class OnboardingWindow : Window
     {
         _closeAfterSignIn = closeAfterSignIn;
         InitializeComponent();
+        UiZoom.Attach(this); // the 125% look on low-density displays (UiZoomPolicy)
         ThemeManager.Initialize(this);
         WindowStealthManager.Apply(this, AppPreferences.Shared.StealthMode);
         void OnPreferences(object? _, PropertyChangedEventArgs e)

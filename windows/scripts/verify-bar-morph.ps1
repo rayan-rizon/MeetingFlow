@@ -107,7 +107,7 @@ if ($Style -like '*:*') { $theme = $Style.Split(':')[1]; $Style = $Style.Split('
         $g = [System.Drawing.Graphics]::FromImage($bmp)
         $g.CopyFromScreen($r.L, $r.T, 0, 0, $bmp.Size)
         $g.Dispose()
-        $bmp.Save("C:\\Users\\rayan\\mf-settings-$SettingsTab.png")
+        $bmp.Save("$env:USERPROFILE\\mf-settings-$SettingsTab.png")
         $log.Add(("settings {0} {1}x{2}" -f $SettingsTab, ($r.Rt - $r.L), ($r.B - $r.T)))
         # Where every visible text, button and switch sits, relative to the window, for measuring against macOS.
         $kinds = @('Text', 'Button', 'CheckBox', 'ComboBox', 'Edit', 'RadioButton')
@@ -136,7 +136,7 @@ if ($Style -like '*:*') { $theme = $Style.Split(':')[1]; $Style = $Style.Split('
         $g = [System.Drawing.Graphics]::FromImage($bmp)
         $g.CopyFromScreen($r.L, $r.T, 0, 0, $bmp.Size)
         $g.Dispose()
-        $bmp.Save("C:\Users\rayan\mf-state-$State.png")
+        $bmp.Save("$env:USERPROFILE\mf-state-$State.png")
         $log.Add(("state {0} {1}x{2}" -f $State, ($r.Rt - $r.L), ($r.B - $r.T)))
         # Then scrolled to the bottom, for the lower sections.
         $body = Find-Button 'Capture panel content' 3000
@@ -149,7 +149,7 @@ if ($Style -like '*:*') { $theme = $Style.Split(':')[1]; $Style = $Style.Split('
                 $g2 = [System.Drawing.Graphics]::FromImage($bmp2)
                 $g2.CopyFromScreen($r.L, $r.T, 0, 0, $bmp2.Size)
                 $g2.Dispose()
-                $bmp2.Save("C:\\Users\\rayan\\mf-state-$State-2.png")
+                $bmp2.Save("$env:USERPROFILE\\mf-state-$State-2.png")
             } catch { $log.Add('no scroll') }
         }
     }
@@ -168,7 +168,7 @@ if ($Style -like '*:*') { $theme = $Style.Split(':')[1]; $Style = $Style.Split('
         $g = [System.Drawing.Graphics]::FromImage($bmp)
         $g.CopyFromScreen($r.L, $r.T, 0, 0, $bmp.Size)
         $g.Dispose()
-        $bmp.Save('C:\Users\rayan\mf-shot.png')
+        $bmp.Save("$env:USERPROFILE\mf-shot.png")
         $log.Add(("shot {0}x{1}" -f ($r.Rt - $r.L), ($r.B - $r.T)))
         # Scroll the panel body to 55 and 100 percent and shoot again, to compare the lower sections.
         $body = Find-Button 'Capture panel content' 3000
@@ -183,7 +183,7 @@ if ($Style -like '*:*') { $theme = $Style.Split(':')[1]; $Style = $Style.Split('
                 $g2 = [System.Drawing.Graphics]::FromImage($bmp2)
                 $g2.CopyFromScreen($r.L, $r.T, 0, 0, $bmp2.Size)
                 $g2.Dispose()
-                $bmp2.Save("C:\\Users\\rayan\\mf-shot$n.png")
+                $bmp2.Save("$env:USERPROFILE\\mf-shot$n.png")
                 $n++
             }
         # The Screen tab too (shots 4 and 5).
@@ -202,7 +202,7 @@ if ($Style -like '*:*') { $theme = $Style.Split(':')[1]; $Style = $Style.Split('
                 $g3 = [System.Drawing.Graphics]::FromImage($bmp3)
                 $g3.CopyFromScreen($r.L, $r.T, 0, 0, $bmp3.Size)
                 $g3.Dispose()
-                $bmp3.Save("C:\\Users\\rayan\\mf-shot$k.png")
+                $bmp3.Save("$env:USERPROFILE\\mf-shot$k.png")
                 $k++
             }
         }
@@ -275,7 +275,7 @@ if ($Style -like '*:*') { $theme = $Style.Split(':')[1]; $Style = $Style.Split('
                 }
             }
             $log.Add(("t={0,5} luma={1:N0} n={2}" -f $sw.ElapsedMilliseconds, ($sum / $cnt), $n))
-            if ($sw.ElapsedMilliseconds -gt 2000 -and $n -lt 200) { $full.Save("C:\\Users\\rayan\\mf-open-$n.png") }
+            if ($sw.ElapsedMilliseconds -gt 2000 -and $n -lt 200) { $full.Save("$env:USERPROFILE\\mf-open-$n.png") }
             $fg.Dispose(); $full.Dispose(); $n++
         }
     }

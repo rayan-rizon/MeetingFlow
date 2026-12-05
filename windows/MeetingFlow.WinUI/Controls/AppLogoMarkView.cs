@@ -2,6 +2,7 @@ using System;
 using System.Numerics;
 using Windows.Foundation;
 using Microsoft.UI.Composition;
+using MeetingFlow.WinUI.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
@@ -115,7 +116,7 @@ public sealed partial class AppLogoMarkView : ContentControl
         if (_mark.Source is BitmapImage bitmap)
         {
             // Decode at the physical size so the mark stays sharp on every monitor.
-            int pixels = (int)Math.Max(1, Math.Ceiling(_mark.Width * (XamlRoot?.RasterizationScale ?? 1)));
+            int pixels = (int)Math.Max(1, Math.Ceiling(_mark.Width * UiZoom.ScaleFor(XamlRoot)));
             bitmap.DecodePixelWidth = pixels;
         }
     }

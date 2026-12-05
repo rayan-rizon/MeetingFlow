@@ -95,6 +95,7 @@ internal sealed class WhatsNewWindow : Window
         Grid.SetRow(cont, 2);
         root.Children.Add(cont);
         Content = root;
+        UiZoom.Attach(this); // the 125% look on low-density displays (UiZoomPolicy)
 
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
@@ -104,7 +105,7 @@ internal sealed class WhatsNewWindow : Window
         }
         root.Loaded += (_, _) =>
         {
-            double scale = root.XamlRoot?.RasterizationScale ?? 1.0;
+            double scale = WindowHelper.GetRasterizationScale(this);
             AppWindow.Resize(new SizeInt32((int)(ContentWidth * scale), (int)(ContentHeight * scale) + (int)(40 * scale)));
         };
         try { WindowHelper.ApplyBrandIcon(this); } catch { /* icon is cosmetic */ }
