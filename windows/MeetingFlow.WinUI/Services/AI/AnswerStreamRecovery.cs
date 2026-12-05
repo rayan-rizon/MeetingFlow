@@ -113,8 +113,10 @@ internal sealed class AnswerStreamRecovery(
     private static bool IsCutOff(string text, int threshold) =>
         MeetingFlowCoreMethods.QualityIsLikelyCutOff(text, threshold, false, false, false);
 
+    // Every script's full stop ends a sentence (the macOS list): the danda "।" "॥",
+    // "。" "！" "？", and the Arabic "؟" "۔".
     private static bool HasTerminalEnding(string text) =>
-        text.TrimEnd() is { Length: > 0 } trimmed && ".!?)]}\"'»”’".Contains(trimmed[^1]);
+        text.TrimEnd() is { Length: > 0 } trimmed && ".!?)]}\"'»”’।॥。！？．؟۔".Contains(trimmed[^1]);
 
     private static bool AcceptsCompleted(State state)
     {

@@ -108,7 +108,7 @@ internal sealed partial class WindowsResponseManager
             responseText,
             context.Question,
             policy,
-            context.DetectedLanguage,
+            ExpectedAnswerLanguage(context),
             baseConfidence: 0.75f);
         if (quality.RequiresReplacement)
         {

@@ -130,6 +130,19 @@ public sealed class MacBehaviorParityTests
         AdaptiveResponsePolicy.Resolve(question, intent, "Behavioral", new UserProfileModel());
 
     [Theory]
+    [InlineData("আমি এটা করেছি।")]
+    [InlineData("मैंने यह किया है॥")]
+    [InlineData("我已经完成了。")]
+    [InlineData("هل فعلت ذلك؟")]
+    public void EveryScriptsFullStopEndsAPreview(string text)
+    {
+        // macOS ResponseStreamingPreviewPolicy.hasTerminalEnding knows these; reading only ". ! ?"
+        // held a finished Micro answer in Bengali, Hindi, Chinese or Arabic back as unfinished.
+        Assert.True(ResponseStreamingPreview.HasTerminalEnding(text));
+        Assert.False(ResponseStreamingPreview.HasTerminalEnding("আমি এটা করেছি"));
+    }
+
+    [Theory]
     [InlineData("\"\"")]
     [InlineData("(\"\")")]
     [InlineData("''")]

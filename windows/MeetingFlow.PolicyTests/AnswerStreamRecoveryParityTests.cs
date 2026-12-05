@@ -30,6 +30,31 @@ public sealed class AnswerStreamRecoveryParityTests
         }
     }
 
+    /// <summary>
+    /// A finished answer ends in its own script's full stop: the danda, the Arabic
+    /// question mark. Reading only ". ! ?" sent a complete Bengali or Arabic answer to a
+    /// paid regeneration, exactly as macOS did before its terminator list was widened.
+    /// </summary>
+    [Fact]
+    public async Task AFinishedAnswerInAnyScriptIsAcceptedWithoutARegeneration()
+    {
+        foreach (var text in new[]
+        {
+            "আমি পেমেন্ট এপিআই-তে ব্যর্থ রিকোয়েস্ট সামলাতে রিট্রাই এবং আইডেমপোটেন্সি ব্যবস্থা তৈরি করেছি এবং সার্কিট ব্রেকার যোগ করেছি।",
+            "هل يمكنك أن تخبرني عن مرة فشل فيها طلب على واجهة الدفع وكيف تعاملت معه بعد ذلك؟",
+        })
+        {
+            int regenerations = 0;
+            var recovery = new AnswerStreamRecovery(8, () => { regenerations++; return Task.FromResult<string?>("replacement."); },
+                () => throw new InvalidOperationException("a finished answer needs no quality retry"));
+
+            var result = await recovery.RecoverAsync(new(text, false, false, false));
+
+            Assert.Equal(0, regenerations);
+            Assert.Equal(text, result?.Text);
+        }
+    }
+
     [Fact]
     public async Task OutputLimitRecoversCodeOnceEvenAfterACompleteSentence()
     {
