@@ -44,6 +44,11 @@ function Shot([string]$step) {
     $texts = $auto::RootElement.FindAll([System.Windows.Automation.TreeScope]::Descendants, $pc) |
         Where-Object { $_.Current.Name -and -not $_.Current.IsOffscreen } | ForEach-Object { $_.Current.Name } | Select-Object -Unique
     $log.Add("  text: " + (($texts | Select-Object -First 60) -join ' | '))
+    foreach ($name in 'Answers will appear here', 'Answers when the other person asks something. Greetings and small talk are skipped.', 'Catch me up', 'Your question') {
+        $c = New-Object System.Windows.Automation.AndCondition($pc, (New-Object System.Windows.Automation.PropertyCondition($auto::NameProperty, $name)))
+        $e = $auto::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $c)
+        if ($e) { $r = $e.Current.BoundingRectangle; $log.Add("  rect '$($name.Substring(0, [Math]::Min(24, $name.Length)))' top=$([int]$r.Y) bottom=$([int]($r.Y + $r.Height)) offscreen=$($e.Current.IsOffscreen)") }
+    }
 }
 function Find([string]$name) {
     $c = New-Object System.Windows.Automation.AndCondition(
@@ -117,8 +122,11 @@ try {
     $seen = @{}
     for ($k = 1; $k -le 10; $k++) {
         Start-Sleep -Seconds 2
-        $now = $auto::RootElement.FindAll([System.Windows.Automation.TreeScope]::Descendants, $pc) |
-            Where-Object { $_.Current.Name -and -not $_.Current.IsOffscreen } | ForEach-Object { $_.Current.Name } | Select-Object -Unique
+        # The tree can change under a walk (the window resizing); skip that poll rather than end the run.
+        try {
+            $now = $auto::RootElement.FindAll([System.Windows.Automation.TreeScope]::Descendants, $pc) |
+                Where-Object { $_.Current.Name -and -not $_.Current.IsOffscreen } | ForEach-Object { $_.Current.Name } | Select-Object -Unique
+        } catch { $log.Add("  +$($k * 2)s (tree changed, skipped)"); continue }
         $new = @($now | Where-Object { -not $seen.ContainsKey($_) }); foreach ($t in $now) { $seen[$t] = 1 }
         $log.Add("  +$($k * 2)s new: " + (($new | ForEach-Object { if ($_.Length -gt 90) { $_.Substring(0, 90) + '...' } else { $_ } }) -join ' | '))
     }

@@ -3029,7 +3029,8 @@
                                               VerticalScrollBarVisibility="Auto">
                                     <Grid>
                                         <!-- Before the first answer of a meeting: what will happen (macOS AnswerEmptyState). -->
-                                        <Border Visibility="{Binding ShowAnswerEmptyState, Converter={StaticResource BoolToVisibilityConverter}}"
+                                        <Border x:Name="AnswerEmptyCard" SizeChanged="AnswerEmptyCard_SizeChanged"
+                                                Visibility="{Binding ShowAnswerEmptyState, Converter={StaticResource BoolToVisibilityConverter}}"
                                                 CornerRadius="12" Padding="14" Margin="0,8,0,0" Background="#0AFFFFFF" VerticalAlignment="Top">
                                             <StackPanel Spacing="6">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">

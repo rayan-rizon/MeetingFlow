@@ -133,7 +133,15 @@ public sealed partial class OverlayWindow
     /// </summary>
     private double? MeasureResponseDelta()
     {
-        if (!ViewModel.HasResponse || ResponseScrollViewer.ViewportHeight <= 0) return null;
+        if (ResponseScrollViewer.ViewportHeight <= 0) return null;
+        // Before the first answer the column holds the "Answers will appear here" card. It was never measured,
+        // so its wrapped second line was cut off under the composer.
+        if (!ViewModel.HasResponse)
+        {
+            if (!ViewModel.ShowAnswerEmptyState || AnswerEmptyCard.ActualHeight <= 0) return null;
+            return AnswerEmptyCard.ActualHeight + AnswerEmptyCard.Margin.Top + AnswerEmptyCard.Margin.Bottom
+                - ResponseScrollViewer.ViewportHeight;
+        }
         // A user-dragged size is the baseline: content that still fits it does not move the window.
         if (!UsesSingleColumn && ActiveResponseContent.ActualHeight <= _responseExtentAtResize) return null;
         // The answer's natural height from the laid-out children (the column is a vertical StackPanel, so each child
@@ -153,6 +161,8 @@ public sealed partial class OverlayWindow
         if (shown > 1) natural += column.Spacing * (shown - 1);
         return natural - ResponseScrollViewer.ViewportHeight;
     }
+
+    private void AnswerEmptyCard_SizeChanged(object sender, SizeChangedEventArgs e) => ScheduleContentSizing();
 
     private double MeasureTranscriptGrowth() => ViewModel.HasTranscriptContent && TranscriptScrollViewer.ExtentHeight > _transcriptExtentAtResize
             ? Math.Max(0, TranscriptScrollViewer.ExtentHeight - TranscriptScrollViewer.ViewportHeight) : 0;

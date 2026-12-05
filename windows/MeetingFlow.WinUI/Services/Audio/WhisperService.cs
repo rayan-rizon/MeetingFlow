@@ -41,10 +41,19 @@ public sealed class WhisperService : IDisposable
     internal static string CleanText(string text, string? languageCode)
     {
         var cleaned = text.Replace("\uFFFD", string.Empty);
+        // Whisper's non-speech tags ([BLANK_AUDIO], [Music], [Silence]) are never words; they showed as
+        // "You" lines in a live meeting (2026-12-06). macOS/core strip a fixed list; any bracketed tag goes here.
+        cleaned = BracketTag.Replace(cleaned, " ");
+        // A segment that is only sound captions, "(upbeat music)" or "♪ ♪", is not speech either.
+        if (SoundCaptionOnly.IsMatch(cleaned)) return string.Empty;
         if (languageCode is not null && IndicScriptLanguages.Contains(languageCode))
             cleaned = InWordLoop.Replace(cleaned, "$1");
         return string.Join(' ', cleaned.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
+
+    private static readonly System.Text.RegularExpressions.Regex BracketTag = new(@"\[[^\]]*\]");
+    private static readonly System.Text.RegularExpressions.Regex SoundCaptionOnly =
+        new(@"^\s*(?:(?:\([^)]*\)|\*[^*]*\*|[♪♫]+)\s*)+$");
 
     internal const int MaximumRepetitionPeriod = 6;
     internal const int MinimumWordsBeforeRepetition = 3;

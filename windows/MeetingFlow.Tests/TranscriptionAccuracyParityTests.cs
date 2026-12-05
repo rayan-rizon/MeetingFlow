@@ -37,6 +37,20 @@ public sealed class TranscriptionAccuracyParityTests
     }
 
     [Fact]
+    public void WhisperNonSpeechTagsAreNotTranscript()
+    {
+        // Seen as "You" lines in a live Windows meeting (2026-12-06).
+        Assert.Equal("", WhisperService.CleanText("[BLANK_AUDIO]", "en"));
+        Assert.Equal("", WhisperService.CleanText("[BLANK_AUDIO] [BLANK_AUDIO]", "en"));
+        Assert.Equal("", WhisperService.CleanText("[Music]", "en"));
+        Assert.Equal("", WhisperService.CleanText("(upbeat music)", "en"));
+        Assert.Equal("", WhisperService.CleanText("♪ ♪", "en"));
+        Assert.Equal("I led the release", WhisperService.CleanText("[BLANK_AUDIO] I led the release", "en"));
+        // Parentheses inside real speech stay.
+        Assert.Equal("we shipped (finally) on time", WhisperService.CleanText("we shipped (finally) on time", "en"));
+    }
+
+    [Fact]
     public void RealSpeechAheadOfARepetitionLoopIsKeptAndTheLoopIsDropped()
     {
         const string spoken = "আমি গত পাঁচ বছর ধরে একটি কোম্পানিতে কাজ করছি";
