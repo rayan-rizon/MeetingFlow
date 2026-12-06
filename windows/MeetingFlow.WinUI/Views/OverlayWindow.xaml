@@ -2132,9 +2132,11 @@
 
                             <!-- Whisper download chip (compact — macOS overlay parity) -->
                             <Border Visibility="{Binding Whisper.IsDownloading, Converter={StaticResource BoolToVisibilityConverter}}"
-                                    CornerRadius="{StaticResource PillRadius}"
-                                    Padding="8,3"
+                                    Height="22"
+                                    CornerRadius="11"
+                                    Padding="8,0"
                                     BorderThickness="1"
+                                    controls:CrispBorder.IsOn="True"
                                     VerticalAlignment="Center">
                                 <Border.Background>
                                     <SolidColorBrush Color="#FF5500" Opacity="0.12"/>
@@ -2235,9 +2237,11 @@
                         <!-- Confidence Coach (conditionally visible) -->
                         <Border Grid.Column="1"
                                 Visibility="{Binding ShowConfidenceCoach, Converter={StaticResource BoolToVisibilityConverter}}"
-                                CornerRadius="{StaticResource PillRadius}"
-                                Padding="8,3"
+                                Height="20"
+                                CornerRadius="10"
+                                Padding="8,0"
                                 Margin="8,0,0,0"
+                                controls:CrispBorder.IsOn="True"
                                 VerticalAlignment="Center">
                             <Border.Background>
                                 <SolidColorBrush Color="#10B981" Opacity="0.12"/>
@@ -2252,9 +2256,13 @@
                         <!-- Metronome Dot -->
                         <Border Grid.Column="2"
                                 Visibility="{Binding ShowMetronomeDot, Converter={StaticResource BoolToVisibilityConverter}}"
-                                CornerRadius="{StaticResource PillRadius}"
-                                Padding="6,3"
+                                Height="20"
+                                CornerRadius="10"
+                                Padding="8,0"
+                                BorderThickness="1"
+                                BorderBrush="#2610B981"
                                 Margin="6,0,0,0"
+                                controls:CrispBorder.IsOn="True"
                                 VerticalAlignment="Center">
                             <Border.Background>
                                 <SolidColorBrush Color="#10B981" Opacity="0.10"/>
@@ -2439,21 +2447,25 @@
                                     Visibility="Collapsed">
                             <!-- Meeting Duration -->
                             <Border Background="{StaticResource CardBg}"
-                                    CornerRadius="{StaticResource PillRadius}"
-                                    Padding="8,3"
+                                    Height="22"
+                                    CornerRadius="11"
+                                    Padding="8,0"
                                     Visibility="{Binding IsListening, Converter={StaticResource BoolToVisibilityConverter}}">
                                 <TextBlock Text="{Binding MeetingDuration}"
                                            FontFamily="{StaticResource MonoFont}"
                                            Typography.NumeralAlignment="Tabular"
                                            Foreground="{StaticResource TextPrimary}"
-                                           FontSize="11"/>
+                                           FontSize="11"
+                                           VerticalAlignment="Center"/>
                             </Border>
                             <!-- Hide button (collapse overlay back to bar) -->
                             <Button Content="Hide"
                                     Command="{Binding ToggleExpandedCommand}"
                                     FontSize="10"
-                                    Padding="8,3"
-                                    CornerRadius="{StaticResource PillRadius}"
+                                    Height="22"
+                                    MinHeight="0"
+                                    Padding="8,0"
+                                    CornerRadius="11"
                                     Background="{StaticResource CardBg}"
                                     Foreground="{StaticResource TextSecondary}"
                                     BorderThickness="0" AutomationProperties.Name="Expand or collapse overlay"/>
@@ -2509,7 +2521,7 @@
                     <Border Grid.Row="3"
                             x:Name="UndoToast"
                             Visibility="{Binding ShowUndoToast, Converter={StaticResource BoolToVisibilityConverter}}"
-                            CornerRadius="{StaticResource PillRadius}"
+                            CornerRadius="10"
                             BorderThickness="1"
                             Padding="14,6"
                             HorizontalAlignment="Center">
@@ -2543,8 +2555,10 @@
                                     FontSize="12"
                                     FontWeight="SemiBold"
                                     FontFamily="{StaticResource RoundedFont}"
-                                    Padding="10,4"
-                                    CornerRadius="{StaticResource PillRadius}"
+                                    Height="24"
+                                    MinHeight="0"
+                                    Padding="10,0"
+                                    CornerRadius="12"
                                     BorderThickness="0" AutomationProperties.Name="Undo clearing transcript">
                                 <Button.Background>
                                     <!-- Brand orange: the action. The toast itself stays neutral. -->
@@ -2591,11 +2605,13 @@
                                         <!-- Language badge -->
                                         <Border Visibility="{Binding ShowLanguageBadge, Converter={StaticResource BoolToVisibilityConverter}}"
                                                 Background="{StaticResource CardBg}"
-                                                CornerRadius="{StaticResource PillRadius}"
-                                                Padding="6,2">
+                                                Height="18"
+                                                CornerRadius="9"
+                                                Padding="7,0">
                                             <TextBlock Text="{Binding MeetingAudioLanguageCode}"
                                                        FontSize="9" FontWeight="SemiBold"
-                                                       Foreground="{StaticResource AccentAmber}"/>
+                                                       Foreground="{StaticResource AccentAmber}"
+                                                       VerticalAlignment="Center"/>
                                         </Border>
                                     </StackPanel>
                                     <!-- Pinned filter -->
@@ -2603,8 +2619,11 @@
                                             Visibility="{Binding HasPinnedItems, Converter={StaticResource BoolToVisibilityConverter}}"
                                             Command="{Binding ToggleShowOnlyPinnedCommand}"
                                             FontSize="10"
-                                            Padding="6,2"
-                                            CornerRadius="{StaticResource PillRadius}"
+                                            Height="18"
+                                            MinHeight="0"
+                                            MinWidth="0"
+                                            Padding="7,0"
+                                            CornerRadius="9"
                                             Background="Transparent"
                                             BorderThickness="0" AutomationProperties.Name="Show or hide pinned transcripts">
                                         <StackPanel Orientation="Horizontal" Spacing="4">
@@ -2856,56 +2875,8 @@
                                      question category on the right. The question itself is the
                                      first line inside the answer column. -->
                                 <StackPanel Grid.Row="0" Spacing="0">
-                                <Grid x:Name="ResponseHeaderDragArea" Background="Transparent" Height="26" ColumnSpacing="8" Margin="0,0,0,2">
+                                <Grid x:Name="ResponseHeaderDragArea" Background="Transparent" Height="26" ColumnSpacing="6" Margin="0,0,0,2">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                <!-- Refined layout only (code-behind shows it): Copy and Glance as icons in the answer header,
-                                     where the bar's reading toggles used to be. The empty header space drags the window. -->
-                                <StackPanel Grid.Column="5" x:Name="RefinedHeaderActions" Orientation="Horizontal" Spacing="6"
-                                            VerticalAlignment="Center" Visibility="Collapsed">
-                                    <Button x:Name="RefinedCopyButton" Click="RefinedCopy_Click" AutomationProperties.Name="Copy the answer"
-                                            ToolTipService.ToolTip="Copy the answer (Ctrl+Alt+C)"
-                                            Visibility="{Binding HasCopyableResponse, Converter={StaticResource BoolToVisibilityConverter}}"
-                                            Style="{StaticResource ChromelessButtonStyle}"
-                                            Height="26" Padding="0" MinWidth="0" MinHeight="0" CornerRadius="13"
-                                            BorderThickness="0" Background="Transparent"
-                                            UseLayoutRounding="True">
-                                        <Border CornerRadius="13" Height="26" Padding="10,0" BorderThickness="1"
-                                                BackgroundSizing="OuterBorderEdge"
-                                                BorderBrush="{StaticResource OverlayChipBorder}"
-                                                Background="{StaticResource OverlayChipFill}"
-                                                controls:CrispBorder.IsOn="True">
-                                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                                <controls:AppIcon x:Name="RefinedCopyCheckIcon" FontFamily="Segoe Fluent Icons" Glyph="&#xE73E;"
-                                                                  FontSize="10.5" Foreground="{StaticResource AccentBlue}"
-                                                                  Visibility="Collapsed" VerticalAlignment="Center"/>
-                                                <TextBlock x:Name="RefinedCopyLabel" Text="Copy" FontSize="12" FontWeight="Medium" FontFamily="{StaticResource RoundedFont}"
-                                                           Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
-                                            </StackPanel>
-                                        </Border>
-                                    </Button>
-                                    <Button Command="{Binding ToggleFocusCommand}" AutomationProperties.Name="Toggle large text"
-                                            ToolTipService.ToolTip="Large text"
-                                            Style="{StaticResource CircleHoverButtonStyle}"
-                                            Width="26" Height="26" Padding="0" MinWidth="0" MinHeight="0" CornerRadius="13"
-                                            BorderThickness="1" BorderBrush="{StaticResource OverlayChipBorder}" Background="{StaticResource OverlayChipFill}">
-                                        <Grid Width="26" Height="26">
-                                            <Ellipse Fill="#267DD3FC" Visibility="{Binding FocusMode, Converter={StaticResource BoolToVisibilityConverter}}"/>
-                                            <controls:AppIcon Glyph="ph:text-aa" FontSize="12" Foreground="{StaticResource TextSecondary}"
-                                                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        </Grid>
-                                    </Button>
-                                    <Button Command="{Binding ToggleGlanceCommand}" AutomationProperties.Name="Toggle glance mode"
-                                            ToolTipService.ToolTip="Key points only (Ctrl+Alt+B)"
-                                            Style="{StaticResource CircleHoverButtonStyle}"
-                                            Width="26" Height="26" Padding="0" MinWidth="0" MinHeight="0" CornerRadius="13"
-                                            BorderThickness="1" BorderBrush="{StaticResource OverlayChipBorder}" Background="{StaticResource OverlayChipFill}">
-                                        <Grid Width="26" Height="26">
-                                            <Ellipse Fill="#267DD3FC" Visibility="{Binding LiveAssist.IsGlanceMode, Converter={StaticResource BoolToVisibilityConverter}}"/>
-                                            <controls:AppIcon Glyph="ph:list-bullets" FontSize="12" Foreground="{StaticResource TextSecondary}"
-                                                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        </Grid>
-                                    </Button>
-                                </StackPanel>
                                 <!-- One row (toggle, ticker, pager): the Transcript toggle on the left, the one-line ticker trimmed
                                      in the middle column, "‹ 2 of 5 ›" on the right. -->
                                 <!-- "‹ 2 of 5 ›" steps through earlier answers in the answer's own
@@ -2913,7 +2884,7 @@
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center"
                                             Visibility="{Binding ShowAnswerPager, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <!-- The keys that do the same (macOS AnswerPager shortcutLabel); meeting only. -->
-                                    <Border Style="{StaticResource KeycapBorder}" Margin="0,0,4,0"
+                                    <Border Style="{StaticResource KeycapBorder}" Margin="0,0,3,0"
                                             Visibility="{Binding IsListening, Converter={StaticResource BoolToVisibilityConverter}}"
                                             ToolTipService.ToolTip="Alt+Left / Right: earlier or newer answer">
                                         <TextBlock Style="{StaticResource KeycapText}" Text="Alt ←→"/>
@@ -2927,17 +2898,17 @@
                                     <Button Style="{StaticResource CircleHoverButtonStyle}"
                                             Command="{Binding PrevResponseCommand}" IsEnabled="{Binding CanGoToEarlierAnswer}"
                                             AutomationProperties.Name="Earlier answer" ToolTipService.ToolTip="Earlier answer"
-                                            Width="22" Height="22" Padding="0" MinWidth="0" MinHeight="0" CornerRadius="11"
+                                            Width="20" Height="20" Padding="0" MinWidth="0" MinHeight="0" CornerRadius="10"
                                             Background="Transparent" BorderThickness="0">
                                         <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE76B;" FontSize="9" Foreground="{StaticResource TextSecondary}"/>
                                     </Button>
                                     <TextBlock Text="{Binding AnswerPositionText}" FontSize="10" FontWeight="SemiBold"
-                                               FontFamily="{StaticResource RoundedFont}" MinWidth="34" TextAlignment="Center"
+                                               FontFamily="{StaticResource RoundedFont}" MinWidth="32" TextAlignment="Center"
                                                Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
                                     <Button Style="{StaticResource CircleHoverButtonStyle}"
                                             Command="{Binding NextResponseCommand}" IsEnabled="{Binding CanGoToNewerAnswer}"
                                             AutomationProperties.Name="Newer answer" ToolTipService.ToolTip="Newer answer"
-                                            Width="22" Height="22" Padding="0" MinWidth="0" MinHeight="0" CornerRadius="11"
+                                            Width="20" Height="20" Padding="0" MinWidth="0" MinHeight="0" CornerRadius="10"
                                             Background="Transparent" BorderThickness="0">
                                         <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE76C;" FontSize="9" Foreground="{StaticResource TextSecondary}"/>
                                     </Button>
@@ -2947,10 +2918,26 @@
                                 <controls:CategoryBadge Grid.Column="3" Category="{Binding QuestionCategory}"
                                                         VerticalAlignment="Center"
                                                         Visibility="{Binding ShowQuestionCategory, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                <!-- Refined layout only (macOS RefinedReadingPills parity): Glance toggle in the answer header,
+                                     between CategoryBadge and RegenerateControl. Copy lives on the question row below. -->
+                                <StackPanel Grid.Column="4" x:Name="RefinedHeaderActions" Orientation="Horizontal" Spacing="6"
+                                            VerticalAlignment="Center" Visibility="Collapsed">
+                                    <Button Command="{Binding ToggleGlanceCommand}" AutomationProperties.Name="Toggle glance mode"
+                                            ToolTipService.ToolTip="{Binding GlanceToolTip}"
+                                            Style="{StaticResource CircleHoverButtonStyle}"
+                                            Width="26" Height="26" Padding="0" MinWidth="0" MinHeight="0" CornerRadius="13"
+                                            BorderThickness="1" BorderBrush="{StaticResource OverlayChipBorder}" Background="{StaticResource OverlayChipFill}">
+                                        <Grid Width="26" Height="26">
+                                            <Ellipse Fill="#267DD3FC" Visibility="{Binding LiveAssist.IsGlanceMode, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                            <controls:AppIcon Glyph="ph:list-bullets" FontSize="12" Foreground="{StaticResource TextSecondary}"
+                                                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+                                </StackPanel>
                                 <!-- ↻ another version (macOS RegenerateControl, Ctrl+Alt+6): the first press writes the
                                      versions, then each press shows the next and the count says where you are.
                                      It replaced the "Generate alternates" / "More responses" footer. -->
-                                <Grid Grid.Column="4" VerticalAlignment="Center"
+                                <Grid Grid.Column="5" VerticalAlignment="Center"
                                       Visibility="{Binding ShowRegenerate, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <Button Command="{Binding GenerateAlternatesCommand}" IsEnabled="{Binding CanGenerateAlternates}"
                                             Visibility="{Binding ShowGenerateAlternates, Converter={StaticResource BoolToVisibilityConverter}}"
@@ -2984,11 +2971,11 @@
                                 <!-- No "AI ANSWER" title (macOS parity): the line carries the transcript
                                      instead, folded to one line, behind a labelled Transcript button that
                                      opens the full column (macOS TranscriptTicker / TranscriptLayoutToggle). -->
-                                <Grid ColumnSpacing="8" VerticalAlignment="Center" MinHeight="26" Grid.Column="0">
+                                <Grid ColumnSpacing="8" VerticalAlignment="Center" MinHeight="24" Grid.Column="0">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                     <Button x:Name="TranscriptLayoutButton" Click="TranscriptLayout_Click" PointerEntered="TranscriptLayout_PointerEntered" PointerExited="TranscriptLayout_PointerExited"
                                             Style="{StaticResource ChromelessButtonStyle}"
-                                            CornerRadius="13" Padding="10,0" Height="26" MinHeight="0" MinWidth="0"
+                                            CornerRadius="12" Padding="9,0" Height="24" MinHeight="0" MinWidth="0"
                                             Background="{StaticResource GlassCapsuleFill}" BorderBrush="{StaticResource GlassCapsuleEdge}" BorderThickness="1"
                                             ToolTipService.ToolTip="Show the full transcript" AutomationProperties.Name="Show full transcript">
                                         <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
@@ -3072,19 +3059,50 @@
                                                 </Grid>
                                             </StackPanel>
                                             <!-- Which question this answer is for (macOS activeQuestionLine): 11 heavy Q, 13 medium
-                                                 question on one line; "CURRENT ANSWER" when the question is unknown. -->
-                                            <Grid ColumnSpacing="6" MinHeight="14" Margin="4,0,4,-2"
-                                                  Visibility="{Binding HasActiveQuestion, Converter={StaticResource BoolToVisibilityConverter}}"
-                                                  AutomationProperties.Name="{Binding ActiveQuestionLine}">
-                                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                                <TextBlock Text="Q" FontSize="11" FontWeight="ExtraBold" Foreground="{StaticResource TextDimmed}" FontFamily="{StaticResource RoundedFont}" VerticalAlignment="Center"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding ActiveQuestionLine}" FontSize="11.5" FontWeight="Normal"
-                                                           Foreground="{StaticResource TextSecondary}" FontFamily="{StaticResource RoundedFont}"
-                                                           MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding ActiveQuestionLine}"/>
+                                                 question on one line; "CURRENT ANSWER" when the question is unknown.
+                                                 In Refined, Copy sits on the right side of this row (macOS refinedAnswerCard parity)
+                                                 instead of crowding the answer header bar. -->
+                                            <Grid ColumnSpacing="8" Margin="4,0,4,-2">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Grid Grid.Column="0" ColumnSpacing="6" MinHeight="14" VerticalAlignment="Center"
+                                                      Visibility="{Binding HasActiveQuestion, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                      AutomationProperties.Name="{Binding ActiveQuestionLine}">
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                    <TextBlock Text="Q" FontSize="11" FontWeight="ExtraBold" Foreground="{StaticResource TextDimmed}" FontFamily="{StaticResource RoundedFont}" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding ActiveQuestionLine}" FontSize="11.5" FontWeight="Normal"
+                                                               Foreground="{StaticResource TextSecondary}" FontFamily="{StaticResource RoundedFont}"
+                                                               MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding ActiveQuestionLine}"/>
+                                                </Grid>
+                                                <TextBlock Grid.Column="0" Text="CURRENT ANSWER" FontSize="11" FontWeight="Bold" CharacterSpacing="90" MinHeight="14" VerticalAlignment="Center"
+                                                           Foreground="{StaticResource TextDimmed}" FontFamily="{StaticResource RoundedFont}"
+                                                           Visibility="{Binding ShowCurrentAnswerLabel, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                                <Grid Grid.Column="1" x:Name="RefinedCopyHost" VerticalAlignment="Center" Visibility="Collapsed">
+                                                    <Button x:Name="RefinedCopyButton" Click="RefinedCopy_Click" AutomationProperties.Name="Copy the answer"
+                                                            ToolTipService.ToolTip="Copy the answer (Ctrl+Alt+C)"
+                                                            Visibility="{Binding HasCopyableResponse, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                            Style="{StaticResource ChromelessButtonStyle}"
+                                                            Height="24" Padding="0" MinWidth="0" MinHeight="0" CornerRadius="12"
+                                                            BorderThickness="0" Background="Transparent"
+                                                            UseLayoutRounding="True">
+                                                        <Border CornerRadius="12" Height="24" Padding="10,0" BorderThickness="1"
+                                                                BackgroundSizing="OuterBorderEdge"
+                                                                BorderBrush="{StaticResource OverlayChipBorder}"
+                                                                Background="{StaticResource OverlayChipFill}"
+                                                                controls:CrispBorder.IsOn="True">
+                                                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                                <controls:AppIcon x:Name="RefinedCopyCheckIcon" FontFamily="Segoe Fluent Icons" Glyph="&#xE73E;"
+                                                                                  FontSize="10.5" Foreground="{StaticResource AccentBlue}"
+                                                                                  Visibility="Collapsed" VerticalAlignment="Center"/>
+                                                                <TextBlock x:Name="RefinedCopyLabel" Text="Copy" FontSize="12" FontWeight="Medium" FontFamily="{StaticResource RoundedFont}"
+                                                                           Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </Button>
+                                                </Grid>
                                             </Grid>
-                                            <TextBlock Text="CURRENT ANSWER" FontSize="11" FontWeight="Bold" CharacterSpacing="90" Margin="4,0,4,-2" MinHeight="14"
-                                                       Foreground="{StaticResource TextDimmed}" FontFamily="{StaticResource RoundedFont}"
-                                                       Visibility="{Binding ShowCurrentAnswerLabel, Converter={StaticResource BoolToVisibilityConverter}}"/>
                                             <!-- The answer is the one thing to read: its own raised card (macOS parity) with the
                                                  question above it as a caption; the guidance and chips are quieter. -->
                                             <Border CornerRadius="14" Padding="16,14" BorderThickness="1" Background="{StaticResource AnswerCardFill}" BorderBrush="{StaticResource AnswerCardBorder}" BackgroundSizing="OuterBorderEdge" controls:CrispBorder.IsOn="True">
@@ -3133,13 +3151,14 @@
                                             <!-- Paused state -->
                                             <Border Visibility="{Binding IsPausedForCandidate, Converter={StaticResource BoolToVisibilityConverter}}"
                                                     HorizontalAlignment="Left"
-                                                    CornerRadius="{StaticResource PillRadius}"
-                                                    Padding="8,4"
+                                                    Height="22"
+                                                    CornerRadius="11"
+                                                    Padding="8,0"
                                                     Margin="0,4,0,0">
                                                 <Border.Background>
                                                     <SolidColorBrush Color="#FF5500" Opacity="0.10"/>
                                                 </Border.Background>
-                                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                                                     <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE769;" FontSize="10"
                                                               Foreground="{StaticResource AccentAmber}"/>
                                                     <TextBlock Text="Paused (Candidate Speaking)"
@@ -3533,10 +3552,10 @@
                                 <ItemsRepeater.ItemTemplate>
                                     <DataTemplate                                   >
                                         <!-- Light mode: a real glass chip. A 8% tint sank into the panel. -->
-                                        <Border CornerRadius="14" Padding="9,4" BorderThickness="1"
+                                        <Border Height="22" CornerRadius="11" Padding="9,0" BorderThickness="1"
                                                 Background="{StaticResource GlassCapsuleFill}"
                                                 BorderBrush="{StaticResource GlassCapsuleEdge}" controls:CrispBorder.IsOn="True">
-                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                                                 <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="{Binding Glyph}" FontSize="9"
                                                                   Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
                                                 <TextBlock Text="{Binding Text}" FontSize="11" FontWeight="SemiBold"
@@ -3659,13 +3678,13 @@
                     <Border Grid.Row="2" x:Name="ShortcutToast"
                             Visibility="{Binding ShowShortcutToast, Converter={StaticResource BoolToVisibilityConverter}}"
                             HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,10,0,0"
-                            CornerRadius="{StaticResource PillRadius}" BorderThickness="1" Padding="12,7"
+                            Height="30" CornerRadius="15" BorderThickness="1" Padding="14,0"
                             IsHitTestVisible="False"
                             AutomationProperties.LiveSetting="Polite"
                             AutomationProperties.Name="{Binding ShortcutToastText}">
                         <Border.Background><SolidColorBrush Color="#000000" Opacity="0.78"/></Border.Background>
                         <Border.BorderBrush><SolidColorBrush Color="#FFFFFF" Opacity="0.14"/></Border.BorderBrush>
-                        <StackPanel Orientation="Horizontal" Spacing="8">
+                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                             <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="{Binding ShortcutToastGlyph}" FontSize="12"
                                               Foreground="{StaticResource AccentOrange}" VerticalAlignment="Center"/>
                             <TextBlock Text="{Binding ShortcutToastText}" FontSize="12" FontWeight="Medium"

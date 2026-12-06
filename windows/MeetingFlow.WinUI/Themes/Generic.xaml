@@ -156,7 +156,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="controls:CategoryBadge">
-                    <Border x:Name="PART_Root" CornerRadius="20" Padding="8,3" controls:CrispBorder.IsOn="True">
+                    <Border x:Name="PART_Root" CornerRadius="8" Padding="8,0" Height="16" controls:CrispBorder.IsOn="True">
                         <TextBlock x:Name="PART_Text"
                                    FontSize="10"
                                    FontWeight="SemiBold"

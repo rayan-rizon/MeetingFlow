@@ -1,6 +1,5 @@
 using System;
 using System.Numerics;
-using System.Runtime.InteropServices;
 using MeetingFlow.WinUI.Controls;
 using MeetingFlow.WinUI.Services;
 using Microsoft.UI;
@@ -9,6 +8,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using Windows.Foundation;
@@ -35,8 +35,9 @@ internal sealed record TrayMenuOptions(
 /// </summary>
 internal sealed class TrayMenuWindow : Window
 {
-    private const double MenuWidth = 276;
-    private const double CardWidth = 256;
+    private const double MenuWidth = 316;
+    private const double SurfacePaddingDip = 8;
+    private const double CardHorizontalPaddingDip = 12;
     private const double CornerRadiusDip = 14;
     private const int ScreenMarginDip = 8;
 
@@ -51,27 +52,29 @@ internal sealed class TrayMenuWindow : Window
         Color InkSecondary,
         Color InkTertiary,
         Color Hairline,
-        Color HoverFill);
+        Color HoverFill,
+        Color PressedFill,
+        Color HoverBorder);
 
     private sealed record MenuRowSpec(string Title, string Glyph, string? Shortcut, Action OnClick);
 
-    private sealed record MenuRowControls(Button Button, Border Container, AppIcon Icon);
+    private sealed record MenuRowControls(Button Button, Border Container, AppIcon Icon, TextBlock? ShortcutHint);
 
     private sealed record ScalarTween(string Property, float From, float To);
 
-    [DllImport("user32.dll")]
-    private static extern bool GetCursorPos(out POINT lpPoint);
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct POINT { public int X; public int Y; }
-
     private readonly Border _surface;
+    private readonly Style _rowButtonStyle;
+    private readonly PointInt32 _anchorCursorPx;
+    private double _menuHeight;
     private bool _loaded;
+    private bool _syncingSize;
     private bool _closing;
 
     public TrayMenuWindow(TrayMenuOptions options)
     {
         Title = "Meeting Flow Menu";
+        _anchorCursorPx = WindowHelper.GetCursorPosition();
+        _rowButtonStyle = CreateMenuRowButtonStyle();
         var palette = CreateMenuPalette();
         var items = BuildItemsPanel(options, palette);
         _surface = BuildSurfaceBorder(items, palette);
@@ -81,8 +84,8 @@ internal sealed class TrayMenuWindow : Window
         UiZoom.Attach(this); // the 125% look on low-density displays (UiZoomPolicy)
 
         bool hasBackdrop = ConfigurePopupChrome(palette.IsDark);
-        double menuHeight = MeasureAndPositionMenu();
-        AttachWindowEvents(root, menuHeight, hasBackdrop);
+        _menuHeight = MeasureAndPositionMenu();
+        AttachWindowEvents(root, hasBackdrop);
     }
 
     private static MenuPalette CreateMenuPalette() => ThemeManager.OverlayIsDark
@@ -92,14 +95,18 @@ internal sealed class TrayMenuWindow : Window
             InkSecondary: Color.FromArgb(0xA6, 0xFF, 0xFF, 0xFF),
             InkTertiary: Color.FromArgb(0x70, 0xFF, 0xFF, 0xFF),
             Hairline: Color.FromArgb(0x1E, 0xFF, 0xFF, 0xFF),
-            HoverFill: Color.FromArgb(0x16, 0xFF, 0xFF, 0xFF))
+            HoverFill: Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF),
+            PressedFill: Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF),
+            HoverBorder: Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF))
         : new MenuPalette(
             IsDark: false,
             InkPrimary: Color.FromArgb(0xEB, 0x11, 0x13, 0x18),
             InkSecondary: Color.FromArgb(0x99, 0x11, 0x13, 0x18),
             InkTertiary: Color.FromArgb(0x66, 0x11, 0x13, 0x18),
             Hairline: Color.FromArgb(0x18, 0x00, 0x00, 0x00),
-            HoverFill: Color.FromArgb(0x10, 0x00, 0x00, 0x00));
+            HoverFill: Color.FromArgb(0x0D, 0x00, 0x00, 0x00),
+            PressedFill: Color.FromArgb(0x16, 0x00, 0x00, 0x00),
+            HoverBorder: Color.FromArgb(0x12, 0x00, 0x00, 0x00));
 
     private StackPanel BuildItemsPanel(TrayMenuOptions options, MenuPalette palette)
     {
@@ -141,8 +148,10 @@ internal sealed class TrayMenuWindow : Window
         var surface = new Border
         {
             Width = MenuWidth,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
             CornerRadius = new CornerRadius(CornerRadiusDip),
-            Padding = new Thickness(8),
+            Padding = new Thickness(SurfacePaddingDip),
             BorderThickness = new Thickness(1),
             Background = new SolidColorBrush(bg),
             BorderBrush = new LinearGradientBrush
@@ -206,26 +215,63 @@ internal sealed class TrayMenuWindow : Window
         return menuHeight;
     }
 
-    private void AttachWindowEvents(Grid root, double menuHeight, bool hasBackdrop)
+    private void AttachWindowEvents(Grid root, bool hasBackdrop)
     {
-        Closed += (_, _) => WindowHelper.DisposeShapedBackdrop(this);
+        void OnZoomChanged(Window window)
+        {
+            if (ReferenceEquals(window, this) && _loaded && !_closing)
+                SyncMenuSize(hasBackdrop);
+        }
+
+        UiZoom.ZoomChanged += OnZoomChanged;
+        Closed += (_, _) =>
+        {
+            UiZoom.ZoomChanged -= OnZoomChanged;
+            WindowHelper.DisposeShapedBackdrop(this);
+        };
         Activated += (_, e) =>
         {
             if (_loaded && e.WindowActivationState == WindowActivationState.Deactivated)
                 Dismiss();
         };
-        root.Loaded += (_, _) => OnRootLoaded(root, menuHeight, hasBackdrop);
+        _surface.SizeChanged += (_, _) =>
+        {
+            if (_loaded && !_closing) SyncMenuSize(hasBackdrop);
+        };
+        root.Loaded += (_, _) => OnRootLoaded(root, hasBackdrop);
     }
 
-    private void OnRootLoaded(Grid root, double menuHeight, bool hasBackdrop)
+    private void OnRootLoaded(Grid root, bool hasBackdrop)
     {
         if (_closing) return;
+        SyncMenuSize(hasBackdrop, forceReposition: true);
         _loaded = true;
-        if (hasBackdrop) WindowHelper.UpdateShapedBackdrop(this, CornerRadiusDip);
         WindowHelper.SetCloaked(this, false);
         WindowHelper.BringToFront(this);
         root.Focus(FocusState.Programmatic);
-        PlayEntranceAnimation(menuHeight);
+        PlayEntranceAnimation(_menuHeight);
+    }
+
+    private void SyncMenuSize(bool hasBackdrop, bool forceReposition = false)
+    {
+        if (_syncingSize || _closing) return;
+        _syncingSize = true;
+        try
+        {
+            _surface.UpdateLayout();
+            _surface.Measure(new Size(MenuWidth, 900));
+            double measuredHeight = Math.Ceiling(Math.Max(_surface.DesiredSize.Height, _surface.ActualHeight));
+            if (measuredHeight > 0 && (forceReposition || Math.Abs(measuredHeight - _menuHeight) > 0.5))
+            {
+                _menuHeight = measuredHeight;
+                PositionNearCursor(_menuHeight, WindowHelper.GetRasterizationScale(this));
+            }
+            if (hasBackdrop) WindowHelper.UpdateShapedBackdrop(this, CornerRadiusDip);
+        }
+        finally
+        {
+            _syncingSize = false;
+        }
     }
 
     public void Dismiss()
@@ -244,8 +290,8 @@ internal sealed class TrayMenuWindow : Window
 
     private void PositionNearCursor(double heightDip, double fallbackScale)
     {
-        GetCursorPos(out var pt);
-        var area = DisplayArea.GetFromPoint(new PointInt32(pt.X, pt.Y), DisplayAreaFallback.Primary).WorkArea;
+        var pt = _anchorCursorPx;
+        var area = DisplayArea.GetFromPoint(pt, DisplayAreaFallback.Primary).WorkArea;
         double scale = fallbackScale > 0 ? fallbackScale : 1.0;
 
         int wPx = (int)Math.Ceiling(MenuWidth * scale);
@@ -312,9 +358,9 @@ internal sealed class TrayMenuWindow : Window
         Color rim = palette.IsDark ? Color.FromArgb(0x1E, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x14, 0x00, 0x00, 0x00);
         return new Border
         {
-            Width = CardWidth,
-            Margin = new Thickness(2, 2, 2, 4),
-            Padding = new Thickness(11, 9, 11, 9),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Margin = new Thickness(0, 0, 0, 4),
+            Padding = new Thickness(CardHorizontalPaddingDip, 10, CardHorizontalPaddingDip, 10),
             CornerRadius = new CornerRadius(10),
             BorderThickness = new Thickness(1),
             Background = new SolidColorBrush(bg),
@@ -479,27 +525,32 @@ internal sealed class TrayMenuWindow : Window
 
     private static Grid BuildCreditsProgressBar(double usage, MenuPalette palette)
     {
-        double trackWidth = CardWidth - 22;
-        double fillWidth = Math.Max(3, trackWidth * usage);
+        double initialTrackWidth = Math.Max(40, MenuWidth - 2 - (SurfacePaddingDip * 2) - (CardHorizontalPaddingDip * 2) - 2);
         Color usageColor = usage > 0.9 ? StatusDanger : usage > 0.7 ? StatusWarning : BrandOrange;
         Color trackColor = palette.IsDark ? Color.FromArgb(0x16, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x12, 0x00, 0x00, 0x00);
 
-        var track = new Grid { Width = trackWidth, Height = 4, HorizontalAlignment = HorizontalAlignment.Left };
+        var track = new Grid { Height = 4, HorizontalAlignment = HorizontalAlignment.Stretch };
         track.Children.Add(new Border
         {
-            Width = trackWidth,
             Height = 4,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             CornerRadius = new CornerRadius(2),
             Background = new SolidColorBrush(trackColor),
         });
-        track.Children.Add(new Border
+        var fill = new Border
         {
-            Width = fillWidth,
+            Width = Math.Max(3, initialTrackWidth * usage),
             Height = 4,
             CornerRadius = new CornerRadius(2),
             HorizontalAlignment = HorizontalAlignment.Left,
             Background = new SolidColorBrush(usageColor),
-        });
+        };
+        track.Children.Add(fill);
+        track.SizeChanged += (_, e) =>
+        {
+            if (e.NewSize.Width > 0)
+                fill.Width = Math.Max(3, e.NewSize.Width * usage);
+        };
         return track;
     }
 
@@ -558,7 +609,7 @@ internal sealed class TrayMenuWindow : Window
     private static Border Divider(Color color) => new()
     {
         Height = 1,
-        Margin = new Thickness(6, 4, 6, 4),
+        Margin = new Thickness(8, 4, 8, 4),
         Background = new SolidColorBrush(color),
     };
 
@@ -567,29 +618,32 @@ internal sealed class TrayMenuWindow : Window
         var icon = new AppIcon
         {
             Glyph = spec.Glyph,
-            FontSize = 13,
+            FontSize = 13.5,
             Foreground = new SolidColorBrush(palette.InkSecondary),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
 
-        var rowGrid = BuildMenuRowGrid(spec, icon, palette);
+        var (rowGrid, shortcutHint) = BuildMenuRowGrid(spec, icon, palette);
         var rowContainer = new Border
         {
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(8, 5, 8, 5),
+            CornerRadius = new CornerRadius(8),
+            BorderThickness = new Thickness(1),
+            BorderBrush = new SolidColorBrush(Colors.Transparent),
+            Padding = new Thickness(9, 6, 9, 6),
             Background = new SolidColorBrush(Colors.Transparent),
             Child = rowGrid,
         };
+        CrispBorder.SetIsOn(rowContainer, true);
 
         var button = CreateRowButton(rowContainer, spec);
-        WireMenuRowEvents(new MenuRowControls(button, rowContainer, icon), spec, palette);
+        WireMenuRowEvents(new MenuRowControls(button, rowContainer, icon, shortcutHint), spec, palette);
         return button;
     }
 
-    private static Grid BuildMenuRowGrid(MenuRowSpec spec, AppIcon icon, MenuPalette palette)
+    private static (Grid Grid, TextBlock? ShortcutHint) BuildMenuRowGrid(MenuRowSpec spec, AppIcon icon, MenuPalette palette)
     {
-        var rowGrid = new Grid { ColumnSpacing = 8 };
+        var rowGrid = new Grid { ColumnSpacing = 10 };
         rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
         rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -603,64 +657,120 @@ internal sealed class TrayMenuWindow : Window
             FontWeight = Microsoft.UI.Text.FontWeights.Normal,
             Foreground = new SolidColorBrush(palette.InkPrimary),
             VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
         };
         Grid.SetColumn(label, 1);
         rowGrid.Children.Add(label);
 
+        TextBlock? hint = null;
         if (!string.IsNullOrEmpty(spec.Shortcut))
         {
-            var hint = new TextBlock
+            hint = new TextBlock
             {
                 Text = spec.Shortcut,
                 FontSize = 10.5,
                 Foreground = new SolidColorBrush(palette.InkTertiary),
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(8, 0, 0, 0),
+                Margin = new Thickness(12, 0, 0, 0),
             };
             Grid.SetColumn(hint, 2);
             rowGrid.Children.Add(hint);
         }
 
-        return rowGrid;
+        return (rowGrid, hint);
     }
 
-    private static Button CreateRowButton(Border rowContainer, MenuRowSpec spec)
+    private static Style CreateMenuRowButtonStyle()
     {
+        var template = (ControlTemplate)XamlReader.Load(
+            """
+            <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                             TargetType="Button">
+                <ContentPresenter x:Name="ContentPresenter"
+                                  Background="{TemplateBinding Background}"
+                                  Content="{TemplateBinding Content}"
+                                  ContentTemplate="{TemplateBinding ContentTemplate}"
+                                  Padding="{TemplateBinding Padding}"
+                                  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                  VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
+            </ControlTemplate>
+            """);
+
         var transparent = new SolidColorBrush(Colors.Transparent);
+        var style = new Style(typeof(Button));
+        style.Setters.Add(new Setter(Control.TemplateProperty, template));
+        style.Setters.Add(new Setter(Control.BackgroundProperty, transparent));
+        style.Setters.Add(new Setter(Control.BorderBrushProperty, transparent));
+        style.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0)));
+        style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0)));
+        style.Setters.Add(new Setter(FrameworkElement.MinWidthProperty, 0.0));
+        style.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 0.0));
+        style.Setters.Add(new Setter(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Stretch));
+        style.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
+        style.Setters.Add(new Setter(Control.UseSystemFocusVisualsProperty, true));
+        return style;
+    }
+
+    private Button CreateRowButton(Border rowContainer, MenuRowSpec spec)
+    {
         var button = new Button
         {
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Padding = new Thickness(0),
-            BorderThickness = new Thickness(0),
-            Background = transparent,
+            Style = _rowButtonStyle,
             Content = rowContainer,
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, spec.Title);
-        foreach (var key in new[]
-                 {
-                     "ButtonBackground", "ButtonBackgroundPointerOver", "ButtonBackgroundPressed",
-                     "ButtonBorderBrush", "ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed"
-                 })
-        {
-            button.Resources[key] = transparent;
-        }
         return button;
     }
 
     private void WireMenuRowEvents(MenuRowControls controls, MenuRowSpec spec, MenuPalette palette)
     {
-        controls.Button.PointerEntered += (_, _) =>
+        var bgBrush = new SolidColorBrush(Colors.Transparent);
+        var borderBrush = new SolidColorBrush(Colors.Transparent);
+        var iconBrush = new SolidColorBrush(palette.InkSecondary);
+        var hintBrush = controls.ShortcutHint is not null ? new SolidColorBrush(palette.InkTertiary) : null;
+
+        controls.Container.Background = bgBrush;
+        controls.Container.BorderBrush = borderBrush;
+        controls.Icon.Foreground = iconBrush;
+        if (controls.ShortcutHint is not null && hintBrush is not null)
+            controls.ShortcutHint.Foreground = hintBrush;
+
+        bool isPointerOver = false;
+        bool isPressed = false;
+
+        void UpdateVisualState()
         {
-            controls.Container.Background = new SolidColorBrush(palette.HoverFill);
-            controls.Icon.Foreground = new SolidColorBrush(palette.InkPrimary);
-        };
-        controls.Button.PointerExited += (_, _) =>
-        {
-            controls.Container.Background = new SolidColorBrush(Colors.Transparent);
-            controls.Icon.Foreground = new SolidColorBrush(palette.InkSecondary);
-        };
+            if (isPressed)
+            {
+                bgBrush.Color = palette.PressedFill;
+                borderBrush.Color = palette.HoverBorder;
+                iconBrush.Color = palette.InkPrimary;
+                if (hintBrush is not null) hintBrush.Color = palette.InkSecondary;
+            }
+            else if (isPointerOver)
+            {
+                bgBrush.Color = palette.HoverFill;
+                borderBrush.Color = palette.HoverBorder;
+                iconBrush.Color = palette.InkPrimary;
+                if (hintBrush is not null) hintBrush.Color = palette.InkSecondary;
+            }
+            else
+            {
+                bgBrush.Color = Colors.Transparent;
+                borderBrush.Color = Colors.Transparent;
+                iconBrush.Color = palette.InkSecondary;
+                if (hintBrush is not null) hintBrush.Color = palette.InkTertiary;
+            }
+        }
+
+        controls.Button.PointerEntered += (_, _) => { isPointerOver = true; UpdateVisualState(); };
+        controls.Button.PointerExited += (_, _) => { isPointerOver = false; isPressed = false; UpdateVisualState(); };
+        controls.Button.PointerPressed += (_, _) => { isPressed = true; UpdateVisualState(); };
+        controls.Button.PointerReleased += (_, _) => { isPressed = false; UpdateVisualState(); };
+        controls.Button.PointerCanceled += (_, _) => { isPointerOver = false; isPressed = false; UpdateVisualState(); };
+        controls.Button.PointerCaptureLost += (_, _) => { isPointerOver = false; isPressed = false; UpdateVisualState(); };
         controls.Button.Click += (_, _) => RunAndClose(spec);
-        AnimationHelper.ApplyHoverScale(controls.Button, hoverScale: 1.0f, pressScale: 0.98f);
+        AnimationHelper.ApplyHoverScale(controls.Button, hoverScale: 1.0f, pressScale: 0.985f);
     }
 }

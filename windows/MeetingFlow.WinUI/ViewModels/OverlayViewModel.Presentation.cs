@@ -47,7 +47,8 @@ public sealed partial class OverlayViewModel
                 OnPropertyChanged(nameof(ShowReasoningSection));
             }
             if (e.PropertyName is nameof(HasReasoningHints)) OnPropertyChanged(nameof(ShowReasoningSection));
-            if (e.PropertyName is nameof(HasResponse)) OnPropertyChanged(nameof(ShowQuestionCategory));
+            if (e.PropertyName is nameof(HasResponse) or nameof(IsBrowsingEarlierAnswer))
+                OnPropertyChanged(nameof(ShowQuestionCategory));
             if (e.PropertyName is nameof(UsesTranscriptTicker)) OnPropertyChanged(nameof(ShowTranscriptTicker));
             if (e.PropertyName is nameof(LiveLevel) or nameof(IsUserPaused)) OnPropertyChanged(nameof(LiveDotOpacity));
         };
@@ -89,8 +90,8 @@ public sealed partial class OverlayViewModel
 
     public bool ShowTranscriptTicker => UsesTranscriptTicker && !AnswerHoldsFocus;
 
-    /// <summary>The question type changes nothing about what to say mid-meeting.</summary>
-    public bool ShowQuestionCategory => HasResponse && !IsListening;
+    /// <summary>The question type changes nothing about what to say mid-meeting or while browsing earlier answers (macOS parity).</summary>
+    public bool ShowQuestionCategory => HasResponse && !IsListening && !IsBrowsingEarlierAnswer;
 
     /// <summary>Optional reading; hidden in a meeting so the answer stays the focus.</summary>
     public bool ShowReasoningSection => HasReasoningHints && !IsListening;

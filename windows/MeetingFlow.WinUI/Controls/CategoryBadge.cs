@@ -54,6 +54,8 @@ public sealed class CategoryBadge : ContentControl
         {
             FontSize = 9,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            MaxWidth = 130,
+            TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center
         };
 

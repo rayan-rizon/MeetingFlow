@@ -444,8 +444,10 @@ public sealed partial class OverlayWindow
         UpdateControlBarDensity();
         UpdateCollapsedWindowSize(refined);
 
-        // The answer header: Copy + Glance icons.
+        // The answer header: Glance icon (macOS RefinedReadingPills), plus Copy on the question row.
         RefinedHeaderActions.Visibility = refined ? Visibility.Visible : Visibility.Collapsed;
+        if (RefinedCopyHost is not null)
+            RefinedCopyHost.Visibility = refined ? Visibility.Visible : Visibility.Collapsed;
 
         ApplySoftBoxLead(refined);
         ApplyComposerSendStyle(refined);
