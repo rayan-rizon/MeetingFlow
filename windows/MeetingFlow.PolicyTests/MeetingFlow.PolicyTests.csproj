@@ -15,6 +15,7 @@
     <Compile Include="../MeetingFlow.Tests/CompanionRequestPolicyTests.cs" Link="CompanionRequestPolicyTests.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/UI/GlassFill.cs" Link="GlassFill.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/UI/FlowRowPolicy.cs" Link="FlowRowPolicy.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/UI/CollectionSync.cs" Link="CollectionSync.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/UI/UiZoomPolicy.cs" Link="UiZoomPolicy.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/UI/SyncCardPolicy.cs" Link="SyncCardPolicy.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/CoreMappings.Meetings.cs" Link="CoreMappings.Meetings.cs" />

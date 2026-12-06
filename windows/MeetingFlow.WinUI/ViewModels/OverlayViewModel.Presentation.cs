@@ -307,16 +307,14 @@ public sealed partial class OverlayViewModel
 
     private void UpdateFilteredTranscripts()
     {
-        FilteredTranscriptItems.Clear();
         // Newest first everywhere, aligned with the current AI answer. Search and
         // pinned views used to switch to oldest first, so opening search turned
         // the transcript upside down.
-        var items = TranscriptItems.Reverse();
-        foreach (var item in items)
-        {
-            if (TranscriptFilterPolicy.Includes(item, SearchQuery, IsShowingOnlyPinned))
-                FilteredTranscriptItems.Add(item);
-        }
+        var wanted = TranscriptItems.Reverse()
+            .Where(item => TranscriptFilterPolicy.Includes(item, SearchQuery, IsShowingOnlyPinned))
+            .ToList();
+        // In place, not Clear() + re-add: a reset rebuilt every row and the transcript blinked on each line.
+        CollectionSync.SyncTo(FilteredTranscriptItems, wanted);
         OnPropertyChanged(nameof(SearchMatchText));
     }
 }

@@ -71,7 +71,8 @@ function Names {
 
 try {
     Get-Process -Name 'MeetingFlow.WinUI' -ErrorAction SilentlyContinue | Stop-Process -Force
-    $proc = Start-Process -FilePath $Exe -PassThru
+    # -Style 'review' launches with --ui-review, which keeps the overlay visible to screen capture.
+    $proc = if ($Style -eq 'review') { Start-Process -FilePath $Exe -ArgumentList '--ui-review' -PassThru } else { Start-Process -FilePath $Exe -PassThru }
     Start-Sleep -Seconds 8
     $log.Add("buttons: " + (Names))
     # Stealth hides the live overlay from every screenshot; turn it off for this run (prefs are restored).
@@ -115,7 +116,16 @@ try {
     $tts = New-Object System.Speech.Synthesis.SpeechSynthesizer
     $tts.Rate = -1
     $tts.SpeakAsync('Thanks for joining today. Can you tell me about a time you had to deliver a project under a very tight deadline, and how you handled it?') | Out-Null
-    Start-Sleep -Milliseconds 3500
+    # A burst of frames of the overlay while the question is spoken and committed (flicker check).
+    $pcw = New-Object System.Windows.Automation.PropertyCondition($auto::ProcessIdProperty, $proc.Id)
+    $win = $auto::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $pcw)
+    $wr = $win.Current.BoundingRectangle
+    for ($f = 0; $f -lt 70; $f++) {
+        $bmp = New-Object System.Drawing.Bitmap ([int]$wr.Width), ([int]$wr.Height)
+        $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen([int]$wr.X, [int]$wr.Y, 0, 0, $bmp.Size); $g.Dispose()
+        $bmp.Save(("$env:USERPROFILE\mf-$Mode-frame{0:D2}.png" -f $f)); $bmp.Dispose()
+        Start-Sleep -Milliseconds 120
+    }
     Shot 'speaking'
     while ($tts.State -eq 'Speaking') { Start-Sleep -Milliseconds 200 }
     $pc = New-Object System.Windows.Automation.PropertyCondition($auto::ProcessIdProperty, $proc.Id)

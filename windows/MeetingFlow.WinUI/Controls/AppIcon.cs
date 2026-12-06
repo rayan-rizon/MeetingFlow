@@ -51,6 +51,9 @@ public sealed class AppIcon : ContentControl
         ["eye"] = "M2 12C2 12 5 5 12 5C19 5 22 12 22 12C22 12 19 19 12 19C5 19 2 12 2 12Z M12 9A3 3 0 1 1 12 15A3 3 0 1 1 12 9",
         ["eye-slash"] = "M10.73 5.08A10.43 10.43 0 0 1 12 5C19 5 22 12 22 12C22 12 21.4 13 20.33 14.68 M6.61 6.61C4.5 8.2 2 12 2 12C2 12 5 19 12 19C14.07 19 15.96 18.39 17.39 17.39 M2 2L22 22 M9.88 9.88A3 3 0 1 0 14.12 14.12",
         ["dots-three"] = "M5.5 12A1 1 0 1 0 6.5 12A1 1 0 1 0 5.5 12 M11.5 12A1 1 0 1 0 12.5 12A1 1 0 1 0 11.5 12 M17.5 12A1 1 0 1 0 18.5 12A1 1 0 1 0 17.5 12",
+        // SF sun.max and plusminus.and.divide-style calculator, on the same grid and stroke.
+        ["sun"] = "M16 12A4 4 0 1 1 8 12A4 4 0 1 1 16 12 M12 2.5V4.5 M12 19.5V21.5 M2.5 12H4.5 M19.5 12H21.5 M5.3 5.3L6.7 6.7 M17.3 17.3L18.7 18.7 M5.3 18.7L6.7 17.3 M17.3 6.7L18.7 5.3",
+        ["calculator"] = "M6.5 2.5H17.5A2 2 0 0 1 19.5 4.5V19.5A2 2 0 0 1 17.5 21.5H6.5A2 2 0 0 1 4.5 19.5V4.5A2 2 0 0 1 6.5 2.5Z M8 6H16V9.5H8Z M8.5 13.5H8.51 M12 13.5H12.01 M15.5 13.5H15.51 M8.5 17.5H8.51 M12 17.5H12.01 M15.5 17.5H15.51",
         ["pencil"] = "M16.5 3.5A2.1 2.1 0 0 1 19.5 6.5L7.5 18.5L3 20L4.5 15.5Z M14 6L18 10",
         ["wrench"] = "M14.7 6.3A4.5 4.5 0 0 0 8.5 11.9L3.5 16.9A1.5 1.5 0 0 0 5.6 19L10.6 14A4.5 4.5 0 0 0 16.2 7.8L14 10L12.5 8.5Z",
     };
@@ -199,6 +202,14 @@ public sealed class AppIcon : ContentControl
         ["\uEA8F"] = new("bell"),
         ["\uED14"] = new("qr-code"),
         ["\uF781"] = new("microphone"),
+        // Code points that still fell back to the Segoe font, a thinner design than every other icon (2026-12-06).
+        ["\uE765"] = new("keyboard"),
+        ["\uE930"] = new("check-circle"),
+        ["\uE8FD"] = new("list-bullets"),
+        ["\uE8D2"] = new("text-aa"),
+        ["\uE787"] = new("calendar"),
+        ["\uE706"] = new("sun"),
+        ["\uE8EF"] = new("calculator"),
     };
 
     public static readonly DependencyProperty GlyphProperty = DependencyProperty.Register(
@@ -296,7 +307,7 @@ public sealed class AppIcon : ContentControl
         if (_renderedKey != key || !ReferenceEquals(Content, _vectorHost))
         {
             string attributes = stroked
-                ? "StrokeThickness='1.8' StrokeLineJoin='Round' StrokeStartLineCap='Round' StrokeEndLineCap='Round'"
+                ? "StrokeLineJoin='Round' StrokeStartLineCap='Round' StrokeEndLineCap='Round'"
                 : "";
             _vectorPath = (Microsoft.UI.Xaml.Shapes.Path)XamlReader.Load(
                 $"<Path xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' Data='{data}' {attributes}/>");
@@ -315,10 +326,23 @@ public sealed class AppIcon : ContentControl
             _renderedKey = key;
         }
 
-        if (stroked) { _vectorPath!.Stroke = Foreground; _vectorPath.Fill = null; }
+        if (stroked)
+        {
+            _vectorPath!.Stroke = Foreground; _vectorPath.Fill = null;
+            _vectorPath.StrokeThickness = StrokeFor(FontSize);
+        }
         else { _vectorPath!.Fill = Foreground; _vectorPath.Stroke = null; }
-        _vectorHost!.Width = _vectorHost.Height = FontSize;
+        _vectorHost!.Width = _vectorHost.Height = IconBox(FontSize);
     }
+
+    /// <summary>
+    /// Stroke of a hand-drawn 24-unit outline: 1.8 units, but never under one DIP once scaled. At 12 px the old fixed
+    /// 1.8 drew 0.9 px and at 10 px 0.75 px, so small icons came out faint and soft at 100% scaling.
+    /// </summary>
+    internal static double StrokeFor(double size) => size <= 0 ? 1.8 : System.Math.Max(1.8, 24.0 / size);
+
+    /// <summary>Icon box on whole DIPs: a 10.5 or 11.5 box put every edge on a half pixel at 100% and blurred it.</summary>
+    internal static double IconBox(double size) => size <= 0 ? size : System.Math.Max(1, System.Math.Round(size));
 
     private Dictionary<string, string> ResolveWeight(bool fill) => fill ? AppIconLibrary.Fill : SymbolWeight switch
     {

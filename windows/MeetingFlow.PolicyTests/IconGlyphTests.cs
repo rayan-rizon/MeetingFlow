@@ -7,6 +7,22 @@ namespace MeetingFlow.PolicyTests;
 // missing-glyph boxes (seen next to "Secure checkout" and "~35 h of meetings").
 public sealed class IconGlyphTests
 {
+    // Every mapped symbol must be drawable: a name missing from the library and the hand-drawn set fell back to
+    // the Segoe font, a thinner design than every other icon (8 code points did, 2026-12-06).
+    [Fact]
+    public void EveryMappedSymbolIsInTheLibraryOrHandDrawn()
+    {
+        var source = File.ReadAllText(Path.Combine(Root(), "Controls", "AppIcon.cs"));
+        var custom = Regex.Matches(source, @"\[""([a-z0-9-]+)""\]\s*=\s*""M").Select(m => m.Groups[1].Value).ToHashSet();
+        var missing = Regex.Matches(source, @"=\s*new\(""([a-z0-9-]+)""")
+            .Select(m => m.Groups[1].Value)
+            .Where(n => !custom.Contains(n) && !MeetingFlow.WinUI.Controls.AppIconLibrary.Bold.ContainsKey(n))
+            .Distinct().ToList();
+        Assert.True(missing.Count == 0, "symbols with no drawing: " + string.Join(", ", missing));
+        foreach (var codePoint in new[] { "E765", "E930", "E8FD", "E8D2", "E787", "E706", "E8EF" })
+            Assert.Contains($"[\"\\u{codePoint}\"]", source);
+    }
+
     [Fact]
     public void EveryPhosphorReferenceExistsInAllBundledWeights()
     {

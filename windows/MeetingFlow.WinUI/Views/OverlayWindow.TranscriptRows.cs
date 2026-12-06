@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using MeetingFlow.WinUI.Models;
 using MeetingFlow.WinUI.Services;
 using MeetingFlow.WinUI.ViewModels;
 using Microsoft.UI;
@@ -46,9 +47,25 @@ public sealed partial class OverlayWindow
         element.LostFocus += TranscriptRow_FocusChanged;
         SetTranscriptActionsShown(element, false, animate: false);
         if (_revealedTranscriptRows.Count > 512) _revealedTranscriptRows.Clear();
-        if (element.DataContext is TranscriptItem item && _revealedTranscriptRows.Add(item))
+        if (element.DataContext is TranscriptItem item && _revealedTranscriptRows.Add(item) && !ReplacesLiveBubble(item))
             RevealOverlayElement(element, arrivingRow: true);
     }
+
+    /// <summary>
+    /// macOS isLiveHandoff: a committed line that takes over its lane's live bubble appears at once. Fading it in
+    /// (80 ms late) after the bubble had already gone left a blank beat, and the line flashed on every commit.
+    /// </summary>
+    private bool ReplacesLiveBubble(TranscriptItem item)
+    {
+        bool speaker = item.Speaker == SpeakerLabel.Interviewer;
+        bool visible = speaker ? _speakerBubbleWasVisible : _candidateBubbleWasVisible;
+        var hiddenAt = speaker ? _speakerBubbleHiddenAt : _candidateBubbleHiddenAt;
+        return visible || DateTime.UtcNow - hiddenAt < LiveHandoffWindow;
+    }
+
+    private static readonly TimeSpan LiveHandoffWindow = TimeSpan.FromMilliseconds(700);
+    private DateTime _speakerBubbleHiddenAt = DateTime.MinValue;
+    private DateTime _candidateBubbleHiddenAt = DateTime.MinValue;
 
     private void TranscriptLane_ThemeChanged(FrameworkElement sender, object args) => StyleTranscriptLane(sender);
 

@@ -235,12 +235,14 @@ public sealed partial class OverlayWindow
     private void PresentShowSpeakerLiveBubbleChange(PropertyChangedEventArgs e)
     {
                 if (ViewModel.ShowSpeakerLiveBubble && !_speakerBubbleWasVisible) DispatcherQueue.TryEnqueue(() => RevealOverlayElement(SpeakerLiveBubble, arrivingRow: true));
+                if (_speakerBubbleWasVisible && !ViewModel.ShowSpeakerLiveBubble) _speakerBubbleHiddenAt = DateTime.UtcNow;
                 _speakerBubbleWasVisible = ViewModel.ShowSpeakerLiveBubble;
     }
 
     private void PresentShowCandidateLiveBubbleChange(PropertyChangedEventArgs e)
     {
                 if (ViewModel.ShowCandidateLiveBubble && !_candidateBubbleWasVisible) DispatcherQueue.TryEnqueue(() => RevealOverlayElement(CandidateLiveBubble, arrivingRow: true));
+                if (_candidateBubbleWasVisible && !ViewModel.ShowCandidateLiveBubble) _candidateBubbleHiddenAt = DateTime.UtcNow;
                 _candidateBubbleWasVisible = ViewModel.ShowCandidateLiveBubble;
     }
 
