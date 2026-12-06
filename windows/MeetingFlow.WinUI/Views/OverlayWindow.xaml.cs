@@ -58,7 +58,20 @@ public sealed partial class OverlayWindow : Window
     /// The bar alone keeps the overlay's width, so showing or hiding the answer never moves its buttons: the preset's width
     /// in one column, the two-column width in two.
     /// </summary>
-    private int CompactBarWidth => UsesSingleColumn
+    private int CompactBarWidth => ClassicBarHugWidth ?? LegacyCompactBarWidth;
+
+    /// <summary>
+    /// Classic with the transcript hidden: the bar is as wide as its buttons (user decision 2026-12-06, Mac and
+    /// Windows). At the overlay's width (880 in two columns) Start, Screen and Show stretched across ~190 DIPs of
+    /// spare room. Null until the bar has been measured, and in Refined (its floating pill already hugs).
+    /// </summary>
+    private int? ClassicBarHugWidth => !IsRefinedLayout && _classicBarNeed > 0
+        ? OverlayLayoutPolicy.ClassicBarHugWidth(_classicBarNeed, LegacyCompactBarWidth)
+        : null;
+
+    private double _classicBarNeed;
+
+    private int LegacyCompactBarWidth => UsesSingleColumn
         ? (IsRefinedLayout
             // Refined's width is the user's: the bar alone keeps the answer's width too, so Hide never moves it.
             ? Math.Max(ExpandedTargetWidth, ViewModel.IsListening ? OverlayLayoutPolicy.LiveBarOnlyWidth(SizePreset) : OverlayLayoutPolicy.BarOnlyWidth(SizePreset))

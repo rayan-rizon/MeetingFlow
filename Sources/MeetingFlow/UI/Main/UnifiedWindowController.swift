@@ -661,11 +661,38 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         // hiding the answers never moves the bar's buttons sideways.
         // Clamped like the expanded frame, so a small screen cannot make the
         // two widths differ.
-        let width = usesSingleColumn
+        let overlayWidth = usesSingleColumn
             ? preferredExpandedWidth
             : max(preferredExpandedWidth, OverlayWindowLayout.liveBarOnlyWidth)
+        // Classic with the transcript hidden hugs its buttons (user decision 2026-12-06, Mac and Windows):
+        // at the two-column 880pt, Start, Screen and Show stretched across ~190pt of spare room. Refined's
+        // floating pill already hugs inside the panel.
+        let width = OverlayLayoutStyle.current == .refined
+            ? overlayWidth
+            : OverlayWindowLayout.classicBarHugWidth(need: classicBarIdealWidth(), overlayWidth: overlayWidth)
         guard let panel else { return width }
         return min(width, OverlayWindowLayout.availableWidth(within: activeVisibleFrame(for: panel)))
+    }
+
+    private var classicBarIdealCache: (key: String, width: CGFloat)?
+
+    /// The Classic bar's natural width (labels, keycaps and spacer minimums), measured with an offscreen host
+    /// as `ControlBarFitTests` does. Cached per state that changes which buttons show.
+    private func classicBarIdealWidth() -> CGFloat {
+        let auth = SupabaseService.shared
+        let key = [
+            "\(STTService.shared.isListening)", "\(STTService.shared.isPaused)",
+            "\(auth.isAuthenticated)", "\(auth.isLoading)",
+            "\(ScreenCaptureViewModel.shared.isPremiumUser)",
+            ShortcutCatalog.label("toggle"), ShortcutCatalog.label("capture"), ShortcutCatalog.label("startStop"),
+        ].joined(separator: "|")
+        if let cached = classicBarIdealCache, cached.key == key { return cached.width }
+        let host = NSHostingView(rootView: ControlBarView(isTranscriptVisible: false))
+        host.frame = NSRect(x: 0, y: 0, width: 2_000, height: 100)
+        host.layoutSubtreeIfNeeded()
+        let width = host.fittingSize.width
+        classicBarIdealCache = (key, width)
+        return width
     }
 
     /// Whether the transcript/response area currently has anything to draw.
@@ -1783,6 +1810,14 @@ enum OverlayWindowLayout {
     /// The single-column overlay's width, so showing or hiding the answer
     /// panel never moves the bar's buttons.
     static let idleBarOnlyWidth: CGFloat = standardWidth
+    /// Classic bar-only width: the buttons' natural width plus a little air, never wider than the overlay it
+    /// replaces and never a stub. Windows: `OverlayLayoutPolicy.ClassicBarHugWidth` (same numbers).
+    static func classicBarHugWidth(need: CGFloat, overlayWidth: CGFloat) -> CGFloat {
+        guard need > 0 else { return overlayWidth }
+        return min(max(ceil(need) + classicBarHugAir, classicBarMinWidth), max(classicBarMinWidth, overlayWidth))
+    }
+    static let classicBarHugAir: CGFloat = 4
+    static let classicBarMinWidth: CGFloat = 360
     static let defaultHeight: CGFloat = 580
     /// Floor when there is content: a transcript or a short answer should not
     /// claim an entire desktop-height overview. It grows from here as real

@@ -198,6 +198,9 @@ public sealed partial class OverlayWindow
             need = MeasureBarNeed();
         }
 
+        // Classic hugs its buttons while the transcript is hidden: remember what they need at full spacing and
+        // resize the bar-only window to it.
+        if (!refined && level == 0) UpdateClassicBarNeed(need);
         // Roomy bar: the action buttons share the spare width (macOS fillsWidth) in Classic instead of
         // leaving one hole before the trailing cluster. Refined's floating pill hugs its buttons instead.
         if (level == 0 && OverlayLayoutStyles.StretchesBarActions(style, ViewModel.IsBarMinimized))
@@ -209,6 +212,16 @@ public sealed partial class OverlayWindow
             var natural = ProfileNameLabel.DesiredSize.Width;
             ProfileNameLabel.MaxWidth = Math.Max(24, natural - (need - available));
         }
+    }
+
+    private void UpdateClassicBarNeed(double need)
+    {
+        if (Math.Abs(need - _classicBarNeed) < 1) return;
+        _classicBarNeed = need;
+        if (ViewModel.IsExpanded || ViewModel.IsBarMinimized || _isAnimatingHeight) return;
+        var width = CompactBarWidth;
+        if (Math.Abs(AppWindow.Size.Width / RasterizationScale - width) >= 1)
+            DispatcherQueue.TryEnqueue(() => UpdateCollapsedWindowSize(IsRefinedLayout));
     }
 
     private const double ProfileNameMaxWidth = 96;
@@ -397,7 +410,11 @@ public sealed partial class OverlayWindow
         // Transcript cap takes the profile name's room before a meeting, and in one it needs a wider bar.
         // Judged on the window's real width: the density width above is the standard 880 even in the 760 single
         // column, where "Ctrl+Shift+Space" pushed Settings and the collapse button off the right edge.
-        var realWidth = AppWindow.Size.Width / RasterizationScale;
+        // A hugging Classic bar is sized to its content, keycaps included: judging it on its own (narrower)
+        // width hid the cap, which shrank the bar again (691 -> 584 measured on the PC).
+        var realWidth = ClassicBarHugWidth is not null && !ViewModel.IsExpanded && !ViewModel.IsBarMinimized
+            ? width
+            : AppWindow.Size.Width / RasterizationScale;
         bool transcriptCap = keycaps && (live ? realWidth >= 920 : realWidth >= 860);
         TranscriptKeycap.Visibility = BarVisibility(transcriptCap);
         return keycaps;

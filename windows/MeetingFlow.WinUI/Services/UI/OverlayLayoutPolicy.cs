@@ -1,3 +1,4 @@
+using System;
 namespace MeetingFlow.WinUI.Services;
 
 public readonly struct ScreenRect
@@ -58,6 +59,15 @@ public static class OverlayLayoutPolicy
     /// <summary>The overlay with one column (the transcript folded to a ticker): the preset's width.</summary>
     public static int SingleColumnWidth(string? preset) => PresetWidth(preset);
     /// <summary>The control bar alone, before a meeting and in one: the same width as the one-column overlay.</summary>
+    /// <summary>
+    /// Classic bar-only width: the buttons' measured need plus a little air, never wider than the overlay width
+    /// it replaces and never under <see cref="ClassicBarMinWidth"/>.
+    /// </summary>
+    public static int ClassicBarHugWidth(double need, int overlayWidth) =>
+        (int)Math.Clamp(Math.Ceiling(need) + ClassicBarHugAir, ClassicBarMinWidth, Math.Max(ClassicBarMinWidth, overlayWidth));
+    public const int ClassicBarHugAir = 4;
+    public const int ClassicBarMinWidth = 360;
+
     public static int BarOnlyWidth(string? preset) => PresetWidth(preset);
     public static int LiveBarOnlyWidth(string? preset) => PresetWidth(preset);
     /// <summary>A little larger than the standard is allowed (macOS maxWidth).</summary>

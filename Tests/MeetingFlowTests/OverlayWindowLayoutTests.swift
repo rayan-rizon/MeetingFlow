@@ -393,7 +393,9 @@ final class OverlayWindowLayoutTests: XCTestCase {
         guard let snapshot = UnifiedWindowController.shared.runtimeSnapshot else {
             return XCTFail("Expected unified native overlay panel")
         }
-        XCTAssertEqual(snapshot.frame.width, OverlayWindowLayout.idleBarOnlyWidth)
+        // Classic hugs its buttons (2026-12-06): never wider than the overlay, never a stub.
+        XCTAssertLessThan(snapshot.frame.width, OverlayWindowLayout.idleBarOnlyWidth)
+        XCTAssertGreaterThanOrEqual(snapshot.frame.width, OverlayWindowLayout.classicBarMinWidth)
         XCTAssertEqual(snapshot.frame.height, OverlayWindowLayout.barHeight)
         XCTAssertFalse(snapshot.transcriptVisible)
         // The bar alone has a fixed height: no resize edges or cursors.
@@ -429,9 +431,9 @@ final class OverlayWindowLayoutTests: XCTestCase {
         }
         XCTAssertFalse(hidden.transcriptVisible)
         XCTAssertEqual(hidden.frame.height, OverlayWindowLayout.barHeight)
-        // Collapsing keeps the single-column width (so the bar's buttons never
-        // move) and narrows a two-column panel to the bar's own content.
-        XCTAssertEqual(hidden.frame.width, OverlayWindowLayout.idleBarOnlyWidth)
+        // Collapsing narrows the Classic panel to the bar's own buttons (2026-12-06, both layouts' widths).
+        XCTAssertLessThan(hidden.frame.width, OverlayWindowLayout.idleBarOnlyWidth)
+        XCTAssertGreaterThanOrEqual(hidden.frame.width, OverlayWindowLayout.classicBarMinWidth)
         XCTAssertLessThanOrEqual(hidden.frame.width, shown.frame.width)
         XCTAssertFalse(hidden.ignoresMouseEvents)
     }
@@ -590,5 +592,12 @@ extension OverlayWindowLayoutTests {
         XCTAssertEqual(OverlayWindowLayout.compactMaximumHeight(within: laptop), 450)
         XCTAssertGreaterThan(OverlayWindowLayout.maximumHeight(within: laptop), 450,
                              "a long answer may still use the full cap")
+    }
+
+    func testClassicBarHugWidthMatchesWindows() {
+        // Same numbers as Windows OverlayLayoutPolicy.ClassicBarHugWidth.
+        XCTAssertEqual(OverlayWindowLayout.classicBarHugWidth(need: 687, overlayWidth: 880), 691)
+        XCTAssertEqual(OverlayWindowLayout.classicBarHugWidth(need: 950, overlayWidth: 880), 880)
+        XCTAssertEqual(OverlayWindowLayout.classicBarHugWidth(need: 120, overlayWidth: 880), 360)
     }
 }
