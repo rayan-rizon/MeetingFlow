@@ -42,8 +42,9 @@ try {
     $parts = $Style.Split(';') | Where-Object { $_ }
     $clicks = @($parts | Where-Object { $_ -like 'click:*' } | ForEach-Object { $_.Substring(6) })
     $hovers = @($parts | Where-Object { $_ -like 'hover:*' } | ForEach-Object { $_.Substring(6) })
+    $scrolls = @($parts | Where-Object { $_ -like 'scroll:*' } | ForEach-Object { $_.Substring(7) })
     foreach ($e in @($parts | Where-Object { $_ -like 'env:*' })) { $kv = $e.Substring(4).Split('=', 2); [Environment]::SetEnvironmentVariable($kv[0], $kv[1], 'Process') }
-    $appArgs = @($parts | Where-Object { $_ -notlike 'click:*' -and $_ -notlike 'hover:*' -and $_ -notlike 'env:*' })
+    $appArgs = @($parts | Where-Object { $_ -notlike 'click:*' -and $_ -notlike 'hover:*' -and $_ -notlike 'env:*' -and $_ -notlike 'scroll:*' })
     $proc = if ($appArgs.Count -gt 0) { Start-Process -FilePath $Exe -ArgumentList $appArgs -PassThru } else { Start-Process -FilePath $Exe -PassThru }
     $auto = [System.Windows.Automation.AutomationElement]
     $pidCond = New-Object System.Windows.Automation.PropertyCondition($auto::ProcessIdProperty, $proc.Id)
@@ -71,6 +72,17 @@ try {
         for ($k = 0; $k -lt 6; $k++) { [CapWin]::mouse_event(1, 1, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 40 }
         Start-Sleep -Milliseconds 600
         $log.Add("hovered $point")
+    }
+    # 'scroll:<x>,<y>,<ticks>': mouse-wheel down <ticks> notches at that point of the first window.
+    foreach ($sc in $scrolls) {
+        $r0 = New-Object CapWin+R
+        [void][CapWin]::GetWindowRect([IntPtr]$wins[0].Current.NativeWindowHandle, [ref]$r0)
+        $v = $sc.Split(',')
+        [void][CapWin]::SetCursorPos($r0.L + [int]$v[0], $r0.T + [int]$v[1])
+        Start-Sleep -Milliseconds 200
+        for ($k = 0; $k -lt [int]$v[2]; $k++) { [CapWin]::mouse_event(0x0800, 0, 0, [uint32]4294967176, [IntPtr]::Zero); Start-Sleep -Milliseconds 60 }
+        Start-Sleep -Milliseconds 900
+        $log.Add("scrolled $sc")
     }
     $i = 0
     foreach ($w in $wins) {

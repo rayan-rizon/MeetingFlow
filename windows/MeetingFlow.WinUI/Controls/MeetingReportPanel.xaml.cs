@@ -88,7 +88,8 @@ public sealed partial class MeetingReportPanel : UserControl
         if (delivery && mix)
         {
             // Side by side when there is room, stacked when the report is shown narrow.
-            var row = new AdaptiveCardPanel { MinimumCardWidth = 280, MaximumColumns = 2, Spacing = 14 };
+            // macOS analysisRow: side by side only when Delivery gets 300 (Mix 260); at the 640 overlay they stack.
+            var row = new AdaptiveCardPanel { MinimumCardWidth = 300, MaximumColumns = 2, Spacing = 14 };
             row.Children.Add(BuildDelivery(report));
             row.Children.Add(BuildCategories(report));
             BodyPanel.Children.Add(row);
@@ -335,7 +336,19 @@ public sealed partial class MeetingReportPanel : UserControl
             : r.CandidateWordsPerMinute < 110
                 ? "A little slow. Leading with the point first, then the detail, usually lifts the pace naturally."
                 : "Faster than most listeners follow comfortably. A short pause after each key point helps.", 12.5, "TextSecondary"));
-        if (r.CandidateResponses > 1 && r.LongestAnswerWords > 0) p.Children.Add(Text($"{r.ShortestAnswerWords}–{r.LongestAnswerWords} words, shortest to longest answer", 12, "TextSecondary"));
+        if (r.CandidateResponses > 1 && r.LongestAnswerWords > 0)
+        {
+            // macOS: the range in semibold primary, the explanation secondary.
+            var range = Text("", 12, "TextSecondary");
+            range.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run
+            {
+                Text = $"{r.ShortestAnswerWords}–{r.LongestAnswerWords}",
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                Foreground = ReportBrush("TextPrimary"),
+            });
+            range.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = " words, shortest to longest answer" });
+            p.Children.Add(range);
+        }
         return Surface(p);
     }
 
@@ -407,7 +420,7 @@ public sealed partial class MeetingReportPanel : UserControl
         heading.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         heading.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        title.Children.Add(new AppIcon { Glyph = "ph:question", FontSize = 14, Foreground = ReportBrush("AccentOrange"), VerticalAlignment = VerticalAlignment.Center });
+        title.Children.Add(new AppIcon { Glyph = "ph:chat-text", FontSize = 14, Foreground = ReportBrush("AccentOrange"), VerticalAlignment = VerticalAlignment.Center });
         title.Children.Add(Text(r.IsInterviewReport ? "Questions" : "Captured discussion", 15, bold: true));
         heading.Children.Add(title);
         var count = Text(r.QuestionsAsked.Count.ToString(), 12, "TextSecondary");
@@ -441,7 +454,7 @@ public sealed partial class MeetingReportPanel : UserControl
             var content = new StackPanel { Spacing = 6, Padding = new Thickness(0, 0, 0, last ? 0 : 16) };
             content.Children.Add(Text(q.Text, 13.5));
             var metadata = new FlowLayoutPanel { HorizontalSpacing = 8, VerticalSpacing = 4, Alignment = FlowAlignment.Left };
-            var time = Text(q.TimeText, 11, "TextDimmed"); time.FontFamily = new FontFamily("Cascadia Mono"); metadata.Children.Add(time);
+            var time = Text(q.TimeText, 11, "TextDimmed"); metadata.Children.Add(time); // macOS: the UI font with even-width digits, not a code font
             if (r.IsInterviewReport)
             {
             metadata.Children.Add(new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(6, 2, 6, 2), Background = new SolidColorBrush(Color.FromArgb(15, 128, 128, 128)), Child = Text(q.Category, 11, "TextSecondary") });
